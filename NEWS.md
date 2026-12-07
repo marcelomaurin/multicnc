@@ -1,5 +1,24 @@
 # MultiSuite — Notas de Lançamento / News
 
+## [0.19] — Setup 019 (07/12/2026)
+
+- **Impressoras 3D de resina (MSLA)**: catálogo de 18 modelos (Creality HALOT-R6,
+  HALOT-ONE/ONE PLUS/SKY/MAGE/MAGE PRO e LD-002H; Elegoo Mars/Saturn; Anycubic
+  Photon Mono; Phrozen Sonic; Prusa SL1S) e 6 tipos de resina.
+- **MultiSlicer 0.1.0.2**: etapa 8 Resina (MSLA) com camadas em imagem, suavização,
+  hastes e jangada automáticas, prévia da camada e pacote ZIP (PNG + run.gcode).
+- **MultiCNC 0.1.0.8**: tipo de máquina Resin 3D Printer (MSLA), conferência do pacote
+  contra a impressora e cópia para o pendrive.
+- **MultiCAD**: modelar peça por IA (Meshy ou Tripo, por texto ou imagem), com controle
+  de compatibilidade e diagnóstico no log.
+- **MultiPhysics 0.2.1**: STL, histórico desfazer/refazer, documentos `.mphys` e
+  gerenciador CalculiX verificado (SHA-256, rollback e teste antes de ativar).
+- **Atualizador Windows**: verificação de novas versões pelas GitHub Releases.
+
+[Instalador e rastreabilidade](docs/SETUP_019.md).
+
+---
+
 ## [0.18] — Setup 018 (01/11/2026)
 
 - **MultiCNC 0.1.0.7**: aba Calibração para ajuste manual da mesa pelos quatro
