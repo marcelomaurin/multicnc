@@ -167,6 +167,13 @@ begin
   Result := FileExists(GetCalculixManifest(''));
 end;
 
+{ A pagina do manifesto so aparece quando a tarefa de baixar o CalculiX
+  foi marcada; sem ela a instalacao segue direto. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = CalculixManifestPage.ID) and not WizardIsTaskSelected('calculix_install');
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
@@ -194,7 +201,7 @@ begin
     3: Caption := 'SimuCNC - Simulacao da maquina antes da fabricacao';
     4: Caption := 'LaserPCB - Placas, componentes compartilhados e preparacao a laser';
     5: Caption := 'LaserArt - Desenhos, vetores e gravacao a laser';
-    6: Caption := 'MultiSlicer 0.1.0.0 - Previa 3D e fatiamento para impressao';
+    6: Caption := 'MultiSlicer 0.1.0.2 - Fatiamento para impressoras de filamento e de resina';
   end;
   ProjectCaption.Caption := Caption;
 end;
