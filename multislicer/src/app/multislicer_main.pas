@@ -26,14 +26,18 @@ uses
   multislicer_3mf, multislicer_profile, multislicer_pipeline, multislicer_view,
   multislicer_printers, multislicer_materials, multislicer_userdata,
   multislicer_scene, multislicer_view3d, multislicer_toolpath3d, multicad_camera, multislicer_quality, multislicer_support,
-  multisuite_controls, multisuite_icons, multislicer_machines, multicnc_types, multicnc_equipment, fpjson, multislicer_project, multislicer_meshcheck, multislicer_filaments, multislicer_fragment;
+  multisuite_controls, multisuite_icons, multislicer_machines, multicnc_types, multicnc_equipment, fpjson, multislicer_project, multislicer_meshcheck, multislicer_filaments, multislicer_fragment,
+  multislicer_resin_page, multisuite_resin_catalog;
 
 const
   { manter igual ao VersionInfo do multislicer.lpi (revisao = etapa do PLANO_TAREFAS) }
   MS_VERSION = '0.1.0.1';
-  MS_STEP_COUNT = 7;
+  MS_STEP_COUNT = 8;
   MS_STEPS: array[0..MS_STEP_COUNT - 1] of string = ('1  Impressora', '2  Modelo',
-    '3  Material', '4  Qualidade', '5  Suportes', '6  Previa', '7  Saida');
+    '3  Material', '4  Qualidade', '5  Suportes', '6  Previa', '7  Saida', '8  Resina (MSLA)');
+  { etapa da impressora de resina: troca a mesa pela tela LCD e o rodape
+    passa a fatiar em camadas de imagem (multislicer_resin) }
+  MS_RESIN_STEP = 7;
 
 type
   { fatia fora da thread da tela; a malha e uma copia (a cena pode mudar) }
@@ -154,6 +158,15 @@ type
     FPickPillar: Boolean;
     { previa }
     LayerChoice: TSpinEdit;
+    { impressora de resina (etapa 8) }
+    FResin: TResinPage;
+    FResinMode: Boolean;
+    FResinEquip: TEquipmentProfiles;
+    procedure BuildResinPage(S: TScrollBox);
+    procedure ResinBed(X, Y, Z: Double);
+    procedure ResinStatus(const Msg: string);
+    procedure ResinExported(const FN: string);
+    procedure SetResinMode(AOn: Boolean);
     function Button(AParent: TWinControl; const AText: string; X, Y, W: Integer;
       AIcon: TSuiteIconKind; Handler: TNotifyEvent): TSuiteButton;
     function LabelAt(AParent: TWinControl; const AText: string; X, Y, W, H: Integer): TLabel;
@@ -329,6 +342,8 @@ type
     property Equipment: TComboBox read EquipmentBox;
     property Machine: TMachineSpec read FMachine;
     property HasMachine: Boolean read FHasMachine;
+    property ResinPage: TResinPage read FResin;
+    property ResinMode: Boolean read FResinMode;
   end;
 
 procedure MeshBounds(AMesh: TMesh; out AMin, AMax: TVec3);
@@ -344,7 +359,7 @@ uses multisuite_numfmt, multisuite_registry, multisuite_launcher, multisuite_typ
 
 const
   STEP_ICONS: array[0..MS_STEP_COUNT - 1] of TSuiteIconKind = (sikGear, sikMove,
-    sikThermo, sikLayers, sikFlag, sikEye, sikExport);
+    sikThermo, sikLayers, sikFlag, sikEye, sikExport, sikImage);
 
 procedure MeshBounds(AMesh: TMesh; out AMin, AMax: TVec3);
 var I: Integer; T: TTriangle;
@@ -573,6 +588,7 @@ begin
       4: BuildSupportPage(Scroll);
       5: BuildPreviewPage(Scroll);
       6: BuildOutputPage(Scroll);
+      7: BuildResinPage(Scroll);
     end;
   end;
 
@@ -1505,6 +1521,7 @@ var
   E: TEquipmentProfile;
 begin
   FEquipment := nil;
+  FResinEquip := nil;
   if EquipmentFileOverride <> '' then Store := TEquipmentStore.Create(EquipmentFileOverride)
   else Store := TEquipmentStore.Create(EquipmentFileName);
   try
@@ -1513,6 +1530,12 @@ begin
       for I := 0 to Store.Count - 1 do
       begin
         E := Store.Item(I);
+        if E.MachineType = mtResin3D then
+        begin
+          SetLength(FResinEquip, Length(FResinEquip) + 1);
+          FResinEquip[High(FResinEquip)] := E;
+          Continue;
+        end;
         if E.MachineType <> mtPrinter3D then Continue;
         SetLength(FEquipment, Length(FEquipment) + 1);
         FEquipment[High(FEquipment)] := E;
@@ -1520,6 +1543,7 @@ begin
     except
       { cadastro ausente ou ilegivel: so o ajuste manual }
       FEquipment := nil;
+      FResinEquip := nil;
     end;
   finally
     Store.Free;
@@ -1529,6 +1553,7 @@ begin
     EquipmentBox.Items.Clear;
     EquipmentBox.Items.Add('Ajuste manual');
     for I := 0 to High(FEquipment) do EquipmentBox.Items.Add(FEquipment[I].Name);
+    for I := 0 to High(FResinEquip) do EquipmentBox.Items.Add(FResinEquip[I].Name);
     EquipmentBox.ItemIndex := 0;
   finally
     FUpdating := False;
@@ -1555,6 +1580,27 @@ var
 begin
   if FUpdating then Exit;
   K := EquipmentBox.ItemIndex - 1;
+  if (K > High(FEquipment)) and (K - Length(FEquipment) <= High(FResinEquip)) and (FResin <> nil) then
+  begin
+    { impressora de resina do MultiCNC: etapa 8 com a tela do modelo }
+    E := FResinEquip[K - Length(FEquipment)];
+    if FResin.SelectModel(E.Brand, E.Model) then
+    begin
+      EquipmentNote.Caption := Trim(E.Brand + ' ' + E.Model) + LineEnding + 'Resina (MSLA): pacote por pendrive';
+      EquipmentNote.Font.Color := clSuiteSuccess;
+      EquipmentNote.Hint := ResinModelSummary(FResin.CurrentModel);
+    end
+    else
+    begin
+      EquipmentNote.Caption := Trim(E.Brand + ' ' + E.Model) + ' - fora do catalogo de resina';
+      EquipmentNote.Font.Color := clSuiteWarning;
+    end;
+    if Sender <> nil then WriteLastChoice('equipment', E.Name);
+    ShowStep(MS_RESIN_STEP);
+    Exit;
+  end;
+  { impressora de filamento escolhida: sai do modo resina }
+  if FResinMode and (Sender <> nil) then ShowStep(0);
   if (K < 0) or (K > High(FEquipment)) then
   begin
     { ajuste manual: volta ao ultimo perfil escolhido a mao }
@@ -1680,8 +1726,76 @@ begin
   for I := 0 to MS_STEP_COUNT - 1 do
     if I = N then Nav[I].SetLook(sbsSolid, clSuitePrimary)
     else Nav[I].SetLook(sbsSoft, clSuitePrimary);
+  if N = MS_RESIN_STEP then SetResinMode(True)
+  else if N = 0 then SetResinMode(False);
   if N = 5 then ShowViewMode(svCamadas)
-  else if N <= 2 then ShowViewMode(svMesa);
+  else if (N <= 2) or (N = MS_RESIN_STEP) then ShowViewMode(svMesa);
+end;
+
+{ ---------------- impressora de resina ---------------- }
+
+procedure TMultiSlicerForm.BuildResinPage(S: TScrollBox);
+begin
+  FResin := TResinPage.Create(Self, S, 56);
+  FResin.OnGetMesh := @GetMergedMesh;
+  FResin.OnBedChanged := @ResinBed;
+  FResin.OnStatus := @ResinStatus;
+  FResin.OnExported := @ResinExported;
+end;
+
+procedure TMultiSlicerForm.ResinBed(X, Y, Z: Double);
+begin
+  if not FResinMode then Exit;
+  if (FScene.BedX <> X) or (FScene.BedY <> Y) or (FScene.BedZ <> Z) then
+  begin
+    FScene.BedX := X; FScene.BedY := Y; FScene.BedZ := Z;
+    FScene.Touch;
+    View3D.FitBed;
+  end;
+  View3D.Redraw;
+  RefreshModelInfo;
+end;
+
+procedure TMultiSlicerForm.ResinStatus(const Msg: string);
+begin
+  Status.Caption := Msg;
+  Log.Lines.Add(Msg);
+end;
+
+procedure TMultiSlicerForm.ResinExported(const FN: string);
+begin
+  FExportedFile := FN;
+  SendButton.Enabled := True;
+end;
+
+procedure TMultiSlicerForm.SetResinMode(AOn: Boolean);
+begin
+  if FResin = nil then Exit;
+  if AOn = FResinMode then
+  begin
+    if AOn then FResin.SyncBed;
+    Exit;
+  end;
+  FResinMode := AOn;
+  FExportedFile := '';
+  if AOn then
+  begin
+    ExportBtn.Caption := 'Gerar ZIP';
+    SliceBtn.Caption := 'Camadas';
+    SliceBtn.Enabled := True; ExportBtn.Enabled := True;
+    FResin.SyncBed;
+    Status.Caption := 'Modo resina (MSLA): a mesa e a tela LCD da impressora.';
+  end
+  else
+  begin
+    ExportBtn.Caption := 'Gerar G-code';
+    SliceBtn.Caption := 'Fatiar';
+    FScene.BedX := BedX.Value; FScene.BedY := BedY.Value; FScene.BedZ := BedZ.Value;
+    FScene.Touch;
+    View3D.FitBed;
+    View3D.Redraw;
+    SettingsChanged(nil);
+  end;
 end;
 
 procedure TMultiSlicerForm.NavClick(Sender: TObject);
@@ -3411,7 +3525,8 @@ begin
     View.SetBed(BedX.Value, BedY.Value);
     View.SetSlice(nil, -1);
     View3D.SetToolpaths(nil);
-    if (FScene.BedX <> BedX.Value) or (FScene.BedY <> BedY.Value) or (FScene.BedZ <> BedZ.Value) then
+    if not FResinMode and
+       ((FScene.BedX <> BedX.Value) or (FScene.BedY <> BedY.Value) or (FScene.BedZ <> BedZ.Value)) then
     begin
       FScene.BedX := BedX.Value; FScene.BedY := BedY.Value; FScene.BedZ := BedZ.Value;
       FScene.Touch;
@@ -3810,6 +3925,13 @@ end;
 
 procedure TMultiSlicerForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
+  if (FResin <> nil) and FResin.Busy then
+  begin
+    FResin.Cancel;
+    Status.Caption := 'Cancelando o fatiamento de resina; feche de novo quando terminar.';
+    CanClose := False;
+    Exit;
+  end;
   if not FSlicing then
   begin
     CanClose := ConfirmDiscard;
@@ -3867,6 +3989,16 @@ end;
 
 procedure TMultiSlicerForm.SliceClick(Sender: TObject);
 begin
+  if FResinMode then
+  begin
+    try
+      FResin.UpdatePreview;
+      Status.Caption := 'Camadas de resina na etapa 8 (arraste a barra para percorrer).';
+    except
+      on E: Exception do ShowError(E);
+    end;
+    Exit;
+  end;
   try
     if not ValidateJob then Exit;
     GenerateProgram;
@@ -3878,6 +4010,16 @@ end;
 
 procedure TMultiSlicerForm.ValidateClick(Sender: TObject);
 begin
+  if FResinMode then
+  begin
+    try
+      FResin.Validate;
+      Status.Caption := 'Trabalho de resina valido para ' + FResin.Settings.PrinterName + '.';
+    except
+      on E: Exception do ShowError(E);
+    end;
+    Exit;
+  end;
   try
     ValidateJob;
   except
@@ -3888,6 +4030,26 @@ end;
 procedure TMultiSlicerForm.ExportClick(Sender: TObject);
 var D: TSaveDialog;
 begin
+  if FResinMode then
+  begin
+    D := TSaveDialog.Create(nil);
+    try
+      D.Title := 'Salvar pacote de resina';
+      D.Filter := 'Pacote de resina ZIP (PNG + run.gcode)|*.zip';
+      D.DefaultExt := 'zip';
+      D.Options := D.Options + [ofOverwritePrompt];
+      if SourceFile <> '' then D.FileName := ChangeFileExt(ExtractFileName(SourceFile), '') + '_resina.zip'
+      else D.FileName := 'peca_resina.zip';
+      try
+        if D.Execute then FResin.ExportTo(D.FileName, False);
+      except
+        on E: Exception do ShowError(E);
+      end;
+    finally
+      D.Free;
+    end;
+    Exit;
+  end;
   if FVendorWorkflow<>'' then begin
     Status.Caption:='Catalogo dimensional: para imprimir, use '+FVendorWorkflow+'.';
     Log.Lines.Add(Status.Caption);Exit;
@@ -3928,8 +4090,13 @@ end;
 procedure TMultiSlicerForm.SendClick(Sender: TObject);
 var Registry: TSuiteRegistry; Root, Err, Candidate: string; C: TSuiteContext; I: Integer;
 begin
+  if FResinMode and ((FExportedFile = '') or not FileExists(FExportedFile) or not FResin.Ready) then
+  begin
+    Status.Caption := 'Gere o ZIP de resina (e espere terminar) antes de abrir no MultiCNC.';
+    Exit;
+  end;
   { sem arquivo gerado (ou desatualizado): gera antes, como o MakeRouter }
-  if (FExportedFile = '') or not FileExists(FExportedFile) or not Ready then
+  if not FResinMode and ((FExportedFile = '') or not FileExists(FExportedFile) or not Ready) then
   begin
     ExportClick(nil);
     if (FExportedFile = '') or not FileExists(FExportedFile) then

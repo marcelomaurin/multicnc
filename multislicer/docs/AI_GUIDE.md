@@ -12,7 +12,8 @@ Ver docs/ARCHITECTURE.md (tabela por unidade). Pontos de entrada:
 - core/multislicer_machines.pas: catalogo por marca/modelo; o combo 'SavedEquipment' no topo le as impressoras 3D do cadastro do MultiCNC (multicnc_equipment).
 - ui/multislicer_view3d.pas + ui/multislicer_toolpath3d.pas: mesa 3D e previa das trajetorias (PreviewMode).
 - app/multislicer_main.pas: tela; GenerateProgram fatia numa TSliceThread (Esc/Cancelar).
-- tests/: test_modern_slicer, test_scene, test_support, test_machines, test_meshcheck, test_slicer_app.
+- ui/multislicer_resin_page.pas + core/multislicer_resin.pas: etapa 8 Resina (MSLA). Em modo resina a mesa da cena e a tela LCD e o rodape (Camadas/Gerar ZIP) usa o motor de resina; catalogo em src/shared/multisuite_resin_catalog.pas.
+- tests/: test_resin, test_modern_slicer, test_scene, test_support, test_machines, test_meshcheck, test_slicer_app.
 
 ## Responsabilidade
 Importar modelo, posicionar na mesa, aplicar transformacoes, definir perfil, fatiar e gerar G-code de impressao.

@@ -78,14 +78,20 @@ begin
     raise Exception.Create('Informe um nome para o equipamento (ate 240 caracteres).');
   for I := 1 to Length(Profile.Name) do
     if Ord(Profile.Name[I]) < 32 then raise Exception.Create('O nome contem caracteres invalidos.');
-  if not (Ord(Profile.MachineType) in [0..2]) or
+  if not (Ord(Profile.MachineType) in [0..3]) or
      not (Profile.ProtocolIndex in [0..1]) or not (Profile.ConnectionMode in [0..2]) then
     raise Exception.Create('Tipo de maquina, protocolo ou conexao invalido.');
   if (Profile.BaudRate < 1) or (Profile.BaudRate > 4000000) then
     raise Exception.Create('Velocidade serial invalida.');
-  if (Profile.ConnectionMode = 0) and (Trim(Profile.SerialPort) = '') then
+  if Profile.MachineType = mtResin3D then
+  begin
+    { resina: o trabalho vai por pendrive/rede; marca e modelo definem a tela }
+    if (Trim(Profile.Brand) = '') or (Trim(Profile.Model) = '') then
+      raise Exception.Create('Escolha marca e modelo da impressora de resina.');
+  end
+  else if (Profile.ConnectionMode = 0) and (Trim(Profile.SerialPort) = '') then
     raise Exception.Create('Selecione a porta serial do equipamento.');
-  if (Profile.ConnectionMode = 1) and
+  if (Profile.MachineType <> mtResin3D) and (Profile.ConnectionMode = 1) and
      ((Trim(Profile.Host) = '') or (Profile.TCPPort < 1) or (Profile.TCPPort > 65535)) then
     raise Exception.Create('Informe o endereco e uma porta TCP entre 1 e 65535.');
   if not ValidTravel(Profile.WorkX) or not ValidTravel(Profile.WorkY) or
@@ -159,7 +165,7 @@ begin
         P := DefaultEquipmentProfile;
         P.Name := Trim(Obj.Get('name', ''));
         Kind := Obj.Get('machine_type', -1);
-        if not (Kind in [0..2]) then raise Exception.Create('Tipo de equipamento invalido.');
+        if not (Kind in [0..3]) then raise Exception.Create('Tipo de equipamento invalido.');
         P.MachineType := TMachineType(Kind);
         P.ProtocolIndex := Obj.Get('protocol', -1);
         P.ConnectionMode := Obj.Get('connection', -1);

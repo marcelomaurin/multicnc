@@ -149,7 +149,7 @@ begin
   case K of
     mtRouter: Result := pmRouter;
     mtLaser: Result := pmLaser;
-    mtPrinter3D: Result := pmPrinter3D;
+    mtPrinter3D, mtResin3D: Result := pmPrinter3D;
   else
     Result := pmOther;
   end;

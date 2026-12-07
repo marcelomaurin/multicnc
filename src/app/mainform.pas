@@ -9,7 +9,8 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   multicnc_types, multicnc_session, multicnc_simulator, multicnc_gcode_analyzer, multicnc_laser_config,
   multicnc_printer_profiles, multicnc_router_profiles, multicnc_laser_profiles, multicnc_equipment, ailistserialdevices, multisuite_icons,
   multisuite_controls, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
-  multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration;
+  multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration,
+  multisuite_resin_catalog, multicnc_resin_job;
 
 type
   TMainForm = class(TForm)
@@ -89,6 +90,12 @@ type
     GbRouterProfile: TGroupBox;
     RouterBrandCombo, RouterModelCombo: TComboBox;
     RouterSpecsLabel: TLabel;
+    { Impressora de resina (MSLA): sem conexao serial, trabalho por pendrive }
+    GbResinProfile: TGroupBox;
+    ResinBrandCombo, ResinModelCombo: TComboBox;
+    ResinSpecsLabel, ResinJobLabel: TLabel;
+    FResinJob: TResinJob;
+    FHasResinJob: Boolean;
     SpRouterX, SpRouterY, SpRouterZ: TFloatSpinEdit;
     SpConfigHotendTemp, SpConfigBedTemp: TSpinEdit;
     BtnApplyTemps, BtnCooldownTemps: TSuiteButton;
@@ -183,6 +190,11 @@ type
     procedure DeviceComboDropDown(Sender: TObject);
     procedure PrinterBrandChanged(Sender: TObject);
     procedure PrinterModelChanged(Sender: TObject);
+    procedure ResinBrandChanged(Sender: TObject);
+    procedure ResinModelChanged(Sender: TObject);
+    procedure ResinOpenClick(Sender: TObject);
+    procedure ResinCopyClick(Sender: TObject);
+    function CheckResinJobUI: Boolean;
     procedure TempConfigChanged(Sender: TObject);
     procedure RouterBrandChanged(Sender: TObject);
     procedure RouterModelChanged(Sender: TObject);
@@ -194,6 +206,8 @@ type
     constructor Create(AOwner: TComponent); override;
     constructor CreateWithEquipmentFile(AOwner: TComponent; const AFileName: string);
     procedure OpenProgramFile(const AFileName: string);
+    { pacote de camadas de impressora de resina (.zip) }
+    procedure OpenResinJob(const AFileName: string);
     procedure OpenFile(const AFileName: string);
     procedure SetAnalysisEnvelope(const Value: TMachineEnvelope);
     property ProgramTrace: TGCodeTrace read Trace;
@@ -765,6 +779,7 @@ begin
   MachineType.Items.Add('CNC Router');
   MachineType.Items.Add('CNC Laser');
   MachineType.Items.Add('3D Printer');
+  MachineType.Items.Add('Resin 3D Printer (MSLA)');
   MachineType.ItemIndex := 0;
   MachineType.OnChange := @SelectionChanged;
 
@@ -986,6 +1001,53 @@ begin
     if PrinterModelCombo.Items.Count > 0 then
       PrinterModelCombo.ItemIndex := 0;
   end;
+
+  { Resin (MSLA) printer profile: no serial link, the job goes on a USB drive }
+  GbResinProfile := TGroupBox.Create(Self);
+  GbResinProfile.Parent := ConfigScrollBox;
+  GbResinProfile.Caption := 'Resin 3D Printer (MSLA) Brand && Model Profile';
+  GbResinProfile.SetBounds(15, 120, 715, 330);
+  GbResinProfile.Visible := False;
+  LabelAt(GbResinProfile, 'Brand:', 15, 8);
+  ResinBrandCombo := TComboBox.Create(Self);
+  ResinBrandCombo.Name := 'ResinBrand';
+  ResinBrandCombo.Parent := GbResinProfile;
+  ResinBrandCombo.SetBounds(15, 30, 220, 30);
+  ResinBrandCombo.Style := csDropDownList;
+  ResinBrandCombo.OnChange := @ResinBrandChanged;
+  LabelAt(GbResinProfile, 'Model:', 250, 8);
+  ResinModelCombo := TComboBox.Create(Self);
+  ResinModelCombo.Name := 'ResinModel';
+  ResinModelCombo.Parent := GbResinProfile;
+  ResinModelCombo.SetBounds(250, 30, 260, 30);
+  ResinModelCombo.Style := csDropDownList;
+  ResinModelCombo.OnChange := @ResinModelChanged;
+  ResinSpecsLabel := TLabel.Create(Self);
+  ResinSpecsLabel.Parent := GbResinProfile;
+  ResinSpecsLabel.SetBounds(15, 70, 680, 110);
+  ResinSpecsLabel.AutoSize := False;
+  ResinSpecsLabel.ShowAccelChar := False;
+  ResinSpecsLabel.WordWrap := True;
+  ResinSpecsLabel.Font.Name := 'Consolas';
+  ResinSpecsLabel.Font.Size := 9;
+  ResinSpecsLabel.Font.Color := $00442200;
+  with ButtonAt(GbResinProfile, 'Open resin job (.zip)...', 15, 186, 220, @ResinOpenClick) do
+    SetLook(sbsSoft, clSuitePrimary, sikFolder);
+  with ButtonAt(GbResinProfile, 'Copy to USB drive...', 245, 186, 200, @ResinCopyClick) do
+    SetLook(sbsSolid, clSuitePrimary, sikExport);
+  ResinJobLabel := TLabel.Create(Self);
+  ResinJobLabel.Parent := GbResinProfile;
+  ResinJobLabel.SetBounds(15, 228, 680, 84);
+  ResinJobLabel.AutoSize := False;
+  ResinJobLabel.ShowAccelChar := False;
+  ResinJobLabel.WordWrap := True;
+  ResinJobLabel.Caption := 'No resin job loaded. Slice in MultiSlicer (step 8, Resina) and open the .zip here.';
+  GetResinBrands(ResinBrandCombo.Items);
+  ResinBrandCombo.ItemIndex := ResinBrandCombo.Items.IndexOf('Creality');
+  if ResinBrandCombo.ItemIndex < 0 then ResinBrandCombo.ItemIndex := 0;
+  GetResinModels(ResinBrandCombo.Text, ResinModelCombo.Items);
+  ResinModelCombo.ItemIndex := ResinModelCombo.Items.IndexOf('HALOT-R6');
+  if ResinModelCombo.ItemIndex < 0 then ResinModelCombo.ItemIndex := 0;
 
   { Laser Brand & Model Profile, matching router/printer layout. }
   GbLaserProfile := TGroupBox.Create(Self);
@@ -1522,6 +1584,11 @@ begin
       Result.Brand := PrinterBrandCombo.Text;
       Result.Model := PrinterModelCombo.Text;
     end;
+    if Result.MachineType = mtResin3D then
+    begin
+      Result.Brand := ResinBrandCombo.Text;
+      Result.Model := ResinModelCombo.Text;
+    end;
     Result.WorkX := Session.EnvelopeX; Result.WorkY := Session.EnvelopeY; Result.WorkZ := Session.EnvelopeZ;
   end;
 end;
@@ -1535,6 +1602,8 @@ begin
   if (Profile.MachineType = mtRouter) and
      not FindRouterProfile(Profile.Brand, Profile.Model, Router) then
     raise Exception.Create('O perfil de Router salvo nao esta disponivel nesta versao.');
+  if (Profile.MachineType = mtResin3D) and (FindResinModel(Profile.Brand, Profile.Model) < 0) then
+    raise Exception.Create('O perfil de impressora de resina salvo nao esta disponivel nesta versao.');
   if (Profile.MachineType = mtPrinter3D) and
      not FindPrinterProfile(Profile.Brand, Profile.Model, Printer) then
     raise Exception.Create('O perfil de impressora salvo nao esta disponivel nesta versao.');
@@ -1566,6 +1635,12 @@ begin
     PrinterBrandCombo.ItemIndex := PrinterBrandCombo.Items.IndexOf(Profile.Brand);
     GetPrinterModels(Profile.Brand, PrinterModelCombo.Items);
     PrinterModelCombo.ItemIndex := PrinterModelCombo.Items.IndexOf(Profile.Model);
+  end
+  else if Profile.MachineType = mtResin3D then
+  begin
+    ResinBrandCombo.ItemIndex := ResinBrandCombo.Items.IndexOf(Profile.Brand);
+    GetResinModels(Profile.Brand, ResinModelCombo.Items);
+    ResinModelCombo.ItemIndex := ResinModelCombo.Items.IndexOf(Profile.Model);
   end;
   SelectionChanged(MachineType);
   { Os perfis preenchem valores de fabrica: os valores salvos prevalecem. }
@@ -1873,6 +1948,134 @@ procedure TMainForm.RouterTravelChanged(Sender: TObject);
 begin
   if MachineType.ItemIndex <> 0 then Exit;
   Session.SetWorkEnvelope(SpRouterX.Value, SpRouterY.Value, SpRouterZ.Value);
+end;
+
+procedure TMainForm.ResinBrandChanged(Sender: TObject);
+begin
+  GetResinModels(ResinBrandCombo.Text, ResinModelCombo.Items);
+  if ResinModelCombo.Items.Count > 0 then ResinModelCombo.ItemIndex := 0;
+  ResinModelChanged(nil);
+end;
+
+procedure TMainForm.ResinModelChanged(Sender: TObject);
+var K: Integer; M: TResinModel;
+begin
+  K := FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text);
+  if K < 0 then
+  begin
+    ResinSpecsLabel.Caption := 'Model not found in the resin catalog.';
+    Exit;
+  end;
+  M := RESIN_MODELS[K];
+  Session.SetWorkEnvelope(M.X, M.Y, M.Z);
+  ResinSpecsLabel.Caption := ResinModelSummary(M) + LineEnding +
+    Format('Camada %.3f..%.3f mm. Ponto de partida: exposicao %.1f s, base %.0f s x %d camadas, elevacao %.0f mm a %.0f mm/min.',
+      [M.MinLayer, M.MaxLayer, M.Exposure, M.BottomExposure, M.BottomLayers, M.LiftHeight, M.LiftSpeed], InvariantFS) +
+    LineEnding + M.Notes + LineEnding + 'Fonte: ' + M.SourceURL;
+  if FHasResinJob then CheckResinJobUI;
+end;
+
+function TMainForm.CheckResinJobUI: Boolean;
+var K, I: Integer; Errors, Warnings: TStringList; Txt: string;
+begin
+  Result := False;
+  if not FHasResinJob then Exit;
+  K := FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text);
+  Errors := TStringList.Create; Warnings := TStringList.Create;
+  try
+    if K >= 0 then CheckResinJob(FResinJob, RESIN_MODELS[K], Errors, Warnings)
+    else Errors.Add('Escolha a impressora de resina.');
+    Txt := ExtractFileName(FResinJob.FileName) + LineEnding + ResinJobSummary(FResinJob);
+    for I := 0 to Errors.Count - 1 do Txt := Txt + LineEnding + 'ERRO: ' + Errors[I];
+    for I := 0 to Warnings.Count - 1 do Txt := Txt + LineEnding + 'Aviso: ' + Warnings[I];
+    if Errors.Count = 0 then Txt := Txt + LineEnding + 'Pacote conferido para esta impressora.';
+    ResinJobLabel.Caption := Txt;
+    if Errors.Count > 0 then ResinJobLabel.Font.Color := clSuiteDanger
+    else ResinJobLabel.Font.Color := clDefault;
+    Result := Errors.Count = 0;
+  finally
+    Errors.Free; Warnings.Free;
+  end;
+end;
+
+procedure TMainForm.OpenResinJob(const AFileName: string);
+var Err: string; K: Integer;
+begin
+  if not LoadResinJob(AFileName, FResinJob, Err) then
+  begin
+    FHasResinJob := False;
+    Log('Pacote de resina: ' + Err);
+    MessageDlg('Resin job', Err, mtError, [mbOK], 0);
+    Exit;
+  end;
+  FHasResinJob := True;
+  if not Session.Connected and (MachineType.ItemIndex <> Ord(mtResin3D)) then
+  begin
+    MachineType.ItemIndex := Ord(mtResin3D);
+    SelectionChanged(MachineType);
+  end;
+  { o pacote do MultiSlicer traz o codigo da maquina: seleciona se o usuario
+    ainda nao tem um equipamento de resina escolhido com outra tela }
+  K := FindResinModel('', FResinJob.MachineCode);
+  if (K >= 0) and ((RESIN_MODELS[K].ResX <> FResinJob.ResX) or (RESIN_MODELS[K].ResY <> FResinJob.ResY)) then K := -1;
+  if (K >= 0) and (FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text) <> K) and
+     (EquipmentCombo.ItemIndex < 0) then
+  begin
+    ResinBrandCombo.ItemIndex := ResinBrandCombo.Items.IndexOf(RESIN_MODELS[K].Brand);
+    GetResinModels(ResinBrandCombo.Text, ResinModelCombo.Items);
+    ResinModelCombo.ItemIndex := ResinModelCombo.Items.IndexOf(RESIN_MODELS[K].Model);
+  end;
+  ResinModelChanged(nil);
+  FileLabel.Caption := ExtractFileName(AFileName);
+  FileLabel.Hint := AFileName;
+  Pages.ActivePage := ConfigTab;
+  Log('Pacote de resina aberto: ' + AFileName);
+  Log(ResinJobSummary(FResinJob));
+  if CheckResinJobUI then Log('Pacote conferido para ' + ResinBrandCombo.Text + ' ' + ResinModelCombo.Text + '.')
+  else Log('Pacote com erros para a impressora escolhida: veja a aba Config.');
+end;
+
+procedure TMainForm.ResinOpenClick(Sender: TObject);
+var D: TOpenDialog;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    D.Title := 'Open Resin Job';
+    D.Filter := 'Resin job package|*.zip|All files|*.*';
+    D.Options := [ofFileMustExist, ofEnableSizing];
+    if D.Execute then OpenResinJob(D.FileName);
+  finally
+    D.Free;
+  end;
+end;
+
+procedure TMainForm.ResinCopyClick(Sender: TObject);
+var D: TSelectDirectoryDialog; Dest: string;
+begin
+  if not FHasResinJob then
+  begin
+    Log('Abra um pacote de resina (.zip) antes de copiar.');
+    Exit;
+  end;
+  if not CheckResinJobUI then
+  begin
+    Log('O pacote nao confere com a impressora escolhida. Corrija antes de copiar.');
+    Exit;
+  end;
+  D := TSelectDirectoryDialog.Create(Self);
+  try
+    D.Title := 'USB drive (or folder) for the resin printer';
+    if not D.Execute then Exit;
+    try
+      Dest := CopyResinJob(FResinJob, D.FileName);
+      Log('Pacote copiado para ' + Dest + '. Se a impressora nao ler o ZIP, converta no ' +
+        'software do fabricante (HALOT BOX, CHITUBOX ou UVtools) para o formato nativo.');
+    except
+      on E: Exception do Log('Falha ao copiar: ' + E.Message);
+    end;
+  finally
+    D.Free;
+  end;
 end;
 
 procedure TMainForm.PrinterBrandChanged(Sender: TObject);
@@ -2485,6 +2688,7 @@ begin
   GbLaserProfile.Visible := MachineType.ItemIndex = 1;
   GbPrinterProfile.Visible := MachineType.ItemIndex = 2;
   GbRouterProfile.Visible := MachineType.ItemIndex = 0;
+  GbResinProfile.Visible := MachineType.ItemIndex = Ord(mtResin3D);
   GbPrinterTemps.Visible := MachineType.ItemIndex = 2;
   GbSideTemperatures.Visible := MachineType.ItemIndex = 2;
 
@@ -2577,6 +2781,12 @@ begin
         BaudCombo.Items.Add('9600');
         PrinterModelChanged(nil);
       end;
+      3: { Resin 3D Printer (MSLA) }
+      begin
+        BtnOpen.Hint := 'Open resin job package (.zip with PNG layers + run.gcode) - Ctrl+O';
+        BaudCombo.Items.Add('115200');
+        ResinModelChanged(nil);
+      end;
     end;
   finally
     BaudCombo.Items.EndUpdate;
@@ -2596,6 +2806,12 @@ end;
 procedure TMainForm.ConnectClick(Sender: TObject);
 var Endpoint: string; Baud, PortNumber: Integer; Simulator: TSimulatorTransport; Printer:TPrinterProfile;
 begin
+  if not Session.Connected and (MachineType.ItemIndex = Ord(mtResin3D)) then
+  begin
+    Log('Impressora de resina (MSLA): nao ha conexao serial. Abra o pacote .zip, confira e copie para o pendrive; ' +
+      'converta para o formato da impressora no software do fabricante se ela nao ler o ZIP.');
+    Exit;
+  end;
   if not Session.Connected and (MachineType.ItemIndex=Ord(mtPrinter3D)) and
     (CommunicationMode.ItemIndex<>2) and
     FindPrinterProfile(PrinterBrandCombo.Text,PrinterModelCombo.Text,Printer) and Printer.CatalogOnly then begin
@@ -2673,7 +2889,10 @@ begin
   D := TOpenDialog.Create(Self);
   try
     D.Title := 'Open Program';
-    if MachineType.ItemIndex = 2 then begin
+    if MachineType.ItemIndex = Ord(mtResin3D) then begin
+      D.Title := 'Open Resin Job';
+      D.Filter := 'Resin job package|*.zip|All files|*.*';
+    end else if MachineType.ItemIndex = 2 then begin
       D.Title := 'Open 3D Printer G-code';
       D.Filter := 'G-code files|*.gcode;*.gco;*.nc;*.ngc|All files|*.*';
     end else begin
@@ -2743,6 +2962,11 @@ var
 begin
   HasContract := False;
   if (AFileName = '') or not FileExists(AFileName) then Exit;
+  if IsResinPackage(AFileName) then
+  begin
+    OpenResinJob(AFileName);
+    Exit;
+  end;
   Origin := soNone;
   SL := TStringList.Create;
   try

@@ -3,7 +3,8 @@ program test_slicer_app;
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces, Forms, Graphics, Classes, SysUtils, Math, Spin, StdCtrls, multislicer_main,
   multisuite_gcode_writer, multislicer_mesh, multislicer_pipeline, multislicer_stl, multislicer_types,
   multislicer_userdata, multislicer_materials, multislicer_scene, multicad_camera, multislicer_quality,
-  multicnc_types, multicnc_equipment, ExtCtrls, Controls, ComCtrls, multislicer_meshcheck, fpjson, jsonparser, multisuite_controls;
+  multicnc_types, multicnc_equipment, ExtCtrls, Controls, ComCtrls, multislicer_meshcheck, fpjson, jsonparser, multisuite_controls,
+  multislicer_resin_page, zipper;
 var Header:TSuiteGCodeHeader; PrintBounds:TSuiteBounds;
   MaterialPreview: TBitmap;
   SavedProject, ModelPath: TJSONData; RelativeModelPath: string;
@@ -47,6 +48,10 @@ begin
     EqStore.Put(Eq);
     Eq.Name := 'Caseira'; Eq.Brand := 'Maurinsoft'; Eq.Model := 'Prototipo';
     Eq.SerialPort := 'COM9'; Eq.WorkX := 200; Eq.WorkY := 190; Eq.WorkZ := 180;
+    EqStore.Put(Eq);
+    Eq := DefaultEquipmentProfile;
+    Eq.Name := 'Minha HALOT'; Eq.MachineType := mtResin3D;
+    Eq.Brand := 'Creality'; Eq.Model := 'HALOT-R6';
     EqStore.Put(Eq);
   finally
     EqStore.Free;
@@ -436,8 +441,8 @@ begin
     Check(F.ValidateJob, 'converted part validates');
     { equipamento do MultiCNC no topo: marca/modelo completam o perfil }
     EqBox := F.Equipment;
-    Check((EqBox.Items.Count = 3) and (EqBox.Items[0] = 'Ajuste manual') and (EqBox.Items.IndexOf('Router da oficina') < 0),
-      'equipment combo lists only the 3D printers plus manual');
+    Check((EqBox.Items.Count = 4) and (EqBox.Items[0] = 'Ajuste manual') and (EqBox.Items.IndexOf('Router da oficina') < 0) and
+      (EqBox.Items.IndexOf('Minha HALOT') = 3), 'equipment combo lists the 3D printers (FDM, then resin) plus manual');
     Check(EqBox.Parent.ClassName = 'TSuiteHeader', 'equipment combo sits on the header like the other programs');
     EqBox.ItemIndex := EqBox.Items.IndexOf('Minha S1'); EqBox.OnChange(EqBox);
     Check(F.HasMachine and (F.Machine.Model = 'Ender-3 S1'), 'brand/model found in the catalog');
@@ -599,6 +604,32 @@ begin
     DelPartBtn.Click;
     Check(F.Scene.Count = I - 1, 'Scene count decreased after deleting piece');
     Check(ObjList.Items.Count = I - 1, 'ObjectList count decreased after deleting piece');
+
+    { impressora de resina: etapa 8, tela LCD como mesa, previa e ZIP }
+    EqBox := F.Equipment;
+    EqBox.ItemIndex := EqBox.Items.IndexOf('Minha HALOT'); EqBox.OnChange(EqBox);
+    Check(F.ResinMode and (F.ResinPage.CurrentModel.Model = 'HALOT-R6'), 'resin equipment opens the resin step');
+    Check(SameValue(F.Scene.BedX, 130.56, 1e-6) and SameValue(F.Scene.BedY, 82.62, 1e-6) and
+      SameValue(F.Scene.BedZ, 160, 1e-6), 'resin step uses the HALOT-R6 LCD as the bed');
+    Mesh.Clear; AddBox(Mesh, 0, 0, 0, 20, 15, 4); TSTLImporter.SaveBinary(Mesh, FN);
+    F.OpenFile(FN);
+    while F.Scene.Count > 1 do
+    begin
+      for I := 0 to F.Scene.Count - 1 do F.Scene[I].Selected := I = 0;
+      F.RemoveSelected;
+    end;
+    F.Scene[0].Selected := True;
+    F.CenterModel;
+    F.ResinPage.UpdatePreview;
+    Check(F.ResinPage.Settings.ResX = 2560, 'resin settings from the catalog');
+    F.ResinPage.ExportTo(Output + '.zip', True);
+    Check(F.ResinPage.Ready and FileExists(Output + '.zip') and (F.ResinPage.Report.Layers > 150) and
+      (F.ResinPage.Report.Pillars > 5), 'resin ZIP exported with supports');
+    Check(F.ExportedFile = Output + '.zip', 'resin ZIP is the file sent to MultiCNC');
+    DeleteFile(Output + '.zip');
+    F.ShowStep(0);
+    Check(not F.ResinMode and SameValue(F.Scene.BedX, TFloatSpinEdit(F.FindComponent('BedX')).Value, 1e-6),
+      'leaving the resin step restores the FDM bed');
 
     Writeln('MultiSlicer GUI: OK (suite UI, centering, validation, profiles, start/end G-code, persistence, 3D scene, picking, transform panel, undo, labels, quality profiles, supports, pillars, blockers, brim, raft, layers, export, 3D preview, threaded slicing, project, mesh check, drag and drop, equipment)');
   finally F.Free; Mesh.Free; DeleteFile(ProfileDir + PathDelim + 'multislicer.json'); RemoveDir(ProfileDir + PathDelim + 'materials'); RemoveDir(ProfileDir + PathDelim + 'quality'); RemoveDir(ProfileDir); G.Free; DeleteFile(FN); DeleteFile(Output); DeleteFile(BadOutput); DeleteFile(EqFile); DeleteFile(EqFile + '.bak'); end;

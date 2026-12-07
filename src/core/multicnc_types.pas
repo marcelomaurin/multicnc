@@ -8,7 +8,9 @@ uses
   SysUtils, StrUtils, multisuite_numfmt;
 
 type
-  TMachineType = (mtRouter, mtLaser, mtPrinter3D);
+  { mtResin3D: impressora de resina (MSLA). Nao recebe G-code pela serial:
+    o trabalho vai num pacote de camadas (pendrive/rede), ver multicnc_resin_job. }
+  TMachineType = (mtRouter, mtLaser, mtPrinter3D, mtResin3D);
   TMachineState = (msDisconnected, msConnecting, msIdle, msRunning,
     msPaused, msAlarm, msError);
   TAxis = (axX, axY, axZ, axA, axE);
@@ -131,6 +133,8 @@ begin
         Result.HasExtruder := True;
         Result.HasFan := True;
       end;
+    mtResin3D:
+      Result.Axes := [axZ];
   end;
 end;
 
@@ -140,6 +144,7 @@ begin
     mtRouter: Result := 'Router';
     mtLaser: Result := 'Laser';
     mtPrinter3D: Result := 'Printer3D';
+    mtResin3D: Result := 'Resin3D';
   end;
 end;
 

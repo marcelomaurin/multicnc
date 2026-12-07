@@ -16,10 +16,12 @@ Entrada (STL/3MF) -> conferência da malha -> cena -> fatiamento -> prévia -> G
 | | `multislicer_infill` | gyroid e retilíneo (recorte em lote pela Clipper) |
 | | `multislicer_printers`, `multislicer_materials`, `multislicer_quality`, `multislicer_userdata` | perfis prontos e do usuário em JSON |
 | | `multislicer_machines` | catálogo por marca/modelo (Cura + fichas): volume, extrusora, limites, nivelamento, G-code inicial/final |
+| | `multislicer_resin`, `multislicer_png` | impressora de resina (MSLA): camadas em imagem, hastes e jangada, pacote ZIP (PNG + run.gcode); ver `docs/IMPRESSORAS_RESINA.md` |
 | | `multislicer_project` | projeto `.mslice` |
 | `src/ui` | `multislicer_view3d` | mesa e peças em 3D (renderizador por software do MultiCAD) e modo prévia |
 | | `multislicer_toolpath3d` | trajetórias como fitas por camada/papel |
 | | `multislicer_view` | prévia 2D da camada (opção) |
+| | `multislicer_resin_page` | etapa 8 Resina (MSLA): impressora, resina, exposição, hastes, prévia da camada e exportação em thread |
 | `src/app` | `multislicer_main` | tela no padrão da suíte, thread de fatiamento, projeto, equipamento do MultiCNC |
 
 Compartilhado: `src/shared` (geometria, arc fitting, Clipper2), `src/core/multicnc_equipment`
