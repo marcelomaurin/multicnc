@@ -81,6 +81,7 @@ function DefaultTestCatalog:TTestDefinitions;begin SetLength(Result,0);
  Add(Result,'MultiPhysics','FEM: benchmarks analiticos B1-B8','multiphysics/tests/test_fem_benchmarks.lpr','multiphysics/tests/test_fem_benchmarks');
  Add(Result,'MultiPhysics','Projeto .mphys e analise com fidelidade','multiphysics/tests/test_project_analysis.lpr','multiphysics/tests/test_project_analysis');
  Add(Result,'MultiPhysics','Netlist SPICE e transitorio RC','multiphysics/tests/test_circuit_netlist.lpr','multiphysics/tests/test_circuit_netlist');
+ Add(Result,'MultiPhysics','Escoamento externo (Lattice Boltzmann)','multiphysics/tests/test_cfd.lpr','multiphysics/tests/test_cfd');
  Add(Result,'MultiPhysics','Contato colado e importacao da montagem','multiphysics/tests/test_assembly_contact.lpr','multiphysics/tests/test_assembly_contact');
  Add(Result,'MultiPhysics','CalculiX: deck, leitor frd e comparacao','multiphysics/tests/test_ccx.lpr','multiphysics/tests/test_ccx');
  Add(Result,'MultiPhysics','Modelos de sistema: motor, CNC, falhas, MNA','multiphysics/tests/test_system_models.lpr','multiphysics/tests/test_system_models');

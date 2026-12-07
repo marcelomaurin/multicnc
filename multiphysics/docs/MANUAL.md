@@ -1,13 +1,13 @@
-# MultiPhysics 0.2 — manual do usuário
+# MultiPhysics 0.2.2 — manual do usuário
 
-O MultiPhysics simula fisicamente uma montagem antes de fabricar: deformação e tensão (estrutural), temperatura (térmica), dilatação (termomecânica), frequências naturais (modal), o comportamento de um sistema eletromecânico no tempo, uma CNC virtual, circuitos e flutuação. Ele **não comanda a máquina real**: isso é do MultiCNC.
+O MultiPhysics simula fisicamente uma montagem antes de fabricar: deformação e tensão (estrutural), temperatura (térmica), dilatação (termomecânica), frequências naturais (modal), escoamento de ar ou água em volta da peça (CFD), o comportamento de um sistema eletromecânico no tempo, uma CNC virtual, circuitos e flutuação. Ele **não comanda a máquina real**: isso é do MultiCNC.
 
 Todo resultado mostra a **fidelidade**:
 
 | Rótulo | Quando aparece |
 |---|---|
 | **ENGENHARIA** | Análise por elementos finitos (FEM) com malha sem elementos invertidos e estudo de convergência com variação menor que 5% entre a malha pedida e uma 1,5 vez mais grossa. |
-| **ESTIMATIVA** | Convergência não verificada ou acima de 5%, ou modelos reduzidos (sistema, CNC, fluido, flutuação). |
+| **ESTIMATIVA** | Convergência não verificada ou acima de 5%, modelos reduzidos (sistema, CNC, fluido, flutuação) e todo escoamento (CFD). |
 | **VALIDADO** | Nunca é atribuído pelo programa: exige comparação com ensaio ou referência. |
 
 Os exemplos citados abaixo ficam em `documentation/models/multiphysics` na instalação (no código-fonte, `models/multiphysics`).
@@ -34,7 +34,7 @@ Unidades na tela: mm, MPa, °C, N, W. No arquivo do projeto (`.mphys`, JSON) tud
    A face pode ser só o nome (`xmin`, `lateral`, `lado0` — vale em todas as primitivas da peça) ou o nome completo `PECA/primitiva/face`.
 4. **Malha** — tamanho dos elementos em mm, TET10 (recomendado) e estudo de convergência. Gerar malha mostra nós, elementos e qualidade.
 5. **Resolver** — análise (estática, térmica, termomecânica, modal), número de modos e solver: **FEM próprio** ou **CalculiX (ccx)** se instalado.
-6. **Resultados** — campo (deslocamento, von Mises, fator de segurança, temperatura, modos), deformada com escala automática ou manual, animação dos modos, resumo com máximos, reações, frequências e massa efetiva. Exporta CSV, relatório HTML (com imagem) e VTK para o ParaView.
+6. **Resultados** — gráfico (deslocamento resultante URES ou componentes UX, UY, UZ, von Mises, fator de segurança, temperatura, modos), deformada com escala automática ou manual e contorno tracejado da forma original, setas verdes nas fixações e vermelhas nas cargas, animação dos modos, resumo com máximos, reações, frequências e massa efetiva. No canto da vista: modelo, estudo, tipo de gráfico e escala de deformação; à direita, a legenda com 11 valores. Exporta CSV, relatório HTML (com imagem) e VTK para o ParaView.
 
 ## 3. Simulações passo a passo
 
@@ -69,6 +69,20 @@ Etapa **Circuito**: escreva a netlist (estilo SPICE) e clique em Resolver circui
 ### S9 / S11 — Ambiente, fluido e atmosfera
 Etapa **Ambiente**: escolha Ar, Água ou Vácuo, ou informe a altitude e clique **Atmosfera ISA** (temperatura, pressão, densidade, viscosidade e velocidade do som de 0 a 20 km). **Estimar arrasto e empuxo** calcula pressão dinâmica, arrasto com o Cd informado e empuxo; acima de Mach 0,3 o programa avisa que a hipótese incompressível não vale. ESTIMATIVA, não é CFD.
 
+### S13 — Escoamento externo (CFD, túnel de vento virtual)
+Botão **Demonstração: cilindro no vento** na etapa **Ambiente** (cilindro de 100 mm em ar a 2 m/s), ou para a sua montagem:
+1. **Ambiente** — escolha o fluido (Ar, Água ou Atmosfera ISA), a velocidade, a **direção do escoamento** (±X, ±Y, ±Z) e a **resolução** (células no maior eixo da caixa; 64 é o padrão, 96 a 128 para mais detalhe e mais tempo).
+2. **Simular escoamento (CFD)** — ou etapa Resolver → Escoamento externo (CFD) → Resolver. O cálculo roda em segundo plano, mostra o progresso e pode ser cancelado. Um modelo como a demonstração leva cerca de 15 s.
+3. **Resultados** — gráficos:
+   - **Trajetórias (velocidade / pressão)**: linhas de corrente que saem de uma grade a montante do corpo, coloridas pelo campo; a esteira aparece como linhas azuis atrás do corpo.
+   - **Corte: velocidade / pressão**: plano normal a X, Y ou Z na posição escolhida (%).
+   - **Pressão na superfície**: sobrepressão na face frontal (vermelho), sucção nas laterais (azul).
+   O resumo traz a força do fluido no corpo, o Cd na direção do escoamento, o bloqueio da caixa e os números de Reynolds físico e da grade. O VTK grava a grade inteira (velocidade, pressão, células sólidas) para o ParaView; o CSV grava a pressão nos nós da superfície.
+
+Como funciona: método de Lattice Boltzmann (D3Q19, colisão BGK com turbulência de submalha Smagorinsky) numa grade de cubos em volta da malha; as células dentro dos tetraedros são parede. A entrada e as laterais impõem a velocidade do escoamento livre, a saída fixa a pressão de referência, e a pressão mostrada é relativa à média da face de entrada. O resultado é a média dos últimos passos (a esteira oscila).
+
+Limites (por isso é sempre ESTIMATIVA): a grade não resolve a camada limite; com ar ou água reais o Reynolds simulado é bem menor que o físico, então o padrão do escoamento é qualitativo e o Cd é indicativo; com folgas laterais de 0,8 corpo o bloqueio fica perto de 15% e eleva pressão e arrasto (o resumo avisa acima de 10%); escoamento incompressível (até Mach 0,3); sem transferência de calor nem acoplamento com a estrutura. Num cubo o teste automático dá Cd ≈ 2,0 e Cp de estagnação ≈ 1,4 (teoria ≈ 1,05 e 1 em túnel sem bloqueio).
+
 ### S10 — Flutuação de um casco
 Exemplo `casco_flutuacao.mphys` (caixa de madeira 1 × 0,4 × 0,3 m): gere a malha e use **Flutuação da montagem**. O programa acha o calado em que o empuxo iguala o peso, o centro de empuxo e a altura metacêntrica GM (inclinação pequena em torno de X): GM > 0 é estável.
 
@@ -87,7 +101,7 @@ O CalculiX (ccx) é um solver FEM gratuito que serve de comparação. Ele não v
 | `.massembly` | Montagem do MultiAssembly (importação). |
 | `.csv` | Resultado por nó ou séries temporais. |
 | `.html` + `.png` | Relatório com imagem, resumo, peças, condições e registro do solver. |
-| `.vtk` | Malha e campos para o ParaView. |
+| `.vtk` | Malha e campos para o ParaView; no escoamento, a grade com velocidade, pressão e células sólidas. |
 | `.inp` / `.frd` | Entrada e resultado do CalculiX. |
 
 ## 6. Limites desta versão
@@ -95,9 +109,9 @@ O CalculiX (ccx) é um solver FEM gratuito que serve de comparação. Ele não v
 - Elementos de lados retos: cilindros são aproximados por polígonos (erro de volume de ≈ 1% com 32 segmentos).
 - Contato só colado (sem atrito, sem separação); material linear elástico; pequenos deslocamentos.
 - Geometria só por primitivas (caixa, cilindro/tubo/cone/setor, prisma); STL do MultiCAD ainda não vira malha.
-- Fluido, sistema, CNC e flutuação são modelos reduzidos (ESTIMATIVA); não há CFD.
+- Fluido, sistema, CNC e flutuação são modelos reduzidos (ESTIMATIVA); o escoamento 3D (CFD) é qualitativo, sem camada limite nem acoplamento térmico ou estrutural (ver S13).
 - Modelos muito grandes ficam lentos (o solver direto é escolhido pelo menor custo; acima do limite de memória usa gradiente conjugado).
 
 ## 7. Conferência automática
 
-Os testes de console em `multiphysics/tests` (Central de Testes da suíte) conferem o FEM contra soluções analíticas (barra, viga, parede térmica, aleta, tensão térmica, frequências, massa efetiva), o contato colado, a importação da montagem, o projeto `.mphys`, o CalculiX (deck e leitor), circuitos, modelos de sistema e flutuação. Para rodar: `powershell -ExecutionPolicy Bypass -File multiphysics\tests\run_all.ps1`.
+Os testes de console em `multiphysics/tests` (Central de Testes da suíte) conferem o FEM contra soluções analíticas (barra, viga, parede térmica, aleta, tensão térmica, frequências, massa efetiva), o contato colado, a importação da montagem, o projeto `.mphys`, o CalculiX (deck e leitor), circuitos, modelos de sistema, flutuação e o escoamento externo (`test_cfd`). Para rodar: `powershell -ExecutionPolicy Bypass -File multiphysics\tests\run_all.ps1`.

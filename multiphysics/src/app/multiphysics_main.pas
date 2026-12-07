@@ -23,7 +23,7 @@ uses
   multiphysics_machine_faults, multiphysics_netlist, multiphysics_units,
   multiphysics_view3d, multiphysics_chart, multiphysics_assembly_import, multiphysics_coupling,
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
-  multiphysics_stl, multiphysics_ccx, Process;
+  multiphysics_stl, multiphysics_ccx, multiphysics_cfd, Process;
 
 const
   STEP_COUNT = 10;
@@ -34,9 +34,12 @@ type
   private
     FRun: TAnalysisRun;
     FKind: TAnalysisKind;
+    FCFD: TCFDSolver;
   public
     Ok: Boolean;
     constructor Create(ARun: TAnalysisRun; AKind: TAnalysisKind);
+    { escoamento: roda o solver ja montado }
+    constructor CreateCFD(ACFD: TCFDSolver);
     procedure Execute; override;
   end;
 
@@ -56,6 +59,24 @@ type
     ManagerProcess: TProcess;
     ManagerTimer: TTimer;
     ManagerOutput: string;
+    { escoamento externo (CFD) }
+    CFD: TCFDSolver;
+    HasCFD: Boolean;
+    SolveIsCFD: Boolean;
+    CFDLines: TCFDLines;
+    CFDSurface: TDoubleArrayCFD;
+    CFDFitKind: Integer;     { -1 = ainda nao enquadrado; 0 = dominio; 1 = corpo }
+    CbFlowDir, CbCutAxis: TComboBox;
+    EdCFDRes: TSpinEdit;
+    EdCutPos: TFloatSpinEdit;
+    CkLoads, CkUndeformed: TCheckBox;
+    procedure StartCFD(Sync: Boolean);
+    procedure FinishCFD(Ok: Boolean);
+    procedure ShowCFDField;
+    procedure CFDClick(Sender: TObject);
+    procedure CFDDemoClick(Sender: TObject);
+    function StudyName: string;
+    function SelectField(const Prefix: string): Boolean;
     procedure RecordHistory;
     procedure ResetHistory;
     procedure UndoClick(Sender: TObject);
@@ -164,7 +185,7 @@ type
     procedure RefreshFaceCombo;
     procedure UpdateBCUnits;
     procedure UpdatePrimLabels;
-    procedure ShowMarks;
+    procedure ShowMarks(AsGlyphs: Boolean = False);
     procedure ShowResultField;
     procedure ApplySettingsFromUI;
     function SelectedPart: TPhysicsPart;
@@ -371,7 +392,7 @@ begin
   Header.Parent := Self;
   Header.Align := alTop;
   Header.Height := 72;
-  Header.Setup('MultiPhysics', 'Simulacao fisica da montagem: estrutural, termica, modal, sistema e circuitos', sikPhysics);
+  Header.Setup('MultiPhysics', 'Simulacao fisica da montagem: estrutural, termica, modal, escoamento, sistema e circuitos', sikPhysics);
   Badge := TSuiteBadge.Create(Self);
   Badge.Parent := Header;
   Badge.SetBounds(Header.ClientWidth - 330, 22, 300, 28);
@@ -472,8 +493,8 @@ begin
   Chart.Align := alClient;
   Chart.Visible := False;
 
-  Log.Lines.Add('MultiPhysics 0.2.1: FEM proprio (TET4/TET10) estatico, termico, termomecanico e modal;');
-  Log.Lines.Add('sistema eletromecanico, CNC virtual e circuitos com modelos reduzidos (ESTIMATIVA).');
+  Log.Lines.Add('MultiPhysics 0.2.2: FEM proprio (TET4/TET10) estatico, termico, termomecanico e modal;');
+  Log.Lines.Add('escoamento externo 3D (Lattice Boltzmann), sistema eletromecanico, CNC virtual e circuitos (ESTIMATIVA).');
   FUpdating := False;
   LoadConfig;
   RefreshAll;
@@ -531,9 +552,11 @@ begin
   if SolveThread <> nil then
   begin
     FEMCancelRequested := True;
+    if CFD <> nil then CFD.CancelRequested := True;
     SolveThread.WaitFor;
     FreeAndNil(SolveThread);
   end;
+  CFD.Free;
   RuntimeTimer.Enabled := False;
   ManagerTimer.Enabled := False;
   // FormCloseQuery impede fechar enquanto o gerenciador instala.
@@ -602,6 +625,7 @@ begin
   if History.Push(P.ToJSON) then
   begin
     HasResult := False;
+    HasCFD := False;
     if View <> nil then
     begin
       View.ClearScalar;
@@ -635,6 +659,7 @@ begin
     P.FileName := FN;
     Run.Mesh.Clear;
     HasResult := False;
+    HasCFD := False;
     SetBadge('Sem resultado', clSuiteFaint);
     RefreshAll;
     P.Modified := (SavedState = '') or (P.ToJSON <> SavedState);
@@ -997,7 +1022,7 @@ var
   B: TSuiteButton;
 begin
   CbAnalysis := Combo(S, 'Analise', 16, 44, 290);
-  CbAnalysis.Items.CommaText := '"Estatica linear","Termica permanente","Termomecanica","Modal (frequencias naturais)"';
+  CbAnalysis.Items.CommaText := '"Estatica linear","Termica permanente","Termomecanica","Modal (frequencias naturais)","Escoamento externo (CFD)"';
   CbAnalysis.ItemIndex := 0;
   Lbl(S, 'Modos (modal)', 16, 96, 140, 18);
   EdModes := TSpinEdit.Create(Self);
@@ -1029,27 +1054,37 @@ begin
 end;
 
 procedure TMultiPhysicsForm.BuildResultsPage(S: TScrollBox);
+
+  function Check(const ACaption: string; X, Y: Integer; AChecked: Boolean): TCheckBox;
+  begin
+    Result := TCheckBox.Create(Self);
+    Result.Parent := S;
+    Result.SetBounds(X, Y, 140, 22);
+    Result.Caption := ACaption;
+    Result.Checked := AChecked;
+    Result.OnClick := @FieldChange;
+  end;
+
 begin
-  CbField := Combo(S, 'Campo', 16, 44, 290);
+  CbField := Combo(S, 'Grafico', 16, 44, 290);
   CbField.OnChange := @FieldChange;
-  CkDeformed := TCheckBox.Create(Self);
-  CkDeformed.Parent := S;
-  CkDeformed.SetBounds(16, 96, 140, 22);
-  CkDeformed.Caption := 'Deformada';
-  CkDeformed.Checked := True;
-  CkDeformed.OnClick := @FieldChange;
-  CkAnimate := TCheckBox.Create(Self);
-  CkAnimate.Parent := S;
-  CkAnimate.SetBounds(166, 96, 140, 22);
-  CkAnimate.Caption := 'Animar';
-  CkAnimate.OnClick := @FieldChange;
-  EdScale := Num(S, 'Escala da deformada (0 = automatica)', 16, 122, 140, 0, 1e9, 0, 1);
+  CkDeformed := Check('Deformada', 16, 96, True);
+  CkAnimate := Check('Animar', 166, 96, False);
+  CkUndeformed := Check('Contorno original', 16, 120, True);
+  CkLoads := Check('Fixacoes e cargas', 166, 120, True);
+  EdScale := Num(S, 'Escala da deformada (0 = automatica)', 16, 146, 140, 0, 1e9, 0, 1);
   EdScale.OnChange := @FieldChange;
-  LbSummary := Lbl(S, 'Resolva uma analise para ver os resultados.', 16, 180, 290, 260);
+  CbCutAxis := Combo(S, 'Corte (CFD): plano', 16, 198, 140);
+  CbCutAxis.Items.CommaText := '"Normal a X","Normal a Y","Normal a Z"';
+  CbCutAxis.ItemIndex := 2;
+  CbCutAxis.OnChange := @FieldChange;
+  EdCutPos := Num(S, 'Posicao do corte (%)', 166, 198, 140, 0, 100, 50, 0);
+  EdCutPos.OnChange := @FieldChange;
+  LbSummary := Lbl(S, 'Resolva uma analise para ver os resultados.', 16, 252, 290, 300);
   LbSummary.Font.Color := clSuiteText;
-  Btn(S, 'Exportar CSV', 16, 450, 140, 32, sikExport, @ExportCSVClick);
-  Btn(S, 'Relatorio HTML', 166, 450, 140, 32, sikFile, @ReportClick);
-  Btn(S, 'VTK (ParaView)', 16, 490, 140, 32, sikExport, @ExportVTKClick);
+  Btn(S, 'Exportar CSV', 16, 560, 140, 32, sikExport, @ExportCSVClick);
+  Btn(S, 'Relatorio HTML', 166, 560, 140, 32, sikFile, @ReportClick);
+  Btn(S, 'VTK (ParaView)', 16, 600, 140, 32, sikExport, @ExportVTKClick);
 end;
 
 procedure TMultiPhysicsForm.BuildSystemPage(S: TScrollBox);
@@ -1122,7 +1157,22 @@ begin
   Btn(S, 'Flutuacao da montagem (calado e GM)', 16, 372, 290, 32, sikAssembly, @AssemblyFlotationClick);
   Lbl(S, 'Formulas reduzidas (pressao dinamica, arrasto Cd, empuxo hidrostatico): ESTIMATIVA, nao e CFD. ' +
     'Acima de Mach 0,3 a hipotese incompressivel nao vale. A flutuacao da montagem usa a malha e as massas ' +
-    'das pecas: calado de equilibrio, centro de empuxo e altura metacentrica (inclinacao em torno de X).', 16, 414, 290, 170);
+    'das pecas: calado de equilibrio, centro de empuxo e altura metacentrica (inclinacao em torno de X).', 16, 414, 290, 120);
+  Lbl(S, 'Escoamento 3D (tunel de vento virtual)', 16, 540, 290, 20).Font.Style := [fsBold];
+  CbFlowDir := Combo(S, 'Direcao do escoamento', 16, 562, 140);
+  CbFlowDir.Items.CommaText := '+X,-X,+Y,-Y,+Z,-Z';
+  CbFlowDir.ItemIndex := 0;
+  Lbl(S, 'Resolucao (celulas)', 166, 562, 140, 18);
+  EdCFDRes := TSpinEdit.Create(Self);
+  EdCFDRes.Parent := S;
+  EdCFDRes.SetBounds(166, 581, 140, 26);
+  EdCFDRes.MinValue := 24; EdCFDRes.MaxValue := 160; EdCFDRes.Value := 64;
+  Btn(S, 'Simular escoamento (CFD)', 16, 618, 290, 32, sikPlay, @CFDClick).SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  Btn(S, 'Demonstracao: cilindro no vento', 16, 658, 290, 32, sikWand, @CFDDemoClick);
+  Lbl(S, 'Lattice Boltzmann D3Q19 com turbulencia de Smagorinsky numa grade em volta da malha. Usa o fluido e a ' +
+    'velocidade acima. Mostra trajetorias, cortes e pressao na superficie; calcula forca e Cd. Sempre ESTIMATIVA: ' +
+    'a grade nao resolve a camada limite e, com ar ou agua reais, simula um Reynolds menor que o fisico (o resumo ' +
+    'mostra os dois). Mais celulas = mais fiel e mais lento.', 16, 698, 290, 150);
 end;
 
 { ---------------- utilidades ---------------- }
@@ -1168,7 +1218,8 @@ begin
     CkQuadratic.Checked := P.Settings.Quadratic;
     CkConvergence.Checked := P.Settings.CheckConvergence;
     EdModes.Value := Max(1.0, P.Settings.Modes);
-    if pkModal in P.Settings.Physics then CbAnalysis.ItemIndex := 3
+    if pkFluidDrag in P.Settings.Physics then CbAnalysis.ItemIndex := 4
+    else if pkModal in P.Settings.Physics then CbAnalysis.ItemIndex := 3
     else if (pkStructural in P.Settings.Physics) and (pkThermal in P.Settings.Physics) then CbAnalysis.ItemIndex := 2
     else if pkThermal in P.Settings.Physics then CbAnalysis.ItemIndex := 1
     else CbAnalysis.ItemIndex := 0;
@@ -1259,7 +1310,9 @@ begin
     N := Tree.Items.AddChild(R, Format('Contatos (%d)', [P.ContactCount]));
     for I := 0 to P.ContactCount - 1 do Tree.Items.AddChild(N, P.Contact(I).Name);
     if HasResult then
-      Tree.Items.AddChild(R, 'Resultado: ' + AnalysisKindName(Run.Kind) + ' - ' + FidelityName(Run.Fidelity));
+      Tree.Items.AddChild(R, 'Resultado: ' + AnalysisKindName(Run.Kind) + ' - ' + FidelityName(Run.Fidelity))
+    else if HasCFD then
+      Tree.Items.AddChild(R, 'Resultado: escoamento externo (CFD) - ESTIMATIVA');
     R.Expand(True);
   finally
     Tree.Items.EndUpdate;
@@ -1439,7 +1492,7 @@ begin
   Result := True;
 end;
 
-procedure TMultiPhysicsForm.ShowMarks;
+procedure TMultiPhysicsForm.ShowMarks(AsGlyphs: Boolean);
 var
   I, J: Integer;
   B: TBoundaryCondition;
@@ -1447,6 +1500,7 @@ var
   Arrow: TVector3;
   FaceName, Prefix: string;
   Hit: Boolean;
+  Glyph: Integer;
 begin
   View.ClearMarks;
   if View = nil then Exit;
@@ -1461,6 +1515,18 @@ begin
       else Continue;
     end;
     if B.Kind = bkForce then Arrow := V3(B.X, B.Y, B.Z) else Arrow := V3(0, 0, 0);
+    { nos resultados: so simbolos (setas verdes nas fixacoes, vermelhas nas cargas) }
+    if AsGlyphs then
+    begin
+      case B.Kind of
+        bkFixed, bkDisplacement: Glyph := 1;
+        bkPressure: Glyph := 2;
+        bkForce: Glyph := 3;
+        else Continue;
+      end;
+    end
+    else
+      Glyph := 0;
     Prefix := B.TargetID + '/';
     for J := 0 to Run.Mesh.FaceNames.Count - 1 do
     begin
@@ -1469,7 +1535,7 @@ begin
       if B.TargetFace = '' then Hit := True
       else if Pos('/', B.TargetFace) > 0 then Hit := SameText(FaceName, B.TargetFace)
       else Hit := SameText(Copy(FaceName, LastDelimiter('/', FaceName) + 1, MaxInt), B.TargetFace);
-      if Hit then View.AddMark(J, Clr, Arrow);
+      if Hit then View.AddMark(J, Clr, Arrow, Glyph);
     end;
   end;
 end;
@@ -1486,6 +1552,7 @@ begin
     1: P.Settings.Physics := [pkThermal];
     2: P.Settings.Physics := [pkStructural, pkThermal];
     3: P.Settings.Physics := [pkModal];
+    4: P.Settings.Physics := [pkFluidDrag];
     else P.Settings.Physics := [pkStructural];
   end;
 end;
@@ -1540,6 +1607,17 @@ begin
     MachineCreateClick(nil);
     MachineMoveClick(nil);
   end
+  else if Pos('cfd', Mode) = 1 then
+  begin
+    { cilindro no vento: trajetorias (cfd), corte (cfdcut) ou pressao (cfdpressure) }
+    CFDDemoClick(nil);
+    EdCFDRes.Value := 56;
+    CbAnalysis.ItemIndex := 4;
+    StartCFD(True);
+    if Mode = 'cfdcut' then SelectField('Corte: velocidade')
+    else if Mode = 'cfdpressure' then SelectField('Pressao na superficie');
+    ShowResultField;
+  end
   else if Pos('assembly', Mode) = 1 then
   begin
     { a montagem veio por --file; resolve com a estrutura FRAME presa }
@@ -1559,7 +1637,7 @@ begin
   end
   else
     DemoClick(nil);
-  if (Pos('assembly', Mode) = 1) or (Mode = 'environment') or (Mode = 'materials') or (Mode = 'mesh') or (Mode = 'cnc') then
+  if (Pos('assembly', Mode) = 1) or (Pos('cfd', Mode) = 1) or (Mode = 'environment') or (Mode = 'materials') or (Mode = 'mesh') or (Mode = 'cnc') then
   else if Mode = 'system' then
   begin
     ShowStep(6);
@@ -1593,7 +1671,7 @@ begin
     else
       SolveSync;
     if Mode = 'modal' then CkAnimate.Checked := False;
-    if Mode = 'static' then begin CbField.ItemIndex := 1; ShowResultField; end;
+    if Mode = 'static' then begin SelectField('Tensao'); ShowResultField; end;
   end;
   Application.ProcessMessages;
   Repaint;
@@ -2155,9 +2233,18 @@ begin
   inherited Create(False);
 end;
 
+constructor TSolveThread.CreateCFD(ACFD: TCFDSolver);
+begin
+  FCFD := ACFD;
+  inherited Create(False);
+end;
+
 procedure TSolveThread.Execute;
 begin
-  Ok := FRun.Run(FKind);
+  if FCFD <> nil then
+    Ok := FCFD.Run
+  else
+    Ok := FRun.Run(FKind);
 end;
 
 function TMultiPhysicsForm.PrepareSolve(out K: TAnalysisKind): Boolean;
@@ -2210,10 +2297,17 @@ begin
   if SolveThread <> nil then
   begin
     FEMCancelRequested := True;
+    if SolveIsCFD and (CFD <> nil) then CFD.CancelRequested := True;
     SetStatus('Cancelando...');
     Exit;
   end;
+  if CbAnalysis.ItemIndex = 4 then
+  begin
+    StartCFD(False);
+    Exit;
+  end;
   if not PrepareSolve(K) then Exit;
+  SolveIsCFD := False;
   SolveKind := K;
   SolveStart := Now;
   SetStatus('Resolvendo ' + AnalysisKindName(K) + '...');
@@ -2232,8 +2326,16 @@ begin
   if SolveThread = nil then begin SolveTimer.Enabled := False; Exit; end;
   if not SolveThread.Finished then
   begin
-    SetStatus(Format('Resolvendo %s... %d s (clique em Cancelar para interromper)',
-      [AnalysisKindName(SolveKind), SecondsBetween(Now, SolveStart)]));
+    if SolveIsCFD then
+    begin
+      SetStatus(Format('Escoamento: %.0f%% (passo %d de %d), %d s - clique em Cancelar para interromper',
+        [100 * CFD.Progress, CFD.Steps, CFD.MaxSteps, SecondsBetween(Now, SolveStart)]));
+      View.Message := Format('Simulando escoamento... %.0f%%', [100 * CFD.Progress]);
+      View.Invalidate;
+    end
+    else
+      SetStatus(Format('Resolvendo %s... %d s (clique em Cancelar para interromper)',
+        [AnalysisKindName(SolveKind), SecondsBetween(Now, SolveStart)]));
     Exit;
   end;
   SolveTimer.Enabled := False;
@@ -2241,7 +2343,7 @@ begin
   Ok := SolveThread.Ok;
   FreeAndNil(SolveThread);
   SetBusy(False);
-  FinishSolve(SolveKind, Ok);
+  if SolveIsCFD then FinishCFD(Ok) else FinishSolve(SolveKind, Ok);
 end;
 
 { mesma resolucao sem thread (captura de tela por linha de comando) }
@@ -2250,6 +2352,11 @@ var
   K: TAnalysisKind;
   Ok: Boolean;
 begin
+  if CbAnalysis.ItemIndex = 4 then
+  begin
+    StartCFD(True);
+    Exit;
+  end;
   if not PrepareSolve(K) then Exit;
   Screen.Cursor := crHourGlass;
   try
@@ -2265,6 +2372,7 @@ var
   I: Integer;
 begin
   HasResult := Ok;
+  HasCFD := False;
   Log.Lines.Add('--- ' + AnalysisKindName(K) + ' ---');
   for I := 0 to Run.Log.Count - 1 do Log.Lines.Add(Run.Log[I]);
   if not HasResult then
@@ -2283,9 +2391,11 @@ begin
   View.SetMesh(Run.Mesh);
   CbField.Items.Clear;
   case K of
-    akStatic: CbField.Items.CommaText := '"Deslocamento","Tensao de von Mises","Fator de seguranca"';
+    akStatic: CbField.Items.CommaText := '"Deslocamento resultante (URES)","Deslocamento X (UX)","Deslocamento Y (UY)",' +
+      '"Deslocamento Z (UZ)","Tensao de von Mises","Fator de seguranca"';
     akThermal: CbField.Items.CommaText := '"Temperatura"';
-    akThermoMechanical: CbField.Items.CommaText := '"Deslocamento","Tensao de von Mises","Fator de seguranca","Temperatura"';
+    akThermoMechanical: CbField.Items.CommaText := '"Deslocamento resultante (URES)","Deslocamento X (UX)","Deslocamento Y (UY)",' +
+      '"Deslocamento Z (UZ)","Tensao de von Mises","Fator de seguranca","Temperatura"';
     akModal:
       for I := 0 to High(Run.ModalRes.Freq) do
         CbField.Items.Add(Format('Modo %d: %.2f Hz', [I + 1, Run.ModalRes.Freq[I]]));
@@ -2305,6 +2415,11 @@ var
   S, Yield: Double;
   Txt: string;
 begin
+  if HasCFD then
+  begin
+    ShowCFDField;
+    Exit;
+  end;
   if not HasResult then
   begin
     View.ClearScalar;
@@ -2312,8 +2427,14 @@ begin
     Exit;
   end;
   NN := Run.Mesh.NodeCount;
+  CkDeformed.Enabled := Run.Kind <> akModal; CkAnimate.Enabled := True; CkUndeformed.Enabled := True;
+  CkLoads.Enabled := Run.Kind <> akModal; EdScale.Enabled := True;
+  CbCutAxis.Enabled := False; EdCutPos.Enabled := False;
   View.ClearMarks;
+  View.ClearOverlay;
   View.Animate := False;
+  View.ShowUndeformed := CkUndeformed.Checked;
+  if CkLoads.Checked and (Run.Kind <> akModal) then ShowMarks(True);
   V := nil;
   Txt := CbField.Text;
   if Run.Kind = akModal then
@@ -2351,11 +2472,18 @@ begin
       for I := 0 to NN - 1 do V[I] := Min(10, Yield / Max(Run.StaticRes.VonMises[I], 1));
       View.SetScalar(V, 'Fator de seguranca (max 10)', '-');
     end
+    else if (Length(Run.StaticRes.U) = 3 * NN) and (Pos('(U', Txt) > 0) and (Pos('(URES)', Txt) = 0) then
+    begin
+      { componente: UX, UY ou UZ }
+      Mode := Ord(Txt[Pos('(U', Txt) + 2]) - Ord('X');
+      for I := 0 to NN - 1 do V[I] := 1000 * Run.StaticRes.U[3 * I + EnsureRange(Mode, 0, 2)];
+      View.SetScalar(V, 'U' + Chr(Ord('X') + EnsureRange(Mode, 0, 2)), 'mm');
+    end
     else if Length(Run.StaticRes.U) = 3 * NN then
     begin
       for I := 0 to NN - 1 do
         V[I] := 1000 * Sqrt(Sqr(Run.StaticRes.U[3 * I]) + Sqr(Run.StaticRes.U[3 * I + 1]) + Sqr(Run.StaticRes.U[3 * I + 2]));
-      View.SetScalar(V, 'Deslocamento', 'mm');
+      View.SetScalar(V, 'URES', 'mm');
     end;
     if CkDeformed.Checked and (Length(Run.StaticRes.U) = 3 * NN) then
     begin
@@ -2399,7 +2527,13 @@ begin
       end;
   end;
   LbSummary.Caption := Txt;
-  View.Message := AnalysisKindName(Run.Kind) + ' - ' + FidelityName(Run.Fidelity);
+  { cabecalho do grafico: modelo, estudo, tipo de grafico, escala }
+  Txt := 'Modelo: ' + P.Name + #10'Estudo: ' + AnalysisKindName(Run.Kind) + ' (' + FidelityName(Run.Fidelity) + ')' +
+    #10'Tipo de grafico: ' + CbField.Text;
+  if View.DispScale <> 0 then
+    if (Run.Kind = akModal) or CkDeformed.Checked then
+      Txt := Txt + #10'Escala de deformacao: ' + FormatFloat('0.##', View.DispScale);
+  View.Message := Txt;
 end;
 
 procedure TMultiPhysicsForm.FieldChange(Sender: TObject);
@@ -2421,6 +2555,31 @@ var
   end;
 
 begin
+  if HasCFD then
+  begin
+    { escoamento: pressao na superficie por no; a grade completa vai no VTK }
+    D := TSaveDialog.Create(Self);
+    L := TStringList.Create;
+    try
+      D.Filter := 'CSV (*.csv)|*.csv';
+      D.DefaultExt := 'csv';
+      D.FileName := P.Name + '_escoamento.csv';
+      if not D.Execute then Exit;
+      M := Run.Mesh;
+      L.Add('# MultiPhysics - escoamento externo (Lattice Boltzmann) - fidelidade ESTIMATIVA');
+      L.Add('# ' + StringReplace(CFD.Summary, #13#10, #10'# ', [rfReplaceAll]));
+      L.Add('no;x_m;y_m;z_m;pressao_superficie_pa');
+      for I := 0 to M.NodeCount - 1 do
+        if (I <= High(CFDSurface)) then
+          L.Add(IntToStr(I) + ';' + F(M.Nodes[I].X) + ';' + F(M.Nodes[I].Y) + ';' + F(M.Nodes[I].Z) + ';' + F(CFDSurface[I]));
+      L.SaveToFile(D.FileName);
+      SetStatus('CSV salvo em ' + D.FileName + ' (campo completo: use VTK).');
+    finally
+      L.Free;
+      D.Free;
+    end;
+    Exit;
+  end;
   if not HasResult then begin SetStatus('Resolva uma analise antes.'); Exit; end;
   D := TSaveDialog.Create(Self);
   L := TStringList.Create;
@@ -2469,7 +2628,7 @@ var
   end;
 
 begin
-  if not HasResult then begin SetStatus('Resolva uma analise antes.'); Exit; end;
+  if not (HasResult or HasCFD) then begin SetStatus('Resolva uma analise antes.'); Exit; end;
   D := TSaveDialog.Create(Self);
   H := TStringList.Create;
   try
@@ -2491,8 +2650,13 @@ begin
     H.Add('<style>body{font-family:Segoe UI,Arial,sans-serif;margin:32px;color:#0f172a}td,th{border:1px solid #e2e8f0;padding:4px 10px;text-align:left}' +
       'table{border-collapse:collapse}.fid{display:inline-block;padding:4px 10px;border-radius:6px;background:#f1f5f9;font-weight:600}pre{background:#f8fafc;padding:12px}</style></head><body>');
     H.Add('<h1>' + Esc(P.Name) + '</h1>');
-    H.Add('<p>' + Esc(AnalysisKindName(Run.Kind)) + ' &middot; <span class="fid">' + FidelityName(Run.Fidelity) + '</span> ' +
-      Esc(Run.FidelityReason) + '</p>');
+    if HasCFD then
+      H.Add('<p>' + Esc(StudyName) + ' &middot; <span class="fid">ESTIMATIVA</span> Lattice Boltzmann em grade ' +
+        'uniforme; nao resolve a camada limite.</p>')
+    else
+      H.Add('<p>' + Esc(AnalysisKindName(Run.Kind)) + ' &middot; <span class="fid">' + FidelityName(Run.Fidelity) + '</span> ' +
+        Esc(Run.FidelityReason) + '</p>');
+    H.Add('<p>Grafico: ' + Esc(CbField.Text) + '</p>');
     H.Add('<img src="' + Esc(ImgName) + '" style="max-width:100%;border:1px solid #e2e8f0">');
     H.Add('<h2>Resumo</h2><pre>' + Esc(LbSummary.Caption) + '</pre>');
     H.Add('<h2>Pecas</h2><table><tr><th>ID</th><th>Material</th><th>Massa</th></tr>');
@@ -2502,7 +2666,10 @@ begin
     for I := 0 to P.BCCount - 1 do
       H.Add(Format('<tr><td>%s</td><td>%s</td><td>%s/%s</td></tr>', [Esc(P.BC(I).Name), Esc(BoundaryKindName(P.BC(I).Kind)),
         Esc(P.BC(I).TargetID), Esc(P.BC(I).TargetFace)]));
-    H.Add('</table><h2>Registro do solver</h2><pre>' + Esc(Run.Log.Text) + '</pre>');
+    if HasCFD then
+      H.Add('</table><h2>Escoamento</h2><pre>' + Esc(CFD.Summary) + '</pre>')
+    else
+      H.Add('</table><h2>Registro do solver</h2><pre>' + Esc(Run.Log.Text) + '</pre>');
     H.Add('<p style="color:#64748b">Gerado pelo MultiPhysics em ' + DateTimeToStr(Now) +
       '. ENGENHARIA = FEM com malha verificada e convergencia &lt; 5%; ESTIMATIVA = sem essa verificacao. ' +
       'Nenhum resultado e VALIDADO sem comparacao com ensaio ou referencia.</p></body></html>');
@@ -2524,8 +2691,14 @@ begin
   try
     D.Filter := 'VTK legado (*.vtk)|*.vtk';
     D.DefaultExt := 'vtk';
-    D.FileName := P.Name + '.vtk';
+    D.FileName := P.Name + IfThen(HasCFD, '_escoamento', '') + '.vtk';
     if not D.Execute then Exit;
+    if HasCFD then
+    begin
+      CFD.SaveVTK(D.FileName);
+      SetStatus('VTK do escoamento (grade com velocidade e pressao) salvo em ' + D.FileName + '.');
+      Exit;
+    end;
     Empty := nil;
     if HasResult then
       Run.Mesh.SaveVTK(D.FileName, Run.StaticRes.U, Run.StaticRes.VonMises, Run.ThermalRes.T)
@@ -2550,6 +2723,270 @@ begin
     3: View.SetView(-90, 0);
     else View.SetView(-35, 25);
   end;
+end;
+
+{ ---------------- escoamento externo (CFD) ---------------- }
+
+function TMultiPhysicsForm.StudyName: string;
+begin
+  if HasCFD then Result := 'Escoamento externo (CFD)'
+  else Result := AnalysisKindName(Run.Kind);
+end;
+
+function TMultiPhysicsForm.SelectField(const Prefix: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to CbField.Items.Count - 1 do
+    if Pos(Prefix, CbField.Items[I]) = 1 then
+    begin
+      CbField.ItemIndex := I;
+      Exit(True);
+    end;
+  Result := False;
+end;
+
+procedure TMultiPhysicsForm.CFDClick(Sender: TObject);
+begin
+  CbAnalysis.ItemIndex := 4;
+  StartCFD(False);
+end;
+
+{ monta a grade em torno da malha da montagem e roda o Lattice Boltzmann;
+  Sync = sem thread (captura de tela por linha de comando) }
+procedure TMultiPhysicsForm.StartCFD(Sync: Boolean);
+var
+  Q: TMeshQuality;
+  S: TCFDSettings;
+  Ok: Boolean;
+  Env: TEnvironmentModel;
+begin
+  if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
+  ApplySettingsFromUI;
+  Env := Scenario.Environment;
+  if (Env.Density <= 0) or (Env.DynamicViscosity <= 0) then
+  begin
+    SetStatus('Escoamento: escolha Ar ou Agua na etapa Ambiente (vacuo nao tem escoamento).');
+    ShowStep(9);
+    Exit;
+  end;
+  if Abs(EdFlow.Value) <= 0 then
+  begin
+    SetStatus('Escoamento: informe a velocidade do fluido na etapa Ambiente.');
+    ShowStep(9);
+    Exit;
+  end;
+  Screen.Cursor := crHourGlass;
+  try
+    Ok := Run.MeshOnly(Q);
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  if not Ok then
+  begin
+    SetStatus('Escoamento: nenhuma peca com geometria.');
+    Exit;
+  end;
+  HasResult := False;
+  HasCFD := False;
+  View.SetMesh(Run.Mesh);
+  FreeAndNil(CFD);
+  CFD := TCFDSolver.Create;
+  S := DefaultCFDSettings;
+  case CbFlowDir.ItemIndex of
+    1: S.FlowDir := V3(-1, 0, 0);
+    2: S.FlowDir := V3(0, 1, 0);
+    3: S.FlowDir := V3(0, -1, 0);
+    4: S.FlowDir := V3(0, 0, 1);
+    5: S.FlowDir := V3(0, 0, -1);
+    else S.FlowDir := V3(1, 0, 0);
+  end;
+  if EdFlow.Value < 0 then S.FlowDir := VScale(S.FlowDir, -1);
+  S.Speed := Abs(EdFlow.Value);
+  S.Density := Env.Density;
+  S.Viscosity := Env.DynamicViscosity;
+  S.Resolution := EdCFDRes.Value;
+  if not CFD.Setup(Run.Mesh, S) then
+  begin
+    SetStatus('Escoamento: ' + CFD.Message);
+    Log.Lines.Add('Escoamento recusado: ' + CFD.Message);
+    Exit;
+  end;
+  P.Environment.FluidDensity := S.Density;
+  P.Environment.FluidViscosity := S.Viscosity;
+  P.Environment.FlowX := S.FlowDir.X * S.Speed;
+  P.Environment.FlowY := S.FlowDir.Y * S.Speed;
+  P.Environment.FlowZ := S.FlowDir.Z * S.Speed;
+  { registra agora a mudanca do projeto: o RefreshTree do fim nao pode
+    tomar o resultado novo por obsoleto }
+  RecordHistory;
+  Log.Lines.Add(Format('--- Escoamento externo: %s a %.3g m/s, grade %d x %d x %d (%d celulas), ate %d passos ---',
+    [Env.Name, S.Speed, CFD.NX, CFD.NY, CFD.NZ, CFD.N, CFD.MaxSteps]));
+  SolveIsCFD := True;
+  SolveStart := Now;
+  if Sync then
+  begin
+    Screen.Cursor := crHourGlass;
+    try
+      Ok := CFD.Run;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    FinishCFD(Ok);
+    Exit;
+  end;
+  SetBusy(True);
+  View.Message := 'Simulando escoamento...';
+  SetStatus('Simulando escoamento...');
+  SolveThread := TSolveThread.CreateCFD(CFD);
+  SolveTimer.Enabled := True;
+end;
+
+procedure TMultiPhysicsForm.FinishCFD(Ok: Boolean);
+var
+  L: TStringList;
+  I: Integer;
+begin
+  HasResult := False;
+  HasCFD := Ok;
+  if not Ok then
+  begin
+    Log.Lines.Add('Escoamento nao resolvido: ' + CFD.Message);
+    SetStatus('Escoamento nao resolvido: ' + CFD.Message);
+    SetBadge('Nao resolvido', clSuiteDanger);
+    View.Message := '';
+    View.Invalidate;
+    RefreshTree;
+    Exit;
+  end;
+  CFDLines := CFD.Streamlines(11, 7, 1.6);
+  CFDSurface := CFD.SurfacePressure(Run.Mesh);
+  L := TStringList.Create;
+  try
+    L.Text := CFD.Summary;
+    for I := 0 to L.Count - 1 do Log.Lines.Add(L[I]);
+  finally
+    L.Free;
+  end;
+  SetBadge('Escoamento: ESTIMATIVA', clSuiteWarning);
+  SetStatus(Format('Escoamento resolvido em %d s: forca %.3g N, Cd %.2f (ESTIMATIVA).',
+    [SecondsBetween(Now, SolveStart), VDot(CFD.Drag, CFD.S.FlowDir), CFD.DragCoefficient]));
+  CbField.Items.CommaText := '"Trajetorias (velocidade)","Trajetorias (pressao)","Corte: velocidade","Corte: pressao",' +
+    '"Pressao na superficie"';
+  CbField.ItemIndex := 0;
+  CFDFitKind := -1;
+  { camera do lado de onde vem o escoamento (face frontal visivel) }
+  if Abs(CFD.S.FlowDir.Z) < 0.9 then
+    View.SetView(RadToDeg(ArcTan2(CFD.S.FlowDir.X, CFD.S.FlowDir.Y)) - 55, 25);
+  RefreshTree;
+  ShowStep(5);
+end;
+
+procedure TMultiPhysicsForm.ShowCFDField;
+var
+  I, J, K, Fld: Integer;
+  Pts: array of TVector3;
+  Vals: array of Double;
+  Lo, Hi, V: Double;
+  Sl: TCFDSlice;
+  Txt, PlotUnit, PlotTitle: string;
+begin
+  View.ClearScalar;
+  View.ClearDisplacement;
+  View.ClearMarks;
+  View.ClearOverlay;
+  if (CFD = nil) or not HasCFD then Exit;
+  CkDeformed.Enabled := False; CkAnimate.Enabled := False; CkUndeformed.Enabled := False;
+  CkLoads.Enabled := False; EdScale.Enabled := False;
+  CbCutAxis.Enabled := CbField.ItemIndex in [2, 3]; EdCutPos.Enabled := CbCutAxis.Enabled;
+  View.SetDomainBox(CFD.BoxLo, CFD.BoxHi);
+  Fld := Max(0, CbField.ItemIndex);
+  Lo := MaxDouble; Hi := -MaxDouble;
+  Txt := '';
+  if Fld in [1, 3, 4] then begin PlotTitle := 'Pressao'; PlotUnit := 'Pa'; end
+  else begin PlotTitle := 'Velocidade'; PlotUnit := 'm/s'; end;
+  case Fld of
+    0, 1:
+      for I := 0 to High(CFDLines) do
+      begin
+        { um ponto a cada dois: meia celula por passo e mais do que a tela mostra }
+        K := (Length(CFDLines[I].Pts) + 1) div 2;
+        SetLength(Pts, K); SetLength(Vals, K);
+        for J := 0 to K - 1 do
+        begin
+          Pts[J] := CFDLines[I].Pts[Min(2 * J, High(CFDLines[I].Pts))];
+          if Fld = 0 then V := CFDLines[I].Speed[Min(2 * J, High(CFDLines[I].Pts))]
+          else V := CFDLines[I].Press[Min(2 * J, High(CFDLines[I].Pts))];
+          Vals[J] := V;
+          Lo := Min(Lo, V); Hi := Max(Hi, V);
+        end;
+        View.AddPolyline(Pts, Vals);
+      end;
+    2, 3:
+      begin
+        Sl := CFD.Slice(Max(0, CbCutAxis.ItemIndex), EdCutPos.Value / 100);
+        for I := 0 to High(Sl.Speed) do
+        begin
+          if Fld = 2 then V := Sl.Speed[I] else V := Sl.Press[I];
+          View.AddQuad(Sl.Corner[4 * I], Sl.Corner[4 * I + 1], Sl.Corner[4 * I + 2], Sl.Corner[4 * I + 3], V);
+          Lo := Min(Lo, V); Hi := Max(Hi, V);
+        end;
+        Txt := Format(#10'Plano: %s = %.4g m', [Chr(Ord('X') + Sl.Axis), Sl.Coord]);
+      end;
+    else
+      View.SetScalar(CFDSurface, PlotTitle, PlotUnit);
+  end;
+  if Fld <> 4 then
+  begin
+    if Lo > Hi then begin Lo := 0; Hi := 1; end;
+    if Fld = 0 then Lo := 0;
+    View.SetLegend(Lo, Hi, PlotTitle, PlotUnit);
+  end;
+  { trajetorias e cortes: enquadra o dominio; pressao na superficie: o corpo }
+  if (Fld = 4) and (CFDFitKind <> 1) then
+  begin
+    View.FitView;
+    CFDFitKind := 1;
+  end
+  else if (Fld <> 4) and (CFDFitKind <> 0) then
+  begin
+    View.FitBox(CFD.BoxLo, CFD.BoxHi);
+    CFDFitKind := 0;
+  end;
+  View.Message := 'Modelo: ' + P.Name + #10'Estudo: Escoamento externo (CFD) - ESTIMATIVA' +
+    #10'Tipo de grafico: ' + CbField.Text + Txt +
+    Format(#10'Fluido: %s a %.3g m/s, direcao %s', [Scenario.Environment.Name, CFD.S.Speed, CbFlowDir.Text]);
+  LbSummary.Caption := 'Escoamento externo (Lattice Boltzmann D3Q19)'#13#10'Fidelidade: ESTIMATIVA'#13#10#13#10 + CFD.Summary;
+end;
+
+procedure TMultiPhysicsForm.CFDDemoClick(Sender: TObject);
+var
+  Part: TPhysicsPart;
+begin
+  if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
+  if (Sender <> nil) and P.Modified and (MessageDlg('Demonstracao', 'Descartar as alteracoes do projeto atual?',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  P.Clear;
+  P.Name := 'Demo - cilindro no vento';
+  Part := TPhysicsPart.Create;
+  Part.ID := 'CILINDRO'; Part.Name := 'Cilindro D 100 x 120 mm';
+  Part.Material := MaterialByIndex(FindMaterial('Aco carbono'));
+  Part.AddPrimitive(CylPrim('c', 'Z', V3(0, 0, 0), 0.05, 0.12));
+  P.AddPart(Part);
+  P.Settings.MeshSize := 0.01;
+  P.Settings.Physics := [pkFluidDrag];
+  P.Modified := False;
+  HasResult := False;
+  HasCFD := False;
+  CbEnv.ItemIndex := 0;
+  EnvChange(nil);
+  EdFlow.Value := 2;
+  CbFlowDir.ItemIndex := 0;
+  RefreshAll;
+  MeshClick(nil);
+  ResetHistory;
+  SetStatus('Demonstracao: cilindro de 100 mm em ar a 2 m/s na direcao +X.');
+  if Sender <> nil then StartCFD(False);
 end;
 
 { ---------------- 7 sistema ---------------- }

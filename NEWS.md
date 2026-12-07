@@ -13,6 +13,10 @@
   de compatibilidade e diagnóstico no log.
 - **MultiPhysics 0.2.1**: STL, histórico desfazer/refazer, documentos `.mphys` e
   gerenciador CalculiX verificado (SHA-256, rollback e teste antes de ativar).
+- **MultiPhysics 0.2.2**: escoamento externo 3D (túnel de vento virtual, Lattice
+  Boltzmann) com trajetórias, cortes, pressão na superfície e Cd (ESTIMATIVA);
+  gráficos de resultado com cabeçalho do estudo, legenda graduada, setas de fixação
+  e carga, contorno da forma original e componentes UX/UY/UZ.
 - **Atualizador Windows**: verificação de novas versões pelas GitHub Releases.
 
 [Instalador e rastreabilidade](docs/SETUP_019.md).

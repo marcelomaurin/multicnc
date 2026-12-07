@@ -1,4 +1,4 @@
-# MultiPhysics 0.2.1
+# MultiPhysics 0.2.2
 Ferramenta da suite MultiSuite para simular fisicamente uma montagem proveniente do MultiAssembly.
 Manual do usuario: [manual ilustrado (PDF)](../docs/Manuals/Manual_do_Usuario_MultiPhysics_0.2.0.0_PT-BR.pdf) · [resumo tecnico](docs/MANUAL.md). Plano, tarefas e progresso: [docs/TAREFA.md](docs/TAREFA.md).
 Exemplos: [models/multiphysics](../models/multiphysics/README.md).
@@ -15,7 +15,8 @@ Exemplos: [models/multiphysics](../models/multiphysics/README.md).
 | Sistema eletromecanico | fonte, PWM, motor DC com indutancia, carga, sensor, PI | ESTIMATIVA |
 | CNC virtual | rampa, torque x velocidade, estol, homing, falhas | ESTIMATIVA |
 | Circuitos | netlist SPICE sobre MNA Newton-Raphson, transitorio | ENGENHARIA nos casos conferidos (RC) |
-| Fluido, atmosfera, flutuacao | arrasto/empuxo reduzidos, ISA, calado e GM pela malha | ESTIMATIVA (nao e CFD) |
+| Escoamento externo 3D (CFD) | Lattice Boltzmann D3Q19 + Smagorinsky em grade em volta da malha: trajetorias, cortes, pressao na superficie, forca e Cd | ESTIMATIVA |
+| Fluido, atmosfera, flutuacao | arrasto/empuxo reduzidos, ISA, calado e GM pela malha | ESTIMATIVA |
 
 ## Arquitetura
 `src/geometry` (primitivas, importacao do MultiAssembly) -> `src/mesh` (malha tetraedrica, contato) ->
@@ -25,7 +26,8 @@ recusado com a mensagem do que falta.
 
 ## Limites
 Lados retos (cilindros poligonais), material linear, pequenos deslocamentos, contato so colado, geometria por
-primitivas (STL ainda nao), sem CFD/FSI.
+primitivas (STL ainda nao), sem FSI. O escoamento e incompressivel (Mach < 0,3), nao resolve a camada
+limite e, com ar ou agua reais, simula um Reynolds menor que o fisico (o resumo mostra os dois).
 
 ## Ambientes fisicos
 O projeto possui presets Ar, Agua e Vacuo, alem da arquitetura para ambiente personalizado. Cada ambiente carrega temperatura, pressao, densidade, viscosidade dinamica, gravidade e vetor de escoamento.
@@ -40,6 +42,21 @@ O preset Ar permite cargas preliminares de escoamento. Para foguetes, resultados
 ESTIMATIVA = formulas reduzidas/pre-dimensionamento.
 ENGENHARIA = solver numerico com malha, convergencia e condicoes documentadas.
 VALIDADO = modelo comparado com referencia analitica, experimental ou benchmark aceito.
+
+## Melhorias 0.2.2
+
+- **Escoamento externo 3D** (tunel de vento virtual): estudo "Escoamento externo (CFD)" na etapa
+  Resolver ou botao na etapa Ambiente. Lattice Boltzmann D3Q19 com turbulencia de submalha
+  Smagorinsky, em varias threads, numa grade uniforme em volta da malha; usa o fluido (Ar, Agua, ISA)
+  e a velocidade da etapa Ambiente, em +-X, +-Y ou +-Z. Graficos: trajetorias coloridas por
+  velocidade ou pressao, corte em plano (velocidade ou pressao) e pressao na superficie; resumo com
+  forca, Cd, bloqueio da caixa e os Reynolds fisico e da grade; VTK da grade para o ParaView.
+  Sempre ESTIMATIVA (teste `test_cfd`: unidades, voxelizacao, vazao conservada, estagnacao,
+  esteira, Cd de um cubo, trajetorias, determinismo e cancelamento).
+- **Graficos de resultado no estilo dos programas de CAE**: cabecalho com modelo, estudo, tipo de
+  grafico e escala de deformacao; legenda com 11 valores; setas verdes nas fixacoes e vermelhas nas
+  cargas; contorno tracejado da forma original sob a deformada; deslocamentos UX, UY e UZ alem do
+  resultante (URES).
 
 ## Melhorias 0.2.1
 

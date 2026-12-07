@@ -19,10 +19,14 @@ maquina real.
   elementos com integracao exata, estatico/termico/modal (`multiphysics_fem`) e a analise do
   projeto com fidelidade e convergencia (`multiphysics_analysis`).
 - src/ccx/: deck CalculiX, execucao e leitor `.frd`.
-- src/ui/: vista 3D com mapa de cores e grafico de series temporais.
+- src/ui/: vista 3D (mapa de cores, legenda graduada, deformada com contorno original, setas de
+  fixacao/carga, linhas de corrente, celulas de corte e caixa do dominio, tudo na mesma ordenacao
+  por profundidade) e grafico de series temporais.
 - src/testing/: `multiphysics_check` (Check/CheckNear/Finish dos testes).
 - src/solver/: MNA, Newton-MNA, netlist SPICE, ODE, nao linear e acoplamento runtime -> FEM.
-- src/dynamics/: vetores, corpo rigido, mecanica, empuxo e `multiphysics_hydro` (ISA, flutuacao).
+- src/dynamics/: vetores, corpo rigido, mecanica, empuxo, `multiphysics_hydro` (ISA, flutuacao) e
+  `multiphysics_cfd` (escoamento externo 3D: Lattice Boltzmann D3Q19 + Smagorinsky, em threads;
+  trajetorias, corte, pressao na superficie, forca/Cd, VTK). Escoamento e sempre ESTIMATIVA.
 - src/runtime/: runtime em passos de tempo, grafo de componentes, biblioteca de
   componentes, modelos de circuito/movimento/stepper, MCU e programa, controle de eixo,
   dispositivos fisicos, falhas (eletricas e de maquina), degradacao, eletromagnetismo,
@@ -34,7 +38,7 @@ maquina real.
   `INTEGRATION_ROADMAP.md`.
 - tests/: um `.lpr` por assunto, todos registrados no catalogo da Central de Testes
   (`multisuite/src/testing/multisuite_test_catalog.pas`); `tests/run_all.ps1` roda todos.
-- `multiphysics.exe --capture=static|thermal|modal|system|circuit|loads|thread arquivo.png`
+- `multiphysics.exe --capture=static|thermal|modal|system|circuit|loads|thread|cfd|cfdcut|cfdpressure arquivo.png`
   resolve a demonstracao e salva a imagem da janela (conferencia sem clicar).
 
 ## Integracao
