@@ -37,3 +37,19 @@ e os modelos distribuídos na versão anterior.
   arquitetura e hashes dos arquivos distribuídos.
 - [Relatório de testes de console](../setup/qa-tests-019.json).
 - Não inclui ensaio com impressora de resina real nem instalação em outra máquina.
+
+## Resultado da geração
+
+- Os 14 aplicativos foram recompilados para Windows x64 com Lazarus/FPC nativos.
+- **124 testes de console aprovados, nenhuma falha**, incluindo `test_resin` e
+  `test_resin_job`; 1 teste de integração TCP depende de servidor SimuCNC e não foi
+  executado nesta geração.
+- Fontes registradas no commit `01e076250e05dfb15729eca35e2b211ad63428f3`, com árvore limpa no manifesto.
+- A página do manifesto do CalculiX só aparece quando a tarefa "Baixar e instalar CalculiX" está marcada.
+- Instalador gerado com Inno Setup; não inclui ensaio de instalação em outra máquina.
+
+SHA-256 do instalador:
+
+```text
+5fc467df7375130a8751c5b4a6fe0f92928ea74ab6ce4bad0b462d032029929b  setup_multcnc_0.19.exe
+```
