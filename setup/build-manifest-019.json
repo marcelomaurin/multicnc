@@ -1,6 +1,6 @@
 {
   "version": "0.19",
-  "source_commit": "01e076250e05dfb15729eca35e2b211ad63428f3",
+  "source_commit": "0a6a9ce5d4abeab60839ec976171331462a02d77",
   "source_dirty": false,
   "os": "windows",
   "arch": "amd64",
@@ -8,7 +8,7 @@
   "fpc": "3.2.2",
   "lazarus": "4.4",
   "console_tests_executed": true,
-  "console_tests": 125,
+  "console_tests": 126,
   "files": [
     {
       "path": "documentation/docs/AI_TOOLS_GUIDE.md",
@@ -728,7 +728,7 @@
     },
     {
       "path": "documentation/docs/SETUP_019.md",
-      "sha256": "78a9116fe1f575deb76e4d288d84e01a4a1e55d4d8ce53d1e47041c27e65816c"
+      "sha256": "ff664922590ac120e142a5e14838ca0261916296123d88d1f2cffe4cee179fc2"
     },
     {
       "path": "documentation/docs/SIMUCNC_COM0COM.md",
@@ -2216,7 +2216,7 @@
     },
     {
       "path": "documentation/multiphysics/docs/AI_GUIDE.md",
-      "sha256": "b275d2379fdf797d8afb84409f042bf08b02f3126d05c9426f9f0159f8c7ce5a"
+      "sha256": "4440a39de99eb50cc1a0f887b3fb5e9c4f08dd558ffbfc562e301be51cf79d84"
     },
     {
       "path": "documentation/multiphysics/docs/CATALOGO_CALCULIX.md",
@@ -2232,7 +2232,7 @@
     },
     {
       "path": "documentation/multiphysics/docs/MANUAL.md",
-      "sha256": "689e466992e096180e108a6f2e5f9a2d284f3730766be02bf2a0c05d15a46cad"
+      "sha256": "72a95bf224b8e55eb1db00e1fd451169ddb91e966f4822c177d453229f8be9f9"
     },
     {
       "path": "documentation/multiphysics/docs/PLANO_ATUALIZACAO_AUTOMATICA_CALCULIX.md",
@@ -2248,7 +2248,7 @@
     },
     {
       "path": "documentation/multiphysics/README.md",
-      "sha256": "1d964af9b2cf31f5b94af5a5e29b4623219122acf3508334c5228d87c877d74a"
+      "sha256": "98ab9cdb2fb1d15d9d2de9d7529fa3fac751acb47d98cb983b0ba226e643cf1f"
     },
     {
       "path": "documentation/multiproject/docs/AI_GUIDE.md",
@@ -2996,7 +2996,7 @@
     },
     {
       "path": "multiphysics.exe",
-      "sha256": "d6c6234432c1fdc358cf033bbf9b26038d9ed6ebad8be7200f5fe1c3bb895cf3"
+      "sha256": "8ed24eaea46a779772ee3d8b02000c43ae85a54d81e29e5a82f70874466309cb"
     },
     {
       "path": "multiproject.exe",
@@ -3012,7 +3012,7 @@
     },
     {
       "path": "qa-tests.json",
-      "sha256": "b60c0c38204d11f92ed1e0c5efd268e7801882c9d0f0b72009dbcebe88a7c472"
+      "sha256": "3b3a471c781ef2e9fa86477c87b078175e6a147102f536136669016b489b7f71"
     },
     {
       "path": "routerpcb.exe",
@@ -3289,6 +3289,10 @@
     {
       "path": "tests/multiphysics/test_ccx.exe",
       "sha256": "9890ac70531a09d7d53c120aca951bfe8fe5cc8a8fca678bab8323a16537ed59"
+    },
+    {
+      "path": "tests/multiphysics/test_cfd.exe",
+      "sha256": "35078e528735dbc06bb6122ef28c4cba03bd8be1372874f8f789b56ef2e2be1a"
     },
     {
       "path": "tests/multiphysics/test_circuit_netlist.exe",

@@ -41,15 +41,16 @@ e os modelos distribuídos na versão anterior.
 ## Resultado da geração
 
 - Os 14 aplicativos foram recompilados para Windows x64 com Lazarus/FPC nativos.
-- **124 testes de console aprovados, nenhuma falha**, incluindo `test_resin` e
-  `test_resin_job`; 1 teste de integração TCP depende de servidor SimuCNC e não foi
+- **125 testes de console aprovados, nenhuma falha**, incluindo `test_resin`,
+  `test_resin_job` e `test_cfd`; 1 teste de integração TCP depende de servidor SimuCNC e não foi
   executado nesta geração.
-- Fontes registradas no commit `01e076250e05dfb15729eca35e2b211ad63428f3`, com árvore limpa no manifesto.
+- Fontes registradas no commit `0a6a9ce5d4abeab60839ec976171331462a02d77`, com árvore limpa no manifesto.
+- Regerado para incluir o MultiPhysics 0.2.2 (escoamento externo 3D/CFD e gráficos de resultado).
 - A página do manifesto do CalculiX só aparece quando a tarefa "Baixar e instalar CalculiX" está marcada.
 - Instalador gerado com Inno Setup; não inclui ensaio de instalação em outra máquina.
 
 SHA-256 do instalador:
 
 ```text
-5fc467df7375130a8751c5b4a6fe0f92928ea74ab6ce4bad0b462d032029929b  setup_multcnc_0.19.exe
+7c8bd1066381469488a795910b07fff886dccf7c19eac9514467a4af16ecb3ad  setup_multcnc_0.19.exe
 ```

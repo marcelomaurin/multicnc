@@ -197,6 +197,11 @@
       "exit_code": 0
     },
     {
+      "source": "multiphysics/tests/test_cfd.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "multiphysics/tests/test_circuit_netlist.lpr",
       "status": "passed",
       "exit_code": 0
