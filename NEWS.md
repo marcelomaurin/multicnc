@@ -1,5 +1,19 @@
 # MultiSuite — Notas de Lançamento / News
 
+## [0.20] — Setup 020 (08/12/2026)
+
+- **MultiCAD 0.0.9.1**: **Ressalto/Base varrido** e **Corte varrido**. Um perfil
+  fechado percorre um caminho de linhas e arcos (cotovelos, tubos curvados, alças).
+  O perfil vem de um esboço (círculos concêntricos = tubo) ou do **Perfil circular**,
+  só com diâmetro e diâmetro interno. Avisa quando o perfil passa do raio da curva.
+  Exemplo em `multicad/examples/cotovelo.mcad`.
+- **MultiPhysics 0.2.2**: escoamento externo 3D (CFD) e gráficos de resultado.
+- Mantém as impressoras de resina (MSLA) e os demais recursos do Setup 019.
+
+[Instalador e rastreabilidade](docs/SETUP_020.md).
+
+---
+
 ## [0.19] — Setup 019 (07/12/2026)
 
 - **Impressoras 3D de resina (MSLA)**: catálogo de 18 modelos (Creality HALOT-R6,

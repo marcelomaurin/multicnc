@@ -1,10 +1,10 @@
-# Instalador Windows MultiSuite 019
+# Instalador Windows MultiSuite 020
 
 Windows 64 bits, Git, Python 3.9+, Lazarus/Free Pascal 64 bits e Inno Setup 6 ou 7.
 
 ## Gerar
 
-    installer\windows\build_release.bat -Version 0.19 -SetupSeq 019
+    installer\windows\build_release.bat -Version 0.20 -SetupSeq 020
 
 O script procura as ferramentas nas pastas usuais. Os caminhos podem ser definidos
 por LAZBUILD, FPC, PYTHON e ISCC. MULTICNC_CHATGPT_DIR aponta para as dependencias
@@ -16,12 +16,12 @@ commit, acrescente -AllowDirty; o manifesto registra source_dirty=true.
 O build compila os 14 executaveis, copia a biblioteca de componentes 3D do MultiAssembly
 (models\components\mec, instalada junto com o MultiAssembly), executa os testes de console, inclui relatorio de testes e
 documentacao, valida a arquitetura amd64 e gera manifesto, relatorio e SHA256SUMS.
-Os executaveis atualizados ficam em bin. setup_multcnc_019.exe fica em setup e bin; a copia de staging
+Os executaveis atualizados ficam em bin. setup_multcnc_020.exe fica em setup e bin; a copia de staging
 e os logs ficam em dist. Feche os aplicativos da suite antes de substituir bin.
 
 ## Gerar no Linux (compilacao cruzada)
 
-    ISCC=/caminho/ISCC.exe installer/windows/build_release_wine.sh 0.19 019
+    ISCC=/caminho/ISCC.exe installer/windows/build_release_wine.sh 0.20 020
 
 Mesmos passos do build_release.ps1: compila os executaveis win64 com o FPC/Lazarus do
 Linux (units x86_64-win64 da RTL e dos pacotes instaladas), roda os testes de console
