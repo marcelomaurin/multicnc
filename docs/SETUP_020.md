@@ -33,3 +33,18 @@ e os modelos distribuídos na versão anterior.
 - [Manifesto de compilação](../setup/build-manifest-020.json): commit das fontes,
   arquitetura e hashes dos arquivos distribuídos.
 - [Relatório de testes de console](../setup/qa-tests-020.json).
+- Não inclui ensaio de instalação em outra máquina.
+
+## Resultado da geração
+
+- Os 14 aplicativos foram recompilados para Windows x64 com Lazarus/FPC nativos.
+- **125 testes de console aprovados, nenhuma falha**, incluindo o teste de volume da
+  varredura no `test_multicad`.
+- Fontes registradas no commit `c11bacf`, com árvore limpa no manifesto.
+- Instalador gerado com Inno Setup.
+
+SHA-256 do instalador:
+
+```text
+428edace576a646ca121235cb08c9f40136ac6d5eaf65810002a7f903d7a648e  setup_multcnc_0.20.exe
+```
