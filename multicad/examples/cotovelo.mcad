@@ -1,0 +1,118 @@
+{
+  "format" : "multicad",
+  "version" : 1,
+  "name" : "Cotovelo",
+  "units" : "mm",
+  "material" : "Aço 1020",
+  "next_id" : 7,
+  "rollback" : -1,
+  "features" : [
+    {
+      "id" : 1,
+      "kind" : "plane",
+      "name" : "Plano Frontal",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "frontal"
+      }
+    },
+    {
+      "id" : 2,
+      "kind" : "plane",
+      "name" : "Plano Superior",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "superior"
+      }
+    },
+    {
+      "id" : 3,
+      "kind" : "plane",
+      "name" : "Plano Lateral",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "lateral"
+      }
+    },
+    {
+      "id" : 4,
+      "kind" : "origin",
+      "name" : "Origem",
+      "suppressed" : false,
+      "params" : {}
+    },
+    {
+      "id" : 5,
+      "kind" : "sketch",
+      "name" : "Esboço1",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:1",
+        "next_entity" : 4,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "line",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "p2" : [
+              0.0000000000000000E+000,
+              5.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "arc",
+            "p1" : [
+              3.0000000000000000E+001,
+              5.0000000000000000E+001
+            ],
+            "p2" : [
+              3.0000000000000000E+001,
+              8.0000000000000000E+001
+            ],
+            "p3" : [
+              0.0000000000000000E+000,
+              5.0000000000000000E+001
+            ],
+            "r" : 3.0000000000000000E+001
+          },
+          {
+            "id" : 3,
+            "kind" : "line",
+            "p1" : [
+              3.0000000000000000E+001,
+              8.0000000000000000E+001
+            ],
+            "p2" : [
+              8.0000000000000000E+001,
+              8.0000000000000000E+001
+            ]
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 6,
+      "kind" : "sweep",
+      "name" : "Varredura1",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 0,
+        "path" : 5,
+        "circular" : true,
+        "diameter" : 2.0000000000000000E+001,
+        "inner_diameter" : 1.6000000000000000E+001,
+        "merge" : true
+      }
+    }
+  ]
+}

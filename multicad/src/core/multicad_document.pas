@@ -100,7 +100,8 @@ const
   CAD_AUTO_PREFIX: array[TCadFeatureKind] of string = ('Origem', 'Plano', 'Eixo',
     'Esboço', 'Ressalto-Extrusão', 'Corte-Extrusão', 'Revolução',
     'Corte-Revolução', 'Furo', 'Filete', 'Chanfro', 'Casca', 'PadrãoL',
-    'PadrãoC', 'Espelho', 'Importado', 'Rosca', 'Engrenagem', 'Malha-IA');
+    'PadrãoC', 'Espelho', 'Importado', 'Rosca', 'Engrenagem', 'Malha-IA',
+    'Varredura', 'Corte-Varredura');
 
 implementation
 

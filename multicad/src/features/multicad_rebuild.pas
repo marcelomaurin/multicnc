@@ -28,7 +28,8 @@ uses
   multicad_profile, multicad_extrude, multicad_revolve, multicad_mesh,
   multicad_sweep, multicad_csg, multicad_bridge, multicad_triangulate,
   multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import,
-  multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh;
+  multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
+  multicad_sweepop;
 
 type
   TCadBody = class
@@ -103,6 +104,7 @@ type
     procedure BuildAxis(A: TCadAxis);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
+    procedure BuildSweep(W: TCadSweep);
     procedure BuildHole(H: TCadHole);
     procedure BuildPattern(P: TCadPatternBase);
     procedure BuildBlend(F: TCadBlendBase);
@@ -2115,6 +2117,164 @@ begin
   ApplyTool(R, Tool, R.IsCut, R.Merge, R.FlipSide, True, nil);
 end;
 
+{ ---------- varredura ---------- }
+
+procedure TCadRebuilder.BuildSweep(W: TCadSweep);
+var
+  S, PS: TCadSketch;
+  Fr, PFr: TCadFrame;
+  E: string;
+  Chain: TCadLoop;
+  Path: array of TCadVec3;
+  Segs: TCadSweepPathSegs;
+  Prof: TCadProfileResult;
+  Surfs: TCadSegSurfaces;
+  Regions: array of TCadSweepRegion;
+  Reg: TCadSweepRegion;
+  I, J, K, N: Integer;
+  Ok: Boolean;
+  Ent: TSketchEntity;
+  D0: TCadVec3;
+  Tool, Part: TCadMesh;
+
+  procedure CircleLoop(var L: TCadSweepLoop; R: Double; AEnt: Integer; CW: Boolean);
+  var
+    Q: Integer;
+    A: Double;
+  begin
+    SetLength(L.Poly, N);
+    SetLength(L.SegEntity, N);
+    for Q := 0 to N - 1 do
+    begin
+      A := 2 * Pi * Q / N;
+      if CW then
+        A := -A;
+      L.Poly[Q] := V2(R * Cos(A), R * Sin(A));
+      L.SegEntity[Q] := AEnt;
+    end;
+  end;
+
+begin
+  E := W.Validate;
+  if E <> '' then begin W.SetState(fsError, E); Exit; end;
+  { caminho }
+  if not (FDoc.FindById(W.PathSketchId) is TCadSketch) then
+  begin
+    W.SetState(fsError, 'Esboço do caminho não encontrado');
+    Exit;
+  end;
+  PS := TCadSketch(FDoc.FindById(W.PathSketchId));
+  if PS.State = fsError then begin W.SetState(fsError, 'O esboço do caminho tem erro: ' + PS.Message); Exit; end;
+  if not SketchFrame(PS, PFr, E) then begin W.SetState(fsError, E); Exit; end;
+  if not CadSketchOpenChain(PS, Chain, E, FChord) then
+  begin
+    W.SetState(fsError, 'Caminho: ' + E);
+    Exit;
+  end;
+  SetLength(Path, Length(Chain.Poly));
+  for I := 0 to High(Chain.Poly) do
+    Path[I] := FrameToWorld(PFr, Chain.Poly[I]);
+  SetLength(Segs, Length(Chain.Poly) - 1);
+  for I := 0 to High(Segs) do
+  begin
+    Segs[I] := Default(TCadSweepPathSeg);
+    Segs[I].Entity := Chain.SegEntity[I];
+    J := PS.EntityIndex(Chain.SegEntity[I]);
+    if J >= 0 then
+    begin
+      Ent := PS.Entity(J);
+      if Ent.Kind = seArc then
+      begin
+        Segs[I].Curved := True;
+        Segs[I].Center := FrameToWorld(PFr, Ent.P1);
+        Segs[I].Radius := Ent.Radius;
+      end;
+    end;
+  end;
+  { perfil }
+  Regions := nil;
+  if W.Circular then
+  begin
+    D0 := VSub(Path[1], Path[0]);
+    if VLen(D0) < CAD_TOL then
+    begin
+      W.SetState(fsError, 'O caminho da varredura começa com um trecho nulo');
+      Exit;
+    end;
+    Fr := FrameFromNormal(Path[0], VNorm(D0));
+    N := Max(12, CadCircleSegments(W.Diameter / 2, FChord));
+    Reg := Default(TCadSweepRegion);
+    CircleLoop(Reg.Outer, W.Diameter / 2, 1, False);
+    SetLength(Surfs, 1);
+    Surfs[0].Entity := 1;
+    Surfs[0].Curved := True;
+    Surfs[0].Center := V2(0, 0);
+    Surfs[0].Radius := W.Diameter / 2;
+    if W.InnerDiameter > CAD_TOL then
+    begin
+      SetLength(Reg.Holes, 1);
+      CircleLoop(Reg.Holes[0], W.InnerDiameter / 2, 2, True);
+      SetLength(Surfs, 2);
+      Surfs[1].Entity := 2;
+      Surfs[1].Curved := True;
+      Surfs[1].Center := V2(0, 0);
+      Surfs[1].Radius := W.InnerDiameter / 2;
+    end;
+    SetLength(Regions, 1);
+    Regions[0] := Reg;
+  end
+  else
+  begin
+    if not (FDoc.FindById(W.SketchId) is TCadSketch) then
+    begin
+      W.SetState(fsError, 'Esboço do perfil não encontrado');
+      Exit;
+    end;
+    S := TCadSketch(FDoc.FindById(W.SketchId));
+    if S.State = fsError then begin W.SetState(fsError, 'O esboço do perfil tem erro: ' + S.Message); Exit; end;
+    if not SketchFrame(S, Fr, E) then begin W.SetState(fsError, E); Exit; end;
+    Prof := CadSketchProfiles(S, FChord);
+    if not Prof.Ok then begin W.SetState(fsError, 'Perfil: ' + Prof.Message); Exit; end;
+    Surfs := CadSketchSurfaces(S);
+    for I := 0 to High(Prof.Regions) do
+    begin
+      Ok := Length(W.Contours) = 0;
+      for K := 0 to High(W.Contours) do
+        if W.Contours[K] = Prof.Regions[I].Id then
+          Ok := True;
+      if not Ok then
+        Continue;
+      SetLength(Regions, Length(Regions) + 1);
+      Regions[High(Regions)] := CadRegionToSweep(Prof.Regions[I]);
+    end;
+    if Length(Regions) = 0 then
+    begin
+      W.SetState(fsError, 'O esboço do perfil não tem contorno fechado');
+      Exit;
+    end;
+  end;
+  Tool := nil;
+  for I := 0 to High(Regions) do
+  begin
+    Part := CadSweepPath(Fr, Regions[I], Surfs, Path, Segs, PFr.Normal, W.Name, E);
+    if Part = nil then
+    begin
+      Tool.Free;
+      W.SetState(fsError, E);
+      Exit;
+    end;
+    if Tool = nil then
+      Tool := Part
+    else
+    begin
+      Tool.Append(Part);
+      Part.Free;
+    end;
+  end;
+  ExactReset;
+  ApplyTool(W, Tool, W.IsCut, W.Merge, W.FlipSide, True, nil);
+end;
+
 { ---------- rosca em helice ---------- }
 
 { Ponto dentro do solido fechado: paridade dos cruzamentos de um raio em
@@ -3563,6 +3723,8 @@ begin
       BuildExtrude(TCadExtrude(F))
     else if F is TCadRevolve then
       BuildRevolve(TCadRevolve(F))
+    else if F is TCadSweep then
+      BuildSweep(TCadSweep(F))
     else if F is TCadHole then
       BuildHole(TCadHole(F))
     else if F is TCadPatternBase then

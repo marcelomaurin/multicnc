@@ -60,6 +60,27 @@ function CadSweepRevolve(const Frame: TCadFrame; const Region: TCadSweepRegion;
   const Surfs: TCadSegSurfaces; const AxisA, AxisB: TCadVec2;
   StartDeg, AngleDeg: Double; const Prefix: string; out AError: string): TCadMesh;
 
+type
+  { Trecho do caminho da varredura (para o rotulo das faces). }
+  TCadSweepPathSeg = record
+    Entity: Integer;    { entidade do esboco do caminho }
+    Curved: Boolean;    { arco }
+    Center: TCadVec3;   { centro do arco (mundo) }
+    Radius: Double;
+  end;
+  TCadSweepPathSegs = array of TCadSweepPathSeg;
+
+{ Varredura ao longo de um caminho plano: Path = polilinha aberta (mundo),
+  PathSeg[i] descreve o trecho Path[i] -> Path[i+1]; PathNormal = normal do
+  plano do caminho. O perfil (Region no plano Frame) acompanha o caminho
+  girando em torno de PathNormal (como "Seguir caminho" no SolidWorks) e as
+  quinas do caminho viram juntas em esquadria. Faces "<p>/var:E@C" (E =
+  entidade do perfil, C = entidade do caminho), "<p>/inicio" e "<p>/fim". }
+function CadSweepPath(const Frame: TCadFrame; const Region: TCadSweepRegion;
+  const Surfs: TCadSegSurfaces; const Path: array of TCadVec3;
+  const PathSeg: TCadSweepPathSegs; const PathNormal: TCadVec3;
+  const Prefix: string; out AError: string): TCadMesh;
+
 implementation
 
 { Nome da face lateral do segmento I: "<p>/lat:E[sufixo]" ou "<p>/ponta<k>". }
@@ -468,6 +489,259 @@ begin
   end;
   if S < 0 then
     M.Flip;
+  Result := FinishMesh(M, AError);
+end;
+
+function CadSweepPath(const Frame: TCadFrame; const Region: TCadSweepRegion;
+  const Surfs: TCadSegSurfaces; const Path: array of TCadVec3;
+  const PathSeg: TCadSweepPathSegs; const PathNormal: TCadVec3;
+  const Prefix: string; out AError: string): TCadMesh;
+var
+  M: TCadMesh;
+  Np, D0, U0, Org, Ax, Pc, Q: TCadVec3;
+  P: array of TCadVec3;          { caminho sem pontos repetidos }
+  PEnt: array of Integer;        { trecho de origem (indice em PathSeg) }
+  D, T, U: array of TCadVec3;    { direcao dos trechos; tangente e lateral nas estacoes }
+  Sc: array of Double;           { esquadria nas estacoes }
+  XF: array of TCadMat4;         { perfil inicial -> estacao k (sem esquadria) }
+  Loops: array of TCadSweepLoop;
+  W: array of array of array of TCadVec3;   { [laco][estacao][ponto] }
+  Holes: TCadPoly2Array;
+  NS, L, I, J, K, N, F, Sg, Ci: Integer;
+  Side, Ang, CH, O, OMin, OMax, Rmaj, D0a, D1a, H0, H1: Double;
+  Sf: TCadSegSurface;
+  Name: string;
+  Info: TCadFaceInfo;
+
+  function RotTo(const A, B: TCadVec3): Double;
+  begin
+    { angulo (graus) de A ate B em torno de Np }
+    Result := RadToDegC(ArcTan2(VDot(VCross(A, B), Np), VDot(A, B)));
+  end;
+
+  function Station(K: Integer; const X: TCadVec3): TCadVec3;
+  var
+    V: TCadVec3;
+  begin
+    Result := MatPoint(XF[K], X);
+    if Abs(Sc[K] - 1) > 1E-12 then
+    begin
+      V := VSub(Result, P[K]);
+      Result := VAdd(Result, VScale(U[K], (Sc[K] - 1) * VDot(V, U[K])));
+    end;
+  end;
+
+begin
+  Result := nil;
+  AError := '';
+  Np := VNorm(PathNormal);
+  { pontos distintos }
+  P := nil;
+  PEnt := nil;
+  for I := 0 to High(Path) do
+  begin
+    if (Length(P) > 0) and (VDist(P[High(P)], Path[I]) < CAD_TOL) then
+      Continue;
+    SetLength(P, Length(P) + 1);
+    P[High(P)] := Path[I];
+    SetLength(PEnt, Length(P));
+    if I <= High(PathSeg) then
+      PEnt[High(PEnt)] := I
+    else
+      PEnt[High(PEnt)] := -1;
+  end;
+  NS := Length(P);
+  if NS < 2 then
+  begin
+    AError := 'O caminho da varredura tem comprimento nulo';
+    Exit;
+  end;
+  SetLength(D, NS - 1);
+  for I := 0 to NS - 2 do
+  begin
+    D[I] := VNorm(VSub(P[I + 1], P[I]));
+    if Abs(VDot(D[I], Np)) > 1E-6 then
+    begin
+      AError := 'O caminho da varredura precisa ser plano';
+      Exit;
+    end;
+  end;
+  D0 := D[0];
+  Side := VDot(Frame.Normal, D0);
+  if Abs(Side) < 1E-3 then
+  begin
+    AError := 'O plano do perfil não pode conter a direção do caminho ' +
+      '(desenhe o perfil num plano que corte o início do caminho)';
+    Exit;
+  end;
+  { tangentes, esquadria e transformacoes das estacoes }
+  SetLength(T, NS);
+  SetLength(U, NS);
+  SetLength(Sc, NS);
+  SetLength(XF, NS);
+  for K := 0 to NS - 1 do
+  begin
+    Sc[K] := 1;
+    if K = 0 then
+      T[K] := D[0]
+    else if K = NS - 1 then
+      T[K] := D[NS - 2]
+    else
+    begin
+      Q := VAdd(D[K - 1], D[K]);
+      if VLen(Q) < 1E-9 then
+      begin
+        AError := 'O caminho da varredura volta sobre si mesmo';
+        Exit;
+      end;
+      T[K] := VNorm(Q);
+      CH := VDot(T[K], D[K]);
+      if CH < 0.26 then
+      begin
+        AError := 'Quina muito fechada no caminho da varredura (arredonde com um arco)';
+        Exit;
+      end;
+      Sc[K] := 1 / CH;
+    end;
+    U[K] := VNorm(VCross(Np, T[K]));
+    Ang := RotTo(D0, T[K]);
+    XF[K] := MatMul(MatTranslate(P[K].X, P[K].Y, P[K].Z),
+      MatMul(MatRotate(Np, Ang), MatTranslate(-P[0].X, -P[0].Y, -P[0].Z)));
+    { confere o sentido da rotacao (a tangente inicial deve ir para T[K]) }
+    if VDot(MatDir(XF[K], D0), T[K]) < 1 - 1E-6 then
+      XF[K] := MatMul(MatTranslate(P[K].X, P[K].Y, P[K].Z),
+        MatMul(MatRotate(Np, -Ang), MatTranslate(-P[0].X, -P[0].Y, -P[0].Z)));
+  end;
+  SetLength(Loops, 1 + Length(Region.Holes));
+  Loops[0] := Region.Outer;
+  for I := 0 to High(Region.Holes) do
+    Loops[I + 1] := Region.Holes[I];
+  { o perfil nao pode passar do centro de nenhuma curva do caminho }
+  U0 := U[0];
+  OMin := 1E300;
+  OMax := -1E300;
+  for I := 0 to High(Loops[0].Poly) do
+  begin
+    O := VDot(VSub(FrameToWorld(Frame, Loops[0].Poly[I]), P[0]), U0);
+    OMin := Min(OMin, O);
+    OMax := Max(OMax, O);
+  end;
+  for I := 0 to NS - 2 do
+    if (PEnt[I] >= 0) and PathSeg[PEnt[I]].Curved then
+    begin
+      Pc := PathSeg[PEnt[I]].Center;
+      { lado do centro em relacao ao caminho, medido na estacao I }
+      if VDot(VSub(Pc, P[I]), U[I]) > 0 then
+        O := OMax
+      else
+        O := -OMin;
+      if O >= PathSeg[PEnt[I]].Radius - CAD_TOL then
+      begin
+        AError := Format('O raio da curva do caminho (%.4g mm) é menor que o perfil: ' +
+          'aumente o raio ou diminua o perfil', [PathSeg[PEnt[I]].Radius]);
+        Exit;
+      end;
+    end;
+  { pontos de todas as estacoes }
+  SetLength(W, Length(Loops));
+  for L := 0 to High(Loops) do
+  begin
+    N := Length(Loops[L].Poly);
+    SetLength(W[L], NS);
+    for K := 0 to NS - 1 do
+    begin
+      SetLength(W[L][K], N);
+      for I := 0 to N - 1 do
+        W[L][K][I] := Station(K, FrameToWorld(Frame, Loops[L].Poly[I]));
+    end;
+  end;
+  M := TCadMesh.Create;
+  { tampas como na extrusao: o inicio olha para tras do caminho }
+  SetLength(Holes, Length(Loops) - 1);
+  for I := 1 to High(Loops) do
+    Holes[I - 1] := Loops[I].Poly;
+  F := M.AddPlaneFace(Prefix + '/inicio', FrameToWorld(Frame, Loops[0].Poly[0]),
+    VScale(Frame.Normal, -Sign(Side)));
+  if not AddCap(M, Loops[0].Poly, Holes, Frame, V3(0, 0, 0), F, Side > 0,
+    MatIdentity, False, AError) then
+  begin
+    M.Free;
+    Exit;
+  end;
+  F := M.AddPlaneFace(Prefix + '/fim', MatPoint(XF[NS - 1], FrameToWorld(Frame, Loops[0].Poly[0])),
+    MatDir(XF[NS - 1], VScale(Frame.Normal, Sign(Side))));
+  if not AddCap(M, Loops[0].Poly, Holes, Frame, V3(0, 0, 0), F, not (Side > 0),
+    XF[NS - 1], True, AError) then
+  begin
+    M.Free;
+    Exit;
+  end;
+  { laterais: uma face por (entidade do perfil, entidade do caminho) }
+  for L := 0 to High(Loops) do
+  begin
+    N := Length(Loops[L].Poly);
+    for I := 0 to N - 1 do
+    begin
+      J := (I + 1) mod N;
+      for K := 0 to NS - 2 do
+      begin
+        Sg := PEnt[K];
+        if Sg >= 0 then
+          Ci := PathSeg[Sg].Entity
+        else
+          Ci := 0;
+        Name := SideName(Prefix, 'var', Loops[L], I) + '@' + IntToStr(Ci);
+        F := M.FaceIndex(Name);
+        if F < 0 then
+        begin
+          if (Sg >= 0) and PathSeg[Sg].Curved then
+          begin
+            { superficie de revolucao em torno do eixo da curva }
+            Org := PathSeg[Sg].Center;
+            Ax := Np;
+            if FindSurf(Surfs, Loops[L].SegEntity[I], Sf) and Sf.Curved then
+            begin
+              Pc := MatPoint(XF[K], FrameToWorld(Frame, Sf.Center));
+              Rmaj := VDist(Pc, Org);
+              if Rmaj < CAD_TOL then
+                Info := CadFaceInfo(Name, skSphere, Org, Ax, Sf.Radius)
+              else
+                Info := CadFaceInfo(Name, skTorus, Org, Ax, Rmaj, Sf.Radius);
+            end
+            else
+            begin
+              D0a := VLen(VSub(VSub(W[L][K][I], Org), VScale(Ax, VDot(VSub(W[L][K][I], Org), Ax))));
+              D1a := VLen(VSub(VSub(W[L][K][J], Org), VScale(Ax, VDot(VSub(W[L][K][J], Org), Ax))));
+              H0 := VDot(VSub(W[L][K][I], Org), Ax);
+              H1 := VDot(VSub(W[L][K][J], Org), Ax);
+              if Abs(D0a - D1a) < CAD_TOL then
+                Info := CadFaceInfo(Name, skCylinder, Org, Ax, D0a)
+              else if Abs(H0 - H1) < CAD_TOL then
+                Info := CadFaceInfo(Name, skPlane, VAdd(Org, VScale(Ax, H0)), Ax)
+              else
+                Info := CadFaceInfo(Name, skCone, Org, Ax, D0a,
+                  RadToDegC(ArcTan2(Abs(D1a - D0a), Abs(H1 - H0))));
+            end;
+          end
+          else if FindSurf(Surfs, Loops[L].SegEntity[I], Sf) and Sf.Curved then
+            Info := CadFaceInfo(Name, skCylinder,
+              MatPoint(XF[K], FrameToWorld(Frame, Sf.Center)), D[K], Sf.Radius)
+          else
+          begin
+            Q := VNorm(VCross(VSub(W[L][K][J], W[L][K][I]), D[K]));
+            if Side < 0 then
+              Q := VNeg(Q);
+            Info := CadFaceInfo(Name, skPlane, W[L][K][I], Q);
+          end;
+          F := M.AddFace(Info);
+        end;
+        if Side > 0 then
+          M.AddQuadP(W[L][K][I], W[L][K][J], W[L][K + 1][J], W[L][K + 1][I], F)
+        else
+          M.AddQuadP(W[L][K][I], W[L][K + 1][I], W[L][K + 1][J], W[L][K][J], F);
+      end;
+    end;
+  end;
   Result := FinishMesh(M, AError);
 end;
 

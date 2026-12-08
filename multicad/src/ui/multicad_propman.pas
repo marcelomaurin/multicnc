@@ -22,7 +22,7 @@ uses
   multicad_types, multicad_units, multicad_document, multicad_feature,
   multicad_refgeom, multicad_extrude, multicad_revolve, multicad_hole, multicad_pattern,
   multicad_blend, multicad_sketch, multicad_threadop, multicad_gears, multicad_gear,
-  multicad_threads, multisuite_controls,
+  multicad_threads, multicad_sweepop, multisuite_controls,
   multisuite_icons, multicad_log;
 
 type
@@ -49,6 +49,9 @@ type
     edAxis, edAngle, edAngle2: TEdit;
     cbCond: TComboBox;
     ckRevR, ckDir2R: TCheckBox;
+    { varredura }
+    edSwProfile, edSwPath, edSwDia, edSwInner: TEdit;
+    ckSwCircular: TCheckBox;
     { plano }
     cbPlaneType: TComboBox;
     edRef: array[0..2] of TEdit;
@@ -115,6 +118,8 @@ type
     procedure EnableExtrude(X: TCadExtrude);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
+    procedure BuildSweep(W: TCadSweep);
+    procedure ReadSweep(W: TCadSweep);
     procedure BuildPlane(P: TCadPlane);
     procedure SetActiveRef(E: TEdit);
   public
@@ -142,6 +147,43 @@ implementation
 const
   ACTIVE_REF_COLOR = $00E6D2FF;   { rosa (BGR) }
   BAD_COLOR = $00C8C8FF;
+
+{ O campo mostra o nome do esboco ("Esboço2"); aceita tambem "sketch:<id>". }
+function SketchRefText(D: TCadDocument; AId: Integer): string;
+var
+  F: TCadFeature;
+begin
+  Result := '';
+  if AId <= 0 then
+    Exit;
+  F := D.FindById(AId);
+  if F is TCadSketch then
+    Result := F.Name
+  else
+    Result := 'sketch:' + IntToStr(AId);
+end;
+
+function SketchRefId(D: TCadDocument; const S: string): Integer;
+var
+  T: string;
+  K: Integer;
+  F: TCadFeature;
+begin
+  T := Trim(S);
+  if Pos('sketch:', T) = 1 then
+  begin
+    T := Copy(T, 8, MaxInt);
+    K := Pos('/', T);
+    if K > 0 then
+      T := Copy(T, 1, K - 1);
+    Exit(StrToIntDef(T, 0));
+  end;
+  F := D.FindByName(T);
+  if F is TCadSketch then
+    Result := F.Id
+  else
+    Result := 0;
+end;
 
 constructor TCadPropManager.Create(AOwner: TComponent);
 var
@@ -396,6 +438,8 @@ begin
   edThFace := nil;
   edGPlane := nil;
   edGCenter := nil;
+  edSwProfile := nil;
+  edSwPath := nil;
 end;
 
 function TCadPropManager.NewLabel(const S: string; Bold: Boolean): TLabel;
@@ -554,6 +598,21 @@ begin
   end;
   if (FActiveRef = edThFace) and Assigned(edThFace) and (Pos('face:', ARef) <> 1) then
     Exit(False);
+  if Assigned(FActiveRef) and ((FActiveRef = edSwProfile) or (FActiveRef = edSwPath)) then
+  begin
+    { varredura: um clique em qualquer entidade escolhe o esboco inteiro }
+    if Pos('sketch:', ARef) <> 1 then
+      Exit(False);
+    N := Copy(ARef, 8, MaxInt);
+    K := Pos('/', N);
+    if K > 0 then
+      N := Copy(N, 1, K - 1);
+    FActiveRef.Text := SketchRefText(FDoc, StrToIntDef(N, 0));
+    { depois do perfil, o proximo clique vai para o caminho }
+    if (FActiveRef = edSwProfile) and (Trim(edSwPath.Text) = '') then
+      SetActiveRef(edSwPath);
+    Exit;
+  end;
   if (FActiveRef = edGPlane) and Assigned(edGPlane) and (Pos('plane:', ARef) <> 1) and
     (Pos('face:', ARef) <> 1) then
     Exit(False);
@@ -663,6 +722,8 @@ begin
       BuildExtrude(TCadExtrude(F))
     else if F is TCadRevolve then
       BuildRevolve(TCadRevolve(F))
+    else if F is TCadSweep then
+      BuildSweep(TCadSweep(F))
     else if F is TCadPlane then
       BuildPlane(TCadPlane(F))
     else if F is TCadHole then
@@ -905,6 +966,63 @@ begin
     R.FlipSide := ckFlip.Checked;
   edAngle2.Enabled := R.UseDir2;
   ckDir2R.Enabled := R.Cond = rcBlind;
+end;
+
+{ ---------- varredura ---------- }
+
+procedure TCadPropManager.BuildSweep(W: TCadSweep);
+begin
+  Section('Perfil e caminho');
+  ckSwCircular := AddCheck('Perfil circular', W.Circular);
+  edSwDia := KeyEdit(AddEdit('Diâmetro (mm)', CadFmt(W.Diameter)), 'diameter');
+  edSwInner := KeyEdit(AddEdit('Diâmetro interno (mm, 0 = maciço)', CadFmt(W.InnerDiameter)),
+    'inner_diameter');
+  edSwProfile := AddRef('Perfil (esboço fechado)', SketchRefText(FDoc, W.SketchId));
+  edSwProfile.Hint := 'Clique aqui e depois no esboço do perfil (ex.: um círculo)';
+  edSwPath := AddRef('Caminho (linhas e arcos)', SketchRefText(FDoc, W.PathSketchId));
+  edSwPath.Hint := 'Clique aqui e depois no esboço do caminho';
+  NewLabel('O perfil segue o caminho; use dois');
+  NewLabel('círculos concêntricos para um tubo.');
+  Section('Opções');
+  if W.IsCut then
+  begin
+    ckFlip := AddCheck('Inverter lado a cortar', W.FlipSide);
+    ckMerge := nil;
+  end
+  else
+  begin
+    ckMerge := AddCheck('Mesclar resultado', W.Merge);
+    ckFlip := nil;
+  end;
+  edSwDia.Enabled := W.Circular;
+  edSwInner.Enabled := W.Circular;
+  edSwProfile.Enabled := not W.Circular;
+  if W.PathSketchId <= 0 then
+    SetActiveRef(edSwPath)
+  else if not W.Circular and (W.SketchId <= 0) then
+    SetActiveRef(edSwProfile);
+end;
+
+procedure TCadPropManager.ReadSweep(W: TCadSweep);
+var
+  V: Double;
+begin
+  W.Circular := ckSwCircular.Checked;
+  if Num(edSwDia, V) then
+    W.Diameter := V;
+  if Num(edSwInner, V) then
+    W.InnerDiameter := V;
+  W.SketchId := SketchRefId(FDoc, edSwProfile.Text);
+  W.PathSketchId := SketchRefId(FDoc, edSwPath.Text);
+  if Assigned(ckMerge) then
+    W.Merge := ckMerge.Checked;
+  if Assigned(ckFlip) then
+    W.FlipSide := ckFlip.Checked;
+  edSwDia.Enabled := W.Circular;
+  edSwInner.Enabled := W.Circular;
+  edSwProfile.Enabled := not W.Circular;
+  if W.Circular and (FActiveRef = edSwProfile) then
+    SetActiveRef(edSwPath);
 end;
 
 { ---------- rosca ---------- }
@@ -1402,6 +1520,8 @@ begin
       ReadExtrude(TCadExtrude(FFeature))
     else if FFeature is TCadRevolve then
       ReadRevolve(TCadRevolve(FFeature))
+    else if FFeature is TCadSweep then
+      ReadSweep(TCadSweep(FFeature))
     else if FFeature is TCadPlane then
       ReadPlane(TCadPlane(FFeature))
     else if FFeature is TCadHole then

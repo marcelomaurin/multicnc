@@ -33,7 +33,7 @@ type
     sikWand, sikFit, sikLayers, sikExport, sikNew, sikZoomIn, sikZoomOut,
     { ferramentas novas (no fim: os ordinais aparecem em caches) }
     sikMakePCB, sikRouterPCB, sikMakeRouter, sikTrim, sikStar, sikProject,
-    sikRevolve, sikThread
+    sikRevolve, sikThread, sikSweep
   );
 
   { sifNone    - apenas o glifo, ocupando toda a area
@@ -708,6 +708,15 @@ begin
         Pn.Poly([13.5, 7, 18, 7, 18, 17, 13.5, 17], False);
         Pn.Arc(12, 12, 9, 200, 340);
         Pn.Poly([19.5, 9.5, 20.6, 12.3, 23, 10.6], False);
+      end;
+
+    sikSweep:
+      begin
+        { cotovelo de tubo: o perfil (elipse) varrido por um arco }
+        Pn.Arc(4, 20, 16, 270, 360);
+        Pn.Arc(4, 20, 8, 270, 360);
+        Pn.Ellipse(4, 8, 1.6, 4, 0);
+        Pn.Line(12, 20, 20, 20);
       end;
 
     sikThread:

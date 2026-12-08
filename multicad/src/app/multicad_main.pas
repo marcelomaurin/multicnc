@@ -30,7 +30,8 @@ uses
   multicad_sketchedit, multicad_propman, multicad_undo, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
-  multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg;
+  multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
+  multicad_sweepop, multicad_profile;
 
 type
   TCadTab = (ctFeatures, ctSketch, ctEvaluate, ctView, ctExport, ctAbout);
@@ -170,6 +171,8 @@ type
     procedure CutClick(Sender: TObject);
     procedure RevolveClick(Sender: TObject);
     procedure RevolveCutClick(Sender: TObject);
+    procedure SweepClick(Sender: TObject);
+    procedure SweepCutClick(Sender: TObject);
     procedure PlaneClick(Sender: TObject);
     procedure BeginEdit(F: TCadFeature; AIsNew: Boolean);
     procedure EndEdit(Accept: Boolean);
@@ -580,9 +583,11 @@ begin
       begin
         RibbonButton('Ressalto extrudado', sikMove, @ExtrudeClick);
         RibbonButton('Ressalto revolucionado', sikRevolve, @RevolveClick);
+        RibbonButton('Ressalto varrido', sikSweep, @SweepClick);
         RibbonSep;
         RibbonButton('Corte extrudado', sikTrash, @CutClick);
         RibbonButton('Corte revolucionado', sikRevolve, @RevolveCutClick);
+        RibbonButton('Corte varrido', sikSweep, @SweepCutClick);
         RibbonSep;
         RibbonButton('Plano', sikLayers, @PlaneClick);
         RibbonSep;
@@ -727,6 +732,7 @@ begin
   Command('Esboço',@SketchClick);Command('Plano',@PlaneClick);
   Command('-',nil);Command('Ressalto extrudado',@ExtrudeClick);Command('Corte extrudado',@CutClick);
   Command('Ressalto revolucionado',@RevolveClick);Command('Corte revolucionado',@RevolveCutClick);
+  Command('Ressalto varrido',@SweepClick);Command('Corte varrido',@SweepCutClick);
   Command('-',nil);Command('Furo',@HoleClick);Command('Rosca',@ThreadClick);
   Command('Engrenagem',@GearClick);
   Command('Modelar peça por IA...',@GenerateText3DClick);
@@ -1089,7 +1095,7 @@ begin
   end
   else if F is TCadSketch then
     EditSketch(TCadSketch(F))
-  else if (F is TCadExtrude) or (F is TCadRevolve) or (F is TCadHole) or
+  else if (F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
     (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) then
     BeginEdit(F, False);
 end;
@@ -1185,8 +1191,8 @@ begin
   for I := 0 to TreeMenu.Items.Count - 1 do
     TreeMenu.Items[I].Enabled := Assigned(F) and not PM.Visible and not Assigned(FEditor);
   TreeMenu.Items[0].Enabled := TreeMenu.Items[0].Enabled and
-    ((F is TCadExtrude) or (F is TCadRevolve) or (F is TCadHole) or (F is TCadPatternBase) or
-    (F is TCadModelThread) or (F is TCadGear) or
+    ((F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
+    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or
     ((F is TCadPlane) and (TCadPlane(F).PlaneType <> ptStandard)));
   TreeMenu.Items[1].Enabled := TreeMenu.Items[1].Enabled and (F is TCadSketch);
   if Assigned(F) and F.Suppressed then
@@ -2073,6 +2079,120 @@ begin
   RevolveClick(nil);
 end;
 
+{ Esboco que serve de caminho: um so contorno aberto de linhas e arcos. }
+function IsSweepPath(S: TCadSketch): Boolean;
+var
+  L: TCadLoop;
+  E: string;
+begin
+  Result := Assigned(S) and CadSketchOpenChain(S, L, E);
+end;
+
+{ Esboco que serve de perfil: ao menos uma regiao fechada. }
+function IsSweepProfile(S: TCadSketch): Boolean;
+var
+  P: TCadProfileResult;
+begin
+  Result := False;
+  if not Assigned(S) then
+    Exit;
+  P := CadSketchProfiles(S);
+  Result := P.Ok and (Length(P.Regions) > 0);
+end;
+
+procedure TMainForm.SweepClick(Sender: TObject);
+var
+  S, Other: TCadSketch;
+  W: TCadSweep;
+  I, Id: Integer;
+  F: TCadFeature;
+  IsCut: Boolean;
+
+  { o esboco nao usado mais recente (diferente de S) que passa no teste }
+  function FreeSketch(WantPath: Boolean): TCadSketch;
+  var
+    K: Integer;
+    G: TCadFeature;
+  begin
+    Result := nil;
+    { primeiro os esbocos selecionados }
+    for K := 0 to View.Selected.Count - 1 do
+      if Pos('sketch:', View.Selected[K]) = 1 then
+      begin
+        G := Doc.FindById(StrToIntDef(Copy(View.Selected[K], 8, MaxInt), 0));
+        if (G is TCadSketch) and (G <> S) and
+          ((WantPath and IsSweepPath(TCadSketch(G))) or
+          (not WantPath and IsSweepProfile(TCadSketch(G)))) then
+          Exit(TCadSketch(G));
+      end;
+    for K := Doc.Count - 1 downto 0 do
+    begin
+      G := Doc.Feature(K);
+      if (G is TCadSketch) and (G <> S) and (ConsumerIndex(Doc, G.Id) < 0) and
+        ((WantPath and IsSweepPath(TCadSketch(G))) or
+        (not WantPath and IsSweepProfile(TCadSketch(G)))) then
+        Exit(TCadSketch(G));
+    end;
+  end;
+
+begin
+  if PM.Visible then
+  begin
+    SetStatus(0,'Confirme (OK) ou cancele a operação aberta antes de criar outra.');
+    Exit;
+  end;
+  IsCut := Sender = nil;
+  { esboco escolhido (selecao, em edicao ou o ultimo nao usado) }
+  S := nil;
+  for I := 0 to View.Selected.Count - 1 do
+    if Pos('sketch:', View.Selected[I]) = 1 then
+    begin
+      Id := StrToIntDef(Copy(View.Selected[I], 8, MaxInt), 0);
+      F := Doc.FindById(Id);
+      if F is TCadSketch then
+      begin
+        S := TCadSketch(F);
+        Break;
+      end;
+    end;
+  if S = nil then
+    S := FindSketchForFeature;
+  if S = nil then
+  begin
+    CadMessageDlg('Desenhe o caminho (linhas e arcos) num esboço. O perfil pode ser ' +
+      'um círculo em outro esboço ou o "Perfil circular" da varredura.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if IsCut then
+    W := TCadSweepCut.Create
+  else
+    W := TCadSweep.Create;
+  if IsSweepPath(S) then
+  begin
+    W.PathSketchId := S.Id;
+    Other := FreeSketch(False);
+    if Assigned(Other) then
+      W.SketchId := Other.Id
+    else
+      W.Circular := True;
+  end
+  else
+  begin
+    W.SketchId := S.Id;
+    Other := FreeSketch(True);
+    if Assigned(Other) then
+      W.PathSketchId := Other.Id;
+  end;
+  CadLogFeature('SWEEP.SKETCH cut='+BoolToStr(IsCut,True),S);
+  Doc.AddFeature(W);
+  BeginEdit(W, True);
+end;
+
+procedure TMainForm.SweepCutClick(Sender: TObject);
+begin
+  SweepClick(nil);
+end;
+
 procedure TMainForm.PlaneClick(Sender: TObject);
 var
   R: string;
@@ -2464,6 +2584,8 @@ begin
     View.OperationSketchId:=TCadExtrude(F).SketchId
   else if F is TCadRevolve then
     View.OperationSketchId:=TCadRevolve(F).SketchId
+  else if F is TCadSweep then
+    View.OperationSketchId:=TCadSweep(F).SketchId
   else
     View.OperationSketchId:=0;
   Tree.Visible := False;
@@ -2471,7 +2593,7 @@ begin
   PM.Edit(Doc, F, AIsNew);
   View.PickEdges := (F is TCadBlendBase) or (F is TCadRevolve);
   { revolucao: eixo por linha do esboco; engrenagem: centro por ponto }
-  View.PickSketchEntities := (F is TCadRevolve) or (F is TCadGear);
+  View.PickSketchEntities := (F is TCadRevolve) or (F is TCadGear) or (F is TCadSweep);
   if F is TCadBlendBase then
   begin
     { como no SolidWorks: o modelo fica como antes da operacao (as arestas

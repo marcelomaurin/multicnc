@@ -14,7 +14,7 @@ uses
   multicad_camera, multicad_depthdrag, multicad_softrender, multicad_sketchtools, multicad_export,
   multicad_measure, multicad_textures, multicad_undo, multicad_threads, multicad_hole,
   multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import, multislicer_types, multislicer_mesh, multislicer_stl,
-  multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
+  multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh, multicad_sweepop,
   multicad_text3d;
 
 var
@@ -1826,6 +1826,77 @@ begin
   Result := 80 * 50 * 10 - 2 * Pi * 16 * 10 - 20 * 7 * 5 + Pi * 100 * 15;
 end;
 
+{ Varredura: tubo em cotovelo (linha + arco tangente + linha) no plano Frontal. }
+procedure TestSweepAlongPath;
+var
+  D: TCadDocument;
+  RB: TCadRebuilder;
+  P, Pr: TCadSketch;
+  W, W2: TCadSweep;
+  Len, V0, V: Double;
+  O: TJSONObject;
+  Err: string;
+begin
+  D := TCadDocument.Create;
+  RB := TCadRebuilder.Create(D);
+  try
+    D.NewPart;
+    P := D.AddSketch('plane:1');
+    P.AddLine(0, 0, 0, 50);
+    P.AddArc(30, 50, 30, 80, 0, 50);
+    P.AddLine(30, 80, 80, 80);
+    Len := 50 + Pi * 30 / 2 + 50;
+    { perfil circular, tubo 10 x 8 }
+    W := TCadSweep.Create;
+    W.PathSketchId := P.Id;
+    W.Circular := True;
+    W.Diameter := 10;
+    W.InnerDiameter := 8;
+    D.AddFeature(W);
+    Check(RB.Rebuild = 0, 'varredura: reconstrucao sem erros (' + W.Message + ')');
+    Check(RB.BodyCount = 1, 'varredura: um corpo');
+    V0 := Pi * (25 - 16) * Len;
+    V := RB.TotalVolume;
+    Check(Abs(V - V0) / V0 < 0.005, Format('varredura tubo: volume %.1f x analitico %.1f', [V, V0]));
+    Check(RB.Body(0).Mesh.CheckClosed(Err), 'varredura: malha fechada ' + Err);
+    { gravar e ler mantem os parametros }
+    O := TJSONObject.Create;
+    try
+      W.SaveAll(O);
+      W2 := TCadSweep.Create;
+      try
+        W2.LoadAll(O);
+        Check(W2.Circular and (W2.PathSketchId = P.Id) and SameValue(W2.InnerDiameter, 8),
+          'varredura: parametros gravados');
+      finally
+        W2.Free;
+      end;
+    finally
+      O.Free;
+    end;
+    { perfil grande demais para o raio da curva }
+    W.Diameter := 70;
+    W.InnerDiameter := 0;
+    RB.Rebuild;
+    Check(W.State = fsError, 'varredura: perfil maior que o raio da curva da erro');
+    { perfil de esboco: dois circulos concentricos no plano Superior (normal ao caminho) }
+    D.DeleteFeature(W.Id, Err);
+    Pr := D.AddSketch('plane:2');
+    Pr.AddCircle(0, 0, 5);
+    Pr.AddCircle(0, 0, 4);
+    W := TCadSweep.Create;
+    W.PathSketchId := P.Id;
+    W.SketchId := Pr.Id;
+    D.AddFeature(W);
+    Check(RB.Rebuild = 0, 'varredura com esboco de perfil: sem erros (' + W.Message + ')');
+    V := RB.TotalVolume;
+    Check(Abs(V - V0) / V0 < 0.005, Format('varredura esboco: volume %.1f x analitico %.1f', [V, V0]));
+  finally
+    RB.Free;
+    D.Free;
+  end;
+end;
+
 procedure TestExport;
 var
   D: TCadDocument;
@@ -3388,6 +3459,7 @@ begin
   TestNamedDims;
   TestOcct;
   TestExport;
+  TestSweepAlongPath;
   TestGeneratedMesh;
   TestAICompatibility;
   Writeln(Format('MultiCAD: %d checks, %d falhas', [Passed + Failed, Failed]));
