@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, ComCtrls, ExtCtrls, Dialogs,
   Process, Graphics, multisuite_types, multisuite_registry, multisuite_launcher,
-  multisuite_workspace, multisuite_paths;
+  multisuite_workspace, multisuite_paths, multisuite_i18n;
 
 const
   SEC_HOME        = 0;
@@ -57,11 +57,13 @@ type
     HeaderTitle: TLabel;
     HeaderSubtitle: TLabel;
     ProjectStatus: TLabel;
+    LangCombo: TComboBox;
     Tree: TTreeView;
     Flow: TListBox;
     Info: TLabel;
     CurrentSection: Integer;
 
+    procedure LangComboChanged(Sender: TObject);
     procedure BuildSidebar;
     procedure BuildTopBar;
     procedure ClearContent;
@@ -268,7 +270,16 @@ begin
   AddNavigationButton('Configuracoes', SEC_SETTINGS);
 end;
 
+procedure TMultiSuiteForm.LangComboChanged(Sender: TObject);
+begin
+  if (LangCombo = nil) or (LangCombo.ItemIndex < 0) then Exit;
+  SuiteSetLang(TSuiteLang(LangCombo.ItemIndex));
+  SuiteTranslateForm(Self);
+end;
+
 procedure TMultiSuiteForm.BuildTopBar;
+var
+  LIdx: TSuiteLang;
 begin
   TopBar := TPanel.Create(Self);
   TopBar.Parent := Self;
@@ -301,6 +312,19 @@ begin
   ProjectStatus.Caption := 'Nenhum projeto aberto';
   ProjectStatus.Font.Size := 9;
   ProjectStatus.Font.Color := SuiteColor(82, 92, 107);
+
+  LangCombo := TComboBox.Create(TopBar);
+  LangCombo.Parent := TopBar;
+  LangCombo.Align := alRight;
+  LangCombo.Width := 130;
+  LangCombo.BorderSpacing.Top := 22;
+  LangCombo.BorderSpacing.Bottom := 22;
+  LangCombo.BorderSpacing.Right := 12;
+  LangCombo.Style := csDropDownList;
+  for LIdx := Low(TSuiteLang) to High(TSuiteLang) do
+    LangCombo.Items.Add(SUITE_LANG_NAMES[LIdx]);
+  LangCombo.ItemIndex := Ord(SuiteCurrentLang);
+  LangCombo.OnChange := @LangComboChanged;
 end;
 
 procedure TMultiSuiteForm.AddNavigationHeader(const ACaption: string);

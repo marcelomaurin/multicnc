@@ -23,7 +23,7 @@ interface
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   Graphics, Dialogs, Menus, LCLType, LCLIntf, multicad_log, multicad_diagnostics, multicad_commandmanager, fpjson, jsonparser, multisuite_controls,
-  multisuite_icons, multicad_types, multicad_units, multicad_materials,
+  multisuite_icons, multicad_types, multicad_i18n, multicad_units, multicad_materials,
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
@@ -31,7 +31,7 @@ uses
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
-  multicad_sweepop, multicad_profile;
+  multicad_sweepop, multicad_profile, multicad_scale, multicad_scaleedit;
 
 type
   TCadTab = (ctFeatures, ctSketch, ctEvaluate, ctView, ctExport, ctAbout);
@@ -44,6 +44,7 @@ type
     TabBar, Ribbon, LeftPane: TPanel;
     TabButtons: array[TCadTab] of TSuiteButton;
     FileButtons: TPanel;
+    FBtnUndo, FBtnRedo, FBtnNew, FBtnOpen, FBtnSave, FBtnSaveAs: TSuiteButton;
     MainMenuBar: TMainMenu;
     Tree: TTreeView;
     TreeMenu, MatMenu, PartMenu: TPopupMenu;
@@ -57,6 +58,7 @@ type
     FAIConfigLoaded: Boolean;
     FEditor: TCadSketchEditor;
     FExtrudeEditor: TCadExtrudeEditor;
+    FScaleEditor: TCadScaleEditor;
     FSnapshot: TJSONObject;     { parametros antes de editar (Cancelar) }
     FSnapName: string;
     FPendingSketch: Boolean;    { esperando escolher plano/face para o esboco }
@@ -88,6 +90,7 @@ type
     procedure SketchPatternClick(Sender: TObject);
     procedure SketchTextClick(Sender: TObject);
     procedure MirrorClick(Sender: TObject);
+    procedure ScaleClick(Sender: TObject);
     procedure BlendClick(Sender: TObject);
     procedure StopBlendEdit;
     procedure UpdateBlendPreview;
@@ -146,6 +149,10 @@ type
     procedure MaterialMenuEdit(Sender: TObject);
     procedure MaterialMenuDefault(Sender: TObject);
     procedure PartMenuRename(Sender: TObject);
+    procedure PartMenuVolume(Sender: TObject);
+    procedure PartMenuWeight(Sender: TObject);
+    procedure LangComboChange(Sender: TObject);
+    procedure ApplyLanguage;
     procedure MenuSketchOnPlane(Sender: TObject);
     procedure TreeContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
     procedure ChoosePlaneForSketch;
@@ -286,6 +293,7 @@ begin
   Application.RemoveOnExceptionHandler(@ApplicationError);
   CadLog('WINDOW.CLOSE',Caption);
   FreeAndNil(FExtrudeEditor);
+  FreeAndNil(FScaleEditor);
   FreeAndNil(FEditor);
   FSnapshot.Free;
   View.SetPreview(nil, False);
@@ -330,6 +338,7 @@ begin
   Header.Align := alTop;
   Header.Height := 60;
   Header.Setup('MultiCAD', 'Modelagem paramétrica de peças  /  MultiSuite', sikCAD);
+  Header.OnLangChange := @LangComboChange;
 
   TabBar := TPanel.Create(Self);
   TabBar.Parent := Self;
@@ -356,12 +365,15 @@ begin
   FileButtons.Width := 6 * 114 + 28;
   FileButtons.BevelOuter := bvNone;
   FileButtons.Color := clSuiteCard;
-  FileBtn('Salvar como', sikSave, @SaveAsClick).Width:=128;
-  FileBtn('Salvar', sikSave, @SaveClick);
-  FileBtn('Abrir', sikFolder, @OpenClick);
-  FileBtn('Novo', sikNew, @NewClick);
-  FileBtn('Refazer', sikRedo, @RedoClick).Hint := 'Refazer (Ctrl+Y)';
-  FileBtn('Desfazer', sikUndo, @UndoClick).Hint := 'Desfazer (Ctrl+Z)';
+  FBtnSaveAs := FileBtn('Salvar como', sikSave, @SaveAsClick);
+  FBtnSaveAs.Width := 128;
+  FBtnSave := FileBtn('Salvar', sikSave, @SaveClick);
+  FBtnOpen := FileBtn('Abrir', sikFolder, @OpenClick);
+  FBtnNew := FileBtn('Novo', sikNew, @NewClick);
+  FBtnRedo := FileBtn('Refazer', sikRedo, @RedoClick);
+  FBtnRedo.Hint := 'Refazer (Ctrl+Y)';
+  FBtnUndo := FileBtn('Desfazer', sikUndo, @UndoClick);
+  FBtnUndo.Hint := 'Desfazer (Ctrl+Z)';
 
   Ribbon := TPanel.Create(Self);
   Ribbon.Parent := Self;
@@ -420,6 +432,21 @@ begin
   MI := TCadLoggedMenuItem.Create(PartMenu);
   MI.Caption := 'Renomear';
   MI.OnClick := @PartMenuRename;
+  PartMenu.Items.Add(MI);
+  MI := TCadLoggedMenuItem.Create(PartMenu);
+  MI.Caption := '-';
+  PartMenu.Items.Add(MI);
+  MI := TCadLoggedMenuItem.Create(PartMenu);
+  MI.Caption := 'Mostrar volume';
+  MI.OnClick := @PartMenuVolume;
+  PartMenu.Items.Add(MI);
+  MI := TCadLoggedMenuItem.Create(PartMenu);
+  MI.Caption := 'Mostrar peso';
+  MI.OnClick := @PartMenuWeight;
+  PartMenu.Items.Add(MI);
+  MI := TCadLoggedMenuItem.Create(PartMenu);
+  MI.Caption := 'Volume e peso...';
+  MI.OnClick := @MassClick;
   PartMenu.Items.Add(MI);
 
   RelMenu := TPopupMenu.Create(Self);
@@ -528,11 +555,12 @@ begin
   end;
   Result.SetBounds(FRibX, FRibY, AWidth, 80);
   Inc(FRibX, AWidth + 6);
-  Result.Caption := ACaption;
+  Result.Caption := CadTr(ACaption);
   Result.Tag := ATag;
   Result.SetLook(sbsSoft, clSuitePrimary, AIcon);
   TCadCommandButton(Result).SetCommandIcon(AIcon);
-  Result.Hint:=ACaption;Result.ShowHint:=True;
+  Result.Hint := CadTr(ACaption);
+  Result.ShowHint := True;
   Result.OnClick := AHandler;
 end;
 
@@ -601,6 +629,8 @@ begin
         RibbonButton('Filete', sikCircle, @BlendClick, 0);
         RibbonButton('Chanfro', sikRect, @BlendClick, 1);
         RibbonButton('Casca', sikFrame, @BlendClick, 2);
+        RibbonSep;
+        RibbonButton('Redimensionar', sikFrame, @ScaleClick);
       end;
     ctSketch:
       begin
@@ -706,15 +736,17 @@ procedure TMainForm.BuildMainMenu;
 var Root,Item:TMenuItem;
   function Category(const Caption:string):TMenuItem;
   begin
-    Result:=TCadLoggedMenuItem.Create(MainMenuBar);Result.Caption:=Caption;
+    Result:=TCadLoggedMenuItem.Create(MainMenuBar);Result.Caption:=CadTr(Caption);
     MainMenuBar.Items.Add(Result);
   end;
   procedure Command(const Caption:string;Handler:TNotifyEvent;Tag:Integer=0);
   begin
-    Item:=TCadLoggedMenuItem.Create(MainMenuBar);Item.Caption:=Caption;
+    Item:=TCadLoggedMenuItem.Create(MainMenuBar);
+    if Caption='-' then Item.Caption:='-' else Item.Caption:=CadTr(Caption);
     Item.Tag:=Tag;Item.OnClick:=Handler;Root.Add(Item);
   end;
 begin
+  FreeAndNil(MainMenuBar);
   MainMenuBar:=TMainMenu.Create(Self);Menu:=MainMenuBar;
   Root:=Category('Arquivo');
   Command('Novo',@NewClick);Command('Abrir...',@OpenClick);
@@ -735,6 +767,7 @@ begin
   Command('Ressalto varrido',@SweepClick);Command('Corte varrido',@SweepCutClick);
   Command('-',nil);Command('Furo',@HoleClick);Command('Rosca',@ThreadClick);
   Command('Engrenagem',@GearClick);
+  Command('Redimensionar',@ScaleClick);
   Command('Modelar peça por IA...',@GenerateText3DClick);
   Root:=Category('Ferramentas');
   Command('Reconstruir',@RebuildClick);Command('Propriedades de massa',@MassClick);
@@ -1065,6 +1098,8 @@ begin
   if FRefreshingTree or PM.Visible then
     Exit;
   SyncSelectionFromTree;
+  if Assigned(Node) and (PtrInt(Node.Data) = NODE_PART) then
+    UpdatePartStatus;
 end;
 
 procedure TMainForm.TreeDblClick(Sender: TObject);
@@ -1194,7 +1229,8 @@ begin
     ((F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
     (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or
     ((F is TCadPlane) and (TCadPlane(F).PlaneType <> ptStandard)));
-  TreeMenu.Items[1].Enabled := TreeMenu.Items[1].Enabled and (F is TCadSketch);
+  TreeMenu.Items[1].Enabled := Assigned(F) and not PM.Visible and
+    ((F is TCadSketch) or (F is TCadPlane));
   if Assigned(F) and F.Suppressed then
     TreeMenu.Items[3].Caption := 'Cancelar supressão'
   else
@@ -1208,8 +1244,8 @@ begin
     not ((F is TCadPlane) and (TCadPlane(F).PlaneType = ptStandard));
   TreeMenu.Items[9].Enabled := (Doc.RollbackIndex >= 0) or IsRoll;
   TreeMenu.Items[10].Enabled := Assigned(F) and ((F is TCadSketch) or (F is TCadPlane)) and
-    not Assigned(FEditor);
-  TreeMenu.Items[12].Enabled := (F is TCadPlane) and not PM.Visible and not Assigned(FEditor);
+    not PM.Visible;
+  TreeMenu.Items[12].Enabled := (F is TCadPlane) and not PM.Visible;
 end;
 
 procedure TMainForm.MenuEdit(Sender: TObject);
@@ -1225,9 +1261,23 @@ procedure TMainForm.MenuEditSketch(Sender: TObject);
 var
   F: TCadFeature;
 begin
+  if PM.Visible then Exit;
   F := SelectedFeature;
   if F is TCadSketch then
+  begin
+    if Assigned(FEditor) then
+    begin
+      if FEditor.Sketch = F then Exit;
+      ExitSketch(nil);
+    end;
     EditSketch(TCadSketch(F));
+  end
+  else if F is TCadPlane then
+  begin
+    if Assigned(FEditor) then
+      ExitSketch(nil);
+    StartSketch('plane:' + IntToStr(F.Id));
+  end;
 end;
 
 procedure TMainForm.MenuSuppress(Sender: TObject);
@@ -1375,13 +1425,100 @@ begin
     Tree.Items.GetFirstNode.EditText;
 end;
 
+procedure TMainForm.PartMenuVolume(Sender: TObject);
+var
+  Vol: Double;
+begin
+  if RB.BodyCount = 0 then
+  begin
+    CadMessageDlg('A peça ainda não tem corpos sólidos.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  Vol := RB.TotalVolume;
+  UpdatePartStatus;
+  CadMessageDlg(Format('Volume total: %s mm³ (%s cm³)',
+    [CadFmt(Vol, 2), CadFmt(Vol / 1000.0, 3)]), mtInformation, [mbOK], 0);
+end;
+
+procedure TMainForm.PartMenuWeight(Sender: TObject);
+var
+  M: TCadMaterial;
+  Mass: Double;
+begin
+  if RB.BodyCount = 0 then
+  begin
+    CadMessageDlg('A peça ainda não tem corpos sólidos.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if not CadFindMaterial(Doc.Material, M) then
+    M := CadMaterial(0);
+  Mass := RB.MassKg;
+  UpdatePartStatus;
+  CadMessageDlg(Format('Peso (%s): %s kg (%s g)',
+    [M.Name, CadFmt(Mass, 4), CadFmt(Mass * 1000.0, 2)]), mtInformation, [mbOK], 0);
+end;
+
+procedure TMainForm.LangComboChange(Sender: TObject);
+begin
+  ApplyLanguage;
+  SaveSettings;
+end;
+
+procedure TMainForm.ApplyLanguage;
+var
+  T: TCadTab;
+begin
+  Header.Setup('MultiCAD', CadTr('Modelagem paramétrica de peças  /  MultiSuite'), sikCAD);
+  if FBtnUndo <> nil then FBtnUndo.Caption := CadTr('Desfazer');
+  if FBtnRedo <> nil then FBtnRedo.Caption := CadTr('Refazer');
+  if FBtnNew <> nil then FBtnNew.Caption := CadTr('Novo');
+  if FBtnOpen <> nil then FBtnOpen.Caption := CadTr('Abrir');
+  if FBtnSave <> nil then FBtnSave.Caption := CadTr('Salvar');
+  if FBtnSaveAs <> nil then FBtnSaveAs.Caption := CadTr('Salvar como');
+  for T := Low(TCadTab) to High(TCadTab) do
+    if TabButtons[T] <> nil then
+      TabButtons[T].Caption := CadTr(TAB_NAMES[T]);
+  if PartMenu <> nil then
+  begin
+    if PartMenu.Items.Count >= 5 then
+    begin
+      PartMenu.Items[0].Caption := CadTr('Renomear');
+      PartMenu.Items[2].Caption := CadTr('Mostrar volume');
+      PartMenu.Items[3].Caption := CadTr('Mostrar peso');
+      PartMenu.Items[4].Caption := CadTr('Volume e peso...');
+    end;
+  end;
+  if TreeMenu <> nil then
+  begin
+    if TreeMenu.Items.Count >= 13 then
+    begin
+      TreeMenu.Items[0].Caption := CadTr('Editar operação');
+      TreeMenu.Items[1].Caption := CadTr('Editar esboço');
+      TreeMenu.Items[5].Caption := CadTr('Renomear');
+      TreeMenu.Items[6].Caption := CadTr('Excluir');
+      TreeMenu.Items[8].Caption := CadTr('Retroceder até aqui');
+      TreeMenu.Items[9].Caption := CadTr('Retroceder até o fim');
+      TreeMenu.Items[10].Caption := CadTr('Vista (normal ao plano)');
+      TreeMenu.Items[12].Caption := CadTr('Novo esboço neste plano');
+    end;
+  end;
+  BuildMainMenu;
+  ShowTab(FTab);
+  UpdatePartStatus;
+end;
+
 procedure TMainForm.MenuSketchOnPlane(Sender: TObject);
 var
   F: TCadFeature;
 begin
+  if PM.Visible then Exit;
   F := SelectedFeature;
   if F is TCadPlane then
+  begin
+    if Assigned(FEditor) then
+      ExitSketch(nil);
     StartSketch('plane:' + IntToStr(F.Id));
+  end;
 end;
 
 procedure TMainForm.TreeContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
@@ -1841,6 +1978,12 @@ begin
       L.LoadFromFile(SettingsFile);
       View.ReverseWheel := L.Values['reverse_wheel'] = '1';
       RB.UseOcct := L.Values['kernel'] <> 'pascal';
+      if L.Values['lang'] <> '' then
+      begin
+        CadSetLang(CadLangFromCode(L.Values['lang']));
+        Header.SyncLanguage;
+        ApplyLanguage;
+      end;
     except
       on E:Exception do CadLogException('ler configuracao '+SettingsFile,E);
     end;
@@ -1865,6 +2008,7 @@ begin
         L.Values['kernel'] := 'occt'
       else
         L.Values['kernel'] := 'pascal';
+      L.Values['lang'] := CAD_LANG_CODES[CadCurrentLang];
       L.SaveToFile(SettingsFile);
     except
       on E:Exception do CadLogException('salvar configuracao '+SettingsFile,E);
@@ -2451,6 +2595,29 @@ begin
   BeginEdit(P, True);
 end;
 
+procedure TMainForm.ScaleClick(Sender: TObject);
+var
+  S: TCadScale;
+  TargetRef: string;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  if RB.BodyCount = 0 then
+  begin
+    SetStatus(0, 'Crie ou importe um sólido antes de redimensionar.');
+    Exit;
+  end;
+  TargetRef := '';
+  if View.Selected.Count > 0 then
+    TargetRef := View.Selected[0];
+  if (Pos('body:', TargetRef) <> 1) and (Pos('face:', TargetRef) <> 1) then
+    TargetRef := 'body:' + RB.Body(0).Name;
+  S := TCadScale.Create;
+  S.TargetBody := TargetRef;
+  Doc.AddFeature(S);
+  BeginEdit(S, True);
+end;
+
 procedure TMainForm.BlendClick(Sender: TObject);
 var
   F: TCadFeature;
@@ -2569,6 +2736,9 @@ begin
 end;
 
 procedure TMainForm.BeginEdit(F: TCadFeature; AIsNew: Boolean);
+var
+  OrigB, CurB: TCadBox3;
+  ScaleCenter: TCadVec3;
 begin
   if Assigned(FEditor) then
     ExitSketch(nil);
@@ -2606,7 +2776,14 @@ begin
   RebuildModel;
   PMChange(nil);
   if F is TCadExtrude then
-    FExtrudeEditor:=TCadExtrudeEditor.Create(View,RB,PM,TCadExtrude(F));
+    FExtrudeEditor:=TCadExtrudeEditor.Create(View,RB,PM,TCadExtrude(F))
+  else if F is TCadScale then
+  begin
+    if RB.ScaleSourceBounds(TCadScale(F), OrigB, CurB, ScaleCenter) then
+      PM.SetScaleSourceSize(OrigB.Max.X - OrigB.Min.X,
+        OrigB.Max.Y - OrigB.Min.Y, OrigB.Max.Z - OrigB.Min.Z);
+    FScaleEditor := TCadScaleEditor.Create(View, RB, PM, TCadScale(F));
+  end;
 end;
 
 procedure TMainForm.EndEdit(Accept: Boolean);
@@ -2615,6 +2792,7 @@ var
   Err: string;
 begin
   FreeAndNil(FExtrudeEditor);
+  FreeAndNil(FScaleEditor);
   F := PM.Feature;
   View.OperationSketchId:=0;
   CadLogFeature('FEATURE.END accept='+BoolToStr(Accept,True),F);
@@ -3288,6 +3466,8 @@ end;
 
 procedure TMainForm.ViewPick(Sender: TObject; const ARef: string; Shift: TShiftState);
 var
+  OrigB, CurB: TCadBox3;
+  ScaleCenter: TCadVec3;
   I, Id: Integer;
   N: TTreeNode;
 begin
@@ -3295,7 +3475,13 @@ begin
   if PM.Visible then
   begin
     if PM.SetPickedRef(ARef) then
+    begin
+      if (PM.Feature is TCadScale) and
+         RB.ScaleSourceBounds(TCadScale(PM.Feature), OrigB, CurB, ScaleCenter) then
+        PM.SetScaleSourceSize(OrigB.Max.X - OrigB.Min.X,
+          OrigB.Max.Y - OrigB.Min.Y, OrigB.Max.Z - OrigB.Min.Z);
       SetStatus(0, 'Referência: ' + ARef);
+    end;
     Exit;
   end;
   if FPendingSketch then
@@ -3358,6 +3544,8 @@ end;
 procedure TMainForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
   if (Key=VK_ESCAPE) and Assigned(FExtrudeEditor) and FExtrudeEditor.CancelDrag then
+  begin Key:=0;Exit;end;
+  if (Key=VK_ESCAPE) and Assigned(FScaleEditor) and FScaleEditor.CancelDrag then
   begin Key:=0;Exit;end;
   if Tree.IsEditing or (Assigned(FEditor) and FEditor.Typing) then
     Exit;

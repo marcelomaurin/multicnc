@@ -12,7 +12,7 @@ type
 const
   CadAIProviderNames: array[TCadAIProvider] of string = ('Meshy', 'Tripo');
   CadAIKeyVariables: array[TCadAIProvider] of string = ('MESHY_API_KEY', 'TRIPO3D_API_KEY');
-  CadAIDefaultModels: array[TCadAIProvider] of string = ('meshy-7.1', 'v3.1-20260211');
+  CadAIDefaultModels: array[TCadAIProvider] of string = ('meshy-7.5', 'v3.1-20260211');
 
 function CadAIModelCount(Provider: TCadAIProvider): Integer;
 function CadAIModelAt(Provider: TCadAIProvider; Index: Integer): string;
@@ -63,9 +63,9 @@ const
   TripoURL = 'https://openapi.tripo3d.ai/v3';
   JSONLimit = 1024 * 1024;
   TripoImageLimit = 20000000;
-  MeshyModels: array[0..5] of string = ('meshy-7.1', 'meshy-6',
+  MeshyModels: array[0..7] of string = ('meshy-7.5', 'meshy-7.1', 'latest', 'meshy-6',
     'meshy-6-lite', 'meshy-t2.5', 'meshy-t2', 'meshy-7');
-  TripoModels: array[0..4] of string = ('v3.1-20260211', 'v3.0-20250812',
+  TripoModels: array[0..5] of string = ('v3.1-20260211', 'v3.1', 'v3.0-20250812',
     'v2.5-20250123', 'P2-20260801', 'P1-20260311');
 
 function CadAIModelCount(Provider: TCadAIProvider): Integer;
