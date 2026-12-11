@@ -11,6 +11,10 @@
 #ifndef MyAppExeName
   #define MyAppExeName "multisuite_tray.exe"
 #endif
+#ifndef CalculixVersion
+; versao aprovada (com SHA-256) em calculix_catalog.json; build_release.ps1 confere
+  #define CalculixVersion "2.23"
+#endif
 #ifndef OutputExeName
   #define OutputExeName "setup_multcnc_" + SetupSeq
 #endif
@@ -62,6 +66,8 @@ Name: "tools\makerouter"; Description: "MakeRouter - Projeto e usinagem de madei
 Name: "tools\routerpcb"; Description: "RouterPCB - Fresagem de PCB na CNC Router (isolacao, furacao, recorte, nivelamento)"; Types: full custom
 Name: "tools\laserpcb"; Description: "LaserPCB - Preparacao e Gravacao de PCB a Laser"; Types: full custom
 Name: "tools\laserart"; Description: "LaserArt - Vetorizacao e Gravacao de Imagens a Laser"; Types: full custom
+Name: "runtime"; Description: "Runtime de terceiros - complementos (add-ins) que NAO fazem parte do desenvolvimento do MultiSuite"; Types: full custom
+Name: "runtime\calculix"; Description: "CalculiX {#CalculixVersion} - solver de elementos finitos usado pelo MultiPhysics (add-in de terceiros, GPL v2; baixado na instalacao, cerca de 26 MB)"; Types: full custom
 Name: "extra"; Description: "Recursos Complementares"; Types: full compact custom
 Name: "extra\docs"; Description: "Documentacao e Manuais do Sistema (atalhos na Area de Trabalho)"; Types: full compact custom
 
@@ -70,8 +76,11 @@ Name: "{userdocs}\MultiSuite Projects"
 
 [Files]
 Source: "..\..\installer\windows\multisuite_updater.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\installer\windows\calculix_manager.ps1"; DestDir: "{app}\solvers"; Components: tools\multiphysics; Flags: ignoreversion
-Source: "..\..\installer\windows\calculix_catalog.json"; DestDir: "{app}\solvers"; Components: tools\multiphysics; Flags: ignoreversion
+Source: "..\..\installer\windows\calculix_manager.ps1"; DestDir: "{app}\solvers"; Components: tools\multiphysics or runtime\calculix; Flags: ignoreversion
+Source: "..\..\installer\windows\calculix_catalog.json"; DestDir: "{app}\solvers"; Components: tools\multiphysics or runtime\calculix; Flags: ignoreversion
+; Termos e licencas do add-in CalculiX: copiados para {app}\licenses e mostrados no assistente
+Source: "..\..\installer\windows\third_party\calculix\*.txt"; DestDir: "{app}\licenses\CalculiX"; Components: runtime\calculix; Flags: ignoreversion
+Source: "..\..\installer\windows\third_party\calculix\*.txt"; Flags: dontcopy
 Source: "..\..\dist\app\qa-tests.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\app\multicnc.exe"; DestDir: "{app}"; Components: tools\multicnc; Flags: ignoreversion
 Source: "..\..\dist\app\multisuite_tray.exe"; DestDir: "{app}"; Components: tools\tray; Flags: ignoreversion
@@ -97,8 +106,6 @@ Source: "..\..\dist\app\build-manifest.json"; DestDir: "{app}"; Flags: ignorever
 Source: "..\..\dist\installer-images\slide*.bmp"; Flags: dontcopy
 
 [Tasks]
-Name: "calculix_install"; Description: "Baixar e instalar CalculiX usando manifesto confiavel selecionado pelo usuario"; GroupDescription: "Motores de simulacao:"; Components: tools\multiphysics; Flags: unchecked
-Name: "calculix_status"; Description: "Verificar o estado do CalculiX apos instalar o MultiPhysics (nao baixa sem manifesto confiavel)"; GroupDescription: "Motores de simulacao:"; Components: tools\multiphysics; Flags: unchecked
 Name: "autoupdate"; Description: "Verificar atualizacoes automaticamente ao iniciar o Windows"; GroupDescription: "Atualizacoes:"; Flags: checkedonce
 Name: "desktopicon_tray"; Description: "Criar atalho da bandeja na area de trabalho"; GroupDescription: "Atalhos da Area de Trabalho:"; Components: tools\tray; Flags: unchecked
 Name: "desktopicon_cnc"; Description: "Criar atalho do MultiCNC na area de trabalho"; GroupDescription: "Atalhos da Area de Trabalho:"; Components: tools\multicnc; Flags: unchecked
@@ -143,8 +150,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MultiSuiteTray"; ValueData: """{app}\multisuite_tray.exe"" --tray"; Flags: uninsdeletevalue; Tasks: trayautostart; Components: tools\tray
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\solvers\calculix_manager.ps1"" -Action Install -ManifestPath ""{code:GetCalculixManifest}"""; Description: "Baixar e instalar CalculiX (SHA-256 obrigatorio)"; Flags: runhidden waituntilterminated; Tasks: calculix_install; Components: tools\multiphysics; Check: HasCalculixManifest
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\solvers\calculix_manager.ps1"" -Action Status"; Description: "Verificar instalacao gerenciada do CalculiX"; Flags: postinstall skipifsilent; Tasks: calculix_status; Components: tools\multiphysics
+; Versao aprovada no catalogo instalado: URL HTTPS e SHA-256 fixados na release, sem perguntar
+; nada ao usuario. Falha de rede nao interrompe a instalacao; o MultiPhysics mostra o estado.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\solvers\calculix_manager.ps1"" -Action Install -Version {#CalculixVersion}"; StatusMsg: "Baixando e conferindo o add-in CalculiX {#CalculixVersion}..."; Flags: runhidden waituntilterminated; Components: runtime\calculix
 Filename: "{app}\multisuite_tray.exe"; Parameters: "--tray"; Description: "Iniciar a MultiSuite Bandeja"; Flags: nowait postinstall skipifsilent; Components: tools\tray
 
 [UninstallRun]
@@ -155,36 +163,79 @@ var
   ProjectImage: TBitmapImage;
   ProjectCaption: TNewStaticText;
   CurrentSlide: Integer;
-  CalculixManifestPage: TInputFileWizardPage;
+  CalculixTermsPage: TOutputMsgMemoWizardPage;
+  CalculixAccept, CalculixRefuse: TNewRadioButton;
 
-function GetCalculixManifest(Param: String): String;
+{ Termos do add-in CalculiX: so aparecem com o componente marcado; Avancar
+  so libera depois do aceite. Recusar = voltar e desmarcar o componente. }
+function LoadTermsText: String;
+var
+  Names: array[0..2] of String;
+  I: Integer;
+  Part: AnsiString;
 begin
-  Result := CalculixManifestPage.Values[0];
-end;
-
-function HasCalculixManifest: Boolean;
-begin
-  Result := FileExists(GetCalculixManifest(''));
-end;
-
-{ A pagina do manifesto so aparece quando a tarefa de baixar o CalculiX
-  foi marcada; sem ela a instalacao segue direto. }
-function ShouldSkipPage(PageID: Integer): Boolean;
-begin
-  Result := (PageID = CalculixManifestPage.ID) and not WizardIsTaskSelected('calculix_install');
-end;
-
-function NextButtonClick(CurPageID: Integer): Boolean;
-begin
-  Result := True;
-  if (CurPageID = CalculixManifestPage.ID) and WizardIsTaskSelected('calculix_install') then
+  Names[0] := 'AVISO_TERCEIROS.txt';
+  Names[1] := 'LICENSE_GPL2.txt';
+  Names[2] := 'LICENSE_MINGW.txt';
+  Result := '';
+  for I := 0 to 2 do
   begin
-    if not HasCalculixManifest then
+    ExtractTemporaryFile(Names[I]);
+    if LoadStringFromFile(ExpandConstant('{tmp}\' + Names[I]), Part) then
     begin
-      MsgBox('Selecione um manifesto JSON confiavel para baixar o CalculiX. Sem ele, desmarque a tarefa de instalacao do CalculiX.', mbError, MB_OK);
-      Result := False;
+      if I > 0 then
+        Result := Result + #13#10 + '==================== ' + Names[I] + ' ====================' + #13#10 + #13#10;
+      Result := Result + String(Part);
     end;
   end;
+end;
+
+procedure UpdateCalculixNext;
+begin
+  if WizardForm.CurPageID = CalculixTermsPage.ID then
+    WizardForm.NextButton.Enabled := CalculixAccept.Checked;
+end;
+
+procedure CalculixChoiceClick(Sender: TObject);
+begin
+  UpdateCalculixNext;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = CalculixTermsPage.ID) and not WizardIsComponentSelected('runtime\calculix');
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  UpdateCalculixNext;
+end;
+
+procedure CreateCalculixTermsPage;
+var
+  Gap: Integer;
+begin
+  CalculixTermsPage := CreateOutputMsgMemoPage(wpSelectComponents,
+    'Termos e licencas do complemento CalculiX',
+    'Add-in de terceiros: nao faz parte do desenvolvimento do MultiSuite',
+    'O CalculiX {#CalculixVersion} e um complemento de terceiros, licenciado pela GNU GPL v2. Leia os termos:',
+    LoadTermsText);
+  Gap := ScaleY(4);
+  CalculixTermsPage.RichEditViewer.Height := CalculixTermsPage.SurfaceHeight -
+    CalculixTermsPage.RichEditViewer.Top - ScaleY(44);
+  CalculixAccept := TNewRadioButton.Create(CalculixTermsPage);
+  CalculixAccept.Parent := CalculixTermsPage.Surface;
+  CalculixAccept.Caption := 'Li e aceito os termos e licencas do CalculiX';
+  CalculixAccept.SetBounds(0, CalculixTermsPage.RichEditViewer.Top + CalculixTermsPage.RichEditViewer.Height + Gap,
+    CalculixTermsPage.SurfaceWidth, ScaleY(18));
+  CalculixAccept.OnClick := @CalculixChoiceClick;
+  CalculixRefuse := TNewRadioButton.Create(CalculixTermsPage);
+  CalculixRefuse.Parent := CalculixTermsPage.Surface;
+  CalculixRefuse.Caption := 'Nao aceito (volte e desmarque o CalculiX para instalar sem ele)';
+  CalculixRefuse.SetBounds(0, CalculixAccept.Top + CalculixAccept.Height + Gap,
+    CalculixTermsPage.SurfaceWidth, ScaleY(18));
+  CalculixRefuse.Checked := True;
+  CalculixRefuse.OnClick := @CalculixChoiceClick;
 end;
 
 procedure ShowProjectSlide(Index: Integer);
@@ -210,10 +261,7 @@ procedure InitializeWizard;
 var
   I, ImageTop: Integer;
 begin
-  CalculixManifestPage := CreateInputFilePage(wpSelectTasks, 'Pacote CalculiX',
-    'Manifesto de versao confiavel',
-    'Para instalar CalculiX, escolha um manifesto JSON que contenha versao, URL HTTPS, SHA-256 e caminho do executavel. O download nao ocorre sem sua escolha explicita.');
-  CalculixManifestPage.Add('Manifesto JSON:', 'JSON files|*.json|All files|*.*', '.json');
+  CreateCalculixTermsPage;
   for I := 0 to 6 do
     ExtractTemporaryFile('slide' + IntToStr(I) + '.bmp');
   CurrentSlide := -1;

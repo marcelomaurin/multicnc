@@ -1,0 +1,39 @@
+COMPLEMENTO DE TERCEIROS (ADD-IN): CALCULIX 2.23
+=================================================
+
+O CalculiX NAO faz parte do desenvolvimento proprio do MultiSuite. E um
+complemento (add-in) de terceiros, opcional, usado pelo MultiPhysics como
+motor de calculo por elementos finitos. O MultiSuite apenas baixa, confere e
+chama o programa; nao o modifica nem o redistribui alterado.
+
+Origem e autoria
+- CalculiX: Guido Dhondt e Klaus Wittig - http://www.calculix.de/
+- Pacote Windows (binarios ccx.exe e bibliotecas): repositorio oficial
+  https://github.com/calculix/CalculiX-Windows (empacotado por Cesare Guardino)
+- Arquivo: CalculiX-2.23.0-win-x64.zip (26.400.736 bytes)
+- SHA-256: 79a674fdee735a22720bbd12bb9ccbadad1e8c8ad5b1de74e1c62f8808b2d395
+
+Como e instalado
+- O instalador baixa o arquivo acima por HTTPS e so instala se o SHA-256
+  conferir. Depois roda um teste de calculo (tetraedro com resultado conhecido).
+- Pasta: %LOCALAPPDATA%\MultiSuite\solvers\calculix (por usuario).
+- Sem rede, a instalacao do MultiSuite termina normalmente; o MultiPhysics
+  informa que o CalculiX nao esta instalado.
+
+Licencas
+- CalculiX: GNU General Public License, versao 2 (texto completo abaixo).
+  Voce pode usar, copiar e distribuir o CalculiX nos termos da GPL v2. O codigo
+  fonte esta disponivel em http://www.calculix.de/ e no repositorio acima.
+- Bibliotecas de execucao MinGW (libgcc, libgfortran, libgomp, libquadmath,
+  libstdc++, libwinpthread): licenca MIT do projeto MinGW.org (texto abaixo).
+- A licenca GPL do CalculiX nao se estende ao MultiSuite: os dois sao programas
+  separados que se comunicam por arquivos de entrada e de resultado.
+
+Sem garantia
+- O CalculiX e fornecido "como esta", sem nenhuma garantia (GPL v2, secoes 11
+  e 12). O proprio empacotador avisa que a versao Windows nao foi totalmente
+  testada nem validada. Confira os resultados de engenharia antes de usa-los
+  em projeto ou fabricacao.
+- A Maurinsoft nao da suporte nem garantia ao CalculiX. Problemas do solver
+  devem ser tratados com o projeto CalculiX.
+

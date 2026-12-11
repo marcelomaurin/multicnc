@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generated": "2026-11-09",
+  "generated": "2026-12-11",
   "policy": "deny-unverified",
   "entries": [
     {
@@ -9,11 +9,22 @@
       "arch": "x64",
       "source": "https://github.com/calculix/CalculiX-Windows/tree/master/releases",
       "artifact": "CalculiX-2.23.0-win-x64.zip",
-      "status": "artifact-located-hash-pending",
-      "sha256": null,
-      "executable": "bin/ccx.exe",
-      "note": "Arquivo ZIP confirmado na arvore GitHub. SHA-256 ainda nao calculado; instalacao bloqueada ate homologacao.",
-      "url": "https://raw.githubusercontent.com/calculix/CalculiX-Windows/master/releases/CalculiX-2.23.0-win-x64.zip"
+      "status": "approved",
+      "sha256": "79a674fdee735a22720bbd12bb9ccbadad1e8c8ad5b1de74e1c62f8808b2d395",
+      "executable": "CalculiX-2.23.0-win-x64/bin/ccx.exe",
+      "note": "Homologado em 11/12/2026: SHA-256 do ZIP oficial do repositorio calculix/CalculiX-Windows, licenca GPL em bin/LICENSE.txt e DLLs de runtime conferidas. Instalado automaticamente pelo setup.",
+      "url": "https://raw.githubusercontent.com/calculix/CalculiX-Windows/master/releases/CalculiX-2.23.0-win-x64.zip",
+      "size": 26400736,
+      "licenseFile": "CalculiX-2.23.0-win-x64/bin/LICENSE.txt",
+      "requiredFiles": [
+        "CalculiX-2.23.0-win-x64/bin/libgcc_s_seh-1.dll",
+        "CalculiX-2.23.0-win-x64/bin/libgfortran-3.dll",
+        "CalculiX-2.23.0-win-x64/bin/libgomp-1.dll",
+        "CalculiX-2.23.0-win-x64/bin/libquadmath-0.dll",
+        "CalculiX-2.23.0-win-x64/bin/libstdc++-6.dll",
+        "CalculiX-2.23.0-win-x64/bin/libwinpthread-1.dll",
+        "CalculiX-2.23.0-win-x64/bin/pthreadGC2.dll"
+      ]
     },
     {
       "version": "2.22",
