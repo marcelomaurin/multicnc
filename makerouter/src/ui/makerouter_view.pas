@@ -62,6 +62,7 @@ type
     function ToMM(X, Y: Integer): TLPPoint;
     function IsSelected(AId: Integer): Boolean;
     procedure SelectOnly(AId: Integer);
+    procedure AddToSelection(AId: Integer);
     procedure ClearSelection;
     function SelectedIds: TMRIds;
     function SelectedCount: Integer;
@@ -153,6 +154,14 @@ procedure TMRView.SelectOnly(AId: Integer);
 begin
   SetLength(FSelected, 1);
   FSelected[0] := AId;
+  Invalidate;
+end;
+
+procedure TMRView.AddToSelection(AId: Integer);
+begin
+  if IsSelected(AId) then Exit;
+  SetLength(FSelected, Length(FSelected) + 1);
+  FSelected[High(FSelected)] := AId;
   Invalidate;
 end;
 

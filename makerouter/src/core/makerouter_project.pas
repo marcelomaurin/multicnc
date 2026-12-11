@@ -70,6 +70,7 @@ type
     Ramp: Boolean;              { entrada em rampa ao longo do caminho }
     Allowance: Double;          { sobremetal (mm) }
     PeckDepth: Double;          { furacao: bicada (0 = direto) }
+    VCarveOf: Integer;          { bolsao: Id do V-Carve cujo fundo plano limpa (0 = nao) }
     Moves: TMRMoves;            { calculado (espaco do projeto) }
     Dirty: Boolean;
     Warnings: string;
@@ -112,6 +113,9 @@ type
     procedure MarkAllDirty;
     { ferramentas }
     function ToolIndexByName(const N: string): Integer;
+    { primeira ferramenta do tipo (-1 = nenhuma) }
+    function ToolIndexByKind(K: TMRToolKind): Integer;
+    function ToolpathById(AId: Integer): TMRToolpath;
     { zero virtual }
     function DatumPoint: TLPPoint;       { ponto de zero XY no espaco do projeto }
     function DatumZOffset: Double;       { Z do zero no espaco do projeto }
@@ -474,6 +478,20 @@ begin
   Result := -1;
 end;
 
+function TMRProject.ToolIndexByKind(K: TMRToolKind): Integer;
+var I: Integer;
+begin
+  for I := 0 to High(Tools) do if Tools[I].Kind = K then Exit(I);
+  Result := -1;
+end;
+
+function TMRProject.ToolpathById(AId: Integer): TMRToolpath;
+var I: Integer;
+begin
+  for I := 0 to ToolpathCount - 1 do if Toolpaths[I].Id = AId then Exit(Toolpaths[I]);
+  Result := nil;
+end;
+
 function TMRProject.DatumPoint: TLPPoint;
 var C, R: Integer;
 begin
@@ -563,6 +581,7 @@ begin
       O.Add('side', Ord(T.Side)); O.Add('direction', Ord(T.Direction));
       O.Add('tabs', T.Tabs); O.Add('tabWidth', T.TabWidth); O.Add('tabHeight', T.TabHeight);
       O.Add('ramp', T.Ramp); O.Add('allowance', T.Allowance); O.Add('peck', T.PeckDepth);
+      if T.VCarveOf > 0 then O.Add('vcarveOf', T.VCarveOf);
       A.Add(O);
     end;
     Root.Add('toolpaths', A);
@@ -691,6 +710,7 @@ begin
         T.TabWidth := Num(O, 'tabWidth', T.TabWidth); T.TabHeight := Num(O, 'tabHeight', T.TabHeight);
         T.Ramp := Bool(O, 'ramp', True); T.Allowance := Num(O, 'allowance', 0);
         T.PeckDepth := Num(O, 'peck', 0);
+        T.VCarveOf := Int(O, 'vcarveOf', 0, 0, MaxInt);
         AddToolpath(T);
       end;
     Modified := False;

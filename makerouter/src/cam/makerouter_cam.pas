@@ -10,6 +10,14 @@ unit makerouter_cam;
     quando o trecho fica dentro da area; contorno final e o ultimo anel.
   - Furacao: centro de cada forma, bicadas com alivio.
   - Gravacao: segue as linhas (abertas ou fechadas) em passadas.
+  - V-Carve (fresa V de angulo A): aneis de offset para dentro da regiao a
+    distancias d; cada anel corre na profundidade d / tan(A/2), entao o cone
+    encosta exatamente no vetor e reproduz a parede em V sem cristas. Onde
+    d / tan(A/2) passaria da profundidade maxima (ou da altura do cone) o fundo
+    e plano: a propria V limpa com passo fino, ou um bolsao com fresa reta
+    ligado ao V-Carve (VCarveOf) limpa o miolo e a V so acerta os cantos.
+    Os aneis vao do mais fundo ao mais raso, ligados sem subir quando o
+    trecho fica na area ja aberta; respeita a profundidade por passada.
 
   Sentido (fuso horario, M3): concordante = contorno externo no sentido
   horario. A Clipper entrega contornos externos anti-horarios, entao o perfil
@@ -38,6 +46,17 @@ function MRGenerateAll(P: TMRProject; Errors: TStrings): Integer;
 function MRDepthLevels(StartDepth, Depth, StepDown: Double): TDoubleArray;
 { comprimento de corte e de deslocamento rapido dos movimentos }
 procedure MRMovesLength(const M: TMRMoves; out Cut, Rapid: Double);
+{ V-Carve: distancia do vetor onde comeca o fundo plano (mm), profundidade
+  do fundo plano (positiva) e se ela foi limitada pela altura do cone }
+procedure MRVCarveFlat(P: TMRProject; T: TMRToolpath; out Inset, FlatDepth: Double;
+  out Limited: Boolean);
+{ bolsao ligado que limpa o fundo plano do V-Carve (nil = nenhum) }
+function MRVCarveClearPath(P: TMRProject; T: TMRToolpath): TMRToolpath;
+
+const
+  MR_VCARVE_STEP = 0.1;          { passo entre aneis na parede em V (mm) }
+  MR_VCARVE_MAX_RINGS = 800;     { o passo cresce se a parede pedir mais aneis }
+  MR_VCARVE_SCALLOP = 0.05;      { crista maxima no fundo plano feito pela V (mm) }
 
 implementation
 
@@ -293,7 +312,7 @@ end;
 { ---------------- validacao ---------------- }
 
 function MRValidateToolpath(P: TMRProject; T: TMRToolpath; Errors: TStrings): Boolean;
-var N: Integer; Tool: TMRTool; Closed, All: TLPPaths;
+var N: Integer; Tool: TMRTool; Closed, All: TLPPaths; V: TMRToolpath;
 begin
   N := Errors.Count;
   if (T.Tool < 0) or (T.Tool > High(P.Tools)) then
@@ -332,6 +351,22 @@ begin
       if (T.PeckDepth < 0) or not MRFinite(T.PeckDepth) then Errors.Add(T.Name + ': bicada >= 0');
     tpEngrave:
       if Length(All) = 0 then Errors.Add(T.Name + ': nada para gravar');
+    tpVCarve:
+      begin
+        if not (Tool.Kind in [tkVBit, tkEngrave]) then
+          Errors.Add(T.Name + ': V-Carve precisa de fresa V ou gravador (com angulo)');
+        if Length(Closed) = 0 then Errors.Add(T.Name + ': V-Carve precisa de formas fechadas');
+      end;
+  end;
+  if (T.Kind = tpPocket) and (T.VCarveOf > 0) then
+  begin
+    V := P.ToolpathById(T.VCarveOf);
+    if (V = nil) or (V.Kind <> tpVCarve) then
+      Errors.Add(T.Name + ': o V-Carve ligado a esta limpeza nao existe mais')
+    else if (V.Tool < 0) or (V.Tool > High(P.Tools)) or not (P.Tools[V.Tool].Kind in [tkVBit, tkEngrave]) then
+      Errors.Add(T.Name + ': o V-Carve ligado precisa de fresa V')
+    else if Tool.Kind in [tkVBit, tkEngrave] then
+      Errors.Add(T.Name + ': a limpeza do V-Carve usa fresa reta (ou esferica)');
   end;
   Result := Errors.Count = N;
 end;
@@ -466,19 +501,23 @@ begin
 end;
 
 procedure GenPocket(P: TMRProject; T: TMRToolpath; B: TMRBuilder; const Tool: TMRTool;
-  const Levels: TDoubleArray);
+  const Levels: TDoubleArray; Source: TMRToolpath; Inset: Double);
 var Region, First, Ring: TLPPaths; Rings: array of TLPPaths; Step, R, D: Double;
   K, I, J, LV: Integer; L: TLPPath; Cum: TDoubleArray; Per, RampLen, ZPrev: Double;
   Linked: Boolean; Q: TLPPoint; Seq: TLPPaths; Mid: TLPPoint;
   NoTabs: TTabSpans;
 begin
   NoTabs := nil;
-  R := Tool.Diameter / 2 + T.Allowance;
+  R := Tool.Diameter / 2 + T.Allowance + Inset;
   Step := Tool.Diameter * Tool.StepOver / 100;
-  Region := MRRegion(MRToolpathPaths(P, T, True), True);
+  Region := MRRegion(MRToolpathPaths(P, Source, True), True);
   First := MROffset(Region, -R);
   if Length(First) = 0 then
+  begin
+    if Inset > 0 then
+      raise Exception.Create(T.Name + ': o fundo plano do V-Carve e menor que a fresa (limpeza desnecessaria)');
     raise Exception.Create(T.Name + ': a fresa e maior que o bolsao');
+  end;
   Rings := nil;
   K := 0;
   Ring := First;
@@ -603,9 +642,132 @@ begin
   end;
 end;
 
+{ ---------------- V-Carve ---------------- }
+
+procedure MRVCarveFlat(P: TMRProject; T: TMRToolpath; out Inset, FlatDepth: Double;
+  out Limited: Boolean);
+var Tool: TMRTool; TanH, Dv, DCone: Double;
+begin
+  Tool := P.Tools[T.Tool];
+  TanH := Tan(DegToRad(EnsureRange(Tool.Angle, 5, 175) / 2));
+  Dv := Max(0, T.Depth - T.StartDepth);
+  DCone := (Tool.Diameter / 2) / TanH;   { altura do cone }
+  Limited := Dv > DCone + 1e-6;
+  if Limited then Dv := DCone;
+  Inset := Dv * TanH;
+  FlatDepth := T.StartDepth + Dv;
+end;
+
+function MRVCarveClearPath(P: TMRProject; T: TMRToolpath): TMRToolpath;
+var I: Integer;
+begin
+  for I := 0 to P.ToolpathCount - 1 do
+    if (P.Toolpaths[I].Kind = tpPocket) and P.Toolpaths[I].Enabled and
+      (P.Toolpaths[I].VCarveOf = T.Id) and (T.Id > 0) then Exit(P.Toolpaths[I]);
+  Result := nil;
+end;
+
+type
+  TVRing = record
+    Loops: TLPPaths;
+    Z: Double;
+  end;
+
+procedure GenVCarve(P: TMRProject; T: TMRToolpath; B: TMRBuilder; const Tool: TMRTool;
+  var Warn: string);
+var Region, Loops: TLPPaths; Rings: array of TVRing; TanH, Inset, FlatDepth, Step, FlatStep,
+  FlatLimit, D, Z, PrevZ, LZ, Dist: Double; Limited, Linked: Boolean; NR, K, I, J, LV: Integer;
+  Clear: TMRToolpath; Levels: TDoubleArray; L: TLPPath; Cum: TDoubleArray; Mid: TLPPoint;
+  NoTabs: TTabSpans; Order: TLPPaths;
+begin
+  NoTabs := nil;
+  TanH := Tan(DegToRad(EnsureRange(Tool.Angle, 5, 175) / 2));
+  MRVCarveFlat(P, T, Inset, FlatDepth, Limited);
+  if Limited then
+    Warn := Format('profundidade limitada a %.2f mm pela altura do cone da fresa', [FlatDepth]);
+  Region := MRRegion(MRToolpathPaths(P, T, True), True);
+  if Length(Region) = 0 then raise Exception.Create(T.Name + ': regiao vazia');
+  Step := MR_VCARVE_STEP;
+  if Inset / Step > MR_VCARVE_MAX_RINGS then Step := Inset / MR_VCARVE_MAX_RINGS;
+  FlatStep := Max(Step, 2 * MR_VCARVE_SCALLOP * TanH);
+  Clear := MRVCarveClearPath(P, T);
+  if Clear <> nil then
+    FlatLimit := Inset + P.Tools[Clear.Tool].Diameter / 2 + Clear.Allowance + FlatStep
+  else FlatLimit := MaxDouble;
+  { aneis do vetor para dentro }
+  Rings := nil; NR := 0;
+  D := Min(Step, Inset);
+  while NR < 20000 do
+  begin
+    Loops := MROffset(Region, -D);
+    if Length(Loops) = 0 then Break;
+    if T.Direction = cdConventional then
+      for I := 0 to High(Loops) do Loops[I] := LPReversed(Loops[I]);
+    if NR = Length(Rings) then SetLength(Rings, Max(64, NR * 2));
+    Rings[NR].Loops := Loops;
+    Rings[NR].Z := -(T.StartDepth + Min(D, Inset) / TanH);
+    Inc(NR);
+    if D < Inset - 1e-9 then D := Min(D + Step, Inset)
+    else if D >= FlatLimit - 1e-9 then Break
+    else D := Min(D + FlatStep, FlatLimit);
+  end;
+  if NR = 0 then raise Exception.Create(T.Name + ': forma estreita demais para o V-Carve');
+  if (Clear = nil) and (D > Inset + 1e-9) and (Warn = '') then
+    Warn := Format('fundo plano a %.2f mm limpo pela fresa V; um bolsao de limpeza com fresa reta e mais rapido',
+      [FlatDepth]);
+  { passadas: cada anel corta em max(Z do anel, nivel) se for mais fundo que o nivel anterior }
+  Levels := MRDepthLevels(0, FlatDepth, Tool.StepDown);
+  PrevZ := 0;
+  for LV := 0 to High(Levels) do
+  begin
+    LZ := Levels[LV];
+    for K := NR - 1 downto 0 do
+    begin
+      if Rings[K].Z >= PrevZ - 1e-9 then Continue;    { ja cortado inteiro }
+      Z := Max(Rings[K].Z, LZ);
+      Order := Rings[K].Loops;
+      for J := 0 to High(Order) do
+      begin
+        L := StartNearest(Order[J], B.CX, B.CY);
+        Cum := CumLengths(L);
+        if Cum[High(Cum)] < 1e-6 then Continue;
+        { liga sem subir: sobe ate o Z deste anel (mais raso) e anda dentro da
+          area dele, ja aberta nessa profundidade pelos aneis internos }
+        Linked := False;
+        if B.Has and (B.CZ < B.TravelZ - 1e-9) and (B.CZ <= Z + 1e-9) then
+        begin
+          Dist := Hypot(L[0].X - B.CX, L[0].Y - B.CY);
+          if Dist <= Max(4 * Step, 1.0) then
+          begin
+            Linked := True;
+            for I := 1 to 3 do
+            begin
+              Mid := LPPoint(B.CX + (L[0].X - B.CX) * I / 4, B.CY + (L[0].Y - B.CY) * I / 4);
+              if not MRInside(Rings[K].Loops, Mid.X, Mid.Y) then Linked := False;
+            end;
+          end;
+        end;
+        if Linked then
+        begin
+          B.CutTo(B.CX, B.CY, Z);
+          B.CutTo(L[0].X, L[0].Y, Z);
+        end
+        else
+        begin
+          B.RapidXY(L[0].X, L[0].Y);
+          B.Approach(Z);
+        end;
+        LoopPass(B, L, Cum, Z, Z, 0, Cum[High(Cum)], NoTabs, 0);
+      end;
+    end;
+    PrevZ := LZ;
+  end;
+  B.Lift;
+end;
+
 procedure MRGenerate(P: TMRProject; T: TMRToolpath);
 var Errors: TStringList; B: TMRBuilder; Tool: TMRTool; Levels: TDoubleArray; Warn: string;
-  StepDown: Double; Open: TLPPaths;
+  StepDown, Inset, FlatDepth: Double; Open: TLPPaths; V: TMRToolpath; Limited: Boolean;
 begin
   Errors := TStringList.Create;
   B := TMRBuilder.Create;
@@ -620,7 +782,19 @@ begin
     Levels := MRDepthLevels(T.StartDepth, T.Depth, StepDown);
     case T.Kind of
       tpProfile: GenProfile(P, T, B, Tool, Levels);
-      tpPocket: GenPocket(P, T, B, Tool, Levels);
+      tpPocket:
+        if T.VCarveOf > 0 then
+        begin
+          { limpeza do V-Carve: miolo do fundo plano, na profundidade dele }
+          V := P.ToolpathById(T.VCarveOf);
+          MRVCarveFlat(P, V, Inset, FlatDepth, Limited);
+          T.Depth := FlatDepth;
+          if T.StartDepth >= T.Depth then T.StartDepth := 0;
+          Levels := MRDepthLevels(T.StartDepth, T.Depth, StepDown);
+          GenPocket(P, T, B, Tool, Levels, V, Inset);
+        end
+        else GenPocket(P, T, B, Tool, Levels, T, 0);
+      tpVCarve: GenVCarve(P, T, B, Tool, Warn);
       tpDrill: GenDrill(P, T, B, Tool, Warn);
       tpEngrave:
         begin
@@ -640,9 +814,20 @@ begin
 end;
 
 function MRGenerateAll(P: TMRProject; Errors: TStrings): Integer;
-var I: Integer; T: TMRToolpath;
+var I: Integer; T, V: TMRToolpath;
 begin
   Result := 0;
+  { V-Carve e a limpeza ligada dependem um do outro: um desatualizado
+    desatualiza o outro }
+  for I := 0 to P.ToolpathCount - 1 do
+  begin
+    T := P.Toolpaths[I];
+    if (T.Kind <> tpPocket) or (T.VCarveOf <= 0) then Continue;
+    V := P.ToolpathById(T.VCarveOf);
+    if V = nil then Continue;
+    if V.Dirty or (Length(V.Moves) = 0) then T.Dirty := True;
+    if T.Dirty then V.Dirty := True;
+  end;
   for I := 0 to P.ToolpathCount - 1 do
   begin
     T := P.Toolpaths[I];

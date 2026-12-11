@@ -1,5 +1,14 @@
 # MultiSuite — Notas de Lançamento / News
 
+## [Em desenvolvimento]
+
+- **MakeRouter**: **V-Carve** (fresa V com profundidade pela largura da forma, para
+  letreiros), com fundo plano na profundidade máxima e **Limpeza do V** opcional (bolsão com
+  fresa reta ligado ao V-Carve). **Importação DXF/SVG** na etapa 2 Desenho. A lista de formas
+  passou a aceitar seleção múltipla de verdade.
+
+---
+
 ## [0.20] — Setup 020 (08/12/2026)
 
 - **MultiCAD 0.0.9.1**: **Ressalto/Base varrido** e **Corte varrido**. Um perfil

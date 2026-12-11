@@ -15,7 +15,7 @@ interface
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, CheckLst,
   Dialogs, Graphics, LCLType, laserpcb_geom, makerouter_types, makerouter_project,
-  makerouter_cam, makerouter_sim, makerouter_gcode, makerouter_view,
+  makerouter_cam, makerouter_sim, makerouter_gcode, makerouter_view, makerouter_import,
   multisuite_controls, multisuite_icons;
 
 type
@@ -72,6 +72,8 @@ type
     procedure DatumClick(Sender: TObject);
     procedure MaterialApply(Sender: TObject);
     procedure AddShapeClick(Sender: TObject);
+    procedure ImportClick(Sender: TObject);
+    procedure VCarveClearClick(Sender: TObject);
     procedure DuplicateClick(Sender: TObject);
     procedure DeleteShapesClick(Sender: TObject);
     procedure ShapeApply(Sender: TObject);
@@ -127,6 +129,10 @@ type
     destructor Destroy; override;
     { uso pela linha de comando e pelos testes }
     procedure OpenFile(const FN: string);
+    { importa DXF/SVG como polilinhas; devolve quantas formas entraram }
+    function ImportVectors(const FN: string): Integer;
+    { cria o bolsao de limpeza do V-Carve selecionado (com a fresa reta Tool) }
+    function AddVCarveClear(VCarveIndex, Tool: Integer): TMRToolpath;
     procedure LoadExample;
     procedure ShowStep(N: Integer);
     procedure SelectShape(AId: Integer);
@@ -368,33 +374,36 @@ begin
   B := Button(S, 'Poligono', 166, 98, 140, sikPolygon, @AddShapeClick); B.Tag := Ord(skPolygon);
   B := Button(S, 'Estrela', 16, 140, 140, sikWand, @AddShapeClick); B.Tag := Ord(skStar);
   B := Button(S, 'Texto', 166, 140, 140, sikText, @AddShapeClick); B.Tag := Ord(skText);
-  Button(S, 'Duplicar', 16, 190, 140, sikCopy, @DuplicateClick);
-  Button(S, 'Excluir', 166, 190, 140, sikTrash, @DeleteShapesClick);
-  ShTitle := LabelAt(S, 'FORMA SELECIONADA', 16, 240, 290, 18);
+  B := Button(S, 'Importar DXF / SVG...', 16, 182, 290, sikFolder, @ImportClick);
+  B.Hint := 'Vetores de CAD (DXF) ou Inkscape/Illustrator (SVG); texto precisa estar convertido em curvas';
+  B.ShowHint := True;
+  Button(S, 'Duplicar', 16, 232, 140, sikCopy, @DuplicateClick);
+  Button(S, 'Excluir', 166, 232, 140, sikTrash, @DeleteShapesClick);
+  ShTitle := LabelAt(S, 'FORMA SELECIONADA', 16, 282, 290, 18);
   ShTitle.Font.Style := [fsBold];
-  ShName := Field(S, 'Nome', '', 262);
-  ShX := Field(S, 'Centro X (texto: inicio) (mm)', '0', 318);
-  ShY := Field(S, 'Centro Y (texto: base) (mm)', '0', 374);
-  ShW := Field(S, 'Largura (mm)', '0', 430);
-  ShH := Field(S, 'Altura (mm)', '0', 486);
-  ShRad := Field(S, 'Raio (mm)', '0', 542);
-  ShCorner := Field(S, 'Raio dos cantos (mm)', '0', 598);
-  ShSides := Field(S, 'Lados / pontas', '6', 654);
-  ShInner := Field(S, 'Raio interno da estrela (%)', '50', 710);
-  ShRot := Field(S, 'Rotacao (graus)', '0', 766);
-  ShText := Field(S, 'Texto', '', 822);
-  ShTextH := Field(S, 'Altura do texto (mm)', '20', 878);
-  Button(S, 'Aplicar', 16, 940, 290, sikTarget, @ShapeApply).SetLook(sbsSolid, clSuitePrimary, sikTarget);
-  Button(S, 'Centralizar no material', 16, 982, 290, sikFit, @CenterShapeClick);
-  LabelAt(S, 'Clique na forma para selecionar (Shift soma), arraste para mover (passo de 1 mm; Alt = livre). Delete exclui. O texto usa fonte de traco, para gravacao na linha.',
-    16, 1030, 290, 90);
+  ShName := Field(S, 'Nome', '', 304);
+  ShX := Field(S, 'Centro X (texto: inicio) (mm)', '0', 360);
+  ShY := Field(S, 'Centro Y (texto: base) (mm)', '0', 416);
+  ShW := Field(S, 'Largura (mm)', '0', 472);
+  ShH := Field(S, 'Altura (mm)', '0', 528);
+  ShRad := Field(S, 'Raio (mm)', '0', 584);
+  ShCorner := Field(S, 'Raio dos cantos (mm)', '0', 640);
+  ShSides := Field(S, 'Lados / pontas', '6', 696);
+  ShInner := Field(S, 'Raio interno da estrela (%)', '50', 752);
+  ShRot := Field(S, 'Rotacao (graus)', '0', 808);
+  ShText := Field(S, 'Texto', '', 864);
+  ShTextH := Field(S, 'Altura do texto (mm)', '20', 920);
+  Button(S, 'Aplicar', 16, 982, 290, sikTarget, @ShapeApply).SetLook(sbsSolid, clSuitePrimary, sikTarget);
+  Button(S, 'Centralizar no material', 16, 1024, 290, sikFit, @CenterShapeClick);
+  LabelAt(S, 'Clique na forma para selecionar (Shift soma), arraste para mover (passo de 1 mm; Alt = livre). Delete exclui. O texto usa fonte de traco, para gravacao na linha. Para V-Carve de letras, importe o texto convertido em curvas (SVG/DXF).',
+    16, 1072, 290, 110);
 end;
 
 procedure TMakeRouterForm.BuildReliefPage(S: TScrollBox);
 begin
   LabelAt(S, 'Relevo 3D (mapa de alturas: domo, rampa, extrusao, revolucao, imagem e STL) com desbaste e acabamento 3D entra na fase 6 do MakeRouter.',
     16, 56, 290, 90);
-  LabelAt(S, 'Nesta versao: perfil, bolsao, furacao e gravacao (2,5D). O plano esta em makerouter/docs/TAREFA.md.',
+  LabelAt(S, 'Nesta versao: perfil, bolsao, furacao, gravacao e V-Carve (2,5D). O plano esta em makerouter/docs/TAREFA.md.',
     16, 156, 290, 70);
 end;
 
@@ -411,46 +420,52 @@ begin
   B := Button(S, 'Bolsao', 166, 210, 140, sikLayers, @AddPathClick); B.Tag := Ord(tpPocket);
   B := Button(S, 'Furacao', 16, 252, 140, sikTarget, @AddPathClick); B.Tag := Ord(tpDrill);
   B := Button(S, 'Gravacao', 166, 252, 140, sikPen, @AddPathClick); B.Tag := Ord(tpEngrave);
-  Button(S, 'Excluir', 16, 294, 92, sikTrash, @DeletePathClick);
-  Button(S, 'Subir', 114, 294, 92, sikArrowUp, @PathUpClick);
-  Button(S, 'Descer', 212, 294, 94, sikArrowDown, @PathDownClick);
-  TpTitle := LabelAt(S, 'PERCURSO SELECIONADO', 16, 344, 290, 18);
+  B := Button(S, 'V-Carve', 16, 294, 140, sikText, @AddPathClick); B.Tag := Ord(tpVCarve);
+  B.Hint := 'Entalhe com fresa V: a profundidade acompanha a largura da forma (letreiros)';
+  B.ShowHint := True;
+  B := Button(S, 'Limpeza do V', 166, 294, 140, sikLayers, @VCarveClearClick);
+  B.Hint := 'Bolsao com fresa reta no fundo plano do V-Carve selecionado (mais rapido)';
+  B.ShowHint := True;
+  Button(S, 'Excluir', 16, 336, 92, sikTrash, @DeletePathClick);
+  Button(S, 'Subir', 114, 336, 92, sikArrowUp, @PathUpClick);
+  Button(S, 'Descer', 212, 336, 94, sikArrowDown, @PathDownClick);
+  TpTitle := LabelAt(S, 'PERCURSO SELECIONADO', 16, 386, 290, 18);
   TpTitle.Font.Style := [fsBold];
-  TpName := Field(S, 'Nome', '', 366);
-  TpTool := Combo(S, 'Ferramenta', 422);
-  TpDepth := Field(S, 'Profundidade final (mm)', '3', 480);
-  TpStart := Field(S, 'Comeca abaixo do topo (mm)', '0', 536);
-  TpSide := Combo(S, 'Lado do perfil', 592);
+  TpName := Field(S, 'Nome', '', 408);
+  TpTool := Combo(S, 'Ferramenta', 464);
+  TpDepth := Field(S, 'Profundidade final (mm)', '3', 522);
+  TpStart := Field(S, 'Comeca abaixo do topo (mm)', '0', 578);
+  TpSide := Combo(S, 'Lado do perfil', 634);
   for Sd := Low(TMRProfileSide) to High(TMRProfileSide) do TpSide.Items.Add(MR_SIDE_NAMES[Sd]);
-  TpDir := Combo(S, 'Sentido de corte', 650);
+  TpDir := Combo(S, 'Sentido de corte', 692);
   for Dr := Low(TMRCutDirection) to High(TMRCutDirection) do TpDir.Items.Add(MR_DIR_NAMES[Dr]);
-  TpTabs := Field(S, 'Pontes por contorno (0 = sem)', '0', 708);
-  TpTabW := Field(S, 'Largura da ponte (mm)', '6', 764);
-  TpTabH := Field(S, 'Altura da ponte (mm)', '2', 820);
+  TpTabs := Field(S, 'Pontes por contorno (0 = sem)', '0', 750);
+  TpTabW := Field(S, 'Largura da ponte (mm)', '6', 806);
+  TpTabH := Field(S, 'Altura da ponte (mm)', '2', 862);
   TpRamp := TCheckBox.Create(Self);
-  TpRamp.Parent := S; TpRamp.SetBounds(16, 880, 290, 24);
+  TpRamp.Parent := S; TpRamp.SetBounds(16, 922, 290, 24);
   TpRamp.Caption := 'Entrada em rampa'; TpRamp.Checked := True;
-  TpAllow := Field(S, 'Sobremetal (mm)', '0', 908);
-  TpPeck := Field(S, 'Bicada da furacao (mm, 0 = direto)', '0', 964);
-  Button(S, 'Usar as formas selecionadas', 16, 1026, 290, sikPointer, @UseSelectionClick);
-  Button(S, 'Aplicar', 16, 1068, 140, sikTarget, @PathApply);
-  Button(S, 'Calcular', 166, 1068, 140, sikFlame, @CalculateClick).SetLook(sbsSolid, clSuitePrimary, sikFlame);
-  LabelAt(S, 'FERRAMENTA (da lista acima)', 16, 1122, 290, 18).Font.Style := [fsBold];
+  TpAllow := Field(S, 'Sobremetal (mm)', '0', 950);
+  TpPeck := Field(S, 'Bicada da furacao (mm, 0 = direto)', '0', 1006);
+  Button(S, 'Usar as formas selecionadas', 16, 1068, 290, sikPointer, @UseSelectionClick);
+  Button(S, 'Aplicar', 16, 1110, 140, sikTarget, @PathApply);
+  Button(S, 'Calcular', 166, 1110, 140, sikFlame, @CalculateClick).SetLook(sbsSolid, clSuitePrimary, sikFlame);
+  LabelAt(S, 'FERRAMENTA (da lista acima)', 16, 1164, 290, 18).Font.Style := [fsBold];
   TpTool.OnChange := @ToolBoxChange;
-  TlName := Field(S, 'Nome', '', 1146);
-  TlKind := Combo(S, 'Tipo', 1202);
+  TlName := Field(S, 'Nome', '', 1188);
+  TlKind := Combo(S, 'Tipo', 1244);
   for K := Low(TMRToolKind) to High(TMRToolKind) do TlKind.Items.Add(MR_TOOLKIND_NAMES[K]);
-  TlDia := Field(S, 'Diametro (mm)', '6', 1260);
-  TlAngle := Field(S, 'Angulo (V e gravacao, graus)', '60', 1316);
-  TlStepDown := Field(S, 'Profundidade por passada (mm)', '3', 1372);
-  TlStepOver := Field(S, 'Passo lateral do bolsao (%)', '40', 1428);
-  TlFeed := Field(S, 'Avanco (mm/min)', '1500', 1484);
-  TlPlunge := Field(S, 'Mergulho (mm/min)', '400', 1540);
-  TlRPM := Field(S, 'Rotacao (RPM)', '18000', 1596);
-  Button(S, 'Salvar ferramenta', 16, 1658, 140, sikSave, @ToolSaveClick);
-  Button(S, 'Nova ferramenta', 166, 1658, 140, sikNew, @ToolNewClick);
+  TlDia := Field(S, 'Diametro (mm)', '6', 1302);
+  TlAngle := Field(S, 'Angulo (V e gravacao, graus)', '60', 1358);
+  TlStepDown := Field(S, 'Profundidade por passada (mm)', '3', 1414);
+  TlStepOver := Field(S, 'Passo lateral do bolsao (%)', '40', 1470);
+  TlFeed := Field(S, 'Avanco (mm/min)', '1500', 1526);
+  TlPlunge := Field(S, 'Mergulho (mm/min)', '400', 1582);
+  TlRPM := Field(S, 'Rotacao (RPM)', '18000', 1638);
+  Button(S, 'Salvar ferramenta', 16, 1700, 140, sikSave, @ToolSaveClick);
+  Button(S, 'Nova ferramenta', 166, 1700, 140, sikNew, @ToolNewClick);
   LabelAt(S, 'Os valores padrao sao exemplos. Avanco, mergulho e rotacao dependem da maquina, da fresa e da madeira: teste num retalho.',
-    16, 1704, 290, 70);
+    16, 1746, 290, 70);
 end;
 
 procedure TMakeRouterForm.BuildSimPage(S: TScrollBox);
@@ -714,6 +729,93 @@ begin
   Changed(S.KindName + ' adicionado. Edite as medidas ou arraste na vista.');
 end;
 
+function TMakeRouterForm.ImportVectors(const FN: string): Integer;
+var R: TMRImportResult; Ids: TMRIdArray; Msg: string; I: Integer;
+begin
+  Result := 0;
+  try
+    R := MRImportFile(FN);
+    Ids := MRAddImportToProject(P, R, ChangeFileExt(ExtractFileName(FN), ''), Msg);
+    Result := Length(Ids);
+    View.ClearSelection;
+    for I := 0 to High(Ids) do
+      if I = 0 then View.SelectOnly(Ids[I]) else View.AddToSelection(Ids[I]);
+    RefreshShapeList;
+    if R.Warnings <> '' then Log.Lines.Add(ExtractFileName(FN) + ': ' + R.Warnings);
+    Changed(Msg + '.');
+    if Result = 0 then Status.Caption := Msg;
+  except
+    on E: Exception do ShowError(E);
+  end;
+end;
+
+procedure TMakeRouterForm.ImportClick(Sender: TObject);
+var D: TOpenDialog;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    D.Title := 'Importar vetores';
+    D.Filter := 'Vetores (DXF, SVG)|*.dxf;*.DXF;*.svg;*.SVG|DXF|*.dxf;*.DXF|SVG|*.svg;*.SVG';
+    if P.FileName <> '' then D.InitialDir := ExtractFilePath(P.FileName);
+    if D.Execute then
+    begin
+      ImportVectors(D.FileName);
+      ShowStep(1);
+    end;
+  finally
+    D.Free;
+  end;
+end;
+
+function TMakeRouterForm.AddVCarveClear(VCarveIndex, Tool: Integer): TMRToolpath;
+var V: TMRToolpath; I: Integer;
+begin
+  Result := nil;
+  if (VCarveIndex < 0) or (VCarveIndex >= P.ToolpathCount) then Exit;
+  V := P.Toolpaths[VCarveIndex];
+  if V.Kind <> tpVCarve then Exit;
+  Result := TMRToolpath.Create(tpPocket);
+  Result.Name := 'Limpeza ' + V.Name;
+  Result.Tool := Max(0, Tool);
+  Result.VCarveOf := V.Id;
+  Result.Depth := V.Depth;
+  Result.ShapeIds := Copy(V.ShapeIds);
+  P.AddToolpath(Result);
+  { a limpeza vem antes do V-Carve: a V acerta os cantos depois }
+  for I := P.ToolpathCount - 1 downto VCarveIndex + 1 do P.MoveToolpath(I, -1);
+  V.Dirty := True;
+end;
+
+procedure TMakeRouterForm.VCarveClearClick(Sender: TObject);
+var T, C: TMRToolpath; Tool: Integer;
+begin
+  T := SelectedPath;
+  if (T = nil) or (T.Kind <> tpVCarve) then
+  begin
+    Status.Caption := 'Selecione um V-Carve na lista e depois crie a limpeza.';
+    Exit;
+  end;
+  if MRVCarveClearPath(P, T) <> nil then
+  begin
+    Status.Caption := 'Este V-Carve ja tem limpeza.';
+    Exit;
+  end;
+  Tool := P.ToolIndexByKind(tkEndMill);
+  if Tool < 0 then
+  begin
+    Status.Caption := 'Cadastre uma fresa reta para a limpeza.';
+    Exit;
+  end;
+  C := AddVCarveClear(PathList.ItemIndex, Tool);
+  RefreshPathList;
+  PathList.ItemIndex := P.ToolpathCount - 1;
+  for Tool := 0 to P.ToolpathCount - 1 do
+    if P.Toolpaths[Tool] = C then PathList.ItemIndex := Tool;
+  View.ActiveToolpath := PathList.ItemIndex;
+  LoadPathEditor;
+  Changed(C.Name + ' criada: a fresa reta abre o fundo plano e a V so faz as paredes e os cantos. Calcule.');
+end;
+
 procedure TMakeRouterForm.DuplicateClick(Sender: TObject);
 var Ids: TMRIds; I: Integer; S, N: TMRShape; NewIds: TMRIds;
 begin
@@ -818,11 +920,7 @@ begin
     if ShapeList.Selected[I] and (I < P.ShapeCount) then
     begin
       if First then View.SelectOnly(P.Shapes[I].Id)
-      else
-      begin
-        { soma a selecao: usa o mesmo caminho do Shift-clique }
-        View.SelectOnly(P.Shapes[I].Id);
-      end;
+      else View.AddToSelection(P.Shapes[I].Id);
       First := False;
     end;
   LoadShapeEditor;
@@ -983,6 +1081,8 @@ begin
   try
     if T = nil then begin TpTitle.Caption := 'PERCURSO SELECIONADO (nenhum)'; Exit; end;
     TpTitle.Caption := Format('PERCURSO: %s (%d formas)', [UpperCase(MR_TOOLPATH_NAMES[T.Kind]), Length(T.ShapeIds)]);
+    if (T.Kind = tpPocket) and (T.VCarveOf > 0) then
+      TpTitle.Caption := 'PERCURSO: LIMPEZA DO V-CARVE (profundidade vem do V-Carve)';
     TpName.Text := T.Name;
     if T.Tool < TpTool.Items.Count then TpTool.ItemIndex := T.Tool;
     TpDepth.Text := FmtN(T.Depth); TpStart.Text := FmtN(T.StartDepth);
@@ -991,8 +1091,9 @@ begin
     TpRamp.Checked := T.Ramp; TpAllow.Text := FmtN(T.Allowance); TpPeck.Text := FmtN(T.PeckDepth);
     TpSide.Enabled := T.Kind = tpProfile; TpTabs.Enabled := T.Kind = tpProfile;
     TpTabW.Enabled := T.Kind = tpProfile; TpTabH.Enabled := T.Kind = tpProfile;
-    TpDir.Enabled := T.Kind in [tpProfile, tpPocket];
+    TpDir.Enabled := T.Kind in [tpProfile, tpPocket, tpVCarve];
     TpRamp.Enabled := T.Kind in [tpProfile, tpPocket];
+    TpDepth.Enabled := not ((T.Kind = tpPocket) and (T.VCarveOf > 0));
     TpAllow.Enabled := T.Kind in [tpProfile, tpPocket];
     TpPeck.Enabled := T.Kind = tpDrill;
   finally
@@ -1031,6 +1132,12 @@ begin
       begin
         T.Tool := Max(0, P.ToolIndexByName('Gravador 30 graus'));
         T.Depth := 1;
+      end;
+    tpVCarve:
+      begin
+        T.Tool := Max(0, P.ToolIndexByKind(tkVBit));
+        { profundidade maxima: onde a forma e larga o fundo fica plano }
+        T.Depth := Min(5, P.Material.Thickness / 2);
       end;
   end;
   P.AddToolpath(T);

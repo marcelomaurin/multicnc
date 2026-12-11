@@ -1,7 +1,8 @@
 program test_makerouter_ui;
 
 { Teste da interface nativa do MakeRouter: exemplo, calculo, simulacao,
-  validacao, exportacao e recusa de parametro invalido.
+  validacao, exportacao, recusa de parametro invalido, importacao SVG e
+  V-Carve com limpeza.
 
   test_makerouter_ui [--shots <pasta>]  grava capturas de cada etapa (PNG). }
 
@@ -19,6 +20,8 @@ var
   Files, L: TStringList;
   I: Integer;
   Vol, Keep: Double;
+  SvgFile: string;
+  VC: TMRToolpath;
 
 procedure Check(Cond: Boolean; const Msg: string);
 begin
@@ -111,6 +114,40 @@ begin
   Check(not F.ValidateJob, 'profundidade invalida recusa');
   F.Project.Toolpaths[1].Depth := Keep; F.Project.Toolpaths[1].Dirty := True;
   Check(F.ValidateJob, 'volta a validar');
+  { importacao SVG + V-Carve com limpeza por fresa reta }
+  F.Project.Clear;
+  F.Project.Material.Width := 200; F.Project.Material.Height := 100;
+  SvgFile := GetTempDir + 'mr_ui_' + IntToStr(GetProcessID) + '.svg';
+  L := TStringList.Create;
+  try
+    L.Text := '<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="100mm" viewBox="0 0 200 100">' +
+      '<path d="M40 30 H160 V70 H40 Z M60 40 H140 V60 H60 Z"/><text>x</text></svg>';
+    L.SaveToFile(SvgFile);
+  finally
+    L.Free;
+  end;
+  Check(F.ImportVectors(SvgFile) = 2, 'SVG importado (2 contornos)');
+  DeleteFile(SvgFile);
+  Check(F.ViewControl.SelectedCount = 2, 'formas importadas ficam selecionadas');
+  VC := TMRToolpath.Create(tpVCarve);
+  VC.Name := 'V-Carve moldura'; VC.Tool := F.Project.ToolIndexByKind(tkVBit); VC.Depth := 3;
+  VC.ShapeIds := F.ViewControl.SelectedIds;
+  F.Project.AddToolpath(VC);
+  Check(F.AddVCarveClear(0, F.Project.ToolIndexByKind(tkEndMill)) <> nil, 'limpeza do V-Carve criada');
+  Check((F.Project.ToolpathCount = 2) and (F.Project.Toolpaths[0].VCarveOf = VC.Id), 'limpeza antes do V-Carve');
+  Check(F.CalculateAll = 0, 'V-Carve e limpeza calculados');
+  Vol := F.Simulate;
+  Check(Vol > 1000, Format('V-Carve simulado removeu %.0f mm3', [Vol]));
+  F.ShowStep(4); Shot('07_vcarve');
+  Check(F.ValidateJob, 'V-Carve valido');
+  Files := F.ExportTo(Dir);
+  try
+    Check(Files.Count = 2, 'V-Carve exporta 2 programas (reta e V)');
+    for I := 0 to Files.Count - 1 do DeleteFile(Files[I]);
+  finally
+    Files.Free;
+    RemoveDir(Dir);
+  end;
   F.Close;
   Pump;
   if Failures = 0 then
