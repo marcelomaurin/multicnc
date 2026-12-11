@@ -213,29 +213,35 @@ end;
 
 procedure CreateCalculixTermsPage;
 var
-  Gap: Integer;
+  Gap, RadioH: Integer;
 begin
   CalculixTermsPage := CreateOutputMsgMemoPage(wpSelectComponents,
     'Termos e licencas do complemento CalculiX',
     'Add-in de terceiros: nao faz parte do desenvolvimento do MultiSuite',
     'O CalculiX {#CalculixVersion} e um complemento de terceiros, licenciado pela GNU GPL v2. Leia os termos:',
     LoadTermsText);
-  Gap := ScaleY(4);
-  CalculixTermsPage.RichEditViewer.Height := CalculixTermsPage.SurfaceHeight -
-    CalculixTermsPage.RichEditViewer.Top - ScaleY(44);
-  CalculixAccept := TNewRadioButton.Create(CalculixTermsPage);
-  CalculixAccept.Parent := CalculixTermsPage.Surface;
-  CalculixAccept.Caption := 'Li e aceito os termos e licencas do CalculiX';
-  CalculixAccept.SetBounds(0, CalculixTermsPage.RichEditViewer.Top + CalculixTermsPage.RichEditViewer.Height + Gap,
-    CalculixTermsPage.SurfaceWidth, ScaleY(18));
-  CalculixAccept.OnClick := @CalculixChoiceClick;
+  { O assistente e redimensionado depois do InitializeWizard: texto e botoes
+    ficam ancorados na base da pagina para nao se sobreporem. }
+  Gap := ScaleY(6);
+  RadioH := ScaleY(18);
   CalculixRefuse := TNewRadioButton.Create(CalculixTermsPage);
   CalculixRefuse.Parent := CalculixTermsPage.Surface;
   CalculixRefuse.Caption := 'Nao aceito (volte e desmarque o CalculiX para instalar sem ele)';
-  CalculixRefuse.SetBounds(0, CalculixAccept.Top + CalculixAccept.Height + Gap,
-    CalculixTermsPage.SurfaceWidth, ScaleY(18));
+  CalculixRefuse.SetBounds(0, CalculixTermsPage.SurfaceHeight - RadioH,
+    CalculixTermsPage.SurfaceWidth, RadioH);
+  CalculixRefuse.Anchors := [akLeft, akRight, akBottom];
   CalculixRefuse.Checked := True;
   CalculixRefuse.OnClick := @CalculixChoiceClick;
+  CalculixAccept := TNewRadioButton.Create(CalculixTermsPage);
+  CalculixAccept.Parent := CalculixTermsPage.Surface;
+  CalculixAccept.Caption := 'Li e aceito os termos e licencas do CalculiX';
+  CalculixAccept.SetBounds(0, CalculixRefuse.Top - Gap - RadioH,
+    CalculixTermsPage.SurfaceWidth, RadioH);
+  CalculixAccept.Anchors := [akLeft, akRight, akBottom];
+  CalculixAccept.OnClick := @CalculixChoiceClick;
+  CalculixTermsPage.RichEditViewer.Anchors := [akLeft, akTop, akRight, akBottom];
+  CalculixTermsPage.RichEditViewer.Height := CalculixAccept.Top - Gap -
+    CalculixTermsPage.RichEditViewer.Top;
 end;
 
 procedure ShowProjectSlide(Index: Integer);
