@@ -151,14 +151,24 @@ def gui(args):
         else:
             print("OK", project.relative_to(ROOT))
     if args.run and not failed:
-        for name in ("tests/test_app", "multisuite/tests/test_suite_app", "multislicer/tests/test_slicer_app",
-                     "multiproject/tests/test_multiproject_ui", "multiproject/tests/test_multiproject_toolctx", "multiproject/tests/test_multiproject_rules_ui"):
+        names = ["tests/test_app", "multisuite/tests/test_suite_app", "multislicer/tests/test_slicer_app",
+                 "multiproject/tests/test_multiproject_ui", "multiproject/tests/test_multiproject_toolctx", "multiproject/tests/test_multiproject_rules_ui"]
+        names.extend(p.relative_to(ROOT).with_suffix("").as_posix()
+                     for p in sorted((ROOT / "multicad/tests").glob("test_*_ui.lpi")))
+        for name in names:
             binary = ROOT / (name + (".exe" if os.name == "nt" else ""))
-            if not binary.exists():
+            if not binary.is_file():
+                print("FAIL", name, "compiled test executable missing")
+                failed.append(name)
                 continue
-            result = execute([str(binary)] if os.name == "nt" else ["xvfb-run", "-a", str(binary)], timeout=30)
-            print(result.stdout.strip())
-            if result.returncode:
+            try:
+                result = execute([str(binary)] if os.name == "nt" else ["xvfb-run", "-a", str(binary)],
+                                 cwd=binary.parent, timeout=180 if name.startswith("multicad/") else 30)
+                print("PASS" if result.returncode == 0 else "FAIL", name, result.stdout.strip())
+                if result.returncode:
+                    failed.append(name)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                print("FAIL", name, error)
                 failed.append(name)
     return int(bool(failed))
 
