@@ -11,7 +11,7 @@ function RequestCadReview(Owner: TComponent; Port: Integer;
 
 implementation
 
-uses SysUtils, Forms, Controls, StdCtrls, ExtCtrls, multicad_aireview;
+uses SysUtils, Forms, Controls, Graphics, StdCtrls, multicad_aireview;
 
 type
   TReviewThread = class(TThread)
