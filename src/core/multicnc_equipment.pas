@@ -205,8 +205,11 @@ begin
   if FLoadFailed then raise Exception.Create('O cadastro nao foi lido. O arquivo original foi preservado.');
   Dir := ExtractFilePath(FFileName);
   if not ForceDirectories(Dir) then raise Exception.Create('Nao foi possivel criar a pasta do cadastro.');
-  TempName := GetTempFileName(Dir, 'eqp');
   BackupName := FFileName + '.bak';
+  { Never replace a directory with equipment data or a backup. }
+  if DirectoryExists(FFileName) or DirectoryExists(BackupName) then
+    raise Exception.Create('O caminho do cadastro ou da copia de seguranca e uma pasta.');
+  TempName := GetTempFileName(Dir, 'eqp');
   Root := TJSONObject.Create;
   Source := TStringList.Create;
   try
