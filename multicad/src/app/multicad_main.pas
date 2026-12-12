@@ -31,7 +31,7 @@ uses
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
-  multicad_sweepop, multicad_profile;
+  multicad_sweepop, multicad_profile, multicad_aireview, multicad_aireviewdlg;
 
 type
   TCadTab = (ctFeatures, ctSketch, ctEvaluate, ctView, ctExport, ctAbout);
@@ -189,6 +189,7 @@ type
     procedure GenerateText3DClick(Sender: TObject);
     procedure ConfigureAIClick(Sender: TObject);
     procedure CopyAIDiagnosticClick(Sender: TObject);
+    procedure ReviewAIModelClick(Sender: TObject);
     procedure EnsureAIConfig;
     function KernelText: string;
     procedure KernelClick(Sender: TObject);
@@ -745,6 +746,7 @@ begin
   Command('Exportar STEP...',@ExportSTEPClick);Command('Importar STEP...',@ImportSTEPClick);
   Command('Configuração da IA...',@ConfigureAIClick);
   Command('Copiar diagnóstico para IA',@CopyAIDiagnosticClick);
+  Command('Revisar peça com IA local...',@ReviewAIModelClick);
   Command('Núcleo OpenCascade / Pascal',@KernelClick);
   Root:=Category('Sobre');
   Command('Sobre o MultiCAD',@AboutClick);Command('Abrir log',@LogClick);
@@ -1503,6 +1505,85 @@ procedure TMainForm.CopyAIDiagnosticClick(Sender: TObject);
 begin
   Clipboard.AsText := BuildAIDiagnostic;
   SetStatus(0, 'Diagnóstico copiado. Revise o conteúdo antes de compartilhar com uma IA.');
+end;
+
+procedure TMainForm.ReviewAIModelClick(Sender: TObject);
+var Question, Model, PortText, Reply, Err, Snapshot, Candidate, Summary, Fn: string;
+    Port: Integer; P: TCadAIProposal; WasModified: Boolean;
+begin
+  if PM.Visible or Assigned(FEditor) or FPendingSketch then
+  begin
+    MessageDlg('Conclua ou cancele a edição atual antes da revisão por IA.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  Question := '';
+  if not InputQuery('Revisão por IA', 'Qual operação está errada? Informe o resultado esperado.', Question) then Exit;
+  if Trim(Question) = '' then Exit;
+  PortText := GetEnvironmentVariable('MULTICAD_AI_PORT');
+  if PortText = '' then PortText := '11434';
+  if not InputQuery('Servidor local', 'Porta HTTP local (Ollama ou llama.cpp):', PortText) then Exit;
+  Port := StrToIntDef(PortText, 0);
+  if (Port < 1) or (Port > 65535) then
+  begin
+    MessageDlg('Porta inválida.', mtError, [mbOK], 0); Exit;
+  end;
+  Model := GetEnvironmentVariable('MULTICAD_AI_MODEL');
+  if not InputQuery('Modelo local', 'Nome exato do modelo servido pela API:', Model) then Exit;
+  if Trim(Model) = '' then Exit;
+  if MessageDlg('Enviar a descrição e o diagnóstico da peça somente ao servidor local 127.0.0.1:'+
+    IntToStr(Port)+'? A IA não receberá o arquivo .mcad completo e não poderá alterar a peça diretamente.',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Snapshot := Doc.ToJSON;
+  if not RequestCadReview(Self, Port, Model, Question,
+    BuildAIDiagnostic + LineEnding + CadAIEditableParameters(Doc), Reply, Err) then
+  begin
+    MessageDlg('Falha no servidor de IA local: '+Err, mtError, [mbOK], 0); Exit;
+  end;
+  if not CadAIParseProposal(Reply, P, Err) then
+  begin
+    MessageDlg('A resposta não contém uma proposta válida. Nenhuma alteração foi aplicada.'+
+      LineEnding+Err+LineEnding+Copy(Reply,1,3000), mtWarning, [mbOK], 0); Exit;
+  end;
+  if P.FeatureId = 0 then
+  begin
+    MessageDlg('Análise da IA (sem alteração automática):'+LineEnding+P.Analysis,
+      mtInformation, [mbOK], 0); Exit;
+  end;
+  if Doc.ToJSON <> Snapshot then
+  begin
+    MessageDlg('A peça foi modificada durante a análise. Solicite nova revisão.', mtWarning, [mbOK], 0); Exit;
+  end;
+  if not CadAIPreview(Snapshot, P, RB.UseOcct, RB.ChordTol, Candidate, Summary, Err) then
+  begin
+    MessageDlg('Análise da IA:'+LineEnding+P.Analysis+LineEnding+LineEnding+
+      'Proposta rejeitada pelo MultiCAD: '+Err, mtWarning, [mbOK], 0); Exit;
+  end;
+  if MessageDlg('Análise da IA:'+LineEnding+P.Analysis+LineEnding+LineEnding+
+    'Resultado da validação geométrica:'+LineEnding+Summary+LineEnding+LineEnding+
+    'Aplicar somente esta alteração? Você poderá desfazer.', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if Doc.ToJSON <> Snapshot then Exit;
+  Fn := Doc.FileName; WasModified := Doc.Modified;
+  try
+    if not Doc.LoadFromJSON(Candidate, Err) then raise Exception.Create(Err);
+    Doc.FileName := Fn;
+    View.Selected.Clear; View.HighlightPrefix := '';
+    Tree.Selected := nil;
+    RB.Invalidate; RebuildModel;
+    if RB.Rebuild <> 0 then raise Exception.Create('A reconstrução final falhou.');
+    Modified;
+    SetStatus(0, 'Alteração da IA aplicada após validação. Use Desfazer para reverter.');
+  except
+    on E: Exception do
+    begin
+      if Doc.LoadFromJSON(Snapshot, Err) then
+      begin
+        Doc.FileName := Fn; Doc.Modified := WasModified;
+        RB.Invalidate; RebuildModel; UpdateCaption;
+      end
+      else MessageDlg('Falha ao recuperar a peça: '+Err, mtError, [mbOK], 0);
+      MessageDlg('Não foi possível aplicar a proposta: '+E.Message, mtError, [mbOK], 0);
+    end;
+  end;
 end;
 
 procedure TMainForm.LogClick(Sender: TObject);
