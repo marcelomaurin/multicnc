@@ -22,7 +22,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
-  Graphics, Dialogs, Menus, LCLType, LCLIntf, multicad_log, multicad_diagnostics, multicad_commandmanager, fpjson, jsonparser, multisuite_controls,
+  Graphics, Dialogs, Menus, LCLType, LCLIntf, Clipbrd, multicad_log, multicad_diagnostics, multicad_commandmanager, fpjson, jsonparser, multisuite_controls,
   multisuite_icons, multicad_types, multicad_units, multicad_materials,
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
@@ -188,6 +188,7 @@ type
     procedure ImportSTEPClick(Sender: TObject);
     procedure GenerateText3DClick(Sender: TObject);
     procedure ConfigureAIClick(Sender: TObject);
+    procedure CopyAIDiagnosticClick(Sender: TObject);
     procedure EnsureAIConfig;
     function KernelText: string;
     procedure KernelClick(Sender: TObject);
@@ -215,6 +216,7 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     function OpenFile(const AFile: string): Boolean;
+    function BuildAIDiagnostic: string;
     procedure SetNewTarget(const AFile: string);
     { acesso para o teste de interface }
     property Document: TCadDocument read Doc;
@@ -742,6 +744,7 @@ begin
   Command('Exportar DXF...',@ExportDXFClick);
   Command('Exportar STEP...',@ExportSTEPClick);Command('Importar STEP...',@ImportSTEPClick);
   Command('Configuração da IA...',@ConfigureAIClick);
+  Command('Copiar diagnóstico para IA',@CopyAIDiagnosticClick);
   Command('Núcleo OpenCascade / Pascal',@KernelClick);
   Root:=Category('Sobre');
   Command('Sobre o MultiCAD',@AboutClick);Command('Abrir log',@LogClick);
@@ -1449,6 +1452,57 @@ begin
     'Núcleo geométrico: '+KernelText;
   if CadLogError<>'' then S:=S+LineEnding+'Falha no log: '+CadLogError;
   CadMessageDlg('Sobre o MultiCAD',S,mtInformation,[mbOK],0);
+end;
+
+function TMainForm.BuildAIDiagnostic: string;
+const StateText: array[TCadFeatureState] of string = ('OK', 'AVISO', 'ERRO');
+var Lines: TStringList; F: TCadFeature; I, K, Problems: Integer; Deps: TCadIdArray;
+    Info, DependencyText: string;
+begin
+  Lines := TStringList.Create;
+  try
+    Lines.Add('Diagnóstico MultiCAD para revisão assistida por IA');
+    Lines.Add('Analise as operações e dependências abaixo. Identifique a causa provável,');
+    Lines.Add('sugira passos de reprodução e correções verificáveis. Não presuma que');
+    Lines.Add('uma operação sem erro produz a geometria correta. Não altere a peça sem autorização.');
+    Lines.Add('Versão: ' + CadExecutableVersion);
+    Lines.Add('Núcleo: ' + KernelText);
+    Lines.Add(Format('Operações: %d; corpos: %d; volume: %s mm3; retrocesso: %d',
+      [Doc.Count, RB.BodyCount, CadFmt(RB.TotalVolume, 3), Doc.RollbackIndex]));
+    Lines.Add('Edição de esboço: ' + BoolToStr(Assigned(FEditor), True));
+    Lines.Add('Edição de operação: ' + BoolToStr(PM.Visible, True));
+    Problems := 0;
+    for I := 0 to Doc.Count - 1 do
+    begin
+      F := Doc.Feature(I);
+      Deps := F.Dependencies;
+      DependencyText := '';
+      for K := 0 to High(Deps) do
+      begin
+        if K > 0 then DependencyText := DependencyText + ',';
+        DependencyText := DependencyText + IntToStr(Deps[K]);
+        if Doc.FindById(Deps[K]) = nil then DependencyText := DependencyText + '(ausente)';
+      end;
+      Info := Format('id=%d tipo=%s estado=%s suprimida=%s deps=[%s]',
+        [F.Id, F.ClassName, StateText[F.State], BoolToStr(F.Suppressed, True), DependencyText]);
+      if F.Message <> '' then Info := Info + ' mensagem=' + F.Message;
+      if (F.State <> fsOk) and not F.Suppressed then Inc(Problems);
+      Lines.Add(Info);
+    end;
+    F := SelectedFeature;
+    if Assigned(F) then Lines.Add('Operação selecionada: ' + IntToStr(F.Id));
+    Lines.Add('Avisos/erros ativos reportados: ' + IntToStr(Problems));
+    Lines.Add('Descreva o comando, o resultado esperado e o resultado observado:');
+    Result := Lines.Text;
+  finally
+    Lines.Free;
+  end;
+end;
+
+procedure TMainForm.CopyAIDiagnosticClick(Sender: TObject);
+begin
+  Clipboard.AsText := BuildAIDiagnostic;
+  SetStatus(0, 'Diagnóstico copiado. Revise o conteúdo antes de compartilhar com uma IA.');
 end;
 
 procedure TMainForm.LogClick(Sender: TObject);
