@@ -2666,6 +2666,13 @@ begin
     Sh.Thickness := 30;
     Sh.Outward := False;
     Check((RB.Rebuild = 1) and (Sh.State = fsError), 'casca grossa demais da erro');
+    Check(Near(RB.TotalVolume, V0, 0.01), 'casca impossivel preserva volume anterior');
+    Sh.Thickness := 10;
+    Check((RB.Rebuild = 1) and (Sh.State = fsError), 'casca nao pode consumir toda altura');
+    Sh.Thickness := 2;
+    Check(RB.Rebuild = 0, 'casca volta a funcionar apos corrigir espessura');
+    Check(Abs(RB.TotalVolume - (V0 - 76 * 46 * 8)) < 0.01 * V0,
+      'casca corrigida recupera cavidade esperada');
     Sh.Suppressed := True;
     { ressalto cilindrico R10 x 10 em cima: filete concavo na base e convexo no topo }
     S2 := D.AddSketch(Top);
@@ -3465,6 +3472,53 @@ begin
   finally Preview.Free; D.Free; end;
 end;
 
+procedure TestAIExtendedReview;
+var D: TCadDocument; S: TCadSketch; X: TCadExtrude; Sh: TCadShell;
+    H: TCadHole; L: TCadLinearPattern; G: TCadGear; Fi: TCadFillet3D;
+    Ch: TCadChamfer3D; T: TCadModelThread; P: TCadAIProposal;
+    Keys, Snapshot, Candidate, Summary, Err: string;
+  function Listed(F: TCadFeature; const Key: string): Boolean;
+  begin Result := Pos('feature_id='+IntToStr(F.Id)+' parameter='+Key+' value=',Keys)>0; end;
+begin
+  D := TCadDocument.Create;
+  try
+    S := D.AddSketch('plane:2'); S.AddRectangle(0,0,20,20);
+    X := D.AddExtrude(S.Id,10);
+    Sh := TCadShell.Create; Sh.Faces := ['face:'+X.Name+'/fim']; D.AddFeature(Sh);
+    Snapshot := D.ToJSON;
+    P := Default(TCadAIProposal); P.FeatureId := Sh.Id; P.Parameter := 'thickness'; P.Value := 2;
+    Check(CadAIPreview(Snapshot,P,False,0.05,Candidate,Summary,Err),'AI: valid shell preview '+Err);
+    P.Value := 10;
+    Check(not CadAIPreview(Snapshot,P,False,0.05,Candidate,Summary,Err) and (Candidate=''),
+      'AI: reject impossible shell and discard candidate');
+    Check(D.ToJSON=Snapshot,'AI: shell preview preserves source');
+    H := TCadHole.Create; H.HoleType := htTapped; H.EndCond := heBlind; H.Depth := 5;
+    H.SketchId := S.Id; D.AddFeature(H);
+    H.ThreadDepth := 6; Check(H.Validate<>'','hole: reject thread longer than blind hole');
+    H.ThreadDepth := -1; Check(H.Validate<>'','hole: reject negative thread length');
+    H.ThreadDepth := 0; Check(H.Validate='','hole: zero thread length means automatic');
+    L := TCadLinearPattern.Create; L.Seeds := [X.Id]; D.AddFeature(L);
+    G := TCadGear.Create; D.AddFeature(G);
+    Fi := TCadFillet3D.Create; D.AddFeature(Fi);
+    Ch := TCadChamfer3D.Create; D.AddFeature(Ch);
+    T := TCadModelThread.Create; D.AddFeature(T);
+    Keys := CadAIEditableParameters(D);
+    Check(Listed(Sh,'thickness') and Listed(Fi,'radius') and Listed(Ch,'distance'),
+      'AI: shell, fillet and chamfer dimensions');
+    Check(Listed(H,'depth') and Listed(H,'thread_depth') and not Listed(H,'diameter'),
+      'AI: respect standard tapped hole dimensions');
+    Check(Listed(L,'count1') and not Listed(L,'count2') and Listed(G,'module'),
+      'AI: active pattern and gear dimensions');
+    Check(Listed(T,'length') and not Listed(T,'pitch') and not Listed(T,'diameter'),
+      'AI: standard thread does not expose custom dimensions');
+    Check(not Listed(Ch,'angle') and not Listed(Ch,'distance2'),'AI: chamfer respects current mode');
+    Check(not CadAIParseProposal('{"analysis":"bad","action":{"feature_id":1,"parameter":"count","value":3.5}}',P,Err),
+      'AI: reject fractional instance count');
+    Check(not CadAIParseProposal('{"analysis":"bad","action":{"feature_id":1,"parameter":"count","value":501}}',P,Err),
+      'AI: reject excessive instance count');
+  finally D.Free; end;
+end;
+
 begin
   Passed := 0;
   Failed := 0;
@@ -3499,6 +3553,7 @@ begin
   TestGeneratedMesh;
   TestAICompatibility;
   TestAIReview;
+  TestAIExtendedReview;
   Writeln(Format('MultiCAD: %d checks, %d falhas', [Passed + Failed, Failed]));
   if Failed > 0 then
     Halt(1);
