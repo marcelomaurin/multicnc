@@ -111,6 +111,8 @@ type
     destructor Destroy; override;
     procedure Setup(const ATitle, ASubtitle: string; AIcon: TSuiteIconKind);
     procedure SyncLanguage;
+    { borda direita livre para controles do aplicativo (a esquerda do seletor de idioma) }
+    function RightEdge: Integer;
     property LangCombo: TComboBox read FLangCombo;
     property OnLangChange: TNotifyEvent read FOnLangChange write FOnLangChange;
     property OnResize;
@@ -607,6 +609,15 @@ begin
   FreeAndNil(FIcon);
   FIcon := RenderSuiteIcon(AIcon, 44, clWhite, sifOutline, 1.5, clWhite, 0.14);
   Invalidate;
+end;
+
+function TSuiteHeader.RightEdge: Integer;
+begin
+  if (FLangCombo <> nil) and FLangCombo.Visible then
+    { calculado pela largura: no OnResize o alinhamento ainda pode estar pendente }
+    Result := ClientWidth - FLangCombo.BorderSpacing.Right - FLangCombo.Width - FLangCombo.BorderSpacing.Left
+  else
+    Result := ClientWidth;
 end;
 
 procedure TSuiteHeader.SyncLanguage;

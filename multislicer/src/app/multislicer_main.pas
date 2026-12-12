@@ -27,7 +27,16 @@ uses
   multislicer_printers, multislicer_materials, multislicer_userdata,
   multislicer_scene, multislicer_view3d, multislicer_toolpath3d, multicad_camera, multislicer_quality, multislicer_support,
   multisuite_controls, multisuite_icons, multislicer_machines, multicnc_types, multicnc_equipment, fpjson, multislicer_project, multislicer_meshcheck, multislicer_filaments, multislicer_fragment,
-  multislicer_resin_page, multisuite_resin_catalog;
+  multislicer_resin_page, multisuite_resin_catalog, multislicer_obj, multislicer_gcode_import;
+
+const
+  { tipos aceitos no Abrir e ao arrastar }
+  MS_OPEN_FILTER = 'Modelos, fatiados e projetos|*.stl;*.obj;*.3mf;*.gcode;*.gco;*.g;*.ctb;*.cbddlp;*.photon;*.mslice|' +
+    'Modelos 3D (STL, OBJ, 3MF)|*.stl;*.obj;*.3mf|G-code fatiado (filamento)|*.gcode;*.gco;*.g|' +
+    'Resina fatiada (CTB, CBDDLP)|*.ctb;*.cbddlp;*.photon|Projeto MultiSlicer|*.mslice';
+
+{ 0 = nao reconhecido, 1 = modelo (malha), 2 = G-code, 3 = resina fatiada }
+function SlicerFileKind(const FN: string): Integer;
 
 const
   { manter igual ao VersionInfo do multislicer.lpi (revisao = etapa do PLANO_TAREFAS) }
@@ -40,6 +49,13 @@ const
   MS_RESIN_STEP = 7;
 
 type
+  { posicao original de um controle (rearranjo por tecnologia) }
+  TControlTop = record
+    C: TControl;
+    Top, Height: Integer;
+  end;
+  TControlTops = array of TControlTop;
+
   { fatia fora da thread da tela; a malha e uma copia (a cena pode mudar) }
   TSliceThread = class(TThread)
   public
@@ -162,6 +178,16 @@ type
     FResin: TResinPage;
     FResinMode: Boolean;
     FResinEquip: TEquipmentProfiles;
+    { tecnologia escolhida na etapa 1: filamento (FDM) ou resina (MSLA) }
+    TechBox: TComboBox;
+    ResinStepNote: TLabel;
+    ResinStepBtn: TSuiteButton;
+    FPrinterTops, FSideTops: TControlTops;
+    FPrinterScroll: TScrollBox;
+    procedure TechChange(Sender: TObject);
+    procedure ResinStepClick(Sender: TObject);
+    procedure LayoutForTech;
+    procedure SyncResinCombos;
     procedure BuildResinPage(S: TScrollBox);
     procedure ResinBed(X, Y, Z: Double);
     procedure ResinStatus(const Msg: string);
@@ -300,8 +326,13 @@ type
     destructor Destroy; override;
     { uso pela linha de comando e pelos testes }
     procedure OpenFile(const FN: string);
+    { G-code pronto na previa de camadas; CTB/CBDDLP na etapa de resina }
+    procedure OpenGCodeFile(const FN: string);
+    procedure OpenSlicedResin(const FN: string);
     procedure CenterModel;
     procedure ShowStep(N: Integer);
+    { troca a tecnologia (etapa 1): marcas, modelos, etapas e mesa }
+    procedure SetPrinterTech(AResin: Boolean);
     function ValidateJob: Boolean;
     procedure GenerateProgram;
     procedure ExportProgram(const FN: string);
@@ -355,11 +386,21 @@ var
 implementation
 
 uses multisuite_numfmt, multisuite_registry, multisuite_launcher, multisuite_types,
-  multisuite_context;
+  multisuite_context, multisuite_i18n, multislicer_i18n;
 
 const
   STEP_ICONS: array[0..MS_STEP_COUNT - 1] of TSuiteIconKind = (sikGear, sikMove,
     sikThermo, sikLayers, sikFlag, sikEye, sikExport, sikImage);
+
+function SlicerFileKind(const FN: string): Integer;
+var E: string;
+begin
+  E := LowerCase(ExtractFileExt(FN));
+  if (E = '.stl') or (E = '.3mf') or (E = '.obj') then Result := 1
+  else if (E = '.gcode') or (E = '.gco') or (E = '.g') then Result := 2
+  else if (E = '.ctb') or (E = '.cbddlp') or (E = '.photon') then Result := 3
+  else Result := 0;
+end;
 
 procedure MeshBounds(AMesh: TMesh; out AMin, AMax: TVec3);
 var I: Integer; T: TTriangle;
@@ -469,7 +510,7 @@ var
   LastBrand, LastModel, LastKind, InfillStr: string;
 begin
   inherited CreateNew(AOwner, 1);
-  Caption := 'MultiSlicer ' + MS_VERSION + ' • MultiSuite';
+  Caption := 'MultiSlicer ' + MS_VERSION + ' â€¢ MultiSuite';
   Width := 1280; Height := 860;
   Constraints.MinWidth := 1060; Constraints.MinHeight := 680;
   Position := poScreenCenter;
@@ -499,7 +540,7 @@ begin
   FooterPanel := TPanel.Create(Self);
   FooterPanel.Parent := Self; FooterPanel.Align := alBottom; FooterPanel.Height := 66;
   FooterPanel.BevelOuter := bvNone; FooterPanel.Color := clSuiteCard;
-  Status := LabelAt(FooterPanel, 'Abra um modelo STL ou 3MF.', 18, 8, 420, 26);
+  Status := LabelAt(FooterPanel, 'Abra um modelo STL, OBJ ou 3MF, ou um G-code/CTB para ver as camadas.', 18, 8, 420, 26);
   Coords := LabelAt(FooterPanel, '', 18, 36, 420, 22);
   ValidateButton := Button(FooterPanel, 'Validar', 0, 15, 116, sikTests, @ValidateClick);
   SliceBtn := Button(FooterPanel, 'Fatiar', 0, 15, 116, sikLayers, @SliceClick);
@@ -532,7 +573,7 @@ begin
     Nav[I].Tag := I;
   end;
   Button(Sidebar, 'Abrir', 12, 16 + MS_STEP_COUNT * 44 + 8, 92, sikFolder, @OpenClick).Hint :=
-    'Abrir modelo STL ou 3MF';
+    'Abrir modelo STL, OBJ ou 3MF, G-code ou resina CTB';
   Button(Sidebar, 'Centro', 110, 16 + MS_STEP_COUNT * 44 + 8, 92, sikFit, @CenterClick).Hint :=
     'Centralizar a peca na mesa e assentar em Z = 0';
   ModelInfo := LabelAt(Sidebar, '', 16, 16 + MS_STEP_COUNT * 44 + 56, 184, 96);
@@ -566,6 +607,13 @@ begin
   MI.OnClick := @CenterClick;
   ObjectMenu.Items.Add(MI);
   ObjectList.PopupMenu := ObjectMenu;
+  SetLength(FSideTops, Sidebar.ControlCount);
+  for I := 0 to Sidebar.ControlCount - 1 do
+  begin
+    FSideTops[I].C := Sidebar.Controls[I];
+    FSideTops[I].Top := Sidebar.Controls[I].Top;
+    FSideTops[I].Height := Sidebar.Controls[I].Height;
+  end;
 
   Pages := TPageControl.Create(Self);
   Pages.Parent := Self; Pages.Align := alRight; Pages.Width := 336;
@@ -713,6 +761,8 @@ begin
   SyncRecommended;
   RefreshSupportAids;
   ShowViewMode(svMesa);
+  if not FResinMode and (ReadLastChoice('technology') = 'resin') then SetPrinterTech(True)
+  else LayoutForTech;
   ShowStep(1);
   SetState('Aguardando modelo', clSuiteWarning);
   RefreshModelInfo;
@@ -733,8 +783,9 @@ begin
 end;
 
 procedure TMultiSlicerForm.BuildPrinterPage(S: TScrollBox);
-var K: TExtruderKind;
+var K: TExtruderKind; I, First: Integer;
 begin
+  First := S.ControlCount;   { o titulo da etapa ja esta na pagina }
   EquipmentNote := LabelAt(S, 'O volume da impressora define a mesa da vista e a validacao.',
     16, 48, 290, 40);
   EquipmentNote.ShowHint := True;
@@ -798,6 +849,32 @@ begin
   LimitZ := FloatField(S, 'Eixo Z maximo (mm/s)', 'MaxZSpeed', 5, 0.1, 100, 0.5, 1, 1494);
   LimitHotend := IntField(S, 'Limite do bico (C)', 'MaxHotendTemp', 260, 1, 400, 1550);
   LimitBed := IntField(S, 'Limite da mesa (C)', 'MaxBedTemp', 110, 0, 150, 1606);
+  { tecnologia no topo: o resto da pagina desce para dar lugar }
+  for I := First to S.ControlCount - 1 do
+    S.Controls[I].Top := S.Controls[I].Top + 58;
+  TechBox := Combo(S, 'Tecnologia de impressao', 48);
+  TechBox.Name := 'TechBox';
+  TechBox.Items.Add('Filamento (FDM)');
+  TechBox.Items.Add('Resina (MSLA)');
+  TechBox.ItemIndex := 0;
+  TechBox.Hint := 'Filamento: impressora FDM com bico. Resina: impressora MSLA com tela LCD.';
+  TechBox.ShowHint := True;
+  TechBox.OnChange := @TechChange;
+  { visiveis so em resina, logo abaixo de marca e modelo }
+  ResinStepNote := LabelAt(S, 'Resina, exposicao, elevacao e suportes ficam na etapa 8 Resina (MSLA). ' +
+    'O Fatiar do rodape mostra as camadas e o Gerar ZIP grava o pacote para o pendrive.', 16, 290, 290, 72);
+  ResinStepNote.Visible := False;
+  ResinStepBtn := Button(S, 'Configurar resina...', 16, 368, 290, sikLayers, @ResinStepClick);
+  ResinStepBtn.Name := 'ResinStepBtn';
+  ResinStepBtn.Visible := False;
+  FPrinterScroll := S;
+  SetLength(FPrinterTops, S.ControlCount);
+  for I := 0 to S.ControlCount - 1 do
+  begin
+    FPrinterTops[I].C := S.Controls[I];
+    FPrinterTops[I].Top := S.Controls[I].Top;
+    FPrinterTops[I].Height := S.Controls[I].Height;
+  end;
 end;
 
 function TMultiSlicerForm.TransformField(AParent: TWinControl; const AText, AName: string;
@@ -825,7 +902,7 @@ begin
   Button(S, 'Excluir', 166, 168, 140, sikTrash, @RemoveClick);
   Button(S, 'Centralizar', 16, 210, 140, sikFit, @CenterClick);
   Button(S, 'Limpar mesa', 166, 210, 140, sikClose, @ClearClick);
-  LabelAt(S, 'Copias ao duplicar', 16, 254, 140, 18);
+  LabelAt(S, 'Copias ao duplicar', 16, 254, 290, 18);
   CopiesEd := TSpinEdit.Create(Self);
   CopiesEd.Parent := S; CopiesEd.Name := 'Copies';
   CopiesEd.SetBounds(16, 274, 140, 28);
@@ -1423,13 +1500,15 @@ begin
         if ConfirmDiscard then OpenProject(FileNames[I]);
         Exit;   { um projeto substitui a mesa inteira }
       end
-      else if (Ext = '.stl') or (Ext = '.3mf') then
+      else if SlicerFileKind(FileNames[I]) = 1 then
       begin
         OpenFile(FileNames[I]);
         Inc(N);
       end
+      else if SlicerFileKind(FileNames[I]) in [2, 3] then
+        OpenFile(FileNames[I])   { arquivo fatiado: vai direto para a previa }
       else
-        Log.Lines.Add('Ignorado (nao e STL, 3MF nem .mslice): ' + FileNames[I]);
+        Log.Lines.Add('Ignorado (nao e STL, OBJ, 3MF, G-code, CTB nem .mslice): ' + FileNames[I]);
     except
       on E: Exception do ShowError(E);
     end;
@@ -1511,7 +1590,11 @@ end;
 procedure TMultiSlicerForm.HeaderResize(Sender: TObject);
 begin
   if (EquipmentBox <> nil) and (FHeader <> nil) then
-    EquipmentBox.Left := FHeader.ClientWidth - EquipmentBox.Width - 18;
+    begin
+    EquipmentBox.Left := FHeader.RightEdge - EquipmentBox.Width - 18;
+    { mesma linha do seletor de idioma do cabecalho }
+    if FHeader.LangCombo <> nil then EquipmentBox.Top := FHeader.LangCombo.BorderSpacing.Top;
+  end;
 end;
 
 procedure TMultiSlicerForm.ReloadEquipment;
@@ -1584,8 +1667,10 @@ begin
   begin
     { impressora de resina do MultiCNC: etapa 8 com a tela do modelo }
     E := FResinEquip[K - Length(FEquipment)];
+    SetPrinterTech(True);
     if FResin.SelectModel(E.Brand, E.Model) then
     begin
+      SyncResinCombos;
       EquipmentNote.Caption := Trim(E.Brand + ' ' + E.Model) + LineEnding + 'Resina (MSLA): pacote por pendrive';
       EquipmentNote.Font.Color := clSuiteSuccess;
       EquipmentNote.Hint := ResinModelSummary(FResin.CurrentModel);
@@ -1600,7 +1685,7 @@ begin
     Exit;
   end;
   { impressora de filamento escolhida: sai do modo resina }
-  if FResinMode and (Sender <> nil) then ShowStep(0);
+  if FResinMode and (Sender <> nil) then SetPrinterTech(False);
   if (K < 0) or (K > High(FEquipment)) then
   begin
     { ajuste manual: volta ao ultimo perfil escolhido a mao }
@@ -1726,8 +1811,9 @@ begin
   for I := 0 to MS_STEP_COUNT - 1 do
     if I = N then Nav[I].SetLook(sbsSolid, clSuitePrimary)
     else Nav[I].SetLook(sbsSoft, clSuitePrimary);
-  if N = MS_RESIN_STEP then SetResinMode(True)
-  else if N = 0 then SetResinMode(False);
+  { a etapa de resina e as de filamento escolhem a tecnologia; a 1 e a 2 valem para as duas }
+  if (N = MS_RESIN_STEP) and not FResinMode then SetPrinterTech(True)
+  else if (N >= 2) and (N < MS_RESIN_STEP) and FResinMode then SetPrinterTech(False);
   if N = 5 then ShowViewMode(svCamadas)
   else if (N <= 2) or (N = MS_RESIN_STEP) then ShowViewMode(svMesa);
 end;
@@ -1796,6 +1882,135 @@ begin
     View3D.Redraw;
     SettingsChanged(nil);
   end;
+end;
+
+{ ---------------- tecnologia: filamento ou resina ---------------- }
+
+procedure TMultiSlicerForm.SyncResinCombos;
+var M: TResinModel;
+begin
+  if (FResin = nil) or (PrinterBrandBox = nil) then Exit;
+  M := FResin.CurrentModel;
+  FUpdating := True;
+  try
+    GetResinBrands(PrinterBrandBox.Items);
+    PrinterBrandBox.ItemIndex := PrinterBrandBox.Items.IndexOf(M.Brand);
+    GetResinModels(M.Brand, PrinterModelBox.Items);
+    PrinterModelBox.ItemIndex := PrinterModelBox.Items.IndexOf(M.Model);
+  finally
+    FUpdating := False;
+  end;
+  EquipmentNote.Caption := M.Brand + ' ' + M.Model + LineEnding + 'Resina (MSLA): pacote por pendrive';
+  EquipmentNote.Hint := ResinModelSummary(M);
+  EquipmentNote.Font.Color := clSuiteSuccess;
+end;
+
+procedure TMultiSlicerForm.LayoutForTech;
+const
+  { faixa (ja deslocada) de marca e modelo na pagina da impressora }
+  BRAND_TOP = 294; BRAND_END = 428; RESIN_SHIFT = 144;
+var I, K, Hidden, NavEnd: Integer; C: TControl; Keep: Boolean;
+begin
+  for I := 0 to High(FPrinterTops) do
+  begin
+    C := FPrinterTops[I].C;
+    if (C = ResinStepNote) or (C = ResinStepBtn) then
+    begin
+      C.Visible := FResinMode;
+      Continue;
+    end;
+    { titulo, tecnologia e nota do equipamento ficam; perfis e firmware sao de filamento }
+    Keep := (FPrinterTops[I].Top < 150) or
+      ((FPrinterTops[I].Top >= BRAND_TOP) and (FPrinterTops[I].Top < BRAND_END));
+    if FResinMode then
+    begin
+      C.Visible := Keep;
+      if Keep and (FPrinterTops[I].Top >= BRAND_TOP) then C.Top := FPrinterTops[I].Top - RESIN_SHIFT;
+    end
+    else
+    begin
+      C.Visible := True;
+      C.Top := FPrinterTops[I].Top;
+    end;
+  end;
+  if FPrinterScroll <> nil then FPrinterScroll.VertScrollBar.Position := 0;
+
+  { barra lateral: so as etapas da tecnologia escolhida, sem buracos }
+  K := 0;
+  for I := 0 to MS_STEP_COUNT - 1 do
+  begin
+    if FResinMode then Nav[I].Visible := (I <= 1) or (I = MS_RESIN_STEP)
+    else Nav[I].Visible := I <> MS_RESIN_STEP;
+    if Nav[I].Visible then
+    begin
+      Nav[I].Top := 16 + K * 44;
+      Inc(K);
+    end;
+  end;
+  Hidden := MS_STEP_COUNT - K;
+  NavEnd := 16 + MS_STEP_COUNT * 44;
+  for I := 0 to High(FSideTops) do
+  begin
+    C := FSideTops[I].C;
+    if FSideTops[I].Top < NavEnd then Continue;
+    C.Top := FSideTops[I].Top - Hidden * 44;
+    if akBottom in C.Anchors then C.Height := FSideTops[I].Height + Hidden * 44;
+  end;
+end;
+
+procedure TMultiSlicerForm.SetPrinterTech(AResin: Boolean);
+var LastBrand, LastModel: string;
+begin
+  if TechBox = nil then Exit;
+  FUpdating := True;
+  try
+    TechBox.ItemIndex := Ord(AResin);
+  finally
+    FUpdating := False;
+  end;
+  if AResin <> FResinMode then SetResinMode(AResin);
+  if AResin then
+  begin
+    LastBrand := ReadLastChoice('resin_brand');
+    LastModel := ReadLastChoice('resin_model');
+    if (LastModel <> '') and (FResin <> nil) and (FindResinModel(LastBrand, LastModel) >= 0) and
+       (FResin.CurrentModel.Model <> LastModel) then
+      FResin.SelectModel(LastBrand, LastModel);
+    SyncResinCombos;
+  end
+  else
+  begin
+    FUpdating := True;
+    try
+      LastBrand := ReadLastChoice('printer_brand');
+      LastModel := ReadLastChoice('printer_model');
+      GetMachineBrands(PrinterBrandBox.Items);
+      PrinterBrandBox.ItemIndex := PrinterBrandBox.Items.IndexOf(LastBrand);
+      if (PrinterBrandBox.ItemIndex < 0) and (PrinterBrandBox.Items.Count > 0) then PrinterBrandBox.ItemIndex := 0;
+      GetMachineModels(PrinterBrandBox.Text, PrinterModelBox.Items);
+      PrinterModelBox.ItemIndex := PrinterModelBox.Items.IndexOf(LastModel);
+      if (PrinterModelBox.ItemIndex < 0) and (PrinterModelBox.Items.Count > 0) then PrinterModelBox.ItemIndex := 0;
+    finally
+      FUpdating := False;
+    end;
+    EquipmentNote.Caption := 'O volume da impressora define a mesa da vista e a validacao.';
+    EquipmentNote.Hint := '';
+    EquipmentNote.Font.Color := clSuiteMuted;
+  end;
+  LayoutForTech;
+end;
+
+procedure TMultiSlicerForm.TechChange(Sender: TObject);
+begin
+  if FUpdating or FSlicing then Exit;
+  SetPrinterTech(TechBox.ItemIndex = 1);
+  if TechBox.ItemIndex = 1 then WriteLastChoice('technology', 'resin')
+  else WriteLastChoice('technology', 'fdm');
+end;
+
+procedure TMultiSlicerForm.ResinStepClick(Sender: TObject);
+begin
+  ShowStep(MS_RESIN_STEP);
 end;
 
 procedure TMultiSlicerForm.NavClick(Sender: TObject);
@@ -2197,6 +2412,7 @@ begin
     OKBtn.ModalResult:=mrOk;OKBtn.Default:=True;OKBtn.SetBounds(193,172,112,30);
     DlgCancelBtn:=TButton.Create(D);DlgCancelBtn.Parent:=D;DlgCancelBtn.Caption:='Cancelar';
     DlgCancelBtn.ModalResult:=mrCancel;DlgCancelBtn.Cancel:=True;DlgCancelBtn.SetBounds(316,172,78,30);
+    SuiteTranslateForm(D);
     if D.ShowModal<>mrOk then Exit;
     Axis:=AxisChoice.ItemIndex;Cut:=CutField.Value;
   finally D.Free;end;
@@ -2336,6 +2552,7 @@ begin
     DlgCancelBtn.SetBounds(412, 335, 70, 28);
     DlgCancelBtn.ModalResult := mrCancel;
     DlgCancelBtn.Cancel := True;
+    SuiteTranslateForm(D);
     if D.ShowModal <> mrOk then Exit;
     FirstAxis := -1;
     for I := 0 to 2 do if Axes[I].Checked then begin FirstAxis := I; Break; end;
@@ -3122,7 +3339,8 @@ begin
   Brand := PrinterBrandBox.Text;
   FUpdating := True;
   try
-    GetMachineModels(Brand, PrinterModelBox.Items);
+    if FResinMode then GetResinModels(Brand, PrinterModelBox.Items)
+    else GetMachineModels(Brand, PrinterModelBox.Items);
     if PrinterModelBox.Items.Count > 0 then
       PrinterModelBox.ItemIndex := 0
     else
@@ -3145,6 +3363,22 @@ begin
   Brand := PrinterBrandBox.Text;
   Model := PrinterModelBox.Text;
   if Model = '' then Exit;
+  if FResinMode then
+  begin
+    { impressora de resina do catalogo: a etapa 8 usa a tela e os valores do modelo }
+    if (FResin <> nil) and FResin.SelectModel(Brand, Model) then
+    begin
+      EquipmentNote.Caption := Brand + ' ' + Model + LineEnding + 'Resina (MSLA): pacote por pendrive';
+      EquipmentNote.Hint := ResinModelSummary(FResin.CurrentModel);
+      EquipmentNote.Font.Color := clSuiteSuccess;
+      if Sender <> nil then
+      begin
+        WriteLastChoice('resin_brand', Brand);
+        WriteLastChoice('resin_model', Model);
+      end;
+    end;
+    Exit;
+  end;
 
   Idx := FindMachine(Brand, Model);
   if Idx >= 0 then
@@ -3551,10 +3785,15 @@ procedure TMultiSlicerForm.OpenFile(const FN: string);
 var Candidate: TMesh; OK, Fixed: Boolean; O: TSliceObject; Warn: string;
 begin
   if not FileExists(FN) then raise EInOutError.Create('Arquivo nao encontrado: ' + FN);
+  case SlicerFileKind(FN) of
+    2: begin OpenGCodeFile(FN); Exit; end;
+    3: begin OpenSlicedResin(FN); Exit; end;
+  end;
   Candidate := TMesh.Create;
   try
     try
       if SameText(ExtractFileExt(FN), '.3mf') then OK := T3MFImporter.Load(FN, Candidate)
+      else if SameText(ExtractFileExt(FN), '.obj') then OK := TOBJImporter.Load(FN, Candidate)
       else OK := TSTLImporter.Load(FN, Candidate);
     except
       OK := False;
@@ -3588,6 +3827,79 @@ begin
   end;
 end;
 
+procedure TMultiSlicerForm.OpenGCodeFile(const FN: string);
+var
+  L: TLayerDataArray;
+  Info: TGCodeImportInfo;
+  N: Integer;
+  Grams: Double;
+begin
+  if FSlicing then Exit;
+  L := LoadGCodeLayers(FN, Info);
+  if Info.Layers = 0 then
+    raise Exception.Create('G-code sem movimentos de extrusao (nao e de impressora 3D de filamento?): ' + FN);
+  { G-code e de filamento: sai da resina antes (isso tambem invalida a previa anterior) }
+  if FResinMode then SetPrinterTech(False);
+  View.SetSlice(nil, -1);
+  View3D.SetToolpaths(nil);
+  Engine.Free;
+  Engine := TModernSlicer.Create;
+  Engine.LoadLayers(L);
+  Code.LoadFromFile(FN);
+  N := Info.Layers;
+  FillChar(Report, SizeOf(Report), 0);
+  Report.Layers := N;
+  Report.EstimatedSeconds := Info.EstimatedSeconds;
+  Report.FilamentMM := Info.FilamentMM;
+  Report.MinZ := Info.MinZ; Report.MaxZ := Info.MaxZ;
+  { PLA (1,24 g/cm3) no diametro da impressora atual }
+  Grams := Info.FilamentMM * Pi * Sqr(FilamentDia.Value / 2) / 1000 * 1.24;
+  Report.FilamentGrams := Grams;
+  Ready := True;
+  FExportedFile := ExpandFileName(FN);   { Abrir no MultiCNC envia o proprio arquivo }
+  FUpdating := True;
+  try
+    LayerChoice.MaxValue := N; LayerChoice.Value := N;
+    LayerTrack.Max := N; LayerTrack.Position := N;
+  finally
+    FUpdating := False;
+  end;
+  View.SetSlice(Engine, N - 1);
+  View3D.SetToolpaths(TToolpathPreview.Create(Engine.Layers, CurrentPrinter.Nozzle * LineWidthP.Value / 100));
+  View3D.ShowLayer := N - 1;
+  PreviewSummary.Caption := Format('G-code aberto: %s'#10'%d camadas, Z ate %.2f mm'#10 +
+    'Area: X %.1f..%.1f  Y %.1f..%.1f mm'#10'Tempo estimado: %d h %.2d min'#10'Filamento: %.2f m  /  ~%.1f g (PLA)',
+    [ExtractFileName(FN), N, Info.MaxZ, Info.MinX, Info.MaxX, Info.MinY, Info.MaxY,
+     Trunc(Info.EstimatedSeconds / 3600), Trunc(Info.EstimatedSeconds / 60) mod 60,
+     Info.FilamentMM / 1000, Grams], InvariantFS);
+  if Info.Slicer <> '' then PreviewSummary.Caption := PreviewSummary.Caption + #10'Gerado por: ' + Info.Slicer;
+  OutSummary.Caption := Format('%d linhas de G-code lidas de %s. Abrir no MultiCNC envia este arquivo.',
+    [Code.Count, ExtractFileName(FN)]);
+  SendButton.Enabled := True;
+  Log.Lines.Add(Format('G-code aberto: %s (%d camadas, %d movimentos)', [FN, N, Info.Moves]));
+  if (Info.MaxX > BedX.Value + 0.5) or (Info.MaxY > BedY.Value + 0.5) or (Info.MaxZ > BedZ.Value + 0.5) or
+     (Info.MinX < -0.5) or (Info.MinY < -0.5) then
+    Log.Lines.Add('Aviso: o G-code passa da mesa da impressora selecionada.');
+  ShowStep(5);
+  ShowViewMode(svCamadas);
+  Status.Caption := Format('G-code aberto: %d camadas. Mudar a configuracao descarta a previa deste arquivo.', [N]);
+  SetState('G-code aberto', clSuiteInfo);
+end;
+
+procedure TMultiSlicerForm.OpenSlicedResin(const FN: string);
+begin
+  if FSlicing or (FResin = nil) then Exit;
+  if FResin.Busy then raise Exception.Create('Aguarde o fatiamento de resina terminar.');
+  if not FResinMode then SetPrinterTech(True);
+  FResin.OpenSliced(FN);
+  ShowStep(MS_RESIN_STEP);
+  Log.Lines.Add(Format('Resina fatiada aberta: %s (%s, %d camadas)',
+    [FN, FResin.SlicedFile.FormatName, FResin.SlicedFile.LayerCount]));
+  Status.Caption := Format('%s aberto: %d camadas. Use o controle da etapa 8 para ver cada camada.',
+    [ExtractFileName(FN), FResin.SlicedFile.LayerCount]);
+  SetState('Resina fatiada aberta', clSuiteInfo);
+end;
+
 procedure TMultiSlicerForm.CenterModel;
 var I, N: Integer;
 begin
@@ -3609,7 +3921,7 @@ var D: TOpenDialog;
 begin
   D := TOpenDialog.Create(Self);
   try
-    D.Filter := 'Modelos e projetos (*.stl;*.3mf;*.mslice)|*.stl;*.3mf;*.mslice|STL|*.stl|3MF|*.3mf|Projeto MultiSlicer|*.mslice';
+    D.Filter := MS_OPEN_FILTER;
     D.Options := [ofFileMustExist, ofEnableSizing];
     if D.Execute then
     try
@@ -3617,8 +3929,11 @@ begin
       begin
         if ConfirmDiscard then OpenProject(D.FileName);
       end
-      else OpenFile(D.FileName);
-      ShowStep(1);
+      else
+      begin
+        OpenFile(D.FileName);
+        if SlicerFileKind(D.FileName) = 1 then ShowStep(1);
+      end;
     except
       on E: Exception do ShowError(E);
     end;

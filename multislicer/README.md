@@ -60,9 +60,25 @@ de movimento dentro da camada e as marcas de retração ainda estão previstos.
 |---|---|
 | ![Prévia 3D dos percursos e suportes](../imgs/ms_preview3d.png) | ![Camada isolada com preenchimento e suportes](../imgs/ms_preview3d_layer.png) |
 
+## Filamento ou resina, arquivos abertos e idiomas
+
+- **Tecnologia de impressão** (etapa 1): *Filamento (FDM)* ou *Resina (MSLA)*. Em resina,
+  marca e modelo listam o catálogo de impressoras de resina, a mesa vira a tela LCD do
+  modelo e a barra lateral mostra só Impressora, Modelo e 8 Resina; o Fatiar do rodapé
+  mostra as camadas e o Gerar ZIP grava o pacote. A escolha fica salva.
+- **Formatos que abrem:** STL, OBJ e 3MF entram na mesa como peças; **G-code** pronto
+  (MultiSlicer, Cura, PrusaSlicer, OrcaSlicer, Bambu Studio) abre direto na Prévia de
+  camadas, com papel das trajetórias pelos comentários `;TYPE:`/`;FEATURE:`, arcos G2/G3,
+  tempo e filamento; **CTB/CBDDLP** do CHITUBOX abre na etapa 8 para ver as camadas
+  (somente leitura). O CTB criptografado do CHITUBOX 1.9 ou mais novo não é lido:
+  converta no UVtools ou exporte como CTB v3.
+- **Idiomas:** o seletor do cabeçalho traduz a janela (11 idiomas). As traduções ficam em
+  `src/app/multislicer_i18n.txt`; depois de editar rode `python multislicer/tools/gen_i18n.py`.
+  Mensagens de status e itens das listas continuam em português.
+
 ## Projeto, arquivos e envio ao MultiCNC (0.0.9.0)
 
-- **Abrir:** botão Abrir, Ctrl+O, linha de comando ou **arrastar** STL, 3MF ou `.mslice`
+- **Abrir:** botão Abrir, Ctrl+O, linha de comando ou **arrastar** STL, OBJ, 3MF, G-code, CTB ou `.mslice`
   para a janela. Peças vindas do MultiCAD ("Abrir no MultiSlicer") entram pelo contexto
   da suíte.
 - **Conferência da malha:** ao abrir, normais invertidas são corrigidas sozinhas; malha

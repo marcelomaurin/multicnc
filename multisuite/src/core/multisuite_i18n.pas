@@ -42,7 +42,16 @@ const
     'العربية'
   );
 
+type
+  { um texto em todos os idiomas; S[slPtBR] e o texto do codigo }
+  TTrEntry = record
+    S: array[TSuiteLang] of string;
+  end;
+
 function SuiteCurrentLang: TSuiteLang;
+{ tabela de traducoes de um aplicativo (chame no initialization da unidade
+  de traducoes do app); consultada depois da tabela da suite }
+procedure SuiteRegisterTr(const Entries: array of TTrEntry);
 procedure SuiteSetLang(ALang: TSuiteLang; ASave: Boolean = True);
 function SuiteLangFromCode(const ACode: string): TSuiteLang;
 function SuiteTr(const APtBR: string): string;
@@ -52,11 +61,6 @@ implementation
 
 uses
   IniFiles, LazFileUtils, LazUTF8, ExtCtrls;
-
-type
-  TTrEntry = record
-    S: array[TSuiteLang] of string;
-  end;
 
 const
   TR_TABLE: array[0..124] of TTrEntry = (
@@ -323,6 +327,17 @@ var
   GCurrentLang: TSuiteLang = slPtBR;
   GOrigKeys: TFPList = nil;
   GOrigVals: TStringList = nil;
+  GSetVals: TStringList = nil;   { texto que a traducao colocou no controle }
+  GAppTr: array of TTrEntry = nil;
+
+procedure SuiteRegisterTr(const Entries: array of TTrEntry);
+var I, N: Integer;
+begin
+  N := Length(GAppTr);
+  SetLength(GAppTr, N + Length(Entries));
+  for I := 0 to High(Entries) do
+    GAppTr[N + I] := Entries[I];
+end;
 
 function LangConfigPath: string;
 var
@@ -417,6 +432,9 @@ begin
   for I := Low(TR_EXTRA) to High(TR_EXTRA) do
     if TR_EXTRA[I].S[slPtBR] = APtBR then
       Exit(TR_EXTRA[I].S[GCurrentLang]);
+  for I := 0 to High(GAppTr) do
+    if GAppTr[I].S[slPtBR] = APtBR then
+      Exit(GAppTr[I].S[GCurrentLang]);
   Result := APtBR;
 end;
 
@@ -428,16 +446,25 @@ begin
   begin
     GOrigKeys := TFPList.Create;
     GOrigVals := TStringList.Create;
+    GSetVals := TStringList.Create;
   end;
   Idx := GOrigKeys.IndexOf(Obj);
   if Idx < 0 then
   begin
     GOrigKeys.Add(Obj);
     GOrigVals.Add(CurrentText);
+    GSetVals.Add(SuiteTr(CurrentText));
     Result := CurrentText;
   end
   else
+  begin
+    { o programa trocou o texto depois da ultima traducao (status, avisos):
+      o texto novo passa a ser o original }
+    if CurrentText <> GSetVals[Idx] then
+      GOrigVals[Idx] := CurrentText;
     Result := GOrigVals[Idx];
+    GSetVals[Idx] := SuiteTr(Result);
+  end;
 end;
 
 procedure TranslateMenu(Item: TMenuItem);
@@ -537,5 +564,6 @@ initialization
 finalization
   GOrigKeys.Free;
   GOrigVals.Free;
+  GSetVals.Free;
 
 end.

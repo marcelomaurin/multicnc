@@ -141,6 +141,8 @@ type
     class function ExtrusionPerMM(Width, Height, FilamentDiameter: Double): Double;
     function Slice(Mesh: TMesh; const S: TSliceSettings; Output: TStrings): TSliceReport;
     property Layers: TLayerDataArray read FLayers;
+    { camadas vindas de fora (G-code aberto para a previa) }
+    procedure LoadLayers(const ALayers: TLayerDataArray);
   public
     { andamento para a tela (o fatiamento roda numa thread): 0..1 e a fase
       0 camadas, 1 suportes, 2 preenchimento, 3 G-code. CancelRequested e
@@ -309,6 +311,11 @@ begin
   if S.HeatedBed and ((S.Printer.BedTemp < 0) or (FirstBed(S) < 0) or
     (Max(S.Printer.BedTemp, FirstBed(S)) > S.MaxBedTemp)) then
     raise Exception.Create('Temperatura da mesa fora dos limites do perfil');
+end;
+
+procedure TModernSlicer.LoadLayers(const ALayers: TLayerDataArray);
+begin
+  FLayers := ALayers;
 end;
 
 class function TModernSlicer.ExtrusionPerMM(Width, Height, FilamentDiameter: Double): Double;
