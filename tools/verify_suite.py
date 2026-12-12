@@ -106,6 +106,8 @@ def console(args):
                     (output / "run.log").write_text(result.stdout, encoding="utf-8")
                     last = result.stdout.strip().splitlines()[-1:] or [""]
                     print("PASS" if result.returncode == 0 else "FAIL", tag + "/" + source.stem, last[0])
+                    if result.returncode != 0:
+                        print(result.stdout[-12000:])
                 else:
                     record["status"] = "not-run"
                     print("BUILD", tag + "/" + source.stem, "(cross build: not run)")
