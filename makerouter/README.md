@@ -4,8 +4,11 @@
 
 > **Estado (08/10/2026):** primeira versão **2,5D** pronta (`bin/makerouter.exe`, instalador
 > 0.05). Já faz material e zero virtual, formas, perfil com pontes, bolsão, furação, gravação,
-> simulação sombreada e G-code para o MultiCNC. **Ainda não tem** V-Carve (fase 5), relevo 3D
-> (fase 6) nem importação DXF/SVG. O andamento está em [docs/TAREFA.md](docs/TAREFA.md).
+> simulação sombreada e G-code para o MultiCNC.
+>
+> **11/12/2026:** **V-Carve** (fase 5), com limpeza opcional do fundo plano por fresa reta, e
+> **importação DXF/SVG** (etapa 2 Desenho). **Ainda não tem** relevo 3D (fase 6). O andamento
+> está em [docs/TAREFA.md](docs/TAREFA.md).
 
 | | |
 |---|---|

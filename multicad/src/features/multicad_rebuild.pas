@@ -29,7 +29,7 @@ uses
   multicad_sweep, multicad_csg, multicad_bridge, multicad_triangulate,
   multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import,
   multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
-  multicad_sweepop;
+  multicad_sweepop, multicad_scale;
 
 type
   TCadBody = class
@@ -117,6 +117,8 @@ type
     procedure BuildGeneratedMesh(F: TCadGeneratedMesh);
     procedure BuildThread(T: TCadModelThread);
     procedure BuildGear(G: TCadGear);
+    function ResolveScaleBody(const Ref: string): TCadBody;
+    procedure BuildScale(F: TCadScale);
     { Reta de uma aresta reta do modelo ("edge:A|B"). }
     function EdgeLine(const ARef: string; out A, B: TCadVec3; out AError: string): Boolean;
     procedure StoreTool(F: TCadFeature; Tool: TCadMesh; IsCut, Merge, FlipSide: Boolean);
@@ -147,6 +149,8 @@ type
     { Eixo da alca de profundidade, resolvido nos corpos anteriores ao recurso. }
     function ExtrudeHandle(X: TCadExtrude; Direction: Integer;
       out Anchor, Axis: TCadVec3; out DepthFactor: Double): Boolean;
+    function ScaleSourceBounds(F: TCadScale; out OrigBox, CurBox: TCadBox3;
+      out Center: TCadVec3): Boolean;
     { Operacoes recalculadas na ultima reconstrucao (o resto veio do cache). }
     property Recomputed: Integer read FRecomputed;
     property ChordTol: Double read FChord write FChord;
@@ -3437,6 +3441,106 @@ begin
     F.SetState(fsOk, '');
 end;
 
+function TCadRebuilder.ResolveScaleBody(const Ref: string): TCadBody;
+var
+  FaceIdx: Integer;
+  S: string;
+begin
+  Result := nil;
+  S := Trim(Ref);
+  if S = '' then
+  begin
+    if FBodies.Count > 0 then
+      Result := Body(0);
+    Exit;
+  end;
+  if Pos('body:', S) = 1 then
+    Result := FindBody(Copy(S, 6, MaxInt))
+  else if Pos('face:', S) = 1 then
+  begin
+    if not FindFace(Copy(S, 6, MaxInt), Result, FaceIdx) then
+      Result := nil;
+  end
+  else
+    Result := FindBody(S);
+end;
+
+procedure TCadRebuilder.BuildScale(F: TCadScale);
+var
+  Err: string;
+  Target: TCadBody;
+  B: TCadBox3;
+  C: TCadVec3;
+  M: TCadMat4;
+  NewShape: TOcctShape;
+begin
+  Err := F.Validate;
+  if Err <> '' then
+  begin
+    F.SetState(fsError, Err);
+    Exit;
+  end;
+  Target := ResolveScaleBody(F.TargetBody);
+  if Target = nil then
+  begin
+    F.SetState(fsError, 'Selecione um corpo para redimensionar.');
+    Exit;
+  end;
+  B := Target.Mesh.Bounds;
+  C := VScale(VAdd(B.Min, B.Max), 0.5);
+  M := MatMul(MatTranslate(C.X, C.Y, C.Z),
+       MatMul(MatScaleXYZ(F.ScaleX, F.ScaleY, F.ScaleZ),
+              MatTranslate(-C.X, -C.Y, -C.Z)));
+  Target.Mesh.Transform(M);
+  if Target.Shape <> nil then
+  begin
+    if F.IsUniform then
+    begin
+      NewShape := OcctTransform(Target.Shape, M, '', '');
+      OcctFree(Target.Shape);
+      Target.Shape := NewShape;
+    end
+    else
+    begin
+      OcctFree(Target.Shape);
+      Target.Shape := nil;
+    end;
+  end;
+  F.SetState(fsOk, '');
+end;
+
+function TCadRebuilder.ScaleSourceBounds(F: TCadScale; out OrigBox, CurBox: TCadBox3;
+  out Center: TCadVec3): Boolean;
+var
+  Index: Integer;
+  Saved: TFPObjectList;
+  Target: TCadBody;
+  Half: TCadVec3;
+begin
+  Result := False;
+  OrigBox := BoxEmpty;
+  CurBox := BoxEmpty;
+  Center := V3(0, 0, 0);
+  if F = nil then Exit;
+  Index := FDoc.IndexOfId(F.Id);
+  Saved := FBodies;
+  try
+    if (Index > 0) and (Index - 1 < FSnaps.Count) then
+      FBodies := TFPObjectList(FSnaps[Index - 1]);
+    Target := ResolveScaleBody(F.TargetBody);
+    if Target = nil then Exit;
+    OrigBox := Target.Mesh.Bounds;
+    Center := VScale(VAdd(OrigBox.Min, OrigBox.Max), 0.5);
+    Half := VScale(VSub(OrigBox.Max, OrigBox.Min), 0.5);
+    Half := V3(Half.X * F.ScaleX, Half.Y * F.ScaleY, Half.Z * F.ScaleZ);
+    CurBox.Min := VSub(Center, Half);
+    CurBox.Max := VAdd(Center, Half);
+    Result := True;
+  finally
+    FBodies := Saved;
+  end;
+end;
+
 procedure TCadRebuilder.BuildGeneratedMesh(F: TCadGeneratedMesh);
 var
   M: TCadMesh;
@@ -3741,6 +3845,8 @@ begin
       BuildThread(TCadModelThread(F))
     else if F is TCadGear then
       BuildGear(TCadGear(F))
+    else if F is TCadScale then
+      BuildScale(TCadScale(F))
     else if F.Kind = cfOrigin then
       F.SetState(fsOk, '')
     else

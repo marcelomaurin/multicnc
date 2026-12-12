@@ -15,7 +15,7 @@ interface
 uses
   Classes, SysUtils, Math, StrUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Spin, Dialogs,
   Graphics, IntfGraphics, FPImage, GraphType,
-  multislicer_mesh, multislicer_resin, multisuite_resin_catalog,
+  multislicer_mesh, multislicer_resin, multisuite_resin_catalog, multislicer_ctb,
   multisuite_controls, multisuite_icons;
 
 type
@@ -47,6 +47,7 @@ type
     FReport: TResinReport;
     FReady: Boolean;
     FImg: TBytes;
+    FCtb: TCtbFile;              { arquivo fatiado aberto (CTB/CBDDLP), so para ver }
     BrandBox, ModelBox, ResinBox, AABox: TComboBox;
     Info, Summary, SupportInfo: TLabel;
     LayerH, Expo, BottomExpo, LightOff, Lift, LiftSpd, RetractSpd: TFloatSpinEdit;
@@ -89,6 +90,10 @@ type
     { grava o ZIP; sincrono quando Wait (linha de comando e testes) }
     procedure ExportTo(const AFile: string; Wait: Boolean);
     procedure Cancel;
+    { abre um .ctb/.cbddlp ja fatiado e mostra as camadas }
+    procedure OpenSliced(const AFile: string);
+    procedure CloseSliced;
+    function SlicedFile: TCtbFile;
     procedure Invalidate;
     procedure SyncBed;
     function Busy: Boolean;
@@ -259,6 +264,7 @@ begin
     FreeAndNil(FThread);
   end;
   FPreview.Free;
+  FCtb.Free;
   inherited Destroy;
 end;
 
@@ -419,9 +425,61 @@ end;
 
 { ---------------- previa ---------------- }
 
+procedure TResinPage.OpenSliced(const AFile: string);
+var Ctb: TCtbFile;
+begin
+  Ctb := TCtbFile.Create;
+  try
+    Ctb.LoadFromFile(AFile);
+  except
+    Ctb.Free;
+    raise;
+  end;
+  FCtb.Free;
+  FCtb := Ctb;
+  FUpdating := True;
+  try
+    LayerTrack.Max := Max(0, FCtb.LayerCount - 1);
+    LayerTrack.Position := LayerTrack.Max;
+  finally
+    FUpdating := False;
+  end;
+  Summary.Caption := Format('%s: %s'#10'%d camadas de %.3f mm, %.2f mm de altura.'#10 +
+    'Tela %d x %d px, mesa %.1f x %.1f mm.'#10'Exposicao %.1f s, base %.1f s (%d camadas).'#10 +
+    'Tempo informado: %s. Somente leitura: para mudar, fatie o modelo de novo.',
+    [FCtb.FormatName, ExtractFileName(AFile), FCtb.LayerCount, FCtb.LayerHeight, FCtb.TotalHeight,
+     FCtb.ResX, FCtb.ResY, FCtb.BedX, FCtb.BedY, FCtb.Exposure, FCtb.BottomExposure, FCtb.BottomLayers,
+     FormatDateTime('hh"h"nn"min"', FCtb.PrintSeconds / 86400)]);
+  ShowLayer(LayerTrack.Position);
+  if Assigned(OnBedChanged) and (FCtb.BedX > 0) and (FCtb.BedY > 0) then
+    OnBedChanged(FCtb.BedX, FCtb.BedY, Max(FCtb.BedZ, FCtb.TotalHeight));
+end;
+
+procedure TResinPage.CloseSliced;
+begin
+  FreeAndNil(FCtb);
+end;
+
+function TResinPage.SlicedFile: TCtbFile;
+begin
+  Result := FCtb;
+end;
+
 procedure TResinPage.UpdatePreview;
 var S: TResinSettings; Key: string; Est: TResinReport;
 begin
+  { arquivo fatiado aberto e mesa vazia: so mostra as camadas dele }
+  if (FCtb <> nil) and (OnGetMesh().Count = 0) then
+  begin
+    ShowLayer(LayerTrack.Position);
+    Exit;
+  end;
+  if FCtb <> nil then
+  begin
+    FreeAndNil(FCtb);
+    FPreviewKey := '';
+    SyncBed;
+  end;
   Validate;
   S := Settings;
   Key := Format('%d|%g|%g|%d|%d|%g|%g|%g|%g|%g|%g|%d', [FModel, S.LayerHeight, S.ModelLift,
@@ -447,10 +505,20 @@ var
   S: TResinSettings; W, H, X, Y, SX, SY, SX0, SX1, SY0, SY1, G, V: Integer;
   Intf: TLazIntfImage; Bmp: TBitmap; Col: TFPColor; Scale: Double;
 begin
-  if FPreviewKey = '' then Exit;
-  S := FPreview.Settings;
-  Index := EnsureRange(Index, 0, FPreview.LayerCount - 1);
-  FPreview.RenderLayer(Index, FImg);
+  if FCtb <> nil then
+  begin
+    S := FPreview.Settings;
+    S.ResX := FCtb.ResX; S.ResY := FCtb.ResY;
+    Index := EnsureRange(Index, 0, FCtb.LayerCount - 1);
+    FCtb.DecodeLayer(Index, FImg);
+  end
+  else
+  begin
+    if FPreviewKey = '' then Exit;
+    S := FPreview.Settings;
+    Index := EnsureRange(Index, 0, FPreview.LayerCount - 1);
+    FPreview.RenderLayer(Index, FImg);
+  end;
   Scale := Min(Image.Width / S.ResX, Image.Height / S.ResY);
   W := Max(1, Round(S.ResX * Scale)); H := Max(1, Round(S.ResY * Scale));
   Intf := TLazIntfImage.Create(0, 0);
@@ -490,12 +558,17 @@ begin
     Bmp.Free;
     Intf.Free;
   end;
-  LayerLabel.Caption := Format('Camada %d de %d  (Z %.3f mm%s)', [Index + 1, FPreview.LayerCount,
-    FPreview.LayerZ(Index), IfThen(FPreview.IsBottomLayer(Index), ', base', '')]);
+  if FCtb <> nil then
+    LayerLabel.Caption := Format('Camada %d de %d  (Z %.3f mm, %.1f s%s)', [Index + 1, FCtb.LayerCount,
+      FCtb.LayerZ(Index), FCtb.LayerExposure(Index), IfThen(Index < FCtb.BottomLayers, ', base', '')])
+  else
+    LayerLabel.Caption := Format('Camada %d de %d  (Z %.3f mm%s)', [Index + 1, FPreview.LayerCount,
+      FPreview.LayerZ(Index), IfThen(FPreview.IsBottomLayer(Index), ', base', '')]);
 end;
 
 procedure TResinPage.TrackChange(Sender: TObject);
 begin
+  if FUpdating then Exit;
   try
     ShowLayer(LayerTrack.Position);
   except

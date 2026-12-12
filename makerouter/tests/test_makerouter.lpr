@@ -1,14 +1,15 @@
 program test_makerouter;
 
 { Testes do nucleo do MakeRouter: Clipper, zero virtual, formas, JSON,
-  percursos (perfil, pontes, bolsao, furacao, gravacao), G-code (contrato,
+  percursos (perfil, pontes, bolsao, furacao, gravacao, V-Carve), importacao
+  DXF/SVG, G-code (contrato,
   validador e analisador do MultiCNC) e simulacao do material. }
 
 {$mode objfpc}{$H+}
 
 uses
   Classes, SysUtils, Math, laserpcb_geom, makerouter_types, makerouter_project,
-  makerouter_clip, makerouter_cam, makerouter_gcode, makerouter_sim,
+  makerouter_clip, makerouter_cam, makerouter_gcode, makerouter_sim, makerouter_import,
   multisuite_gcode_writer, multicnc_types, multicnc_safety, multicnc_gcode_analyzer,
   multisuite_numfmt;
 
@@ -417,6 +418,256 @@ begin
   end;
 end;
 
+{ ---------------- V-Carve ---------------- }
+
+function AddRect(P: TMRProject; X, Y, W, H: Double): Integer;
+var S: TMRShape;
+begin
+  S := TMRShape.Create(skRect);
+  S.X := X; S.Y := Y; S.W := W; S.H := H;
+  Result := P.AddShape(S).Id;
+end;
+
+function NewVCarve(P: TMRProject; const Ids: array of Integer; Depth: Double): TMRToolpath;
+var I: Integer;
+begin
+  Result := TMRToolpath.Create(tpVCarve);
+  Result.Name := 'V-Carve teste';
+  Result.Tool := 3;   { Fresa V 60 graus, 12 mm }
+  Result.Depth := Depth;
+  SetLength(Result.ShapeIds, Length(Ids));
+  for I := 0 to High(Ids) do Result.ShapeIds[I] := Ids[I];
+  P.AddToolpath(Result);
+end;
+
+{ nenhum ponto de corte passa da parede em V ideal (Z >= -dist / tan(A/2)) }
+function NoGouge(const M: TMRMoves; const Region: TLPPaths; TanH, Tol: Double): Boolean;
+var I: Integer; D: Double;
+begin
+  Result := True;
+  for I := 0 to High(M) do
+  begin
+    if M[I].Rapid or (M[I].Z >= -1e-9) then Continue;
+    if not MRInside(Region, M[I].X, M[I].Y) then Exit(False);
+    D := DistToPaths(Region, M[I].X, M[I].Y);
+    if M[I].Z < -(D / TanH) - Tol then Exit(False);
+  end;
+end;
+
+procedure TestVCarve;
+var P, Q: TMRProject; T, C: TMRToolpath; Err: TStringList; S: TMRStock; TanH, Cut1, Cut2, R: Double;
+  Id, Id2: Integer; Region: TLPPaths; Progs: TMRPrograms; I: Integer; Circ: TMRShape;
+begin
+  TanH := Tan(DegToRad(30));
+  P := TMRProject.Create; Err := TStringList.Create; S := TMRStock.Create;
+  try
+    P.Material.Width := 200; P.Material.Height := 100; P.Material.Thickness := 18;
+    { retangulo de largura L = 10: fundo no eixo medial = (L/2) / tan(A/2) }
+    Id := AddRect(P, 100, 50, 60, 10);
+    T := NewVCarve(P, [Id], 10);
+    MRGenerate(P, T);
+    Check(Near(MinZ(T.Moves), -5 / TanH, 0.2), Format('V-Carve: eixo medial a %.3f (esperado %.3f)',
+      [MinZ(T.Moves), -5 / TanH]));
+    Region := MRRegion(MRToolpathPaths(P, T, True), True);
+    Check(NoGouge(T.Moves, Region, TanH, 0.02), 'V-Carve: nenhum ponto passa da parede em V');
+    Check(T.Warnings = '', 'V-Carve: sem fundo plano nao avisa');
+    S.Init(P.Material, 0.1);
+    S.Apply(T.Moves, P.Tools[T.Tool]);
+    Check(Near(S.Height(1000, 500), -5 / TanH, 0.3), Format('V-Carve: simulacao no eixo %.2f', [S.Height(1000, 500)]));
+    Check(Near(S.Height(1000, 470), -2 / TanH, 0.2), Format('V-Carve: parede a 2 mm da borda %.2f', [S.Height(1000, 470)]));
+    Check(Near(S.Height(1000, 440), 0, 1e-6), 'V-Carve: fora do vetor intocado');
+    { profundidade limitada: fundo plano }
+    P.DeleteToolpath(0);
+    P.DeleteShape(Id);
+    Id := AddRect(P, 100, 50, 60, 20);
+    T := NewVCarve(P, [Id], 3);
+    MRGenerate(P, T);
+    Check(Near(MinZ(T.Moves), -3, 1e-6), 'V-Carve: fundo plano na profundidade maxima');
+    Check(T.Warnings <> '', 'V-Carve: avisa que a V limpa o fundo plano');
+    Region := MRRegion(MRToolpathPaths(P, T, True), True);
+    Check(NoGouge(T.Moves, Region, TanH, 0.02), 'V-Carve plano: paredes sem invadir');
+    S.Init(P.Material, 0.1);
+    S.Apply(T.Moves, P.Tools[T.Tool]);
+    Check(Near(S.Height(1000, 500), -3, 0.1), Format('V-Carve plano: fundo %.3f', [S.Height(1000, 500)]));
+    Check(Near(S.Height(1000, 410), -1 / TanH, 0.15), 'V-Carve plano: parede a 1 mm');
+    MRMovesLength(T.Moves, Cut1, R);
+    { limpeza com fresa reta ligada }
+    C := TMRToolpath.Create(tpPocket);
+    C.Name := 'Limpeza'; C.Tool := 1; C.Depth := 3; C.VCarveOf := T.Id;
+    SetLength(C.ShapeIds, 1); C.ShapeIds[0] := Id;
+    P.AddToolpath(C);
+    T.Dirty := True;
+    Check(MRGenerateAll(P, Err) = 0, 'V-Carve + limpeza: gerados ' + Err.Text);
+    Check(Near(MinZ(C.Moves), -3, 1e-6), 'limpeza: na profundidade do fundo plano');
+    Check(NoGouge(C.Moves, Region, TanH, 0.01), 'limpeza: nao invade a parede em V');
+    MRMovesLength(T.Moves, Cut2, R);
+    Check(Cut2 < Cut1 * 0.6, Format('V-Carve com limpeza corta menos com a V (%.0f < %.0f mm)', [Cut2, Cut1]));
+    S.Init(P.Material, 0.1);
+    S.Apply(C.Moves, P.Tools[C.Tool]);
+    S.Apply(T.Moves, P.Tools[T.Tool]);
+    Check(Near(S.Height(1000, 500), -3, 0.06) and Near(S.Height(750, 500), -3, 0.1),
+      Format('limpeza + V: fundo plano inteiro (%.3f %.3f)', [S.Height(1000, 500), S.Height(750, 500)]));
+    { G-code: os dois programas validos no contrato e no MultiCNC }
+    Progs := MRBuildPrograms(P, False);
+    try
+      Check(Progs.Count = 2, 'V-Carve: dois programas (reta e V)');
+      for I := 0 to Progs.Count - 1 do
+      begin
+        Err.Clear;
+        Check(SuiteCheckGCode(Progs.Item(I).Lines, Err), 'V-Carve: contrato ' + Progs.Item(I).Suffix);
+        CheckForMultiCNC(Progs.Item(I).Lines, 'V-Carve G-code ' + Progs.Item(I).Suffix);
+      end;
+    finally
+      Progs.Free;
+    end;
+    { JSON guarda o tipo e a ligacao }
+    Q := TMRProject.Create;
+    try
+      Q.FromJSON(P.ToJSON);
+      Check((Q.ToolpathCount = 2) and (Q.Toolpaths[0].Kind = tpVCarve) and
+        (Q.Toolpaths[1].VCarveOf = Q.Toolpaths[0].Id), 'V-Carve: JSON ida e volta');
+    finally
+      Q.Free;
+    end;
+    { limpeza orfa e V-Carve com fresa reta sao recusados }
+    P.DeleteToolpath(0);
+    Err.Clear;
+    Check(not MRValidateToolpath(P, P.Toolpaths[0], Err), 'limpeza sem V-Carve recusada');
+    T := NewVCarve(P, [Id], 3);
+    T.Tool := 0;
+    Err.Clear;
+    Check(not MRValidateToolpath(P, T, Err), 'V-Carve com fresa reta recusado');
+    { anel (letra O): furo respeitado, fundo no meio do anel }
+    P.DeleteToolpath(1); P.DeleteToolpath(0);
+    Circ := TMRShape.Create(skCircle); Circ.X := 50; Circ.Y := 50; Circ.Radius := 20;
+    Id := P.AddShape(Circ).Id;
+    Circ := TMRShape.Create(skCircle); Circ.X := 50; Circ.Y := 50; Circ.Radius := 10;
+    Id2 := P.AddShape(Circ).Id;
+    T := NewVCarve(P, [Id, Id2], 10);
+    MRGenerate(P, T);
+    Region := MRRegion(MRToolpathPaths(P, T, True), True);
+    Check(Near(MinZ(T.Moves), -5 / TanH, 0.2), 'V-Carve anel: fundo no meio');
+    Check(NoGouge(T.Moves, Region, TanH, 0.02), 'V-Carve anel: furo e borda respeitados');
+  finally
+    S.Free; Err.Free; P.Free;
+  end;
+end;
+
+{ ---------------- importacao ---------------- }
+
+function DXF(const Body: string; Units: Integer): string;
+begin
+  Result := '0'#10'SECTION'#10'2'#10'HEADER'#10'9'#10'$INSUNITS'#10'70'#10 + IntToStr(Units) + #10 +
+    '0'#10'ENDSEC'#10'0'#10'SECTION'#10'2'#10'ENTITIES'#10 + Body + '0'#10'ENDSEC'#10'0'#10'EOF'#10;
+end;
+
+function DLine(X1, Y1, X2, Y2: Double): string;
+begin
+  Result := Format('0'#10'LINE'#10'8'#10'0'#10'10'#10'%g'#10'20'#10'%g'#10'30'#10'0'#10'11'#10'%g'#10'21'#10'%g'#10'31'#10'0'#10,
+    [X1, Y1, X2, Y2], InvariantFS);
+end;
+
+function ClosedCount(const R: TMRImportResult): Integer;
+var I: Integer;
+begin
+  Result := 0;
+  for I := 0 to High(R.Closed) do if R.Closed[I] then Inc(Result);
+end;
+
+procedure TestImport;
+var R: TMRImportResult; Body, SVG, Msg: string; I, NCirc: Integer; A: Double; B: TLPRect;
+  P: TMRProject; Ids: TMRIdArray; T: TMRToolpath; S: TMRShape;
+begin
+  { quatro LINE soltas (uma invertida) viram um quadrado fechado }
+  Body := DLine(0, 0, 50, 0) + DLine(50, 50, 50, 0) + DLine(50, 50, 0, 50) + DLine(0, 50, 0, 0) +
+    '0'#10'CIRCLE'#10'10'#10'100'#10'20'#10'100'#10'40'#10'10'#10 +
+    { LWPOLYLINE com dois arcos de bulge 1: circulo de diametro 20 }
+    '0'#10'LWPOLYLINE'#10'90'#10'2'#10'70'#10'1'#10'10'#10'200'#10'20'#10'0'#10'42'#10'1'#10 +
+    '10'#10'220'#10'20'#10'0'#10'42'#10'1'#10 +
+    '0'#10'ARC'#10'10'#10'0'#10'20'#10'200'#10'40'#10'10'#10'50'#10'0'#10'51'#10'90'#10 +
+    { POLYLINE antiga: o ponto ficticio do cabecalho nao entra }
+    '0'#10'POLYLINE'#10'66'#10'1'#10'10'#10'0'#10'20'#10'0'#10'30'#10'0'#10'70'#10'1'#10 +
+    '0'#10'VERTEX'#10'10'#10'300'#10'20'#10'10'#10'70'#10'0'#10 +
+    '0'#10'VERTEX'#10'10'#10'310'#10'20'#10'10'#10 +
+    '0'#10'VERTEX'#10'10'#10'310'#10'20'#10'20'#10 +
+    '0'#10'SEQEND'#10 +
+    '0'#10'TEXT'#10'1'#10'ola'#10;
+  R := MRImportDXFText(DXF(Body, 4));
+  Check(Length(R.Paths) = 5, Format('DXF: 5 caminhos (%d)', [Length(R.Paths)]));
+  Check(ClosedCount(R) = 4, 'DXF: quadrado emendado, circulo, bulge e POLYLINE fechados; arco aberto');
+  NCirc := 0;
+  for I := 0 to High(R.Paths) do
+  begin
+    A := Abs(LPSignedArea(R.Paths[I]));
+    if R.Closed[I] and Near(A, 2500, 1e-6) then Inc(NCirc, 100);
+    if R.Closed[I] and Near(A, Pi * 100, 0.5) then Inc(NCirc);
+    if R.Closed[I] and Near(A, 50, 1e-6) then
+    begin
+      Inc(NCirc, 1000);
+      B := LPPathsBounds(R.Paths);
+      Check(LPPathsBounds(Copy(R.Paths, I, 1)).MinX >= 300 - 1e-9, 'DXF: POLYLINE sem o ponto (0,0) do cabecalho');
+    end;
+  end;
+  Check(NCirc = 1102, Format('DXF: areas do quadrado, dos 2 circulos e da POLYLINE (%d)', [NCirc]));
+  Check(Pos('texto', R.Warnings) > 0, 'DXF: texto avisado');
+  Check(R.Units = 'mm', 'DXF: unidade mm');
+  { polegadas }
+  R := MRImportDXFText(DXF(DLine(0, 0, 1, 0), 1));
+  Check((Length(R.Paths) = 1) and Near(LPPathLength(R.Paths[0]), 25.4, 1e-9), 'DXF: polegada vira 25,4 mm');
+  { SPLINE cubica presa: comeca e termina nos pontos de controle extremos }
+  Body := '0'#10'SPLINE'#10'70'#10'8'#10'71'#10'3'#10'72'#10'8'#10'73'#10'4'#10 +
+    '40'#10'0'#10'40'#10'0'#10'40'#10'0'#10'40'#10'0'#10'40'#10'1'#10'40'#10'1'#10'40'#10'1'#10'40'#10'1'#10 +
+    '10'#10'0'#10'20'#10'0'#10'10'#10'10'#10'20'#10'20'#10'10'#10'30'#10'20'#10'20'#10'10'#10'40'#10'20'#10'0'#10;
+  R := MRImportDXFText(DXF(Body, 4));
+  Check((Length(R.Paths) = 1) and Near(R.Paths[0][0].X, 0, 1e-9) and
+    Near(R.Paths[0][High(R.Paths[0])].X, 40, 1e-9) and Near(LPPathsBounds(R.Paths).MaxY, 15, 0.01),
+    'DXF: SPLINE avaliada (pontas e altura maxima 15)');
+
+  { SVG: viewBox em mm, Y para baixo vira Y para cima }
+  SVG := '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50">' +
+    '<rect x="10" y="10" width="20" height="10"/>' +
+    '<path d="M50,10 L70,10 70,30z"/>' +
+    '<g transform="translate(10 0)"><circle cx="70" cy="25" r="5"/></g>' +
+    '<path d="m 0 45 a 10 10 0 0 1 20 0"/>' +
+    '<rect x="1" y="1" width="8" height="4" rx="1" style="display:none"/>' +
+    '<text x="1" y="1">oi</text></svg>';
+  R := MRImportSVGText(SVG);
+  Check(Length(R.Paths) = 4, Format('SVG: 4 caminhos (%d)', [Length(R.Paths)]));
+  Check(ClosedCount(R) = 3, 'SVG: rect, triangulo e circulo fechados; arco aberto');
+  B := LPPathsBounds(Copy(R.Paths, 0, 1));
+  Check(Near(B.MinX, 10, 1e-6) and Near(B.MinY, 30, 1e-6) and Near(B.MaxY, 40, 1e-6), 'SVG: rect com Y invertido');
+  Check(Near(Abs(LPSignedArea(R.Paths[1])), 200, 1e-6), 'SVG: triangulo do path (comandos implicitos e z)');
+  B := LPPathsBounds(Copy(R.Paths, 2, 1));
+  Check(Near((B.MinX + B.MaxX) / 2, 80, 0.01) and Near(Abs(LPSignedArea(R.Paths[2])), Pi * 25, 0.4),
+    Format('SVG: circulo com translate do grupo (cx %.3f area %.3f)', [(B.MinX + B.MaxX) / 2, Abs(LPSignedArea(R.Paths[2]))]));
+  B := LPPathsBounds(Copy(R.Paths, 3, 1));
+  Check(Near(B.MaxY, 15, 0.02) and Near(B.MinY, 5, 1e-6), 'SVG: arco relativo (meia volta de raio 10)');
+  Check(Pos('texto', R.Warnings) > 0, 'SVG: texto avisado');
+  R := MRImportSVGText('<svg xmlns="http://www.w3.org/2000/svg" width="96px" height="96px"><path d="M0 0H96"/></svg>');
+  Check((Length(R.Paths) = 1) and Near(LPPathLength(R.Paths[0]), 25.4, 1e-6), 'SVG: 96 px = 25,4 mm');
+
+  { no projeto: cabe e fica; V-Carve no contorno importado }
+  P := TMRProject.Create;
+  try
+    R := MRImportSVGText(SVG);
+    Ids := MRAddImportToProject(P, R, 'logo', Msg);
+    Check((Length(Ids) = 4) and (P.ShapeCount = 4), 'importar: 4 formas no projeto');
+    S := P.ShapeById(Ids[0]);
+    Check((S.Kind = skPolyline) and S.Closed and Near(S.Bounds.MinX, 10, 1e-6), 'importar: polilinha fechada no lugar');
+    Check(not P.ShapeById(Ids[3]).IsClosed, 'importar: arco continua aberto');
+    T := NewVCarve(P, [Ids[1]], 5);
+    MRGenerate(P, T);
+    Check(Length(T.Moves) > 0, 'importar: V-Carve no triangulo importado');
+    P.Clear;
+    P.Material.Width := 40; P.Material.Height := 40;
+    Ids := MRAddImportToProject(P, MRImportDXFText(DXF(DLine(-500, 0, 500, 0), 4)), 'x', Msg);
+    Check(Near(P.ShapeById(Ids[0]).Bounds.MinX, -480, 1e-6) and (Pos('maior que o material', Msg) > 0),
+      'importar: fora do material centraliza e avisa');
+  finally
+    P.Free;
+  end;
+end;
+
 begin
   Passed := 0; Failed := 0;
   TestClip;
@@ -429,8 +680,10 @@ begin
   TestDrillEngrave;
   TestGCode;
   TestSim;
+  TestVCarve;
+  TestImport;
   if Failed = 0 then
-    Writeln(Format('PASS: %d checks (Clipper, zero virtual, formas, JSON, perfil, pontes, bolsao, furacao, gravacao, G-code, simulacao)', [Passed]))
+    Writeln(Format('PASS: %d checks (Clipper, zero virtual, formas, JSON, perfil, pontes, bolsao, furacao, gravacao, G-code, simulacao, V-Carve, DXF/SVG)', [Passed]))
   else
   begin
     Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed]));

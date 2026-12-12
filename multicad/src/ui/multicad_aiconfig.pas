@@ -4,15 +4,23 @@ unit multicad_aiconfig;
 
 interface
 
-uses Classes, multicad_text3d;
+uses Classes, multicad_text3d, multicad_textai;
 
 type
   TCadAIConfig = record
+    { IA de Desenho 3D (STL) }
     Provider: TCadAIProvider;
     Models, Keys: array[TCadAIProvider] of string;
+    { IA de Texto (LLM) }
+    TextProvider: TCadTextAIProvider;
+    TextModels: array[TCadTextAIProvider] of string;
+    TextKeys: array[TCadTextAIProvider] of string;
+    TextEndpoints: array[TCadTextAIProvider] of string;
   end;
 
 function LoadCadAIConfig: TCadAIConfig;
+function LoadCadAIConfigFrom(const FileName: string): TCadAIConfig;
+procedure SaveCadAIConfigTo(const FileName: string; const Config: TCadAIConfig);
 function EditCadAIConfig(Owner: TComponent; var Config: TCadAIConfig): Boolean;
 
 implementation
@@ -20,7 +28,7 @@ implementation
 uses
   {$IFDEF WINDOWS}Windows, Base64,{$ELSE}BaseUnix,{$ENDIF}
   SysUtils, IniFiles, LazFileUtils, LazUTF8, Forms, Controls, StdCtrls,
-  multicad_log;
+  ComCtrls, multicad_log;
 
 const
   ModelVariables: array[TCadAIProvider] of string = ('MESHY_3D_MODEL', 'TRIPO3D_MODEL');
@@ -79,11 +87,12 @@ begin
     'privado' + PathDelim + 'configuracao-ia.ini';
 end;
 
-function LoadCadAIConfig: TCadAIConfig;
+function LoadCadAIConfigFrom(const FileName: string): TCadAIConfig;
 var
   Ini: TMemIniFile;
-  FileName, Section: string;
+  Section: string;
   Provider: TCadAIProvider;
+  TextProv: TCadTextAIProvider;
 begin
   Result := Default(TCadAIConfig);
   for Provider := Low(TCadAIProvider) to High(TCadAIProvider) do
@@ -91,12 +100,19 @@ begin
     Result.Models[Provider] := CadAINormalizeModel(Provider,
       GetEnvironmentVariableUTF8(ModelVariables[Provider]));
   end;
-  FileName := ConfigPath;
+  for TextProv := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
+  begin
+    Result.TextModels[TextProv] := CadTextAIDefaultModel(TextProv);
+    Result.TextEndpoints[TextProv] := CadTextAIDefaultEndpoints[TextProv];
+  end;
   if not FileExistsUTF8(FileName) then Exit;
   Ini := TMemIniFile.Create(FileName);
   try
     if SameText(Ini.ReadString('Geral', 'stl', 'Meshy'), 'Tripo') then
       Result.Provider := capTripo;
+    if not CadTextAIProviderFromName(Ini.ReadString('Geral', 'texto', 'OpenAI'), Result.TextProvider) then
+      Result.TextProvider := ctapOpenAI;
+
     for Provider := Low(TCadAIProvider) to High(TCadAIProvider) do
     begin
       Section := 'STL.' + CadAIProviderNames[Provider];
@@ -116,23 +132,52 @@ begin
       end;
       {$ENDIF}
     end;
-    CadLog('AI.CONFIG.LOAD', Format('provider=%s meshy_model=%s meshy_key_len=%d tripo_model=%s tripo_key_len=%d',
-      [CadAIProviderNames[Result.Provider], Result.Models[capMeshy], Length(Result.Keys[capMeshy]),
-       Result.Models[capTripo], Length(Result.Keys[capTripo])]));
+
+    for TextProv := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
+    begin
+      Section := 'Texto.' + CadTextAIProviderIDs[TextProv];
+      Result.TextModels[TextProv] := CadTextAINormalizeModel(TextProv,
+        Ini.ReadString(Section, 'modelo', Result.TextModels[TextProv]));
+      Result.TextEndpoints[TextProv] := CadTextAINormalizeEndpoint(TextProv,
+        Ini.ReadString(Section, 'endpoint', Result.TextEndpoints[TextProv]));
+      {$IFDEF WINDOWS}
+      try
+        Result.TextKeys[TextProv] := ConvertKey(Ini.ReadString(Section, 'chave_dpapi', ''), False);
+        while (Pos('AQAA', Result.TextKeys[TextProv]) = 1) and (Length(Result.TextKeys[TextProv]) > 64) do
+          Result.TextKeys[TextProv] := ConvertKey(Result.TextKeys[TextProv], False);
+      except
+        on E: Exception do
+        begin
+          Result.TextKeys[TextProv] := '';
+          CadLog('AI.TEXT.KEY_ERR', CadTextAIProviderIDs[TextProv] + ': ' + E.Message);
+        end;
+      end;
+      {$ENDIF}
+    end;
+
+    CadLog('AI.CONFIG.LOAD', Format('stl=%s texto=%s text_model=%s',
+      [CadAIProviderNames[Result.Provider],
+       CadTextAIProviderIDs[Result.TextProvider],
+       Result.TextModels[Result.TextProvider]]));
   finally
     Ini.Free;
   end;
 end;
 
-procedure SaveCadAIConfig(const Config: TCadAIConfig);
+function LoadCadAIConfig: TCadAIConfig;
+begin
+  Result := LoadCadAIConfigFrom(ConfigPath);
+end;
+
+procedure SaveCadAIConfigTo(const FileName: string; const Config: TCadAIConfig);
 var
   Ini: TMemIniFile;
   Lines: TStringList;
-  FileName, Temp, Section: string;
+  Temp, Section: string;
   Provider: TCadAIProvider;
+  TextProv: TCadTextAIProvider;
   ID: TGUID;
 begin
-  FileName := ConfigPath;
   if not ForceDirectoriesUTF8(ExtractFileDir(FileName)) then
     raise Exception.Create('Não foi possível criar a pasta privada do MultiCAD.');
   if CreateGUID(ID) <> 0 then raise Exception.Create('Falha ao criar o arquivo temporário.');
@@ -141,12 +186,22 @@ begin
   Lines := TStringList.Create;
   try
     Ini.WriteString('Geral', 'stl', CadAIProviderNames[Config.Provider]);
+    Ini.WriteString('Geral', 'texto', CadTextAIProviderIDs[Config.TextProvider]);
     for Provider := Low(TCadAIProvider) to High(TCadAIProvider) do
     begin
       Section := 'STL.' + CadAIProviderNames[Provider];
       Ini.WriteString(Section, 'modelo', Config.Models[Provider]);
       {$IFDEF WINDOWS}
       Ini.WriteString(Section, 'chave_dpapi', ConvertKey(Config.Keys[Provider], True));
+      {$ENDIF}
+    end;
+    for TextProv := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
+    begin
+      Section := 'Texto.' + CadTextAIProviderIDs[TextProv];
+      Ini.WriteString(Section, 'modelo', Config.TextModels[TextProv]);
+      Ini.WriteString(Section, 'endpoint', Config.TextEndpoints[TextProv]);
+      {$IFDEF WINDOWS}
+      Ini.WriteString(Section, 'chave_dpapi', ConvertKey(Config.TextKeys[TextProv], True));
       {$ENDIF}
     end;
     Ini.GetStrings(Lines);
@@ -158,9 +213,10 @@ begin
     if FpChmod(Temp, &600) <> 0 then RaiseLastOSError;
     if not RenameFileUTF8(Temp, FileName) then RaiseLastOSError;
     {$ENDIF}
-    CadLog('AI.CONFIG.SAVE', Format('provider=%s meshy_model=%s meshy_key_len=%d tripo_model=%s tripo_key_len=%d',
-      [CadAIProviderNames[Config.Provider], Config.Models[capMeshy], Length(Config.Keys[capMeshy]),
-       Config.Models[capTripo], Length(Config.Keys[capTripo])]));
+    CadLog('AI.CONFIG.SAVE', Format('stl=%s texto=%s text_model=%s',
+      [CadAIProviderNames[Config.Provider],
+       CadTextAIProviderIDs[Config.TextProvider],
+       Config.TextModels[Config.TextProvider]]));
   finally
     Lines.Free;
     Ini.Free;
@@ -168,16 +224,31 @@ begin
   end;
 end;
 
+procedure SaveCadAIConfig(const Config: TCadAIConfig);
+begin
+  SaveCadAIConfigTo(ConfigPath, Config);
+end;
+
 type
   TCadAIConfigDialog = class(TForm)
   private
-    FProviders, FModel: TComboBox;
-    FKey: TEdit;
-    FModelLabel, FKeyLabel, FStatus: TLabel;
+    FTabs: TPageControl;
+    { Aba 3D }
+    FProviders3D, FModel3D: TComboBox;
+    FKey3D: TEdit;
+    FModelLabel3D, FKeyLabel3D: TLabel;
+    { Aba Texto }
+    FProvidersText, FModelText: TComboBox;
+    FEndpointText, FKeyText: TEdit;
+    FModelLabelText, FEndpointLabelText, FKeyLabelText: TLabel;
+    FStatus: TLabel;
     FDraft: TCadAIConfig;
-    procedure RememberProviderFields;
-    procedure ShowProviderFields;
-    procedure ProviderChanged(Sender: TObject);
+    procedure Remember3DFields;
+    procedure Show3DFields;
+    procedure Provider3DChanged(Sender: TObject);
+    procedure RememberTextFields;
+    procedure ShowTextFields;
+    procedure ProviderTextChanged(Sender: TObject);
   public
     constructor Create(AOwner: TComponent; const Config: TCadAIConfig); reintroduce;
     function Edit(var Config: TCadAIConfig): Boolean;
@@ -185,23 +256,25 @@ type
 
 constructor TCadAIConfigDialog.Create(AOwner: TComponent; const Config: TCadAIConfig);
 var
-  Provider: TCadAIProvider;
+  Provider3D: TCadAIProvider;
+  ProviderText: TCadTextAIProvider;
+  TabText, Tab3D: TTabSheet;
   Button: TButton;
 
-  function PutLabel(const Text: string; Y: Integer): TLabel;
+  function PutLabel(AParent: TWinControl; const Text: string; Y: Integer): TLabel;
   begin
     Result := TLabel.Create(Self);
-    Result.Parent := Self;
-    Result.Left := 16;
+    Result.Parent := AParent;
+    Result.Left := 12;
     Result.Top := Y;
     Result.Caption := Text;
   end;
 
-  function PutButton(const Text: string; X, Value: Integer): TButton;
+  function PutButton(const Text: string; X, Y, Value: Integer): TButton;
   begin
     Result := TButton.Create(Self);
     Result.Parent := Self;
-    Result.SetBounds(X, 225, 100, 28);
+    Result.SetBounds(X, Y, 100, 28);
     Result.Caption := Text;
     Result.ModalResult := Value;
   end;
@@ -212,60 +285,106 @@ begin
   Caption := 'MultiCAD · Configuração da IA';
   BorderStyle := bsDialog;
   Position := poOwnerFormCenter;
-  ClientWidth := 456;
-  ClientHeight := 269;
+  ClientWidth := 488;
+  ClientHeight := 378;
 
-  PutLabel('Provedor padrão', 14);
-  FProviders := TComboBox.Create(Self);
-  FProviders.Name := 'AIProvider';
-  FProviders.Parent := Self;
-  FProviders.SetBounds(16, 34, 424, 26);
-  FProviders.Style := csDropDownList;
-  for Provider := Low(TCadAIProvider) to High(TCadAIProvider) do
-    FProviders.Items.Add(CadAIProviderNames[Provider]);
-  FProviders.ItemIndex := Ord(FDraft.Provider);
+  FTabs := TPageControl.Create(Self);
+  FTabs.Parent := Self;
+  FTabs.SetBounds(12, 12, 464, 272);
 
-  FModelLabel := PutLabel('', 72);
-  FModel := TComboBox.Create(Self);
-  FModel.Name := 'AIModel';
-  FModel.Parent := Self;
-  FModel.SetBounds(16, 92, 424, 26);
-  FModel.Style := csDropDownList;
+  TabText := TTabSheet.Create(FTabs);
+  TabText.PageControl := FTabs;
+  TabText.Caption := 'IA de Texto';
 
-  FKeyLabel := PutLabel('', 126);
-  FKey := TEdit.Create(Self);
-  FKey.Name := 'AIKey';
-  FKey.Parent := Self;
-  FKey.SetBounds(16, 146, 424, 26);
-  FKey.PasswordChar := '*';
+  Tab3D := TTabSheet.Create(FTabs);
+  Tab3D.PageControl := FTabs;
+  Tab3D.Caption := 'IA de Desenho 3D';
+
+  { ---- Aba IA de Texto ---- }
+  PutLabel(TabText, 'Provedor padrão (Texto)', 10);
+  FProvidersText := TComboBox.Create(Self);
+  FProvidersText.Name := 'AITextProvider';
+  FProvidersText.Parent := TabText;
+  FProvidersText.SetBounds(12, 30, 432, 26);
+  FProvidersText.Style := csDropDownList;
+  for ProviderText := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
+    FProvidersText.Items.Add(CadTextAIProviderNames[ProviderText]);
+  FProvidersText.ItemIndex := Ord(FDraft.TextProvider);
+
+  FModelLabelText := PutLabel(TabText, '', 64);
+  FModelText := TComboBox.Create(Self);
+  FModelText.Name := 'AITextModel';
+  FModelText.Parent := TabText;
+  FModelText.SetBounds(12, 84, 432, 26);
+
+  FEndpointLabelText := PutLabel(TabText, 'Endpoint / CLI', 118);
+  FEndpointText := TEdit.Create(Self);
+  FEndpointText.Name := 'AITextEndpoint';
+  FEndpointText.Parent := TabText;
+  FEndpointText.SetBounds(12, 138, 432, 26);
+
+  FKeyLabelText := PutLabel(TabText, '', 172);
+  FKeyText := TEdit.Create(Self);
+  FKeyText.Name := 'AITextKey';
+  FKeyText.Parent := TabText;
+  FKeyText.SetBounds(12, 192, 432, 26);
+  FKeyText.PasswordChar := '*';
+
+  { ---- Aba IA de Desenho 3D ---- }
+  PutLabel(Tab3D, 'Provedor padrão (Desenho 3D)', 10);
+  FProviders3D := TComboBox.Create(Self);
+  FProviders3D.Name := 'AIProvider';
+  FProviders3D.Parent := Tab3D;
+  FProviders3D.SetBounds(12, 30, 432, 26);
+  FProviders3D.Style := csDropDownList;
+  for Provider3D := Low(TCadAIProvider) to High(TCadAIProvider) do
+    FProviders3D.Items.Add(CadAIProviderNames[Provider3D]);
+  FProviders3D.ItemIndex := Ord(FDraft.Provider);
+
+  FModelLabel3D := PutLabel(Tab3D, '', 64);
+  FModel3D := TComboBox.Create(Self);
+  FModel3D.Name := 'AIModel';
+  FModel3D.Parent := Tab3D;
+  FModel3D.SetBounds(12, 84, 432, 26);
+  FModel3D.Style := csDropDownList;
+
+  FKeyLabel3D := PutLabel(Tab3D, '', 118);
+  FKey3D := TEdit.Create(Self);
+  FKey3D.Name := 'AIKey';
+  FKey3D.Parent := Tab3D;
+  FKey3D.SetBounds(12, 138, 432, 26);
+  FKey3D.PasswordChar := '*';
 
   {$IFDEF WINDOWS}
-  PutLabel('A chave fica protegida no perfil do Windows.', 181);
+  PutLabel(Self, 'As chaves ficam protegidas no perfil do Windows.', 292);
   {$ELSE}
-  PutLabel('A chave digitada vale para esta sessão.', 181);
+  PutLabel(Self, 'As chaves digitadas valem para esta sessão.', 292);
   {$ENDIF}
-  FStatus := PutLabel('', 201);
+  FStatus := PutLabel(Self, '', 312);
   FStatus.AutoSize := False;
-  FStatus.Width := 424;
+  FStatus.Width := 464;
   FStatus.Height := 24;
   FStatus.WordWrap := True;
-  Button := PutButton('Cancelar', 234, mrCancel);
+
+  Button := PutButton('Cancelar', 270, 340, mrCancel);
   Button.Cancel := True;
-  Button := PutButton('Salvar', 340, mrOk);
+  Button := PutButton('Salvar', 376, 340, mrOk);
   Button.Default := True;
 
-  ShowProviderFields;
-  FProviders.OnChange := @ProviderChanged;
-  ActiveControl := FProviders;
+  ShowTextFields;
+  Show3DFields;
+  FProvidersText.OnChange := @ProviderTextChanged;
+  FProviders3D.OnChange := @Provider3DChanged;
+  ActiveControl := FProvidersText;
 end;
 
-procedure TCadAIConfigDialog.RememberProviderFields;
+procedure TCadAIConfigDialog.Remember3DFields;
 begin
-  FDraft.Models[FDraft.Provider] := CadAINormalizeModel(FDraft.Provider, FModel.Text);
-  FDraft.Keys[FDraft.Provider] := Trim(FKey.Text);
+  FDraft.Models[FDraft.Provider] := CadAINormalizeModel(FDraft.Provider, FModel3D.Text);
+  FDraft.Keys[FDraft.Provider] := Trim(FKey3D.Text);
 end;
 
-procedure TCadAIConfigDialog.ShowProviderFields;
+procedure TCadAIConfigDialog.Show3DFields;
 var
   I: Integer;
   ProviderName, SelectedModel: string;
@@ -273,65 +392,161 @@ begin
   ProviderName := CadAIProviderNames[FDraft.Provider];
   SelectedModel := CadAINormalizeModel(FDraft.Provider, FDraft.Models[FDraft.Provider]);
   FDraft.Models[FDraft.Provider] := SelectedModel;
-  FModelLabel.Caption := 'Modelo ' + ProviderName;
-  FModel.Items.BeginUpdate;
+  FModelLabel3D.Caption := 'Modelo ' + ProviderName;
+  FModel3D.Items.BeginUpdate;
   try
-    FModel.Items.Clear;
+    FModel3D.Items.Clear;
     for I := 0 to CadAIModelCount(FDraft.Provider) - 1 do
-      FModel.Items.Add(CadAIModelAt(FDraft.Provider, I));
-    FModel.ItemIndex := FModel.Items.IndexOf(SelectedModel);
-    if (FModel.ItemIndex < 0) and (FModel.Items.Count > 0) then
-      FModel.ItemIndex := 0;
+      FModel3D.Items.Add(CadAIModelAt(FDraft.Provider, I));
+    FModel3D.ItemIndex := FModel3D.Items.IndexOf(SelectedModel);
+    if (FModel3D.ItemIndex < 0) and (FModel3D.Items.Count > 0) then
+      FModel3D.ItemIndex := 0;
   finally
-    FModel.Items.EndUpdate;
+    FModel3D.Items.EndUpdate;
   end;
 
-  FKeyLabel.Caption := 'Chave API ' + ProviderName;
-  FKey.Text := FDraft.Keys[FDraft.Provider];
-  FKey.TextHint := CadAIKeyVariables[FDraft.Provider];
+  FKeyLabel3D.Caption := 'Chave API ' + ProviderName;
+  FKey3D.Text := FDraft.Keys[FDraft.Provider];
+  FKey3D.TextHint := CadAIKeyVariables[FDraft.Provider];
 end;
 
-procedure TCadAIConfigDialog.ProviderChanged(Sender: TObject);
+procedure TCadAIConfigDialog.Provider3DChanged(Sender: TObject);
 begin
-  if FProviders.ItemIndex < 0 then Exit;
-  RememberProviderFields;
-  FDraft.Provider := TCadAIProvider(FProviders.ItemIndex);
-  ShowProviderFields;
+  if FProviders3D.ItemIndex < 0 then Exit;
+  Remember3DFields;
+  FDraft.Provider := TCadAIProvider(FProviders3D.ItemIndex);
+  Show3DFields;
+  FStatus.Caption := '';
+end;
+
+procedure TCadAIConfigDialog.RememberTextFields;
+begin
+  FDraft.TextModels[FDraft.TextProvider] := CadTextAINormalizeModel(FDraft.TextProvider, FModelText.Text);
+  FDraft.TextEndpoints[FDraft.TextProvider] := CadTextAINormalizeEndpoint(FDraft.TextProvider, FEndpointText.Text);
+  FDraft.TextKeys[FDraft.TextProvider] := Trim(FKeyText.Text);
+end;
+
+procedure TCadAIConfigDialog.ShowTextFields;
+var
+  I: Integer;
+  ProviderName, SelectedModel: string;
+begin
+  ProviderName := CadTextAIProviderNames[FDraft.TextProvider];
+  SelectedModel := CadTextAINormalizeModel(FDraft.TextProvider, FDraft.TextModels[FDraft.TextProvider]);
+  FDraft.TextModels[FDraft.TextProvider] := SelectedModel;
+  FModelLabelText.Caption := 'Modelo ' + ProviderName;
+  if CadTextAIAllowsCustomModel[FDraft.TextProvider] then
+    FModelText.Style := csDropDown
+  else
+    FModelText.Style := csDropDownList;
+  FModelText.Items.BeginUpdate;
+  try
+    FModelText.Items.Clear;
+    for I := 0 to CadTextAIModelCount(FDraft.TextProvider) - 1 do
+      FModelText.Items.Add(CadTextAIModelAt(FDraft.TextProvider, I));
+    FModelText.ItemIndex := FModelText.Items.IndexOf(SelectedModel);
+    if CadTextAIAllowsCustomModel[FDraft.TextProvider] then
+      FModelText.Text := SelectedModel
+    else if (FModelText.ItemIndex < 0) and (FModelText.Items.Count > 0) then
+      FModelText.ItemIndex := 0;
+  finally
+    FModelText.Items.EndUpdate;
+  end;
+
+  if FDraft.TextProvider = ctapAntigravity then
+  begin
+    FEndpointLabelText.Caption := 'Caminho do CLI agy (vazio = detectar automaticamente)';
+    FEndpointText.TextHint := 'agy.exe';
+  end
+  else
+  begin
+    FEndpointLabelText.Caption := 'Endpoint';
+    FEndpointText.TextHint := CadTextAIDefaultEndpoints[FDraft.TextProvider];
+  end;
+  FEndpointText.Text := CadTextAINormalizeEndpoint(FDraft.TextProvider, FDraft.TextEndpoints[FDraft.TextProvider]);
+
+  if CadTextAIRequiresKey[FDraft.TextProvider] then
+  begin
+    FKeyLabelText.Caption := 'Chave API ' + ProviderName;
+    FKeyText.Enabled := True;
+    FKeyText.TextHint := CadTextAIKeyVariables[FDraft.TextProvider];
+  end
+  else
+  begin
+    FKeyLabelText.Caption := 'Chave API ' + ProviderName + ' (opcional)';
+    FKeyText.Enabled := FDraft.TextProvider <> ctapAntigravity;
+    FKeyText.TextHint := 'Opcional para provedor local/CLI';
+  end;
+  FKeyText.Text := FDraft.TextKeys[FDraft.TextProvider];
+end;
+
+procedure TCadAIConfigDialog.ProviderTextChanged(Sender: TObject);
+begin
+  if FProvidersText.ItemIndex < 0 then Exit;
+  RememberTextFields;
+  FDraft.TextProvider := TCadTextAIProvider(FProvidersText.ItemIndex);
+  ShowTextFields;
   FStatus.Caption := '';
 end;
 
 function TCadAIConfigDialog.Edit(var Config: TCadAIConfig): Boolean;
 var
-  Provider: TCadAIProvider;
+  Provider3D: TCadAIProvider;
+  ProviderText: TCadTextAIProvider;
   Model, Key: string;
 begin
   Result := False;
   while ShowModal = mrOk do
   begin
-    RememberProviderFields;
+    RememberTextFields;
+    Remember3DFields;
     FStatus.Caption := '';
-    for Provider := Low(TCadAIProvider) to High(TCadAIProvider) do
+    for ProviderText := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
     begin
-      Model := FDraft.Models[Provider];
-      Key := FDraft.Keys[Provider];
-      if not CadAIModelCompatible(Provider, Model) then
+      Model := FDraft.TextModels[ProviderText];
+      Key := FDraft.TextKeys[ProviderText];
+      if not CadTextAIModelCompatible(ProviderText, Model) then
       begin
         FStatus.Caption := 'O modelo "' + Model + '" não é compatível com ' +
-          CadAIProviderNames[Provider] + '.';
+          CadTextAIProviderNames[ProviderText] + '.';
         Break;
       end;
       if (Pos(#10, Key) > 0) or (Pos(#13, Key) > 0) or (Pos(#0, Key) > 0) then
       begin
-        FStatus.Caption := 'Confira a chave de ' + CadAIProviderNames[Provider] + '.';
+        FStatus.Caption := 'Confira a chave de ' + CadTextAIProviderNames[ProviderText] + '.';
         Break;
       end;
       if (Pos('AQAA', Key) = 1) and (Length(Key) > 64) then
       begin
-        FStatus.Caption := 'Cole a chave API original de ' + CadAIProviderNames[Provider] +
+        FStatus.Caption := 'Cole a chave API original de ' + CadTextAIProviderNames[ProviderText] +
           ', não o bloco criptografado (AQAA...).';
         Break;
       end;
-      if (Provider = capTripo) and (Pos('tcli_', Key) = 1) then
+    end;
+    if FStatus.Caption <> '' then Continue;
+
+    for Provider3D := Low(TCadAIProvider) to High(TCadAIProvider) do
+    begin
+      Model := FDraft.Models[Provider3D];
+      Key := FDraft.Keys[Provider3D];
+      if not CadAIModelCompatible(Provider3D, Model) then
+      begin
+        FStatus.Caption := 'O modelo "' + Model + '" não é compatível com ' +
+          CadAIProviderNames[Provider3D] + '.';
+        Break;
+      end;
+      if (Pos(#10, Key) > 0) or (Pos(#13, Key) > 0) or (Pos(#0, Key) > 0) then
+      begin
+        FStatus.Caption := 'Confira a chave de ' + CadAIProviderNames[Provider3D] + '.';
+        Break;
+      end;
+      if (Pos('AQAA', Key) = 1) and (Length(Key) > 64) then
+      begin
+        FStatus.Caption := 'Cole a chave API original de ' + CadAIProviderNames[Provider3D] +
+          ', não o bloco criptografado (AQAA...).';
+        Break;
+      end;
+      if (Provider3D = capTripo) and (Pos('tcli_', Key) = 1) then
       begin
         FStatus.Caption := 'Na Tripo, use a chave secreta (tsk_...), não o client_id (tcli_...).';
         Break;

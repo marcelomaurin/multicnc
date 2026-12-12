@@ -51,7 +51,7 @@ type
   TCadFeatureKind = (cfOrigin, cfPlane, cfAxis, cfSketch, cfExtrude, cfCut,
     cfRevolve, cfRevolveCut, cfHole, cfFillet, cfChamfer, cfShell,
     cfLinearPattern, cfCircularPattern, cfMirror, cfImport, cfThread, cfGear, cfGeneratedMesh,
-    cfSweep, cfSweepCut);
+    cfSweep, cfSweepCut, cfScale);
 
   TSketchEntityKind = (sePoint, seLine, seArc, seCircle, seEllipse, seSpline);
 
@@ -64,13 +64,13 @@ const
   CAD_FEATURE_CODES: array[TCadFeatureKind] of string = ('origin', 'plane',
     'axis', 'sketch', 'extrude', 'cut', 'revolve', 'revolve_cut', 'hole',
     'fillet', 'chamfer', 'shell', 'linear_pattern', 'circular_pattern',
-    'mirror', 'import', 'thread', 'gear', 'generated_mesh', 'sweep', 'sweep_cut');
+    'mirror', 'import', 'thread', 'gear', 'generated_mesh', 'sweep', 'sweep_cut', 'scale');
   { Nomes como no SolidWorks em portugues (decisao D6). }
   CAD_FEATURE_NAMES: array[TCadFeatureKind] of string = ('Origem', 'Plano',
     'Eixo', 'Esboço', 'Ressalto/Base extrudado', 'Corte extrudado',
     'Ressalto revolucionado', 'Corte revolucionado', 'Furo', 'Filete',
     'Chanfro', 'Casca', 'Padrão linear', 'Padrão circular', 'Espelhar', 'Importado (STEP)',
-    'Rosca', 'Engrenagem', 'Malha gerada', 'Ressalto/Base varrido', 'Corte varrido');
+    'Rosca', 'Engrenagem', 'Malha gerada', 'Ressalto/Base varrido', 'Corte varrido', 'Redimensionar');
   CAD_STD_PLANE_NAMES: array[TCadStdPlane] of string = ('Plano Frontal',
     'Plano Superior', 'Plano Lateral');
   CAD_ENTITY_CODES: array[TSketchEntityKind] of string = ('point', 'line',
@@ -99,6 +99,7 @@ function MatTranslate(DX, DY, DZ: Double): TCadMat4;
 { Rotacao de AngleDeg graus em torno do eixo Axis passando pela origem. }
 function MatRotate(const Axis: TCadVec3; AngleDeg: Double): TCadMat4;
 function MatScale(S: Double): TCadMat4;
+function MatScaleXYZ(SX, SY, SZ: Double): TCadMat4;
 function MatMul(const A, B: TCadMat4): TCadMat4;
 function MatPoint(const M: TCadMat4; const P: TCadVec3): TCadVec3;
 function MatDir(const M: TCadMat4; const D: TCadVec3): TCadVec3;
@@ -248,6 +249,14 @@ begin
   Result[0, 0] := S;
   Result[1, 1] := S;
   Result[2, 2] := S;
+end;
+
+function MatScaleXYZ(SX, SY, SZ: Double): TCadMat4;
+begin
+  Result := MatIdentity;
+  Result[0, 0] := SX;
+  Result[1, 1] := SY;
+  Result[2, 2] := SZ;
 end;
 
 function MatMul(const A, B: TCadMat4): TCadMat4;

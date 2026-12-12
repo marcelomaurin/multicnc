@@ -101,7 +101,7 @@ O MultiCNC é **open source** e está em desenvolvimento contínuo. Os módulos 
 | **MakePCB** | Placa do zero, no estilo PCB Wizard | Desenhar esquema e placa e gerar Gerber + Excellon para o LaserPCB ou o RouterPCB |
 | **RouterPCB** | Fresagem de PCB na CNC Router | Isolar trilhas com fresa V, furar e recortar a placa a partir do Gerber + Excellon |
 | **Ferramentas Laser** | Preparação de desenhos, imagens, logos e trabalhos para laser | Criar ou preparar arte para corte e gravação a laser |
-| **MakeRouter** | Projeto e usinagem de madeira, no estilo do Aspire | Desenhar a peça, fazer relevo, percursos (perfil, bolsão, furação, V-Carve, 3D), simular e mandar ao MultiCNC |
+| **MakeRouter** | Projeto e usinagem de madeira, no estilo do Aspire | Desenhar ou importar (DXF/SVG) a peça, gerar percursos (perfil, bolsão, furação, gravação, V-Carve), simular e mandar ao MultiCNC. Relevo 3D ainda não |
 | **Ferramentas CNC Router/CAM** | Preparação de usinagem mecânica | Preparar operações, trajetórias e trabalhos para Router |
 | **Montagem eletromecânica** | Visualização conjunta de mecânica e eletrônica | Ver componentes mecânicos, placas, sensores, motores e conexões no mesmo projeto |
 
@@ -116,7 +116,7 @@ MultiCNC analisa G-code, controla o envio serial/TCP e oferece simulador local; 
 | LaserPCB | Placas Top/Bottom/N camadas, Mesa com equipamentos salvos, componentes compartilhados, tratamentos laser por camada e G-code. |
 | LaserArt | Versão 0.02.1: desenhos, textos vetoriais, formas, imagens, dithering e camadas para laser; Mesa com equipamentos salvos no MultiCNC. |
 | MakePCB | Versão 0.1.0.0: projeto de circuito impresso do zero, esquema, conversão pad-a-pad, editor de componentes/footprints, 4 vistas, roteamento A*, DRC, BOM CSV, impressão 1:1 e exportação Gerber/Excellon para LaserPCB e RouterPCB. |
-| MakeRouter | Versão 0.1.0.0: CAM 2.5D para madeira, acrílico e metais não-ferrosos; bloco com 9 pontos de zero virtual, biblioteca de fresas, percursos de perfil com pontes, bolsão com ilhas, furação pica-pau, simulação 3D sombreada e G-code GRBL com contrato MultiSuite. |
+| MakeRouter | Versão 0.1.0.0: CAM 2.5D para madeira, acrílico e metais não-ferrosos; bloco com 9 pontos de zero virtual, biblioteca de fresas, percursos de perfil com pontes, bolsão com ilhas, furação pica-pau, V-Carve com limpeza por fresa reta, importação DXF/SVG, simulação 3D sombreada e G-code GRBL com contrato MultiSuite. |
 | MultiSlicer | Versão 0.1.0.0: fatiador FDM/FFF integrado; perfis de impressoras do MultiCNC, gestão de filamentos e temperaturas, alturas fixas e adaptativas (Cusp Height), infill Gyroid, suportes automáticos e manuais, prévia 3D por camada em segundo plano, projeto .mslice e envio direto ao MultiCNC com conferência de volume. |
 | MultiCAD | Versão 0.0.8.4: modelador CAD 3D paramétrico com solver de restrições geométricas, esboço cotado, operações de extrusão/corte/revolução/varredura, Trim, texto vetorial, materiais e exportação STL/3MF direta para o MultiSlicer. |
 
@@ -471,14 +471,21 @@ MakeRouter (material + desenho + relevo + percursos + simulação) --G-code com 
   escolhido nele (9 pontos em XY; Z no topo do material ou na mesa). O **MultiCNC** posiciona: o
   operador leva a ferramenta ao ponto, usa **Zero Workpiece** e confere com **Frame (Test)**. O
   cabeçalho comum está em [docs/CONTRATO_GCODE.md](docs/CONTRATO_GCODE.md).
-- **Percursos (primeira versão, 2,5D):** perfil por fora, por dentro ou na linha, com rampa,
-  sobremetal e pontes; bolsão com ilhas; furação com bicadas; gravação na linha. Fresas reta,
-  esférica, V, broca e gravador.
+- **Desenho:** formas paramétricas e **importação DXF/SVG** (LINE, LWPOLYLINE com arcos,
+  POLYLINE, CIRCLE, ARC, ELLIPSE e SPLINE; path, rect, circle, ellipse, polygon e polyline,
+  com transformações e unidades). Trechos soltos com pontas coincidentes viram contornos
+  fechados. Texto precisa vir convertido em curvas.
+- **Percursos (2,5D):** perfil por fora, por dentro ou na linha, com rampa, sobremetal e
+  pontes; bolsão com ilhas; furação com bicadas; gravação na linha; **V-Carve** (fresa V com
+  profundidade que acompanha a largura da forma, para letreiros). Onde a forma é larga, o
+  V-Carve fica com fundo plano na profundidade máxima: a própria V limpa, ou o botão
+  **Limpeza do V** cria um bolsão com fresa reta, mais rápido. Fresas reta, esférica, V, broca
+  e gravador.
 - **Simulação:** remoção do material em mapa de alturas, com madeira, sombra e profundidade.
 - **Saída:** um arquivo por ferramenta (ou único com M0), cabeçalho com o zero, o material e a
   caixa do trabalho. O MultiCNC mostra esses dados no log ao abrir o arquivo.
-- **Falta:** V-Carve (fase 5), relevo 3D com desbaste e acabamento (fase 6) e importação
-  DXF/SVG. Andamento em [makerouter/docs/TAREFA.md](makerouter/docs/TAREFA.md).
+- **Falta:** relevo 3D com desbaste e acabamento (fase 6). Andamento em
+  [makerouter/docs/TAREFA.md](makerouter/docs/TAREFA.md).
 
 | | |
 |---|---|

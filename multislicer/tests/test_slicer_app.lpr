@@ -4,7 +4,7 @@ uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces, Forms, Graphics, Classes, SysUti
   multisuite_gcode_writer, multislicer_mesh, multislicer_pipeline, multislicer_stl, multislicer_types,
   multislicer_userdata, multislicer_materials, multislicer_scene, multicad_camera, multislicer_quality,
   multicnc_types, multicnc_equipment, ExtCtrls, Controls, ComCtrls, multislicer_meshcheck, fpjson, jsonparser, multisuite_controls,
-  multislicer_resin_page, zipper;
+  multislicer_resin_page, zipper, multisuite_i18n;
 var Header:TSuiteGCodeHeader; PrintBounds:TSuiteBounds;
   MaterialPreview: TBitmap;
   SavedProject, ModelPath: TJSONData; RelativeModelPath: string;
@@ -627,9 +627,41 @@ begin
       (F.ResinPage.Report.Pillars > 5), 'resin ZIP exported with supports');
     Check(F.ExportedFile = Output + '.zip', 'resin ZIP is the file sent to MultiCNC');
     DeleteFile(Output + '.zip');
+    { etapa 1: a tecnologia continua resina; marca e modelo vem do catalogo de resina }
     F.ShowStep(0);
+    Check(F.ResinMode and (TComboBox(F.FindComponent('TechBox')).ItemIndex = 1), 'printer step keeps the resin technology');
+    Check(TComboBox(F.FindComponent('PrinterModelBox')).Text = 'HALOT-R6', 'printer step lists the resin model');
+    Check(not TComboBox(F.FindComponent('Extruder')).Visible, 'FDM-only fields hidden for resin');
+    TComboBox(F.FindComponent('PrinterModelBox')).ItemIndex :=
+      TComboBox(F.FindComponent('PrinterModelBox')).Items.IndexOf('HALOT-ONE');
+    TComboBox(F.FindComponent('PrinterModelBox')).OnChange(nil);
+    Check(F.ResinPage.CurrentModel.Model = 'HALOT-ONE', 'resin model chosen in the printer step');
+    Check(SameValue(F.Scene.BedX, 128, 1e-6), 'resin model sets the LCD bed');
+    { volta para filamento pela escolha de tecnologia }
+    TComboBox(F.FindComponent('TechBox')).ItemIndex := 0;
+    TComboBox(F.FindComponent('TechBox')).OnChange(nil);
     Check(not F.ResinMode and SameValue(F.Scene.BedX, TFloatSpinEdit(F.FindComponent('BedX')).Value, 1e-6),
-      'leaving the resin step restores the FDM bed');
+      'choosing filament restores the FDM bed');
+    Check(TComboBox(F.FindComponent('Extruder')).Visible, 'FDM fields visible again');
+
+    { G-code pronto: abre na previa de camadas, sem fatiar }
+    G.Clear;
+    G.Add(';TYPE:External perimeter'); G.Add('G90'); G.Add('M82'); G.Add('G1 Z0.2 F600');
+    G.Add('G0 X50 Y50'); G.Add('G1 X70 Y50 E1'); G.Add('G1 X70 Y70 E2'); G.Add('G1 Z0.4');
+    G.Add('G1 X50 Y70 E3'); G.Add('G1 X50 Y50 E4');
+    G.SaveToFile(Output + '.gcode');
+    F.OpenFile(Output + '.gcode');
+    Check(F.ProgramReady and (F.SliceReport.Layers = 2) and not F.ResinMode, 'G-code file opens in the layer preview');
+    Check(F.ExportedFile = Output + '.gcode', 'opened G-code is the file sent to MultiCNC');
+    DeleteFile(Output + '.gcode');
+
+    { traducao: ingles e de volta ao portugues }
+    SuiteSetLang(slEnUS, False);
+    SuiteTranslateForm(F);
+    Check(TSuiteButton(F.FindComponent('ResinStepBtn')).Caption = 'Set up resin...', 'MultiSlicer translated to English');
+    SuiteSetLang(slPtBR, False);
+    SuiteTranslateForm(F);
+    Check(TSuiteButton(F.FindComponent('ResinStepBtn')).Caption = 'Configurar resina...', 'MultiSlicer back to Portuguese');
 
     Writeln('MultiSlicer GUI: OK (suite UI, centering, validation, profiles, start/end G-code, persistence, 3D scene, picking, transform panel, undo, labels, quality profiles, supports, pillars, blockers, brim, raft, layers, export, 3D preview, threaded slicing, project, mesh check, drag and drop, equipment)');
   finally F.Free; Mesh.Free; DeleteFile(ProfileDir + PathDelim + 'multislicer.json'); RemoveDir(ProfileDir + PathDelim + 'materials'); RemoveDir(ProfileDir + PathDelim + 'quality'); RemoveDir(ProfileDir); G.Free; DeleteFile(FN); DeleteFile(Output); DeleteFile(BadOutput); DeleteFile(EqFile); DeleteFile(EqFile + '.bak'); end;

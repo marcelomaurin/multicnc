@@ -1698,7 +1698,7 @@ end;
 
 procedure TMultiPhysicsForm.HeaderResize(Sender: TObject);
 begin
-  Badge.Left := Max(400, Header.ClientWidth - Badge.Width - 24);
+  Badge.Left := Max(400, Header.RightEdge - Badge.Width - 24);
 end;
 
 function ConfigFile: string;

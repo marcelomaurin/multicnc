@@ -18,15 +18,19 @@
 |---|---|---|
 | 0 Base | concluída (08/10) | Clipper2 em `src/shared/clipper2` (licença Boost) com duas correções para o FPC no Linux (comparação com `MaxDouble`, ver o README da pasta); emissor comum `src/shared/multisuite_gcode_writer.pas` com o cabeçalho `MS-...`, verificação (`SuiteCheckGCode`) e leitura (`SuiteParseHeader`). A migração do RouterPCB para o emissor comum fica para depois (ele segue com o emissor próprio, já testado). |
 | 1 Material, zero e projeto | concluída (08/10) | `makerouter_types` (material, 9 pontos de zero, Z no topo ou na mesa, ferramentas com padrões de exemplo), `makerouter_project` (formas paramétricas, percursos, `ToOutput`, JSON `.mrouter`, exemplo "Placa exemplo"). |
-| 2 Desenho 2D | parcial | Formas: retângulo (cantos arredondados), círculo, elipse, polígono, estrela, polilinha, texto (fonte de traço do MakePCB, para gravação), com rotação. Na tela: adicionar, editar medidas, duplicar, excluir, centralizar, seleção por clique (Shift soma) e arrastar (passo de 1 mm). Offset/booleanas via `makerouter_clip`. **Faltam** importação DXF/SVG, soldar/subtrair na tela, texto TrueType e desfazer. |
+| 2 Desenho 2D | parcial | Formas: retângulo (cantos arredondados), círculo, elipse, polígono, estrela, polilinha, texto (fonte de traço do MakePCB, para gravação), com rotação. Na tela: adicionar, editar medidas, duplicar, excluir, centralizar, seleção por clique (Shift soma) e arrastar (passo de 1 mm). Offset/booleanas via `makerouter_clip`. **Importação DXF/SVG (11/12):** `src/geom/makerouter_import.pas`, sem LCL; DXF (LINE, LWPOLYLINE com bulge, POLYLINE, CIRCLE, ARC, ELLIPSE, SPLINE, `$INSUNITS`) e SVG (path completo, formas, transform, viewBox, unidades); emenda trechos soltos em contornos fechados; cada caminho vira uma polilinha; fora do material, centraliza. **Faltam** soldar/subtrair na tela, texto TrueType e desfazer. |
 | 3 Percursos 2,5D | concluída (08/10) | `makerouter_cam`: perfil (fora/dentro/na linha, concordante/discordante, rampa, sobremetal, pontes por altura), bolsão (anéis de offset ligados sem subir, ilhas), furação (bicadas), gravação. |
 | 4 Simulação, saída e suíte | concluída (08/10) | `makerouter_sim` (mapa de alturas, fresa reta/esférica/V, imagem sombreada com sombra e profundidade), `makerouter_gcode` (um arquivo por ferramenta ou único com M0, zero virtual, cabeçalho do contrato), interface real (`makerouter_view`, `makerouter_main`, 6 etapas), MultiCNC reconhece qualquer `-> MultiCNC (CNC Router)` e mostra no log o zero, o material e a caixa (`MS-...`), Central de Testes, CI `makerouter-ci.yml`, instalador 0.05 (`bin/setup_multcnc_005.exe`). |
-| 5 V-Carve | pendente | |
+| 5 V-Carve | concluída (11/12) | `tpVCarve` (no fim do enum). Anéis de offset para dentro a cada 0,1 mm, cada um na profundidade `StartDepth + d / tan(A/2)`: o cone encosta no vetor e reproduz a parede em V. Profundidade máxima e altura do cone limitam: daí em diante o fundo é plano, limpo pela V com crista de 0,05 mm ou por um bolsão com fresa reta ligado (`vcarveOf` no `.mrouter`), que usa sobremetal igual ao início do fundo plano. A V então só faz as paredes e os cantos. Anéis do mais fundo ao mais raso, ligados sem subir dentro da área já aberta; respeita a profundidade por passada. Botões **V-Carve** e **Limpeza do V** na etapa 4. |
 | 6 Relevo 3D | pendente | |
 
-Testes: `tests/test_makerouter_ui.lpr`, 21 checks (Linux GTK2 e Win64/Wine): exemplo,
-cálculo, simulação, validação, exportação de 4 programas e recusa de profundidade inválida.
-`tests/test_makerouter.lpr`, 92 checks passando no Linux e no Win64 com checagem de faixa e
+Testes: `tests/test_makerouter_ui.lpr`, 29 checks (Linux GTK2 e Win64/Wine): exemplo,
+cálculo, simulação, validação, exportação de 4 programas, recusa de profundidade inválida e
+importação SVG com V-Carve e limpeza (2 programas).
+`tests/test_makerouter.lpr`, 141 checks passando (49 novos de V-Carve e DXF/SVG: eixo medial
+de um retângulo de largura L a `L/2 / tan(A/2)`, nenhum ponto além da parede em V, fundo
+plano, limpeza ligada, anel com furo, JSON, G-code, LINE soltas emendadas, bulge, POLYLINE,
+SPLINE, polegadas, viewBox, transform, arcos e px), no Linux e no Win64 com checagem de faixa e
 variáveis locais embaralhadas (`-Cr -gt`): Clipper, 9 pontos de zero, formas, JSON, níveis de
 profundidade, perfil a R da forma, pontes, bolsão limpo por completo sem invadir a parede,
 furação com bicadas, gravação, G-code aceito pelo contrato, pelo validador e pelo analisador

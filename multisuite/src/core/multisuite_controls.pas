@@ -18,8 +18,8 @@ unit multisuite_controls;
 interface
 
 uses
-  Classes, SysUtils, Math, Controls, Graphics, LCLType, LazUTF8,
-  multisuite_icons;
+  Classes, SysUtils, Math, Controls, Graphics, StdCtrls, Forms, LCLType, LazUTF8,
+  multisuite_icons, multisuite_i18n;
 
 type
   TSuiteButtonStyle = (sbsSolid, sbsSoft, sbsOutline);
@@ -96,16 +96,25 @@ type
 
   TSuiteHeader = class(TCustomControl)
   private
-    FTitle, FSubtitle: string;
+    FTitle, FSubtitle, FOrigSubtitle: string;
     FIconKind: TSuiteIconKind;
     FIcon: TBitmap;
     FColorFrom, FColorTo: TColor;
+    FLangCombo: TComboBox;
+    FOnLangChange: TNotifyEvent;
+    FInitialTranslated: Boolean;
+    procedure LangComboChanged(Sender: TObject);
   protected
     procedure Paint; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     procedure Setup(const ATitle, ASubtitle: string; AIcon: TSuiteIconKind);
+    procedure SyncLanguage;
+    { borda direita livre para controles do aplicativo (a esquerda do seletor de idioma) }
+    function RightEdge: Integer;
+    property LangCombo: TComboBox read FLangCombo;
+    property OnLangChange: TNotifyEvent read FOnLangChange write FOnLangChange;
     property OnResize;
   end;
 
@@ -558,12 +567,31 @@ end;
 { TSuiteHeader                                                                 }
 
 constructor TSuiteHeader.Create(AOwner: TComponent);
+var
+  L: TSuiteLang;
 begin
   inherited Create(AOwner);
   FColorFrom := clSuiteNavy;
   FColorTo := clSuiteNavy2;
   DoubleBuffered := True;
   ControlStyle := ControlStyle + [csAcceptsControls];
+  if (AOwner is TCustomForm) and
+     ((Application = nil) or (Application.MainForm = nil) or (Application.MainForm = AOwner)) then
+  begin
+    FLangCombo := TComboBox.Create(Self);
+    FLangCombo.Parent := Self;
+    FLangCombo.Align := alRight;
+    FLangCombo.Width := 130;
+    FLangCombo.BorderSpacing.Top := 16;
+    FLangCombo.BorderSpacing.Bottom := 16;
+    FLangCombo.BorderSpacing.Right := 10;
+    FLangCombo.BorderSpacing.Left := 6;
+    FLangCombo.Style := csDropDownList;
+    for L := Low(TSuiteLang) to High(TSuiteLang) do
+      FLangCombo.Items.Add(SUITE_LANG_NAMES[L]);
+    FLangCombo.ItemIndex := Ord(SuiteCurrentLang);
+    FLangCombo.OnChange := @LangComboChanged;
+  end;
 end;
 
 destructor TSuiteHeader.Destroy;
@@ -575,17 +603,58 @@ end;
 procedure TSuiteHeader.Setup(const ATitle, ASubtitle: string; AIcon: TSuiteIconKind);
 begin
   FTitle := ATitle;
-  FSubtitle := ASubtitle;
+  FOrigSubtitle := ASubtitle;
+  FSubtitle := SuiteTr(ASubtitle);
   FIconKind := AIcon;
   FreeAndNil(FIcon);
   FIcon := RenderSuiteIcon(AIcon, 44, clWhite, sifOutline, 1.5, clWhite, 0.14);
   Invalidate;
 end;
 
+function TSuiteHeader.RightEdge: Integer;
+begin
+  if (FLangCombo <> nil) and FLangCombo.Visible then
+    { calculado pela largura: no OnResize o alinhamento ainda pode estar pendente }
+    Result := ClientWidth - FLangCombo.BorderSpacing.Right - FLangCombo.Width - FLangCombo.BorderSpacing.Left
+  else
+    Result := ClientWidth;
+end;
+
+procedure TSuiteHeader.SyncLanguage;
+begin
+  if (FLangCombo <> nil) and (FLangCombo.ItemIndex <> Ord(SuiteCurrentLang)) then
+    FLangCombo.ItemIndex := Ord(SuiteCurrentLang);
+  if FOrigSubtitle <> '' then
+  begin
+    FSubtitle := SuiteTr(FOrigSubtitle);
+    Invalidate;
+  end;
+end;
+
+procedure TSuiteHeader.LangComboChanged(Sender: TObject);
+begin
+  if (FLangCombo = nil) or (FLangCombo.ItemIndex < 0) then Exit;
+  SuiteSetLang(TSuiteLang(FLangCombo.ItemIndex));
+  if FOrigSubtitle <> '' then
+    FSubtitle := SuiteTr(FOrigSubtitle);
+  Invalidate;
+  if Assigned(FOnLangChange) then
+    FOnLangChange(Self)
+  else if Owner <> nil then
+    SuiteTranslateForm(Owner);
+end;
+
 procedure TSuiteHeader.Paint;
 var
   X, Y: Integer;
 begin
+  if not FInitialTranslated then
+  begin
+    FInitialTranslated := True;
+    if (SuiteCurrentLang <> slPtBR) and (Owner <> nil) and
+       not Assigned(FOnLangChange) then
+      SuiteTranslateForm(Owner);
+  end;
   Canvas.GradientFill(ClientRect, FColorFrom, FColorTo, gdHorizontal);
   X := 20;
   if FIcon <> nil then

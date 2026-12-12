@@ -2,7 +2,8 @@ program multislicer;
 {$mode objfpc}{$H+}
 { MultiSlicer. Linha de comando:
     multislicer [--project <pasta>] [--file <modelo>] [modelo.stl ...]
-  --file vem do contexto da suite; arquivos .stl/.3mf soltos entram todos na mesa; um .mslice abre o projeto
+  --file vem do contexto da suite; arquivos .stl/.obj/.3mf soltos entram todos na mesa; um .mslice abre o projeto;
+  .gcode abre na previa de camadas e .ctb/.cbddlp na etapa de resina
   (abrir varios pelo Explorer ou arrastar para o executavel). }
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,SysUtils,Dialogs,multislicer_main,multisuite_context;
 {$R *.res}   { icone e versao (VersionInfo do .lpi) }
@@ -19,7 +20,7 @@ begin
   while I<=ParamCount do begin
     P:=ParamStr(I);
     if SameText(P,'--file')or SameText(P,'--project')then Inc(I)
-    else begin Ext:=LowerCase(ExtractFileExt(P));if((Ext='.stl')or(Ext='.3mf')or(Ext='.mslice'))and FileExists(P)then TryOpen(ExpandFileName(P));end;
+    else begin Ext:=LowerCase(ExtractFileExt(P));if((Ext='.mslice')or(SlicerFileKind(P)>0))and FileExists(P)then TryOpen(ExpandFileName(P));end;
     Inc(I);
   end;
   F.Show;Application.Run;

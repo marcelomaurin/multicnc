@@ -1,39 +1,58 @@
 # MultiCNC — Registro de bugs
 
-> **Estado revisado em 11/10/2026 na branch `fila`.**
+> **Estado revisado em 11/12/2026 (commit `08fa82a`, branch `fila`).**
 >
-> Esta revisão confronta a auditoria anterior com os fontes atuais. Os itens
-> BUG-009/BUG-010 (fluxo/encerramento laser) e BUG-013 (prontidão/reconhecimento
-> GRBL) foram corrigidos no código atual e são mantidos abaixo apenas como
-> histórico. Permanecem confirmados e pendentes o BUG-014 (limites de
-> velocidade/vazão e perfil do filamento) e o BUG-016 (log persistente das
-> últimas 24 horas). O diâmetro de filamento fixo em 1,75 mm faz parte do
-> BUG-014.
+> Esta revisão confronta cada item com os fontes atuais. Desde a revisão de
+> 11/10/2026 foram corrigidos o BUG-005 (3MF no MultiSlicer), o BUG-007
+> (transporte TCP no Linux) e o BUG-014 (diâmetro do filamento e limite de
+> vazão). BUG-002, BUG-004, BUG-006 e BUG-016 foram corrigidos em parte.
+> Seguem pendentes BUG-001, BUG-003, BUG-008, BUG-011 e BUG-015. O BUG-012
+> depende de um simulador fora deste repositório e não pôde ser conferido.
+> As seções abaixo guardam a análise original; a linha **Estado em
+> 11/12/2026** no início de cada uma diz o que mudou.
 
 ## Resumo do estado atual
 
-| Item | Estado em 11/10/2026 | Verificação |
+| Item | Estado em 11/12/2026 | Verificação nos fontes |
 |---|---|---|
-| BUG-009 — contagem da lista laser/framing | **CORRIGIDO** | `GetCount` usa `FLines.Count`, isto é, a lista efetivamente transmitida. |
-| BUG-010 — conclusão antes da confirmação do M5 | **CORRIGIDO** | `FFinishing` mantém a sessão em execução até a confirmação dos comandos finais; falha de envio leva a `ssError`. |
-| BUG-013 — conexão apresentada como controladora GRBL pronta | **CORRIGIDO** | `GetControllerReady` pode exigir `HasControllerReply` e bloqueia prontidão em `msConnecting`. |
-| BUG-014 — velocidade/vazão da impressão 3D | **ABERTO / CONFIRMADO** | Não há limite de vazão volumétrica; a UI permite até 500 mm/s e o perfil normal continua usando filamento 1,75 mm sem campo de diâmetro na tela. |
-| BUG-016 — log automático das últimas 24 horas | **ABERTO / CONFIRMADO** | Console segue limitado a 1.000 linhas em memória; salvamento é manual e não persiste 24 h. |
+| BUG-001 — pasta de fabricação bloqueada pelo lançador | **ABERTO** | `RunTool` (`multisuite_launcher.pas`) ainda só aceita `FileExists(AF)`; o MakePCB entrega a pasta Gerber/Excellon. |
+| BUG-002 — arquivo recebido da suíte fica só no título | **PARCIAL** | MultiCAD (`.mcad`) e MultiAssembly já chamam `OpenFile`. MultiCAM e MultiPhysics continuam só no título. O fonte do MultiPCB não está no repositório (só `multipcb.exe`). |
+| BUG-003 — exportação antiga do MakePCB após edição | **ABERTO** | `DocChanged` não limpa `FExportDir`; `OpenInTool` reaproveita a pasta existente. |
+| BUG-004 — tipo de máquina por produtor de G-code | **PARCIAL** | MultiSlicer reconhecido (`MS-MACHINE: printer3d` ou `-> MultiCNC (Impressora 3D)`). O MultiCAM ainda escreve `; MultiCAM -> MultiCNC`, que não seleciona CNC Router. Arquivo incompatível com conexão ativa não é bloqueado. |
+| BUG-005 — 3MF na aplicação MultiSlicer | **CORRIGIDO** | Diálogo e lista aceitam `.3mf`; a abertura usa `T3MFImporter.Load` pela extensão. |
+| BUG-006 — conversões do núcleo fora do fluxo normal | **PARCIAL** | CAD → Slicer corrigido (MultiCAD: **Abrir no MultiSlicer**). PCB/Assembly → Physics continua: o Physics carrega `BuildDemoMachine`. |
+| BUG-007 — Winsock2 no Linux | **CORRIGIDO (fontes)** | `multicnc_tcp_transport.pas` usa `{$IFDEF WINDOWS}Winsock2{$ELSE}Sockets...`. Falta confirmar no CI Linux. |
+| BUG-008 — Klipper sem protocolo no executor | **ABERTO** | `TProtocolKind = (pkGRBL, pkMarlin)`; sem detecção de `;FLAVOR:Klipper`. Decidir se Klipper faz parte do escopo. |
+| BUG-009 — contagem da lista laser/framing | **CORRIGIDO** | `GetCount` usa a lista efetivamente transmitida. |
+| BUG-010 — conclusão antes da confirmação do M5 | **CORRIGIDO** | `FFinishing` mantém a sessão até a confirmação dos comandos finais. |
+| BUG-011 — comentário da preparação laser sem `ok` no SimuCNC | **ABERTO** | `TransformGCodeForLaser` ainda insere `; === ... ===` e `EnqueueLines` envia comentários. Controladora GRBL real confirma linha de comentário; o impacto é no SimuCNC. |
+| BUG-012 — reset GRBL do SimuCNC responde como Marlin | **NÃO VERIFICADO** | Ctrl-X chama `Sim.Reset` do `TAIMarlinSimulator`, que está fora deste repositório. |
+| BUG-013 — conexão apresentada como GRBL pronta | **CORRIGIDO** | `GetControllerReady` exige resposta da controladora. |
+| BUG-014 — velocidade/vazão da impressão 3D | **CORRIGIDO** | Campo **Diâmetro do filamento** e **Vazão máxima do hotend (mm3/s)**; `Slice` limita a velocidade pela vazão (`multislicer_pipeline.pas`) e `multislicer_template_limits` limita o G-code de template. |
+| BUG-015 — override laser com F duplicado | **ABERTO** | Com `OverrideSpeeds`, linha com `F` ganha outro `F` no fim e linha sem `F` não recebe o feed. LaserArt/LaserPCB desligam o override; afeta G-code manual. |
+| BUG-016 — log das últimas 24 horas | **PARCIAL** | `Trace` grava log integral por sessão (data, hora com ms, TX/RX) e **Save Log** salva esse arquivo. Falta: pasta do usuário (hoje é a pasta temporária com nome GUID), retenção/rotação de 24 h entre reinícios e exportação do período. |
 
 ### Prioridade atual
 
-1. **BUG-014 — impressão 3D:** adicionar diâmetro configurável e limite de
-   vazão volumétrica/capacidade de extrusão ao perfil e ao fatiamento.
-2. **BUG-016 — diagnóstico:** implementar log persistente, rotação e exportação
-   das últimas 24 horas.
+1. **BUG-015 — laser:** substituir o `F` existente e inserir quando faltar
+   (correção pequena, afeta a segurança do trabalho no override).
+2. **BUG-001 e BUG-003 — MakePCB → LaserPCB/RouterPCB:** aceitar pasta no
+   lançador e invalidar a exportação ao editar a placa.
+3. **BUG-016 — diagnóstico:** mover o log para a pasta do usuário com retenção
+   de 24 h e exportação.
+4. **BUG-002/004/006 restantes:** abertura de arquivo no MultiCAM/MultiPhysics,
+   cabeçalho de contrato no MultiCAM e importação real no MultiPhysics.
+5. **BUG-011:** filtrar comentários da lista enviada (ou fazer o SimuCNC
+   confirmar comentário com `ok`).
 
-### Nota sobre os itens laser e GRBL
+### Nota sobre os itens corrigidos
 
-A auditoria anterior descreve corretamente o código existente no commit então
-avaliado, mas esses achados não devem mais ser apresentados como bugs ativos.
-As seções históricas permanecem neste documento para rastreabilidade.
+As seções dos itens corrigidos permanecem neste documento para
+rastreabilidade; a análise descreve o código do commit avaliado na época.
 
 ## BUG-001 — Pasta de fabricação bloqueada pelo lançador
+
+**Estado em 11/12/2026:** **ABERTO.** `RunTool` continua exigindo `FileExists(AF)` para o artefato.
 
 **Evidência:** confirmada nos fontes.
 
@@ -60,6 +79,8 @@ ferramenta de destino; manter a rejeição de caminhos inexistentes. Testar tamb
 pastas com espaços e caminhos relativos ao projeto.
 
 ## BUG-002 — Arquivo recebido da suíte fica apenas no título
+
+**Estado em 11/12/2026:** **PARCIAL.** MultiCAD e MultiAssembly carregam o arquivo; MultiCAM e MultiPhysics não. Fonte do MultiPCB ausente do repositório.
 
 **Evidência:** confirmada nos fontes.
 
@@ -92,6 +113,8 @@ tratar a mudança de título como abertura do projeto.
 
 ## BUG-003 — Exportação antiga do MakePCB permanece disponível após edição
 
+**Estado em 11/12/2026:** **ABERTO.** `DocChanged` não limpa `FExportDir`.
+
 **Evidência:** confirmada nos fontes; o conteúdo obsoleto no destino ainda
 precisa de reprodução funcional.
 
@@ -116,6 +139,8 @@ exigir regeneração antes da passagem à ferramenta seguinte. Uma revisão ou h
 do documento pode vincular a exportação à versão que a originou.
 
 ## BUG-004 — Tipo de máquina não acompanha todos os produtores de G-code
+
+**Estado em 11/12/2026:** **PARCIAL.** MultiSlicer reconhecido; MultiCAM ainda não (cabeçalho `; MultiCAM -> MultiCNC`), e não há bloqueio com conexão ativa incompatível.
 
 **Evidência:** confirmada nos fontes; incompatibilidade durante execução física
 é um impacto inferido.
@@ -152,6 +177,8 @@ que todo arquivo `.gcode` pertence ao modo de máquina atualmente selecionado.
 
 ## BUG-005 — 3MF suportado no núcleo, mas não na aplicação MultiSlicer
 
+**Estado em 11/12/2026:** **CORRIGIDO.** `OpenFile` escolhe `T3MFImporter` pela extensão e o diálogo oferece STL e 3MF.
+
 **Evidência:** confirmada nos fontes; conversão de núcleo aprovada no CI.
 
 Existe `T3MFImporter` e o teste paramétrico do CAD exporta 3MF e o importa para o
@@ -174,6 +201,8 @@ tenta tratá-lo como STL.
 abertura da aplicação e preservar o modelo atual quando houver falha na leitura.
 
 ## BUG-006 — Conversões do núcleo não estão disponíveis no fluxo normal
+
+**Estado em 11/12/2026:** **PARCIAL.** CAD → Slicer corrigido (**Abrir no MultiSlicer** no MultiCAD); PCB/Assembly → Physics ainda usa `BuildDemoMachine`.
 
 **Evidência:** confirmada nos fontes; testes dessas conversões aprovados no CI.
 
@@ -211,6 +240,8 @@ parâmetros e conexões; não substituir silenciosamente o projeto por uma demo.
 
 ## BUG-007 — Sessão TCP usa código específico de Windows no Linux
 
+**Estado em 11/12/2026:** **CORRIGIDO NOS FONTES.** `Winsock2` só em `{$IFDEF WINDOWS}`; falta confirmar no CI Linux.
+
 **Evidência:** confirmada nos fontes e no CI do commit avaliado.
 
 Existem duas implementações de transporte TCP. `multicnc_tcp.pas` usa
@@ -241,6 +272,8 @@ a unidade. Validar o controlador real da aplicação, além do transporte isolad
 
 ## BUG-008 — G-code Klipper não tem protocolo correspondente no executor
 
+**Estado em 11/12/2026:** **ABERTO.** Sem `pkKlipper` nem detecção de `;FLAVOR:Klipper`.
+
 **Evidência:** confirmada nos fontes; resposta de um equipamento a esse envio
 não foi testada.
 
@@ -266,6 +299,8 @@ um protocolo incompatível. Implementar uma integração Klipper apenas se esse
 destino fizer parte do escopo de execução do MultiCNC.
 
 ## BUG-009 — Laser e framing percorrem a lista ativa com a contagem original
+
+**Estado em 11/12/2026:** **CORRIGIDO** (revisão de 11/10/2026).
 
 **Evidência:** confirmada nos fontes; efeito no equipamento ainda não testado.
 Relacionado ao relato de término incorreto do trabalho laser.
@@ -310,6 +345,8 @@ passadas e framing com registro do conteúdo enviado, não apenas do estado fina
 
 ## BUG-010 — Desligamento laser não faz parte da conclusão confirmada
 
+**Estado em 11/12/2026:** **CORRIGIDO** (revisão de 11/10/2026).
+
 **Evidência:** confirmada nos fontes; permanência física do feixe é impacto
 inferido. **Prioridade crítica** por envolver o desligamento relatado.
 
@@ -353,6 +390,8 @@ for possível confirmar o desligamento. A confirmação serial deve ser
 distinguida da execução física concluída.
 
 ## BUG-011 — Comentário da preparação laser fica sem confirmação no SimuCNC
+
+**Estado em 11/12/2026:** **ABERTO.** Os comentários da preparação laser ainda são enviados; afeta o SimuCNC.
 
 **Evidência:** confirmada na combinação dos fontes do MultiCNC e da dependência
 consultada; reprodução executável ainda pendente. Explica um caminho concreto
@@ -409,6 +448,8 @@ Cobrir o percurso real de preparação laser até o simulador.
 
 ## BUG-012 — Reset GRBL do SimuCNC responde com identificação Marlin
 
+**Estado em 11/12/2026:** **NÃO VERIFICADO.** Depende do `TAIMarlinSimulator`, fora deste repositório.
+
 **Evidência:** confirmada na combinação dos fontes e da dependência consultada.
 Relacionada ao controle/reconhecimento da CNC; não comprova a causa de uma
 falha inicial de conexão a uma máquina física.
@@ -449,6 +490,8 @@ seguida de novo comando por TCP e serial em router e laser. Não aceitar
 indiscriminadamente uma identificação de outro firmware para contornar a falha.
 
 ## BUG-013 — Conexão aberta é apresentada como controladora reconhecida
+
+**Estado em 11/12/2026:** **CORRIGIDO** (revisão de 11/10/2026).
 
 **Evidência:** confirmada nos fontes como falha de validação de prontidão.
 O relato de CNC não reconhecida permanece sem causa específica comprovada.
@@ -492,6 +535,8 @@ quando não houver comunicação válida. Para o caso relatado, obter porta ou
 endpoint, baud, firmware, versão do executável e log de conexão TX/RX.
 
 ## BUG-014 — Velocidade 3D não considera limites de vazão e perfil do filamento
+
+**Estado em 11/12/2026:** **CORRIGIDO.** Diâmetro do filamento e vazão máxima configuráveis; `Slice` limita a velocidade pela vazão.
 
 **Evidência:** lacunas confirmadas nos fontes; causa da velocidade excessiva
 relatada ainda não reproduzida. O cálculo básico de extrusão existe.
@@ -561,6 +606,8 @@ validar o tempo de movimentos/extrusão no simulador e no equipamento adequado.
 
 ## BUG-015 — Override laser produz F duplicado e ignora linhas sem F
 
+**Estado em 11/12/2026:** **ABERTO.** `TransformGCodeForLaser` ainda concatena `F` e não insere em linha sem `F`.
+
 **Evidência:** confirmada nos fontes; rejeição prevista no parser do SimuCNC
 consultado. Relacionada à integração das configurações laser com o executor.
 
@@ -594,9 +641,11 @@ quando necessário. Não concatenar palavras duplicadas.
 
 ## BUG-016 — Falta log automático em arquivo das últimas 24 horas
 
+**Estado em 11/12/2026:** **PARCIAL.** Log integral por sessão (`Trace`) com ms e TX/RX; faltam pasta do usuário, retenção de 24 h e exportação.
+
 **Evidência:** confirmada nos fontes do fluxo de console do MultiCNC.
 **Solicitação do usuário:** gravar em arquivo o funcionamento do último dia,
-para permitir investigar laser, router e impressão 3D. **Estado:** aberto;
+para permitir investigar laser, router e impressão 3D. **Estado original:** aberto;
 requisito registrado para implementação.
 
 Atualmente, `Session.OnLog` alimenta `TMainForm.Log`, que mantém mensagens em

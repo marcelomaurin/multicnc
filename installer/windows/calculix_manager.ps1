@@ -4,11 +4,13 @@ param(
   [Parameter(Mandatory=$true)][ValidateSet('Status','Install','Rollback','Catalog')][string]$Action,
   [string]$ManifestPath,
   [string]$Version,
-  [string]$CatalogPath = (Join-Path $PSScriptRoot 'calculix_catalog.json'),
+  [string]$CatalogPath,
   [string]$Root = (Join-Path $env:LOCALAPPDATA 'MultiSuite\solvers\calculix'),
   [ValidateRange(1,600)][int]$TestTimeoutSec = 60
 )
 $ErrorActionPreference = 'Stop'
+# No PowerShell 5.1 $PSScriptRoot fica vazio nos padroes do param(); resolve aqui.
+if (!$CatalogPath) { $CatalogPath = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'calculix_catalog.json' }
 $Root = [IO.Path]::GetFullPath($Root)
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 $active = Join-Path $Root 'active.txt'

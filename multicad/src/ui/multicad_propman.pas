@@ -18,11 +18,11 @@ unit multicad_propman;
 interface
 
 uses
-  Classes, SysUtils, Math, Controls, StdCtrls, ExtCtrls, Forms, Graphics,
+  Classes, SysUtils, Math, Controls, StdCtrls, ExtCtrls, ComCtrls, Forms, Graphics,
   multicad_types, multicad_units, multicad_document, multicad_feature,
   multicad_refgeom, multicad_extrude, multicad_revolve, multicad_hole, multicad_pattern,
   multicad_blend, multicad_sketch, multicad_threadop, multicad_gears, multicad_gear,
-  multicad_threads, multicad_sweepop, multisuite_controls,
+  multicad_threads, multicad_sweepop, multicad_scale, multisuite_controls,
   multisuite_icons, multicad_log;
 
 type
@@ -82,6 +82,14 @@ type
     edBlendR, edChD1, edChD2, edChAng, edShellT: TEdit;
     cbChMode: TComboBox;
     ckChFlip, ckShellOut: TCheckBox;
+    { redimensionar (escala) }
+    pcScale: TPageControl;
+    edScaleTarget, edScaleX, edScaleY, edScaleZ, edScalePct: TEdit;
+    FScaleOrigDX, FScaleOrigDY, FScaleOrigDZ: Double;
+    procedure BuildScale(S: TCadScale);
+    procedure ReadScale(S: TCadScale);
+    procedure ScaleTabChanged(Sender: TObject);
+    procedure ScaleResetClick(Sender: TObject);
     procedure BuildThread(T: TCadModelThread);
     procedure ReadThread(T: TCadModelThread);
     procedure BuildGear(G: TCadGear);
@@ -130,6 +138,9 @@ type
     function SetPickedRef(const ARef: string): Boolean;
     procedure ShowMessageText(const S: string; IsError: Boolean);
     procedure SetExtrudeDepth(Direction: Integer; Depth: Double; const Expr: string = '');
+    procedure SetScaleSourceSize(DX, DY, DZ: Double);
+    procedure SetScaleAxes(SX, SY, SZ: Double);
+    function IsScaleAxesMode: Boolean;
     { Texto calculado pela reconstrucao (medida da rosca, medidas da engrenagem). }
     procedure RefreshInfo;
     { Referencias da lista (arestas/faces do filete, chanfro ou casca). }
@@ -440,6 +451,12 @@ begin
   edGCenter := nil;
   edSwProfile := nil;
   edSwPath := nil;
+  pcScale := nil;
+  edScaleTarget := nil;
+  edScaleX := nil;
+  edScaleY := nil;
+  edScaleZ := nil;
+  edScalePct := nil;
 end;
 
 function TCadPropManager.NewLabel(const S: string; Bold: Boolean): TLabel;
@@ -736,6 +753,8 @@ begin
       BuildThread(TCadModelThread(F))
     else if F is TCadGear then
       BuildGear(TCadGear(F))
+    else if F is TCadScale then
+      BuildScale(TCadScale(F))
     else
       NewLabel('Sem parâmetros editáveis');
   finally
@@ -1510,6 +1529,260 @@ end;
 
 { ---------- eventos ---------- }
 
+{ ---------- redimensionar (escala) ---------- }
+
+procedure TCadPropManager.SetScaleSourceSize(DX, DY, DZ: Double);
+var
+  S: TCadScale;
+begin
+  if DX > CAD_TOL then FScaleOrigDX := DX else FScaleOrigDX := 100.0;
+  if DY > CAD_TOL then FScaleOrigDY := DY else FScaleOrigDY := 100.0;
+  if DZ > CAD_TOL then FScaleOrigDZ := DZ else FScaleOrigDZ := 100.0;
+  if not (FFeature is TCadScale) then Exit;
+  S := TCadScale(FFeature);
+  FUpdating := True;
+  try
+    if edScaleX <> nil then
+    begin
+      edScaleX.Text := CadFmt(FScaleOrigDX * S.ScaleX, 2);
+      edScaleX.Color := clWindow;
+    end;
+    if edScaleY <> nil then
+    begin
+      edScaleY.Text := CadFmt(FScaleOrigDY * S.ScaleY, 2);
+      edScaleY.Color := clWindow;
+    end;
+    if edScaleZ <> nil then
+    begin
+      edScaleZ.Text := CadFmt(FScaleOrigDZ * S.ScaleZ, 2);
+      edScaleZ.Color := clWindow;
+    end;
+    if edScalePct <> nil then
+    begin
+      edScalePct.Text := CadFmt(S.ScaleX * 100.0, 2);
+      edScalePct.Color := clWindow;
+    end;
+  finally
+    FUpdating := False;
+  end;
+end;
+
+procedure TCadPropManager.SetScaleAxes(SX, SY, SZ: Double);
+var
+  S: TCadScale;
+begin
+  if not (FFeature is TCadScale) then Exit;
+  if (SX <= 0.001) or (SY <= 0.001) or (SZ <= 0.001) then Exit;
+  S := TCadScale(FFeature);
+  S.ScaleX := SX;
+  S.ScaleY := SY;
+  S.ScaleZ := SZ;
+  FUpdating := True;
+  try
+    if edScaleX <> nil then
+    begin
+      edScaleX.Text := CadFmt(FScaleOrigDX * S.ScaleX, 2);
+      edScaleX.Color := clWindow;
+    end;
+    if edScaleY <> nil then
+    begin
+      edScaleY.Text := CadFmt(FScaleOrigDY * S.ScaleY, 2);
+      edScaleY.Color := clWindow;
+    end;
+    if edScaleZ <> nil then
+    begin
+      edScaleZ.Text := CadFmt(FScaleOrigDZ * S.ScaleZ, 2);
+      edScaleZ.Color := clWindow;
+    end;
+    if edScalePct <> nil then
+    begin
+      edScalePct.Text := CadFmt(S.ScaleX * 100.0, 2);
+      edScalePct.Color := clWindow;
+    end;
+  finally
+    FUpdating := False;
+  end;
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+function TCadPropManager.IsScaleAxesMode: Boolean;
+begin
+  Result := (FFeature is TCadScale) and (pcScale <> nil) and (pcScale.ActivePageIndex = 0);
+end;
+
+procedure TCadPropManager.BuildScale(S: TCadScale);
+var
+  TabAxes, TabProp: TTabSheet;
+  Y: Integer;
+  Btn: TSuiteButton;
+
+  function TabLabel(AParent: TWinControl; const Text: string; AY: Integer): TLabel;
+  begin
+    Result := TLabel.Create(FBox);
+    Result.Parent := AParent;
+    Result.Left := 8;
+    Result.Top := AY;
+    Result.Caption := Text;
+    Result.Font.Color := clSuiteText;
+  end;
+
+  function TabEdit(AParent: TWinControl; const AText: string; AY: Integer;
+    ReadOnlyRef: Boolean = False): TEdit;
+  begin
+    Result := TEdit.Create(FBox);
+    Result.Parent := AParent;
+    Result.SetBounds(8, AY, 194, 24);
+    Result.Text := AText;
+    Result.OnChange := @Changed;
+    if ReadOnlyRef then
+    begin
+      Result.ReadOnly := True;
+      Result.OnEnter := @RefEnter;
+    end;
+  end;
+
+begin
+  if FScaleOrigDX <= CAD_TOL then FScaleOrigDX := 100.0;
+  if FScaleOrigDY <= CAD_TOL then FScaleOrigDY := 100.0;
+  if FScaleOrigDZ <= CAD_TOL then FScaleOrigDZ := 100.0;
+
+  Section('Escala / Redimensionar');
+  pcScale := TPageControl.Create(FBox);
+  pcScale.Parent := FBox;
+  pcScale.SetBounds(6, FY, 224, 290);
+
+  TabAxes := TTabSheet.Create(pcScale);
+  TabAxes.PageControl := pcScale;
+  TabAxes.Caption := 'Eixos (mm)';
+
+  TabProp := TTabSheet.Create(pcScale);
+  TabProp.PageControl := pcScale;
+  TabProp.Caption := 'Proporção (%)';
+
+  { Aba 1: Eixos (mm) }
+  Y := 8;
+  TabLabel(TabAxes, 'Corpo (clique na vista)', Y);
+  Inc(Y, 18);
+  edScaleTarget := TabEdit(TabAxes, S.TargetBody, Y, True);
+  FActiveRef := edScaleTarget;
+  edScaleTarget.Color := ACTIVE_REF_COLOR;
+  Inc(Y, 30);
+
+  TabLabel(TabAxes, 'X (mm)', Y);
+  Inc(Y, 18);
+  edScaleX := TabEdit(TabAxes, CadFmt(FScaleOrigDX * S.ScaleX, 2), Y);
+  Inc(Y, 28);
+
+  TabLabel(TabAxes, 'Y (mm)', Y);
+  Inc(Y, 18);
+  edScaleY := TabEdit(TabAxes, CadFmt(FScaleOrigDY * S.ScaleY, 2), Y);
+  Inc(Y, 28);
+
+  TabLabel(TabAxes, 'Z (mm)', Y);
+  Inc(Y, 18);
+  edScaleZ := TabEdit(TabAxes, CadFmt(FScaleOrigDZ * S.ScaleZ, 2), Y);
+  Inc(Y, 32);
+
+  Btn := TSuiteButton.Create(FBox);
+  Btn.Parent := TabAxes;
+  Btn.SetBounds(8, Y, 194, 26);
+  Btn.Caption := 'Restaurar 100%';
+  Btn.SetLook(sbsSoft, clSuitePrimary, sikUndo);
+  Btn.OnClick := @ScaleResetClick;
+  Inc(Y, 32);
+
+  TabLabel(TabAxes, 'Arraste as setas X, Y, Z na vista', Y);
+
+  { Aba 2: Proporção (%) }
+  Y := 12;
+  TabLabel(TabProp, 'Proporção uniforme (%)', Y);
+  Inc(Y, 20);
+  edScalePct := TabEdit(TabProp, CadFmt(S.ScaleX * 100.0, 2), Y);
+  Inc(Y, 34);
+
+  Btn := TSuiteButton.Create(FBox);
+  Btn.Parent := TabProp;
+  Btn.SetBounds(8, Y, 194, 26);
+  Btn.Caption := 'Restaurar 100%';
+  Btn.SetLook(sbsSoft, clSuitePrimary, sikUndo);
+  Btn.OnClick := @ScaleResetClick;
+
+  if S.Mode = csmProportional then
+    pcScale.ActivePageIndex := 1
+  else
+    pcScale.ActivePageIndex := 0;
+  pcScale.OnChange := @ScaleTabChanged;
+  Inc(FY, 296);
+end;
+
+procedure TCadPropManager.ReadScale(S: TCadScale);
+var
+  VX, VY, VZ, VPct: Double;
+begin
+  if edScaleTarget <> nil then
+    S.TargetBody := Trim(edScaleTarget.Text);
+  if (pcScale <> nil) and (pcScale.ActivePageIndex = 1) then
+  begin
+    S.Mode := csmProportional;
+    if Num(edScalePct, VPct) and (VPct > 0.1) then
+    begin
+      S.ScaleX := VPct / 100.0;
+      S.ScaleY := S.ScaleX;
+      S.ScaleZ := S.ScaleX;
+    end;
+  end
+  else
+  begin
+    S.Mode := csmAxes;
+    if Num(edScaleX, VX) and (VX > CAD_TOL) and (FScaleOrigDX > CAD_TOL) then
+      S.ScaleX := VX / FScaleOrigDX;
+    if Num(edScaleY, VY) and (VY > CAD_TOL) and (FScaleOrigDY > CAD_TOL) then
+      S.ScaleY := VY / FScaleOrigDY;
+    if Num(edScaleZ, VZ) and (VZ > CAD_TOL) and (FScaleOrigDZ > CAD_TOL) then
+      S.ScaleZ := VZ / FScaleOrigDZ;
+  end;
+  FMsg.Caption := S.Validate;
+end;
+
+procedure TCadPropManager.ScaleTabChanged(Sender: TObject);
+var
+  S: TCadScale;
+begin
+  if FUpdating or not (FFeature is TCadScale) then Exit;
+  S := TCadScale(FFeature);
+  FUpdating := True;
+  try
+    if (pcScale <> nil) and (pcScale.ActivePageIndex = 1) then
+    begin
+      S.Mode := csmProportional;
+      S.ScaleY := S.ScaleX;
+      S.ScaleZ := S.ScaleX;
+      if edScalePct <> nil then
+      begin
+        edScalePct.Text := CadFmt(S.ScaleX * 100.0, 2);
+        edScalePct.Color := clWindow;
+      end;
+    end
+    else
+    begin
+      S.Mode := csmAxes;
+      if edScaleX <> nil then edScaleX.Text := CadFmt(FScaleOrigDX * S.ScaleX, 2);
+      if edScaleY <> nil then edScaleY.Text := CadFmt(FScaleOrigDY * S.ScaleY, 2);
+      if edScaleZ <> nil then edScaleZ.Text := CadFmt(FScaleOrigDZ * S.ScaleZ, 2);
+    end;
+  finally
+    FUpdating := False;
+  end;
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+procedure TCadPropManager.ScaleResetClick(Sender: TObject);
+begin
+  SetScaleAxes(1.0, 1.0, 1.0);
+end;
+
 procedure TCadPropManager.Changed(Sender: TObject);
 begin
   if FUpdating or (FFeature = nil) then
@@ -1533,7 +1806,9 @@ begin
     else if FFeature is TCadModelThread then
       ReadThread(TCadModelThread(FFeature))
     else if FFeature is TCadGear then
-      ReadGear(TCadGear(FFeature));
+      ReadGear(TCadGear(FFeature))
+    else if FFeature is TCadScale then
+      ReadScale(TCadScale(FFeature));
   finally
     FUpdating := False;
   end;

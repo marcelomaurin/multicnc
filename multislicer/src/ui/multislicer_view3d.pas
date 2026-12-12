@@ -152,7 +152,7 @@ function SlicerToCad(X, Y, Z: Double): TCadVec3; inline;
 
 implementation
 
-uses multislicer_view;
+uses multislicer_view, multisuite_i18n;
 
 const
   BED_TAG = 2000;
@@ -687,12 +687,12 @@ begin
   begin
     if (FToolpaths = nil) or (FToolpaths.LayerCount = 0) then HelpText := 'Fatie para ver as camadas'
     else HelpText := 'Arraste para girar  |  Shift: deslocar  |  roda: zoom  |  F: enquadrar  |  camada: deslizante acima';
-    Canvas.TextOut(90, ClientHeight - 22, HelpText);
+    Canvas.TextOut(90, ClientHeight - 22, SuiteTr(HelpText));
     if (FToolpaths <> nil) and (FToolpaths.LayerCount > 0) then DrawLegend;
     Exit;
   end;
   if (FScene = nil) or (FScene.Count = 0) then
-    HelpText := 'Abra um modelo STL ou 3MF'
+    HelpText := 'Abra um modelo STL, OBJ ou 3MF'
   else
     if FPickFace and FKeepPick then
       HelpText := 'Clique sob a parte saliente da peca para colocar uma haste  (Esc termina)'
@@ -700,7 +700,7 @@ begin
       HelpText := 'Clique na face da peca que deve ficar apoiada na mesa  (Esc cancela)'
     else
     HelpText := 'Clique na peca para selecionar e arraste para mover  |  direito: girar  |  Shift: deslocar  |  roda: zoom  |  F: enquadrar';
-  Canvas.TextOut(90, ClientHeight - 22, HelpText);
+  Canvas.TextOut(90, ClientHeight - 22, SuiteTr(HelpText));
 end;
 
 function TSlicerView3D.BedPoint(PX, PY: Integer; out P: TVec3): Boolean;

@@ -277,7 +277,7 @@ end;
 procedure TLaserArtForm.HeaderResize(Sender: TObject);
 begin
   if Badge = nil then Exit;
-  Badge.AnchorRight := Header.ClientWidth - 20;
+  Badge.AnchorRight := Header.RightEdge - 20;
   Badge.AutoFit;
 end;
 

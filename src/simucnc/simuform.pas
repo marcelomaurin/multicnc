@@ -132,7 +132,7 @@ end;
 procedure TMainForm.HeaderResize(Sender: TObject);
 begin
   if (HeaderBar = nil) or (StateBadge = nil) then Exit;
-  StateBadge.AnchorRight := HeaderBar.ClientWidth - 20;
+  StateBadge.AnchorRight := HeaderBar.RightEdge - 8;
   StateBadge.AutoFit;
 end;
 

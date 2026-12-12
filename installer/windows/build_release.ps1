@@ -97,6 +97,13 @@ $manifestArgs = @('tools\release_manifest.py','--app-dir',$app,'--version',$Vers
 if (-not $AllowDirty) { $manifestArgs += '--require-clean' }
 & $python @manifestArgs
 if ($LASTEXITCODE -ne 0) { throw 'Falha na validacao do manifesto.' }
+# O setup instala o CalculiX sem perguntar: a versao do .iss precisa estar aprovada no catalogo.
+$issText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'multisuite.iss') -Raw
+if ($issText -notmatch '#define CalculixVersion "([^"]+)"') { throw 'CalculixVersion ausente em multisuite.iss.' }
+$ccxVersion = $Matches[1]
+$ccxCatalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'calculix_catalog.json') -Raw | ConvertFrom-Json
+$ccxEntry = @($ccxCatalog.entries | Where-Object { $_.version -eq $ccxVersion -and $_.platform -eq 'windows' -and $_.arch -eq 'x64' -and $_.status -eq 'approved' -and $_.sha256 -match '^[a-fA-F0-9]{64}$' -and $_.licenseFile })
+if ($ccxEntry.Count -ne 1) { throw "CalculiX $ccxVersion nao esta aprovado (SHA-256 e licenseFile) em calculix_catalog.json." }
 & (Join-Path $PSScriptRoot 'prepare_images.ps1') -Version $Version
 $name = "setup_multcnc_$SetupSeq"
 & $iscc "-dSetupSeq=$SetupSeq" "-dOutputExeName=$name" (Join-Path $PSScriptRoot 'multisuite.iss')
