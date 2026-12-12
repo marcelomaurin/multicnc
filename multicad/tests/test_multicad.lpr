@@ -7,6 +7,7 @@ program test_multicad;
 {$mode objfpc}{$H+}
 
 uses
+  {$IFDEF UNIX}cthreads,{$ENDIF}
   SysUtils, Classes, Math, fpjson, multicad_types, multicad_units, multicad_materials,
   multicad_feature, multicad_refgeom, multicad_sketch, multicad_extrude,
   multicad_document, multicad_mesh, multicad_kernel, multicad_solver,
@@ -3380,6 +3381,144 @@ begin
   end;
 end;
 
+
+type
+  { Transport substitute: exercises the complete job without credentials,
+    network access or paid requests. Any unexpected request fails the test. }
+  TMockCadAIJob = class(TCadText3DJob)
+  public
+    Fixture: RawByteString;
+    MockProvider: TCadAIProvider;
+    Calls: Integer;
+    CancelOnDownload: Boolean;
+  protected
+    function Request(const URL: string; const Payload: RawByteString;
+      Download: Boolean; const ContentType: string = 'application/json'): RawByteString; override;
+  end;
+
+function TMockCadAIJob.Request(const URL: string; const Payload: RawByteString;
+  Download: Boolean; const ContentType: string): RawByteString;
+begin
+  Inc(Calls);
+  Result := '';
+  if Download then
+  begin
+    if (URL <> 'https://example.invalid/model.stl') or (Payload <> '') or
+       ((MockProvider = capMeshy) and (Calls <> 3)) or
+       ((MockProvider = capTripo) and (Calls <> 5)) then
+      raise Exception.Create('Unexpected mock download');
+    if CancelOnDownload then Cancel;
+    Exit(Fixture);
+  end;
+  if MockProvider = capMeshy then
+  begin
+    case Calls of
+      1: if (Pos('/text-to-3d', URL) > 0) and (Pos('preview', Payload) > 0) and
+          (Pos('stl', Payload) > 0) and (Pos('triangle', Payload) > 0) then
+           Exit('{"result":"mock-meshy"}');
+      2: if (Pos('/mock-meshy', URL) > 0) and (Payload = '') then
+           Exit('{"status":"SUCCEEDED","model_urls":{"stl":"https://example.invalid/model.stl"}}');
+    end;
+  end
+  else
+  begin
+    case Calls of
+      1: if (Pos('/generation/text-to-model', URL) > 0) and (Pos('prompt', Payload) > 0) then
+           Exit('{"code":0,"data":{"task_id":"mock-tripo"}}');
+      2: if (Pos('/tasks/mock-tripo', URL) > 0) and (Payload = '') then
+           Exit('{"code":0,"data":{"status":"success"}}');
+      3: if (Pos('/models/convert', URL) > 0) and (Pos('mock-tripo', Payload) > 0) and
+           (Pos('STL', Payload) > 0) then
+           Exit('{"code":0,"data":{"task_id":"mock-convert"}}');
+      4: if (Pos('/tasks/mock-convert', URL) > 0) and (Payload = '') then
+           Exit('{"code":0,"data":{"status":"success","output":{"model_url":"https://example.invalid/model.stl"}}}');
+    end;
+  end;
+  raise Exception.Create('Unexpected mock AI request');
+end;
+
+procedure TestAIJobPipeline;
+var
+  Source, Mesh: TCadMesh;
+  Feature: TCadGeneratedMesh;
+  Job: TMockCadAIJob;
+  Stream: TFileStream;
+  Temp, Err: string;
+  Data, OpenData: RawByteString;
+  Provider: TCadAIProvider;
+
+  procedure RunJob(AProvider: TCadAIProvider; const AData: RawByteString;
+    ASize: Double; ACancel, ExpectSuccess: Boolean; ExpectedCalls: Integer);
+  begin
+    Job := TMockCadAIJob.Create('fixture', 'test-key', CadAIDefaultModels[AProvider], ASize, AProvider);
+    try
+      Job.Fixture := AData;
+      Job.MockProvider := AProvider;
+      Job.CancelOnDownload := ACancel;
+      Job.Start;
+      Job.WaitFor;
+      Check(Job.Calls = ExpectedCalls, 'AI pipeline: expected transport call count');
+      Feature := Job.TakeFeature;
+      try
+        Check((Feature <> nil) = ExpectSuccess, 'AI pipeline: expected feature result');
+        if ExpectSuccess then
+        begin
+          Check(Job.ErrorMessage = '', 'AI pipeline: no errors on success');
+          if Feature <> nil then
+          begin
+            Mesh := Feature.BuildMesh;
+            try
+              Check(Mesh.IsClosed and (Mesh.Volume > 0), 'AI pipeline: valid solid');
+              Check(Feature.Provider = CadAIProviderNames[AProvider], 'AI pipeline: provider preserved');
+            finally
+              Mesh.Free;
+            end;
+          end;
+        end
+        else if not ACancel then
+          Check(Job.ErrorMessage <> '', 'AI pipeline: invalid input diagnosed');
+      finally
+        Feature.Free;
+      end;
+    finally
+      Job.Free;
+    end;
+  end;
+
+begin
+  Temp := GetTempFileName(GetTempDir(False), 'ai3');
+  Source := CadMakeBox(V3(0,0,0), V3(2,1,3), 'AI fixture');
+  try
+    if not CadExportSTL([Source], Temp, True, soYToZ, V3(0,0,0), 'fixture', Err) then
+    begin
+      Check(False, 'AI pipeline: create test STL ' + Err);
+      Exit;
+    end;
+    Stream := TFileStream.Create(Temp, fmOpenRead);
+    try
+      SetLength(Data, Stream.Size);
+      Stream.ReadBuffer(Data[1], Length(Data));
+    finally
+      Stream.Free;
+    end;
+    for Provider := Low(TCadAIProvider) to High(TCadAIProvider) do
+      if Provider = capMeshy then
+        RunJob(Provider, Data, 60, False, True, 3)
+      else
+        RunJob(Provider, Data, 60, False, True, 5);
+    OpenData := Copy(Data, 1, Length(Data)-50);
+    { Binary STL count: 12 triangles in box, remove one leaving an open edge. }
+    OpenData[81] := #11;
+    RunJob(capMeshy, OpenData, 60, False, False, 3);
+    RunJob(capMeshy, Copy(Data, 1, Length(Data)-1), 60, False, False, 3);
+    RunJob(capMeshy, Data, 0, False, False, 0);
+    RunJob(capMeshy, Data, 60, True, False, 3);
+  finally
+    Source.Free;
+    DeleteFile(Temp);
+  end;
+end;
+
 procedure TestAICompatibility;
 var
   Job: TCadText3DJob;
@@ -3462,6 +3601,7 @@ begin
   TestSweepAlongPath;
   TestGeneratedMesh;
   TestAICompatibility;
+  TestAIJobPipeline;
   Writeln(Format('MultiCAD: %d checks, %d falhas', [Passed + Failed, Failed]));
   if Failed > 0 then
     Halt(1);

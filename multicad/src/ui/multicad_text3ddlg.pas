@@ -249,6 +249,12 @@ begin
     CadLog('AI.UI.START', Format('provider=%s model=%s key_len=%d size_mm=%.2f image=%s',
       [ProviderName, FConfig.Models[Provider], Length(Key), FSize.Value, BoolToStr(ImageFile <> '', True)]));
     if ImageFile <> '' then Prompt := '';
+    { A failed new generation must not leave an old piece ready to insert. }
+    FPreview.SetModel(nil, nil);
+    FPreviewRebuild.Invalidate;
+    FPreviewDoc.NewPart;
+    FreeAndNil(FResult);
+    FInsert.Enabled := False;
     FJob := TCadText3DJob.Create(Prompt, Key, FConfig.Models[Provider], FSize.Value, Provider, ImageFile);
     FStatus.Caption := 'Iniciando geração em ' + ProviderName + '…';
     FJob.Start;

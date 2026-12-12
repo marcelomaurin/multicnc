@@ -5,7 +5,7 @@
 #
 # Uso: installer/linux/build_release.sh [amd64|arm64|armhf]   (padrao: amd64)
 #
-# Requisitos (Debian/Ubuntu): sudo apt install lazarus lcl-gtk2 dpkg-dev
+# Requisitos (Debian/Ubuntu): sudo apt install lazarus lcl-gtk2 dpkg-dev libcurl4-openssl-dev
 # Para arm64/armhf em maquina x86_64 e preciso um Free Pascal cruzado para o
 # alvo e binutils do alvo (veja installer/linux/README.md). Em uma maquina ARM
 # (ex.: Raspberry Pi) basta rodar sem argumento de cruzamento: o script detecta.
@@ -202,7 +202,7 @@ Version: $VERSION
 Section: science
 Priority: optional
 Architecture: $ARCH
-Depends: libgtk2.0-0 | libgtk2.0-0t64, libc6 (>= $GLIBC_MIN)
+Depends: libgtk2.0-0 | libgtk2.0-0t64, libcurl4 | libcurl4t64, libc6 (>= $GLIBC_MIN)
 Installed-Size: $SIZE
 Maintainer: Maurinsoft <marcelomaurinmartins@gmail.com>
 Homepage: https://github.com/marcelomaurin/multicnc

@@ -42,7 +42,21 @@ protege as chaves com DPAPI. No Linux, chaves digitadas valem para a sessão
 e as requisições HTTPS usam libcurl.
 
 O resultado é uma malha triangulada em escala uniforme pela maior dimensão.
-Para cotas individuais, esboços e sólidos STEP, use as operações paramétricas.
+Antes de aceitar uma nova geração, o aplicativo verifica o STL binário, as
+coordenadas, o fechamento e a orientação das arestas e o volume positivo.
+Uma malha aberta, inválida ou sem volume não fica disponível para inserção;
+nesses casos, tente outra descrição ou outro modelo. Cancelar interrompe a
+espera local; não garante o cancelamento remoto nem o estorno de créditos.
+Os logs não registram a chave nem a URL assinada do arquivo STL.
+
+O teste `TestAIJobPipeline` em `tests/test_multicad.lpr` usa respostas
+simuladas para Meshy e Tripo, incluindo conversão, download, malha aberta,
+STL truncado, dimensão inválida e cancelamento. Ele não consome créditos e
+não substitui um teste real com cada provedor e uma chave válida.
+No Linux, a compilação exige `libcurl4-openssl-dev`.
+
+Para cotas individuais, esboços e sólidos STEP, use as operações paramétricas;
+a geração por IA não reconstrói automaticamente o histórico paramétrico.
 
 ## Manual do usuário
 

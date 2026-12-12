@@ -56,15 +56,15 @@ implementation
 
 uses
   {$IFDEF WINDOWS}Windows, WinHttp,{$ELSE}ctypes, libcurl,{$ENDIF}
-  URIParser, jsonparser, multicad_mesh, multicad_log;
+  URIParser, jsonparser, Math, multicad_mesh, multicad_log;
 
 const
   MeshyURL = 'https://api.meshy.ai/openapi/v2/text-to-3d';
   TripoURL = 'https://openapi.tripo3d.ai/v3';
   JSONLimit = 1024 * 1024;
   TripoImageLimit = 20000000;
-  MeshyModels: array[0..7] of string = ('meshy-7.5', 'meshy-7.1', 'latest', 'meshy-6',
-    'meshy-6-lite', 'meshy-t2.5', 'meshy-t2', 'meshy-7');
+  MeshyModels: array[0..8] of string = ('meshy-7.5', 'meshy-7.1', 'latest', 'meshy-6',
+    'meshy-6-lite', 'meshy-t2.5', 'meshy-t2', 'meshy-7', 'meshy-t3-preview');
   TripoModels: array[0..5] of string = ('v3.1-20260211', 'v3.1', 'v3.0-20250812',
     'v2.5-20250123', 'P2-20260801', 'P1-20260311');
 
@@ -109,22 +109,6 @@ begin
   Result := CadAIDefaultModels[Provider];
 end;
 
-function MaskKeyInfo(const Key: string): string;
-begin
-  if Key = '' then Exit('len=0');
-  if Length(Key) >= 8 then
-    Result := Format('len=%d prefix=%s...', [Length(Key), Copy(Key, 1, 4)])
-  else
-    Result := Format('len=%d', [Length(Key)]);
-end;
-
-function SanitizeBodyForLog(const Body, Key: string): string;
-begin
-  Result := Copy(Body, 1, 500);
-  if Key <> '' then
-    Result := StringReplace(Result, Key, '[chave omitida]', [rfReplaceAll]);
-end;
-
 function ResponseObject(const Data: RawByteString): TJSONObject;
 var Value: TJSONData;
 begin
@@ -146,15 +130,14 @@ end;
 
 procedure CheckHTTP(Code: Integer; const Provider, URL, Body, Key: string);
 var
-  SafeBody, APIMsg, Detail: string;
+  APIMsg, Detail: string;
   Parsed: TJSONData;
   Obj, ErrObj: TJSONObject;
   APICode: Integer;
 begin
   if (Code >= 200) and (Code <= 299) then Exit;
-  SafeBody := SanitizeBodyForLog(Body, Key);
-  CadLog('AI.HTTP.ERROR', Format('provider=%s status=%d url=%s body=%s',
-    [Provider, Code, URL, SafeBody]));
+  CadLog('AI.HTTP.ERROR', Format('provider=%s status=%d url=%s',
+    [Provider, Code, URL]));
   APICode := 0;
   APIMsg := '';
   if Body <> '' then
@@ -198,9 +181,9 @@ constructor TCadText3DJob.Create(const APrompt, AKey, AModel: string;
   ASizeMM: Double; AProvider: TCadAIProvider; const AImageFile: string);
 begin
   inherited Create(True);
-  FPrompt := APrompt;
-  FKey := AKey;
-  FModel := AModel;
+  FPrompt := Trim(APrompt);
+  FKey := Trim(AKey);
+  FModel := Trim(AModel);
   FSizeMM := ASizeMM;
   FProvider := AProvider;
   FImageFile := AImageFile;
@@ -244,10 +227,9 @@ begin
         Body.Add('mode', 'preview');
         Body.Add('prompt', FPrompt);
         Body.Add('ai_model', FModel);
-        if Pos('meshy-t', FModel) = 1 then
-          Body.Add('model_type', 'smart-topology')
-        else
+        if Pos('meshy-t', FModel) <> 1 then
           Body.Add('should_remesh', True);
+        Body.Add('topology', 'triangle');
         Body.Add('target_polycount', 10000);
         Body.Add('target_formats', TJSONArray.Create(['stl']));
         Reply := ResponseObject(Request(MeshyURL, Body.AsJSON, False));
@@ -433,7 +415,10 @@ begin
     Body.Add('model', FModel);
     Body.Add('texture', False);
     Body.Add('pbr', False);
-    Body.Add('face_limit', 10000);
+    if (FModel = 'v3.1-20260211') or (FModel = 'v3.0-20250812') then
+      Body.Add('face_limit', 20000)
+    else
+      Body.Add('face_limit', 10000);
     if SameText(FModel, 'P2-20260801') then Body.Add('quad', False);
     ID := TripoSubmit(Path, Body);
     InterlockedExchange(FStage, 2);
@@ -452,31 +437,53 @@ begin
 end;
 
 procedure TCadText3DJob.Execute;
-var DownloadURL: string; Mesh: TCadMesh;
+var DownloadURL, MeshError: string; Mesh: TCadMesh; Data: RawByteString;
 begin
   try
     try
       if Terminated then Exit;
-      CadLog('AI.JOB.START', Format('provider=%s model=%s size_mm=%.2f image=%s key=%s',
-        [CadAIProviderNames[FProvider], FModel, FSizeMM, BoolToStr(FImageFile <> '', True),
-         MaskKeyInfo(FKey)]));
       if not CadAIModelCompatible(FProvider, FModel) then
         raise Exception.CreateFmt('O modelo "%s" não é compatível com o provedor %s.',
           [FModel, CadAIProviderNames[FProvider]]);
+      FModel := CadAINormalizeModel(FProvider, FModel);
+      if (FKey = '') or (Pos(#10, FKey) > 0) or (Pos(#13, FKey) > 0) or (Pos(#0, FKey) > 0) then
+        raise Exception.Create('Informe uma chave de API válida.');
+      if IsNan(FSizeMM) or IsInfinite(FSizeMM) or (FSizeMM < 0.1) or (FSizeMM > 100000) then
+        raise Exception.Create('Informe uma dimensão entre 0,1 e 100.000 mm.');
+      if (FImageFile = '') and (FPrompt = '') then
+        raise Exception.Create('Informe a descrição da peça.');
+      if (FImageFile <> '') and (FProvider <> capTripo) then
+        raise Exception.Create('A geração por imagem está disponível apenas na Tripo.');
+      CadLog('AI.JOB.START', Format('provider=%s model=%s size_mm=%.2f image=%s',
+        [CadAIProviderNames[FProvider], FModel, FSizeMM, BoolToStr(FImageFile <> '', True)]));
       InterlockedExchange(FStage, 1);
       if FProvider = capTripo then DownloadURL := GenerateTripo
       else DownloadURL := GenerateMeshy;
       if Terminated then Exit;
       InterlockedExchange(FStage, 3);
+      Data := Request(DownloadURL, '', True);
+      if Terminated then Exit;
       FFeature := TCadGeneratedMesh.Create;
       FFeature.Provider := CadAIProviderNames[FProvider];
       FFeature.FromImage := FImageFile <> '';
       FFeature.Prompt := FPrompt;
       FFeature.Model := FModel;
       FFeature.SizeMM := FSizeMM;
-      FFeature.SetSTL(Request(DownloadURL, '', True));
+      FFeature.SetSTL(Data);
       Mesh := FFeature.BuildMesh;
-      Mesh.Free;
+      try
+        if not Mesh.CheckClosed(MeshError) then
+          raise Exception.Create('A IA retornou uma malha aberta ou não orientada: ' + MeshError);
+        if Mesh.Volume <= 0 then
+          raise Exception.Create('A IA retornou uma malha sem volume positivo.');
+      finally
+        Mesh.Free;
+      end;
+      if Terminated then
+      begin
+        FreeAndNil(FFeature);
+        Exit;
+      end;
       CadLog('AI.JOB.OK', Format('provider=%s model=%s', [CadAIProviderNames[FProvider], FModel]));
     except
       on E: Exception do
@@ -530,6 +537,7 @@ function TCadText3DJob.Request(const URL: string; const Payload: RawByteString;
   Download: Boolean; const ContentType: string): RawByteString;
 var
   URI: TURI;
+  LogURL: string;
   Limit: Integer;
   {$IFDEF WINDOWS}
   Session, Connection, RequestHandle: HINTERNET;
@@ -556,9 +564,14 @@ begin
       ((FProvider = capTripo) and SameText(URI.Host, 'openapi.tripo3d.ai'))) then
     raise Exception.Create('O endereço não pertence ao provedor configurado.');
   Limit := JSONLimit;
-  if Download then Limit := CadGeneratedMaxBytes;
+  LogURL := URL;
+  if Download then
+  begin
+    Limit := CadGeneratedMaxBytes;
+    LogURL := 'https://' + URI.Host + '/[download]';
+  end;
   CadLog('AI.HTTP.REQ', Format('provider=%s url=%s download=%s payload_len=%d',
-    [CadAIProviderNames[FProvider], URL, BoolToStr(Download, True), Length(Payload)]));
+    [CadAIProviderNames[FProvider], LogURL, BoolToStr(Download, True), Length(Payload)]));
 
   {$IFDEF WINDOWS}
   Path := UTF8Decode(URI.Path + URI.Document);
@@ -606,8 +619,9 @@ begin
           end;
         until BytesRead = 0;
         CadLog('AI.HTTP.RESP', Format('provider=%s status=%d url=%s bytes=%d',
-          [CadAIProviderNames[FProvider], Status, URL, Length(Result)]));
-        CheckHTTP(Status, CadAIProviderNames[FProvider], URL, Result, FKey);
+          [CadAIProviderNames[FProvider], Status, LogURL, Length(Result)]));
+        if Download then CheckHTTP(Status, CadAIProviderNames[FProvider], LogURL, '', FKey)
+        else CheckHTTP(Status, CadAIProviderNames[FProvider], LogURL, Result, FKey);
       finally
         WinHttpCloseHandle(RequestHandle);
       end;
@@ -660,8 +674,9 @@ begin
       raise Exception.Create('Não foi possível ler o status da requisição HTTPS.');
     SetString(Result, PChar(Transfer.Stream.Memory), Transfer.Stream.Size);
     CadLog('AI.HTTP.RESP', Format('provider=%s status=%d url=%s bytes=%d',
-      [CadAIProviderNames[FProvider], Status, URL, Length(Result)]));
-    CheckHTTP(Status, CadAIProviderNames[FProvider], URL, Result, FKey);
+      [CadAIProviderNames[FProvider], Status, LogURL, Length(Result)]));
+    if Download then CheckHTTP(Status, CadAIProviderNames[FProvider], LogURL, '', FKey)
+        else CheckHTTP(Status, CadAIProviderNames[FProvider], LogURL, Result, FKey);
   finally
     if Client <> nil then curl_easy_cleanup(Client);
     curl_slist_free_all(Headers);
