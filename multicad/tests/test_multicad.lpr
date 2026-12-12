@@ -16,7 +16,7 @@ uses
   multicad_measure, multicad_textures, multicad_undo, multicad_threads, multicad_hole,
   multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import, multislicer_types, multislicer_mesh, multislicer_stl,
   multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh, multicad_sweepop,
-  multicad_text3d;
+  multicad_text3d, multicad_aireview;
 
 var
   Passed, Failed: Integer;
@@ -3430,6 +3430,41 @@ begin
   end;
 end;
 
+procedure TestAIReview;
+var D, Preview: TCadDocument; S: TCadSketch; X: TCadExtrude;
+    P: TCadAIProposal; Snapshot, Candidate, Summary, Err, JSON: string;
+begin
+  D := TCadDocument.Create; Preview := TCadDocument.Create;
+  try
+    S := D.AddSketch('plane:2'); S.AddRectangle(0,0,10,20);
+    X := D.AddExtrude(S.Id,5);
+    Snapshot := D.ToJSON;
+    Check(Pos('feature_id='+IntToStr(X.Id)+' parameter=depth',CadAIEditableParameters(D))>0,
+      'AI: depth listed for editable extrusion');
+    JSON := '{"analysis":"increase depth","action":{"feature_id":'+IntToStr(X.Id)+
+      ',"parameter":"depth","value":8}}';
+    Check(CadAIParseProposal(JSON,P,Err),'AI: parse numeric proposal '+Err);
+    Check(CadAIPreview(Snapshot,P,False,0.05,Candidate,Summary,Err),'AI: isolated geometry preview '+Err);
+    if Candidate <> '' then
+      if Preview.LoadFromJSON(Candidate,Err) then
+        Check(Near(TCadExtrude(Preview.FindById(X.Id)).Dir1.Depth,8),'AI: candidate uses approved value')
+      else Check(False,'AI: candidate reload '+Err);
+    Check(D.ToJSON=Snapshot,'AI: preview does not modify original');
+    P.Value := 0;
+    Check(not CadAIPreview(Snapshot,P,False,0.05,Candidate,Summary,Err),'AI: reject zero depth');
+    Check(Candidate='','AI: no candidate after failed validation');
+    Check(not CadAIParseProposal('{"analysis":"bad","action":{"feature_id":1,"parameter":"delete","value":1}}',P,Err),
+      'AI: reject unauthorized action');
+    Check(not CadAIParseProposal('{"analysis":"bad","action":{"feature_id":1.5,"parameter":"depth","value":1}}',P,Err),
+      'AI: reject fractional feature id');
+    Check(CadAIParseProposal('{"analysis":"manual review","action":null}',P,Err) and (P.FeatureId=0),
+      'AI: read-only analysis');
+    X.Dir1.DepthExpr := '5';
+    Check(Pos('feature_id='+IntToStr(X.Id)+' parameter=depth',CadAIEditableParameters(D))=0,
+      'AI: preserve expression-driven dimensions');
+  finally Preview.Free; D.Free; end;
+end;
+
 begin
   Passed := 0;
   Failed := 0;
@@ -3463,6 +3498,7 @@ begin
   TestSweepAlongPath;
   TestGeneratedMesh;
   TestAICompatibility;
+  TestAIReview;
   Writeln(Format('MultiCAD: %d checks, %d falhas', [Passed + Failed, Failed]));
   if Failed > 0 then
     Halt(1);
