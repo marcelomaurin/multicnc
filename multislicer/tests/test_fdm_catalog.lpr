@@ -19,7 +19,7 @@ begin
       GetPrinterModels(M.Brand,Names);Check(Names.IndexOf(M.Model)>=0,'UI model list');
       D:=MachinePrinterDef(C[K],'Oficina',0,0,0);
       Check((D.VendorWorkflow<>'') and (D.StartGCode='') and (D.EndGCode=''),'vendor workflow');
-      Check((D.Nozzle=0.4) and (D.FilamentDiameter=1.75) and (D.MaxPrintSpeed>0),'dimensional defaults');
+      Check(SameValue(D.Nozzle,0.4,1E-9) and SameValue(D.FilamentDiameter,1.75,1E-9) and (D.MaxPrintSpeed>0),'dimensional defaults');
       Check(FindPrinter(B,M.Brand+' '+M.Model)>=0,'slicer preset list');
       O:=PrinterToJSON(D);
       try D2:=PrinterFromJSON(O);Check(SamePrinter(D,D2),'metadata round trip');finally O.Free;end;
