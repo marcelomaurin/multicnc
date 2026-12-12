@@ -136,6 +136,10 @@ begin
         Writeln('  erro: ', F.Document.Feature(I).Name, ': ', F.Document.Feature(I).Message);
       end;
     Check(Errs = 0, 'reconstrucao sem erros');
+    EdRef := F.Document.ToJSON;
+    Check(Pos('TCadExtrude', F.BuildAIDiagnostic) > 0, 'diagnostico lista operacoes');
+    Check(Pos('deps=[', F.BuildAIDiagnostic) > 0, 'diagnostico lista dependencias');
+    Check(F.Document.ToJSON = EdRef, 'diagnostico nao modifica documento');
     Check(F.Rebuilder.BodyCount = 1, 'um corpo');
     Check(F.FeatureTree.Items.Count >= 8, 'arvore preenchida');
     Check(F.View3D.Raster.CountId(0) < F.View3D.Raster.Width * F.View3D.Raster.Height,

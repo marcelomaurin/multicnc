@@ -33,7 +33,7 @@ begin
     SetLength(InPaths[I],Length(Paths[I]));
     for J:=0 to High(Paths[I]) do begin InPaths[I][J].X:=Paths[I][J].X;InPaths[I][J].Y:=Paths[I][J].Y;end;
   end;
-  OutPaths:=SimplifyPaths(Union(InPaths,frNonZero,6),PROFILE_TOL,True);
+  OutPaths:=SimplifyPaths(Union(InPaths,frNonZero,6),PROFILE_TOL,True,6);
   Result:=nil;SetLength(Result,Length(OutPaths));
   for I:=0 to High(OutPaths) do begin
     SetLength(Result[I],Length(OutPaths[I]));

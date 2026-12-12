@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y lazarus xvfb fonts-dejavu-core libocct-modeling-algorithms-dev libocct-modeling-data-dev libocct-foundation-dev libocct-data-exchange-dev
+      - run: sudo apt-get update && sudo apt-get install -y lazarus xvfb fonts-dejavu-core libocct-modeling-algorithms-dev libocct-modeling-data-dev libocct-foundation-dev libocct-data-exchange-dev libcurl4-openssl-dev
       - name: OpenCascade bridge (libmcad_occt.so)
         run: sh multicad/occt/build_linux.sh "$PWD/multicad/tests/libmcad_occt.so"
       - name: Core tests (planos, unidades, materiais, .mcad, malha)

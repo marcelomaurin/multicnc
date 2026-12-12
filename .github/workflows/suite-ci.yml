@@ -18,14 +18,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: marcelomaurin/CHATGPT
-          ref: 8599ea762821e767f1130bbbdbf3fe6a5774f275
+          ref: 4c85a6b846bb7cccef8b437b1b2f0435c667d133
           path: CHATGPT
           sparse-checkout: |
             pacote/AI Input
             pacote/AI Simulation
             pacote/AI
       - name: Instalar Free Pascal
-        run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-base fp-units-fcl fp-units-misc lcl-units lcl-nogui
+        run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-base fp-units-fcl fp-units-misc lcl-units lcl-nogui libcurl4-openssl-dev
       - name: Compilar e executar testes
         run: bash tests/run_all.sh
       - name: Validar ferramentas de release
@@ -43,14 +43,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: marcelomaurin/CHATGPT
-          ref: 8599ea762821e767f1130bbbdbf3fe6a5774f275
+          ref: 4c85a6b846bb7cccef8b437b1b2f0435c667d133
           path: CHATGPT
           sparse-checkout: |
             pacote/AI Input
             pacote/AI Simulation
             pacote/AI
       - name: Instalar Lazarus
-        run: sudo apt-get update && sudo apt-get install -y lazarus xvfb xauth libgtk2.0-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y lazarus xvfb xauth libgtk2.0-dev pkg-config libcurl4-openssl-dev
       - name: Compilar todos os projetos .lpi
         shell: bash
         run: |

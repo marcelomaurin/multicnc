@@ -162,13 +162,17 @@ begin
     Exit('Escolha o esboço com os pontos dos furos');
   if HoleType = htSimple then
   begin
-    if Diameter <= 0 then
+    if IsNan(Diameter) or IsInfinite(Diameter) or (Diameter <= 0) then
       Exit('Diâmetro deve ser maior que zero');
   end
   else if not CadFindThread(Size, T) then
     Exit('Tamanho de parafuso desconhecido: ' + Size);
-  if (EndCond = heBlind) and (Depth <= 0) then
+  if (EndCond = heBlind) and (IsNan(Depth) or IsInfinite(Depth) or (Depth <= 0)) then
     Exit('Profundidade deve ser maior que zero');
+  if (HoleType = htTapped) and (IsNan(ThreadDepth) or IsInfinite(ThreadDepth) or (ThreadDepth < 0)) then
+    Exit('Comprimento da rosca inválido (0 = profundidade do furo)');
+  if (HoleType = htTapped) and (EndCond = heBlind) and (ThreadDepth > Depth) then
+    Exit('Comprimento da rosca não pode exceder a profundidade do furo cego');
   if (HoleType = htCounterbore) and (EndCond = heBlind) and CadFindThread(Size, T) and
     (Depth <= T.CboreDepth) then
     Exit('A profundidade deve passar do rebaixo');
