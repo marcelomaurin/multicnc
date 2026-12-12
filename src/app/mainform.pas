@@ -317,7 +317,7 @@ end;
 procedure TMainForm.HeaderResize(Sender: TObject);
 begin
   if (HeaderBar = nil) or (BtnConnect = nil) then Exit;
-  BtnConnect.Left := HeaderBar.ClientWidth - BtnConnect.Width - 20;
+  BtnConnect.Left := HeaderBar.RightEdge - BtnConnect.Width - 8;
   if EquipmentCombo <> nil then
     EquipmentCombo.Left := BtnConnect.Left - EquipmentCombo.Width - 14;
   if StateLabel <> nil then
