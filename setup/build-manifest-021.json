@@ -1,14 +1,14 @@
 {
   "version": "0.21",
-  "source_commit": "7df78d17687b0c19cc438daf0af3d33f51e118aa",
-  "source_dirty": true,
+  "source_commit": "87b3611434249a5a2eead91cc7964958084eebac",
+  "source_dirty": false,
   "os": "windows",
   "arch": "amd64",
   "host": "Windows-11-10.0.22631-SP0",
   "fpc": "3.2.2",
   "lazarus": "4.4",
   "console_tests_executed": true,
-  "console_tests": 127,
+  "console_tests": 128,
   "files": [
     {
       "path": "documentation/docs/AI_TOOLS_GUIDE.md",
@@ -733,6 +733,10 @@
     {
       "path": "documentation/docs/SETUP_020.md",
       "sha256": "eea54f65dd30aca1bec1e1a1e8f24c09218f25902b56ac8df2d44300b87f5d36"
+    },
+    {
+      "path": "documentation/docs/SETUP_021.md",
+      "sha256": "a625ab989144def33b1b971dfadc91837516b7840e0bbdb58d84f19a7f4d8bf7"
     },
     {
       "path": "documentation/docs/SIMUCNC_COM0COM.md",
@@ -2320,7 +2324,7 @@
     },
     {
       "path": "documentation/multislicer/README.md",
-      "sha256": "0c647aafb5ff8a979ffb7c1b01d2d919acf9b451bb205246726bba103420c5b7"
+      "sha256": "78e200719dd3f9ee2bd368f6a5159a0b3775e4fdd33fb7714217110144aa40f7"
     },
     {
       "path": "documentation/multisuite/docs/AI_GUIDE.md",
@@ -2404,19 +2408,19 @@
     },
     {
       "path": "laserart.exe",
-      "sha256": "f4c4f47ffa399648894a8944b40a86d7ab93c9d7454cef8d13385cac5a8ce01f"
+      "sha256": "1fabf9ecabf4d36537982af360c517d4ca676938727093bba6a2c394c1d3c460"
     },
     {
       "path": "laserpcb.exe",
-      "sha256": "9ad2f5b45a48595b41d38f7437c94ec9090a4d146deafef70be55bc555708ba9"
+      "sha256": "68a1cd00fe9d4643cd349b36244b4ca673d8a2f9f7a70df6218e960162c24da1"
     },
     {
       "path": "makepcb.exe",
-      "sha256": "fad121101012f46f310aa3c1af80d1fc8887025c6032d1143e9dd628090daac7"
+      "sha256": "10c306b9d08221209e07e5d24194217d1ca1584b56e8ea6c4797ceab0dd39369"
     },
     {
       "path": "makerouter.exe",
-      "sha256": "aa9c9e03ef964371b7eacd2b437a3a2632e404312b14a431602d987d385f5cc8"
+      "sha256": "b61f0186ab61f4c1158eb13e598670e775844e666370d40f641d2a3b2c9476a5"
     },
     {
       "path": "mcad_occt.dll",
@@ -2984,47 +2988,47 @@
     },
     {
       "path": "multiassembly.exe",
-      "sha256": "c8d004adffb715de445cafdfc66c0180e7f93e29f0a7b4ba3a735bff8a0547e6"
+      "sha256": "282d31e3a1bd57c9c1483b78df48989694392602c229ed4dcca57fbdbdcf0fdc"
     },
     {
       "path": "multicad.exe",
-      "sha256": "d2c8181205797b4745a34362e025c54d28f4c49b1a2f61e144e8f21076b8616d"
+      "sha256": "0ab4fd67884a1b55458decf2ae695e88a705a1d07e3a7a60b2169a65de8705d2"
     },
     {
       "path": "multicam.exe",
-      "sha256": "0833c7f6748078b44c1755331795bf391dac20c1569021faf2bc33a879b6070e"
+      "sha256": "0a5743e7a8ff537867c7158bdfa15d197eaf9a8f5a17130685397ba78a092bc8"
     },
     {
       "path": "multicnc.exe",
-      "sha256": "012a7dc8d3f0a8c3ef22936f51eefa841323b093856b4493ed5c945d14f8bcfc"
+      "sha256": "dfe811c02c9061c110a9645ddd77a3cf6af84518b53bde9f5129278cac05e504"
     },
     {
       "path": "multiphysics.exe",
-      "sha256": "7f5053e98a7c0cd29c5074822aa618d432b7c06e89b4a9514d049087a7673057"
+      "sha256": "584733134ff8e0f4668721ee8544789a1081ef5d83029b4b941e54c365879c6c"
     },
     {
       "path": "multiproject.exe",
-      "sha256": "2e73c1a77ea6820c14fc931f539fc5f22a0a140947f55d77fca90e903f03cb3a"
+      "sha256": "eaf66f5217092224232622ac8a809420c2088a98ea399cf168189c3a08f530fb"
     },
     {
       "path": "multislicer.exe",
-      "sha256": "45198e581f0fde65a4d1fecdf1269981c9e8ca280e81e5fb1204de78832e87c4"
+      "sha256": "ae0cfdde9b8004e479f8c228c14d78860bc71b9b1a2fbd79cca5de83337949cf"
     },
     {
       "path": "multisuite_tray.exe",
-      "sha256": "f60ca32d3545ae47236170188ccf098e26f87bd1d238b860fc084d9b077ce9d8"
+      "sha256": "9e0384a2f1662976fdf42672516682388d07c68fc1e6bb26b4ac291c1a4b4b76"
     },
     {
       "path": "qa-tests.json",
-      "sha256": "d4a06f1dedbf95e1ddf8358e2829d69e847449efa227095e8ad1e6221855dd8c"
+      "sha256": "1f4f1a56e44f1978786c0ec0d8888d1378a38051b431ce805594fe72d9e2b400"
     },
     {
       "path": "routerpcb.exe",
-      "sha256": "d6551029b5e939277a472abf0e5993e5aabbb426ef23d38e23e37567ee1d0429"
+      "sha256": "9382c48e56c07cc437d97a1279530b7047b1678bf5083c78a80315365323f05b"
     },
     {
       "path": "SimuCNC.exe",
-      "sha256": "69e0ed14b28c7d7ee02468a0f5d83019332902bb6258563506868a0f201d4d85"
+      "sha256": "fac9f1289146b6b09958c7262a57287defb3edc21136907a6d9ea30ed6f9345d"
     },
     {
       "path": "tests/laserart/test_calibration_matrix.exe",
@@ -3288,7 +3292,7 @@
     },
     {
       "path": "tests/multiphysics/test_assembly_contact.exe",
-      "sha256": "9da3f4aea8dd091cd8ac7ada34f542d6a2d8c29eab8418ddf9e384695339c768"
+      "sha256": "3bd93647c8253373bacb606c92b7b8eff06453b9c2da38c33effe346d4af78a9"
     },
     {
       "path": "tests/multiphysics/test_buoyancy.exe",
@@ -3296,7 +3300,7 @@
     },
     {
       "path": "tests/multiphysics/test_ccx.exe",
-      "sha256": "9890ac70531a09d7d53c120aca951bfe8fe5cc8a8fca678bab8323a16537ed59"
+      "sha256": "a8999a68c42eb4c519648748438c6b7f4bdb5eded908d5577c98d8306d7f61cc"
     },
     {
       "path": "tests/multiphysics/test_cfd.exe",
@@ -3404,7 +3408,7 @@
     },
     {
       "path": "tests/multiphysics/test_project_analysis.exe",
-      "sha256": "9ce75c38a541d5e9533f8b2256bfad6fe4d16fde09d9d8d68f6f16893c93d258"
+      "sha256": "cf1b36fd85b1284104e5099927ceb958bf5c09bb5845a7954fc6d1789846dd12"
     },
     {
       "path": "tests/multiphysics/test_rigidbody.exe",
@@ -3469,6 +3473,10 @@
     {
       "path": "tests/multislicer/test_fdm_catalog.exe",
       "sha256": "812073397dde31b5bf634a58b5e9de241ba6c0433ecc0fe0f0cc212f0caeac90"
+    },
+    {
+      "path": "tests/multislicer/test_file_readers.exe",
+      "sha256": "1d268a83a27ff0b25947b14eec32be12550551dc3747ec6d94ad64446a1c8ebb"
     },
     {
       "path": "tests/multislicer/test_machines.exe",

@@ -482,6 +482,11 @@
       "exit_code": 0
     },
     {
+      "source": "multislicer/tests/test_file_readers.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "multislicer/tests/test_machines.lpr",
       "status": "passed",
       "exit_code": 0
