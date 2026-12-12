@@ -1,6 +1,6 @@
 {
   "version": "0.21",
-  "source_commit": "87b3611434249a5a2eead91cc7964958084eebac",
+  "source_commit": "49d5c48b792f8c78d94e20c895684897b7a3fb17",
   "source_dirty": false,
   "os": "windows",
   "arch": "amd64",
@@ -3000,7 +3000,7 @@
     },
     {
       "path": "multicnc.exe",
-      "sha256": "dfe811c02c9061c110a9645ddd77a3cf6af84518b53bde9f5129278cac05e504"
+      "sha256": "6378959fe30724475ba9862b7dbc8384fb8ce7a7e81e71bfffd49a5b27cfd34b"
     },
     {
       "path": "multiphysics.exe",
@@ -3028,7 +3028,7 @@
     },
     {
       "path": "SimuCNC.exe",
-      "sha256": "fac9f1289146b6b09958c7262a57287defb3edc21136907a6d9ea30ed6f9345d"
+      "sha256": "5428545b249825de8a893a3f3f37a06e4fa131e66411efe2829ec5576e142087"
     },
     {
       "path": "tests/laserart/test_calibration_matrix.exe",
