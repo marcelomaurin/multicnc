@@ -22,7 +22,30 @@ function CadAIRequestLocal(Port: Integer; const Model, Question, Diagnostic: str
 implementation
 
 uses Math, fpjson, jsonparser, fphttpclient, multicad_feature,
-  multicad_extrude, multicad_revolve, multicad_sweepop, multicad_rebuild;
+  multicad_extrude, multicad_revolve, multicad_sweepop, multicad_rebuild,
+  multicad_blend, multicad_hole, multicad_threadop, multicad_gear, multicad_pattern,
+  multicad_occt;
+
+const
+  EditableKeys: array[0..16] of string = ('depth','angle','diameter','inner_diameter',
+    'radius','distance','distance2','thickness','thread_depth','pitch','length','offset',
+    'clearance','module','width','count','spacing1');
+  ExtraKeys: array[0..2] of string = ('count1','count2','spacing2');
+
+function AllowedKey(const Key: string): Boolean;
+var I: Integer;
+begin
+  for I := Low(EditableKeys) to High(EditableKeys) do if Key = EditableKeys[I] then Exit(True);
+  for I := Low(ExtraKeys) to High(ExtraKeys) do if Key = ExtraKeys[I] then Exit(True);
+  Result := False;
+end;
+
+function ValidValue(const Key: string; V: Double): Boolean;
+begin
+  Result := not IsNan(V) and not IsInfinite(V) and (V >= 0) and (V <= 100000);
+  if Result and ((Key = 'count') or (Key = 'count1') or (Key = 'count2')) then
+    Result := (V >= 1) and (V <= 500) and (Frac(V) = 0);
+end;
 
 function EditableValue(F: TCadFeature; const Key: string; out V: Double): Boolean;
 begin
@@ -48,24 +71,80 @@ begin
     else if Key = 'inner_diameter' then V := TCadSweep(F).InnerDiameter
     else Exit;
   end
+  else if F is TCadFillet3D then
+  begin
+    if Key <> 'radius' then Exit;
+    V := TCadFillet3D(F).Radius;
+  end
+  else if F is TCadChamfer3D then
+  begin
+    if Key = 'distance' then V := TCadChamfer3D(F).Distance
+    else if (Key = 'distance2') and (TCadChamfer3D(F).Mode = cmDistanceDistance) then V := TCadChamfer3D(F).Distance2
+    else if (Key = 'angle') and (TCadChamfer3D(F).Mode = cmDistanceAngle) then V := TCadChamfer3D(F).Angle
+    else Exit;
+  end
+  else if F is TCadShell then
+  begin
+    if Key <> 'thickness' then Exit;
+    V := TCadShell(F).Thickness;
+  end
+  else if F is TCadHole then
+  begin
+    if (Key = 'diameter') and (TCadHole(F).HoleType = htSimple) then V := TCadHole(F).Diameter
+    else if (Key = 'depth') and (TCadHole(F).EndCond = heBlind) then V := TCadHole(F).Depth
+    else if (Key = 'thread_depth') and (TCadHole(F).HoleType = htTapped) then V := TCadHole(F).ThreadDepth
+    else Exit;
+  end
+  else if F is TCadModelThread then
+  begin
+    if Key = 'length' then V := TCadModelThread(F).Length
+    else if Key = 'offset' then V := TCadModelThread(F).Offset
+    else if Key = 'clearance' then V := TCadModelThread(F).Clearance
+    else if (Key = 'pitch') and (TCadModelThread(F).Size = CAD_THREAD_CUSTOM) then V := TCadModelThread(F).Pitch
+    else if (Key = 'diameter') and (TCadModelThread(F).Size = CAD_THREAD_CUSTOM) then V := TCadModelThread(F).Diameter
+    else Exit;
+  end
+  else if F is TCadGear then
+  begin
+    if Key = 'module' then V := TCadGear(F).Spec.Module
+    else if Key = 'width' then V := TCadGear(F).Spec.Width
+    else if Key = 'count' then V := TCadGear(F).Spec.Count
+    else Exit;
+  end
+  else if F is TCadLinearPattern then
+  begin
+    if Key = 'spacing1' then V := TCadLinearPattern(F).Spacing1
+    else if Key = 'count1' then V := TCadLinearPattern(F).Count1
+    else if (Key = 'spacing2') and TCadLinearPattern(F).UseDir2 then V := TCadLinearPattern(F).Spacing2
+    else if (Key = 'count2') and TCadLinearPattern(F).UseDir2 then V := TCadLinearPattern(F).Count2
+    else Exit;
+  end
+  else if F is TCadCircularPattern then
+  begin
+    if Key = 'count' then V := TCadCircularPattern(F).Count
+    else if Key = 'angle' then V := TCadCircularPattern(F).Angle
+    else Exit;
+  end
   else Exit;
   Result := True;
 end;
 
 function CadAIEditableParameters(Doc: TCadDocument): string;
-const Keys: array[0..3] of string = ('depth','angle','diameter','inner_diameter');
 var I, K: Integer; V: Double; F: TCadFeature; Lines: TStringList;
 begin
   Lines := TStringList.Create;
   try
-    Lines.Add('Parâmetros numéricos autorizados (mm ou graus):');
+    Lines.Add('Parâmetros numéricos autorizados (mm, graus ou contagens inteiras):');
     for I := 0 to Doc.Count - 1 do
     begin
       if (Doc.RollbackIndex >= 0) and (I >= Doc.RollbackIndex) then Break;
       F := Doc.Feature(I);
-      for K := Low(Keys) to High(Keys) do
-        if EditableValue(F, Keys[K], V) then
-          Lines.Add(Format('feature_id=%d parameter=%s value=%g', [F.Id, Keys[K], V]));
+      for K := Low(EditableKeys) to High(EditableKeys) do
+        if EditableValue(F, EditableKeys[K], V) then
+          Lines.Add(Format('feature_id=%d parameter=%s value=%g', [F.Id, EditableKeys[K], V]));
+      for K := Low(ExtraKeys) to High(ExtraKeys) do
+        if EditableValue(F, ExtraKeys[K], V) then
+          Lines.Add(Format('feature_id=%d parameter=%s value=%g', [F.Id, ExtraKeys[K], V]));
     end;
     Result := Lines.Text;
   finally Lines.Free; end;
@@ -97,11 +176,8 @@ begin
       if IsNan(N) or IsInfinite(N) or (N < 1) or (N > High(Integer)) or (Frac(N) <> 0) then
         raise Exception.Create('ID inválido.');
       P.FeatureId := Trunc(N); P.Parameter := Param.AsString; P.Value := V.AsFloat;
-      if IsNan(P.Value) or IsInfinite(P.Value) or (P.Value < 0) or (P.Value > 100000) then
-        raise Exception.Create('Valor fora da faixa.');
-      if (P.Parameter <> 'depth') and (P.Parameter <> 'angle') and
-         (P.Parameter <> 'diameter') and (P.Parameter <> 'inner_diameter') then
-        raise Exception.Create('Parâmetro não autorizado.');
+      if not AllowedKey(P.Parameter) then raise Exception.Create('Parâmetro não autorizado.');
+      if not ValidValue(P.Parameter, P.Value) then raise Exception.Create('Valor fora da faixa ou contagem não inteira.');
       Result := True;
     except on E: Exception do Error := E.Message; end;
   finally Data.Free; end;
@@ -109,7 +185,7 @@ end;
 
 function CadAIPreview(const Snapshot: string; const P: TCadAIProposal;
   UseOcct: Boolean; ChordTol: Double; out Candidate, Summary, Error: string): Boolean;
-var Doc: TCadDocument; RB: TCadRebuilder; F: TCadFeature; Old, BeforeVol, AfterVol: Double;
+var Doc: TCadDocument; RB: TCadRebuilder; F: TCadFeature; Old, Actual, BeforeVol, AfterVol: Double;
     I, BeforeBodies, BeforeErrors, Warnings: Integer; MeshError: string;
 begin
   Result := False; Candidate := ''; Summary := ''; Error := '';
@@ -121,17 +197,23 @@ begin
       if not EditableValue(F, P.Parameter, Old) then raise Exception.Create('Operação ou parâmetro não editável.');
       if (Doc.RollbackIndex >= 0) and (Doc.IndexOfId(P.FeatureId) >= Doc.RollbackIndex) then
         raise Exception.Create('Operação fora da barra de retrocesso.');
-      if IsNan(P.Value) or IsInfinite(P.Value) or (P.Value < 0) or (P.Value > 100000) then
-        raise Exception.Create('Valor fora da faixa.');
+      if not ValidValue(P.Parameter, P.Value) then
+        raise Exception.Create('Valor fora da faixa ou contagem não inteira.');
       if SameValue(Old, P.Value, 1E-9) then raise Exception.Create('A proposta não altera o valor.');
       RB := TCadRebuilder.Create(Doc); RB.UseOcct := UseOcct; RB.ChordTol := ChordTol;
       BeforeErrors := RB.Rebuild; BeforeVol := RB.TotalVolume; BeforeBodies := RB.BodyCount;
       if F is TCadExtrude then TCadExtrude(F).Dir1.Depth := P.Value
       else if not F.SetNumParam(P.Parameter, P.Value) then raise Exception.Create('Parâmetro rejeitado.');
+      if (F is TCadLinearPattern) and TCadLinearPattern(F).UseDir2 and
+        (Int64(TCadLinearPattern(F).Count1) * TCadLinearPattern(F).Count2 > 500) then
+        raise Exception.Create('A revisão por IA limita padrões a 500 instâncias.');
       Error := F.Validate;
       if Error <> '' then Exit;
       RB.Invalidate;
       if RB.Rebuild <> 0 then raise Exception.Create('A reconstrução da proposta contém erros.');
+      if F.State <> fsOk then raise Exception.Create('A operação proposta não terminou sem avisos: ' + F.Message);
+      if not EditableValue(F, P.Parameter, Actual) or not SameValue(Actual, P.Value, 1E-9) then
+        raise Exception.Create('O parâmetro foi alterado pela reconstrução ou por uma expressão.');
       if RB.BodyCount = 0 then raise Exception.Create('A proposta não produz corpos sólidos.');
       AfterVol := RB.TotalVolume;
       if IsNan(AfterVol) or IsInfinite(AfterVol) or (AfterVol <= 0) then
@@ -139,6 +221,8 @@ begin
       for I := 0 to RB.BodyCount - 1 do
       begin
         if RB.Body(I).Mesh = nil then raise Exception.Create('Corpo sem malha.');
+        if (RB.BodyShape(I) <> nil) and not OcctValid(RB.BodyShape(I)) then
+          raise Exception.Create('Sólido OpenCascade inválido.');
         if not RB.Body(I).Mesh.CheckClosed(MeshError) then
           raise Exception.Create('Malha não fechada: ' + MeshError);
       end;
