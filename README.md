@@ -590,7 +590,7 @@ Por isso, consulte também a documentação específica de cada módulo antes de
 
 ## Instalador Windows
 
-A suíte possui empacotamento Inno Setup em `installer/windows`. O pacote atual é [setup 008 / versão 0.08](docs/SETUP_008.md), disponível em `setup` e `bin`, com capturas de LaserPCB e LaserArt incorporadas ao instalador.
+A suíte possui empacotamento Inno Setup em `installer/windows`. O pacote atual é [setup 020 / versão 0.20](docs/SETUP_020.md), disponível em `setup` e `bin`. Consulte as notas da versão para o escopo e as limitações da validação.
 
 O script `build_release.bat` compila as ferramentas e executa os testes de console antes de gerar o instalador. **Windows Installer** publica o executável e seus metadados como artefatos. **Linux Packages** gera DEB/tar para amd64 e arm64 em runners nativos e armhf em userspace ARMv7 emulado. Emulação não comprova operação em uma placa ARM física. Consulte `SHA256SUMS`, o commit e os resultados dentro de cada pacote.
 
