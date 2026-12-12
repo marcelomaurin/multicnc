@@ -3515,6 +3515,12 @@ var
   Any: Boolean;
   Names: TCadStrArray;
   RS: TOcctShape;
+  Extent: TCadVec3;
+  Walls: array[0..2] of Integer;
+  AxisIndex: Integer;
+  BoxVolume, OldVolume, NewVolume: Double;
+  IsBox, IsRemoved: Boolean;
+  Axis: TCadVec3;
 begin
   if FBodies.Count = 0 then
   begin
@@ -3546,6 +3552,39 @@ begin
     if not Targets[I] then
       Continue;
     M := Body(I).Mesh;
+    { Exact rectangular solids: an inward wall cannot consume the whole
+      available span. Account for removed faces independently on each axis. }
+    if not S.Outward and (M.FaceCount = 6) then
+    begin
+      Extent := BoxSize(M.Bounds);
+      BoxVolume := Extent.X * Extent.Y * Extent.Z;
+      IsBox := (BoxVolume > 0) and (Abs(M.Volume - BoxVolume) <= 1E-6 * Max(1, BoxVolume));
+      FillChar(Walls, SizeOf(Walls), 0);
+      for Fi := 0 to M.FaceCount - 1 do
+      begin
+        Axis := M.Faces[Fi].Axis;
+        AxisIndex := -1;
+        if (M.Faces[Fi].Surf = skPlane) then
+        begin
+          if Abs(Axis.X) > 1 - 1E-6 then AxisIndex := 0
+          else if Abs(Axis.Y) > 1 - 1E-6 then AxisIndex := 1
+          else if Abs(Axis.Z) > 1 - 1E-6 then AxisIndex := 2;
+        end;
+        if AxisIndex < 0 then begin IsBox := False; Break; end;
+        IsRemoved := False;
+        for K := 0 to High(S.Faces) do
+          if (S.Faces[K] = M.Faces[Fi].Name) or
+             (S.Faces[K] = 'face:' + M.Faces[Fi].Name) then IsRemoved := True;
+        if not IsRemoved then Inc(Walls[AxisIndex]);
+      end;
+      if IsBox and (((Walls[0] > 0) and (S.Thickness * Walls[0] >= Extent.X - CAD_TOL)) or
+                    ((Walls[1] > 0) and (S.Thickness * Walls[1] >= Extent.Y - CAD_TOL)) or
+                    ((Walls[2] > 0) and (S.Thickness * Walls[2] >= Extent.Z - CAD_TOL))) then
+      begin
+        S.SetState(fsError, 'Espessura grande demais para a cavidade desta peça');
+        Exit;
+      end;
+    end;
     if FOcct and (Body(I).Shape <> nil) then
     begin
       Names := nil;
@@ -3567,6 +3606,15 @@ begin
       if RS = nil then
       begin
         S.SetState(fsError, 'Falha na casca: ' + Err);
+        Exit;
+      end;
+      OldVolume := OcctVolume(Body(I).Shape);
+      NewVolume := OcctVolume(RS);
+      if not OcctValid(RS) or IsNan(NewVolume) or IsInfinite(NewVolume) or (NewVolume <= 0) or
+        (not S.Outward and (NewVolume >= OldVolume - CAD_TOL)) then
+      begin
+        OcctFree(RS);
+        S.SetState(fsError, 'Casca inválida ou sem cavidade útil: tente uma espessura menor');
         Exit;
       end;
       R := ShapeMesh(RS, Err);
@@ -3606,6 +3654,11 @@ begin
       Inner := CadOffsetMesh(M, -S.Thickness, S.Thickness, Removed, Err);
     end;
     try
+      if (Outer = nil) or (Inner = nil) then
+      begin
+        S.SetState(fsError, 'Falha no deslocamento da casca: ' + Err);
+        Exit;
+      end;
       for K := 0 to Inner.FaceCount - 1 do
         Inner.SetFaceName(K, S.Name + '/' + Inner.Faces[K].Name);
       if (Inner.Volume <= 0) or (Inner.Volume >= Outer.Volume) or not Inner.CheckClosed(Err) then
