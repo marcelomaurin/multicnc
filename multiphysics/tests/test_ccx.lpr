@@ -239,9 +239,47 @@ begin
   end;
 end;
 
+{ CalculiX 2.23: expoente com 3 digitos e numeros colados, largura variavel }
+procedure TestFRD223;
+var
+  L: TStringList;
+  R: TFRDResult;
+  FN: string;
+begin
+  Section('Leitor .frd (CalculiX 2.23, expoente de 3 digitos)');
+  L := TStringList.Create;
+  try
+    L.Add('    1C');
+    L.Add('  100CL  101 1.000000000           3                     0    1           1');
+    L.Add(' -4  DISP        4    1');
+    L.Add(' -5  D1          1    2    1    0');
+    L.Add(' -1         10.00000E+0000.00000E+0000.00000E+000');
+    L.Add(' -1         2-7.20066E-007-2.13189E-007-3.08516E-007');
+    L.Add(' -1         31.50000E-004-2.00409E-0041.00000E+002');
+    L.Add(' -3');
+    L.Add(' 9999');
+    FN := GetTempDir + 'mp_test223.frd';
+    L.SaveToFile(FN);
+  finally
+    L.Free;
+  end;
+  R := ReadFRD(FN, 3);
+  Check(R.Ok and (Length(R.Disp) = 1), 'le o arquivo do ccx 2.23');
+  if R.Ok and (Length(R.Disp) = 1) then
+  begin
+    CheckNear(R.Disp[0][3 + 0], -7.20066e-7, 1e-4, 'negativo com expoente -007');
+    CheckNear(R.Disp[0][3 + 2], -3.08516e-7, 1e-4, 'terceiro valor negativo colado');
+    CheckNear(R.Disp[0][6 + 0], 1.5e-4, 1e-4, 'positivo colado apos o numero do no');
+    CheckNear(R.Disp[0][6 + 1], -2.00409e-4, 1e-4, 'negativo no meio da linha');
+    CheckNear(R.Disp[0][6 + 2], 100, 1e-4, 'positivo depois de expoente -004');
+  end;
+  DeleteFile(FN);
+end;
+
 begin
   TestDeck;
   TestFRD;
+  TestFRD223;
   TestCompare;
   Finish('integracao CalculiX');
 end.

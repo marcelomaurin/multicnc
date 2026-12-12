@@ -525,12 +525,49 @@ var
   Block: TDoubleArray;
   BlockValue: Double;
 
+  { valor do cabecalho 100CL: primeiro numero a partir da coluna }
   function FixedFloat(const S: string; Col: Integer): Double;
   var
     T: string;
+    P: Integer;
   begin
-    T := Trim(Copy(S, Col, 12));
+    T := TrimLeft(Copy(S, Col, MaxInt));
+    P := Pos(' ', T);
+    if P > 0 then SetLength(T, P - 1);
     if not TryStrToFloat(T, Result, InvariantFS) then Result := 0;
+  end;
+
+  { valores de uma linha -1 a partir da coluna 14. Os numeros vem colados
+    (formato E12.5): "-7.20066E-07" no ccx antigo e "-7.20066E-007" (3 digitos
+    no expoente) no 2.23, entao a largura nao e fixa. Cada numero e
+    [-]d.ddddE[+-]dd..; o expoente termina onde comeca o proximo numero
+    (um '-' ou o digito seguido de '.'). }
+  procedure LineValues(const S: string; N: Integer; Dest: PDouble);
+  var
+    P, Q, K, Len: Integer;
+    T: string;
+    V: Double;
+  begin
+    Len := Length(S);
+    P := 14;
+    for K := 0 to N - 1 do
+    begin
+      while (P <= Len) and (S[P] = ' ') do Inc(P);
+      if P > Len then begin Dest[K] := 0; Continue; end;
+      Q := P;
+      if S[Q] in ['-', '+'] then Inc(Q);
+      while (Q <= Len) and (S[Q] in ['0'..'9', '.']) do Inc(Q);
+      if (Q <= Len) and (S[Q] in ['E', 'e']) then
+      begin
+        Inc(Q);
+        if (Q <= Len) and (S[Q] in ['-', '+']) then Inc(Q);
+        while (Q <= Len) and (S[Q] in ['0'..'9']) and
+              not ((Q < Len) and (S[Q + 1] = '.')) do Inc(Q);
+      end;
+      T := Copy(S, P, Q - P);
+      if TryStrToFloat(T, V, InvariantFS) then Dest[K] := V else Dest[K] := 0;
+      P := Q;
+    end;
   end;
 
 begin
@@ -572,7 +609,7 @@ begin
           begin
             Node := StrToIntDef(Trim(Copy(Line, 4, 10)), 0) - 1;
             if (Node >= 0) and (Node < NodeCount) then
-              for K := 0 to NComp - 1 do Block[NComp * Node + K] := FixedFloat(Line, 14 + 12 * K);
+              LineValues(Line, NComp, @Block[NComp * Node]);
           end;
           Inc(I);
         end;
