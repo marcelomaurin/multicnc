@@ -517,3 +517,9 @@ Pendências da fase 7 (levantadas em 26/10):
 - Contrato genérico `aiplancontract` desenvolvido na biblioteca CHATGPT, branch `feature/aiplancontract`, commit `07e8211e905f1d20284b923efae724e40df481f0`, sincronizado na pasta de terceiros. Adaptador específico valida tipos, dados obrigatórios, duração, hierarquia e vínculos em cópia transacional; as tarefas válidas são sugeridas, nunca executadas. Fabricação direta fica com as regras de liberação; material/recursos aparecem como especificações propostas nesta entrega, ainda não são atribuídos automaticamente.
 - Testes de console incluem plano válido, ciclo recusado sem alteração e desfazer. Integração real com modelos locais/remotos e validação de CI ainda pendentes.
 - Próximas etapas: atribuição de recursos/materiais pela IA, múltiplos projetos, painel de disponibilidade, telemetria, linhas de base e relatórios, API e interface web.
+
+### Correções de CI posteriores (19/12/2026)
+- Corrigido identificador local da geração IA em conflito com TComponent.Loaded e compatibilidade do provedor com versões do framework.
+- Atualizado pin do CHATGPT para revisão que resolve declaração de AISerial fora do Windows; dependências GTK2 e PostgreSQL nos ambientes necessários.
+- Ajustados testes independentes de CAD (limite numérico) e CalculiX (catálogo sintético explicitamente não aprovado, sem afrouxar a verificação de hash).
+- Novas execuções de CI necessárias antes de considerar homologado.

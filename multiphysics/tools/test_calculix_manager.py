@@ -203,7 +203,12 @@ class Fixture { static int Main() {
         self.assert_rejected(held_lock=True)
 
     def test_unapproved_catalog(self):
-        result = self.assert_rejected(extra='-Version 2.23')
+        # A real catalog may approve 2.23 later; use an explicit synthetic
+        # unapproved entry so this security regression never depends on its state.
+        catalog = self.base / 'unapproved_catalog.json'
+        entry = dict(self.metadata, status='pending', platform='windows', arch='x64')
+        catalog.write_text(json.dumps(dict(schemaVersion=1, policy='deny-unverified', entries=[entry])))
+        result = self.assert_rejected(extra='-Version 2.23 -CatalogPath ' + quote(catalog))
         self.assertIn('not approved', result.stdout)
 
 

@@ -2583,7 +2583,7 @@ begin
   else SetStatus(Format('%d novas sugestoes. Confira e aceite ou recuse na lateral.',[N]),1);
 end;
 procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
-var LLM: TAIUnifiedLLM; Config, ModelName, Endpoint, Reason: string; N: Integer; Loaded: Boolean;
+var LLM: TAIUnifiedLLM; Config, ModelName, Endpoint, Reason: string; N: Integer; ConfigLoaded: Boolean;
 begin
   if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Defina primeiro o objetivo do projeto',2); Exit; end;
   LLM := TAIUnifiedLLM.Create(nil);
@@ -2592,15 +2592,15 @@ begin
       Config := GetEnvironmentVariable('MULTIPROJECT_AI_CONFIG');
       if Config <> '' then
       begin
-        Loaded := LLM.LoadFromIni(Config);
-        if not Loaded then raise Exception.Create('Configuracao de IA nao encontrada');
+        ConfigLoaded := LLM.LoadFromIni(Config);
+        if not ConfigLoaded then raise Exception.Create('Configuracao de IA nao encontrada');
       end
       else
       begin
-        Loaded := LLM.LoadConfigFromAppData('MultiProject');
-        if not Loaded then Loaded := LLM.LoadConfigFromAppData('ChatGPT');
+        ConfigLoaded := LLM.LoadConfigFromAppData('MultiProject');
+        if not ConfigLoaded then ConfigLoaded := LLM.LoadConfigFromAppData('ChatGPT');
       end;
-      if not Loaded then
+      if not ConfigLoaded then
       begin
         LLM.ProviderKind := llmLlamaCpp;
         Endpoint := 'http://127.0.0.1:8080/v1/chat/completions'; ModelName := '';
@@ -2608,7 +2608,7 @@ begin
         if not InputQuery('IA local (llama.cpp)','Modelo:',ModelName) then Exit;
         LLM.Endpoint := Endpoint; LLM.Model := ModelName;
       end;
-      if LLM.ProviderKind=llmAntigravity then raise Exception.Create('Provedor de agente CLI nao permitido para planejamento');
+      if SameText(AILLMProviderKindName(LLM.ProviderKind),'antigravity') then raise Exception.Create('Provedor de agente CLI nao permitido para planejamento');
       if Trim(LLM.Model)='' then raise Exception.Create('Configure o modelo da IA');
       if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios e nomes/descricoes de tarefas ao provedor '+
         AILLMProviderKindName(LLM.ProviderKind)+' / '+LLM.Model+'? Nenhum arquivo ou credencial do projeto sera enviado no prompt.',

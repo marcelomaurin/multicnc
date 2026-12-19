@@ -10,7 +10,7 @@ var Checks:Integer;P:TCadTextSettings;Paths,Other:TCadTextContours;Ids:TCadIdArr
 procedure Check(OK:Boolean;const Msg:string);
 begin Inc(Checks);if not OK then raise Exception.Create(Msg+': '+Error);end;
 procedure Near(A,B:Double;const Msg:string;Tol:Double=1E-5);
-begin Check(Abs(A-B)<Tol,Msg+Format(' (%g / %g)',[A,B]));end;
+begin Check(Abs(A-B)<=Tol+1E-10,Msg+Format(' (%g / %g)',[A,B]));end;
 procedure Bounds(const C:TCadTextContours);
 begin
   MinX:=1E100;MinY:=1E100;MaxX:=-1E100;MaxY:=-1E100;

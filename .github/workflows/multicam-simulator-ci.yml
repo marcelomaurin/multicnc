@@ -25,6 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Lazarus
-        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev lazarus
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev lazarus libgtk2.0-dev
       - name: Build simulator
         run: lazbuild --build-mode=Default multicam/src/app/multicam_simulator.lpi
