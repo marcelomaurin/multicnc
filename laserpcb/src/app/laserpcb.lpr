@@ -1,6 +1,6 @@
 program laserpcb;
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, laserpcb_main, multisuite_context;
+uses Interfaces, Forms, laserpcb_main, multisuite_context, multisuite_taskpanel;
 
 {$R *.res}
 
@@ -17,6 +17,6 @@ begin
   F.Hint := 'Projeto: ' + C.ProjectRoot + ' | Arquivo: ' + C.FileName;
   F.ShowHint := True;
   if C.FileName <> '' then F.OpenFile(C.FileName);
-  F.Show;
+  ShowSuiteTaskPanel(F, C.TaskFile); F.Show;
   Application.Run;
 end.

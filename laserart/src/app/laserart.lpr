@@ -8,7 +8,7 @@ program laserart;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, SysUtils, laserart_main, multisuite_context;
+  Interfaces, Forms, SysUtils, laserart_main, multisuite_context, multisuite_taskpanel;
 
 {$R *.res}
 
@@ -26,5 +26,6 @@ begin
     F.OpenFile(C.FileName)
   else if (ParamCount > 0) and (Copy(ParamStr(1), 1, 2) <> '--') and FileExists(ParamStr(1)) then
     F.OpenFile(ParamStr(1));
+  ShowSuiteTaskPanel(F, C.TaskFile);
   Application.Run;
 end.

@@ -4,7 +4,7 @@ program multiassembly;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, SysUtils, Forms, multiassembly_main, multisuite_context;
+  Interfaces, SysUtils, Forms, multiassembly_main, multisuite_context, multisuite_taskpanel;
 
 {$R *.res}
 
@@ -21,6 +21,6 @@ begin
   F.Hint := 'Projeto: ' + C.ProjectRoot + ' | Arquivo: ' + C.FileName;
   F.ShowHint := True;
   if (C.FileName <> '') and FileExists(C.FileName) then F.OpenFile(C.FileName);
-  F.Show;
+  ShowSuiteTaskPanel(F, C.TaskFile); F.Show;
   Application.Run;
 end.

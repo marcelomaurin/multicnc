@@ -63,6 +63,7 @@ type
     procedure CheckArtifacts(Sender: TObject);
     procedure OpenToolClick(Sender: TObject);
     procedure LinkArtifactClick(Sender: TObject);
+    procedure LinkDocumentClick(Sender: TObject);
     procedure OpenCNCClick(Sender: TObject);
     procedure GenerateClick(Sender: TObject);
     procedure RefreshSuggestions;
@@ -913,6 +914,7 @@ begin
   ArtifactPathEdit := Edit(S, 'Arquivo (caminho copiavel)', Y);
   ArtifactPathEdit.ReadOnly := True; Inc(Y, 54);
   Btn(S, 'Vincular arquivo...', 16, Y, 290, sikImport, @LinkArtifactClick); Inc(Y, 42);
+  Btn(S, 'Vincular documento...', 16, Y, 290, sikImport, @LinkDocumentClick); Inc(Y, 42);
   Btn(S, 'Verificar arquivo', 16, Y, 290, sikTests, @CheckArtifacts); Inc(Y, 42);
   OpenCNCButton := Btn(S, 'Abrir no MultiCNC', 16, Y, 290, sikSend, @OpenCNCClick); Inc(Y, 42);
   LatheButton:=Btn(S,'Gerar folha de torno...',16,Y,290,sikExport,@LatheSheetClick); Inc(Y,42);
@@ -2680,6 +2682,23 @@ begin
   finally D.Free; end;
 end;
 
+procedure TMultiProjectForm.LinkDocumentClick(Sender: TObject);
+var D: TOpenDialog; T: TPJTask;
+begin
+  T := SelectedTask; if T = nil then Exit;
+  if not EnsureArtifactWorkspace then Exit;
+  D := TOpenDialog.Create(Self);
+  try
+    D.InitialDir := ExtractFilePath(ArtifactProjectFile);
+    D.Options := D.Options + [ofFileMustExist];
+    if D.Execute then
+    try
+      PJAddTaskDocument(Doc, T, ArtifactProjectFile, D.FileName);
+      SetStatus('Documento vinculado: ' + D.FileName, 1); RefreshAll;
+    except on E: Exception do SetStatus(E.Message, 3); end;
+  finally D.Free; end;
+end;
+
 procedure TMultiProjectForm.OpenToolClick(Sender: TObject);
 var T: TPJTask; Info: TPJKindInfo; FN, Err, Root: string; R: TSuiteRegistry; N: Integer; OK: Boolean;
 begin
@@ -2717,11 +2736,13 @@ begin
   begin SetStatus('Vincule o G-code existente da tarefa de fabricacao', 2); Exit; end;
   if (T.Artifact.Status <> 'valid') and (T.Artifact.Status <> 'ready') then
   begin SetStatus('G-code nao verificado: ' + T.Artifact.CheckMessage, 3); Exit; end;
+  try PJWriteTaskContext(Doc, T, ArtifactProjectFile, FN);
+  except on E: Exception do begin SetStatus(E.Message, 3); Exit; end; end;
   R := TSuiteRegistry.Create;
   try
     N := R.Find(stiMultiCNC);
     if (N >= 0) and not TSuiteLauncher.LaunchArtifact(R.Tool(N), SuiteRootForExecutable(ParamStr(0)),
-      ExtractFilePath(ExpandFileName(ArtifactProjectFile)), FN, Err) then SetStatus(Err, 3);
+      ExtractFilePath(ExpandFileName(ArtifactProjectFile)), FN, Err, FN + '.task.json') then SetStatus(Err, 3);
   finally R.Free; end;
 end;
 

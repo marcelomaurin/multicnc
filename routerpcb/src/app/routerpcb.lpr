@@ -10,7 +10,7 @@ program routerpcb;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, SysUtils, Forms, routerpcb_main, multisuite_context;
+  Interfaces, SysUtils, Forms, routerpcb_main, multisuite_context, multisuite_taskpanel;
 
 {$R *.res}
 
@@ -29,6 +29,6 @@ begin
   Application.CreateForm(TRouterPCBForm, F);
   F.Caption := ContextCaption(F.Caption, C);
   if (FN <> '') and (FileExists(FN) or DirectoryExists(FN)) then F.OpenFile(FN);
-  F.Show;
+  ShowSuiteTaskPanel(F, C.TaskFile); F.Show;
   Application.Run;
 end.

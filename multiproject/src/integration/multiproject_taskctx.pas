@@ -4,13 +4,75 @@ interface
 uses Classes, SysUtils, fpjson, multiproject_document;
 function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string): TJSONObject;
 procedure PJWriteTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string);
+procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
 implementation
 uses multiproject_artifacts, multiproject_types;
+procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
+var A: TJSONArray; I: Integer; S: string; J: TJSONData;
+begin
+  if (Trim(ProjectFile) = '') or not FileExists(DocumentFile) then
+    raise Exception.Create('Salve o projeto e selecione um documento existente');
+  S := ExtractRelativePath(ExtractFilePath(ExpandFileName(ProjectFile)), ExpandFileName(DocumentFile));
+  if T.Raw <> nil then
+  begin
+    J := T.Raw.Find('attachments');
+    if (J <> nil) and not (J is TJSONArray) then raise Exception.Create('Lista de anexos invalida');
+    A := TJSONArray(J);
+    if A <> nil then for I := 0 to A.Count-1 do
+      if (A.Items[I].JSONType = jtString) and SameText(A.Strings[I], S) then Exit;
+  end;
+  P.BeginChange('Vincular documento a tarefa');
+  try
+    if T.Raw = nil then T.Raw := TJSONObject.Create;
+    A := T.Raw.Get('attachments', TJSONArray(nil));
+    if A = nil then begin A := TJSONArray.Create; T.Raw.Add('attachments', A); end;
+    A.Add(S);
+  finally P.EndChange; end;
+end;
+
 function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string): TJSONObject;
-var A, Inputs, Criteria: TJSONArray; Spec, O: TJSONObject; I: Integer; Pred: TPJTask; Base: string;
+var A, Inputs, Criteria, Refs: TJSONArray; Spec, O: TJSONObject; I: Integer; Pred: TPJTask; Base, ProjectBase: string;
+  procedure AddReference(const Value, SourceId, Role, Hash: string);
+  var FN, Relative: string; R: TJSONObject;
+  begin
+    if Trim(Value) = '' then Exit;
+    if (Pos('https://', LowerCase(Value)) = 1) or (Pos('http://', LowerCase(Value)) = 1) then
+      R := TJSONObject.Create(['path', Value, 'source_task', SourceId, 'role', Role, 'uri', True])
+    else
+    begin
+      FN := Value;
+      if (ExtractFileDrive(FN) = '') and not (FN[1] in ['/', '\']) then FN := ProjectBase + FN;
+      FN := ExpandFileName(FN); Relative := ExtractRelativePath(Base, FN);
+      R := TJSONObject.Create(['path', Relative, 'source_task', SourceId, 'role', Role,
+        'uri', False, 'available', FileExists(FN) or DirectoryExists(FN)]);
+    end;
+    if Hash <> '' then R.Add('hash', Hash);
+    Refs.Add(R);
+  end;
+  procedure AddDocuments(Raw: TJSONObject; const SourceId: string);
+  var D: TJSONArray; N: Integer; Value: string;
+  begin
+    if Raw = nil then Exit;
+    D := Raw.Get('attachments', TJSONArray(nil));
+    if D = nil then Exit;
+    for N := 0 to D.Count-1 do
+    begin
+      Value := '';
+      if D.Items[N].JSONType = jtString then Value := D.Strings[N]
+      else if D.Items[N] is TJSONObject then
+        Value := D.Objects[N].Get('path', D.Objects[N].Get('url', ''));
+      AddReference(Value, SourceId, 'document', '');
+    end;
+  end;
 begin
   Base := ExtractFilePath(ExpandFileName(ArtifactFile));
+  ProjectBase := ExtractFilePath(ExpandFileName(ProjectFile));
   Result := TJSONObject.Create;
+  Refs := TJSONArray.Create; Result.Add('references', Refs);
+  Result.Add('notes', T.Notes);
+  Result.Add('target', ExtractRelativePath(Base, ExpandFileName(ArtifactFile)));
+  AddDocuments(P.Raw, '');
+  AddDocuments(T.Raw, T.Id);
   Result.Add('format', 'MultiProject.Task'); Result.Add('schema_version', 1);
   Result.Add('project', ExtractRelativePath(Base, ExpandFileName(ProjectFile)));
   Result.Add('task', T.Id); Result.Add('name', T.Name);
@@ -31,8 +93,15 @@ begin
     if P.Links[I].Artifact and (P.Links[I].ToId = T.Id) then
     begin
       Pred := P.FindTask(P.Links[I].FromId);
-      if (Pred <> nil) and (Pred.Artifact.Path <> '') then
-        Inputs.Add(ExtractRelativePath(Base, PJArtifactFile(Pred, ProjectFile)));
+      if Pred <> nil then
+      begin
+        if Pred.Artifact.Path <> '' then
+        begin
+          Inputs.Add(ExtractRelativePath(Base, PJArtifactFile(Pred, ProjectFile)));
+          AddReference(Pred.Artifact.Path, Pred.Id, 'input', Pred.Artifact.Hash);
+        end;
+        AddDocuments(Pred.Raw, Pred.Id);
+      end;
     end;
   Result.Add('inputs', Inputs);
 end;

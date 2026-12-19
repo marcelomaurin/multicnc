@@ -5,7 +5,7 @@ program multislicer;
   --file vem do contexto da suite; arquivos .stl/.obj/.3mf soltos entram todos na mesa; um .mslice abre o projeto;
   .gcode abre na previa de camadas e .ctb/.cbddlp na etapa de resina
   (abrir varios pelo Explorer ou arrastar para o executavel). }
-uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,SysUtils,Dialogs,multislicer_main,multisuite_context;
+uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,SysUtils,Dialogs,multislicer_main,multisuite_context, multisuite_taskpanel;
 {$R *.res}   { icone e versao (VersionInfo do .lpi) }
 var F:TMultiSlicerForm;C:TSuiteContext;I:Integer;P,Ext:string;
 procedure TryOpen(const FN:string);
@@ -19,9 +19,9 @@ begin
   I:=1;
   while I<=ParamCount do begin
     P:=ParamStr(I);
-    if SameText(P,'--file')or SameText(P,'--project')then Inc(I)
+    if SameText(P,'--file')or SameText(P,'--project')or SameText(P,'--new')or SameText(P,'--task')then Inc(I)
     else begin Ext:=LowerCase(ExtractFileExt(P));if((Ext='.mslice')or(SlicerFileKind(P)>0))and FileExists(P)then TryOpen(ExpandFileName(P));end;
     Inc(I);
   end;
-  F.Show;Application.Run;
+  ShowSuiteTaskPanel(F, C.TaskFile); F.Show;Application.Run;
 end.

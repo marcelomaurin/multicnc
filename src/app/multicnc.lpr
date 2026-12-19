@@ -1,6 +1,6 @@
 program multicnc;
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, SysUtils, mainform, multisuite_context;
+uses Interfaces, Forms, SysUtils, mainform, multisuite_context, multisuite_taskpanel;
 
 {$R *.res}
 
@@ -17,5 +17,6 @@ begin
     F.OpenProgramFile(C.FileName)
   else if (ParamCount >= 1) and (Copy(ParamStr(1), 1, 1) <> '-') and FileExists(ParamStr(1)) then
     F.OpenProgramFile(ParamStr(1));
+  ShowSuiteTaskPanel(F, C.TaskFile);
   Application.Run;
 end.

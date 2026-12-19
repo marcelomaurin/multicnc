@@ -42,9 +42,15 @@ begin
     Check(not PJRefreshArtifacts(P,ProjectFile,False,Why),'sem mudanca nao atualiza');
     Check(not P.Modified,'poll sem mudanca nao suja documento');
     Check(not PJRefreshArtifacts(P,ProjectFile,True,Why) and not P.Modified,'conferencia sem mudanca preserva historico');
+    WriteText(Root+'datasheet.pdf','documento de teste');
+    PJAddTaskDocument(P,B,ProjectFile,Root+'datasheet.pdf');
+    PJAddTaskDocument(P,B,ProjectFile,Root+'datasheet.pdf');
     O:=PJTaskContext(P,B,ProjectFile,Root+'montagem.massembly');
     try Check(O.Arrays['inputs'].Count=1,'contexto inclui entrada');
       Check(O.Arrays['inputs'].Strings[0]='laser.gcode','caminho relativo ao contexto');
+      Check(O.Arrays['references'].Count=2,'documento e artefato sem duplicacao');
+      Check(O.Arrays['references'].Objects[0].Get('path','')='datasheet.pdf','documento relativo');
+      Check(O.Arrays['references'].Objects[0].Get('available',False),'documento disponivel');
     finally O.Free; end;
     PJWriteTaskContext(P,B,ProjectFile,Root+'montagem.massembly');
     Check(FileExists(Root+'montagem.massembly.task.json'),'grava contexto');

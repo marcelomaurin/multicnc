@@ -499,3 +499,10 @@ Pendências da fase 7 (levantadas em 26/10):
 - Critérios funcionais: coluna de evidencia/justificativa editavel e persistida.
 - Regressao adicionada em test_multiproject_links. Compilacao Linux e Win64 e
   teste com PostgreSQL real pendentes; nao declarar a fase pronta sem executa-los.
+
+
+### 19/12/2026 — integração de documentos (fila)
+- A tarefa transmite referências de documentos próprios, do projeto e de predecessoras com entrega de artefato, além da especificação. O painel comum resolve os caminhos e sinaliza referências locais indisponíveis.
+- O comando Vincular documento inclui arquivos externos sem copiá-los; o vínculo é registrado em `attachments`. O esquema de contexto v1 permanece compatível com `inputs`.
+- MultiCNC recebe o mesmo contexto ao abrir o G-code; nenhuma execução de máquina é iniciada pelo MultiProject.
+- Validação por compilação e execução dos testes em Linux e Win64 ainda necessária. A fase 9 de IA continua pendente.

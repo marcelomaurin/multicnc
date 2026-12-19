@@ -9,7 +9,7 @@ program makerouter;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, SysUtils, Forms, makerouter_main, multisuite_context;
+  Interfaces, SysUtils, Forms, makerouter_main, multisuite_context, multisuite_taskpanel;
 
 {$R *.res}
 
@@ -28,6 +28,6 @@ begin
   Application.CreateForm(TMakeRouterForm, F);
   F.Caption := ContextCaption(F.Caption, C);
   if (FN <> '') and FileExists(FN) then F.OpenFile(FN);
-  F.Show;
+  ShowSuiteTaskPanel(F, C.TaskFile); F.Show;
   Application.Run;
 end.
