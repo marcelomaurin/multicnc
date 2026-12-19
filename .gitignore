@@ -87,3 +87,5 @@ tools/components/__pycache__/
 
 # Configuracoes locais do banco (segredos fora do Git)
 **/config/postgres.ini
+multiproject/src/app/multiproject
+src/simucnc/SimuCNC
