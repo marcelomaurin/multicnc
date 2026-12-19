@@ -100,6 +100,11 @@ begin
   Spec.Add('hash', T.Artifact.Hash); Spec.Add('size', T.Artifact.Size);
   Spec.Add('mtime', T.Artifact.MTime); Spec.Add('status', T.Artifact.Status);
   Spec.Add('checked_at', T.Artifact.CheckedAt); Spec.Add('check_msg', T.Artifact.CheckMessage);
+  if T.Artifact.RunStatus <> '' then
+  begin
+    Spec.Add('run_status', T.Artifact.RunStatus); Spec.Add('run_at', T.Artifact.RunAt);
+    Spec.Add('run_msg', T.Artifact.RunMessage);
+  end;
   O.Add('artifact', Spec);
   Spec := TJSONObject.Create;
   Spec.Add('by', T.Origin.By); Spec.Add('rule', T.Origin.Rule);
@@ -419,6 +424,9 @@ begin
       Result.Artifact.Status := AIJSONStr(Spec, 'status');
       Result.Artifact.CheckedAt := AIJSONStr(Spec, 'checked_at');
       Result.Artifact.CheckMessage := AIJSONStr(Spec, 'check_msg');
+      Result.Artifact.RunStatus := AIJSONStr(Spec, 'run_status');
+      Result.Artifact.RunAt := AIJSONStr(Spec, 'run_at');
+      Result.Artifact.RunMessage := AIJSONStr(Spec, 'run_msg');
     end;
     Spec := AIJSONObj(O, 'origin');
     if Spec <> nil then

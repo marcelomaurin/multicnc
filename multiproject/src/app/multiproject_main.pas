@@ -2793,10 +2793,12 @@ begin
   if not EnsureArtifactWorkspace then Exit;
   CheckArtifacts(nil);
   FN := PJArtifactFile(T, ArtifactProjectFile);
-  if not PJKindInfo(T.Kind).Fabrication or not PJIsGCode(FN) or not FileExists(FN) then
-  begin SetStatus('Vincule o G-code existente da tarefa de fabricacao', 2); Exit; end;
+  { G-code, ou o pacote .zip de impressora de resina (o MultiCNC confere e envia pelo pendrive ou Wi-Fi) }
+  if not PJKindInfo(T.Kind).Fabrication or not FileExists(FN) or
+     not (PJIsGCode(FN) or ((T.Kind = tkPrint3D) and SameText(ExtractFileExt(FN), '.zip'))) then
+  begin SetStatus('Vincule o G-code (ou o pacote de resina .zip) da tarefa de fabricacao', 2); Exit; end;
   if (T.Artifact.Status <> 'valid') and (T.Artifact.Status <> 'ready') then
-  begin SetStatus('G-code nao verificado: ' + T.Artifact.CheckMessage, 3); Exit; end;
+  begin SetStatus('Arquivo de fabricacao nao verificado: ' + T.Artifact.CheckMessage, 3); Exit; end;
   try PJWriteTaskContext(Doc, T, ArtifactProjectFile, FN);
   except on E: Exception do begin SetStatus(E.Message, 3); Exit; end; end;
   R := TSuiteRegistry.Create;
@@ -2882,7 +2884,9 @@ begin
   if T.CalendarName = '' then TCalendar.ItemIndex := 0;
   Tool := KindToolName(T.Kind);
   if Tool = '' then TToolLabel.Caption := 'Este tipo de tarefa nao usa ferramenta da suite.'
-  else TToolLabel.Caption := Tool + ': ' + T.Artifact.Path + LineEnding + T.Artifact.Status + ' - ' + T.Artifact.CheckMessage;
+  else TToolLabel.Caption := Tool + ': ' + T.Artifact.Path + LineEnding + T.Artifact.Status + ' - ' + T.Artifact.CheckMessage +
+    IfThen(T.Artifact.RunStatus <> '', LineEnding + 'Execucao: ' + T.Artifact.RunStatus + ' em ' + T.Artifact.RunAt +
+      ' - ' + T.Artifact.RunMessage, '');
   TToolLabel.Hint := TToolLabel.Caption; TToolLabel.ShowHint := True;
   ArtifactPathEdit.Text := PJArtifactFile(T, ArtifactProjectFile);
   LatheButton.Enabled := T.Kind=tkLathe;

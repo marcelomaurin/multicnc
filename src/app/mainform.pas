@@ -10,7 +10,7 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   multicnc_printer_profiles, multicnc_router_profiles, multicnc_laser_profiles, multicnc_equipment, ailistserialdevices, multisuite_icons,
   multisuite_controls, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
   multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration,
-  multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net, multicnc_resin_export;
+  multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net, multicnc_resin_export, multisuite_taskresult;
 
 type
   TMainForm = class(TForm)
@@ -224,6 +224,11 @@ type
     constructor Create(AOwner: TComponent); override;
     constructor CreateWithEquipmentFile(AOwner: TComponent; const AFileName: string);
     procedure OpenProgramFile(const AFileName: string);
+  public
+    { tarefa do MultiProject (--task / --file): o resultado da execucao volta em <arquivo>.result.json }
+    TaskFile, TaskArtifact: string;
+    TaskRunStarted: TDateTime;
+    procedure ReportTaskResult(const AStatus, AMsg: string);
     { pacote de camadas de impressora de resina (.zip) }
     procedure OpenResinJob(const AFileName: string);
     procedure OpenFile(const AFileName: string);
@@ -2162,6 +2167,7 @@ begin
     end;
     try
       Dest := CopyResinJob(FResinJob, D.FileName);
+      ReportTaskResult('sent', 'Pacote copiado para ' + Dest + '.');
       Log('Pacote copiado para ' + Dest + '. Se a impressora nao ler o ZIP, converta no ' +
         'software do fabricante (HALOT BOX, CHITUBOX ou UVtools) para o formato nativo.');
     except
@@ -2359,6 +2365,8 @@ begin
   begin
     ResinNetLabel.Caption := IfThen(ATest, 'Printer OK.', 'Done.');
     Log(AResult);
+    if not ATest and (Pos('enviado', AResult) > 0) then
+      ReportTaskResult('sent', AResult + ' A impressora imprime sozinha: confirme o fim da impressao no MultiProject.');
     Status.SimpleText := AResult;
   end;
 end;
@@ -3870,12 +3878,34 @@ begin
   if Session.State <> LastState then
   begin
     case Session.State of
-      ssDone: Log('Program completed: all lines confirmed by controller.');
-      ssError: Log('Program aborted: ' + Session.LastError);
+      ssRunning: if LastState in [ssIdle, ssDone, ssStopped, ssError] then TaskRunStarted := Now;
+      ssDone:
+        begin
+          Log('Program completed: all lines confirmed by controller.');
+          ReportTaskResult('done', 'Programa concluido: todas as linhas confirmadas pelo controlador.');
+        end;
+      ssStopped: if LastState in [ssRunning, ssPaused] then
+        ReportTaskResult('stopped', 'Programa parado pelo operador.');
+      ssError:
+        begin
+          Log('Program aborted: ' + Session.LastError);
+          ReportTaskResult('failed', Session.LastError);
+        end;
     end;
     LastState := Session.State;
   end;
   UpdateControls;
+end;
+
+procedure TMainForm.ReportTaskResult(const AStatus, AMsg: string);
+var Err, Machine: string;
+begin
+  if (TaskFile = '') or (TaskArtifact = '') then Exit;
+  if EquipmentCombo <> nil then Machine := EquipmentCombo.Text else Machine := '';
+  if SuiteWriteTaskResult(TaskArtifact, TaskFile, 'MultiCNC', AStatus, Machine, AMsg, TaskRunStarted, Err) then
+    Log('MultiProject: resultado "' + AStatus + '" registrado para ' + ExtractFileName(TaskArtifact) + '.')
+  else
+    Log('MultiProject: nao foi possivel registrar o resultado (' + Err + ').');
 end;
 
 procedure TMainForm.FeedRateChanged(Sender: TObject);

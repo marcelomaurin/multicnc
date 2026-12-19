@@ -6,7 +6,75 @@ function PJCheckArtifact(K: TPJTaskKind; const FileName: string; out Verified: B
 implementation
 uses fpjson, jsonparser, multisuite_gcode_writer, multiproject_kinds,
   makepcb_model, makepcb_library, makepcb_drc,
-  multicad_document, multicad_rebuild;
+  multicad_document, multicad_rebuild,
+  multisuite_resin_catalog, multisuite_cxdlp, multicnc_resin_job;
+
+{ Impressao 3D de resina (MSLA): nao ha G-code. A entrega e o pacote .zip do
+  MultiSlicer (conferido contra o catalogo pela linha machineCode) ou o arquivo
+  nativo da impressora. O .cxdlpv4/.cxdlp da Creality HALOT e conferido pela
+  marca e pelo CRC; os demais formatos nativos so sao aceitos como anexados. }
+function IsResinArtifact(const FileName: string): Boolean;
+var E: string;
+begin
+  E := LowerCase(ExtractFileExt(FileName));
+  Result := (E = '.zip') or (E = '.cxdlp') or (E = '.cxdlpv4') or (E = '.goo') or (E = '.ctb') or
+    (E = '.pwmb') or (E = '.pwma') or (E = '.pm3') or (E = '.sl1') or (E = '.sl1s') or (E = '.prz');
+end;
+
+function CheckResinArtifact(const FileName: string; out Verified: Boolean; out Msg: string): Boolean;
+var
+  E, Err: string; Job: TResinJob; K, I: Integer; M: TResinModel; Errors, Warnings: TStringList;
+  F: TFileStream; D: TBytes;
+begin
+  Result := False; Verified := False;
+  E := LowerCase(ExtractFileExt(FileName));
+  if E = '.zip' then
+  begin
+    Verified := True;
+    if not LoadResinJob(FileName, Job, Err) then begin Msg := 'Pacote de resina invalido: ' + Err; Exit; end;
+    K := -1;
+    for I := 0 to RESIN_MODEL_COUNT - 1 do
+      if (Job.MachineCode <> '') and SameText(RESIN_MODELS[I].Code, Job.MachineCode) then begin K := I; Break; end;
+    if K < 0 then
+    begin
+      Result := Job.Layers > 0;
+      if Result then
+        Msg := Format('Pacote de resina com %d camadas; impressora "%s" fora do catalogo (confira no MultiCNC)',
+          [Job.Layers, Job.MachineCode])
+      else Msg := 'Pacote de resina sem camadas';
+      Exit;
+    end;
+    M := RESIN_MODELS[K];
+    Errors := TStringList.Create; Warnings := TStringList.Create;
+    try
+      CheckResinJob(Job, M, Errors, Warnings);
+      if Errors.Count > 0 then begin Msg := 'Pacote nao confere com a ' + M.Model + ': ' + Errors[0]; Exit; end;
+    finally
+      Errors.Free; Warnings.Free;
+    end;
+    Result := True;
+    Msg := Format('Pacote de resina conferido para %s %s: %d camadas', [M.Brand, M.Model, Job.Layers]);
+    Exit;
+  end;
+  if (E = '.cxdlp') or (E = '.cxdlpv4') then
+  begin
+    Verified := True;
+    F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+    try
+      SetLength(D, F.Size);
+      if F.Size > 0 then F.ReadBuffer(D[0], F.Size);
+    finally
+      F.Free;
+    end;
+    if (Length(D) < 32) or (D[4] <> Ord('C')) or (D[5] <> Ord('X')) or (D[6] <> Ord('S')) or (D[7] <> Ord('W')) then
+    begin Msg := 'Arquivo da HALOT sem a marca CXSW3D'; Exit; end;
+    if not CxdlpVerifyChecksum(D) then begin Msg := 'Arquivo da HALOT com CRC errado (arquivo corrompido)'; Exit; end;
+    Result := True; Msg := 'Arquivo da HALOT conferido (marca e CRC)';
+    Exit;
+  end;
+  Result := True;
+  Msg := 'Arquivo nativo de resina anexado; o conteudo nao e verificado pelo MultiProject';
+end;
 function HasNonempty(const Pattern: string): Boolean;
 var S: TSearchRec;
 begin
@@ -101,6 +169,13 @@ var L, Errors: TStringList; J: TJSONData; H: TSuiteGCodeHeader; B: TSuiteBounds;
 begin
   Result := False; Verified := False; Msg := 'Arquivo nao encontrado';
   if not FileExists(FileName) then Exit;
+  if (K = tkPrint3D) and IsResinArtifact(FileName) then
+  begin
+    try
+      Result := CheckResinArtifact(FileName, Verified, Msg);
+    except on E: Exception do begin Result := False; Msg := E.Message; end; end;
+    Exit;
+  end;
   L := TStringList.Create; Errors := TStringList.Create; J := nil;
   try
     try

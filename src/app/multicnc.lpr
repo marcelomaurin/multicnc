@@ -12,6 +12,8 @@ begin
   F.Caption := ContextCaption(F.Caption, C);
   F.Hint := 'Projeto: ' + C.ProjectRoot + ' | Arquivo: ' + C.FileName;
   F.ShowHint := True;
+  F.TaskFile := C.TaskFile;
+  F.TaskArtifact := C.FileName;
   { --file vindo da suite (ex.: LaserArt "Enviar ao MultiCNC") }
   if (C.FileName <> '') and FileExists(C.FileName) then
     F.OpenProgramFile(C.FileName)

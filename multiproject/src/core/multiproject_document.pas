@@ -36,6 +36,9 @@ type
   TPJArtifact = record
     Path, Tool, Hash, Status, CheckMessage, CheckedAt: string;
     Size, MTime: Int64;
+    { ultima execucao informada pela ferramenta (<artefato>.result.json):
+      done, stopped, failed ou sent; RunAt e a data de termino informada }
+    RunStatus, RunAt, RunMessage: string;
   end;
   TPJOrigin = record
     By, Rule, Scope: string;

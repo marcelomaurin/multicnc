@@ -5,7 +5,7 @@ uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_kinds, multiproject_artifacts, multiproject_checks,
   multiproject_taskctx, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher, multisuite_taskrefs,
   multisuite_gcode_writer, multicad_document, multicad_rebuild, multicad_sketch,
-  makepcb_model, makepcb_library, makepcb_gerber;
+  makepcb_model, makepcb_library, makepcb_gerber, multisuite_cxdlp, multisuite_taskresult;
 var Passed: Integer; Root: string;
 procedure Check(B: Boolean; const Msg: string);
 begin if not B then raise Exception.Create(Msg); Inc(Passed); end;
@@ -191,11 +191,67 @@ begin
   end;
   RemoveDir(Root);
 end;
+procedure TestRunResult;
+var P: TPJProject; A: TPJTask; FN, PF, Why, Err: string; W: TSuiteGCodeWriter; H: TSuiteGCodeHeader; L: TStringList;
+begin
+  { a maquina terminou no MultiCNC: <artefato>.result.json conclui a tarefa de fabricacao }
+  PF := Root + 'volta.mproj'; FN := Root + 'volta.gcode';
+  P := TPJProject.Create;
+  try
+    A := P.AddTask('', tkLaserCut, 'Cortar base', 'Cortar base');
+    W := TSuiteGCodeWriter.Create(5); H := SuiteEmptyHeader; H.Machine := 'laser'; H.Origin := 'LaserArt';
+    try W.RapidZ(5); W.Rapid(0,0); W.Feed(2,2,0,500); L := W.Build(H);
+      try L.SaveToFile(FN); finally L.Free; end;
+    finally W.Free; end;
+    PJLinkArtifact(P, A, PF, FN);
+    PJRefreshArtifacts(P, PF, True, Why);
+    Check(A.Artifact.Status = 'valid', 'volta: G-code valido');
+    Check(SuiteWriteTaskResult(FN, '', 'MultiCNC', 'failed', 'Laser 1', 'Alarme 2', Now, Err), 'volta: grava erro');
+    PJRefreshArtifacts(P, PF, False, Why);
+    Check((A.State <> tsDone) and (A.Artifact.RunStatus = 'failed') and (Pos('com erro', Why) > 0), 'volta: erro avisa e nao conclui');
+    Check(SuiteWriteTaskResult(FN, '', 'MultiCNC', 'done', 'Laser 1', 'ok', Now, Err), 'volta: grava fim');
+    PJRefreshArtifacts(P, PF, False, Why);
+    Check((A.State = tsDone) and (A.Artifact.RunStatus = 'done'), 'volta: maquina terminou conclui a tarefa: ' + Why);
+    { arquivo trocado depois da execucao: o resultado antigo nao vale }
+    A.State := tsPlanned;
+    L := TStringList.Create;
+    try L.LoadFromFile(FN); L.Add('; alterado'); L.SaveToFile(FN); finally L.Free; end;
+    PJRefreshArtifacts(P, PF, True, Why);
+    Check(A.State <> tsDone, 'volta: resultado de outro arquivo e ignorado');
+  finally
+    P.Free;
+  end;
+end;
+
+procedure TestResin;
+var F: TCxdlpFile; Gray, D: TBytes; FS: TFileStream; Verified: Boolean; Why: string;
+  procedure Save(const FN: string; const B: TBytes);
+  begin FS:=TFileStream.Create(FN,fmCreate); try FS.WriteBuffer(B[0],Length(B)); finally FS.Free; end; end;
+begin
+  { impressao de resina: arquivo da HALOT conferido pela marca e pelo CRC }
+  F:=Default(TCxdlpFile);
+  F.Printer:='HALOT-R6'; F.ResX:=8; F.ResY:=4; F.BedX:=8; F.BedY:=4; F.BedZ:=10; F.LayerHeight:=0.05;
+  F.BottomLayers:=1; F.AntiAlias:=1; F.LightPWM:=255; F.BottomLightPWM:=255;
+  F.Params.LiftHeight:=5; F.Params.LiftSpeed:=60; F.Params.RetractSpeed:=150; F.Params.Exposure:=2; F.Params.BottomExposure:=20;
+  F.PreviewSmall.Width:=2; F.PreviewSmall.Height:=2; SetLength(F.PreviewSmall.Pixels,12);
+  SetLength(Gray,32); FillChar(Gray[0],32,255);
+  SetLength(F.Layers,2); F.Layers[0]:=CxdlpEncodeRle7(@Gray[0],32); F.Layers[1]:=F.Layers[0];
+  D:=CxdlpBytes(F);
+  Save(Root+'peca.cxdlpv4',D);
+  Check(PJCheckArtifact(tkPrint3D,Root+'peca.cxdlpv4',Verified,Why) and Verified,'HALOT valido: '+Why);
+  D[Length(D) div 2]:=D[Length(D) div 2] xor $FF;
+  Save(Root+'ruim.cxdlpv4',D);
+  Check(not PJCheckArtifact(tkPrint3D,Root+'ruim.cxdlpv4',Verified,Why) and (Pos('CRC',Why)>0),'HALOT corrompido recusado');
+  Save(Root+'peca.goo',D);
+  Check(PJCheckArtifact(tkPrint3D,Root+'peca.goo',Verified,Why) and not Verified,'Elegoo anexado sem verificacao');
+  Check(not PJCheckArtifact(tkLaserCut,Root+'peca.cxdlpv4',Verified,Why),'arquivo de resina nao serve para laser');
+end;
+
 begin
   Root:=IncludeTrailingPathDelimiter(GetTempDir(False))+'multiproject-links-'+IntToStr(GetProcessID)+DirectorySeparator;
   ForceDirectories(Root);
   try
-    try TestLinks; TestAIPlan; TestDocuments; Writeln('PASS: ',Passed,' checks');
+    try TestLinks; TestAIPlan; TestDocuments; TestResin; TestRunResult; Writeln('PASS: ',Passed,' checks');
     except on E: Exception do begin Writeln('FAIL: ',E.Message); ExitCode:=1; end; end;
   finally CleanFiles; end;
 end.

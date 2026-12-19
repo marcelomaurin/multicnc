@@ -6,7 +6,7 @@ function PJArtifactFile(T: TPJTask; const ProjectFile: string): string;
 procedure PJLinkArtifact(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string);
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
 implementation
-uses sha1, multiproject_checks, multiproject_kinds;
+uses sha1, StrUtils, multiproject_checks, multiproject_kinds, multiproject_states, multisuite_taskresult;
 
 procedure InvalidateCriteria(T: TPJTask);
 var I: Integer;
@@ -68,8 +68,8 @@ begin
   finally P.EndChange; end;
 end;
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
-var I: Integer; T: TPJTask; SR: TSearchRec; FN, Hash, Status, Msg: string;
-    Size, MTime: Int64; Verified, Valid, Changed, Recording: Boolean;
+var I: Integer; T: TPJTask; SR: TSearchRec; FN, Hash, Status, Msg, Why, At: string;
+    Size, MTime: Int64; Verified, Valid, Changed, Recording: Boolean; Run: TSuiteTaskResult;
   procedure BeginUpdate;
   begin
     if Recording then Exit;
@@ -89,7 +89,7 @@ begin
         if (SR.Attr and faDirectory) = 0 then begin Size := SR.Size; MTime := SR.Time; end;
         FindClose(SR);
       end;
-      if not ForceCheck and (Size = T.Artifact.Size) and (MTime = T.Artifact.MTime) then Continue;
+      if ForceCheck or (Size <> T.Artifact.Size) or (MTime <> T.Artifact.MTime) then
       try
         if Size >= 0 then Hash := SHA1Print(SHA1File(FN));
         Valid := PJCheckArtifact(T.Kind, FN, Verified, Msg);
@@ -132,6 +132,38 @@ begin
         T.Artifact.CheckMessage := E.Message; Result := True;
         Warnings := Warnings + T.Id + ': ' + E.Message + LineEnding;
       end; end;
+      { volta da execucao (MultiCNC): so vale para o arquivo que foi executado }
+      if SuiteReadTaskResult(FN, Run) and SameText(Run.Sha1, T.Artifact.Hash) and (T.Artifact.Hash <> '') then
+      begin
+        At := FormatDateTime('yyyy-mm-dd"T"hh:nn:ss', Run.Finished);
+        if (At <> T.Artifact.RunAt) or (Run.Status <> T.Artifact.RunStatus) then
+        begin
+          BeginUpdate;
+          Result := True;
+          T.Artifact.RunStatus := Run.Status; T.Artifact.RunAt := At; T.Artifact.RunMessage := Run.Message;
+          if (Run.Status = 'done') and (T.State <> tsDone) then
+          begin
+            if CanSetState(P, T.Id, tsDone, Why) then
+            begin
+              T.State := tsDone;
+              if (T.Artifact.Status = 'valid') then T.Artifact.Status := 'ready';
+              Warnings := Warnings + T.Id + ': concluida pela maquina ' + Run.Machine + '.' + LineEnding;
+            end
+            else
+              Warnings := Warnings + T.Id + ': a maquina terminou, mas a tarefa ainda nao pode ser concluida: ' +
+                Why + LineEnding;
+          end
+          else if (Run.Status = 'sent') and (T.State in [tsPlanned, tsOutdated]) then
+          begin
+            if CanSetState(P, T.Id, tsInProgress, Why) then T.State := tsInProgress;
+            Warnings := Warnings + T.Id + ': arquivo entregue a impressora; conclua quando a impressao terminar.' +
+              LineEnding;
+          end
+          else if (Run.Status = 'failed') or (Run.Status = 'stopped') then
+            Warnings := Warnings + T.Id + ': execucao ' + IfThen(Run.Status = 'failed', 'com erro', 'parada') +
+              ' na maquina ' + Run.Machine + ': ' + Run.Message + LineEnding;
+        end;
+      end;
     end;
   finally if Recording then P.EndChange; end;
 end;
