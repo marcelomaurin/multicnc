@@ -74,6 +74,10 @@ function OcctToMesh(S: TOcctShape; Deflection: Double; out AError: string): TCad
 
 function OcctStepWrite(const Shapes: array of TOcctShape; const AFile: string; out AError: string): Boolean;
 function OcctStepRead(const AFile, Prefix: string; out AError: string): TOcctShape;
+{ STEP, IGES ou BREP (AFormat = 'step', 'iges', 'brep'). IGES/BREP precisam da
+  ponte nova (mcad_cad_read); STEP cai em OcctStepRead nas pontes antigas. }
+function OcctCadRead(const AFile, Prefix, AFormat: string; out AError: string): TOcctShape;
+function OcctCadReadAvailable: Boolean;
 
 implementation
 
@@ -108,6 +112,7 @@ type
   Tf_pint = function: PInteger; cdecl;
   Tf_step_write = function(N: Integer; Shapes: PPointer; F: PChar): Integer; cdecl;
   Tf_step_read = function(F, Prefix: PChar): Pointer; cdecl;
+  Tf_cad_read = function(F, Prefix, Fmt: PChar): Pointer; cdecl;
   Tf_bool_ex = function(A, B: Pointer; Op, Simplify: Integer): Pointer; cdecl;
 
 var
@@ -142,6 +147,7 @@ var
   f_mesh_tris: Tf_pint;
   f_step_write: Tf_step_write;
   f_step_read: Tf_step_read;
+  f_cad_read: Tf_cad_read;
   f_bool_ex: Tf_bool_ex; { opcional (ponte versao 2) }
 
 const
@@ -220,6 +226,7 @@ begin
   Pointer(f_step_read) := P('mcad_step_read');
   { opcionais: ponte antiga continua valendo sem elas }
   Pointer(f_bool_ex) := GetProcedureAddress(GLib, 'mcad_bool_ex');
+  Pointer(f_cad_read) := GetProcedureAddress(GLib, 'mcad_cad_read');
   if Missing <> '' then
   begin
     GLoadErr := LIB_NAME + ' incompleta:' + Missing;
@@ -802,6 +809,32 @@ begin
     Exit;
   end;
   Result := f_step_read(PChar(AFile), PChar(Prefix));
+  if Result = nil then
+    AError := OcctLastError;
+end;
+
+function OcctCadReadAvailable: Boolean;
+begin
+  Result := OcctAvailable and Assigned(f_cad_read);
+end;
+
+function OcctCadRead(const AFile, Prefix, AFormat: string; out AError: string): TOcctShape;
+begin
+  AError := '';
+  Result := nil;
+  if not OcctAvailable then
+  begin
+    AError := GLoadErr;
+    Exit;
+  end;
+  if not Assigned(f_cad_read) then
+  begin
+    if SameText(AFormat, 'step') then Exit(OcctStepRead(AFile, Prefix, AError));
+    AError := 'a ponte do OpenCascade instalada é antiga e não lê ' + UpperCase(AFormat) +
+      ': atualize o mcad_occt (versão com mcad_cad_read)';
+    Exit;
+  end;
+  Result := f_cad_read(PChar(AFile), PChar(Prefix), PChar(LowerCase(AFormat)));
   if Result = nil then
     AError := OcctLastError;
 end;

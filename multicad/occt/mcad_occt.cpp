@@ -61,6 +61,8 @@
 #include <gp_Sphere.hxx>
 #include <gp_Torus.hxx>
 #include <STEPControl_Writer.hxx>
+#include <IGESControl_Reader.hxx>
+#include <BRepTools.hxx>
 #include <STEPControl_Reader.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <Interface_Static.hxx>
@@ -836,6 +838,70 @@ mcad_shape mcad_step_read(const char *file, const char *prefix) {
     return m;
   } catch (Standard_Failure &f) {
     SetErrFailure("STEP", f);
+    return nullptr;
+  }
+}
+
+// Leitura generica de CAD: STEP, IGES ou BREP (OpenCascade). Superficies soltas
+// (comum em IGES) sao costuradas; cascas fechadas viram solidos.
+static TopoDS_Shape SolidifyShape(const TopoDS_Shape &s) {
+  int nsol = 0;
+  for (TopExp_Explorer ex(s, TopAbs_SOLID); ex.More(); ex.Next()) nsol++;
+  if (nsol > 0) return s;
+  BRepBuilderAPI_Sewing sew(1e-3);
+  int nf = 0;
+  for (TopExp_Explorer ex(s, TopAbs_FACE); ex.More(); ex.Next()) { sew.Add(ex.Current()); nf++; }
+  if (nf == 0) return s;
+  sew.Perform();
+  TopoDS_Shape sh = sew.SewedShape();
+  BRep_Builder bb;
+  TopoDS_Compound comp;
+  bb.MakeCompound(comp);
+  int made = 0;
+  for (TopExp_Explorer ex(sh, TopAbs_SHELL); ex.More(); ex.Next()) {
+    TopoDS_Shell shell = TopoDS::Shell(ex.Current());
+    if (!BRep_Tool::IsClosed(shell)) continue;
+    BRepBuilderAPI_MakeSolid ms(shell);
+    if (!ms.IsDone()) continue;
+    TopoDS_Solid sol = ms.Solid();
+    BRepLib::OrientClosedSolid(sol);
+    bb.Add(comp, sol);
+    made++;
+  }
+  return made > 0 ? TopoDS_Shape(comp) : s;
+}
+
+mcad_shape mcad_cad_read(const char *file, const char *prefix, const char *fmt) {
+  std::string f = fmt ? fmt : "step";
+  try {
+    TopoDS_Shape s;
+    if (f == "step") {
+      STEPControl_Reader r;
+      if (r.ReadFile(file) != IFSelect_RetDone) { SetErr("STEP: arquivo não pôde ser lido"); return nullptr; }
+      r.TransferRoots();
+      s = r.OneShape();
+    } else if (f == "iges") {
+      IGESControl_Reader r;
+      if (r.ReadFile(file) != IFSelect_RetDone) { SetErr("IGES: arquivo não pôde ser lido"); return nullptr; }
+      r.TransferRoots();
+      s = r.OneShape();
+    } else if (f == "brep") {
+      BRep_Builder bb;
+      if (!BRepTools::Read(s, file, bb)) { SetErr("BREP: arquivo não pôde ser lido"); return nullptr; }
+    } else {
+      SetErr("formato não suportado: " + f);
+      return nullptr;
+    }
+    if (s.IsNull()) { SetErr("nenhuma geometria no arquivo"); return nullptr; }
+    s = SolidifyShape(s);
+    MShape *m = Wrap(s);
+    int k = 0;
+    std::string px = prefix ? prefix : "CAD";
+    for (TopExp_Explorer ex(s, TopAbs_FACE); ex.More(); ex.Next())
+      if (!m->names.IsBound(ex.Current())) m->names.Bind(ex.Current(), px + "/f" + std::to_string(++k));
+    return m;
+  } catch (Standard_Failure &e) {
+    SetErrFailure(f.c_str(), e);
     return nullptr;
   }
 }

@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -199,6 +199,7 @@ type
     procedure ExportDXFClick(Sender: TObject);
     procedure ExportSTEPClick(Sender: TObject);
     procedure ImportSTEPClick(Sender: TObject);
+    procedure ImportDXFClick(Sender: TObject);
     procedure GenerateText3DClick(Sender: TObject);
     procedure ConfigureAIClick(Sender: TObject);
     procedure EnsureAIConfig;
@@ -732,7 +733,8 @@ begin
         RibbonButton('STL para impressão 3D...', sikExport, @ExportSTLClick);
         RibbonButton('DXF do esboço ou face...', sikExport, @ExportDXFClick);
         RibbonButton('STEP (outros CADs)...', sikExport, @ExportSTEPClick);
-        RibbonButton('Importar STEP...', sikImport, @ImportSTEPClick);
+        RibbonButton('Importar CAD...', sikImport, @ImportSTEPClick);
+        RibbonButton('Importar DXF em esboço...', sikImport, @ImportDXFClick);
         RibbonButton('Gerar 3D por texto...', sikImport, @GenerateText3DClick);
         RibbonSep;
         RibbonButton('Abrir no MultiSlicer', sikSlicer, @OpenSlicerClick).SetLook(sbsSolid,
@@ -791,7 +793,7 @@ begin
   Command('Reconstruir',@RebuildClick);Command('Propriedades de massa',@MassClick);
   Command('Medir',@MeasureClick);Command('Exportar STL...',@ExportSTLClick);
   Command('Exportar DXF...',@ExportDXFClick);
-  Command('Exportar STEP...',@ExportSTEPClick);Command('Importar STEP...',@ImportSTEPClick);
+  Command('Exportar STEP...',@ExportSTEPClick);Command('Importar CAD (STEP, IGES, STL, OBJ, 3MF...)...',@ImportSTEPClick);Command('Importar DXF em esboço...',@ImportDXFClick);
   Command('Configuração da IA...',@ConfigureAIClick);
   Command('Núcleo OpenCascade / Pascal',@KernelClick);
   Root:=Category('Sobre');
@@ -3456,19 +3458,14 @@ procedure TMainForm.ImportSTEPClick(Sender: TObject);
 var
   D: TOpenDialog;
   F: TCadImportStep;
-  Fn: string;
+  Fn, Fmt, Ext: string;
 begin
   if PM.Visible or Assigned(FEditor) then
     Exit;
-  if not RB.OcctActive then
-  begin
-    CadMessageDlg('Importar STEP precisa do núcleo OpenCascade.' + LineEnding + KernelText,
-      mtWarning, [mbOK], 0);
-    Exit;
-  end;
   D := TOpenDialog.Create(Self);
   try
-    D.Filter := 'STEP (*.step;*.stp)|*.step;*.stp;*.STEP;*.STP';
+    D.Title := 'Importar arquivo de outro CAD';
+    D.Filter := CAD_IMPORT_FILTER + '|Todos os arquivos|*.*';
     if Doc.FileName <> '' then
       D.InitialDir := ExtractFilePath(Doc.FileName);
     if not D.Execute then
@@ -3477,18 +3474,109 @@ begin
   finally
     D.Free;
   end;
+  Ext := LowerCase(ExtractFileExt(Fn));
+  if (Ext = '.sldprt') or (Ext = '.sldasm') or (Ext = '.slddrw') or (Ext = '.ipt') or (Ext = '.iam') or
+     (Ext = '.prt') or (Ext = '.catpart') or (Ext = '.catproduct') or (Ext = '.x_t') or (Ext = '.x_b') or
+     (Ext = '.f3d') or (Ext = '.3dm') or (Ext = '.dwg') then
+  begin
+    CadMessageDlg('O formato ' + Ext + ' é fechado (SolidWorks, Inventor, Creo/NX, CATIA, Parasolid, Fusion, ' +
+      'Rhino ou AutoCAD DWG) e não pode ser lido diretamente.' + LineEnding + LineEnding +
+      'No programa de origem (ou no visualizador gratuito dele, como o eDrawings do SolidWorks), use ' +
+      '"Salvar como" STEP (.step) para peças e montagens, ou DXF para desenhos 2D, e importe esse arquivo.',
+      mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if Ext = '.dxf' then
+  begin
+    CadMessageDlg('DXF é desenho 2D: use "Importar DXF em esboço...".', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  Fmt := CadImportFormat(Fn);
+  if Fmt = '' then
+  begin
+    CadMessageDlg('Formato não suportado: ' + Ext, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  if (Fmt <> 'mesh') and not RB.OcctActive then
+  begin
+    CadMessageDlg('Importar ' + UpperCase(Fmt) + ' precisa do núcleo OpenCascade.' + LineEnding + KernelText,
+      mtWarning, [mbOK], 0);
+    Exit;
+  end;
   F := TCadImportStep.Create;
   if Doc.FileName <> '' then
     F.FileName := ExtractRelativePath(ExtractFilePath(Doc.FileName), Fn)
   else
     F.FileName := Fn;
+  if Fmt = 'mesh' then
+    F.ZUp := CadMessageDlg('A malha vem com Z para cima (padrão de impressoras 3D e da maioria dos CADs)?' +
+      LineEnding + 'Sim: gira para o Y para cima do MultiCAD. Não: mantém como está.',
+      mtConfirmation, [mbYes, mbNo], 0) = mrYes;
   Doc.AddFeature(F);
   RebuildModel;
   Modified;
   if F.State = fsError then
     CadMessageDlg(F.Message, mtWarning, [mbOK], 0)
+  else if F.State = fsWarning then
+  begin
+    SetStatus(0, 'Importado com aviso: ' + Fn);
+    CadMessageDlg(F.Message, mtInformation, [mbOK], 0);
+  end
   else
     SetStatus(0, 'Importado: ' + Fn);
+end;
+
+procedure TMainForm.ImportDXFClick(Sender: TObject);
+var
+  D: TOpenDialog;
+  Fn, R, Err: string;
+  S: TCadSketch;
+  Info: TCadDxfImportInfo;
+  Fr: TCadFrame;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  D := TOpenDialog.Create(Self);
+  try
+    D.Title := 'Importar desenho DXF para um esboço';
+    D.Filter := 'Desenho DXF (*.dxf)|*.dxf;*.DXF|Todos os arquivos|*.*';
+    if Doc.FileName <> '' then
+      D.InitialDir := ExtractFilePath(Doc.FileName);
+    if not D.Execute then
+      Exit;
+    Fn := D.FileName;
+  finally
+    D.Free;
+  end;
+  { plano marcado (ou face plana); sem nada marcado, o plano Frontal }
+  R := SelectedPlaneRef;
+  if (R = '') and (SelectedFeature is TCadPlane) then
+    R := 'plane:' + IntToStr(SelectedFeature.Id);
+  if R = '' then
+    R := 'plane:' + IntToStr(MCAD_ID_FRONTAL);
+  if not RB.ResolvePlane(R, Fr, Err) then
+  begin
+    CadMessageDlg('Não dá para esboçar em "' + R + '": ' + Err, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  S := Doc.AddSketch(R);
+  try
+    Info := CadImportDXF(Fn, S, False);
+  except
+    on E: Exception do
+    begin
+      Doc.DeleteFeature(S.Id, Err);
+      CadMessageDlg('Não foi possível importar o DXF: ' + E.Message, mtWarning, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  Modified;
+  RebuildModel;
+  SetStatus(0, Format('DXF importado: %d linhas, %d arcos, %d círculos (%.1f x %.1f mm).',
+    [Info.Lines, Info.Arcs, Info.Circles, Info.MaxX - Info.MinX, Info.MaxY - Info.MinY]));
+  if Info.Warning <> '' then
+    CadMessageDlg('DXF importado. ' + Info.Warning, mtInformation, [mbOK], 0);
+  EditSketch(S);
 end;
 
 procedure TMainForm.ExportDXFClick(Sender: TObject);

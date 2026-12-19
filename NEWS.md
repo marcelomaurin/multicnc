@@ -2,6 +2,13 @@
 
 ## [Em desenvolvimento]
 
+- **MultiCAD**: **importação de outros CADs**. *Importar CAD...* lê STEP, IGES e BREP (pelo
+  OpenCascade) e malhas STL, OBJ, PLY, OFF e 3MF (com giro de Z para cima; viram sólido pelo
+  OpenCascade). *Importar DXF em esboço...* traz desenhos 2D (linhas, arcos, círculos,
+  polilinhas com arcos, elipses, splines e blocos, em mm ou polegadas) para um esboço.
+  Formatos fechados (SolidWorks, Inventor, CATIA, Creo/NX, Parasolid, DWG) recebem a
+  orientação de exportar STEP/DXF no programa de origem. A ponte `mcad_occt` ganhou
+  `mcad_cad_read` (IGES/BREP).
 - **MultiCAD**: ferramentas de esboço Filete, Polígono, Rasgo, Estender, Elipse, Spline,
   Deslocar, Espelhar e Converter entidades; Eixo de referência; Ressalto por loft; momentos de
   inércia nas propriedades de massa; janela Equações e variáveis. Removido o solver de

@@ -171,7 +171,7 @@ type
 implementation
 
 uses
-  multicad_materials, multicad_log;
+  multicad_materials, multicad_log, multicad_meshimport;
 
 { ---------- corpo ---------- }
 
@@ -3608,24 +3608,65 @@ begin
 end;
 
 procedure TCadRebuilder.BuildImport(F: TCadImportStep);
+const
+  MESH_SOLID_MAX_TRIS = 40000;   { acima disto a costura no OpenCascade fica lenta demais }
 var
-  Fn, E: string;
+  Fn, E, Fmt: string;
   S, Part: TOcctShape;
   M: TCadMesh;
   I, N: Integer;
 begin
-  if not FOcct then
-  begin
-    F.SetState(fsError, 'Importar STEP precisa do núcleo OpenCascade (' + OcctLoadError + ')');
-    Exit;
-  end;
   Fn := F.ResolvedPath(FDoc.FileName);
   if not FileExists(Fn) then
   begin
     F.SetState(fsError, 'Arquivo não encontrado: ' + Fn);
     Exit;
   end;
-  S := OcctStepRead(Fn, F.Name, E);
+  Fmt := F.ImportFormat;
+  if Fmt = '' then
+  begin
+    F.SetState(fsError, F.Validate);
+    Exit;
+  end;
+  if Fmt = 'mesh' then
+  begin
+    try
+      M := CadReadMeshFile(Fn, F.Name, F.ZUp);
+    except
+      on Ex: Exception do
+      begin
+        F.SetState(fsError, Ex.Message);
+        Exit;
+      end;
+    end;
+    FBodies.Add(TCadBody.Create(NewBodyName, M));
+    if FOcct and M.IsClosed and (M.TriCount <= MESH_SOLID_MAX_TRIS) then
+    begin
+      S := OcctFromMesh(M, E);
+      if S <> nil then
+      begin
+        Body(FBodies.Count - 1).Shape := S;
+        F.SetState(fsOk, '');
+        Exit;
+      end;
+    end;
+    if not M.IsClosed then
+      F.SetState(fsWarning, 'A malha importada é aberta: serve para ver e medir, mas não para cortes e furos.')
+    else if not FOcct then
+      F.SetState(fsWarning, 'Malha importada sem o núcleo OpenCascade: serve para ver e medir.')
+    else if M.TriCount > MESH_SOLID_MAX_TRIS then
+      F.SetState(fsWarning, Format('Malha com %d triângulos: ficou como malha (acima de %d não vira sólido).',
+        [M.TriCount, MESH_SOLID_MAX_TRIS]))
+    else
+      F.SetState(fsWarning, 'A malha não virou sólido (' + E + '): serve para ver e medir.');
+    Exit;
+  end;
+  if not FOcct then
+  begin
+    F.SetState(fsError, 'Importar ' + UpperCase(Fmt) + ' precisa do núcleo OpenCascade (' + OcctLoadError + ')');
+    Exit;
+  end;
+  S := OcctCadRead(Fn, F.Name, Fmt, E);
   if S = nil then
   begin
     F.SetState(fsError, E);
@@ -3635,7 +3676,7 @@ begin
   if N = 0 then
   begin
     OcctFree(S);
-    F.SetState(fsError, 'O arquivo STEP não tem sólidos');
+    F.SetState(fsError, 'O arquivo ' + UpperCase(Fmt) + ' não tem sólidos');
     Exit;
   end;
   for I := 0 to N - 1 do

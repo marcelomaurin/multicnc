@@ -90,6 +90,8 @@ MCAD_API const int *mcad_mesh_tris(void);   /* a, b, c, face */
 /* STEP (AP214) */
 MCAD_API int mcad_step_write(int n, mcad_shape *shapes, const char *file);
 MCAD_API mcad_shape mcad_step_read(const char *file, const char *prefix);
+/* fmt: "step", "iges" ou "brep" (opcional: pontes antigas nao tem) */
+MCAD_API mcad_shape mcad_cad_read(const char *file, const char *prefix, const char *fmt);
 
 #ifdef __cplusplus
 }
