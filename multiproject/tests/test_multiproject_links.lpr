@@ -3,7 +3,7 @@ program test_multiproject_links;
 uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_document, multiproject_json, multiproject_states,
   multiproject_kinds, multiproject_artifacts, multiproject_checks,
-  multiproject_taskctx, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher,
+  multiproject_taskctx, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher, multisuite_taskrefs,
   multisuite_gcode_writer, multicad_document, multicad_rebuild, multicad_sketch,
   makepcb_model, makepcb_library, makepcb_gerber;
 var Passed: Integer; Root: string;
@@ -54,6 +54,15 @@ begin
     finally O.Free; end;
     PJWriteTaskContext(P,B,ProjectFile,Root+'montagem.massembly');
     Check(FileExists(Root+'montagem.massembly.task.json'),'grava contexto');
+    L:=TStringList.Create;
+    try
+      SuiteTaskInputs(Root+'montagem.massembly.task.json',['.gcode'],L);
+      Check((L.Count=1) and (L[0]=FN),'receptor resolve arquivos de entrada');
+      SuiteTaskInputs(Root+'montagem.massembly.task.json',['.pdf'],L);
+      Check(L.Count=0,'documento nao e importado sem solicitacao');
+      SuiteTaskInputs(Root+'montagem.massembly.task.json',['.pdf'],L,True);
+      Check((L.Count=1) and (L[0]=Root+'datasheet.pdf'),'documento relacionado pode ser selecionado');
+    finally L.Free; end;
     Args:=TSuiteLauncher.BuildArguments(Root,Root+'novo arquivo.mcad',Root+'novo arquivo.mcad.task.json',True);
     try
       Check((Args.Count=6) and (Args[2]='--new') and (Args[4]='--task'),'argumentos --new/--task');
@@ -105,7 +114,7 @@ begin
 end;
 procedure TestAIPlan;
 const Prefix = '{"format":"MultiProject.AIPlan","schema_version":1,"objective_ref":"",'+
-  '"tasks":[{"ref":"a","parent_ref":"","name":"Carcaca","short":"Modelar","long":"","kind":"part","process":"print3d","duration":"8h","tech_spec":{"items":[{"key":"material","value":"PETG","unit":""}],"text":""},"func_spec":["Conferir dimensoes"],"deadline":"2027-01-15","resource_requests":[{"resource_id":"","name":"PETG","kind":"material","unit":"kg","amount":0.3},{"resource_id":"","name":"PAPEL: Projetista","kind":"person","unit":"","amount":0.5}]},'+
+  '"tasks":[{"ref":"a","parent_ref":"","name":"Carcaca","short":"Modelar","long":"","kind":"part","process":"print3d","duration":"8h","tech_spec":{"items":[{"key":"material","value":"PETG","unit":""}],"text":""},"func_spec":["Conferir dimensoes"],"deadline":"2027-01-15","document_refs":["PROJECT:D1"],"resource_requests":[{"resource_id":"","name":"PETG","kind":"material","unit":"kg","amount":0.3},{"resource_id":"","name":"PAPEL: Projetista","kind":"person","unit":"","amount":0.5}]},'+
   '{"ref":"b","parent_ref":"","name":"Conferir","short":"Validar","long":"","kind":"general","process":"none","duration":"1h","tech_spec":{"items":[],"text":""},"func_spec":[]}],"links":[';
   Edge = '{"from_ref":"a","to_ref":"b","type":"FS","lag":"0h","artifact":true}';
   Back = '{"from_ref":"b","to_ref":"a","type":"FS","lag":"0h","artifact":false}';
@@ -115,12 +124,19 @@ begin
   P:=TPJProject.Create;
   try
     P.ObjectiveShort:='Criar componente';
+    if P.Raw=nil then P.Raw:=TJSONObject.Create;
+    P.Raw.Add('attachments',TJSONArray.Create(['documentos/especificacao.pdf']));
+    Check(Pos('especificacao.pdf',PJAIPlanPrompt(P))>0,'catalogo inclui nome do documento');
+    Check(Pos('documentos/especificacao.pdf',PJAIPlanPrompt(P))=0,'prompt omite caminho completo');
     Snapshot:=ProjectToJSONText(P);
     Check(PJImportAIPlan(P,Prefix+Edge+','+Back+Suffix,'mock',Why)<0,'IA recusa ciclo');
     Check(ProjectToJSONText(P)=Snapshot,'IA recusada nao altera projeto');
+    Check(PJImportAIPlan(P,StringReplace(Prefix,'PROJECT:D1','PROJECT:D999',[])+Edge+Suffix,'mock',Why)<0,'IA recusa documento inventado');
+    Check(ProjectToJSONText(P)=Snapshot,'referencia invalida nao altera projeto');
     Check(PJImportAIPlan(P,Prefix+Edge+Suffix,'mock',Why)=2,'IA aceita plano valido: '+Why);
     Check((P.Count=2) and (P.LinkCount=1) and (P[0].State=tsSuggested) and
       (P[0].Origin.By='ai') and P[0].Duration.Estimated,'IA propoe sem executar');
+    Check(P[0].Raw.Arrays['attachments'].Strings[0]='documentos/especificacao.pdf','referencia real vinculada a sugestao');
     Check((P.ResourceCount=0) and (P.AssignmentCount=0),'recursos IA aguardam aceite');
     Check(P[0].Deadline=EncodeDate(2027,1,15),'prazo sugerido');
     Check(PJDecideSuggestions(P,[P[0].Id],True,Why),'aceita recursos propostos: '+Why);
