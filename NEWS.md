@@ -2,6 +2,8 @@
 
 ## [Em desenvolvimento]
 
+## [0.22] — 19/12/2026 ([Setup 022](docs/SETUP_022.md))
+
 - **MultiCAD**: **Desenho 2D** (aba Arquivo/Exportar): folha A4 ou A3 com as vistas frontal,
   superior e lateral esquerda no 1º diedro (ABNT), a isométrica, cotas gerais e carimbo
   (título, material, escala, data), gravada em SVG ou DXF.
