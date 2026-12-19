@@ -43,3 +43,7 @@ jobs:
           xvfb-run -a multiproject/tests/test_multiproject_ui
           xvfb-run -a multiproject/tests/test_multiproject_rules_ui
           xvfb-run -a multiproject/tests/test_multiproject_toolctx
+      - name: IA pela biblioteca CHATGPT contra servidor simulado
+        run: |
+          lazbuild -q --ws=nogui multiproject/tests/test_multiproject_ai_http.lpi
+          python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ai_http
