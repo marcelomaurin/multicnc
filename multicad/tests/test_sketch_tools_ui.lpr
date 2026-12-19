@@ -6,7 +6,7 @@ program test_sketch_tools_ui;
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces, Classes, SysUtils, Math, Forms,
   Controls, Graphics, LMessages, LCLType, multicad_main, multicad_document, multicad_sketch,
   multicad_sketchtools, multicad_types, multicad_camera, multicad_view3d, multicad_refgeom,
-  multicad_profile, multisuite_controls;
+  multicad_profile, multicad_equationsdlg, multisuite_controls;
 type
   TViewAccess = class(TCadView3D)
     procedure DownAt(X,Y:Integer);
@@ -21,7 +21,7 @@ begin WriteLn('FAIL: UI exception ',E.Message);Halt(1);end;
 var
   Main:TMainForm;D:TCadDocument;S:TCadSketch;Guard:TGuard;View:TViewAccess;
   FileName,Error:string;SketchId,N0,I,Checks,AxisId:Integer;Fr:TCadFrame;A:TCadAxis;
-  P:TCadProfileResult;Hit:Boolean;
+  P:TCadProfileResult;Hit:Boolean;S2:TCadSketch;K:Integer;Dlg:TCadEquationsDialog;Errs:string;
 const
   NEW_BUTTONS: array[0..8] of string = ('Filete de esboço','Polígono','Rasgo','Estender','Elipse',
     'Spline','Deslocar entidades','Espelhar entidades','Converter entidades');
@@ -57,6 +57,11 @@ begin
     try
       Application.Initialize;D:=TCadDocument.Create;S:=D.AddSketch('plane:1');SketchId:=S.Id;
       S.AddLine(-30,0,-10,0,True);  { de apoio: nao entra no perfil }
+      { segunda peca: bloco com a cota "largura" para o gerenciador de variaveis }
+      S2:=D.AddSketch('plane:2');K:=S2.AddRectangle(0,0,20,10);
+      K:=S2.AddDimension(ckDistance,K,0,0,0,20);
+      Check(S2.SetConstraintText(S2.ConstraintIndex(K),'largura=20',Error),'cota com nome');
+      D.AddExtrude(S2.Id,5);
       Check(D.SaveToFile(FileName,Error),'Grava a peca semente');Application.CreateForm(TMainForm,Main);
       Main.SetBounds(-2400,20,1360,860);Main.Show;Application.OnException:=@Guard.Error;
       Check(Main.OpenFile(FileName),'Abre a peca');Main.EditSketchById(SketchId);View:=TViewAccess(Main.View3D);
@@ -98,7 +103,21 @@ begin
       Check(Abs(Abs(A.Direction.Y)-1)<1E-6,'Eixo Y');
       Check(Main.Document.SaveToFile(FileName,Error),'Grava');Check(Main.OpenFile(FileName),'Reabre');
       Check(Main.Document.FindById(AxisId) is TCadAxis,'Eixo sobrevive a reabrir');
-      WriteLn('PASS: ',Checks,' sketch tools UI checks (botoes, cliques, eixo, reabrir)');
+      { equacoes e variaveis: a tabela lista "largura", trocar para 30 recalcula o bloco }
+      Check(Button('Equações e variáveis')=nil,'Botao fica na aba Avaliar');
+      Dlg:=TCadEquationsDialog.CreateFor(Main,Main.Document);
+      try
+        K:=-1;
+        for I:=1 to Dlg.Grid.RowCount-1 do
+          if Pos('.largura',Dlg.Grid.Cells[0,I])>0 then K:=I;
+        Check(K>0,'Tabela lista a largura');
+        Check(Dlg.Grid.Cells[1,K]='largura = 20','Expressao mostrada: '+Dlg.Grid.Cells[1,K]);
+        Dlg.Grid.Cells[1,K]:='40-10';
+        Check(Dlg.Apply(Errs) and (Dlg.ChangedCount=1),'Aplica a nova largura: '+Errs);
+      finally Dlg.Free;end;
+      Main.Rebuilder.Invalidate;Main.Rebuilder.Rebuild;
+      Check(Abs(Main.Rebuilder.TotalVolume-30*10*5)<1E-3,Format('Bloco recalculado: %.3f',[Main.Rebuilder.TotalVolume]));
+      WriteLn('PASS: ',Checks,' sketch tools UI checks (botoes, cliques, eixo, equacoes, reabrir)');
     finally Application.OnException:=nil;Main.Free;D.Free;Guard.Free;DeleteFile(FileName);end;
   except on E:Exception do begin WriteLn('FAIL: ',E.Message,' (depois de ',Checks,' conferencias)');Halt(1);end;end;
 end.

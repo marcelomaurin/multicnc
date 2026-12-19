@@ -5,12 +5,13 @@ program test_sketch_tools;
   sobrevive a gravar/ler o .mcad. }
 {$mode objfpc}{$H+}{$codepage utf8}
 uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
-  multicad_sketchtools, multicad_profile, multicad_solver, multicad_rebuild, multicad_mesh;
+  multicad_sketchtools, multicad_profile, multicad_solver, multicad_rebuild, multicad_mesh,
+  multicad_equations;
 var
   D, Loaded: TCadDocument; S, S2: TCadSketch; T: TCadSketchSession;
   E: TSketchEntity; Id, I, N, Checks, Lines, Arcs: Integer; Before, Error: string;
   P: TCadProfileResult; R: Double; RB: TCadRebuilder; MP: TCadMassProps; I3, Ax: TCadMat3x3;
-  PM3: TCadVec3;
+  PM3: TCadVec3; Vars: TCadVarItems; K1, K2: Integer;
 
 procedure Check(OK: Boolean; const Msg: string);
 begin Inc(Checks); if not OK then raise Exception.Create(Msg); end;
@@ -176,6 +177,36 @@ begin
       finally
         RB.Free;
       end;
+
+      { gerenciador de variaveis: "aresta" e uma cota que depende dela }
+      D.NewPart; S := D.AddSketch('plane:1');
+      Id := S.AddLine(0, 0, 20, 0); S.AddConstraint(ckHorizontal, Id, 0, 0, 0);
+      N := S.AddLine(0, 5, 10, 5); S.AddConstraint(ckHorizontal, N, 0, 0, 0);
+      K1 := S.AddDimension(ckDistance, Id, 0, 0, 0, 20);
+      K2 := S.AddDimension(ckDistance, N, 0, 0, 0, 10);
+      Check(S.SetConstraintText(S.ConstraintIndex(K1), 'aresta=20', Error), 'nome proprio');
+      Check(S.SetConstraintText(S.ConstraintIndex(K2), S.Name + '.aresta/2', Error), 'expressao dependente');
+      D.SolveAllSketches;
+      Vars := CadListVariables(D);
+      Check(Length(Vars) = 2, 'duas cotas listadas');
+      Check(Vars[0].FullName = S.Name + '.aresta', 'nome completo com nome proprio: ' + Vars[0].FullName);
+      Check(Pos('@' + S.Name, Vars[1].FullName) > 0, 'nome automatico D@Esboco');
+      Check(CadVarEditText(Vars[0]) = 'aresta = 20', 'texto para editar: ' + CadVarEditText(Vars[0]));
+      Check(CadSetVariable(D, Vars[0], '35-10mm', Error), 'muda aresta para 35-10mm: ' + Error);
+      D.SolveAllSketches;
+      Vars := CadListVariables(D);
+      Near(Vars[0].Value, 25, 1E-9, 'aresta = 25');
+      Near(Vars[1].Value, 12.5, 1E-9, 'dependente recalculada em cadeia');
+      Near(Hypot(S.Entity(S.EntityIndex(N)).P2.X - S.Entity(S.EntityIndex(N)).P1.X, 0), 12.5, 1E-6,
+        'o desenho acompanha');
+      Check(Vars[0].Name = 'aresta', 'nome preservado sem "nome ="');
+      Check(not CadSetVariable(D, Vars[0], 'xyz*2', Error) and (Error <> ''), 'expressao invalida recusada');
+      Vars := CadListVariables(D);
+      Near(Vars[0].Value, 25, 1E-9, 'valor anterior mantido depois do erro');
+      Check(Vars[0].Expr = '35-10mm', 'expressao anterior mantida: ' + Vars[0].Expr);
+      Check(CadSetVariable(D, Vars[1], 'meia = aresta/5', Error), 'renomeia a dependente: ' + Error);
+      Vars := CadListVariables(D);
+      Check((Vars[1].Name = 'meia') and (Abs(Vars[1].Value - 5) < 1E-9), 'nome novo e valor');
 
       WriteLn('test_sketch_tools: ', Checks, ' conferencias OK');
     except

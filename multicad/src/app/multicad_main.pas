@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -192,6 +192,7 @@ type
     procedure PMCancel(Sender: TObject);
     { avaliar / exibir }
     procedure MassClick(Sender: TObject);
+    procedure EquationsClick(Sender: TObject);
     procedure MeasureClick(Sender: TObject);
     procedure ExportSTLClick(Sender: TObject);
     procedure ExportDXFClick(Sender: TObject);
@@ -692,6 +693,7 @@ begin
     ctEvaluate:
       begin
         RibbonButton('Propriedades de massa', sikGauge, @MassClick);
+        RibbonButton('Equações e variáveis', sikText, @EquationsClick);
         RibbonButton('Medir', sikTarget, @MeasureClick);
         RibbonButton('Vista de seção', sikLayers, @SectionClick);
         RibbonButton('Reconstruir (Ctrl+B)', sikPulse, @RebuildClick);
@@ -3125,6 +3127,26 @@ begin
      CadFmt(Ax[0, 1], 3), CadFmt(Ax[1, 1], 3), CadFmt(Ax[2, 1], 3),
      CadFmt(Ax[0, 2], 3), CadFmt(Ax[1, 2], 3), CadFmt(Ax[2, 2], 3)]);
   CadMessageDlg('Propriedades de massa - ' + Doc.Name, S, mtInformation, [mbOK], 0);
+end;
+
+procedure TMainForm.EquationsClick(Sender: TObject);
+var
+  D: TCadEquationsDialog;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  D := TCadEquationsDialog.CreateFor(Self, Doc);
+  try
+    if (D.ShowModal = mrOK) and (D.ChangedCount > 0) then
+    begin
+      CadLog('EQUATIONS', Format('changed=%d', [D.ChangedCount]));
+      RB.Invalidate;
+      RebuildModel;
+      Modified;
+    end;
+  finally
+    D.Free;
+  end;
 end;
 
 procedure TMainForm.MeasureClick(Sender: TObject);
