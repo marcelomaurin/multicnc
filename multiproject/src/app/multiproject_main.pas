@@ -31,7 +31,8 @@ uses
   multiproject_resources, multiproject_kinds, multiproject_artifacts,
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
-  multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths;
+  multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
+  multiproject_ai_contract, aiunifiedllm, aillmproviders;
 
 const
   PJ_APP_VERSION = '0.2.0.0';
@@ -67,6 +68,7 @@ type
     procedure OrganizeDocumentsClick(Sender: TObject);
     procedure OpenCNCClick(Sender: TObject);
     procedure GenerateClick(Sender: TObject);
+    procedure GenerateAIClick(Sender: TObject);
     procedure RefreshSuggestions;
     procedure SuggestionOpen(Sender: TObject);
     procedure AcceptSuggestions(Sender: TObject);
@@ -579,9 +581,10 @@ begin
   ChainList.Align := alTop; ChainList.Height := 40; ChainList.OnClick := @ChainClick;
   Title := Lbl(Body,'SUGESTOES',0,60,190,20); Title.Align := alTop; Title.Font.Style := [fsBold];
   Actions := TPanel.Create(Self); Actions.Parent := Body; Actions.Align := alBottom;
-  Actions.Height:=38; Actions.BevelOuter:=bvNone; Actions.Color:=S.Color;
+  Actions.Height:=76; Actions.BevelOuter:=bvNone; Actions.Color:=S.Color;
   AcceptSuggestionButton := Btn(Actions,'Aceitar',0,2,92,sikSave,@AcceptSuggestions);
   RejectSuggestionButton := Btn(Actions,'Recusar',98,2,92,sikTrash,@RejectSuggestions);
+  Btn(Actions,'Gerar com IA',0,40,190,sikWand,@GenerateAIClick);
   SuggestList := TListBox.Create(Self); SuggestList.Parent := Body; SuggestList.Align := alClient;
   SuggestList.MultiSelect:=True; SuggestList.ExtendedSelect:=True; SuggestList.OnDblClick:=@SuggestionOpen;
   SuggestList.Hint:='Selecione uma ou varias sugestoes. Sem selecao, Aceitar/Recusar vale para todas.';
@@ -2579,6 +2582,50 @@ begin
   else if Why<>'' then SetStatus(Format('%d sugestoes. %s',[N,Why]),2)
   else SetStatus(Format('%d novas sugestoes. Confira e aceite ou recuse na lateral.',[N]),1);
 end;
+procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
+var LLM: TAIUnifiedLLM; Config, ModelName, Endpoint, Reason: string; N: Integer; Loaded: Boolean;
+begin
+  if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Defina primeiro o objetivo do projeto',2); Exit; end;
+  LLM := TAIUnifiedLLM.Create(nil);
+  try
+    try
+      Config := GetEnvironmentVariable('MULTIPROJECT_AI_CONFIG');
+      if Config <> '' then
+      begin
+        Loaded := LLM.LoadFromIni(Config);
+        if not Loaded then raise Exception.Create('Configuracao de IA nao encontrada');
+      end
+      else
+      begin
+        Loaded := LLM.LoadConfigFromAppData('MultiProject');
+        if not Loaded then Loaded := LLM.LoadConfigFromAppData('ChatGPT');
+      end;
+      if not Loaded then
+      begin
+        LLM.ProviderKind := llmLlamaCpp;
+        Endpoint := 'http://127.0.0.1:8080/v1/chat/completions'; ModelName := '';
+        if not InputQuery('IA local (llama.cpp)','Endpoint:',Endpoint) then Exit;
+        if not InputQuery('IA local (llama.cpp)','Modelo:',ModelName) then Exit;
+        LLM.Endpoint := Endpoint; LLM.Model := ModelName;
+      end;
+      if LLM.ProviderKind=llmAntigravity then raise Exception.Create('Provedor de agente CLI nao permitido para planejamento');
+      if Trim(LLM.Model)='' then raise Exception.Create('Configure o modelo da IA');
+      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios e nomes/descricoes de tarefas ao provedor '+
+        AILLMProviderKindName(LLM.ProviderKind)+' / '+LLM.Model+'? Nenhum arquivo ou credencial do projeto sera enviado no prompt.',
+        mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
+      LLM.Stream := False; LLM.MaxTokens := 8000; LLM.Temperature := 0.2;
+      LLM.SystemPrompt := 'Voce planeja projetos de engenharia. Gere somente o contrato JSON solicitado. Nao execute acoes.';
+      Screen.Cursor := crHourGlass;
+      try
+        if not LLM.Ask(PJAIPlanPrompt(Doc)) then raise Exception.Create('Falha do provedor de IA: '+LLM.LastError);
+        N := PJImportAIPlan(Doc,LLM.LastResult,AILLMProviderKindName(LLM.ProviderKind)+'/'+LLM.Model,Reason);
+      finally Screen.Cursor := crDefault; end;
+      if N < 0 then SetStatus('Plano recusado: '+Reason,3)
+      else begin RefreshAll; SetStatus(Format('%d tarefas propostas pela IA; revise e aceite ou recuse',[N]),1); end;
+    except on E: Exception do SetStatus(E.Message,3); end;
+  finally LLM.Free; end;
+end;
+
 procedure TMultiProjectForm.RefreshSuggestions;
 var I: Integer;
 begin

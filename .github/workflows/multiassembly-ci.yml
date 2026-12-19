@@ -9,11 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-base fp-units-fcl
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev fp-compiler fp-units-base fp-units-fcl
       - run: bash tests/run_all.sh multiassembly
   build-gui:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y lazarus
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev lazarus
       - run: lazbuild multiassembly/src/app/multiassembly.lpi

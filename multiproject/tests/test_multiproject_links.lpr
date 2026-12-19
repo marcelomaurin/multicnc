@@ -3,7 +3,7 @@ program test_multiproject_links;
 uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_document, multiproject_json, multiproject_states,
   multiproject_kinds, multiproject_artifacts, multiproject_checks,
-  multiproject_taskctx, multisuite_context, multisuite_launcher,
+  multiproject_taskctx, multiproject_ai_contract, multisuite_context, multisuite_launcher,
   multisuite_gcode_writer, multicad_document, multicad_rebuild, multicad_sketch,
   makepcb_model, makepcb_library, makepcb_gerber;
 var Passed: Integer; Root: string;
@@ -103,6 +103,27 @@ begin
     Check(PJArtifactFile(B,'')='','caminho relativo sem raiz nao usa diretorio corrente');
   finally Q.Free; P.Free; end;
 end;
+procedure TestAIPlan;
+const Prefix = '{"format":"MultiProject.AIPlan","schema_version":1,"objective_ref":"",'+
+  '"tasks":[{"ref":"a","parent_ref":"","name":"Carcaca","short":"Modelar","long":"","kind":"part","process":"print3d","duration":"8h","tech_spec":{"items":[{"key":"material","value":"PETG","unit":""}],"text":""},"func_spec":["Conferir dimensoes"]},'+
+  '{"ref":"b","parent_ref":"","name":"Conferir","short":"Validar","long":"","kind":"general","process":"none","duration":"1h","tech_spec":{"items":[],"text":""},"func_spec":[]}],"links":[';
+  Edge = '{"from_ref":"a","to_ref":"b","type":"FS","lag":"0h","artifact":true}';
+  Back = '{"from_ref":"b","to_ref":"a","type":"FS","lag":"0h","artifact":false}';
+  Suffix = '],"notes":"estimativa inicial"}';
+var P: TPJProject; Why, Snapshot: string;
+begin
+  P:=TPJProject.Create;
+  try
+    P.ObjectiveShort:='Criar componente';
+    Snapshot:=ProjectToJSONText(P);
+    Check(PJImportAIPlan(P,Prefix+Edge+','+Back+Suffix,'mock',Why)<0,'IA recusa ciclo');
+    Check(ProjectToJSONText(P)=Snapshot,'IA recusada nao altera projeto');
+    Check(PJImportAIPlan(P,Prefix+Edge+Suffix,'mock',Why)=2,'IA aceita plano valido: '+Why);
+    Check((P.Count=2) and (P.LinkCount=1) and (P[0].State=tsSuggested) and
+      (P[0].Origin.By='ai') and P[0].Duration.Estimated,'IA propoe sem executar');
+    Check(P.Undo and (P.Count=0),'plano IA pode ser desfeito como uma operacao');
+  finally P.Free; end;
+end;
 procedure TestDocuments;
 var PCB: TMPDocument; Lib: TMPLibrary; Files: TStringList;
     CAD: TCadDocument; Sketch: TCadSketch;
@@ -152,7 +173,7 @@ begin
   Root:=IncludeTrailingPathDelimiter(GetTempDir(False))+'multiproject-links-'+IntToStr(GetProcessID)+DirectorySeparator;
   ForceDirectories(Root);
   try
-    try TestLinks; TestDocuments; Writeln('PASS: ',Passed,' checks');
+    try TestLinks; TestAIPlan; TestDocuments; Writeln('PASS: ',Passed,' checks');
     except on E: Exception do begin Writeln('FAIL: ',E.Message); ExitCode:=1; end; end;
   finally CleanFiles; end;
 end.
