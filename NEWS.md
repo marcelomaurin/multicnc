@@ -2,6 +2,9 @@
 
 ## [Em desenvolvimento]
 
+- **MultiCAD**: **Nervura** na aba Operações: um esboço aberto vira uma parede com a espessura
+  escolhida, simétrica ao plano do esboço, que cresce até encontrar a peça (com ou sem o
+  OpenCascade); opção de inverter o sentido.
 - **MultiCAD**: **Inclinação** (ângulo de saída) na aba Operações: as faces escolhidas giram a
   partir de um plano neutro (face plana), pelo OpenCascade; opção de inverter a direção.
   Filete e chanfro em arestas curvas e gerais já eram feitos pelo OpenCascade.

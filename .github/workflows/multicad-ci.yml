@@ -29,7 +29,8 @@ jobs:
           lazbuild --ws=nogui multicad/tests/test_sketch_tools.lpi
           lazbuild --ws=nogui multicad/tests/test_cad_import.lpi
           lazbuild --ws=nogui multicad/tests/test_draft.lpi
-          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft
+          lazbuild --ws=nogui multicad/tests/test_rib.lpi
+          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib
       - name: Build the application
         run: lazbuild --ws=gtk2 multicad/src/app/multicad.lpi
       - name: UI test (janela, vista 3D, esboco, PropertyManager)

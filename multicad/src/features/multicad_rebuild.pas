@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_refgeom, multicad_sketch, multicad_solver,
   multicad_profile, multicad_extrude, multicad_revolve, multicad_mesh,
   multicad_sweep, multicad_csg, multicad_bridge, multicad_triangulate,
-  multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import, multicad_draft,
+  multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import, multicad_draft, multicad_rib,
   multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
   multicad_sweepop, multicad_scale, multicad_loft;
 
@@ -104,6 +104,7 @@ type
     procedure BuildAxis(A: TCadAxis);
     procedure BuildLoft(L: TCadLoft);
     procedure BuildDraft(F: TCadDraft);
+    procedure BuildRib(F: TCadRib);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
     procedure BuildSweep(W: TCadSweep);
@@ -3696,6 +3697,55 @@ begin
   F.SetState(fsOk, '');
 end;
 
+procedure TCadRebuilder.BuildRib(F: TCadRib);
+var
+  E: string;
+  Sk: TCadFeature;
+  S: TCadSketch;
+  Fr: TCadFrame;
+  Chain, Poly: TCadPoly2;
+  Secs: array[0..1] of TCadLoftSection;
+  Tool: TCadMesh;
+  I, Bi: Integer;
+  Best, D: Double;
+  C: TCadVec3;
+begin
+  E := F.Validate;
+  if E <> '' then begin F.SetState(fsError, E); Exit; end;
+  if FBodies.Count = 0 then
+  begin
+    F.SetState(fsError, 'Nervura sem corpo: crie um ressalto antes');
+    Exit;
+  end;
+  Sk := FDoc.FindById(F.SketchId);
+  if not (Sk is TCadSketch) then begin F.SetState(fsError, 'Esboço da nervura não encontrado'); Exit; end;
+  S := TCadSketch(Sk);
+  if S.State = fsError then begin F.SetState(fsError, S.Name + ' tem erro: ' + S.Message); Exit; end;
+  if not SketchFrame(S, Fr, E) then begin F.SetState(fsError, E); Exit; end;
+  if not CadRibChain(S, Chain, E) then begin F.SetState(fsError, E); Exit; end;
+  { corpo: o mais proximo do comeco da linha }
+  C := FrameToWorld(Fr, Chain[0]);
+  Bi := 0;
+  Best := MaxDouble;
+  for I := 0 to FBodies.Count - 1 do
+  begin
+    with Body(I).Mesh.Bounds do
+      D := VLen(VSub(VScale(VAdd(Min, Max), 0.5), C));
+    if D < Best then begin Best := D; Bi := I; end;
+  end;
+  if not CadRibPolygon(Body(Bi).Mesh, Fr, Chain, F.Flip, Poly, E) then begin F.SetState(fsError, E); Exit; end;
+  for I := 0 to 1 do
+  begin
+    Secs[I].Poly := Poly;
+    Secs[I].Frame := Fr;
+    Secs[I].Frame.Origin := VAdd(Fr.Origin, VScale(Fr.Normal, (I - 0.5) * F.Thickness));
+  end;
+  Tool := CadLoftMesh(Secs, Length(Poly), F.Name, E);
+  if Tool = nil then begin F.SetState(fsError, E); Exit; end;
+  ExactReset;
+  ApplyTool(F, Tool, False, True, False, True, nil);
+end;
+
 procedure TCadRebuilder.BuildDraft(F: TCadDraft);
 var
   I, K, Done: Integer;
@@ -3976,6 +4026,8 @@ begin
       BuildLoft(TCadLoft(F))
     else if F is TCadDraft then
       BuildDraft(TCadDraft(F))
+    else if F is TCadRib then
+      BuildRib(TCadRib(F))
     else if F is TCadSweep then
       BuildSweep(TCadSweep(F))
     else if F is TCadHole then

@@ -101,7 +101,7 @@ const
     'Esboço', 'Ressalto-Extrusão', 'Corte-Extrusão', 'Revolução',
     'Corte-Revolução', 'Furo', 'Filete', 'Chanfro', 'Casca', 'PadrãoL',
     'PadrãoC', 'Espelho', 'Importado', 'Rosca', 'Engrenagem', 'Malha-IA',
-    'Varredura', 'Corte-Varredura', 'Redimensionar', 'Loft', 'Inclinação');
+    'Varredura', 'Corte-Varredura', 'Redimensionar', 'Loft', 'Inclinação', 'Nervura');
 
 implementation
 

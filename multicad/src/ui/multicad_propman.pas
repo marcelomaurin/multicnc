@@ -22,7 +22,7 @@ uses
   multicad_types, multicad_units, multicad_document, multicad_feature,
   multicad_refgeom, multicad_extrude, multicad_revolve, multicad_hole, multicad_pattern,
   multicad_blend, multicad_sketch, multicad_threadop, multicad_gears, multicad_gear,
-  multicad_threads, multicad_sweepop, multicad_scale, multicad_loft, multicad_draft, multisuite_controls,
+  multicad_threads, multicad_sweepop, multicad_scale, multicad_loft, multicad_draft, multicad_rib, multisuite_controls,
   multisuite_icons, multicad_log;
 
 type
@@ -43,7 +43,7 @@ type
     cbStart, cbEnd1, cbEnd2, cbThin: TComboBox;
     edStartRef, edStartOff, edDepth1, edTarget1, edOff1, edDraft1, edDepth2,
       edTarget2, edThin1, edThin2: TEdit;
-    ckDraftRev, ckRev1, ckDraft1, ckDraftOut1, ckDir2, ckRev2, ckThin, ckMerge, ckFlip, ckThinRev: TCheckBox;
+    ckDraftRev, ckRibFlip, ckRev1, ckDraft1, ckDraftOut1, ckDir2, ckRev2, ckThin, ckMerge, ckFlip, ckThinRev: TCheckBox;
     FEndMap1, FEndMap2: array of TCadEndCondition;
     { revolucao }
     edAxis, edAngle, edAngle2: TEdit;
@@ -79,7 +79,7 @@ type
     lbItems: TListBox;
     FItemRefs: TStringList;
     FListActive: Boolean;
-    edBlendR, edChD1, edChD2, edChAng, edShellT, edDraftAngle: TEdit;
+    edBlendR, edChD1, edChD2, edChAng, edShellT, edDraftAngle, edRibT: TEdit;
     cbChMode: TComboBox;
     ckChFlip, ckShellOut: TCheckBox;
     { redimensionar (escala) }
@@ -88,6 +88,8 @@ type
     FScaleOrigDX, FScaleOrigDY, FScaleOrigDZ: Double;
     procedure BuildScale(S: TCadScale);
     procedure BuildDraft(F: TCadDraft);
+    procedure BuildRib(F: TCadRib);
+    procedure ReadRib(F: TCadRib);
     procedure ReadDraft(F: TCadDraft);
     procedure ReadScale(S: TCadScale);
     procedure ScaleTabChanged(Sender: TObject);
@@ -768,6 +770,8 @@ begin
       BuildScale(TCadScale(F))
     else if F is TCadDraft then
       BuildDraft(TCadDraft(F))
+    else if F is TCadRib then
+      BuildRib(TCadRib(F))
     else
       NewLabel('Sem parâmetros editáveis');
   finally
@@ -1429,6 +1433,33 @@ begin
       end;
 end;
 
+{ ---------- nervura ---------- }
+
+procedure TCadPropManager.BuildRib(F: TCadRib);
+var
+  Sk: TCadFeature;
+begin
+  Section('Esboço');
+  Sk := FDoc.FindById(F.SketchId);
+  if Assigned(Sk) then
+    NewLabel(Sk.Name + ' (linha aberta)')
+  else
+    NewLabel('(esboço apagado)');
+  Section('Parâmetros');
+  edRibT := KeyEdit(AddEdit('Espessura (mm)', CadFmt(F.Thickness)), 'thickness');
+  ckRibFlip := AddCheck('Inverter sentido', F.Flip);
+  NewLabel('A nervura cresce no plano do esboço até encontrar o corpo.');
+end;
+
+procedure TCadPropManager.ReadRib(F: TCadRib);
+var
+  V: Double;
+begin
+  if Num(edRibT, V) then
+    F.Thickness := V;
+  F.Flip := ckRibFlip.Checked;
+end;
+
 { ---------- loft ---------- }
 
 procedure TCadPropManager.BuildLoft(L: TCadLoft);
@@ -1938,6 +1969,8 @@ begin
       ReadLoft(TCadLoft(FFeature))
     else if FFeature is TCadDraft then
       ReadDraft(TCadDraft(FFeature))
+    else if FFeature is TCadRib then
+      ReadRib(TCadRib(FFeature))
     else if FFeature is TCadHole then
       ReadHole(TCadHole(FFeature))
     else if FFeature is TCadPatternBase then
