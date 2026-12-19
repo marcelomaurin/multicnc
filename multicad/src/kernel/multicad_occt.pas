@@ -64,6 +64,11 @@ function OcctChamfer(S: TOcctShape; const FA, FB: array of string; D1, D2: Doubl
 function OcctShell(S: TOcctShape; const Faces: array of string; Thickness: Double;
   const Prefix: string; out AError: string): TOcctShape;
 function OcctFromMesh(M: TCadMesh; out AError: string): TOcctShape;
+{ Angulo de saida nas faces Faces a partir do plano neutro (face plana Neutral).
+  Opcional: pontes antigas nao tem (OcctDraftAvailable). }
+function OcctDraft(S: TOcctShape; const Faces: array of string; const Neutral: string; AngleDeg: Double;
+  Reverse: Boolean; const Prefix: string; out AError: string): TOcctShape;
+function OcctDraftAvailable: Boolean;
 
 function OcctVolume(S: TOcctShape): Double;
 function OcctValid(S: TOcctShape): Boolean;
@@ -113,6 +118,8 @@ type
   Tf_step_write = function(N: Integer; Shapes: PPointer; F: PChar): Integer; cdecl;
   Tf_step_read = function(F, Prefix: PChar): Pointer; cdecl;
   Tf_cad_read = function(F, Prefix, Fmt: PChar): Pointer; cdecl;
+  Tf_draft = function(S: Pointer; N: Integer; Faces: PPChar; Neutral: PChar; Angle: Double; Rev: Integer;
+    Prefix: PChar): Pointer; cdecl;
   Tf_bool_ex = function(A, B: Pointer; Op, Simplify: Integer): Pointer; cdecl;
 
 var
@@ -148,6 +155,7 @@ var
   f_step_write: Tf_step_write;
   f_step_read: Tf_step_read;
   f_cad_read: Tf_cad_read;
+  f_draft: Tf_draft;
   f_bool_ex: Tf_bool_ex; { opcional (ponte versao 2) }
 
 const
@@ -227,6 +235,7 @@ begin
   { opcionais: ponte antiga continua valendo sem elas }
   Pointer(f_bool_ex) := GetProcedureAddress(GLib, 'mcad_bool_ex');
   Pointer(f_cad_read) := GetProcedureAddress(GLib, 'mcad_cad_read');
+  Pointer(f_draft) := GetProcedureAddress(GLib, 'mcad_draft');
   if Missing <> '' then
   begin
     GLoadErr := LIB_NAME + ' incompleta:' + Missing;
@@ -660,6 +669,34 @@ begin
   PF := ToPChars(Faces);
   Result := f_shell(S, Length(Faces), @PF[0], Thickness, PChar(Prefix));
   AError := '';
+  if Result = nil then
+    AError := OcctLastError;
+end;
+
+function OcctDraftAvailable: Boolean;
+begin
+  Result := OcctAvailable and Assigned(f_draft);
+end;
+
+function OcctDraft(S: TOcctShape; const Faces: array of string; const Neutral: string; AngleDeg: Double;
+  Reverse: Boolean; const Prefix: string; out AError: string): TOcctShape;
+var
+  PF: TPCharArr;
+begin
+  AError := '';
+  Result := nil;
+  if not OcctDraftAvailable then
+  begin
+    AError := 'a ponte do OpenCascade instalada é antiga e não faz inclinação: atualize o mcad_occt';
+    Exit;
+  end;
+  if Length(Faces) = 0 then
+  begin
+    AError := 'nenhuma face para inclinar';
+    Exit;
+  end;
+  PF := ToPChars(Faces);
+  Result := f_draft(S, Length(Faces), @PF[0], PChar(Neutral), AngleDeg, Ord(Reverse), PChar(Prefix));
   if Result = nil then
     AError := OcctLastError;
 end;

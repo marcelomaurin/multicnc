@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_refgeom, multicad_sketch, multicad_solver,
   multicad_profile, multicad_extrude, multicad_revolve, multicad_mesh,
   multicad_sweep, multicad_csg, multicad_bridge, multicad_triangulate,
-  multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import,
+  multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import, multicad_draft,
   multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
   multicad_sweepop, multicad_scale, multicad_loft;
 
@@ -103,6 +103,7 @@ type
     function RefreshSketchReferences(S: TCadSketch; out Err: string): Boolean;
     procedure BuildAxis(A: TCadAxis);
     procedure BuildLoft(L: TCadLoft);
+    procedure BuildDraft(F: TCadDraft);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
     procedure BuildSweep(W: TCadSweep);
@@ -3695,6 +3696,64 @@ begin
   F.SetState(fsOk, '');
 end;
 
+procedure TCadRebuilder.BuildDraft(F: TCadDraft);
+var
+  I, K, Done: Integer;
+  Names: TCadStrArray;
+  Neutral, Err: string;
+  RS: TOcctShape;
+  R: TCadMesh;
+begin
+  if FBodies.Count = 0 then
+  begin
+    F.SetState(fsError, 'Inclinação sem corpo: crie um ressalto antes');
+    Exit;
+  end;
+  if not FOcct then
+  begin
+    F.SetState(fsError, 'Inclinação precisa do núcleo OpenCascade (' + OcctLoadError + ')');
+    Exit;
+  end;
+  Neutral := CadFaceRefName(F.Neutral);
+  Done := 0;
+  for I := 0 to FBodies.Count - 1 do
+  begin
+    if (Body(I).Shape = nil) or (Body(I).Mesh.FaceIndex(Neutral) < 0) then
+      Continue;
+    Names := nil;
+    for K := 0 to High(F.Faces) do
+      if Body(I).Mesh.FaceIndex(CadFaceRefName(F.Faces[K])) >= 0 then
+      begin
+        SetLength(Names, Length(Names) + 1);
+        Names[High(Names)] := CadFaceRefName(F.Faces[K]);
+      end;
+    if Length(Names) = 0 then
+      Continue;
+    RS := OcctDraft(Body(I).Shape, Names, Neutral, F.Angle, F.Reverse, F.Name, Err);
+    if RS = nil then
+    begin
+      F.SetState(fsError, 'Falha na inclinação: ' + Err);
+      Exit;
+    end;
+    R := ShapeMesh(RS, Err);
+    if R = nil then
+    begin
+      OcctFree(RS);
+      F.SetState(fsError, 'Falha na tesselagem: ' + Err);
+      Exit;
+    end;
+    OcctFree(Body(I).Shape);
+    Body(I).Shape := RS;
+    Body(I).Mesh.Free;
+    Body(I).Mesh := R;
+    Inc(Done);
+  end;
+  if Done = 0 then
+    F.SetState(fsError, 'Plano neutro ou faces não encontrados no mesmo corpo')
+  else
+    F.SetState(fsOk, '');
+end;
+
 procedure TCadRebuilder.BuildShell(S: TCadShell);
 var
   I, K, Fi, Done: Integer;
@@ -3915,6 +3974,8 @@ begin
       BuildRevolve(TCadRevolve(F))
     else if F is TCadLoft then
       BuildLoft(TCadLoft(F))
+    else if F is TCadDraft then
+      BuildDraft(TCadDraft(F))
     else if F is TCadSweep then
       BuildSweep(TCadSweep(F))
     else if F is TCadHole then

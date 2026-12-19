@@ -91,6 +91,9 @@ MCAD_API const int *mcad_mesh_tris(void);   /* a, b, c, face */
 MCAD_API int mcad_step_write(int n, mcad_shape *shapes, const char *file);
 MCAD_API mcad_shape mcad_step_read(const char *file, const char *prefix);
 /* fmt: "step", "iges" ou "brep" (opcional: pontes antigas nao tem) */
+/* angulo de saida (opcional): faces inclinadas a partir do plano neutro (face plana) */
+MCAD_API mcad_shape mcad_draft(mcad_shape s, int n, const char **faces, const char *neutral, double angle_deg,
+                               int reverse, const char *prefix);
 MCAD_API mcad_shape mcad_cad_read(const char *file, const char *prefix, const char *fmt);
 
 #ifdef __cplusplus

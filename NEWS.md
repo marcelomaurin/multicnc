@@ -2,6 +2,9 @@
 
 ## [Em desenvolvimento]
 
+- **MultiCAD**: **Inclinação** (ângulo de saída) na aba Operações: as faces escolhidas giram a
+  partir de um plano neutro (face plana), pelo OpenCascade; opção de inverter a direção.
+  Filete e chanfro em arestas curvas e gerais já eram feitos pelo OpenCascade.
 - **MultiCAD**: **importação de outros CADs**. *Importar CAD...* lê STEP, IGES e BREP (pelo
   OpenCascade) e malhas STL, OBJ, PLY, OFF e 3MF (com giro de Z para cima; viram sólido pelo
   OpenCascade). *Importar DXF em esboço...* traz desenhos 2D (linhas, arcos, círculos,

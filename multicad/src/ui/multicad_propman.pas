@@ -22,7 +22,7 @@ uses
   multicad_types, multicad_units, multicad_document, multicad_feature,
   multicad_refgeom, multicad_extrude, multicad_revolve, multicad_hole, multicad_pattern,
   multicad_blend, multicad_sketch, multicad_threadop, multicad_gears, multicad_gear,
-  multicad_threads, multicad_sweepop, multicad_scale, multicad_loft, multisuite_controls,
+  multicad_threads, multicad_sweepop, multicad_scale, multicad_loft, multicad_draft, multisuite_controls,
   multisuite_icons, multicad_log;
 
 type
@@ -43,7 +43,7 @@ type
     cbStart, cbEnd1, cbEnd2, cbThin: TComboBox;
     edStartRef, edStartOff, edDepth1, edTarget1, edOff1, edDraft1, edDepth2,
       edTarget2, edThin1, edThin2: TEdit;
-    ckRev1, ckDraft1, ckDraftOut1, ckDir2, ckRev2, ckThin, ckMerge, ckFlip, ckThinRev: TCheckBox;
+    ckDraftRev, ckRev1, ckDraft1, ckDraftOut1, ckDir2, ckRev2, ckThin, ckMerge, ckFlip, ckThinRev: TCheckBox;
     FEndMap1, FEndMap2: array of TCadEndCondition;
     { revolucao }
     edAxis, edAngle, edAngle2: TEdit;
@@ -79,7 +79,7 @@ type
     lbItems: TListBox;
     FItemRefs: TStringList;
     FListActive: Boolean;
-    edBlendR, edChD1, edChD2, edChAng, edShellT: TEdit;
+    edBlendR, edChD1, edChD2, edChAng, edShellT, edDraftAngle: TEdit;
     cbChMode: TComboBox;
     ckChFlip, ckShellOut: TCheckBox;
     { redimensionar (escala) }
@@ -87,6 +87,8 @@ type
     edScaleTarget, edScaleX, edScaleY, edScaleZ, edScalePct: TEdit;
     FScaleOrigDX, FScaleOrigDY, FScaleOrigDZ: Double;
     procedure BuildScale(S: TCadScale);
+    procedure BuildDraft(F: TCadDraft);
+    procedure ReadDraft(F: TCadDraft);
     procedure ReadScale(S: TCadScale);
     procedure ScaleTabChanged(Sender: TObject);
     procedure ScaleResetClick(Sender: TObject);
@@ -764,6 +766,8 @@ begin
       BuildGear(TCadGear(F))
     else if F is TCadScale then
       BuildScale(TCadScale(F))
+    else if F is TCadDraft then
+      BuildDraft(TCadDraft(F))
     else
       NewLabel('Sem parâmetros editáveis');
   finally
@@ -1377,6 +1381,54 @@ begin
     edRef[I].Enabled := I < N;
 end;
 
+{ ---------- inclinacao (angulo de saida) ---------- }
+
+procedure TCadPropManager.BuildDraft(F: TCadDraft);
+var
+  Refs: TCadStrArray;
+  I: Integer;
+begin
+  Section('Parâmetros');
+  edDraftAngle := KeyEdit(AddEdit('Ângulo de saída (graus)', CadFmt(F.Angle)), 'angle');
+  ckDraftRev := AddCheck('Inverter a direção de saída', F.Reverse);
+  Section('Faces');
+  Refs := nil;
+  if F.Neutral <> '' then
+  begin
+    SetLength(Refs, 1);
+    Refs[0] := F.Neutral;
+  end;
+  for I := 0 to High(F.Faces) do
+  begin
+    SetLength(Refs, Length(Refs) + 1);
+    Refs[High(Refs)] := F.Faces[I];
+  end;
+  AddItemList('1ª = plano neutro (face plana); as demais são inclinadas', Refs);
+end;
+
+procedure TCadPropManager.ReadDraft(F: TCadDraft);
+var
+  V: Double;
+  Refs: TCadStrArray;
+  I: Integer;
+begin
+  if Num(edDraftAngle, V) then
+    F.Angle := V;
+  F.Reverse := ckDraftRev.Checked;
+  Refs := ItemRefs;
+  F.Neutral := '';
+  F.Faces := nil;
+  for I := 0 to High(Refs) do
+    if Pos('face:', Refs[I]) = 1 then
+      if F.Neutral = '' then
+        F.Neutral := Refs[I]
+      else
+      begin
+        SetLength(F.Faces, Length(F.Faces) + 1);
+        F.Faces[High(F.Faces)] := Refs[I];
+      end;
+end;
+
 { ---------- loft ---------- }
 
 procedure TCadPropManager.BuildLoft(L: TCadLoft);
@@ -1884,6 +1936,8 @@ begin
       ReadAxis(TCadAxis(FFeature))
     else if FFeature is TCadLoft then
       ReadLoft(TCadLoft(FFeature))
+    else if FFeature is TCadDraft then
+      ReadDraft(TCadDraft(FFeature))
     else if FFeature is TCadHole then
       ReadHole(TCadHole(FFeature))
     else if FFeature is TCadPatternBase then

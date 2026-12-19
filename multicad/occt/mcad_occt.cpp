@@ -63,6 +63,7 @@
 #include <STEPControl_Writer.hxx>
 #include <IGESControl_Reader.hxx>
 #include <BRepTools.hxx>
+#include <BRepOffsetAPI_DraftAngle.hxx>
 #include <STEPControl_Reader.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <Interface_Static.hxx>
@@ -559,6 +560,54 @@ mcad_shape mcad_fillet(mcad_shape s, int n, const char **fa, const char **fb, do
 mcad_shape mcad_chamfer(mcad_shape s, int n, const char **fa, const char **fb, double d1, double d2,
                         const char *prefix) {
   return Blend(s, n, fa, fb, 0, d1, d2, true, prefix);
+}
+
+// Angulo de saida (inclinacao) nas faces escolhidas: o plano neutro e uma face
+// plana; a direcao de saida e a normal dela (invertida com reverse).
+mcad_shape mcad_draft(mcad_shape s, int n, const char **faces, const char *neutral, double angle_deg,
+                      int reverse, const char *prefix) {
+  try {
+    MShape *ms = (MShape *)s;
+    std::string px = prefix ? prefix : "";
+    TopoDS_Face nf;
+    for (TopExp_Explorer ex(ms->s, TopAbs_FACE); ex.More(); ex.Next())
+      if (NameOf(ms, ex.Current()) == std::string(neutral ? neutral : "")) { nf = TopoDS::Face(ex.Current()); break; }
+    if (nf.IsNull()) { SetErr(std::string("plano neutro não encontrado: ") + (neutral ? neutral : "")); return nullptr; }
+    BRepAdaptor_Surface ns(nf);
+    if (ns.GetType() != GeomAbs_Plane) { SetErr("o plano neutro precisa ser uma face plana"); return nullptr; }
+    gp_Pln pln = ns.Plane();
+    gp_Dir dir = pln.Axis().Direction();
+    if (nf.Orientation() == TopAbs_REVERSED) dir.Reverse();
+    if (reverse) dir.Reverse();
+    BRepOffsetAPI_DraftAngle mk(ms->s);
+    int added = 0;
+    std::string missing;
+    for (int k = 0; k < n; k++) {
+      bool found = false;
+      for (TopExp_Explorer ex(ms->s, TopAbs_FACE); ex.More(); ex.Next())
+        if (NameOf(ms, ex.Current()) == faces[k]) {
+          mk.Add(TopoDS::Face(ex.Current()), dir, angle_deg * M_PI / 180.0, pln);
+          if (!mk.AddDone()) { SetErr(std::string("não dá para inclinar a face ") + faces[k]); return nullptr; }
+          found = true; added++;
+        }
+      if (!found && missing.empty()) missing = faces[k];
+    }
+    if (added == 0) { SetErr("nenhuma face encontrada para inclinar (" + missing + ")"); return nullptr; }
+    mk.Build();
+    if (!mk.IsDone()) { SetErr("o OpenCascade não conseguiu inclinar as faces (ângulo grande demais?)"); return nullptr; }
+    MShape *res = Wrap(mk.Shape());
+    CopyHistory(mk, ms, res);
+    KeepFacesOf(res);
+    NameUnnamed(res, px);
+    if (!missing.empty()) SetErr("face não encontrada: " + missing); else SetErr("");
+    return res;
+  } catch (Standard_Failure &f) {
+    SetErrFailure("inclinação", f);
+    return nullptr;
+  } catch (...) {
+    SetErr("inclinação: exceção");
+    return nullptr;
+  }
 }
 
 mcad_shape mcad_shell(mcad_shape s, int n, const char **faces, double thickness, const char *prefix) {

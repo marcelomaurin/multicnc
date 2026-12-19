@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -200,6 +200,7 @@ type
     procedure ExportSTEPClick(Sender: TObject);
     procedure ImportSTEPClick(Sender: TObject);
     procedure ImportDXFClick(Sender: TObject);
+    procedure DraftClick(Sender: TObject);
     procedure GenerateText3DClick(Sender: TObject);
     procedure ConfigureAIClick(Sender: TObject);
     procedure EnsureAIConfig;
@@ -638,6 +639,7 @@ begin
         RibbonButton('Filete', sikCircle, @BlendClick, 0);
         RibbonButton('Chanfro', sikRect, @BlendClick, 1);
         RibbonButton('Casca', sikFrame, @BlendClick, 2);
+        RibbonButton('Inclinação', sikMove, @DraftClick);
         RibbonSep;
         RibbonButton('Redimensionar', sikFrame, @ScaleClick);
       end;
@@ -1151,7 +1153,7 @@ begin
   else if F is TCadSketch then
     EditSketch(TCadSketch(F))
   else if (F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
-    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or (F is TCadLoft) then
+    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or (F is TCadLoft) or (F is TCadDraft) then
     BeginEdit(F, False);
 end;
 
@@ -1247,7 +1249,7 @@ begin
     TreeMenu.Items[I].Enabled := Assigned(F) and not PM.Visible and not Assigned(FEditor);
   TreeMenu.Items[0].Enabled := TreeMenu.Items[0].Enabled and
     ((F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
-    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or (F is TCadLoft) or
+    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or (F is TCadLoft) or (F is TCadDraft) or
     ((F is TCadPlane) and (TCadPlane(F).PlaneType <> ptStandard)));
   TreeMenu.Items[1].Enabled := Assigned(F) and not PM.Visible and
     ((F is TCadSketch) or (F is TCadPlane));
@@ -2886,6 +2888,39 @@ begin
     SetStatus(1, 'Casca: clique nas faces que ficam abertas')
   else
     SetStatus(1, CAD_FEATURE_NAMES[F.Kind] + ': clique nas arestas (ou faces) da peça');
+end;
+
+procedure TMainForm.DraftClick(Sender: TObject);
+var
+  F: TCadDraft;
+  I: Integer;
+  R: string;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  if not RB.OcctActive then
+  begin
+    CadMessageDlg('Inclinação precisa do núcleo OpenCascade.' + LineEnding + KernelText, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  F := TCadDraft.Create;
+  { faces ja selecionadas: a primeira e o plano neutro }
+  for I := 0 to View.Selected.Count - 1 do
+  begin
+    R := View.Selected[I];
+    if Pos('face:', R) <> 1 then
+      Continue;
+    if F.Neutral = '' then
+      F.Neutral := R
+    else
+    begin
+      SetLength(F.Faces, Length(F.Faces) + 1);
+      F.Faces[High(F.Faces)] := R;
+    end;
+  end;
+  Doc.AddFeature(F);
+  BeginEdit(F, True);
+  SetStatus(1, 'Inclinação: clique primeiro no plano neutro (face plana) e depois nas faces a inclinar');
 end;
 
 procedure TMainForm.StartBlend(AKind: Integer);
