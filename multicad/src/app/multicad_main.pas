@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -182,6 +182,7 @@ type
     procedure RevolveClick(Sender: TObject);
     procedure RevolveCutClick(Sender: TObject);
     procedure SweepClick(Sender: TObject);
+    procedure LoftClick(Sender: TObject);
     procedure SweepCutClick(Sender: TObject);
     procedure PlaneClick(Sender: TObject);
     procedure AxisClick(Sender: TObject);
@@ -617,6 +618,7 @@ begin
         RibbonButton('Ressalto extrudado', sikMove, @ExtrudeClick);
         RibbonButton('Ressalto revolucionado', sikRevolve, @RevolveClick);
         RibbonButton('Ressalto varrido', sikSweep, @SweepClick);
+        RibbonButton('Ressalto por loft', sikLayers, @LoftClick);
         RibbonSep;
         RibbonButton('Corte extrudado', sikTrash, @CutClick);
         RibbonButton('Corte revolucionado', sikRevolve, @RevolveCutClick);
@@ -1147,7 +1149,7 @@ begin
   else if F is TCadSketch then
     EditSketch(TCadSketch(F))
   else if (F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
-    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) then
+    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or (F is TCadLoft) then
     BeginEdit(F, False);
 end;
 
@@ -1243,7 +1245,7 @@ begin
     TreeMenu.Items[I].Enabled := Assigned(F) and not PM.Visible and not Assigned(FEditor);
   TreeMenu.Items[0].Enabled := TreeMenu.Items[0].Enabled and
     ((F is TCadExtrude) or (F is TCadRevolve) or (F is TCadSweep) or (F is TCadHole) or
-    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or
+    (F is TCadPatternBase) or (F is TCadModelThread) or (F is TCadGear) or (F is TCadLoft) or
     ((F is TCadPlane) and (TCadPlane(F).PlaneType <> ptStandard)));
   TreeMenu.Items[1].Enabled := Assigned(F) and not PM.Visible and
     ((F is TCadSketch) or (F is TCadPlane));
@@ -2276,6 +2278,65 @@ begin
     Exit;
   P := CadSketchProfiles(S);
   Result := P.Ok and (Length(P.Regions) > 0);
+end;
+
+function IdsText(const A: TCadIdArray): string;
+var I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(A) do
+  begin
+    if I > 0 then Result := Result + ',';
+    Result := Result + IntToStr(A[I]);
+  end;
+end;
+
+procedure TMainForm.LoftClick(Sender: TObject);
+var
+  L: TCadLoft;
+  I, K: Integer;
+  F: TCadFeature;
+  Ids: array of Integer;
+  Used: Boolean;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  Ids := nil;
+  { os esbocos selecionados, na ordem em que foram clicados }
+  for I := 0 to View.Selected.Count - 1 do
+    if Pos('sketch:', View.Selected[I]) = 1 then
+    begin
+      F := Doc.FindById(StrToIntDef(Copy(View.Selected[I], 8, MaxInt), 0));
+      if (F is TCadSketch) and IsSweepProfile(TCadSketch(F)) then
+        Insert(F.Id, Ids, Length(Ids));
+    end;
+  { sem selecao: os dois ultimos esbocos fechados que nenhuma operacao usa }
+  if Length(Ids) < 2 then
+  begin
+    Ids := nil;
+    for I := Doc.Count - 1 downto 0 do
+    begin
+      F := Doc[I];
+      if not (F is TCadSketch) or not IsSweepProfile(TCadSketch(F)) then Continue;
+      Used := False;
+      for K := 0 to Doc.Count - 1 do
+        if (Doc[K] <> F) and not (Doc[K] is TCadSketch) and
+           (Pos(',' + IntToStr(F.Id) + ',', ',' + IdsText(Doc[K].Dependencies) + ',') > 0) then
+          Used := True;
+      if not Used then Insert(F.Id, Ids, 0);
+      if Length(Ids) = 2 then Break;
+    end;
+  end;
+  if Length(Ids) < 2 then
+  begin
+    CadMessageDlg('Desenhe dois ou mais esboços fechados (em planos diferentes) e selecione-os na ordem ' +
+      'com Ctrl antes de clicar em Ressalto por loft.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  L := TCadLoft.Create;
+  L.Sections := Ids;
+  Doc.AddFeature(L);
+  BeginEdit(L, True);
 end;
 
 procedure TMainForm.SweepClick(Sender: TObject);

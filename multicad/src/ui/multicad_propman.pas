@@ -22,7 +22,7 @@ uses
   multicad_types, multicad_units, multicad_document, multicad_feature,
   multicad_refgeom, multicad_extrude, multicad_revolve, multicad_hole, multicad_pattern,
   multicad_blend, multicad_sketch, multicad_threadop, multicad_gears, multicad_gear,
-  multicad_threads, multicad_sweepop, multicad_scale, multisuite_controls,
+  multicad_threads, multicad_sweepop, multicad_scale, multicad_loft, multisuite_controls,
   multisuite_icons, multicad_log;
 
 type
@@ -124,6 +124,7 @@ type
     procedure ReadRevolve(R: TCadRevolve);
     procedure ReadPlane(P: TCadPlane);
     procedure ReadAxis(A: TCadAxis);
+    procedure ReadLoft(L: TCadLoft);
     procedure EnableExtrude(X: TCadExtrude);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
@@ -131,6 +132,7 @@ type
     procedure ReadSweep(W: TCadSweep);
     procedure BuildPlane(P: TCadPlane);
     procedure BuildAxis(A: TCadAxis);
+    procedure BuildLoft(L: TCadLoft);
     procedure SetActiveRef(E: TEdit);
   public
     constructor Create(AOwner: TComponent); override;
@@ -748,6 +750,8 @@ begin
       BuildPlane(TCadPlane(F))
     else if F is TCadAxis then
       BuildAxis(TCadAxis(F))
+    else if F is TCadLoft then
+      BuildLoft(TCadLoft(F))
     else if F is TCadHole then
       BuildHole(TCadHole(F))
     else if F is TCadPatternBase then
@@ -1373,6 +1377,36 @@ begin
     edRef[I].Enabled := I < N;
 end;
 
+{ ---------- loft ---------- }
+
+procedure TCadPropManager.BuildLoft(L: TCadLoft);
+var
+  I: Integer;
+  F: TCadFeature;
+  S: string;
+begin
+  Section('Perfis (na ordem)');
+  S := '';
+  for I := 0 to High(L.Sections) do
+  begin
+    F := FDoc.FindById(L.Sections[I]);
+    if Assigned(F) then
+      S := S + Format('%d. %s', [I + 1, F.Name]) + LineEnding
+    else
+      S := S + Format('%d. (esboço apagado)', [I + 1]) + LineEnding;
+  end;
+  NewLabel(Trim(S));
+  NewLabel('Para mudar os perfis: selecione os esboços na ordem (Ctrl) e clique em Ressalto por loft.');
+  Section('Opções');
+  ckMerge := AddCheck('Mesclar resultado', L.Merge);
+end;
+
+procedure TCadPropManager.ReadLoft(L: TCadLoft);
+begin
+  if Assigned(ckMerge) then
+    L.Merge := ckMerge.Checked;
+end;
+
 { ---------- furo ---------- }
 
 procedure TCadPropManager.BuildHole(H: TCadHole);
@@ -1848,6 +1882,8 @@ begin
       ReadPlane(TCadPlane(FFeature))
     else if FFeature is TCadAxis then
       ReadAxis(TCadAxis(FFeature))
+    else if FFeature is TCadLoft then
+      ReadLoft(TCadLoft(FFeature))
     else if FFeature is TCadHole then
       ReadHole(TCadHole(FFeature))
     else if FFeature is TCadPatternBase then

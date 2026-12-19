@@ -6,12 +6,12 @@ program test_sketch_tools;
 {$mode objfpc}{$H+}{$codepage utf8}
 uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
   multicad_sketchtools, multicad_profile, multicad_solver, multicad_rebuild, multicad_mesh,
-  multicad_equations;
+  multicad_equations, multicad_refgeom, multicad_loft, multicad_feature;
 var
   D, Loaded: TCadDocument; S, S2: TCadSketch; T: TCadSketchSession;
   E: TSketchEntity; Id, I, N, Checks, Lines, Arcs: Integer; Before, Error: string;
   P: TCadProfileResult; R: Double; RB: TCadRebuilder; MP: TCadMassProps; I3, Ax: TCadMat3x3;
-  PM3: TCadVec3; Vars: TCadVarItems; K1, K2: Integer;
+  PM3: TCadVec3; Vars: TCadVarItems; K1, K2: Integer; Pl: TCadPlane; Lf: TCadLoft;
 
 procedure Check(OK: Boolean; const Msg: string);
 begin Inc(Checks); if not OK then raise Exception.Create(Msg); end;
@@ -207,6 +207,40 @@ begin
       Check(CadSetVariable(D, Vars[1], 'meia = aresta/5', Error), 'renomeia a dependente: ' + Error);
       Vars := CadListVariables(D);
       Check((Vars[1].Name = 'meia') and (Abs(Vars[1].Value - 5) < 1E-9), 'nome novo e valor');
+
+      { loft: quadrado 20 x 20 em Z = 0 ate quadrado 10 x 10 em Z = 30 = tronco de piramide }
+      D.NewPart; S := D.AddSketch('plane:1'); S.AddRectangle(-10, -10, 10, 10);
+      Pl := D.AddPlane(ptOffset, ['plane:1'], 30);
+      S2 := D.AddSketch('plane:' + IntToStr(Pl.Id)); S2.AddRectangle(-5, -5, 5, 5);
+      Lf := TCadLoft.Create; SetLength(Lf.Sections, 2); Lf.Sections[0] := S.Id; Lf.Sections[1] := S2.Id;
+      D.AddFeature(Lf);
+      RB := TCadRebuilder.Create(D);
+      try
+        Check(RB.Rebuild = 0, 'loft reconstruido: ' + Lf.Message);
+        Near(RB.TotalVolume, 30 / 3 * (400 + 100 + Sqrt(400 * 100)), 1E-3, 'loft = tronco de piramide (7000 mm3)');
+      finally
+        RB.Free;
+      end;
+      Before := D.ToJSON;
+      Check(Loaded.LoadFromJSON(Before, Error) and (Loaded.ToJSON = Before), 'loft grava e le o .mcad');
+      { circulo R10 ate quadrado 10 x 10, terceira secao circular: volume entre os limites }
+      S2.Clear; S2.AddCircle(0, 0, 4);
+      RB := TCadRebuilder.Create(D);
+      try
+        Check(RB.Rebuild = 0, 'loft quadrado -> circulo: ' + Lf.Message);
+        R := RB.TotalVolume;
+        Check((R > 30 * Pi * 16) and (R < 30 * 400), Format('volume plausivel %.1f', [R]));
+      finally
+        RB.Free;
+      end;
+      Lf.Sections[1] := Lf.Sections[0];
+      RB := TCadRebuilder.Create(D);
+      try
+        RB.Rebuild;
+        Check(Lf.State = fsError, 'secao repetida da erro');
+      finally
+        RB.Free;
+      end;
 
       WriteLn('test_sketch_tools: ', Checks, ' conferencias OK');
     except

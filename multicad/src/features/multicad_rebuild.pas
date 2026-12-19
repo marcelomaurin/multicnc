@@ -29,7 +29,7 @@ uses
   multicad_sweep, multicad_csg, multicad_bridge, multicad_triangulate,
   multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import,
   multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
-  multicad_sweepop, multicad_scale;
+  multicad_sweepop, multicad_scale, multicad_loft;
 
 type
   TCadBody = class
@@ -102,6 +102,7 @@ type
     procedure BuildPlane(P: TCadPlane);
     function RefreshSketchReferences(S: TCadSketch; out Err: string): Boolean;
     procedure BuildAxis(A: TCadAxis);
+    procedure BuildLoft(L: TCadLoft);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
     procedure BuildSweep(W: TCadSweep);
@@ -2279,6 +2280,50 @@ begin
   ApplyTool(W, Tool, W.IsCut, W.Merge, W.FlipSide, True, nil);
 end;
 
+{ ---------- loft ---------- }
+
+procedure TCadRebuilder.BuildLoft(L: TCadLoft);
+var
+  E: string;
+  Secs: array of TCadLoftSection;
+  I, K, Best: Integer;
+  F: TCadFeature;
+  S: TCadSketch;
+  Prof: TCadProfileResult;
+  Tool: TCadMesh;
+begin
+  E := L.Validate;
+  if E <> '' then begin L.SetState(fsError, E); Exit; end;
+  SetLength(Secs, Length(L.Sections));
+  for I := 0 to High(L.Sections) do
+  begin
+    F := FDoc.FindById(L.Sections[I]);
+    if not (F is TCadSketch) then
+    begin
+      L.SetState(fsError, Format('Seção %d: esboço não encontrado', [I + 1]));
+      Exit;
+    end;
+    S := TCadSketch(F);
+    if S.State = fsError then begin L.SetState(fsError, S.Name + ' tem erro: ' + S.Message); Exit; end;
+    if not SketchFrame(S, Secs[I].Frame, E) then begin L.SetState(fsError, E); Exit; end;
+    Prof := CadSketchProfiles(S, FChord);
+    if not Prof.Ok or (Length(Prof.Regions) = 0) then
+    begin
+      L.SetState(fsError, S.Name + ': o loft precisa de um contorno fechado');
+      Exit;
+    end;
+    { a maior regiao do esboco e a secao (contorno externo) }
+    Best := 0;
+    for K := 1 to High(Prof.Regions) do
+      if Abs(Prof.Regions[K].Outer.Area) > Abs(Prof.Regions[Best].Outer.Area) then Best := K;
+    Secs[I].Poly := Copy(Prof.Regions[Best].Outer.Poly);
+  end;
+  Tool := CadLoftMesh(Secs, 0, L.Name, E);
+  if Tool = nil then begin L.SetState(fsError, E); Exit; end;
+  ExactReset;
+  ApplyTool(L, Tool, False, L.Merge, False, True, nil);
+end;
+
 { ---------- rosca em helice ---------- }
 
 { Ponto dentro do solido fechado: paridade dos cruzamentos de um raio em
@@ -3827,6 +3872,8 @@ begin
       BuildExtrude(TCadExtrude(F))
     else if F is TCadRevolve then
       BuildRevolve(TCadRevolve(F))
+    else if F is TCadLoft then
+      BuildLoft(TCadLoft(F))
     else if F is TCadSweep then
       BuildSweep(TCadSweep(F))
     else if F is TCadHole then

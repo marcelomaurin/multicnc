@@ -21,7 +21,8 @@ begin WriteLn('FAIL: UI exception ',E.Message);Halt(1);end;
 var
   Main:TMainForm;D:TCadDocument;S:TCadSketch;Guard:TGuard;View:TViewAccess;
   FileName,Error:string;SketchId,N0,I,Checks,AxisId:Integer;Fr:TCadFrame;A:TCadAxis;
-  P:TCadProfileResult;Hit:Boolean;S2:TCadSketch;K:Integer;Dlg:TCadEquationsDialog;Errs:string;
+  P:TCadProfileResult;Hit:Boolean;S2,S3:TCadSketch;K:Integer;Dlg:TCadEquationsDialog;Errs:string;
+  Pl:TCadPlane;Vol0:Double;
 const
   NEW_BUTTONS: array[0..8] of string = ('Filete de esboço','Polígono','Rasgo','Estender','Elipse',
     'Spline','Deslocar entidades','Espelhar entidades','Converter entidades');
@@ -117,7 +118,19 @@ begin
       finally Dlg.Free;end;
       Main.Rebuilder.Invalidate;Main.Rebuilder.Rebuild;
       Check(Abs(Main.Rebuilder.TotalVolume-30*10*5)<1E-3,Format('Bloco recalculado: %.3f',[Main.Rebuilder.TotalVolume]));
-      WriteLn('PASS: ',Checks,' sketch tools UI checks (botoes, cliques, eixo, equacoes, reabrir)');
+      { loft pela faixa: dois esbocos selecionados na ordem }
+      Vol0:=Main.Rebuilder.TotalVolume;
+      Pl:=Main.Document.AddPlane(ptOffset,['plane:1'],30);
+      S2:=Main.Document.AddSketch('plane:1');S2.AddRectangle(60,-10,80,10);
+      S3:=Main.Document.AddSketch('plane:'+IntToStr(Pl.Id));S3.AddRectangle(65,-5,75,5);
+      Check(Main.Document.SaveToFile(FileName,Error),'Grava com os esbocos do loft');
+      Check(Main.OpenFile(FileName),'Reabre');Pump;Vol0:=Main.Rebuilder.TotalVolume;
+      Main.View3D.Selected.Clear;Main.View3D.Selected.Add('sketch:'+IntToStr(S2.Id));
+      Main.View3D.Selected.Add('sketch:'+IntToStr(S3.Id));
+      Choose('Ressalto por loft');Main.AcceptEdit;Pump;
+      Main.Rebuilder.Invalidate;Main.Rebuilder.Rebuild;
+      Check(Abs(Main.Rebuilder.TotalVolume-Vol0-7000)<1E-2,Format('Loft acrescenta o tronco de piramide: %.3f',[Main.Rebuilder.TotalVolume-Vol0]));
+      WriteLn('PASS: ',Checks,' sketch tools UI checks (botoes, cliques, eixo, equacoes, loft, reabrir)');
     finally Application.OnException:=nil;Main.Free;D.Free;Guard.Free;DeleteFile(FileName);end;
   except on E:Exception do begin WriteLn('FAIL: ',E.Message,' (depois de ',Checks,' conferencias)');Halt(1);end;end;
 end.
