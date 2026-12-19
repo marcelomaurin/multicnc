@@ -3073,9 +3073,10 @@ end;
 procedure TMainForm.MassClick(Sender: TObject);
 var
   I: Integer;
-  MP: TCadMassProps;
-  Vol, Area: Double;
-  C: TCadVec3;
+  Parts: array of TCadMassProps;
+  Vol, Area, Rho: Double;
+  C, PM3: TCadVec3;
+  I3, Ax: TCadMat3x3;
   M: TCadMaterial;
   S: string;
 begin
@@ -3087,24 +3088,42 @@ begin
   Vol := 0;
   Area := 0;
   C := V3(0, 0, 0);
+  SetLength(Parts, RB.BodyCount);
   for I := 0 to RB.BodyCount - 1 do
   begin
-    MP := RB.Body(I).Mesh.MassProps;
-    Vol := Vol + MP.Volume;
-    Area := Area + MP.Area;
-    C := VAdd(C, VScale(MP.Centroid, MP.Volume));
+    Parts[I] := RB.Body(I).Mesh.MassProps;
+    Vol := Vol + Parts[I].Volume;
+    Area := Area + Parts[I].Area;
+    C := VAdd(C, VScale(Parts[I].Centroid, Parts[I].Volume));
   end;
   if Vol > 0 then
     C := VScale(C, 1 / Vol);
   if not CadFindMaterial(Doc.Material, M) then
     M := CadMaterial(0);
+  { densidade em g/mm3: os momentos saem em g.mm2 }
+  if Vol > 0 then Rho := CadMassKg(M, Vol) * 1000 / Vol else Rho := 0;
+  CadCombineInertia(Parts, C, I3);
+  CadPrincipalMoments(I3, PM3, Ax);
   S := Format('Material: %s (%s kg/m³)' + LineEnding +
     'Volume: %s mm³' + LineEnding + 'Área de superfície: %s mm²' + LineEnding +
     'Massa: %s g' + LineEnding + 'Centro de massa (mm): X = %s  Y = %s  Z = %s' + LineEnding +
-    'Corpos: %d',
+    'Corpos: %d' + LineEnding + LineEnding +
+    'Momentos de inércia no centro de massa (g·mm²), eixos do modelo:' + LineEnding +
+    '  Ixx = %s   Ixy = %s   Ixz = %s' + LineEnding +
+    '  Iyx = %s   Iyy = %s   Iyz = %s' + LineEnding +
+    '  Izx = %s   Izy = %s   Izz = %s' + LineEnding +
+    'Momentos principais (g·mm²): Px = %s  Py = %s  Pz = %s' + LineEnding +
+    'Eixos principais: Ix = (%s; %s; %s)  Iy = (%s; %s; %s)  Iz = (%s; %s; %s)',
     [M.Name, CadFmt(M.Density, 0), CadFmt(Vol, 2), CadFmt(Area, 2),
      CadFmt(CadMassKg(M, Vol) * 1000, 2), CadFmt(C.X, 3), CadFmt(C.Y, 3), CadFmt(C.Z, 3),
-     RB.BodyCount]);
+     RB.BodyCount,
+     CadFmt(Rho * I3[0, 0], 2), CadFmt(Rho * I3[0, 1], 2), CadFmt(Rho * I3[0, 2], 2),
+     CadFmt(Rho * I3[1, 0], 2), CadFmt(Rho * I3[1, 1], 2), CadFmt(Rho * I3[1, 2], 2),
+     CadFmt(Rho * I3[2, 0], 2), CadFmt(Rho * I3[2, 1], 2), CadFmt(Rho * I3[2, 2], 2),
+     CadFmt(Rho * PM3.X, 2), CadFmt(Rho * PM3.Y, 2), CadFmt(Rho * PM3.Z, 2),
+     CadFmt(Ax[0, 0], 3), CadFmt(Ax[1, 0], 3), CadFmt(Ax[2, 0], 3),
+     CadFmt(Ax[0, 1], 3), CadFmt(Ax[1, 1], 3), CadFmt(Ax[2, 1], 3),
+     CadFmt(Ax[0, 2], 3), CadFmt(Ax[1, 2], 3), CadFmt(Ax[2, 2], 3)]);
   CadMessageDlg('Propriedades de massa - ' + Doc.Name, S, mtInformation, [mbOK], 0);
 end;
 

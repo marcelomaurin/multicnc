@@ -5,11 +5,12 @@ program test_sketch_tools;
   sobrevive a gravar/ler o .mcad. }
 {$mode objfpc}{$H+}{$codepage utf8}
 uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
-  multicad_sketchtools, multicad_profile, multicad_solver;
+  multicad_sketchtools, multicad_profile, multicad_solver, multicad_rebuild, multicad_mesh;
 var
   D, Loaded: TCadDocument; S, S2: TCadSketch; T: TCadSketchSession;
   E: TSketchEntity; Id, I, N, Checks, Lines, Arcs: Integer; Before, Error: string;
-  P: TCadProfileResult; R: Double;
+  P: TCadProfileResult; R: Double; RB: TCadRebuilder; MP: TCadMassProps; I3, Ax: TCadMat3x3;
+  PM3: TCadVec3;
 
 procedure Check(OK: Boolean; const Msg: string);
 begin Inc(Checks); if not OK then raise Exception.Create(Msg); end;
@@ -149,6 +150,32 @@ begin
       Check(R = 48, 'convertido: retangulo 8 x 6');
       Check(T.ConvertFrom(S2, [S2.Entity(4).Id]) = 1, 'converte so a selecionada');
       Roundtrip('converter');
+
+      { momentos de inercia: bloco 10 x 20 x 30 mm (V = 6000) }
+      FreeAndNil(T); D.NewPart; S := D.AddSketch('plane:1'); S.AddRectangle(0, 0, 10, 20);
+      D.AddExtrude(S.Id, 30);
+      RB := TCadRebuilder.Create(D);
+      try
+        Check(RB.Rebuild = 0, 'bloco reconstruido');
+        MP := RB.Body(0).Mesh.MassProps;
+        Near(MP.Volume, 6000, 1E-6, 'volume do bloco');
+        I3 := MP.Inertia;
+        { eixos: X e Y no plano do esboco, Z na espessura (frontal = XY) }
+        Near(I3[0, 0], 6000 * (20 * 20 + 30 * 30) / 12, 1E-3, 'Ixx = V(b2+c2)/12');
+        Near(I3[1, 1], 6000 * (10 * 10 + 30 * 30) / 12, 1E-3, 'Iyy');
+        Near(I3[2, 2], 6000 * (10 * 10 + 20 * 20) / 12, 1E-3, 'Izz');
+        Near(I3[0, 1], 0, 1E-3, 'produto Ixy nulo no centro');
+        CadCombineInertia([MP, MP], MP.Centroid, I3);
+        Near(I3[2, 2], 2 * 6000 * 500 / 12, 1E-3, 'dois corpos iguais no mesmo lugar somam');
+        MP.Centroid := V3(MP.Centroid.X + 10, MP.Centroid.Y, MP.Centroid.Z);
+        CadCombineInertia([MP], V3(MP.Centroid.X - 10, MP.Centroid.Y, MP.Centroid.Z), I3);
+        Near(I3[1, 1], 6000 * 1000 / 12 + 6000 * 100, 1E-3, 'eixos paralelos: Iyy + V.d2');
+        CadPrincipalMoments(RB.Body(0).Mesh.MassProps.Inertia, PM3, Ax);
+        Near(PM3.X, 250000, 1E-3, 'momento principal menor');
+        Near(PM3.Z, 650000, 1E-3, 'momento principal maior');
+      finally
+        RB.Free;
+      end;
 
       WriteLn('test_sketch_tools: ', Checks, ' conferencias OK');
     except

@@ -37,11 +37,26 @@ type
     Face: Integer;
   end;
 
+  TCadMat3x3 = array[0..2, 0..2] of Double;
+
   TCadMassProps = record
     Volume: Double;     { mm3 }
     Area: Double;       { mm2 }
     Centroid: TCadVec3; { centro de massa (densidade uniforme) }
+    { tensor de inercia no centro de massa, por unidade de densidade (mm5):
+      Inertia[i][i] = Ixx/Iyy/Izz, fora da diagonal = -produtos de inercia.
+      Multiplicar pela densidade (g/mm3) da g.mm2. }
+    Inertia: array[0..2, 0..2] of Double;
   end;
+
+{ Tensor de varios corpos somados, no centro de massa comum C
+  (teorema dos eixos paralelos). }
+procedure CadCombineInertia(const Parts: array of TCadMassProps; const C: TCadVec3;
+  out I3: TCadMat3x3);
+{ Momentos principais (autovalores, crescentes) e eixos (colunas) do tensor. }
+procedure CadPrincipalMoments(const I3: TCadMat3x3; out M: TCadVec3; out Axes: TCadMat3x3);
+
+type
 
   TCadMesh = class
   private
@@ -120,6 +135,9 @@ function CadMakeCylinder(const ABase, AAxis: TCadVec3; AR, AH: Double;
   const APrefix: string; ASegments: Integer = 0): TCadMesh;
 
 implementation
+
+function Co(const V: TCadVec3; I: Integer): Double; forward;
+
 
 function CadFaceInfo(const AName: string; ASurf: TCadSurfKind; const AOrigin,
   AAxis: TCadVec3; ARadius: Double; ARadius2: Double): TCadFaceInfo;
@@ -495,8 +513,13 @@ var
   V6: Double;
   C: TCadVec3;
   Ref: TCadVec3;
-  A, B, D: TCadVec3;
+  A, B, D, G: TCadVec3;
+  S2: TCadMat3x3;
+  P, Q: Integer;
+  Tr: Double;
 begin
+  Result := Default(TCadMassProps);
+  FillChar(S2, SizeOf(S2), 0);
   Result.Volume := 0;
   Result.Area := Area;
   C := V3(0, 0, 0);
@@ -514,12 +537,112 @@ begin
     V6 := VDot(A, VCross(B, D));
     Result.Volume := Result.Volume + V6;
     C := VAdd(C, VScale(VAdd(VAdd(A, B), D), V6));
+    { segundos momentos do tetraedro (Ref, A, B, D) }
+    for P := 0 to 2 do
+      for Q := P to 2 do
+        S2[P, Q] := S2[P, Q] + V6 / 120 *
+          (2 * (Co(A, P) * Co(A, Q) + Co(B, P) * Co(B, Q) + Co(D, P) * Co(D, Q)) +
+           Co(A, P) * Co(B, Q) + Co(A, Q) * Co(B, P) + Co(A, P) * Co(D, Q) + Co(A, Q) * Co(D, P) +
+           Co(B, P) * Co(D, Q) + Co(B, Q) * Co(D, P));
   end;
   if Abs(Result.Volume) > CAD_EPS then
     Result.Centroid := VAdd(Ref, VScale(C, 1 / (4 * Result.Volume)))
   else
     Result.Centroid := Ref;
   Result.Volume := Result.Volume / 6;
+  { S2 = integral de x_p x_q em torno de Ref; passa para o centro de massa }
+  G := VSub(Result.Centroid, Ref);
+  for P := 0 to 2 do
+    for Q := P to 2 do
+    begin
+      S2[P, Q] := S2[P, Q] - Result.Volume * Co(G, P) * Co(G, Q);
+      S2[Q, P] := S2[P, Q];
+    end;
+  Tr := S2[0, 0] + S2[1, 1] + S2[2, 2];
+  for P := 0 to 2 do
+    for Q := 0 to 2 do
+      if P = Q then Result.Inertia[P, Q] := Tr - S2[P, P]
+      else Result.Inertia[P, Q] := -S2[P, Q];
+end;
+
+function Co(const V: TCadVec3; I: Integer): Double;
+begin
+  case I of
+    0: Result := V.X;
+    1: Result := V.Y;
+  else
+    Result := V.Z;
+  end;
+end;
+
+procedure CadCombineInertia(const Parts: array of TCadMassProps; const C: TCadVec3;
+  out I3: TCadMat3x3);
+var K, P, Q: Integer; D: TCadVec3; D2: Double;
+begin
+  FillChar(I3, SizeOf(I3), 0);
+  for K := 0 to High(Parts) do
+  begin
+    D := VSub(Parts[K].Centroid, C);
+    D2 := VDot(D, D);
+    for P := 0 to 2 do
+      for Q := 0 to 2 do
+      begin
+        I3[P, Q] := I3[P, Q] + Parts[K].Inertia[P, Q] - Parts[K].Volume * Co(D, P) * Co(D, Q);
+        if P = Q then I3[P, Q] := I3[P, Q] + Parts[K].Volume * D2;
+      end;
+  end;
+end;
+
+procedure CadPrincipalMoments(const I3: TCadMat3x3; out M: TCadVec3; out Axes: TCadMat3x3);
+var
+  A, V: TCadMat3x3; Sweep, P, Q, K: Integer; Th, T, Cs, Sn, Tau, App, Aqq, Apq, X: Double;
+  E: array[0..2] of Double; Idx: array[0..2] of Integer;
+begin
+  { Jacobi classico para matriz simetrica 3x3 }
+  A := I3;
+  FillChar(V, SizeOf(V), 0);
+  for P := 0 to 2 do V[P, P] := 1;
+  for Sweep := 1 to 50 do
+  begin
+    if Abs(A[0, 1]) + Abs(A[0, 2]) + Abs(A[1, 2]) < 1E-12 * (Abs(A[0, 0]) + Abs(A[1, 1]) + Abs(A[2, 2]) + 1E-30) then
+      Break;
+    for P := 0 to 1 do
+      for Q := P + 1 to 2 do
+      begin
+        if Abs(A[P, Q]) < 1E-300 then Continue;
+        App := A[P, P]; Aqq := A[Q, Q]; Apq := A[P, Q];
+        Th := (Aqq - App) / (2 * Apq);
+        T := Sign(Th) / (Abs(Th) + Sqrt(Th * Th + 1));
+        if Th = 0 then T := 1;
+        Cs := 1 / Sqrt(T * T + 1); Sn := T * Cs; Tau := Sn / (1 + Cs);
+        A[P, P] := App - T * Apq;
+        A[Q, Q] := Aqq + T * Apq;
+        A[P, Q] := 0; A[Q, P] := 0;
+        for K := 0 to 2 do
+          if (K <> P) and (K <> Q) then
+          begin
+            X := A[K, P];
+            A[K, P] := X - Sn * (A[K, Q] + Tau * X);
+            A[K, Q] := A[K, Q] + Sn * (X - Tau * A[K, Q]);
+            A[P, K] := A[K, P]; A[Q, K] := A[K, Q];
+          end;
+        for K := 0 to 2 do
+        begin
+          X := V[K, P];
+          V[K, P] := X - Sn * (V[K, Q] + Tau * X);
+          V[K, Q] := V[K, Q] + Sn * (X - Tau * V[K, Q]);
+        end;
+      end;
+  end;
+  for K := 0 to 2 do begin E[K] := A[K, K]; Idx[K] := K; end;
+  { ordem crescente }
+  for P := 0 to 1 do
+    for Q := P + 1 to 2 do
+      if E[Idx[Q]] < E[Idx[P]] then begin K := Idx[P]; Idx[P] := Idx[Q]; Idx[Q] := K; end;
+  M := V3(E[Idx[0]], E[Idx[1]], E[Idx[2]]);
+  for P := 0 to 2 do
+    for Q := 0 to 2 do
+      Axes[P, Q] := V[P, Idx[Q]];
 end;
 
 function TCadMesh.CheckClosed(out AError: string): Boolean;
