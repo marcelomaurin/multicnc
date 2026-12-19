@@ -18,6 +18,53 @@ MultiSlicer (fatiamento) e pelo MultiCNC (cadastro e conferência do trabalho).
 4. Se a impressora não ler o ZIP, abra-o no software do fabricante (HALOT BOX, CHITUBOX,
    Photon Workshop) ou no [UVtools](https://github.com/sn4k3/UVtools) (*File > Convert to*) e
    exporte o formato nativo da coluna "Arquivo" abaixo.
+5. **Impressora com Wi-Fi**: em vez do pendrive, use **Send over Wi-Fi...** na aba Config
+   (veja "Envio pela rede" abaixo).
+
+## Envio pela rede (Wi-Fi)
+
+Implementação: 19/12/2026, em `src/core/multicnc_resin_net.pas`. Muitas impressoras de resina
+não têm cabo USB para o computador: o arquivo chega pelo pendrive ou pela rede Wi-Fi.
+
+Na aba **Config** do MultiCNC, no quadro da impressora de resina:
+
+- **Connection**: *Automatic (from the catalog)* usa a coluna "Envio" do catálogo; dá para
+  escolher outra (por exemplo, um modelo novo da mesma família).
+- **Printer IP**: o endereço mostrado na tela da impressora (menu Rede/Wi-Fi). Aceita `ip:porta`.
+- **Network password** (HALOT): a senha de rede da tela da impressora, de 1 a 8 caracteres.
+  **API key or password** (PrusaLink): a chave da API, ou a senha com o usuário em
+  *User (Digest)*.
+- **Test connection**: confere se a impressora responde e se a senha está certa.
+- **Search network**: procura impressoras Elegoo/CHITU na rede e preenche o IP.
+- **Send over Wi-Fi...**: escolhe o arquivo **nativo** da impressora (`.cxdlp`, `.goo`, `.ctb`,
+  `.sl1s`) e envia numa thread, com o andamento na barra de estado. *Start printing after
+  sending* inicia a impressão quando o arquivo chega.
+
+Os dados de conexão ficam salvos com o equipamento. A impressora não lê o `.zip` do
+MultiSlicer pela rede: converta-o antes para o formato nativo (passo 4).
+
+| Conexão | Modelos do catálogo | Como funciona | Referência |
+|---|---|---|---|
+| Creality HALOT | HALOT-R6, ONE PLUS, SKY, MAGE, MAGE PRO | WebSocket na porta 18188, comandos JSON com token (senha cifrada com DES de chave fixa); arquivo em blocos de 1 MiB comprimidos com zlib, confirmados pela impressora | [ResinDeck](https://github.com/alexandre-pansan/ResinDeck) (MIT, testado na HALOT-R6), que se baseia no HalotMageProSharp e no HALOT BOX 4.7 |
+| Elegoo SDCP (WebSocket) | Saturn 4 Ultra (também Mars 5 Ultra e posteriores) | descoberta UDP `M99999` na porta 3000; `POST /uploadFile/upload` na porta 3030 em blocos de 1 MiB com MD5; impressão pelo comando 128 em `ws://IP:3030/websocket` | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (`ElegooLink.cpp`), [OpenCentauri](https://suchmememanyskill.github.io/OpenCentauri/software/api), [elegoo-homeassistant](https://github.com/danielcherubini/elegoo-homeassistant) |
+| Prusa PrusaLink | SL1S SPEED | `POST /api/files/local` (multipart, compatível com OctoPrint) com `X-Api-Key` ou HTTP Digest | [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) (`PrintHostPrusaLink.cpp`), [manual do PrusaLink SL1/SL1S](https://help.prusa3d.com/article/prusalink-sl1-sl1s_146094) |
+| Só pendrive | demais modelos | cópia para o pendrive | — |
+
+Limitações conhecidas:
+
+- Os protocolos foram implementados a partir das referências acima e testados contra
+  impressoras simuladas (`tests/fake_resin_printers.py`), **não em impressora real**. Na
+  primeira vez, envie uma peça pequena e confira na tela da impressora.
+- Elegoo mais antigas com Wi-Fi (Saturn 3 Ultra, Mars 4 Ultra, Jupiter) usam outra versão do
+  SDCP (a impressora se conecta a um servidor MQTT no computador). Ainda não é suportada:
+  essas impressoras continuam pelo pendrive.
+- Anycubic Photon Mono X 6K e M5s têm Wi-Fi, mas recebem arquivos só pelo aplicativo/nuvem da
+  Anycubic, sem envio local documentado: ficam como pendrive.
+- HALOT-ONE (CL-60) ficou como pendrive porque não foi confirmado que tem Wi-Fi; se a sua
+  tiver, escolha *Wi-Fi: Creality HALOT* em Connection.
+- Para iniciar a impressão na Elegoo, o MultiCNC pede o arquivo como `/local/nome`; se a
+  impressora responder "arquivo não encontrado", tenta só `nome`.
+- A senha ou chave fica no arquivo de equipamentos do usuário (`multicnc.json`), sem cifra.
 
 ## Pacote ZIP
 
@@ -80,5 +127,9 @@ ela não bate com a impressora cadastrada.
   peças, hastes e jangada, tempo, volume, pacote ZIP e PNG.
 - `tests/test_resin_job.lpr`: cadastro sem porta, leitura do pacote da HALOT-R6, recusa na
   Saturn 3, curso Z, número de imagens, cópia para o pendrive.
+- `tests/test_resin_net.lpr` + `tests/fake_resin_printers.py`: DES (vetor do FIPS 46), token
+  da HALOT conferido com biblioteca independente, chave de envio, qCompress, HTTP Digest
+  (exemplo da RFC 2617), cadastro com IP e senha; com as impressoras simuladas, envio completo
+  para HALOT, Elegoo SDCP e PrusaLink, início da impressão e recusa de senha errada.
 - `multislicer/tests/test_slicer_app.lpr`: equipamento de resina do MultiCNC abre a etapa 8, a
   tela vira a mesa, exporta o ZIP com hastes e volta à mesa FDM.

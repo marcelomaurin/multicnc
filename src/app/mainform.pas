@@ -10,7 +10,7 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   multicnc_printer_profiles, multicnc_router_profiles, multicnc_laser_profiles, multicnc_equipment, ailistserialdevices, multisuite_icons,
   multisuite_controls, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
   multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration,
-  multisuite_resin_catalog, multicnc_resin_job;
+  multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net;
 
 type
   TMainForm = class(TForm)
@@ -94,6 +94,13 @@ type
     GbResinProfile: TGroupBox;
     ResinBrandCombo, ResinModelCombo: TComboBox;
     ResinSpecsLabel, ResinJobLabel: TLabel;
+    { envio pela rede (Wi-Fi) }
+    ResinLinkCombo: TComboBox;
+    ResinHostEdit, ResinUserEdit, ResinPasswordEdit: TEdit;
+    ResinPasswordLabel, ResinUserLabel, ResinNetLabel: TLabel;
+    ResinStartCheck: TCheckBox;
+    ResinNetButtons: array[0..2] of TSuiteButton;
+    FResinNetBusy: Boolean;
     FResinJob: TResinJob;
     FHasResinJob: Boolean;
     SpRouterX, SpRouterY, SpRouterZ: TFloatSpinEdit;
@@ -194,6 +201,15 @@ type
     procedure ResinModelChanged(Sender: TObject);
     procedure ResinOpenClick(Sender: TObject);
     procedure ResinCopyClick(Sender: TObject);
+    procedure ResinLinkChanged(Sender: TObject);
+    procedure ResinTestClick(Sender: TObject);
+    procedure ResinSearchClick(Sender: TObject);
+    procedure ResinSendClick(Sender: TObject);
+    function ResinSelectedLink: TResinLink;
+    function ResinNetSettings: TResinNetSettings;
+    procedure StartResinNet(const AFile: string; ATest: Boolean);
+    procedure ResinNetProgress(const Done, Total: Int64; const Stage: string);
+    procedure ResinNetFinished(const AResult, AError: string; ATest: Boolean);
     function CheckResinJobUI: Boolean;
     procedure TempConfigChanged(Sender: TObject);
     procedure RouterBrandChanged(Sender: TObject);
@@ -422,6 +438,7 @@ var
   Title: TSuiteSectionTitle;
   L: TLabel; I: Integer;
   B: TSuiteButton;
+  RL: TResinLink;
 const
   JogNames: array[0..5] of string = ('X-', 'X+', 'Y-', 'Y+', 'Z-', 'Z+');
   JogIcons: array[0..5] of TSuiteIconKind = (sikArrowLeft, sikArrowRight,
@@ -1006,7 +1023,7 @@ begin
   GbResinProfile := TGroupBox.Create(Self);
   GbResinProfile.Parent := ConfigScrollBox;
   GbResinProfile.Caption := 'Resin 3D Printer (MSLA) Brand && Model Profile';
-  GbResinProfile.SetBounds(15, 120, 715, 330);
+  GbResinProfile.SetBounds(15, 120, 715, 500);
   GbResinProfile.Visible := False;
   LabelAt(GbResinProfile, 'Brand:', 15, 8);
   ResinBrandCombo := TComboBox.Create(Self);
@@ -1042,6 +1059,54 @@ begin
   ResinJobLabel.ShowAccelChar := False;
   ResinJobLabel.WordWrap := True;
   ResinJobLabel.Caption := 'No resin job loaded. Slice in MultiSlicer (step 8, Resina) and open the .zip here.';
+  { Envio pela rede: muitas impressoras de resina so tem Wi-Fi (sem USB para o PC) }
+  LabelAt(GbResinProfile, 'Connection:', 15, 320);
+  ResinLinkCombo := TComboBox.Create(Self);
+  ResinLinkCombo.Name := 'ResinLink';
+  ResinLinkCombo.Parent := GbResinProfile;
+  ResinLinkCombo.SetBounds(15, 342, 300, 30);
+  ResinLinkCombo.Style := csDropDownList;
+  ResinLinkCombo.Items.Add('Automatic (from the catalog)');
+  for RL := Low(TResinLink) to High(TResinLink) do ResinLinkCombo.Items.Add(RESIN_LINK_NAMES[RL]);
+  ResinLinkCombo.ItemIndex := 0;
+  ResinLinkCombo.OnChange := @ResinLinkChanged;
+  LabelAt(GbResinProfile, 'Printer IP:', 330, 320);
+  ResinHostEdit := TEdit.Create(Self);
+  ResinHostEdit.Name := 'ResinHost';
+  ResinHostEdit.Parent := GbResinProfile;
+  ResinHostEdit.SetBounds(330, 342, 170, 30);
+  ResinHostEdit.Text := '';
+  ResinHostEdit.TextHint := '192.168.0.50';
+  ResinPasswordLabel := LabelAt(GbResinProfile, 'Network password:', 515, 320);
+  ResinPasswordEdit := TEdit.Create(Self);
+  ResinPasswordEdit.Name := 'ResinPassword';
+  ResinPasswordEdit.Parent := GbResinProfile;
+  ResinPasswordEdit.SetBounds(515, 342, 180, 30);
+  ResinPasswordEdit.PasswordChar := '*';
+  ResinPasswordEdit.Text := '';
+  ResinUserLabel := LabelAt(GbResinProfile, 'User (Digest, optional):', 15, 380);
+  ResinUserEdit := TEdit.Create(Self);
+  ResinUserEdit.Name := 'ResinUser';
+  ResinUserEdit.Parent := GbResinProfile;
+  ResinUserEdit.SetBounds(15, 402, 160, 30);
+  ResinUserEdit.Text := '';
+  ResinStartCheck := TCheckBox.Create(Self);
+  ResinStartCheck.Parent := GbResinProfile;
+  ResinStartCheck.SetBounds(200, 406, 300, 24);
+  ResinStartCheck.Caption := 'Start printing after sending';
+  ResinNetButtons[0] := ButtonAt(GbResinProfile, 'Test connection', 15, 442, 160, @ResinTestClick);
+  ResinNetButtons[0].SetLook(sbsSoft, clSuitePrimary, sikPlug);
+  ResinNetButtons[1] := ButtonAt(GbResinProfile, 'Search network', 185, 442, 160, @ResinSearchClick);
+  ResinNetButtons[1].SetLook(sbsSoft, clSuitePrimary, sikSearch);
+  ResinNetButtons[2] := ButtonAt(GbResinProfile, 'Send over Wi-Fi...', 355, 442, 200, @ResinSendClick);
+  ResinNetButtons[2].SetLook(sbsSolid, clSuitePrimary, sikSend);
+  ResinNetLabel := TLabel.Create(Self);
+  ResinNetLabel.Parent := GbResinProfile;
+  ResinNetLabel.SetBounds(565, 440, 140, 40);
+  ResinNetLabel.AutoSize := False;
+  ResinNetLabel.WordWrap := True;
+  ResinNetLabel.ShowAccelChar := False;
+  ResinNetLabel.Caption := '';
   GetResinBrands(ResinBrandCombo.Items);
   ResinBrandCombo.ItemIndex := ResinBrandCombo.Items.IndexOf('Creality');
   if ResinBrandCombo.ItemIndex < 0 then ResinBrandCombo.ItemIndex := 0;
@@ -1466,6 +1531,12 @@ end;
 
 destructor TMainForm.Destroy;
 begin
+  { um envio pela rede em andamento chama a tela no fim: espera terminar }
+  while FResinNetBusy do
+  begin
+    CheckSynchronize(50);
+    Sleep(10);
+  end;
   if Assigned(Timer) then Timer.Enabled := False;
   FreeAndNil(Accessories);
   EquipmentStore.Free;
@@ -1588,6 +1659,11 @@ begin
     begin
       Result.Brand := ResinBrandCombo.Text;
       Result.Model := ResinModelCombo.Text;
+      if ResinLinkCombo.ItemIndex > 0 then Result.ResinLink := RESIN_LINK_IDS[TResinLink(ResinLinkCombo.ItemIndex - 1)]
+      else Result.ResinLink := '';
+      Result.ResinHost := Trim(ResinHostEdit.Text);
+      Result.ResinUser := Trim(ResinUserEdit.Text);
+      Result.ResinPassword := ResinPasswordEdit.Text;
     end;
     Result.WorkX := Session.EnvelopeX; Result.WorkY := Session.EnvelopeY; Result.WorkZ := Session.EnvelopeZ;
   end;
@@ -1641,6 +1717,11 @@ begin
     ResinBrandCombo.ItemIndex := ResinBrandCombo.Items.IndexOf(Profile.Brand);
     GetResinModels(Profile.Brand, ResinModelCombo.Items);
     ResinModelCombo.ItemIndex := ResinModelCombo.Items.IndexOf(Profile.Model);
+    if Profile.ResinLink = '' then ResinLinkCombo.ItemIndex := 0
+    else ResinLinkCombo.ItemIndex := Ord(ResinLinkFromId(Profile.ResinLink, rlUSB)) + 1;
+    ResinHostEdit.Text := Profile.ResinHost;
+    ResinUserEdit.Text := Profile.ResinUser;
+    ResinPasswordEdit.Text := Profile.ResinPassword;
   end;
   SelectionChanged(MachineType);
   { Os perfis preenchem valores de fabrica: os valores salvos prevalecem. }
@@ -1973,6 +2054,7 @@ begin
       [M.MinLayer, M.MaxLayer, M.Exposure, M.BottomExposure, M.BottomLayers, M.LiftHeight, M.LiftSpeed], InvariantFS) +
     LineEnding + M.Notes + LineEnding + 'Fonte: ' + M.SourceURL;
   if FHasResinJob then CheckResinJobUI;
+  ResinLinkChanged(nil);
 end;
 
 function TMainForm.CheckResinJobUI: Boolean;
@@ -2073,6 +2155,216 @@ begin
     except
       on E: Exception do Log('Falha ao copiar: ' + E.Message);
     end;
+  finally
+    D.Free;
+  end;
+end;
+
+{ ---------------- envio pela rede (Wi-Fi) ---------------- }
+
+type
+  TResinNetThread = class(TThread)
+  private
+    FForm: TMainForm;
+    FSettings: TResinNetSettings;
+    FFile, FStage, FResult, FError: string;
+    FTest: Boolean;
+    FDone, FTotal: Int64;
+    FLastPct: Integer;
+    procedure Progress(const Done, Total: Int64; const Stage: string);
+    procedure SyncProgress;
+    procedure SyncFinished;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(AForm: TMainForm; const S: TResinNetSettings; const AFile: string; ATest: Boolean);
+  end;
+
+constructor TResinNetThread.Create(AForm: TMainForm; const S: TResinNetSettings; const AFile: string; ATest: Boolean);
+begin
+  FForm := AForm;
+  FSettings := S;
+  FFile := AFile;
+  FTest := ATest;
+  FLastPct := -1;
+  FreeOnTerminate := True;
+  inherited Create(False);
+end;
+
+procedure TResinNetThread.Progress(const Done, Total: Int64; const Stage: string);
+var Pct: Integer;
+begin
+  if Total > 0 then Pct := Round(Done * 100 / Total) else Pct := 0;
+  if Pct = FLastPct then Exit;
+  FLastPct := Pct;
+  FDone := Done; FTotal := Total; FStage := Stage;
+  Synchronize(@SyncProgress);
+end;
+
+procedure TResinNetThread.SyncProgress;
+begin
+  FForm.ResinNetProgress(FDone, FTotal, FStage);
+end;
+
+procedure TResinNetThread.SyncFinished;
+begin
+  FForm.ResinNetFinished(FResult, FError, FTest);
+end;
+
+procedure TResinNetThread.Execute;
+begin
+  try
+    if FTest then FResult := ResinTestConnection(FSettings)
+    else FResult := ResinSendFile(FSettings, FFile, @Progress);
+  except
+    on E: Exception do FError := E.Message;
+  end;
+  Synchronize(@SyncFinished);
+end;
+
+function TMainForm.ResinSelectedLink: TResinLink;
+var K: Integer;
+begin
+  if ResinLinkCombo.ItemIndex > 0 then Exit(TResinLink(ResinLinkCombo.ItemIndex - 1));
+  K := FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text);
+  if K >= 0 then Result := RESIN_MODELS[K].Link else Result := rlUSB;
+end;
+
+procedure TMainForm.ResinLinkChanged(Sender: TObject);
+var L: TResinLink; Net: Boolean; I: Integer;
+begin
+  if (ResinLinkCombo = nil) or (ResinNetButtons[2] = nil) then Exit;
+  L := ResinSelectedLink;
+  Net := L <> rlUSB;
+  ResinHostEdit.Enabled := Net;
+  ResinPasswordEdit.Enabled := Net and (L <> rlSdcpWS);
+  ResinPasswordLabel.Caption := IfThen(L = rlPrusaLink, 'API key or password:', 'Network password:');
+  ResinUserEdit.Visible := L = rlPrusaLink;
+  ResinUserLabel.Visible := L = rlPrusaLink;
+  ResinStartCheck.Enabled := Net;
+  for I := 0 to High(ResinNetButtons) do ResinNetButtons[I].Enabled := Net and not FResinNetBusy;
+  ResinNetButtons[1].Enabled := (L = rlSdcpWS) and not FResinNetBusy;
+  if not FResinNetBusy then
+    case L of
+      rlUSB: ResinNetLabel.Caption := 'USB drive only.';
+      rlHalot: ResinNetLabel.Caption := 'Password: HALOT screen, Network.';
+      rlSdcpWS: ResinNetLabel.Caption := 'No password needed.';
+      rlPrusaLink: ResinNetLabel.Caption := 'PrusaLink: Settings > Network.';
+    end;
+end;
+
+function TMainForm.ResinNetSettings: TResinNetSettings;
+begin
+  Result := DefaultResinNetSettings;
+  Result.Link := ResinSelectedLink;
+  Result.Host := Trim(ResinHostEdit.Text);
+  Result.Password := ResinPasswordEdit.Text;
+  Result.User := Trim(ResinUserEdit.Text);
+  Result.StartPrint := ResinStartCheck.Checked;
+end;
+
+procedure TMainForm.StartResinNet(const AFile: string; ATest: Boolean);
+var S: TResinNetSettings;
+begin
+  if FResinNetBusy then Exit;
+  S := ResinNetSettings;
+  if S.Link = rlUSB then
+  begin
+    Log('Esta impressora recebe o arquivo so pelo pendrive (escolha outra conexao se ela tiver Wi-Fi).');
+    Exit;
+  end;
+  if S.Host = '' then
+  begin
+    Log('Informe o IP da impressora de resina (aparece na tela dela, em Rede/Wi-Fi).');
+    ResinHostEdit.SetFocus;
+    Exit;
+  end;
+  FResinNetBusy := True;
+  ResinLinkChanged(nil);
+  if ATest then ResinNetLabel.Caption := 'Testing...'
+  else ResinNetLabel.Caption := 'Sending 0%';
+  TResinNetThread.Create(Self, S, AFile, ATest);
+end;
+
+procedure TMainForm.ResinNetProgress(const Done, Total: Int64; const Stage: string);
+begin
+  if Total > 0 then
+    ResinNetLabel.Caption := Format('Sending %d%%', [Round(Done * 100 / Total)])
+  else ResinNetLabel.Caption := Stage;
+  Status.SimpleText := Format('%s: %.1f de %.1f MB', [Stage, Done / 1048576, Total / 1048576], InvariantFS);
+end;
+
+procedure TMainForm.ResinNetFinished(const AResult, AError: string; ATest: Boolean);
+begin
+  FResinNetBusy := False;
+  ResinLinkChanged(nil);
+  if AError <> '' then
+  begin
+    ResinNetLabel.Caption := IfThen(ATest, 'Test failed.', 'Send failed.');
+    Log(IfThen(ATest, 'Teste de conexao: ', 'Envio pela rede: ') + AError);
+    MessageDlg('Resin printer', AError, mtError, [mbOK], 0);
+  end
+  else
+  begin
+    ResinNetLabel.Caption := IfThen(ATest, 'Printer OK.', 'Sent.');
+    Log(AResult);
+    Status.SimpleText := AResult;
+  end;
+end;
+
+procedure TMainForm.ResinTestClick(Sender: TObject);
+begin
+  StartResinNet('', True);
+end;
+
+procedure TMainForm.ResinSearchClick(Sender: TObject);
+var Found: TResinFoundPrinters; I: Integer;
+begin
+  Screen.Cursor := crHourGlass;
+  try
+    try
+      Found := ResinDiscoverSDCP(3000);
+    except
+      on E: Exception do begin Log('Busca na rede: ' + E.Message); Exit; end;
+    end;
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  if Length(Found) = 0 then
+  begin
+    Log('Nenhuma impressora Elegoo/CHITU respondeu na rede. Confira se o computador e a impressora estao ' +
+      'na mesma rede Wi-Fi; a HALOT e a Prusa nao respondem a esta busca: digite o IP mostrado na tela delas.');
+    Exit;
+  end;
+  for I := 0 to High(Found) do
+    Log(Format('Encontrada: %s %s "%s" em %s (firmware %s).',
+      [Found[I].Brand, Found[I].Machine, Found[I].Name, Found[I].Host, Found[I].Firmware]));
+  ResinHostEdit.Text := Found[0].Host;
+  if Length(Found) > 1 then Log('Mais de uma impressora: confira o IP escolhido no campo Printer IP.');
+end;
+
+procedure TMainForm.ResinSendClick(Sender: TObject);
+var D: TOpenDialog; K: Integer; Native: string; L: TResinLink;
+begin
+  L := ResinSelectedLink;
+  K := FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text);
+  if K >= 0 then Native := RESIN_MODELS[K].NativeFormat else Native := '';
+  D := TOpenDialog.Create(Self);
+  try
+    D.Title := 'Printer file to send over Wi-Fi';
+    D.Filter := ResinNativeFilter(Native);
+    D.Options := [ofFileMustExist, ofEnableSizing];
+    if FHasResinJob then D.InitialDir := ExtractFilePath(FResinJob.FileName);
+    if not D.Execute then Exit;
+    if not ResinLinkAcceptsFile(L, D.FileName, Native) then
+    begin
+      Log(Format('A impressora nao le %s pela rede. O pacote .zip do MultiSlicer precisa ser convertido para ' +
+        '.%s no %s ou no UVtools (File > Convert to) antes do envio.',
+        [ExtractFileExt(D.FileName), Native, IfThen(K >= 0, RESIN_MODELS[K].Workflow, 'software do fabricante')]));
+      Exit;
+    end;
+    Log('Enviando ' + D.FileName + ' para ' + ResinHostEdit.Text + ' (' + RESIN_LINK_NAMES[L] + ')...');
+    StartResinNet(D.FileName, False);
   finally
     D.Free;
   end;
@@ -2808,8 +3100,8 @@ var Endpoint: string; Baud, PortNumber: Integer; Simulator: TSimulatorTransport;
 begin
   if not Session.Connected and (MachineType.ItemIndex = Ord(mtResin3D)) then
   begin
-    Log('Impressora de resina (MSLA): nao ha conexao serial. Abra o pacote .zip, confira e copie para o pendrive; ' +
-      'converta para o formato da impressora no software do fabricante se ela nao ler o ZIP.');
+    Log('Impressora de resina (MSLA): nao ha conexao serial. Abra o pacote .zip, confira e copie para o pendrive, ' +
+      'ou use "Send over Wi-Fi" na aba Config para mandar o arquivo nativo da impressora pela rede.');
     Exit;
   end;
   if not Session.Connected and (MachineType.ItemIndex=Ord(mtPrinter3D)) and

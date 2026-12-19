@@ -18,6 +18,8 @@ type
     LaserOpticalPowerW: Double;
     LaserWavelengthNM: Integer;
     LaserHasHoming: Boolean;
+    { impressora de resina pela rede: '' = conexao do catalogo; senao usb, halot, sdcp ou prusalink }
+    ResinLink, ResinHost, ResinUser, ResinPassword: string;
   end;
   TEquipmentProfiles = array of TEquipmentProfile;
 
@@ -88,6 +90,9 @@ begin
     { resina: o trabalho vai por pendrive/rede; marca e modelo definem a tela }
     if (Trim(Profile.Brand) = '') or (Trim(Profile.Model) = '') then
       raise Exception.Create('Escolha marca e modelo da impressora de resina.');
+    if (Length(Profile.ResinHost) > 255) or (Length(Profile.ResinUser) > 120) or
+       (Length(Profile.ResinPassword) > 255) or (Length(Profile.ResinLink) > 20) then
+      raise Exception.Create('Endereco, usuario ou senha da impressora de resina grande demais.');
   end
   else if (Profile.ConnectionMode = 0) and (Trim(Profile.SerialPort) = '') then
     raise Exception.Create('Selecione a porta serial do equipamento.');
@@ -183,6 +188,10 @@ begin
         P.LaserOpticalPowerW := Obj.Get('laser_optical_power_w', 0.0);
         P.LaserWavelengthNM := Obj.Get('laser_wavelength_nm', 0);
         P.LaserHasHoming := Obj.Get('laser_has_homing', False);
+        P.ResinLink := Obj.Get('resin_link', '');
+        P.ResinHost := Obj.Get('resin_host', '');
+        P.ResinUser := Obj.Get('resin_user', '');
+        P.ResinPassword := Obj.Get('resin_password', '');
         ValidateEquipment(P);
         for J := 0 to I - 1 do
           if SameText(Loaded[J].Name, P.Name) then raise Exception.Create('Nome de equipamento duplicado.');
@@ -228,6 +237,12 @@ begin
         Obj.Add('laser_optical_power_w', P.LaserOpticalPowerW);
         Obj.Add('laser_wavelength_nm', P.LaserWavelengthNM);
         Obj.Add('laser_has_homing', P.LaserHasHoming);
+      end;
+      if P.MachineType = mtResin3D then
+      begin
+        { a senha da HALOT aparece na tela da impressora; a chave do PrusaLink fica so neste arquivo local }
+        Obj.Add('resin_link', P.ResinLink); Obj.Add('resin_host', P.ResinHost);
+        Obj.Add('resin_user', P.ResinUser); Obj.Add('resin_password', P.ResinPassword);
       end;
     end;
     Source.Text := Root.FormatJSON;

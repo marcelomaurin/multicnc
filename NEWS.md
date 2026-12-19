@@ -2,6 +2,11 @@
 
 ## [Em desenvolvimento]
 
+- **MultiCNC**: **impressoras de resina pela rede (Wi-Fi)**. Além do pendrive, o MultiCNC
+  envia o arquivo nativo para Creality HALOT (R6, ONE PLUS, SKY, MAGE, MAGE PRO), Elegoo
+  Saturn 4 Ultra (SDCP) e Prusa SL1S (PrusaLink), com teste de conexão, busca na rede (Elegoo),
+  andamento do envio e opção de iniciar a impressão. IP, senha e tipo de conexão ficam salvos
+  no equipamento. Detalhes e limitações em [docs/IMPRESSORAS_RESINA.md](docs/IMPRESSORAS_RESINA.md).
 - **MakeRouter**: **V-Carve** (fresa V com profundidade pela largura da forma, para
   letreiros), com fundo plano na profundidade máxima e **Limpeza do V** opcional (bolsão com
   fresa reta ligado ao V-Carve). **Importação DXF/SVG** na etapa 2 Desenho. A lista de formas
