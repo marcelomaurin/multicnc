@@ -88,6 +88,9 @@ type
     procedure LinearPatternClick(Sender: TObject);
     procedure CircularPatternClick(Sender: TObject);
     procedure SketchPatternClick(Sender: TObject);
+    procedure SketchOffsetClick(Sender: TObject);
+    procedure SketchMirrorClick(Sender: TObject);
+    procedure SketchConvertClick(Sender: TObject);
     procedure SketchTextClick(Sender: TObject);
     procedure MirrorClick(Sender: TObject);
     procedure ScaleClick(Sender: TObject);
@@ -648,10 +651,19 @@ begin
         FToolButtons[tkArc3P] := RibbonButton('Arco 3 pontos', sikRedo, @ToolClick, Ord(tkArc3P));
         FToolButtons[tkCenterline] := RibbonButton('Linha de centro', sikMirrorV, @ToolClick, Ord(tkCenterline));
         FToolButtons[tkPoint] := RibbonButton('Ponto', sikTarget, @ToolClick, Ord(tkPoint));
+        FToolButtons[tkPolygon] := RibbonButton('Polígono', sikPolygon, @ToolClick, Ord(tkPolygon));
+        FToolButtons[tkSlot] := RibbonButton('Rasgo', sikRect, @ToolClick, Ord(tkSlot));
+        FToolButtons[tkEllipse] := RibbonButton('Elipse', sikCircle, @ToolClick, Ord(tkEllipse));
+        FToolButtons[tkSpline] := RibbonButton('Spline', sikPen, @ToolClick, Ord(tkSpline));
         RibbonButton('Texto', sikText, @SketchTextClick).Enabled := InSketch;
         RibbonSep;
         FToolButtons[tkTrim] := RibbonButton('Aparar (Trim)', sikTrim, @ToolClick, Ord(tkTrim));
+        FToolButtons[tkExtend] := RibbonButton('Estender', sikArrowRight, @ToolClick, Ord(tkExtend));
+        FToolButtons[tkFillet] := RibbonButton('Filete de esboço', sikCircle, @ToolClick, Ord(tkFillet));
         FToolButtons[tkChamfer] := RibbonButton('Chanfro', sikRect, @ToolClick, Ord(tkChamfer));
+        RibbonButton('Deslocar entidades', sikCopy, @SketchOffsetClick).Enabled := InSketch;
+        RibbonButton('Espelhar entidades', sikMirrorH, @SketchMirrorClick).Enabled := InSketch;
+        RibbonButton('Converter entidades', sikImport, @SketchConvertClick).Enabled := InSketch;
         RibbonSep;
         FToolButtons[tkDimension] := RibbonButton('Cota inteligente', sikGauge, @ToolClick, Ord(tkDimension));
         RibbonButton('Adicionar relação', sikLayers, @RelationMenuClick).Enabled := InSketch;
@@ -1892,6 +1904,18 @@ begin
   T := TCadSketchToolKind(TComponent(Sender).Tag);
   { chanfro com duas linhas (ou o ponto do canto) ja selecionadas:
     aplica direto, como no SolidWorks }
+  { filete com o canto ja selecionado: aplica direto, como o chanfro }
+  if (T = tkFillet) and FEditor.Session.CornerFromSelection(P) then
+  begin
+    Txt := FormatFloat('0.###', FEditor.Session.FilletRadius);
+    if InputQuery('Filete de esboço', 'Raio (mm):', Txt) and Doc.Eval(Txt, D1, Err) then
+      if not FEditor.Session.FilletCorner(P, D1) then
+        SetStatus(1, FEditor.Session.LastMessage)
+      else
+        FEditor.Session.FilletRadius := D1;
+    FEditor.Session.ClearSelection;
+    FEditor.View3DChanged;
+  end;
   if (T = tkChamfer) and FEditor.Session.CornerFromSelection(P) then
   begin
     Txt := FormatFloat('0.###', FEditor.Session.ChamferD1);
@@ -2088,6 +2112,12 @@ begin
         tkDimension: HintText := 'Selecione uma reta, círculo ou dois pontos. Mova o mouse para escolher X, Y ou comprimento real e clique para confirmar. Também aceita pontos de esboços anteriores visíveis.';
         tkTrim: HintText := 'Clique no trecho de reta que deseja remover, entre as interseções mais próximas. Sem interseções, remove a reta inteira. Esc termina; Ctrl+Z desfaz.';
         tkChamfer: HintText := 'Clique perto do encontro de duas retas para aplicar o chanfro. Digite as distâncias durante a operação.';
+        tkFillet: HintText := 'Clique perto do encontro de duas retas para arredondar o canto. Digite o raio durante a operação.';
+        tkPolygon: HintText := 'Clique o centro e depois um vértice. Digite o número de lados.';
+        tkSlot: HintText := 'Clique os dois centros do rasgo e depois um ponto que dá a largura.';
+        tkExtend: HintText := 'Clique perto da ponta solta de uma reta para prolongá-la até a próxima entidade.';
+        tkEllipse: HintText := 'Clique o centro, o fim do eixo maior e um ponto que dá o semieixo menor.';
+        tkSpline: HintText := 'Clique os pontos por onde a curva passa. Esc ou duplo clique termina; clicar no primeiro ponto fecha a curva.';
       else
         HintText := 'Clique na geometria para selecioná-la. Selecione uma linha ou curva para consultar suas propriedades e trocar o tipo.';
       end;
@@ -2553,6 +2583,83 @@ begin
        D.Settings.Center.X,D.Settings.Center.Y,D.Settings.Angle]));
     FEditor.View3DChanged;ShowTab(ctSketch);
   finally D.Free;end;
+end;
+
+procedure TMainForm.SketchOffsetClick(Sender: TObject);
+var Txt, Err: string; D: Double;
+begin
+  if not Assigned(FEditor) or PM.Visible then Exit;
+  if Length(FEditor.Session.Selection) = 0 then
+  begin
+    FEditor.SetTool(tkSelect); ShowTab(ctSketch);
+    SetStatus(1, 'Selecione as retas, arcos ou círculos a deslocar (Ctrl para somar) e clique em Deslocar entidades.');
+    Exit;
+  end;
+  Txt := FormatFloat('0.###', FEditor.Session.OffsetDistance);
+  if not InputQuery('Deslocar entidades', 'Distância (mm; negativo = para o outro lado):', Txt) then Exit;
+  if not Doc.Eval(Txt, D, Err) then begin CadMessageDlg('Valor inválido: ' + Err, mtWarning, [mbOK], 0); Exit; end;
+  if not FEditor.Session.OffsetSelection(D) then
+  begin
+    CadMessageDlg(FEditor.Session.LastMessage, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  CadLog('SKETCH.OFFSET', Format('d=%g', [D]));
+  FEditor.View3DChanged; ShowTab(ctSketch);
+end;
+
+procedure TMainForm.SketchMirrorClick(Sender: TObject);
+begin
+  if not Assigned(FEditor) or PM.Visible then Exit;
+  if Length(FEditor.Session.Selection) < 2 then
+  begin
+    FEditor.SetTool(tkSelect); ShowTab(ctSketch);
+    SetStatus(1, 'Selecione as entidades e, por último, a linha de centro do espelho (Ctrl para somar).');
+    Exit;
+  end;
+  if not FEditor.Session.MirrorSelection then
+  begin
+    CadMessageDlg(FEditor.Session.LastMessage, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  CadLog('SKETCH.MIRROR', '');
+  FEditor.View3DChanged; ShowTab(ctSketch);
+end;
+
+procedure TMainForm.SketchConvertClick(Sender: TObject);
+var I, N, Pick: Integer; Names: TStringList; F: TCadFeature; Txt: string;
+begin
+  if not Assigned(FEditor) or PM.Visible then Exit;
+  Names := TStringList.Create;
+  try
+    for I := 0 to Doc.Count - 1 do
+    begin
+      F := Doc[I];
+      if (F is TCadSketch) and (F <> FEditor.Session.Sketch) and
+         (TCadSketch(F).PlaneRef = FEditor.Session.Sketch.PlaneRef) then
+        Names.AddObject(F.Name, F);
+    end;
+    if Names.Count = 0 then
+    begin
+      CadMessageDlg('Não há outro esboço neste plano para converter.', mtInformation, [mbOK], 0);
+      Exit;
+    end;
+    Pick := 0;
+    if Names.Count > 1 then
+    begin
+      Txt := Names[Names.Count - 1];
+      if not InputQuery('Converter entidades', 'Copiar as entidades do esboço (' +
+        StringReplace(Names.CommaText, ',', ', ', [rfReplaceAll]) + '):', Txt) then Exit;
+      Pick := Names.IndexOf(Trim(Txt));
+      if Pick < 0 then begin CadMessageDlg('Esboço não encontrado: ' + Txt, mtWarning, [mbOK], 0); Exit; end;
+    end;
+    N := FEditor.Session.ConvertFrom(TCadSketch(Names.Objects[Pick]), []);
+    if N = 0 then begin CadMessageDlg(FEditor.Session.LastMessage, mtWarning, [mbOK], 0); Exit; end;
+    CadLog('SKETCH.CONVERT', Format('from=%s n=%d', [Names[Pick], N]));
+    SetStatus(1, Format('%d entidades copiadas de %s (fixas no lugar).', [N, Names[Pick]]));
+    FEditor.View3DChanged; ShowTab(ctSketch);
+  finally
+    Names.Free;
+  end;
 end;
 
 procedure TMainForm.LinearPatternClick(Sender: TObject);

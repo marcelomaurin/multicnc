@@ -27,7 +27,7 @@ uses
 type
   TCadSketchToolKind = (tkSelect, tkLine, tkRectangle, tkCircle, tkArc3P,
     tkCenterline, tkPoint, tkDimension, tkArcCenter, tkArcTangent, tkTrim,
-    tkChamfer);
+    tkChamfer, tkFillet, tkPolygon, tkSlot, tkExtend, tkEllipse, tkSpline);
 
   { Ponto capturado: Ent > 0 e Pt > 0 = ponto de entidade; Ent = origem;
     Ent > 0 e Pt = 0 = sobre a curva/linha; Ent > 0 e Pt = -1 = ponto medio
@@ -104,6 +104,8 @@ type
     GridSnap: Boolean;         { capturar na grade }
     FilletRadius: Double;      { ultimo raio de filete (mm) }
     ChamferD1, ChamferD2: Double; { ultimas distancias de chanfro (mm) }
+    PolygonSides: Integer;     { lados do ultimo poligono }
+    OffsetDistance: Double;    { ultima distancia de "Deslocar entidades" (mm) }
     Cursor: TCadSnap;
     CursorInfer: Integer;      { 0 nada, 1 horizontal, 2 vertical }
     Selection: array of TCadPickItem;
@@ -172,6 +174,28 @@ type
     function ChamferCorner(const P: TCadVec2; D1, D2: Double): Boolean;
     { Arco tangente: de S (fim de linha/arco) ate E. }
     function TangentArc(const S: TCadSnap; const E: TCadVec2; out Arc: TSketchEntity): Boolean;
+    { Poligono regular: centro C, vertice V, N lados (circulo de construcao). }
+    function PolygonAt(const C, V: TCadSnap; N: Integer): Integer;
+    { Rasgo reto: centros A-B, largura pela distancia de W ao eixo. }
+    function SlotAt(const A, B: TCadSnap; const W: TCadVec2): Integer;
+    { Elipse: centro C, fim do eixo maior M, ponto W define o semieixo menor.
+      Gravada como contorno fechado de CAD_ELLIPSE_SEGMENTS retas. }
+    function EllipseAt(const C, M: TCadSnap; const W: TCadVec2): Integer;
+    { Spline pelos pontos (Catmull-Rom centripeta), gravada como cadeia de
+      retas; fechada quando o ultimo ponto cai no primeiro. }
+    function SplineThrough(const Pts: array of TCadSnap): Integer;
+    { Estender: prolonga a ponta da reta perto de P ate a proxima entidade. }
+    function ExtendAt(const P: TCadVec2): Boolean;
+    function ExtendPreview(const P: TCadVec2; out Line: TSketchEntity): Boolean;
+    { Deslocar entidades: copia a selecao a D mm (positivo = esquerda das
+      retas / fora dos circulos), unindo cantos de retas encadeadas. }
+    function OffsetSelection(D: Double): Boolean;
+    { Espelhar entidades: espelha a selecao na linha de centro (ou na ultima
+      reta) selecionada, com relacoes de simetria. }
+    function MirrorSelection: Boolean;
+    { Converter entidades: copia para este esboco as entidades selecionadas
+      de outro esboco do mesmo plano (todas, se nada estiver selecionado). }
+    function ConvertFrom(ASource: TCadSketch; AOnlyIds: array of Integer): Integer;
   end;
 
 function CadDimText(const C: TSketchConstraint): string;
@@ -180,7 +204,12 @@ const
   CAD_TOOL_NAMES: array[TCadSketchToolKind] of string = ('Selecionar', 'Linha',
     'Retângulo de canto', 'Círculo', 'Arco de 3 pontos', 'Linha de centro',
     'Ponto', 'Cota inteligente', 'Arco pelo centro', 'Arco tangente',
-    'Aparar (Trim)', 'Chanfro de esboço');
+    'Aparar (Trim)', 'Chanfro de esboço', 'Filete de esboço', 'Polígono',
+    'Rasgo', 'Estender', 'Elipse', 'Spline');
+
+  { segmentos de reta usados para a elipse (inteira) e por trecho da spline }
+  CAD_ELLIPSE_SEGMENTS = 64;
+  CAD_SPLINE_SUBDIV = 12;
 
 function PickItem(AEnt, APt: Integer): TCadPickItem;
 
@@ -256,6 +285,8 @@ end;
 
 constructor TCadSketchSession.Create(ADoc: TCadDocument; ASketch: TCadSketch);
 begin
+  PolygonSides := 6;
+  OffsetDistance := 2;
   inherited Create;
   FDoc := ADoc;
   FSketch := ASketch;
@@ -269,6 +300,8 @@ end;
 
 procedure TCadSketchSession.SetTool(AValue: TCadSketchToolKind);
 begin
+  if (FTool = tkSpline) and (Length(FClicks) >= 2) then
+    SplineThrough(FClicks);
   Cancel;
   FTool := AValue;
   if AValue <> tkSelect then
@@ -337,7 +370,7 @@ begin
   Result := Default(TCadSnap);
   Result.P := P;
   Best := PickTol;
-  Drawing := AllowCurve and not (FTool in [tkSelect, tkDimension, tkTrim, tkChamfer]);
+  Drawing := AllowCurve and not (FTool in [tkSelect, tkDimension, tkTrim, tkChamfer, tkFillet, tkExtend]);
   SetLength(Pts, 0);
   { origem }
   AddPt(V2(0, 0));
@@ -796,6 +829,86 @@ begin
         SetLength(FClicks, 0);
       end;
     tkTrim: Exit(TrimAt(P));
+    tkExtend: Exit(ExtendAt(P));
+    tkFillet:
+      begin
+        R := FilletRadius;
+        if R <= 0 then R := 2;
+        if Assigned(FOnAskValue) then
+        begin
+          Txt := FormatFloat('0.###', R);
+          if not FOnAskValue(Self, 'Filete de esboço: raio (mm)', Txt) then
+            Exit;
+          if not FDoc.Eval(Txt, R, Txt) then
+          begin
+            LastMessage := 'Valor inválido';
+            Exit;
+          end;
+        end;
+        Result := FilletCorner(P, R);
+        if Result then
+          FilletRadius := R;
+      end;
+    tkPolygon:
+      if Length(FClicks) = 0 then
+      begin
+        SetLength(FClicks, 1);
+        FClicks[0] := S;
+      end
+      else
+      begin
+        I := PolygonSides;
+        if I < 3 then I := 6;
+        if Assigned(FOnAskValue) then
+        begin
+          Txt := IntToStr(I);
+          if not FOnAskValue(Self, 'Polígono: número de lados (3 a 64)', Txt) then
+          begin
+            SetLength(FClicks, 0);
+            Exit;
+          end;
+          I := StrToIntDef(Trim(Txt), 0);
+        end;
+        if (I < 3) or (I > 64) then
+          LastMessage := 'Use de 3 a 64 lados'
+        else
+        begin
+          Result := PolygonAt(FClicks[0], S, I) <> 0;
+          if Result then PolygonSides := I;
+        end;
+        SetLength(FClicks, 0);
+      end;
+    tkSlot:
+      begin
+        Insert(S, FClicks, Length(FClicks));
+        if Length(FClicks) = 3 then
+        begin
+          Result := SlotAt(FClicks[0], FClicks[1], S.P) <> 0;
+          SetLength(FClicks, 0);
+        end;
+      end;
+    tkEllipse:
+      begin
+        Insert(S, FClicks, Length(FClicks));
+        if Length(FClicks) = 3 then
+        begin
+          Result := EllipseAt(FClicks[0], FClicks[1], S.P) <> 0;
+          SetLength(FClicks, 0);
+        end;
+      end;
+    tkSpline:
+      begin
+        { fecha a spline ao clicar no primeiro ponto }
+        if (Length(FClicks) >= 3) and (Dist2(S.P, FClicks[0].P) <= Max(PickTol, 1E-6)) then
+        begin
+          S := FClicks[0];
+          Insert(S, FClicks, Length(FClicks));
+          Result := SplineThrough(FClicks) <> 0;
+          SetLength(FClicks, 0);
+        end
+        else
+          Insert(S, FClicks, Length(FClicks));
+      end;
     tkChamfer:
       begin
         D1 := ChamferD1;
@@ -942,7 +1055,15 @@ begin
 end;
 
 procedure TCadSketchSession.Cancel;
+var Pts: array of TCadSnap;
 begin
+  { Esc / duplo clique termina a spline com os pontos ja clicados }
+  if (FTool = tkSpline) and (Length(FClicks) >= 2) then
+  begin
+    Pts := Copy(FClicks);
+    SetLength(FClicks, 0);
+    SplineThrough(Pts);
+  end;
   if FPlaceId <> 0 then
   begin
     FSketch.DeleteConstraint(FPlaceId);
@@ -2300,6 +2421,507 @@ begin
   if LastSolve.Status = ssConflict then
     LastMessage := LastSolve.Message;
   Result := True;
+end;
+
+{ ---------------- poligono, rasgo, elipse, spline ---------------- }
+
+function TCadSketchSession.PolygonAt(const C, V: TCadSnap; N: Integer): Integer;
+var R: Double;
+begin
+  Result := 0;
+  R := Dist2(C.P, V.P);
+  if R < 1E-6 then
+  begin
+    LastMessage := 'Clique o vértice longe do centro';
+    Exit;
+  end;
+  Result := FSketch.AddPolygon(C.P.X, C.P.Y, R, N, RadToDeg(ArcTan2(V.P.Y - C.P.Y, V.P.X - C.P.X)));
+  if (Result <> 0) and (C.Ent <> 0) and (C.Pt > 0) then
+    Bind(Result, 1, C);
+  if Result <> 0 then Solve;
+end;
+
+function TCadSketchSession.SlotAt(const A, B: TCadSnap; const W: TCadVec2): Integer;
+var L, Dist: Double; U: TCadVec2;
+begin
+  Result := 0;
+  L := Dist2(A.P, B.P);
+  if L < 1E-6 then
+  begin
+    LastMessage := 'Os dois centros do rasgo coincidem';
+    Exit;
+  end;
+  U := V2((B.P.X - A.P.X) / L, (B.P.Y - A.P.Y) / L);
+  Dist := Abs((W.X - A.P.X) * U.Y - (W.Y - A.P.Y) * U.X);
+  if Dist < 1E-6 then
+  begin
+    LastMessage := 'Afaste o terceiro clique do eixo para dar a largura';
+    Exit;
+  end;
+  Result := FSketch.AddSlot(A.P.X, A.P.Y, B.P.X, B.P.Y, 2 * Dist);
+  if Result = 0 then Exit;
+  { arcos: Result+1 no centro B, Result+3 no centro A }
+  if (A.Ent <> 0) and (A.Pt > 0) then Bind(Result + 3, 1, A);
+  if (B.Ent <> 0) and (B.Pt > 0) then Bind(Result + 1, 1, B);
+  Solve;
+end;
+
+{ cadeia de retas pelos pontos; Closed liga o ultimo ao primeiro }
+function AddChain(S: TCadSketch; const Pts: array of TCadVec2; Closed: Boolean): Integer;
+var I, N, Id, Prev, First: Integer;
+begin
+  Result := 0;
+  N := Length(Pts);
+  Prev := 0; First := 0;
+  for I := 0 to N - 2 do
+  begin
+    if (Abs(Pts[I].X - Pts[I + 1].X) < 1E-9) and (Abs(Pts[I].Y - Pts[I + 1].Y) < 1E-9) then Continue;
+    Id := S.AddLine(Pts[I].X, Pts[I].Y, Pts[I + 1].X, Pts[I + 1].Y);
+    if First = 0 then First := Id;
+    if Prev <> 0 then S.AddConstraint(ckCoincident, Prev, 2, Id, 1);
+    Prev := Id;
+  end;
+  if Closed and (First <> 0) and (Prev <> First) then
+    S.AddConstraint(ckCoincident, Prev, 2, First, 1);
+  Result := First;
+end;
+
+function TCadSketchSession.EllipseAt(const C, M: TCadSnap; const W: TCadVec2): Integer;
+var A, B, Ang, T: Double; U: TCadVec2; Pts: array of TCadVec2; I: Integer;
+begin
+  Result := 0;
+  A := Dist2(C.P, M.P);
+  if A < 1E-6 then
+  begin
+    LastMessage := 'Clique o fim do eixo maior longe do centro';
+    Exit;
+  end;
+  U := V2((M.P.X - C.P.X) / A, (M.P.Y - C.P.Y) / A);
+  B := Abs((W.X - C.P.X) * U.Y - (W.Y - C.P.Y) * U.X);
+  if B < 1E-6 then
+  begin
+    LastMessage := 'Afaste o terceiro clique do eixo maior';
+    Exit;
+  end;
+  Ang := ArcTan2(U.Y, U.X);
+  SetLength(Pts, CAD_ELLIPSE_SEGMENTS + 1);
+  for I := 0 to CAD_ELLIPSE_SEGMENTS do
+  begin
+    T := 2 * Pi * I / CAD_ELLIPSE_SEGMENTS;
+    Pts[I] := V2(C.P.X + A * Cos(T) * Cos(Ang) - B * Sin(T) * Sin(Ang),
+                 C.P.Y + A * Cos(T) * Sin(Ang) + B * Sin(T) * Cos(Ang));
+  end;
+  Pts[CAD_ELLIPSE_SEGMENTS] := Pts[0];
+  Result := AddChain(FSketch, Pts, True);
+  { eixos como linhas de construcao: ajudam a cotar e a alinhar }
+  I := FSketch.AddLine(C.P.X - A * U.X, C.P.Y - A * U.Y, C.P.X + A * U.X, C.P.Y + A * U.Y, True);
+  if (C.Ent <> 0) and (C.Pt > 0) then
+    FSketch.AddConstraint(ckMidpoint, C.Ent, C.Pt, I, 0);
+  FSketch.AddLine(C.P.X + B * U.Y, C.P.Y - B * U.X, C.P.X - B * U.Y, C.P.Y + B * U.X, True);
+  Solve;
+end;
+
+function TCadSketchSession.SplineThrough(const Pts: array of TCadSnap): Integer;
+var
+  N, I, K, Seg: Integer; Closed: Boolean; P: array of TCadVec2; Outp: array of TCadVec2;
+  P0, P1, P2, P3: TCadVec2; T0, T1, T2, T3, T, A1x, A1y, A2x, A2y, A3x, A3y, B1x, B1y, B2x, B2y: Double;
+
+  function Knot(Ti: Double; const A, B: TCadVec2): Double;
+  begin
+    Result := Ti + Max(Sqrt(Dist2(A, B)), 1E-6);   { centripeta: raiz da distancia }
+  end;
+
+  function Pt(Idx: Integer): TCadVec2;
+  begin
+    if Closed then Result := P[(Idx + N) mod N]
+    else if Idx < 0 then Result := V2(2 * P[0].X - P[1].X, 2 * P[0].Y - P[1].Y)
+    else if Idx >= N then Result := V2(2 * P[N - 1].X - P[N - 2].X, 2 * P[N - 1].Y - P[N - 2].Y)
+    else Result := P[Idx];
+  end;
+
+begin
+  Result := 0;
+  N := Length(Pts);
+  Closed := (N >= 4) and (Dist2(Pts[0].P, Pts[N - 1].P) < 1E-9);
+  if Closed then Dec(N);
+  if N < 2 then
+  begin
+    LastMessage := 'A spline precisa de pelo menos dois pontos';
+    Exit;
+  end;
+  SetLength(P, N);
+  for I := 0 to N - 1 do P[I] := Pts[I].P;
+  if Closed then Seg := N else Seg := N - 1;
+  SetLength(Outp, 0);
+  Insert(P[0], Outp, Length(Outp));
+  for I := 0 to Seg - 1 do
+  begin
+    P0 := Pt(I - 1); P1 := Pt(I); P2 := Pt(I + 1); P3 := Pt(I + 2);
+    T0 := 0; T1 := Knot(T0, P0, P1); T2 := Knot(T1, P1, P2); T3 := Knot(T2, P2, P3);
+    for K := 1 to CAD_SPLINE_SUBDIV do
+    begin
+      T := T1 + (T2 - T1) * K / CAD_SPLINE_SUBDIV;
+      A1x := (T1 - T) / (T1 - T0) * P0.X + (T - T0) / (T1 - T0) * P1.X;
+      A1y := (T1 - T) / (T1 - T0) * P0.Y + (T - T0) / (T1 - T0) * P1.Y;
+      A2x := (T2 - T) / (T2 - T1) * P1.X + (T - T1) / (T2 - T1) * P2.X;
+      A2y := (T2 - T) / (T2 - T1) * P1.Y + (T - T1) / (T2 - T1) * P2.Y;
+      A3x := (T3 - T) / (T3 - T2) * P2.X + (T - T2) / (T3 - T2) * P3.X;
+      A3y := (T3 - T) / (T3 - T2) * P2.Y + (T - T2) / (T3 - T2) * P3.Y;
+      B1x := (T2 - T) / (T2 - T0) * A1x + (T - T0) / (T2 - T0) * A2x;
+      B1y := (T2 - T) / (T2 - T0) * A1y + (T - T0) / (T2 - T0) * A2y;
+      B2x := (T3 - T) / (T3 - T1) * A2x + (T - T1) / (T3 - T1) * A3x;
+      B2y := (T3 - T) / (T3 - T1) * A2y + (T - T1) / (T3 - T1) * A3y;
+      if K = CAD_SPLINE_SUBDIV then
+        Insert(P2, Outp, Length(Outp))      { passa exatamente pelos pontos clicados }
+      else
+        Insert(V2((T2 - T) / (T2 - T1) * B1x + (T - T1) / (T2 - T1) * B2x,
+                  (T2 - T) / (T2 - T1) * B1y + (T - T1) / (T2 - T1) * B2y), Outp, Length(Outp));
+    end;
+  end;
+  Result := AddChain(FSketch, Outp, Closed);
+  if Result = 0 then Exit;
+  if not Closed then
+  begin
+    { pontas ligadas ao que foi capturado }
+    Bind(Result, 1, Pts[0]);
+    K := FSketch.Entity(FSketch.EntityCount - 1).Id;
+    Bind(K, 2, Pts[High(Pts)]);
+  end;
+  Solve;
+end;
+
+{ ---------------- estender ---------------- }
+
+function TCadSketchSession.ExtendPreview(const P: TCadVec2; out Line: TSketchEntity): Boolean;
+var
+  I, Best: Integer; E, O: TSketchEntity; D, BestD, T, BestT, L, Den, U, Bq, Cq, Disc, R, A, A0, A1: Double;
+  FromP, Dir, Q: TCadVec2; AtEnd: Boolean; K: Integer; Roots: array[0..1] of Double;
+
+  function AngleIn(Ang, S0, S1: Double): Boolean;
+  begin
+    while S1 < S0 do S1 := S1 + 2 * Pi;
+    while Ang < S0 do Ang := Ang + 2 * Pi;
+    Result := Ang <= S1 + 1E-9;
+  end;
+
+begin
+  Result := False;
+  Line := Default(TSketchEntity);
+  Best := -1; BestD := MaxDouble;
+  for I := 0 to FSketch.EntityCount - 1 do
+  begin
+    E := FSketch.Entity(I);
+    if (E.Kind <> seLine) or (E.SourceRef <> '') then Continue;
+    D := DistToEntity(E, P);
+    if (D <= PickTol) and (D < BestD) then begin Best := I; BestD := D; end;
+  end;
+  if Best < 0 then Exit;
+  Line := FSketch.Entity(Best);
+  AtEnd := Dist2(P, Line.P2) <= Dist2(P, Line.P1);
+  if AtEnd then begin FromP := Line.P2; Dir := V2(Line.P2.X - Line.P1.X, Line.P2.Y - Line.P1.Y); end
+  else begin FromP := Line.P1; Dir := V2(Line.P1.X - Line.P2.X, Line.P1.Y - Line.P2.Y); end;
+  L := Sqrt(Dir.X * Dir.X + Dir.Y * Dir.Y);
+  if L < 1E-9 then Exit;
+  Dir := V2(Dir.X / L, Dir.Y / L);
+  BestT := 1E300;
+  for I := 0 to FSketch.EntityCount - 1 do
+  begin
+    if I = Best then Continue;
+    O := FSketch.Entity(I);
+    case O.Kind of
+      seLine:
+        begin
+          Den := Dir.X * (O.P2.Y - O.P1.Y) - Dir.Y * (O.P2.X - O.P1.X);
+          if Abs(Den) < 1E-12 then Continue;
+          T := ((O.P1.X - FromP.X) * (O.P2.Y - O.P1.Y) - (O.P1.Y - FromP.Y) * (O.P2.X - O.P1.X)) / Den;
+          U := ((O.P1.X - FromP.X) * Dir.Y - (O.P1.Y - FromP.Y) * Dir.X) / Den;
+          if (T > 1E-6) and (U >= -1E-9) and (U <= 1 + 1E-9) and (T < BestT) then BestT := T;
+        end;
+      seCircle, seArc:
+        begin
+          R := O.Radius;
+          if O.Kind = seArc then R := Dist2(O.P1, O.P2);
+          Bq := 2 * ((FromP.X - O.P1.X) * Dir.X + (FromP.Y - O.P1.Y) * Dir.Y);
+          Cq := Sqr(FromP.X - O.P1.X) + Sqr(FromP.Y - O.P1.Y) - R * R;
+          Disc := Bq * Bq - 4 * Cq;
+          if Disc < 0 then Continue;
+          Roots[0] := (-Bq - Sqrt(Disc)) / 2;
+          Roots[1] := (-Bq + Sqrt(Disc)) / 2;
+          for K := 0 to 1 do
+          begin
+            T := Roots[K];
+            if (T <= 1E-6) or (T >= BestT) then Continue;
+            if O.Kind = seArc then
+            begin
+              Q := V2(FromP.X + Dir.X * T, FromP.Y + Dir.Y * T);
+              A := ArcTan2(Q.Y - O.P1.Y, Q.X - O.P1.X);
+              A0 := ArcTan2(O.P2.Y - O.P1.Y, O.P2.X - O.P1.X);
+              A1 := ArcTan2(O.P3.Y - O.P1.Y, O.P3.X - O.P1.X);
+              if not AngleIn(A, A0, A1) then Continue;
+            end;
+            BestT := T;
+          end;
+        end;
+    end;
+  end;
+  if BestT >= 1E299 then Exit;
+  Q := V2(FromP.X + Dir.X * BestT, FromP.Y + Dir.Y * BestT);
+  if AtEnd then Line.P2 := Q else Line.P1 := Q;
+  Result := True;
+end;
+
+function TCadSketchSession.ExtendAt(const P: TCadVec2): Boolean;
+var Line, Old: TSketchEntity; Idx, I, Pt: Integer; C: TSketchConstraint;
+begin
+  Result := False;
+  LastMessage := '';
+  if not ExtendPreview(P, Line) then
+  begin
+    LastMessage := 'Clique perto da ponta de uma reta que encontre outra entidade se prolongada';
+    Exit;
+  end;
+  Idx := FSketch.EntityIndex(Line.Id);
+  Old := FSketch.Entity(Idx);
+  if Dist2(Old.P1, Line.P1) > 1E-9 then Pt := 1 else Pt := 2;
+  for I := 0 to FSketch.ConstraintCount - 1 do
+  begin
+    C := FSketch.Constraint(I);
+    if (C.Kind = ckCoincident) and (((C.EntityA = Line.Id) and (C.PointA = Pt)) or
+       ((C.EntityB = Line.Id) and (C.PointB = Pt))) then
+    begin
+      LastMessage := 'Essa ponta já está ligada a outra entidade';
+      Exit;
+    end;
+  end;
+  FSketch.SetEntity(Idx, Line);
+  Solve;
+  Result := True;
+end;
+
+{ ---------------- deslocar, espelhar, converter ---------------- }
+
+function TCadSketchSession.OffsetSelection(D: Double): Boolean;
+var
+  I, J, Idx, Id: Integer; E, F: TSketchEntity; N: TCadVec2; L, R, Den, T: Double;
+  Src, Dst: array of Integer; NewE: array of TSketchEntity;
+begin
+  Result := False;
+  LastMessage := '';
+  if Abs(D) < 1E-9 then
+  begin
+    LastMessage := 'A distância deve ser diferente de zero';
+    Exit;
+  end;
+  SetLength(Src, 0); SetLength(NewE, 0);
+  for I := 0 to High(Selection) do
+  begin
+    if Selection[I].Pt <> 0 then Continue;
+    Idx := FSketch.EntityIndex(Selection[I].Ent);
+    if Idx < 0 then Continue;
+    E := FSketch.Entity(Idx);
+    if E.Construction then Continue;
+    F := E;
+    case E.Kind of
+      seLine:
+        begin
+          L := Dist2(E.P1, E.P2);
+          if L < 1E-9 then Continue;
+          N := V2(-(E.P2.Y - E.P1.Y) / L * D, (E.P2.X - E.P1.X) / L * D);
+          F.P1 := V2(E.P1.X + N.X, E.P1.Y + N.Y);
+          F.P2 := V2(E.P2.X + N.X, E.P2.Y + N.Y);
+        end;
+      seCircle:
+        begin
+          F.Radius := E.Radius + D;
+          if F.Radius <= 1E-6 then Continue;
+        end;
+      seArc:
+        begin
+          R := Dist2(E.P1, E.P2);
+          if R + D <= 1E-6 then Continue;
+          F.P2 := V2(E.P1.X + (E.P2.X - E.P1.X) * (R + D) / R, E.P1.Y + (E.P2.Y - E.P1.Y) * (R + D) / R);
+          F.P3 := V2(E.P1.X + (E.P3.X - E.P1.X) * (R + D) / R, E.P1.Y + (E.P3.Y - E.P1.Y) * (R + D) / R);
+          F.Radius := R + D;
+        end;
+    else
+      Continue;
+    end;
+    Insert(E.Id, Src, Length(Src));
+    Insert(F, NewE, Length(NewE));
+  end;
+  if Length(NewE) = 0 then
+  begin
+    LastMessage := 'Selecione retas, arcos ou círculos para deslocar';
+    Exit;
+  end;
+  { cantos: retas originais que se tocam viram retas deslocadas que se cruzam }
+  for I := 0 to High(NewE) do
+    for J := 0 to High(NewE) do
+    begin
+      if (I = J) or (NewE[I].Kind <> seLine) or (NewE[J].Kind <> seLine) then Continue;
+      E := FSketch.Entity(FSketch.EntityIndex(Src[I]));
+      F := FSketch.Entity(FSketch.EntityIndex(Src[J]));
+      if Dist2(E.P2, F.P1) > 1E-6 then Continue;
+      Den := (NewE[I].P2.X - NewE[I].P1.X) * (NewE[J].P2.Y - NewE[J].P1.Y) -
+             (NewE[I].P2.Y - NewE[I].P1.Y) * (NewE[J].P2.X - NewE[J].P1.X);
+      if Abs(Den) < 1E-12 then Continue;
+      T := ((NewE[J].P1.X - NewE[I].P1.X) * (NewE[J].P2.Y - NewE[J].P1.Y) -
+            (NewE[J].P1.Y - NewE[I].P1.Y) * (NewE[J].P2.X - NewE[J].P1.X)) / Den;
+      NewE[I].P2 := V2(NewE[I].P1.X + (NewE[I].P2.X - NewE[I].P1.X) * T, NewE[I].P1.Y + (NewE[I].P2.Y - NewE[I].P1.Y) * T);
+      NewE[J].P1 := NewE[I].P2;
+    end;
+  SetLength(Dst, Length(NewE));
+  for I := 0 to High(NewE) do
+  begin
+    F := NewE[I];
+    case F.Kind of
+      seLine: Id := FSketch.AddLine(F.P1.X, F.P1.Y, F.P2.X, F.P2.Y);
+      seCircle: Id := FSketch.AddCircle(F.P1.X, F.P1.Y, F.Radius);
+    else
+      Id := FSketch.AddArc(F.P1.X, F.P1.Y, F.P2.X, F.P2.Y, F.P3.X, F.P3.Y);
+    end;
+    Dst[I] := Id;
+    if F.Kind = seLine then FSketch.AddConstraint(ckParallel, Src[I], 0, Id, 0)
+    else FSketch.AddConstraint(ckConcentric, Src[I], 0, Id, 0);
+  end;
+  for I := 0 to High(NewE) do
+    for J := 0 to High(NewE) do
+      if (I <> J) and (NewE[I].Kind = seLine) and (NewE[J].Kind = seLine) and
+         (Dist2(NewE[I].P2, NewE[J].P1) < 1E-6) then
+        FSketch.AddConstraint(ckCoincident, Dst[I], 2, Dst[J], 1);
+  OffsetDistance := D;
+  ClearSelection;
+  Solve;
+  Result := True;
+end;
+
+function TCadSketchSession.MirrorSelection: Boolean;
+var
+  I, Idx, Axis, Id: Integer; E, A: TSketchEntity; L: Double; U, Q1, Q2, Q3: TCadVec2;
+  Items: array of Integer;
+
+  function Refl(const P: TCadVec2): TCadVec2;
+  var T: Double;
+  begin
+    T := (P.X - A.P1.X) * U.X + (P.Y - A.P1.Y) * U.Y;
+    Result := V2(2 * (A.P1.X + U.X * T) - P.X, 2 * (A.P1.Y + U.Y * T) - P.Y);
+  end;
+
+begin
+  Result := False;
+  LastMessage := '';
+  Axis := 0;
+  SetLength(Items, 0);
+  { eixo: a linha de centro selecionada, senao a ultima reta selecionada }
+  for I := High(Selection) downto 0 do
+    if Selection[I].Pt = 0 then
+    begin
+      Idx := FSketch.EntityIndex(Selection[I].Ent);
+      if (Idx >= 0) and (FSketch.Entity(Idx).Kind = seLine) and FSketch.Entity(Idx).Centerline then
+      begin
+        Axis := Selection[I].Ent;
+        Break;
+      end;
+    end;
+  if Axis = 0 then
+    for I := High(Selection) downto 0 do
+      if Selection[I].Pt = 0 then
+      begin
+        Idx := FSketch.EntityIndex(Selection[I].Ent);
+        if (Idx >= 0) and (FSketch.Entity(Idx).Kind = seLine) then
+        begin
+          Axis := Selection[I].Ent;
+          Break;
+        end;
+      end;
+  if Axis = 0 then
+  begin
+    LastMessage := 'Selecione as entidades e, por último, a linha de centro (eixo do espelho)';
+    Exit;
+  end;
+  A := FSketch.Entity(FSketch.EntityIndex(Axis));
+  L := Dist2(A.P1, A.P2);
+  if L < 1E-9 then Exit;
+  U := V2((A.P2.X - A.P1.X) / L, (A.P2.Y - A.P1.Y) / L);
+  for I := 0 to High(Selection) do
+    if (Selection[I].Pt = 0) and (Selection[I].Ent <> Axis) then
+      Insert(Selection[I].Ent, Items, Length(Items));
+  if Length(Items) = 0 then
+  begin
+    LastMessage := 'Selecione o que espelhar além do eixo';
+    Exit;
+  end;
+  for I := 0 to High(Items) do
+  begin
+    Idx := FSketch.EntityIndex(Items[I]);
+    if Idx < 0 then Continue;
+    E := FSketch.Entity(Idx);
+    Q1 := Refl(E.P1); Q2 := Refl(E.P2); Q3 := Refl(E.P3);
+    case E.Kind of
+      sePoint:
+        begin
+          Id := FSketch.AddPoint(Q1.X, Q1.Y);
+          FSketch.AddSymmetric(E.Id, 1, Id, 1, Axis);
+        end;
+      seLine:
+        begin
+          Id := FSketch.AddLine(Q1.X, Q1.Y, Q2.X, Q2.Y, E.Construction);
+          FSketch.AddSymmetric(E.Id, 1, Id, 1, Axis);
+          FSketch.AddSymmetric(E.Id, 2, Id, 2, Axis);
+        end;
+      seCircle:
+        begin
+          Id := FSketch.AddCircle(Q1.X, Q1.Y, E.Radius);
+          FSketch.AddSymmetric(E.Id, 1, Id, 1, Axis);
+          FSketch.AddConstraint(ckEqual, E.Id, 0, Id, 0);
+        end;
+      seArc:
+        begin
+          { espelhar inverte o sentido: o fim vira o inicio }
+          Id := FSketch.AddArc(Q1.X, Q1.Y, Q3.X, Q3.Y, Q2.X, Q2.Y);
+          FSketch.AddSymmetric(E.Id, 1, Id, 1, Axis);
+          FSketch.AddSymmetric(E.Id, 2, Id, 3, Axis);
+          FSketch.AddSymmetric(E.Id, 3, Id, 2, Axis);
+        end;
+    end;
+  end;
+  ClearSelection;
+  Solve;
+  Result := True;
+end;
+
+function TCadSketchSession.ConvertFrom(ASource: TCadSketch; AOnlyIds: array of Integer): Integer;
+var I, J, Id: Integer; E: TSketchEntity; Use: Boolean;
+begin
+  Result := 0;
+  LastMessage := '';
+  if (ASource = nil) or (ASource = FSketch) then Exit;
+  if ASource.PlaneRef <> FSketch.PlaneRef then
+  begin
+    LastMessage := 'O outro esboço está em outro plano';
+    Exit;
+  end;
+  for I := 0 to ASource.EntityCount - 1 do
+  begin
+    E := ASource.Entity(I);
+    if E.Construction or (E.SourceRef <> '') then Continue;
+    Use := Length(AOnlyIds) = 0;
+    for J := 0 to High(AOnlyIds) do Use := Use or (AOnlyIds[J] = E.Id);
+    if not Use then Continue;
+    case E.Kind of
+      sePoint: Id := FSketch.AddPoint(E.P1.X, E.P1.Y);
+      seLine: Id := FSketch.AddLine(E.P1.X, E.P1.Y, E.P2.X, E.P2.Y);
+      seCircle: Id := FSketch.AddCircle(E.P1.X, E.P1.Y, E.Radius);
+      seArc: Id := FSketch.AddArc(E.P1.X, E.P1.Y, E.P2.X, E.P2.Y, E.P3.X, E.P3.Y);
+    else
+      Continue;
+    end;
+    { como no SolidWorks: a copia fica presa no lugar (relacao Fixa) }
+    FSketch.AddFixed(Id, 0);
+    Inc(Result);
+  end;
+  if Result > 0 then Solve
+  else LastMessage := 'Nada para converter';
 end;
 
 end.
