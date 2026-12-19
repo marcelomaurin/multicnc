@@ -129,6 +129,7 @@ type
     destructor Destroy; override;
     { uso pela linha de comando e pelos testes }
     procedure OpenFile(const FN: string);
+    procedure SetTaskTarget(const FN: string);
     { importa DXF/SVG como polilinhas; devolve quantas formas entraram }
     function ImportVectors(const FN: string): Integer;
     { cria o bolsao de limpeza do V-Carve selecionado (com a fresa reta Tool) }
@@ -1419,6 +1420,12 @@ begin
   except
     on E: Exception do ShowError(E);
   end;
+end;
+
+procedure TMakeRouterForm.SetTaskTarget(const FN: string);
+begin
+  if (FN<>'') and SameText(ExtractFileExt(FN),'.mrouter') and not FileExists(FN) then
+    P.FileName:=ExpandFileName(FN);
 end;
 
 procedure TMakeRouterForm.OpenClick(Sender: TObject);
