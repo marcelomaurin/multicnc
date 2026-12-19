@@ -2,6 +2,10 @@
 
 ## [Em desenvolvimento]
 
+- **MultiCAD**: ferramentas de esboço Filete, Polígono, Rasgo, Estender, Elipse, Spline,
+  Deslocar, Espelhar e Converter entidades; Eixo de referência; Ressalto por loft; momentos de
+  inércia nas propriedades de massa; janela Equações e variáveis. Removido o solver de
+  restrições duplicado.
 - **MultiCNC**: **impressoras de resina pela rede (Wi-Fi)**. Além do pendrive, o MultiCNC
   envia o arquivo nativo para Creality HALOT (R6, ONE PLUS, SKY, MAGE, MAGE PRO), Elegoo
   Saturn 4 Ultra (SDCP) e Prusa SL1S (PrusaLink), com teste de conexão, busca na rede (Elegoo),

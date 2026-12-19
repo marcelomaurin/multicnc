@@ -441,3 +441,19 @@ Regressao: `test_multicad` verifica projecao, eixo, volume e malha fechada; `tes
 - test_sketch_trim cobre intersecoes, restricoes, persistencia e extrusao;
   test_sketch_trim_ui cobre previa, cliques reais, repeticao, desfazer/refazer,
   Esc e reabertura. Ambos entram na CI Windows/Linux.
+
+## Ferramentas novas (19/12/2026)
+
+- **Esboço**: Filete de esboço, Polígono (3 a 64 lados), Rasgo, Estender, Elipse, Spline
+  (passa pelos pontos clicados; fecha ao clicar no primeiro), Deslocar entidades, Espelhar
+  entidades (na linha de centro) e Converter entidades (de outro esboço do mesmo plano).
+  Elipse e spline são gravadas como cadeias de retas curtas (64 retas na elipse, 12 por trecho
+  da spline): viram perfil normalmente, mas não são editáveis como curva única.
+- **Operações**: Eixo de referência (tipo pela seleção; sem seleção, eixo Y) e Ressalto/Base
+  por loft entre dois ou mais esboços fechados (laterais regradas).
+- **Avaliar**: Propriedades de massa com momentos de inércia (tensor no centro de massa,
+  momentos e eixos principais, em g·mm²) e a janela Equações e variáveis (todas as cotas da
+  peça, com expressão editável e recálculo em cadeia).
+- Removido o solver duplicado `multicad_constraint_solver` (e a cópia em `src/compat`): o
+  programa usa só `multicad_solver`.
+- Testes: `tests/test_sketch_tools` e `tests/test_sketch_tools_ui`.
