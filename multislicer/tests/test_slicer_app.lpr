@@ -169,7 +169,9 @@ begin
     F.ViewControl3D.Orbit(30, 0);
     F.ViewControl3D.RenderNow;
     Writeln(Format('  quadro completo: %d ms', [F.ViewControl3D.LastRenderMS]));
-    Check(F.ViewControl3D.LastRenderMS < 1500, 'large mesh frame renders in reasonable time');
+    { em emulacao (ARM via qemu) o limite de tempo dos testes e maior: o quadro tambem }
+    Check(F.ViewControl3D.LastRenderMS < 1500 * Max(1, StrToIntDef(GetEnvironmentVariable('MULTICNC_TEST_TIMEOUT'), 30) div 30),
+      'large mesh frame renders in reasonable time');
     F.ViewControl3D.Interactive := True;
     F.ViewControl3D.Orbit(30, 0);
     F.ViewControl3D.RenderNow;

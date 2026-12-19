@@ -86,9 +86,10 @@ def main():
         raise SystemExit("Use uma versao como 0.1.1 ou 0.1.1-dev.")
     repo = Path(__file__).resolve().parents[1]
     os.chdir(repo)
-    dirty = bool(command("git", "status", "--porcelain"))
+    status = command("git", "status", "--porcelain")
+    dirty = bool(status)
     if args.require_clean and dirty:
-        raise SystemExit("A release exige uma arvore Git limpa; registre as alteracoes primeiro.")
+        raise SystemExit("A release exige uma arvore Git limpa; registre as alteracoes primeiro.\n" + status[:2000])
     app = args.app_dir.resolve()
     verify_architecture(app, args.os, args.arch)
     if args.version_include:
