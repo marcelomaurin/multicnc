@@ -13,9 +13,9 @@ program test_multiproject_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Classes, SysUtils, Forms, Controls, Process,
+  Interfaces, Classes, SysUtils, Forms, Controls, Process, FileUtil,
   aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   TFailFast = class
@@ -424,6 +424,38 @@ begin
   DeleteFile(FN);
 end;
 
+procedure TestDocumentStore;
+var P, Q: TPJProject; A, B: TPJTask; ID: TGUID; Root, Anchor, Source, First, Second: string;
+    L: TStringList; O: TJSONObject; Pending: Integer;
+begin
+  if CreateGUID(ID) <> 0 then raise Exception.Create('GUID de teste');
+  Root := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'mp-doc-' + GUIDToString(ID);
+  ForceDirectories(Root);
+  P := TPJProject.Create; Q := TPJProject.Create; L := TStringList.Create;
+  try
+    P.Name := 'Projeto teste'; Anchor := Root + PathDelim + 'projeto.mproj';
+    Source := Root + PathDelim + 'manual.txt';
+    L.Text := 'manual'; L.SaveToFile(Source);
+    A := P.AddTask('',tkPart,'Carcaca','Carcaca');
+    B := P.AddTask('',tkElectronics,'Placa','Placa');
+    First := PJStoreTaskDocument(P,A,Anchor,Source);
+    Check(FileExists(First) and FileExists(Source), 'componente armazena copia, preservando original');
+    Check(ExtractFileName(ExtractFileDir(First)) = A.Id, 'subgrupo e ID da tarefa');
+    Check(PJStoreTaskDocument(P,A,Anchor,Source) = First, 'documento repetido nao duplica');
+    L.Text := 'nova revisao'; L.SaveToFile(Source);
+    Second := PJStoreTaskDocument(P,A,Anchor,Source);
+    Check((Second <> First) and FileExists(First), 'arquivo de mesmo nome nao sobrescreve');
+    PJAddTaskDocument(P,B,Anchor,Source);
+    Check(PJOrganizeTaskDocuments(P,B,Anchor,Pending)=1, 'migra referencia antiga para subgrupo');
+    Check(Pending=0, 'sem documentos indisponiveis');
+    ProjectFromJSONText(Q,ProjectToJSONText(P));
+    O := PJTaskContext(Q,Q.FindTask(B.Id),Anchor,Root+PathDelim+'placa.mpcb');
+    try Check(O.Arrays['references'].Objects[0].Get('available',False),'referencia organizada persiste');
+    finally O.Free; end;
+    Check(Q.Raw.Get('document_group','') = P.Raw.Get('document_group',''), 'grupo persiste');
+  finally L.Free; Q.Free; P.Free; DeleteDirectory(Root,False); end;
+end;
+
 procedure TestLayout;
 begin
   F.SetBounds(0, 0, 1024, 768);
@@ -457,6 +489,7 @@ begin
   TestResources;
   TestCostsAndWork;
   TestFile;
+  TestDocumentStore;
   TestLayout;
   { fechar a janela principal encerra o aplicativo }
   F.Doc.Modified := False;

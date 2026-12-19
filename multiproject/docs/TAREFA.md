@@ -506,3 +506,8 @@ Pendências da fase 7 (levantadas em 26/10):
 - O comando Vincular documento inclui arquivos externos sem copiá-los; o vínculo é registrado em `attachments`. O esquema de contexto v1 permanece compatível com `inputs`.
 - MultiCNC recebe o mesmo contexto ao abrir o G-code; nenhuma execução de máquina é iniciada pelo MultiProject.
 - Validação por compilação e execução dos testes em Linux e Win64 ainda necessária. A fase 9 de IA continua pendente.
+
+### Organização documental com a biblioteca CHATGPT
+- O componente original `TAI_DOCFILESMANAGER` (AI Files) organiza os documentos na pasta local `documentos/<grupo do projeto>/<ID da tarefa>/`; grupo persistente, independente de renomear o projeto, e subgrupo por ID da tarefa.
+- Vincular documento armazena uma cópia gerenciada, preservando o original. Organizar documentos da tarefa migra referências locais anteriores; URLs são mantidas e arquivos indisponíveis não são apagados. Versões de mesmo nome não são sobrescritas. Artefatos de aplicativos continuam referenciados no local de trabalho original.
+- O teste UI inclui persistência, separação por tarefa, duplicidade, versão e migração. Validação de execução pendente.

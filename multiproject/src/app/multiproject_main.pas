@@ -29,7 +29,7 @@ uses
   multiproject_types, multiproject_document, multiproject_json, multiproject_graph,
   multiproject_schedule, multiproject_states, multiproject_examples, multiproject_views,
   multiproject_resources, multiproject_kinds, multiproject_artifacts,
-  multiproject_taskctx, multiproject_rules, multiproject_templates, multiproject_lathe,
+  multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths;
 
@@ -64,6 +64,7 @@ type
     procedure OpenToolClick(Sender: TObject);
     procedure LinkArtifactClick(Sender: TObject);
     procedure LinkDocumentClick(Sender: TObject);
+    procedure OrganizeDocumentsClick(Sender: TObject);
     procedure OpenCNCClick(Sender: TObject);
     procedure GenerateClick(Sender: TObject);
     procedure RefreshSuggestions;
@@ -915,6 +916,7 @@ begin
   ArtifactPathEdit.ReadOnly := True; Inc(Y, 54);
   Btn(S, 'Vincular arquivo...', 16, Y, 290, sikImport, @LinkArtifactClick); Inc(Y, 42);
   Btn(S, 'Vincular documento...', 16, Y, 290, sikImport, @LinkDocumentClick); Inc(Y, 42);
+  Btn(S, 'Organizar documentos da tarefa', 16, Y, 290, sikFolder, @OrganizeDocumentsClick); Inc(Y, 42);
   Btn(S, 'Verificar arquivo', 16, Y, 290, sikTests, @CheckArtifacts); Inc(Y, 42);
   OpenCNCButton := Btn(S, 'Abrir no MultiCNC', 16, Y, 290, sikSend, @OpenCNCClick); Inc(Y, 42);
   LatheButton:=Btn(S,'Gerar folha de torno...',16,Y,290,sikExport,@LatheSheetClick); Inc(Y,42);
@@ -2683,7 +2685,7 @@ begin
 end;
 
 procedure TMultiProjectForm.LinkDocumentClick(Sender: TObject);
-var D: TOpenDialog; T: TPJTask;
+var D: TOpenDialog; T: TPJTask; Managed: string;
 begin
   T := SelectedTask; if T = nil then Exit;
   if not EnsureArtifactWorkspace then Exit;
@@ -2693,10 +2695,23 @@ begin
     D.Options := D.Options + [ofFileMustExist];
     if D.Execute then
     try
-      PJAddTaskDocument(Doc, T, ArtifactProjectFile, D.FileName);
-      SetStatus('Documento vinculado: ' + D.FileName, 1); RefreshAll;
+      Managed := PJStoreTaskDocument(Doc, T, ArtifactProjectFile, D.FileName);
+      PJAddTaskDocument(Doc, T, ArtifactProjectFile, Managed);
+      SetStatus('Documento organizado: ' + Managed, 1); RefreshAll;
     except on E: Exception do SetStatus(E.Message, 3); end;
   finally D.Free; end;
+end;
+
+procedure TMultiProjectForm.OrganizeDocumentsClick(Sender: TObject);
+var T: TPJTask; N, Pending: Integer;
+begin
+  T := SelectedTask; if T = nil then Exit;
+  if not EnsureArtifactWorkspace then Exit;
+  try
+    N := PJOrganizeTaskDocuments(Doc, T, ArtifactProjectFile, Pending);
+    SetStatus(Format('%d documentos organizados; %d indisponiveis', [N, Pending]), 1);
+    RefreshAll;
+  except on E: Exception do SetStatus(E.Message, 3); end;
 end;
 
 procedure TMultiProjectForm.OpenToolClick(Sender: TObject);
