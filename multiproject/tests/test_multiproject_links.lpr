@@ -191,6 +191,30 @@ begin
   end;
   RemoveDir(Root);
 end;
+procedure TestBrief;
+var P: TPJProject; A: TPJTask; FN, S: string;
+begin
+  { o MultiCAD preenche "Modelar peca por IA" com o resumo da tarefa }
+  FN := Root + 'suporte.mcad';
+  P := TPJProject.Create;
+  try
+    A := P.AddTask('', tkPart, 'Suporte de motor', 'Suporte em L');
+    A.LongDesc := 'Suporte em L para motor NEMA 17';
+    A.AddTechItem('espessura', '4', 'mm');
+    A.AddCriterion('c1', 'Furos de 3 mm alinhados ao motor');
+    PJWriteTaskContext(P, A, Root + 'brief.mproj', FN);
+    S := SuiteTaskBrief(FN + '.task.json');
+    Check(Pos('Suporte de motor', S) = 1, 'resumo: nome primeiro: ' + S);
+    Check(Pos('NEMA 17', S) > 0, 'resumo: descricao longa');
+    Check(Pos('espessura: 4 mm', S) > 0, 'resumo: especificacao tecnica');
+    Check(Pos('Requisito: Furos de 3 mm', S) > 0, 'resumo: requisito');
+    Check(SuiteTaskBrief('') = '', 'resumo: sem tarefa fica vazio');
+    Check(SuiteTaskBrief(Root + 'nao_existe.task.json') = '', 'resumo: arquivo ausente fica vazio');
+  finally
+    P.Free;
+  end;
+end;
+
 procedure TestRunResult;
 var P: TPJProject; A: TPJTask; FN, PF, Why, Err: string; W: TSuiteGCodeWriter; H: TSuiteGCodeHeader; L: TStringList;
 begin
@@ -251,7 +275,7 @@ begin
   Root:=IncludeTrailingPathDelimiter(GetTempDir(False))+'multiproject-links-'+IntToStr(GetProcessID)+DirectorySeparator;
   ForceDirectories(Root);
   try
-    try TestLinks; TestAIPlan; TestDocuments; TestResin; TestRunResult; Writeln('PASS: ',Passed,' checks');
+    try TestLinks; TestAIPlan; TestDocuments; TestResin; TestRunResult; TestBrief; Writeln('PASS: ',Passed,' checks');
     except on E: Exception do begin Writeln('FAIL: ',E.Message); ExitCode:=1; end; end;
   finally CleanFiles; end;
 end.

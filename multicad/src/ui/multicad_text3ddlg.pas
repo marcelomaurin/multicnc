@@ -6,7 +6,8 @@ interface
 
 uses Classes, multicad_generatedmesh, multicad_aiconfig;
 
-function GenerateCadMesh(Owner: TComponent; var Config: TCadAIConfig): TCadGeneratedMesh;
+{ APrompt: texto inicial (ex.: especificacao da tarefa do MultiProject) }
+function GenerateCadMesh(Owner: TComponent; var Config: TCadAIConfig; const APrompt: string = ''): TCadGeneratedMesh;
 
 implementation
 
@@ -362,12 +363,13 @@ begin
   end;
 end;
 
-function GenerateCadMesh(Owner: TComponent; var Config: TCadAIConfig): TCadGeneratedMesh;
+function GenerateCadMesh(Owner: TComponent; var Config: TCadAIConfig; const APrompt: string): TCadGeneratedMesh;
 var Dialog: TCadText3DDialog;
 begin
   Result := nil;
   Dialog := TCadText3DDialog.Create(Owner, Config);
   try
+    if (APrompt <> '') and (Trim(Dialog.FPrompt.Text) = '') then Dialog.FPrompt.Text := APrompt;
     if Dialog.ShowModal = mrOk then
     begin
       Result := Dialog.FResult;

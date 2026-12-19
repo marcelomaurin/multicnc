@@ -40,6 +40,9 @@ function SuiteTaskIdFromContext(const TaskFile: string): string;
 function SuiteWriteTaskResult(const ArtifactFile, TaskFile, App, Status, Machine, Msg: string;
   Started: TDateTime; out Err: string): Boolean;
 function SuiteReadTaskResult(const ArtifactFile: string; out R: TSuiteTaskResult): Boolean;
+{ Texto da tarefa para pedir a uma IA (nome, descricao, especificacao tecnica e
+  criterios de aceite), lido do contexto task.json; vazio se nao houver }
+function SuiteTaskBrief(const TaskFile: string): string;
 
 implementation
 
@@ -144,6 +147,50 @@ begin
       Result := R.Status <> '';
     except
       Result := False;
+    end;
+  finally
+    J.Free; L.Free;
+  end;
+end;
+
+function SuiteTaskBrief(const TaskFile: string): string;
+var L: TStringList; J: TJSONData; O, Spec, It: TJSONObject; A: TJSONArray; I: Integer; S, V: string;
+begin
+  Result := '';
+  if (TaskFile = '') or not FileExists(TaskFile) then Exit;
+  L := TStringList.Create; J := nil;
+  try
+    try
+      L.LoadFromFile(TaskFile);
+      J := GetJSON(L.Text);
+      if not (J is TJSONObject) then Exit;
+      O := TJSONObject(J);
+      if O.Get('format', '') <> 'MultiProject.Task' then Exit;
+      S := Trim(O.Get('name', ''));
+      V := Trim(O.Get('long', ''));
+      if V = '' then V := Trim(O.Get('short', ''));
+      if V <> '' then S := S + '. ' + V;
+      Spec := O.Get('tech_spec', TJSONObject(nil));
+      if Spec <> nil then
+      begin
+        A := Spec.Get('items', TJSONArray(nil));
+        if A <> nil then
+          for I := 0 to A.Count - 1 do
+            if A.Items[I] is TJSONObject then
+            begin
+              It := A.Objects[I];
+              S := S + '. ' + It.Get('key', '') + ': ' + Trim(It.Get('value', '') + ' ' + It.Get('unit', ''));
+            end;
+        V := Trim(Spec.Get('text', ''));
+        if V <> '' then S := S + '. ' + V;
+      end;
+      A := O.Get('func_spec', TJSONArray(nil));
+      if A <> nil then
+        for I := 0 to A.Count - 1 do
+          if A.Items[I] is TJSONObject then S := S + '. Requisito: ' + A.Objects[I].Get('text', '');
+      Result := Trim(S);
+    except
+      Result := '';
     end;
   finally
     J.Free; L.Free;

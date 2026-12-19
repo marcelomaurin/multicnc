@@ -28,7 +28,7 @@ uses
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
   multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
-  multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
+  multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
   multicad_sweepop, multicad_profile, multicad_scale, multicad_scaleedit;
@@ -3552,7 +3552,8 @@ var F: TCadGeneratedMesh;
 begin
   if PM.Visible or Assigned(FEditor) then Exit;
   EnsureAIConfig;
-  F := GenerateCadMesh(Self, FAIConfig);
+  { aberto por uma tarefa do MultiProject: a especificacao da tarefa vira o texto inicial }
+  F := GenerateCadMesh(Self, FAIConfig, SuiteTaskBrief(ReadSuiteContext.TaskFile));
   if F = nil then Exit;
   try
     Doc.AddFeature(F);
