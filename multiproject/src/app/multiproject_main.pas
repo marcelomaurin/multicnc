@@ -46,6 +46,7 @@ type
     FUpdating: Boolean;
     FDBProjectId: string;
     FDBRevision: Int64;
+    FDBArtifactProjectFile: string; // local workspace anchor, independent of JSONB persistence
     ArtifactTimer: TTimer;
     ArtifactPathEdit: TEdit;
     OpenCNCButton: TSuiteButton;
@@ -78,6 +79,11 @@ type
     procedure SaveDBClick(Sender: TObject);
     procedure DeleteDBClick(Sender: TObject);
     procedure SaveLocalClick(Sender: TObject);
+    procedure SaveCopyClick(Sender: TObject);
+    procedure ChooseDBFolderClick(Sender: TObject);
+    function ArtifactProjectFile: string;
+    function EnsureArtifactWorkspace: Boolean;
+    function StateWorkspaceAllowed(ANew: TPJTaskState; out Reason: string): Boolean;
     procedure BuildBar;
     procedure BuildFooter;
     procedure BuildPages;
@@ -516,7 +522,7 @@ begin
   Main.Items.Add(MI);
   Item := TMenuItem.Create(Main);
   Item.Caption := 'Salvar &cópia em arquivo...';
-  Item.OnClick := @SaveLocalClick;
+  Item.OnClick := @SaveCopyClick;
   MI.Add(Item);
   MI := TMenuItem.Create(Main);
   MI.Caption := '&Nuvem (opcional)';
@@ -528,6 +534,10 @@ begin
   Item := TMenuItem.Create(Main);
   Item.Caption := '&Salvar na nuvem...';
   Item.OnClick := @SaveDBClick;
+  MI.Add(Item);
+  Item := TMenuItem.Create(Main);
+  Item.Caption := 'Definir pasta de artefatos...';
+  Item.OnClick := @ChooseDBFolderClick;
   MI.Add(Item);
   Item := TMenuItem.Create(Main);
   Item.Caption := '&Excluir da nuvem...';
@@ -872,9 +882,10 @@ begin
   TFuncGrid := TStringGrid.Create(Self);
   TFuncGrid.Parent := S;
   TFuncGrid.SetBounds(16, Y, 290, 130);
-  TFuncGrid.ColCount := 2; TFuncGrid.FixedCols := 0; TFuncGrid.RowCount := 7; TFuncGrid.FixedRows := 1;
+  TFuncGrid.ColCount := 3; TFuncGrid.FixedCols := 0; TFuncGrid.RowCount := 7; TFuncGrid.FixedRows := 1;
   TFuncGrid.Cells[0, 0] := 'Criterio de aceite'; TFuncGrid.Cells[1, 0] := 'Estado';
-  TFuncGrid.ColWidths[0] := 200; TFuncGrid.ColWidths[1] := 82;
+  TFuncGrid.Cells[2, 0] := 'Evidencia / justificativa';
+  TFuncGrid.ColWidths[0] := 135; TFuncGrid.ColWidths[1] := 85; TFuncGrid.ColWidths[2] := 180;
   TFuncGrid.Options := TFuncGrid.Options + [goEditing, goTabs];
   Inc(Y, 134);
   Lbl(S, 'Estado: pendente, aprovado, reprovado ou dispensado.', 16, Y, 290, 20); Inc(Y, 28);
@@ -1017,6 +1028,7 @@ begin
   FileName := '';
   FDBProjectId := '';
   FDBRevision := 0;
+  FDBArtifactProjectFile := '';
   FSelectedId := '';
   RefreshAll;
   SetStatus('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).');
@@ -1028,6 +1040,7 @@ begin
   FileName := '';
   FDBProjectId := '';
   FDBRevision := 0;
+  FDBArtifactProjectFile := '';
   FSelectedId := '';
   RefreshAll;
   Gantt.FitToRows;
@@ -1051,6 +1064,7 @@ begin
   FileName := AFileName;
   FDBProjectId := '';
   FDBRevision := 0;
+  FDBArtifactProjectFile := '';
   FSelectedId := '';
   RefreshAll;
   Gantt.FitToRows;
@@ -1059,9 +1073,29 @@ begin
 end;
 
 procedure TMultiProjectForm.SaveFile(const AFileName: string);
+var LocalDoc: TPJProject; OldAnchor, FN: string; I: Integer;
 begin
   try
-    SaveProjectFile(Doc, AFileName);
+    OldAnchor := ArtifactProjectFile;
+    if (OldAnchor <> '') and
+      (ExtractFilePath(ExpandFileName(OldAnchor)) <> ExtractFilePath(ExpandFileName(AFileName))) then
+    begin
+      LocalDoc := TPJProject.Create;
+      try
+        ProjectFromJSONText(LocalDoc, ProjectToJSONText(Doc));
+        for I := 0 to LocalDoc.Count - 1 do
+        begin
+          FN := PJArtifactFile(LocalDoc[I], OldAnchor);
+          if FN <> '' then LocalDoc[I].Artifact.Path :=
+            ExtractRelativePath(ExtractFilePath(ExpandFileName(AFileName)), FN);
+        end;
+        SaveProjectFile(LocalDoc, AFileName);
+        for I := 0 to Doc.Count - 1 do Doc[I].Artifact.Path := LocalDoc[I].Artifact.Path;
+        Doc.ClearHistory; // history contains paths relative to the former root
+        Doc.MarkSaved;
+      finally LocalDoc.Free; end;
+    end
+    else SaveProjectFile(Doc, AFileName);
   except
     on E: Exception do
     begin
@@ -1072,6 +1106,7 @@ begin
   FileName := AFileName;
   FDBProjectId := '';
   FDBRevision := 0;
+  FDBArtifactProjectFile := '';
   UpdateHeader;
   SetStatus('Salvo: ' + AFileName, 1);
 end;
@@ -1159,7 +1194,7 @@ begin
   if (T <> nil) and (KindToolName(T.Kind) <> '') then OpenToolButton.Caption := 'Abrir no ' + KindToolName(T.Kind);
   if (T<>nil) and (T.Kind=tkPCBFab) and SameText(T.TechValue('ferramenta_sugerida'),'RouterPCB') then OpenToolButton.Caption:='Abrir no RouterPCB';
   if (T <> nil) and PJKindInfo(T.Kind).Fabrication and PJIsGCode(T.Artifact.Path) and
-    FileExists(PJArtifactFile(T, FileName)) then OpenToolButton.Caption := 'Abrir no MultiCNC';
+    FileExists(PJArtifactFile(T, ArtifactProjectFile)) then OpenToolButton.Caption := 'Abrir no MultiCNC';
 end;
 
 procedure TMultiProjectForm.RefreshChains;
@@ -1384,7 +1419,8 @@ var Id: string;
 begin
   Id := Board.Card(ACard).Id;
   CheckArtifacts(nil);
-  Accept := SetTaskState(Doc, Id, BOARD_STATES[ANewColumn], Reason);
+  Accept := StateWorkspaceAllowed(BOARD_STATES[ANewColumn], Reason);
+  if Accept then Accept := SetTaskState(Doc, Id, BOARD_STATES[ANewColumn], Reason);
   if Accept then
   begin
     SetStatus(Format('%s: %s', [Id, StateCaption(BOARD_STATES[ANewColumn])]), 1);
@@ -1500,6 +1536,7 @@ begin
     begin
       PJPGCreate(Doc.Name, JSONText, Id, Revision);
       FDBProjectId := Id;
+      FDBArtifactProjectFile := ArtifactProjectFile;
     end
     else
       PJPGUpdate(FDBProjectId, Doc.Name, JSONText, FDBRevision, Revision);
@@ -1550,13 +1587,16 @@ begin
     Doc.MarkSaved;
     FDBProjectId := Projects[Index].Id;
     FDBRevision := Revision;
+    FDBArtifactProjectFile := '';
     FileName := '';
     FSelectedId := '';
     RefreshAll;
     Gantt.FitToRows;
     Network.FitAll;
     Team.FitToBars;
-    SetStatus('Projeto PostgreSQL aberto: ' + ProjectName, 1);
+    SetStatus('Projeto PostgreSQL aberto: ' + ProjectName +
+      '. Defina a pasta de artefatos no menu Nuvem.', 1);
+    ChooseDBFolderClick(nil);
   except
     on E: Exception do SetStatus('Falha ao abrir do PostgreSQL: ' + E.Message, 3);
   end;
@@ -1585,8 +1625,10 @@ begin
     PJPGDelete(Projects[Index].Id, Revision);
     if Projects[Index].Id = FDBProjectId then
     begin
+      FileName := '';
       FDBProjectId := '';
       FDBRevision := 0;
+      { Retain the local anchor until the user explicitly saves a new local file. }
       Doc.Modified := True;
       UpdateHeader;
     end;
@@ -1604,6 +1646,82 @@ begin
     SaveLocalClick(Sender);
 end;
 
+function TMultiProjectForm.ArtifactProjectFile: string;
+begin
+  if FDBArtifactProjectFile <> '' then Result := FDBArtifactProjectFile
+  else Result := FileName;
+end;
+
+procedure TMultiProjectForm.ChooseDBFolderClick(Sender: TObject);
+var D: TSelectDirectoryDialog;
+begin
+  if FDBProjectId = '' then
+  begin
+    SetStatus('Abra ou salve um projeto no PostgreSQL primeiro.', 2);
+    Exit;
+  end;
+  D := TSelectDirectoryDialog.Create(Self);
+  try
+    D.Title := 'Selecione a pasta original dos artefatos deste projeto';
+    if FDBArtifactProjectFile <> '' then
+      D.InitialDir := ExtractFilePath(FDBArtifactProjectFile);
+    if not D.Execute then Exit;
+    FDBArtifactProjectFile := IncludeTrailingPathDelimiter(ExpandFileName(D.FileName)) +
+      '.multiproject-' + FDBProjectId + '.mproj';
+    CheckArtifacts(nil);
+    RefreshAll;
+    SetStatus('Pasta local de artefatos: ' + ExtractFilePath(FDBArtifactProjectFile), 1);
+  finally D.Free; end;
+end;
+
+function TMultiProjectForm.EnsureArtifactWorkspace: Boolean;
+begin
+  if ArtifactProjectFile = '' then
+  begin
+    if FDBProjectId <> '' then ChooseDBFolderClick(nil)
+    else SaveLocalClick(nil);
+  end;
+  Result := ArtifactProjectFile <> '';
+  if not Result then SetStatus('Defina a pasta local de artefatos antes de continuar.', 2);
+end;
+
+function TMultiProjectForm.StateWorkspaceAllowed(ANew: TPJTaskState; out Reason: string): Boolean;
+begin
+  Result := not ((FDBProjectId <> '') and (ArtifactProjectFile = '') and
+    (ANew in [tsInProgress, tsReview, tsDone]));
+  Reason := '';
+  if not Result then
+    Reason := 'Defina a pasta de artefatos do projeto antes de iniciar, revisar ou concluir tarefas.';
+end;
+
+procedure TMultiProjectForm.SaveCopyClick(Sender: TObject);
+var D: TSaveDialog; CopyDoc: TPJProject; I: Integer; FN: string;
+begin
+  if (FDBProjectId <> '') and not EnsureArtifactWorkspace then Exit;
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := 'MultiProject (*.mproj)|*.mproj';
+    D.DefaultExt := 'mproj';
+    D.Options := D.Options + [ofOverwritePrompt];
+    D.FileName := StringReplace(Trim(Doc.Name), ' ', '_', [rfReplaceAll]) + '.mproj';
+    if not D.Execute then Exit;
+    CopyDoc := TPJProject.Create;
+    try
+      ProjectFromJSONText(CopyDoc, ProjectToJSONText(Doc));
+      for I := 0 to CopyDoc.Count - 1 do
+      begin
+        FN := PJArtifactFile(CopyDoc[I], ArtifactProjectFile);
+        if FN <> '' then CopyDoc[I].Artifact.Path :=
+          ExtractRelativePath(ExtractFilePath(ExpandFileName(D.FileName)), FN);
+      end;
+      SaveProjectFile(CopyDoc, D.FileName);
+      SetStatus('Copia local salva; projeto ativo preservado: ' + D.FileName, 1);
+    except on E: Exception do SetStatus('Falha ao salvar copia: ' + E.Message, 3);
+    end;
+    CopyDoc.Free;
+  finally D.Free; end;
+end;
+
 procedure TMultiProjectForm.SaveLocalClick(Sender: TObject);
 var D: TSaveDialog;
 begin
@@ -1617,6 +1735,7 @@ begin
     D.Filter := 'MultiProject (*.mproj)|*.mproj';
     D.DefaultExt := 'mproj';
     D.Options := D.Options + [ofOverwritePrompt];
+    if ArtifactProjectFile <> '' then D.InitialDir := ExtractFilePath(ArtifactProjectFile);
     D.FileName := StringReplace(Trim(Doc.Name), ' ', '_', [rfReplaceAll]) + '.mproj';
     if D.Execute then SaveFile(D.FileName);
   finally
@@ -2450,7 +2569,7 @@ end;
 procedure TMultiProjectForm.GenerateClick(Sender: TObject);
 var N: Integer; Why: string;
 begin
-  CheckArtifacts(nil); N:=PJGenerateSuggestions(Doc,Why,FileName); RefreshAll;
+  CheckArtifacts(nil); N:=PJGenerateSuggestions(Doc,Why,ArtifactProjectFile); RefreshAll;
   if N<0 then SetStatus(Why,3)
   else if Why<>'' then SetStatus(Format('%d sugestoes. %s',[N,Why]),2)
   else SetStatus(Format('%d novas sugestoes. Confira e aceite ou recuse na lateral.',[N]),1);
@@ -2494,7 +2613,8 @@ begin
   Model:=TPJProject.Create;
   try
     LoadProjectFile(Model,AFileName); PJCreateFromTemplate(Doc,Model);
-    FileName:=''; FSelectedId:=''; RefreshAll; ShowStep(0);
+    FileName:=''; FDBProjectId:=''; FDBRevision:=0; FDBArtifactProjectFile:='';
+    FSelectedId:=''; RefreshAll; ShowStep(0);
     SetStatus('Novo projeto criado do modelo. Salve em sua pasta de trabalho.',1);
   finally Model.Free; end;
 end;
@@ -2516,15 +2636,14 @@ procedure TMultiProjectForm.LatheSheetClick(Sender: TObject);
 var T: TPJTask; D: TSaveDialog; FN: string;
 begin
   T:=SelectedTask; if (T=nil) or (T.Kind<>tkLathe) then Exit;
-  if FileName='' then SaveClick(nil);
-  if FileName='' then Exit;
-  FN:=ExtractFilePath(ExpandFileName(FileName))+PJDefaultArtifact(T.Kind,T.Id,T.Name);
+  if not EnsureArtifactWorkspace then Exit;
+  FN:=ExtractFilePath(ExpandFileName(ArtifactProjectFile))+PJDefaultArtifact(T.Kind,T.Id,T.Name);
   D:=TSaveDialog.Create(Self);
   try
     D.FileName:=FN; D.DefaultExt:='md'; D.Filter:='Folha de processo Markdown|*.md'; D.Options:=D.Options+[ofOverwritePrompt];
     if D.Execute then
     try
-      PJSaveLatheSheet(Doc,T,D.FileName,True); PJLinkArtifact(Doc,T,FileName,D.FileName);
+      PJSaveLatheSheet(Doc,T,D.FileName,True); PJLinkArtifact(Doc,T,ArtifactProjectFile,D.FileName);
       CheckArtifacts(nil); RefreshAll; SetStatus('Folha de torno salva: '+D.FileName,1);
     except on E: Exception do SetStatus(E.Message,3); end;
   finally D.Free; end;
@@ -2533,11 +2652,11 @@ end;
 procedure TMultiProjectForm.CheckArtifacts(Sender: TObject);
 var W: string;
 begin
-  if FUpdating or FCheckingArtifacts or (FileName = '') or (Doc = nil) then Exit;
+  if FUpdating or FCheckingArtifacts or (ArtifactProjectFile = '') or (Doc = nil) then Exit;
   if (Sender = ArtifactTimer) and not Active then Exit;
   FCheckingArtifacts := True;
   try
-    if PJRefreshArtifacts(Doc, FileName, Sender <> ArtifactTimer, W) then
+    if PJRefreshArtifacts(Doc, ArtifactProjectFile, Sender <> ArtifactTimer, W) then
     begin
       UpdateHeader; UpdateFooter; QueueRefresh;
     end;
@@ -2549,14 +2668,13 @@ procedure TMultiProjectForm.LinkArtifactClick(Sender: TObject);
 var D: TOpenDialog; T: TPJTask;
 begin
   T := SelectedTask; if T = nil then Exit;
-  if FileName = '' then SaveClick(nil);
-  if FileName = '' then Exit;
+  if not EnsureArtifactWorkspace then Exit;
   D := TOpenDialog.Create(Self);
   try
-    D.InitialDir := ExtractFilePath(FileName); D.Options := D.Options + [ofFileMustExist];
+    D.InitialDir := ExtractFilePath(ArtifactProjectFile); D.Options := D.Options + [ofFileMustExist];
     if D.Execute then
     begin
-      PJLinkArtifact(Doc, T, FileName, D.FileName); CheckArtifacts(nil); RefreshAll;
+      PJLinkArtifact(Doc, T, ArtifactProjectFile, D.FileName); CheckArtifacts(nil); RefreshAll;
     end;
   finally D.Free; end;
 end;
@@ -2567,15 +2685,14 @@ begin
   T := SelectedTask; if T = nil then Exit;
   Info := PJKindInfo(T.Kind); if not Info.HasTool then Exit;
   if (T.Kind=tkPCBFab) and SameText(T.TechValue('ferramenta_sugerida'),'RouterPCB') then Info.Tool:=stiRouterPCB;
-  if FileName = '' then SaveClick(nil);
-  if FileName = '' then Exit;
-  Root := ExtractFilePath(ExpandFileName(FileName)); FN := PJArtifactFile(T, FileName);
+  if not EnsureArtifactWorkspace then Exit;
+  Root := ExtractFilePath(ExpandFileName(ArtifactProjectFile)); FN := PJArtifactFile(T, ArtifactProjectFile);
   if Info.Fabrication and PJIsGCode(FN) and FileExists(FN) then
   begin OpenCNCClick(Sender); Exit; end;
   if FN = '' then FN := Root + PJDefaultArtifact(T.Kind, T.Id, T.Name);
   try
     if not ForceDirectories(ExtractFilePath(FN)) then raise Exception.Create('Nao foi possivel criar a pasta');
-    PJWriteTaskContext(Doc, T, FileName, FN);
+    PJWriteTaskContext(Doc, T, ArtifactProjectFile, FN);
     R := TSuiteRegistry.Create;
     try
       N := R.Find(Info.Tool); if N < 0 then raise Exception.Create('Ferramenta nao cadastrada');
@@ -2583,7 +2700,7 @@ begin
       else OK := TSuiteLauncher.LaunchNew(R.Tool(N), SuiteRootForExecutable(ParamStr(0)), Root, FN, FN + '.task.json', Err);
     finally R.Free; end;
     if not OK then begin SetStatus(Err, 3); Exit; end;
-    if T.Artifact.Path = '' then PJLinkArtifact(Doc, T, FileName, FN);
+    if T.Artifact.Path = '' then PJLinkArtifact(Doc, T, ArtifactProjectFile, FN);
     SetStatus('Ferramenta aberta. Salve como: ' + FN, 1); RefreshAll;
   except on E: Exception do SetStatus(E.Message, 3); end;
 end;
@@ -2592,14 +2709,14 @@ procedure TMultiProjectForm.OpenCNCClick(Sender: TObject);
 var T: TPJTask; FN, Err: string; R: TSuiteRegistry; N: Integer;
 begin
   T := SelectedTask; if T = nil then Exit;
-  FN := PJArtifactFile(T, FileName);
+  FN := PJArtifactFile(T, ArtifactProjectFile);
   if not PJKindInfo(T.Kind).Fabrication or not PJIsGCode(FN) or not FileExists(FN) then
   begin SetStatus('Vincule o G-code existente da tarefa de fabricacao', 2); Exit; end;
   R := TSuiteRegistry.Create;
   try
     N := R.Find(stiMultiCNC);
     if (N >= 0) and not TSuiteLauncher.LaunchArtifact(R.Tool(N), SuiteRootForExecutable(ParamStr(0)),
-      ExtractFilePath(ExpandFileName(FileName)), FN, Err) then SetStatus(Err, 3);
+      ExtractFilePath(ExpandFileName(ArtifactProjectFile)), FN, Err) then SetStatus(Err, 3);
   finally R.Free; end;
 end;
 
@@ -2638,13 +2755,14 @@ begin
   TTechText.Text := T.TechText;
   for I := 1 to TFuncGrid.RowCount - 1 do
   begin
-    TFuncGrid.Cells[0, I] := ''; TFuncGrid.Cells[1, I] := '';
+    TFuncGrid.Cells[0, I] := ''; TFuncGrid.Cells[1, I] := ''; TFuncGrid.Cells[2, I] := '';
   end;
   if Length(T.FuncSpec) + 1 > TFuncGrid.RowCount then TFuncGrid.RowCount := Length(T.FuncSpec) + 3;
   for I := 0 to High(T.FuncSpec) do
   begin
     TFuncGrid.Cells[0, I + 1] := T.FuncSpec[I].Text;
     TFuncGrid.Cells[1, I + 1] := CRIT_NAMES[T.FuncSpec[I].State];
+    TFuncGrid.Cells[2, I + 1] := T.FuncSpec[I].Evidence;
   end;
   TDuration.Text := Doc.FormatDur(T.Duration);
   TDuration.Enabled := not Doc.HasChildren(Idx);
@@ -2679,7 +2797,7 @@ begin
   if Tool = '' then TToolLabel.Caption := 'Este tipo de tarefa nao usa ferramenta da suite.'
   else TToolLabel.Caption := Tool + ': ' + T.Artifact.Path + LineEnding + T.Artifact.Status + ' - ' + T.Artifact.CheckMessage;
   TToolLabel.Hint := TToolLabel.Caption; TToolLabel.ShowHint := True;
-  ArtifactPathEdit.Text := PJArtifactFile(T, FileName);
+  ArtifactPathEdit.Text := PJArtifactFile(T, ArtifactProjectFile);
   LatheButton.Enabled := T.Kind=tkLathe;
   OpenCNCButton.Enabled := PJKindInfo(T.Kind).Fabrication and
     PJIsGCode(T.Artifact.Path) and FileExists(ArtifactPathEdit.Text);
@@ -2792,6 +2910,8 @@ var
   I, N, Prio: Integer;
   Fixed: Double;
   NewWork: Boolean;
+  PreviousHash, PreviousCheckStatus: string;
+  PreviousState: TPJTaskState;
 begin
   T := SelectedTask;
   if T = nil then Exit;
@@ -2823,7 +2943,17 @@ begin
   end;
   NewWork := (Trim(TWork.Text) <> Trim(FLoadedWork)) and (Trim(TWork.Text) <> '');
   DurErr := '';
+  PreviousHash := T.Artifact.Hash;
+  PreviousCheckStatus := T.Artifact.Status;
+  PreviousState := T.State;
   CheckArtifacts(nil);
+  if (T.Artifact.Hash <> PreviousHash) or (T.Artifact.Status <> PreviousCheckStatus) or
+     (T.State <> PreviousState) then
+  begin
+    RefreshAll;
+    SetStatus('Artefato ou dependencia mudou. Confira os criterios atualizados antes de aplicar.', 2);
+    Exit;
+  end;
   Doc.BeginChange('Editar tarefa');
   try
     T.Name := Trim(TName.Text);
@@ -2849,6 +2979,7 @@ begin
         Inc(N);
         T.AddCriterion(Format('F-%d', [N]), Trim(TFuncGrid.Cells[0, I]));
         T.FuncSpec[High(T.FuncSpec)].State := CriterionFromName(TFuncGrid.Cells[1, I]);
+        T.FuncSpec[High(T.FuncSpec)].Evidence := Trim(TFuncGrid.Cells[2, I]);
       end;
     { tipo antes da duracao: a regra nova vale para esta edicao }
     if TTaskType.ItemIndex <= 0 then T.TaskTypeAuto := True
@@ -2872,8 +3003,9 @@ begin
     else T.CalendarName := TCalendar.Items[TCalendar.ItemIndex];
     T.Notes := TNotes.Text;
     T.Priority := Prio;
-    if CanSetState(Doc, T.Id, TPJTaskState(Max(0, TState.ItemIndex)), Err) then
-      T.State := TPJTaskState(Max(0, TState.ItemIndex));
+    if StateWorkspaceAllowed(TPJTaskState(Max(0, TState.ItemIndex)), Err) then
+      if CanSetState(Doc, T.Id, TPJTaskState(Max(0, TState.ItemIndex)), Err) then
+        T.State := TPJTaskState(Max(0, TState.ItemIndex));
   finally
     Doc.EndChange;
   end;
@@ -2887,12 +3019,8 @@ var T: TPJTask; R: TPJEstimateResult;
 begin
   T := SelectedTask;
   if T = nil then Exit;
-  if FileName = '' then
-  begin
-    SetStatus('Salve o projeto e vincule o arquivo da fabricacao para estimar.', 2);
-    Exit;
-  end;
-  R := PJEstimateTask(Doc, T.Id, FileName);
+  if not EnsureArtifactWorkspace then Exit;
+  R := PJEstimateTask(Doc, T.Id, ArtifactProjectFile);
   if not R.Ok then begin SetStatus(T.Id + ': ' + R.Message, 2); Exit; end;
   Doc.SetEstimate(T.Id, R.Estimate);
   AfterCommand(T.Id);
@@ -2918,7 +3046,8 @@ var T: TPJTask; R: TPJBOMResult; FN: string;
 begin
   T := SelectedTask;
   if (T = nil) or (T.Kind <> tkPurchase) then Exit;
-  FN := PJFindAssemblyFile(Doc, FileName);
+  if not EnsureArtifactWorkspace then Exit;
+  FN := PJFindAssemblyFile(Doc, ArtifactProjectFile);
   R := PJImportBOM(Doc, T.Id, FN);
   if R.Ok then
   begin
