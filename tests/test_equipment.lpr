@@ -1,11 +1,13 @@
 program test_equipment;
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$codepage utf8}
 uses Classes, SysUtils, multicnc_types, multicnc_equipment;
 procedure Check(Condition: Boolean; const Msg: string);
 begin if not Condition then raise Exception.Create(Msg); end;
 var Store: TEquipmentStore; P: TEquipmentProfile; FN, BeforeText: string;
     Lines: TStringList; Failed: Boolean;
 begin
+  { o aplicativo (LCL) trabalha em UTF-8; o teste de console precisa do mesmo }
+  DefaultSystemCodePage := CP_UTF8;
   FN := GetTempFileName(GetTempDir, 'mce');
   DeleteFile(FN);
   Store := nil; Lines := TStringList.Create;

@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 OUT=${1:-../../bin/libmcad_occt.so}
 # OpenCascade 7.8+ juntou os tradutores em TKDESTEP/TKDEIGES (o Ubuntu novo do CI usa essa versao);
 # o 7.6/7.7 ainda tem TKSTEP*/TKIGES.
-if ls /usr/lib/*/libTKDESTEP.so /usr/lib/libTKDESTEP.so >/dev/null 2>&1; then
+# (ls com varios caminhos falha se qualquer um faltar: procura um por um)
+if find /usr/lib /usr/local/lib -name 'libTKDESTEP.so*' 2>/dev/null | grep -q .; then
   DE="-lTKDEIGES -lTKDESTEP -lTKDE -lTKXSBase"
 else
   DE="-lTKIGES -lTKSTEP -lTKSTEP209 -lTKSTEPAttr -lTKSTEPBase -lTKXSBase"

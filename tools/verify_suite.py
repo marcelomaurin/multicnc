@@ -46,6 +46,12 @@ def dependency_flags():
         extra.append("-Fu" + str(snapshot))
     for folder in ("pacote/AI Input/AIJoystick", "pacote/AI", "pacote/AI Input/AISerial", "pacote/AI Simulation/Marlin", "pacote/AI Input/AISockets", "pacote/AI Input/AIVirtualSerial"):
         path = chatgpt / folder
+        # aitcpserver antigo so usa Winsock: fora do Windows vale a copia multiplataforma
+        if folder.endswith("AISockets") and os.name != "nt":
+            unit = path / "aitcpserver.pas"
+            if unit.is_file() and "{$IFDEF WINDOWS}" not in unit.read_text(encoding="utf-8", errors="ignore"):
+                extra.append("-Fu" + str(ROOT / "third_party/chatgpt/AISockets"))
+                continue
         if path.is_dir(): extra.append("-Fu" + str(path))
     lazarus = Path(os.environ.get("LAZARUS_DIR", "C:/lazarus"))
     roots = [lazarus] if lazarus.is_dir() else sorted(Path("/usr/lib/lazarus").glob("*"))
