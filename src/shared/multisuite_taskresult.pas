@@ -43,6 +43,8 @@ function SuiteReadTaskResult(const ArtifactFile: string; out R: TSuiteTaskResult
 { Texto da tarefa para pedir a uma IA (nome, descricao, especificacao tecnica e
   criterios de aceite), lido do contexto task.json; vazio se nao houver }
 function SuiteTaskBrief(const TaskFile: string): string;
+{ valor de um item da especificacao tecnica da tarefa (chave sem diferenciar maiusculas) }
+function SuiteTaskTechValue(const TaskFile, Key: string): string;
 
 implementation
 
@@ -189,6 +191,31 @@ begin
         for I := 0 to A.Count - 1 do
           if A.Items[I] is TJSONObject then S := S + '. Requisito: ' + A.Objects[I].Get('text', '');
       Result := Trim(S);
+    except
+      Result := '';
+    end;
+  finally
+    J.Free; L.Free;
+  end;
+end;
+
+function SuiteTaskTechValue(const TaskFile, Key: string): string;
+var L: TStringList; J: TJSONData; O, Spec: TJSONObject; A: TJSONArray; I: Integer;
+begin
+  Result := '';
+  if (TaskFile = '') or not FileExists(TaskFile) then Exit;
+  L := TStringList.Create; J := nil;
+  try
+    try
+      L.LoadFromFile(TaskFile); J := GetJSON(L.Text);
+      if not (J is TJSONObject) then Exit;
+      O := TJSONObject(J);
+      if O.Get('format', '') <> 'MultiProject.Task' then Exit;
+      Spec := O.Get('tech_spec', TJSONObject(nil)); if Spec = nil then Exit;
+      A := Spec.Get('items', TJSONArray(nil)); if A = nil then Exit;
+      for I := 0 to A.Count - 1 do
+        if (A.Items[I] is TJSONObject) and SameText(Trim(A.Objects[I].Get('key', '')), Key) then
+          Exit(Trim(A.Objects[I].Get('value', '')));
     except
       Result := '';
     end;

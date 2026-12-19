@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+ <ProjectOptions>
+  <Version Value="12" />
+  <General>
+   <SessionStorage Value="InProjectDir" />
+   <Title Value="Test MultiCAM Task" />
+   <UseAppBundle Value="False" />
+   <ResourceType Value="res" />
+  </General>
+  <BuildModes Count="1">
+   <Item1 Name="Default" Default="True" />
+  </BuildModes>
+  <RequiredPackages Count="1">
+   <Item1>
+    <PackageName Value="LCL" />
+   </Item1>
+  </RequiredPackages>
+  <Units Count="1">
+   <Unit0>
+    <Filename Value="test_multicam_task.lpr" />
+    <IsPartOfProject Value="True" />
+   </Unit0>
+  </Units>
+ </ProjectOptions>
+ <CompilerOptions>
+  <Version Value="11" />
+  <Target>
+   <Filename Value="test_multicam_task" />
+  </Target>
+  <SearchPaths>
+   <OtherUnitFiles Value="../src/app;../src/core;../src/layout;../src/pcb;../src/export;../src/mechanical;../src/simulation;../../src/shared;../../multisuite/src/core" />
+   <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
+  </SearchPaths>
+  <Parsing>
+   <SyntaxOptions>
+    <SyntaxMode Value="ObjFPC" />
+   </SyntaxOptions>
+  </Parsing>
+ </CompilerOptions>
+</CONFIG>

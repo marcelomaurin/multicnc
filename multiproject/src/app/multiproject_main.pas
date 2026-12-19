@@ -1214,6 +1214,7 @@ begin
   OpenToolButton.Caption := 'Abrir na ferramenta';
   if (T <> nil) and (KindToolName(T.Kind) <> '') then OpenToolButton.Caption := 'Abrir no ' + KindToolName(T.Kind);
   if (T<>nil) and (T.Kind=tkPCBFab) and SameText(T.TechValue('ferramenta_sugerida'),'RouterPCB') then OpenToolButton.Caption:='Abrir no RouterPCB';
+  if (T<>nil) and (T.Kind=tkRouter) and SameText(T.TechValue('ferramenta_sugerida'),'MultiCAM') then OpenToolButton.Caption:='Abrir no MultiCAM';
   if (T <> nil) and PJKindInfo(T.Kind).Fabrication and PJIsGCode(T.Artifact.Path) and
     FileExists(PJArtifactFile(T, ArtifactProjectFile)) then OpenToolButton.Caption := 'Abrir no MultiCNC';
 end;
@@ -2836,11 +2837,14 @@ begin
   T := SelectedTask; if T = nil then Exit;
   Info := PJKindInfo(T.Kind); if not Info.HasTool then Exit;
   if (T.Kind=tkPCBFab) and SameText(T.TechValue('ferramenta_sugerida'),'RouterPCB') then Info.Tool:=stiRouterPCB;
+  { usinagem de peca do MultiCAD: o MultiCAM gera o G-code direto na tarefa }
+  if (T.Kind=tkRouter) and SameText(T.TechValue('ferramenta_sugerida'),'MultiCAM') then Info.Tool:=stiMultiCAM;
   if not EnsureArtifactWorkspace then Exit;
   Root := ExtractFilePath(ExpandFileName(ArtifactProjectFile)); FN := PJArtifactFile(T, ArtifactProjectFile);
   if Info.Fabrication and PJIsGCode(FN) and FileExists(FN) then
   begin OpenCNCClick(Sender); Exit; end;
   if FN = '' then FN := Root + PJDefaultArtifact(T.Kind, T.Id, T.Name);
+  if (Info.Tool=stiMultiCAM) and not PJIsGCode(FN) and not FileExists(FN) then FN := ChangeFileExt(FN, '.gcode');
   try
     if not ForceDirectories(ExtractFilePath(FN)) then raise Exception.Create('Nao foi possivel criar a pasta');
     PJWriteTaskContext(Doc, T, ArtifactProjectFile, FN);

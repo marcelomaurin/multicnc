@@ -150,7 +150,8 @@ def gui(args):
             print("OK", project.relative_to(ROOT))
     if args.run and not failed:
         for name in ("tests/test_app", "multisuite/tests/test_suite_app", "multislicer/tests/test_slicer_app",
-                     "multiproject/tests/test_multiproject_ui", "multiproject/tests/test_multiproject_toolctx", "multiproject/tests/test_multiproject_rules_ui"):
+                     "multiproject/tests/test_multiproject_ui", "multiproject/tests/test_multiproject_toolctx", "multiproject/tests/test_multiproject_rules_ui",
+                     "multicam/tests/test_multicam_task"):
             binary = ROOT / (name + (".exe" if os.name == "nt" else ""))
             if not binary.exists():
                 continue

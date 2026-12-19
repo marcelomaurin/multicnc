@@ -215,6 +215,34 @@ begin
   end;
 end;
 
+procedure TestPartToMultiCAM;
+var P: TPJProject; A, B: TPJTask; L: TStringList; Lag: TAITaskLag; Why, PF, Part, Target: string;
+begin
+  { peca do MultiCAD com malha exportada ao lado: a usinagem recebe a malha }
+  PF := Root + 'usinagem.mproj';
+  ForceDirectories(Root + 'pecas'); Part := Root + 'pecas' + PathDelim + 'tampa.mcad';
+  WriteText(Part, '{}'); WriteText(ChangeFileExt(Part, '.stl'), 'solid t'#10'endsolid t');
+  P := TPJProject.Create; L := TStringList.Create;
+  try
+    A := P.AddTask('', tkPart, 'Tampa', 'Tampa usinada');
+    A.Artifact.Path := 'pecas' + PathDelim + 'tampa.mcad';
+    B := P.AddTask('', tkRouter, 'Usinar tampa', 'Usinar tampa');
+    B.AddTechItem('ferramenta_sugerida', 'MultiCAM', '');
+    B.AddTechItem('espessura', '6', 'mm');
+    Lag := Default(TAITaskLag);
+    Check(P.AddLink(A.Id, B.Id, atlFS, Lag, True, Why), 'multicam: liga peca a usinagem');
+    Target := Root + 'fabricacao' + PathDelim + 'usinar.gcode'; ForceDirectories(ExtractFilePath(Target));
+    PJWriteTaskContext(P, B, PF, Target);
+    SuiteTaskInputs(Target + '.task.json', ['.stl'], L);
+    Check((L.Count = 1) and SameText(ExtractFileName(L[0]), 'tampa.stl'), 'multicam: malha da peca chega como entrada: ' + L.Text);
+    Check(SuiteTaskTechValue(Target + '.task.json', 'FERRAMENTA_SUGERIDA') = 'MultiCAM', 'multicam: le especificacao');
+    Check(SuiteTaskTechValue(Target + '.task.json', 'espessura') = '6', 'multicam: le espessura');
+    Check(SuiteTaskTechValue(Target + '.task.json', 'nao_tem') = '', 'multicam: chave ausente vazia');
+  finally
+    L.Free; P.Free;
+  end;
+end;
+
 procedure TestRunResult;
 var P: TPJProject; A: TPJTask; FN, PF, Why, Err: string; W: TSuiteGCodeWriter; H: TSuiteGCodeHeader; L: TStringList;
 begin
@@ -275,7 +303,7 @@ begin
   Root:=IncludeTrailingPathDelimiter(GetTempDir(False))+'multiproject-links-'+IntToStr(GetProcessID)+DirectorySeparator;
   ForceDirectories(Root);
   try
-    try TestLinks; TestAIPlan; TestDocuments; TestResin; TestRunResult; TestBrief; Writeln('PASS: ',Passed,' checks');
+    try TestLinks; TestAIPlan; TestDocuments; TestResin; TestRunResult; TestBrief; TestPartToMultiCAM; Writeln('PASS: ',Passed,' checks');
     except on E: Exception do begin Writeln('FAIL: ',E.Message); ExitCode:=1; end; end;
   finally CleanFiles; end;
 end.

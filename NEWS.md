@@ -2,6 +2,19 @@
 
 ## [Em desenvolvimento]
 
+- **MultiProject**: menu **IA** com *Configurar IA...* (provedor, modelo e chave da biblioteca
+  CHATGPT, com teste de conexão), *Gerar tarefas com IA* com nova tentativa automática quando a
+  resposta vem fora do contrato e **O que faço agora?** (Ctrl+F1): próximo passo, riscos e
+  ajustes de duração a partir do estado do projeto.
+- **MultiProject + MultiCNC**: a máquina avisa o fim do trabalho. O MultiCNC grava o resultado
+  ao terminar, parar, falhar ou enviar para a impressora de resina, e o MultiProject conclui a
+  tarefa de fabricação sozinho quando o arquivo executado é o mesmo da tarefa. Pacotes de resina
+  (.zip, .cxdlpv4) passaram a ser verificados como artefato.
+- **MultiCAD**: *Modelar peça por IA* já abre com a descrição e a especificação da tarefa do
+  MultiProject.
+- **MultiCAM**: aberto pelo MultiProject, lê as medidas da peça exportada do MultiCAD e a
+  especificação da tarefa e grava o G-code direto no arquivo da tarefa, no padrão da suíte.
+
 ## [0.22] — 19/12/2026 ([Setup 022](docs/SETUP_022.md))
 
 - **MultiCAD**: **Desenho 2D** (aba Arquivo/Exportar): folha A4 ou A3 com as vistas frontal,

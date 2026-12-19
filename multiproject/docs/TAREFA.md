@@ -542,3 +542,19 @@ Pendências da fase 7 (levantadas em 26/10):
 - Botão Decompor com IA habilitado. Catálogo documental envia apenas nomes e identificadores após confirmação;
   o plano pode selecionar referências existentes, nunca inventar caminhos. Não há leitura do conteúdo nem RAG nesta entrega.
 - Testes de regressão adicionados; CI Linux/Win64 e teste manual dos aplicativos pendentes.
+
+### Auxílio da IA na execução e retorno das máquinas (19/12/2026)
+- Tela **Configurar IA** (componentes CHATGPT, `chatgpt.ini` fora do `.mproj`) e teste de conexão.
+- Geração de tarefas com nova tentativa automática: a resposta é validada numa cópia do projeto e,
+  se falhar, o modelo recebe o erro e corrige (até 3 tentativas).
+- **O que faço agora?**: contrato `MultiProject.AIAdvice` (próximo passo, riscos, ajustes de
+  duração aplicados só com confirmação) e resumo local quando não há IA.
+- MultiCNC grava `<artefato>.result.json` ao terminar, parar, falhar ou enviar para a impressora
+  de resina; o MultiProject conclui a tarefa quando o SHA-1 confere e avisa em caso de erro.
+- MultiCAD: *Modelar peça por IA* recebe o resumo da tarefa (`SuiteTaskBrief`).
+- MultiCAM recebe a tarefa: destino `--new`, malha da peça exportada do MultiCAD, especificação
+  técnica (`SuiteTaskTechValue`) e G-code no contrato da suíte. Tarefa de usinagem com
+  `ferramenta_sugerida = MultiCAM` abre no MultiCAM.
+- Testes: `test_multiproject_ai` (24), `test_multiproject_ai_http` com servidor falso,
+  `test_multiproject_links` (86) e `multicam/tests/test_multicam_task` (14).
+

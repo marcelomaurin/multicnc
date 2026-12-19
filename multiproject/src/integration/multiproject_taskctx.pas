@@ -49,6 +49,19 @@ var A, Inputs, Criteria, Refs, Outputs: TJSONArray; Spec, O: TJSONObject; I: Int
     if Hash <> '' then R.Add('hash', Hash);
     Refs.Add(R);
   end;
+  procedure AddPartExports(Pred: TPJTask);
+  var FN, Ext: string; K: Integer;
+  const Exts: array[0..3] of string = ('.stl', '.obj', '.step', '.3mf');
+  begin
+    { malha exportada do MultiCAD ao lado do .mcad: a fabricacao le as medidas }
+    FN := PJArtifactFile(Pred, ProjectFile);
+    if not SameText(ExtractFileExt(FN), '.mcad') then Exit;
+    for K := Low(Exts) to High(Exts) do
+    begin
+      Ext := Exts[K];
+      if FileExists(ChangeFileExt(FN, Ext)) then AddReference(ChangeFileExt(FN, Ext), Pred.Id, 'input', '');
+    end;
+  end;
   procedure AddPCBExports(Pred: TPJTask);
   var FN, Folder, PCBName: string; L: TStringList; J: TJSONData; K: Integer;
   begin
@@ -125,6 +138,7 @@ begin
           Inputs.Add(ExtractRelativePath(Base, PJArtifactFile(Pred, ProjectFile)));
           AddReference(Pred.Artifact.Path, Pred.Id, 'input', Pred.Artifact.Hash);
           if (T.Kind=tkPCBFab) and (Pred.Kind=tkElectronics) then AddPCBExports(Pred);
+          if Pred.Kind=tkPart then AddPartExports(Pred);
         end;
         AddDocuments(Pred.Raw, Pred.Id);
       end;

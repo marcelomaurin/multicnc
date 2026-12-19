@@ -24,6 +24,34 @@ com `--file`; posicionamento e execução ficam no MultiCNC.
 Integração incluída no setup 016. Testes Win64 concluídos; resultados Linux registrados
 em [TAREFA.md](docs/TAREFA.md).
 
+## IA no projeto (19/12/2026)
+
+O menu **IA** reúne o trabalho com o modelo de linguagem da biblioteca CHATGPT:
+
+- **Configurar IA...** escolhe provedor (OpenAI, Claude, Gemini, Ollama, LM Studio e outros),
+  modelo, endereço e chave. A configuração fica no `chatgpt.ini` do usuário, fora do `.mproj`,
+  e o botão **Testar** confere a conexão antes de salvar.
+- **Gerar tarefas com IA** (botão *Gerar IA*) divide o objetivo em tarefas com especificação
+  técnica, critérios de aceite e duração. Se a resposta não cumprir o contrato, o pedido é
+  repetido com o erro encontrado (até 3 tentativas) e a proposta entra na lista SUGESTÕES.
+- **O que faço agora?** (botão *Agora?*, Ctrl+F1) envia o estado do projeto (tarefas prontas
+  para começar, bloqueadas, atrasadas, artefatos com erro e o último resultado de máquina) e
+  devolve o próximo passo, os riscos e ajustes de duração, que só são aplicados com
+  confirmação. Sem IA configurada, mostra o mesmo resumo calculado no próprio MultiProject.
+- No MultiCAD, **Modelar peça por IA** já abre com o nome, a descrição, a especificação
+  técnica e os requisitos da tarefa que abriu o arquivo.
+
+## Usinagem de peça no MultiCAM
+
+Uma tarefa de usinagem com o item `ferramenta_sugerida = MultiCAM` abre no MultiCAM em vez do
+MakeRouter. A malha exportada do MultiCAD ao lado do `.mcad` (`.stl`, `.obj`, `.step` ou
+`.3mf` com o mesmo nome) chega como entrada; o MultiCAM preenche largura, comprimento e
+profundidade pela caixa envolvente da peça, e os itens `largura`, `comprimento`, `espessura`,
+`diametro_ferramenta`, `avanco`, `mergulho` e `rpm` da especificação têm a palavra final.
+**Validar e exportar G-code** grava direto no arquivo da tarefa, com o cabeçalho da suíte
+(máquina router, material, limites, ferramenta e zero), pronto para ser verificado e aberto
+no MultiCNC. O MultiCAM ainda gera apenas o perfil externo retangular.
+
 ## Regras e modelos (fase 6)
 
 **Gerar tarefas** propõe fabricação, compra, montagem, validação, liberação e

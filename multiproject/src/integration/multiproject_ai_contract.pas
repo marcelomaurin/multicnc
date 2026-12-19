@@ -85,6 +85,7 @@ begin
       'Tipos permitidos: '+S+'. Processos: ';
     for Pr := Low(Pr) to High(Pr) do Result := Result + ProcessName(Pr)+' ';
     Result := Result + '. Para fabricacao, especifique processo da peca; regras de liberacao criam as tarefas de maquina. '+
+      'Peca usinada na router a partir do modelo 3D: tech_spec com ferramenta_sugerida=MultiCAM e medidas largura, comprimento, espessura (mm); chapa recortada em 2D usa MakeRouter. '+
       'Inclua criterios de aceite mensuraveis, duracao estimada e deadline opcional YYYY-MM-DD. '+
       'resource_requests opcional por tarefa: [{"resource_id":"R-001","name":"","kind":"person","unit":"","amount":0.5}]. '+
       'Use IDs cadastrados e a unidade exata; amount e fracao da capacidade (0 a 1), ou quantidade de material. '+
