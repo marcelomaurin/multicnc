@@ -18,6 +18,82 @@ begin
     until FindNext(S) <> 0;
   finally FindClose(S); end;
 end;
+function NonemptyArray(O: TJSONObject; const Key: string): Boolean;
+var D: TJSONData;
+begin
+  D := O.Find(Key);
+  Result := (D is TJSONArray) and (TJSONArray(D).Count > 0);
+end;
+
+function CheckObjects(O: TJSONObject; const Key: string; IDs: TStringList): Boolean;
+var D, Item: TJSONData; A: TJSONArray; I: Integer; Id: string;
+begin
+  Result := False;
+  D := O.Find(Key);
+  if not (D is TJSONArray) then Exit;
+  A := TJSONArray(D);
+  if A.Count = 0 then Exit;
+  for I := 0 to A.Count-1 do
+  begin
+    Item := A.Items[I];
+    if not (Item is TJSONObject) then Exit;
+    Id := Trim(TJSONObject(Item).Get('id', ''));
+    if (Id = '') or (IDs.IndexOf(Id) >= 0) then Exit;
+    IDs.Add(Id);
+  end;
+  Result := True;
+end;
+
+function CheckReferences(O: TJSONObject; const Key, FromKey, ToKey: string; IDs: TStringList): Boolean;
+var D, Item: TJSONData; A: TJSONArray; I: Integer; Ref: string;
+begin
+  Result := False;
+  D := O.Find(Key);
+  if not (D is TJSONArray) then Exit;
+  A := TJSONArray(D);
+  for I := 0 to A.Count-1 do
+  begin
+    Item := A.Items[I];
+    if not (Item is TJSONObject) then Exit;
+    Ref := TJSONObject(Item).Get(FromKey, '');
+    if IDs.IndexOf(Ref) < 0 then Exit;
+    if ToKey <> '' then
+      if IDs.IndexOf(TJSONObject(Item).Get(ToKey, '')) < 0 then Exit;
+  end;
+  Result := True;
+end;
+
+function CheckEngineeringDocument(K: TPJTaskKind; O: TJSONObject; out Msg: string): Boolean;
+var IDs: TStringList; D: TJSONData;
+begin
+  Result := False;
+  IDs := TStringList.Create;
+  try
+    IDs.CaseSensitive := True;
+    if K = tkAssembly then
+    begin
+      Msg := 'Montagem invalida: versao, componentes ou referencias';
+      if O.Get('schema_version', '') <> '1.0' then Exit;
+      if not CheckObjects(O, 'components', IDs) then Exit;
+      if not CheckReferences(O, 'wires', 'from_component', 'to_component', IDs) then Exit;
+      if not CheckReferences(O, 'relations', 'a', 'b', IDs) then Exit;
+      Msg := 'Estrutura da montagem conferida; aprovacao de engenharia depende da revisao';
+    end
+    else
+    begin
+      Msg := 'Estudo invalido: formato, pecas ou configuracao de fisica';
+      if (O.Get('app', '') <> 'MultiPhysics') or (O.Get('format', 0) <> 1) then Exit;
+      if not CheckObjects(O, 'parts', IDs) then Exit;
+      if not CheckReferences(O, 'boundary_conditions', 'part', '', IDs) then Exit;
+      D := O.Find('settings');
+      if not (D is TJSONObject) then Exit;
+      if not NonemptyArray(TJSONObject(D), 'physics') then Exit;
+      Msg := 'Estrutura do estudo conferida; resultado do solver exige evidencia no criterio de aceite';
+    end;
+    Result := True;
+  finally IDs.Free; end;
+end;
+
 function PJCheckArtifact(K: TPJTaskKind; const FileName: string; out Verified: Boolean; out Msg: string): Boolean;
 var L, Errors: TStringList; J: TJSONData; H: TSuiteGCodeHeader; B: TSuiteBounds;
     Expected, Folder, Base: string; I: Integer; PCB: TMPDocument; Issues: TMPDrcIssues;
@@ -89,6 +165,16 @@ begin
           begin Msg := 'Faltam Gerber/Excellon em ' + Folder; Exit; end;
         finally PCB.Free; end;
         Result := True; Msg := 'DRC sem erros; Gerber e Excellon encontrados';
+      end
+      else if K in [tkAssembly, tkValidation] then
+      begin
+        Result := CheckEngineeringDocument(K, TJSONObject(J), Msg);
+        Verified := Result;
+      end
+      else if Info.Fabrication then
+      begin
+        Result := True;
+        Msg := 'Documento de preparacao; vincule o G-code exportado para verificar a fabricacao';
       end
       else begin Result := True; Msg := 'Nao verificado: verificador especifico ainda indisponivel'; end;
     except on E: Exception do begin Result := False; Msg := E.Message; end; end;

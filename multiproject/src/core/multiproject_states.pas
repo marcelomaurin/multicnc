@@ -72,6 +72,20 @@ begin
       Exit(False);
     end;
   end;
+  if (ANew = tsDone) and (T.Kind = tkValidation) then
+  begin
+    if Length(T.FuncSpec) = 0 then
+    begin
+      Reason := T.Id + ': informe criterios de aceite e evidencia do resultado do estudo';
+      Exit(False);
+    end;
+    for I := 0 to High(T.FuncSpec) do
+      if Trim(T.FuncSpec[I].Evidence) = '' then
+      begin
+        Reason := T.Id + ': falta evidencia do criterio "' + T.FuncSpec[I].Text + '"';
+        Exit(False);
+      end;
+  end;
   if ANew = tsDone then
     for I := 0 to High(T.FuncSpec) do
       if not (T.FuncSpec[I].State in [csPassed, csWaived]) then

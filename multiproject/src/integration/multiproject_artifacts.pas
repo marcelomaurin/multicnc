@@ -7,8 +7,19 @@ procedure PJLinkArtifact(P: TPJProject; T: TPJTask; const ProjectFile, FileName:
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
 implementation
 uses sha1, multiproject_checks, multiproject_kinds;
-function ArtifactChain(P: TPJProject; const Id: string): string;
-var IDs: TStringList; N, I: Integer;
+
+procedure InvalidateCriteria(T: TPJTask);
+var I: Integer;
+begin
+  for I := 0 to High(T.FuncSpec) do
+  begin
+    T.FuncSpec[I].State := csPending;
+    T.FuncSpec[I].Evidence := '';
+  end;
+end;
+
+function InvalidateConsumers(P: TPJProject; const Id: string): string;
+var IDs: TStringList; N, I: Integer; T: TPJTask;
 begin
   IDs := TStringList.Create;
   try
@@ -16,9 +27,21 @@ begin
     while N < IDs.Count do
     begin
       for I := 0 to P.LinkCount-1 do
-        if P.Links[I].Artifact and (P.Links[I].FromId = IDs[N]) and
+        { The first edge must consume the changed artifact; once invalidated,
+          downstream dependencies (including release milestones) are affected. }
+        if ((N > 0) or P.Links[I].Artifact) and
+          SameText(P.Links[I].FromId, IDs[N]) and
           (IDs.IndexOf(P.Links[I].ToId) < 0) then IDs.Add(P.Links[I].ToId);
       Inc(N);
+    end;
+    for N := 1 to IDs.Count-1 do
+    begin
+      T := P.FindTask(IDs[N]);
+      if (T <> nil) and not (T.State in [tsCancelled, tsSuggested]) then
+      begin
+        T.State := tsOutdated;
+        InvalidateCriteria(T);
+      end;
     end;
     Result := IDs.CommaText;
   finally IDs.Free; end;
@@ -28,7 +51,10 @@ begin
   Result := T.Artifact.Path;
   if Result = '' then Exit;
   if (ExtractFileDrive(Result) = '') and not (Result[1] in ['/', '\']) then
+  begin
+    if ProjectFile = '' then Exit('');
     Result := ExpandFileName(ExtractFilePath(ExpandFileName(ProjectFile)) + Result);
+  end;
 end;
 procedure PJLinkArtifact(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string);
 begin
@@ -42,7 +68,7 @@ begin
   finally P.EndChange; end;
 end;
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
-var I, K: Integer; T, S: TPJTask; SR: TSearchRec; FN, Hash, Status, Msg: string;
+var I: Integer; T: TPJTask; SR: TSearchRec; FN, Hash, Status, Msg: string;
     Size, MTime: Int64; Verified, Valid, Changed, Recording: Boolean;
   procedure BeginUpdate;
   begin
@@ -51,6 +77,7 @@ var I, K: Integer; T, S: TPJTask; SR: TSearchRec; FN, Hash, Status, Msg: string;
   end;
 begin
   Result := False; Warnings := ''; Recording := False;
+  if ProjectFile = '' then Exit;
   try
     for I := 0 to P.Count-1 do
     begin
@@ -65,20 +92,19 @@ begin
       if not ForceCheck and (Size = T.Artifact.Size) and (MTime = T.Artifact.MTime) then Continue;
       try
         if Size >= 0 then Hash := SHA1Print(SHA1File(FN));
-        Changed := (T.Artifact.Hash <> '') and (Hash <> T.Artifact.Hash);
+        Valid := PJCheckArtifact(T.Kind, FN, Verified, Msg);
+        Changed := ((T.Artifact.Hash <> '') and (Hash <> T.Artifact.Hash)) or
+          ((T.Artifact.Status = 'valid') or (T.Artifact.Status = 'ready')) and
+          not (Valid and Verified);
         if Changed then
         begin
           BeginUpdate;
+          Result := True;
           if T.State in [tsReview, tsDone] then T.State := tsReview;
-          for K := 0 to P.LinkCount-1 do
-            if P.Links[K].Artifact and (P.Links[K].FromId = T.Id) then
-            begin
-              S := P.FindTask(P.Links[K].ToId);
-              if (S <> nil) and (S.State <> tsCancelled) then S.State := tsOutdated;
-            end;
-          Warnings := Warnings + T.Id + ': arquivo alterado; revisar sucessoras. Cadeia: ' + ArtifactChain(P, T.Id) + LineEnding;
+          InvalidateCriteria(T);
+          Warnings := Warnings + T.Id + ': arquivo alterado ou invalido; revisar sucessoras. Cadeia: ' +
+            InvalidateConsumers(P, T.Id) + LineEnding;
         end;
-        Valid := PJCheckArtifact(T.Kind, FN, Verified, Msg);
         Status := 'none';
         if Size >= 0 then Status := 'created';
         if Valid and Verified then Status := 'valid';
@@ -95,7 +121,14 @@ begin
         end;
       except on E: Exception do
       begin
-        BeginUpdate; T.Artifact.Status := 'created'; T.Artifact.MTime := -1;
+        BeginUpdate;
+        if (T.Artifact.Status = 'valid') or (T.Artifact.Status = 'ready') then
+        begin
+          if T.State in [tsReview, tsDone] then T.State := tsReview;
+          InvalidateCriteria(T);
+          Warnings := Warnings + 'Cadeia: ' + InvalidateConsumers(P, T.Id) + LineEnding;
+        end;
+        T.Artifact.Status := 'created'; T.Artifact.MTime := -1;
         T.Artifact.CheckMessage := E.Message; Result := True;
         Warnings := Warnings + T.Id + ': ' + E.Message + LineEnding;
       end; end;
