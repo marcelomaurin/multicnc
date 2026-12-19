@@ -2569,6 +2569,7 @@ end;
 procedure TMultiProjectForm.GenerateClick(Sender: TObject);
 var N: Integer; Why: string;
 begin
+  if (FDBProjectId <> '') and not EnsureArtifactWorkspace then Exit;
   CheckArtifacts(nil); N:=PJGenerateSuggestions(Doc,Why,ArtifactProjectFile); RefreshAll;
   if N<0 then SetStatus(Why,3)
   else if Why<>'' then SetStatus(Format('%d sugestoes. %s',[N,Why]),2)
@@ -2709,9 +2710,13 @@ procedure TMultiProjectForm.OpenCNCClick(Sender: TObject);
 var T: TPJTask; FN, Err: string; R: TSuiteRegistry; N: Integer;
 begin
   T := SelectedTask; if T = nil then Exit;
+  if not EnsureArtifactWorkspace then Exit;
+  CheckArtifacts(nil);
   FN := PJArtifactFile(T, ArtifactProjectFile);
   if not PJKindInfo(T.Kind).Fabrication or not PJIsGCode(FN) or not FileExists(FN) then
   begin SetStatus('Vincule o G-code existente da tarefa de fabricacao', 2); Exit; end;
+  if (T.Artifact.Status <> 'valid') and (T.Artifact.Status <> 'ready') then
+  begin SetStatus('G-code nao verificado: ' + T.Artifact.CheckMessage, 3); Exit; end;
   R := TSuiteRegistry.Create;
   try
     N := R.Find(stiMultiCNC);
