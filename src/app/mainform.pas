@@ -10,7 +10,7 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   multicnc_printer_profiles, multicnc_router_profiles, multicnc_laser_profiles, multicnc_equipment, ailistserialdevices, multisuite_icons,
   multisuite_controls, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
   multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration,
-  multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net;
+  multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net, multicnc_resin_export;
 
 type
   TMainForm = class(TForm)
@@ -207,7 +207,9 @@ type
     procedure ResinSendClick(Sender: TObject);
     function ResinSelectedLink: TResinLink;
     function ResinNetSettings: TResinNetSettings;
-    procedure StartResinNet(const AFile: string; ATest: Boolean);
+    procedure StartResinNet(const AFile: string; ATest: Boolean; ASend: Boolean = True; const AExportTo: string = '');
+    procedure ResinExportClick(Sender: TObject);
+    function ResinCurrentModel(out M: TResinModel): Boolean;
     procedure ResinNetProgress(const Done, Total: Int64; const Stage: string);
     procedure ResinNetFinished(const AResult, AError: string; ATest: Boolean);
     function CheckResinJobUI: Boolean;
@@ -1052,6 +1054,8 @@ begin
     SetLook(sbsSoft, clSuitePrimary, sikFolder);
   with ButtonAt(GbResinProfile, 'Copy to USB drive...', 245, 186, 200, @ResinCopyClick) do
     SetLook(sbsSolid, clSuitePrimary, sikExport);
+  with ButtonAt(GbResinProfile, 'Export printer file...', 455, 186, 220, @ResinExportClick) do
+    SetLook(sbsSoft, clSuitePrimary, sikSave);
   ResinJobLabel := TLabel.Create(Self);
   ResinJobLabel.Parent := GbResinProfile;
   ResinJobLabel.SetBounds(15, 228, 680, 84);
@@ -2132,7 +2136,7 @@ begin
 end;
 
 procedure TMainForm.ResinCopyClick(Sender: TObject);
-var D: TSelectDirectoryDialog; Dest: string;
+var D: TSelectDirectoryDialog; Dest: string; M: TResinModel;
 begin
   if not FHasResinJob then
   begin
@@ -2148,6 +2152,14 @@ begin
   try
     D.Title := 'USB drive (or folder) for the resin printer';
     if not D.Execute then Exit;
+    if ResinCurrentModel(M) and ResinCanExport(M) then
+    begin
+      { a impressora le o formato nativo: converte direto no pendrive }
+      Dest := IncludeTrailingPathDelimiter(D.FileName) + ExtractFileName(ResinExportFileName(FResinJob, M));
+      Log('Convertendo para ' + Dest + '...');
+      StartResinNet('', False, False, Dest);
+      Exit;
+    end;
     try
       Dest := CopyResinJob(FResinJob, D.FileName);
       Log('Pacote copiado para ' + Dest + '. Se a impressora nao ler o ZIP, converta no ' +
@@ -2168,7 +2180,10 @@ type
     FForm: TMainForm;
     FSettings: TResinNetSettings;
     FFile, FStage, FResult, FError: string;
-    FTest: Boolean;
+    FTest, FSend: Boolean;
+    FJob: TResinJob;
+    FModel: TResinModel;
+    FExportTo: string;
     FDone, FTotal: Int64;
     FLastPct: Integer;
     procedure Progress(const Done, Total: Int64; const Stage: string);
@@ -2177,15 +2192,21 @@ type
   protected
     procedure Execute; override;
   public
-    constructor Create(AForm: TMainForm; const S: TResinNetSettings; const AFile: string; ATest: Boolean);
+    constructor Create(AForm: TMainForm; const S: TResinNetSettings; const AFile: string; ATest, ASend: Boolean;
+      const AJob: TResinJob; const AModel: TResinModel; const AExportTo: string);
   end;
 
-constructor TResinNetThread.Create(AForm: TMainForm; const S: TResinNetSettings; const AFile: string; ATest: Boolean);
+constructor TResinNetThread.Create(AForm: TMainForm; const S: TResinNetSettings; const AFile: string;
+  ATest, ASend: Boolean; const AJob: TResinJob; const AModel: TResinModel; const AExportTo: string);
 begin
   FForm := AForm;
   FSettings := S;
   FFile := AFile;
   FTest := ATest;
+  FSend := ASend;
+  FJob := AJob;
+  FModel := AModel;
+  FExportTo := AExportTo;
   FLastPct := -1;
   FreeOnTerminate := True;
   inherited Create(False);
@@ -2214,8 +2235,14 @@ end;
 procedure TResinNetThread.Execute;
 begin
   try
+    if FExportTo <> '' then
+    begin
+      FResult := ExportResinJob(FJob, FModel, FExportTo, @Progress);
+      FFile := FExportTo;
+      FLastPct := -1;
+    end;
     if FTest then FResult := ResinTestConnection(FSettings)
-    else FResult := ResinSendFile(FSettings, FFile, @Progress);
+    else if FSend then FResult := Trim(FResult + ' ' + ResinSendFile(FSettings, FFile, @Progress));
   except
     on E: Exception do FError := E.Message;
   end;
@@ -2263,11 +2290,28 @@ begin
   Result.StartPrint := ResinStartCheck.Checked;
 end;
 
-procedure TMainForm.StartResinNet(const AFile: string; ATest: Boolean);
-var S: TResinNetSettings;
+function TMainForm.ResinCurrentModel(out M: TResinModel): Boolean;
+var K: Integer;
+begin
+  K := FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text);
+  Result := K >= 0;
+  if Result then M := RESIN_MODELS[K] else M := Default(TResinModel);
+end;
+
+procedure TMainForm.StartResinNet(const AFile: string; ATest: Boolean; ASend: Boolean; const AExportTo: string);
+var S: TResinNetSettings; M: TResinModel;
 begin
   if FResinNetBusy then Exit;
   S := ResinNetSettings;
+  ResinCurrentModel(M);
+  if not ATest and not ASend then
+  begin
+    FResinNetBusy := True;
+    ResinLinkChanged(nil);
+    ResinNetLabel.Caption := 'Converting...';
+    TResinNetThread.Create(Self, S, AFile, False, False, FResinJob, M, AExportTo);
+    Exit;
+  end;
   if S.Link = rlUSB then
   begin
     Log('Esta impressora recebe o arquivo so pelo pendrive (escolha outra conexao se ela tiver Wi-Fi).');
@@ -2282,12 +2326,19 @@ begin
   FResinNetBusy := True;
   ResinLinkChanged(nil);
   if ATest then ResinNetLabel.Caption := 'Testing...'
+  else if AExportTo <> '' then ResinNetLabel.Caption := 'Converting...'
   else ResinNetLabel.Caption := 'Sending 0%';
-  TResinNetThread.Create(Self, S, AFile, ATest);
+  TResinNetThread.Create(Self, S, AFile, ATest, ASend, FResinJob, M, AExportTo);
 end;
 
 procedure TMainForm.ResinNetProgress(const Done, Total: Int64; const Stage: string);
 begin
+  if Pos('Convert', Stage) > 0 then
+  begin
+    ResinNetLabel.Caption := Format('Converting %d%%', [Round(Done * 100 / Max(1, Total))]);
+    Status.SimpleText := Format('%s: camada %d de %d', [Stage, Done, Total]);
+    Exit;
+  end;
   if Total > 0 then
     ResinNetLabel.Caption := Format('Sending %d%%', [Round(Done * 100 / Total)])
   else ResinNetLabel.Caption := Stage;
@@ -2300,13 +2351,13 @@ begin
   ResinLinkChanged(nil);
   if AError <> '' then
   begin
-    ResinNetLabel.Caption := IfThen(ATest, 'Test failed.', 'Send failed.');
-    Log(IfThen(ATest, 'Teste de conexao: ', 'Envio pela rede: ') + AError);
+    ResinNetLabel.Caption := IfThen(ATest, 'Test failed.', 'Failed.');
+    Log(IfThen(ATest, 'Teste de conexao: ', 'Impressora de resina: ') + AError);
     MessageDlg('Resin printer', AError, mtError, [mbOK], 0);
   end
   else
   begin
-    ResinNetLabel.Caption := IfThen(ATest, 'Printer OK.', 'Sent.');
+    ResinNetLabel.Caption := IfThen(ATest, 'Printer OK.', 'Done.');
     Log(AResult);
     Status.SimpleText := AResult;
   end;
@@ -2344,11 +2395,28 @@ begin
 end;
 
 procedure TMainForm.ResinSendClick(Sender: TObject);
-var D: TOpenDialog; K: Integer; Native: string; L: TResinLink;
+var D: TOpenDialog; K: Integer; Native, Dest: string; L: TResinLink; M: TResinModel;
 begin
   L := ResinSelectedLink;
   K := FindResinModel(ResinBrandCombo.Text, ResinModelCombo.Text);
   if K >= 0 then Native := RESIN_MODELS[K].NativeFormat else Native := '';
+  if FHasResinJob and ResinCurrentModel(M) and ResinCanExport(M) and CheckResinJobUI then
+  begin
+    Dest := ResinExportFileName(FResinJob, M);
+    case MessageDlg('Send over Wi-Fi', Format('Convert %s to %s and send it to the printer?' + LineEnding +
+      '(No = choose another printer file)', [ExtractFileName(FResinJob.FileName), ExtractFileName(Dest)]),
+      mtConfirmation, [mbYes, mbNo, mbCancel], 0) of
+      mrYes:
+        begin
+          Log('Convertendo ' + ExtractFileName(FResinJob.FileName) + ' e enviando para ' + ResinHostEdit.Text + '...');
+          StartResinNet('', False, True, Dest);
+          Exit;
+        end;
+      mrNo: ;
+    else
+      Exit;
+    end;
+  end;
   D := TOpenDialog.Create(Self);
   try
     D.Title := 'Printer file to send over Wi-Fi';
@@ -2365,6 +2433,41 @@ begin
     end;
     Log('Enviando ' + D.FileName + ' para ' + ResinHostEdit.Text + ' (' + RESIN_LINK_NAMES[L] + ')...');
     StartResinNet(D.FileName, False);
+  finally
+    D.Free;
+  end;
+end;
+
+procedure TMainForm.ResinExportClick(Sender: TObject);
+var D: TSaveDialog; M: TResinModel;
+begin
+  if not FHasResinJob then
+  begin
+    Log('Abra um pacote de resina (.zip) antes de converter.');
+    Exit;
+  end;
+  if not ResinCurrentModel(M) or not CheckResinJobUI then
+  begin
+    Log('O pacote nao confere com a impressora escolhida. Corrija antes de converter.');
+    Exit;
+  end;
+  if not ResinCanExport(M) then
+  begin
+    Log(Format('O MultiCNC ainda nao grava o formato .%s (%s %s): converta o pacote no %s ou no UVtools.',
+      [M.NativeFormat, M.Brand, M.Model, M.Workflow]));
+    Exit;
+  end;
+  D := TSaveDialog.Create(Self);
+  try
+    D.Title := 'Save printer file';
+    D.Filter := ResinNativeFilter(M.NativeFormat);
+    D.DefaultExt := ResinExportExt(M);
+    D.FileName := ResinExportFileName(FResinJob, M);
+    D.InitialDir := ExtractFilePath(FResinJob.FileName);
+    D.Options := [ofOverwritePrompt, ofEnableSizing];
+    if not D.Execute then Exit;
+    Log('Convertendo para ' + D.FileName + '...');
+    StartResinNet('', False, False, D.FileName);
   finally
     D.Free;
   end;

@@ -11,7 +11,8 @@ unit multicnc_resin_job;
   - confere o pacote contra a impressora cadastrada (resolucao da tela,
     area, curso Z, altura de camada, numero de imagens, exposicao);
   - copia o arquivo para o pendrive/pasta escolhida.
-  O formato nativo (.cxdlp, .ctb, .goo, .pwmb...) sai do HALOT BOX, do
+  O formato nativo da Creality HALOT (.cxdlpv4) sai do proprio MultiCNC
+  (multicnc_resin_export); os demais (.ctb, .goo, .pwmb...) saem do
   CHITUBOX ou do UVtools a partir do mesmo pacote. }
 
 {$mode objfpc}{$H+}
@@ -30,6 +31,10 @@ type
     Layers, BottomLayers, ImageCount: Integer;
     Exposure, BottomExposure, LightOff: Double;      { s }
     LiftHeight, LiftSpeed, RetractSpeed: Double;     { mm, mm/min }
+    BottomLiftHeight, BottomLiftSpeed: Double;       { mm, mm/min }
+    BottomLightOff: Double;                          { s }
+    LightPWM, BottomLightPWM: Integer;
+    Price: Double;
     EstimatedSeconds: Integer;
     VolumeML, Grams: Double;
     AntiAlias: Integer;
@@ -88,6 +93,12 @@ begin
     else if K = 'normallayerliftheight' then Job.LiftHeight := NumOf(V, 0)
     else if K = 'normallayerliftspeed' then Job.LiftSpeed := NumOf(V, 0)
     else if K = 'normaldropspeed' then Job.RetractSpeed := NumOf(V, 0)
+    else if K = 'bottomlayerliftheight' then Job.BottomLiftHeight := NumOf(V, 0)
+    else if K = 'bottomlayerliftspeed' then Job.BottomLiftSpeed := NumOf(V, 0)
+    else if K = 'bottomlightofftime' then Job.BottomLightOff := NumOf(V, 0)
+    else if K = 'normalpwmlight' then Job.LightPWM := StrToIntDef(V, 255)
+    else if K = 'bottompwmlight' then Job.BottomLightPWM := StrToIntDef(V, 255)
+    else if K = 'price' then Job.Price := NumOf(V, 0)
     else if K = 'estimatedprinttime' then Job.EstimatedSeconds := Round(NumOf(V, 0))
     else if K = 'volume' then Job.VolumeML := NumOf(V, 0)
     else if K = 'weight' then Job.Grams := NumOf(V, 0)
@@ -108,6 +119,7 @@ var
 begin
   Result := False; Err := '';
   Job := Default(TResinJob);
+  Job.LightPWM := 255; Job.BottomLightPWM := 255;
   Job.FileName := ExpandFileName(AFileName);
   if not FileExists(AFileName) then begin Err := 'Arquivo nao encontrado.'; Exit; end;
   if FindFirst(AFileName, faAnyFile, Info) = 0 then

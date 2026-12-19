@@ -15,11 +15,46 @@ MultiSlicer (fatiamento) e pelo MultiCNC (cadastro e conferência do trabalho).
    - **Abrir no MultiCNC**: entrega o pacote ao MultiCNC.
 3. **MultiCNC**: abre o `.zip`, confere com a impressora (resolução da tela, curso Z, faixa de
    camada, número de imagens, exposição e espelhamento) e **copia para o pendrive**.
-4. Se a impressora não ler o ZIP, abra-o no software do fabricante (HALOT BOX, CHITUBOX,
-   Photon Workshop) ou no [UVtools](https://github.com/sn4k3/UVtools) (*File > Convert to*) e
-   exporte o formato nativo da coluna "Arquivo" abaixo.
+4. **Creality HALOT**: o MultiCNC converte o ZIP direto no `.cxdlpv4` da impressora (veja
+   "Arquivo nativo da HALOT" abaixo): **Export printer file...** grava o arquivo, **Copy to USB
+   drive...** já grava convertido no pendrive e **Send over Wi-Fi...** converte e envia.
+   Demais marcas: abra o ZIP no software do fabricante (CHITUBOX, Photon Workshop, PrusaSlicer)
+   ou no [UVtools](https://github.com/sn4k3/UVtools) (*File > Convert to*) e exporte o formato
+   nativo da coluna "Arquivo" abaixo.
 5. **Impressora com Wi-Fi**: em vez do pendrive, use **Send over Wi-Fi...** na aba Config
    (veja "Envio pela rede" abaixo).
+
+## Arquivo nativo da HALOT (.cxdlpv4)
+
+Implementação: 19/12/2026, em `src/shared/multisuite_cxdlp.pas` (gravador) e
+`src/core/multicnc_resin_export.pas` (ZIP do MultiSlicer → `.cxdlpv4`).
+
+- É o formato que o HALOT BOX e o CHITUBOX exportam hoje para as HALOT (marca `CXSW3DV2`,
+  versão 4). O gravador é um porte do gravador do
+  [ResinDeck](https://github.com/alexandre-pansan/ResinDeck) (MIT), que reproduz byte a byte
+  27 arquivos reais do HALOT BOX e do CHITUBOX; a descrição do formato vem do UVtools.
+- Grava: nome da impressora (código do modelo: `HALOT-R6`, `CL-79`, `CL-89`, `CL-103L`,
+  `CL-103`), resolução, mesa, altura de camada, camadas de base, exposições, espera com luz
+  apagada, elevação e velocidades (de base e normais), PWM da luz, volume, massa e custo,
+  prévia 120×120 e 300×300 (do `preview.png`), cada camada em RLE de 7 bits com os tons de
+  cinza da suavização, e o CRC do rodapé.
+- O pacote é conferido com a impressora antes (resolução, curso Z, número de imagens).
+- O arquivo é gravado num temporário e só depois renomeado, para não deixar um arquivo pela
+  metade no pendrive.
+
+Conferência: `tests/test_resin_export.lpr` fatia uma peça no MultiSlicer, converte para
+HALOT-R6 e HALOT-MAGE PRO e decodifica cada camada de volta (igual às imagens do pacote);
+`tests/verify_cxdlpv4.py` é um leitor independente, em Python, que confere estrutura,
+endereços, prévias, tabela de camadas, RLE e CRC.
+
+Limitações:
+
+- **Ainda não impresso numa HALOT real.** Na primeira vez, imprima uma peça pequena e
+  confira na tela da impressora a prévia, o número de camadas e os tempos antes de começar.
+- HALOT-ONE (CL-60): o UVtools descreve a tela dela em pé (1620 × 2560); o catálogo está
+  deitado (2560 × 1620). Se a impressora recusar o arquivo por resolução, avise.
+- HALOT com firmware antigo que só lê `.cxdlp` (versão 2/3) não está coberta.
+- Elegoo `.goo`/`.ctb`, Anycubic, Phrozen e Prusa `.sl1s` continuam pelo software do fabricante.
 
 ## Envio pela rede (Wi-Fi)
 
@@ -41,7 +76,8 @@ Na aba **Config** do MultiCNC, no quadro da impressora de resina:
   sending* inicia a impressão quando o arquivo chega.
 
 Os dados de conexão ficam salvos com o equipamento. A impressora não lê o `.zip` do
-MultiSlicer pela rede: converta-o antes para o formato nativo (passo 4).
+MultiSlicer pela rede: na HALOT o MultiCNC converte sozinho (passo 4); nas demais, converta
+antes no software do fabricante.
 
 | Conexão | Modelos do catálogo | Como funciona | Referência |
 |---|---|---|---|
@@ -127,6 +163,9 @@ ela não bate com a impressora cadastrada.
   peças, hastes e jangada, tempo, volume, pacote ZIP e PNG.
 - `tests/test_resin_job.lpr`: cadastro sem porta, leitura do pacote da HALOT-R6, recusa na
   Saturn 3, curso Z, número de imagens, cópia para o pendrive.
+- `tests/test_resin_export.lpr` + `tests/verify_cxdlpv4.py`: RLE7, RGB15 e CRC; peça
+  fatiada no MultiSlicer convertida para `.cxdlpv4` (HALOT-R6 e HALOT-MAGE PRO) e conferida
+  camada por camada e por um leitor independente.
 - `tests/test_resin_net.lpr` + `tests/fake_resin_printers.py`: DES (vetor do FIPS 46), token
   da HALOT conferido com biblioteca independente, chave de envio, qCompress, HTTP Digest
   (exemplo da RFC 2617), cadastro com IP e senha; com as impressoras simuladas, envio completo
