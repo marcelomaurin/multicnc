@@ -21,7 +21,7 @@ MODULES = [".", "multisuite", "multiphysics", "multicam",
 
 
 # testes de console mais demorados (segundos)
-SLOW_TESTS = {"test_multicad": 600}
+SLOW_TESTS = {"test_multicad": 600, "test_resin_export": 180}
 
 
 def execute(command, cwd=ROOT, timeout=120):

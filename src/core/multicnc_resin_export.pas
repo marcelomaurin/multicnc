@@ -33,6 +33,12 @@ function ExportResinJob(const Job: TResinJob; const M: TResinModel; const DestFi
 implementation
 
 type
+  { acesso direto aos bytes da imagem cinza (FData e protegido) }
+  TGrayImage = class(TFPCompactImgGray8Bit)
+  public
+    function Pixels: PByte;
+  end;
+
   TLayerCollector = class
   public
     ResX, ResY, Total, Done: Integer;
@@ -43,6 +49,11 @@ type
     procedure CreateStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
     procedure DoneStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
   end;
+
+function TGrayImage.Pixels: PByte;
+begin
+  Result := FData;
+end;
 
 function ResinCanExport(const M: TResinModel): Boolean;
 begin
@@ -85,18 +96,16 @@ end;
 
 procedure TLayerCollector.DoneStream(Sender: TObject; var AStream: TStream; AItem: TFullZipFileEntry);
 var
-  Name: string; Index, X, Y: Integer; Img: TFPMemoryImage; Gray: TBytes; C: TFPColor;
+  Name: string; Index, X, Y: Integer; Img: TFPMemoryImage; G: TGrayImage; R: TFPReaderPNG; C: TFPColor;
 begin
   try
     if Error <> '' then Exit;
     Name := LowerCase(AItem.ArchiveFileName);
     if ExtractFileExt(Name) <> '.png' then Exit;
-    Index := StrToIntDef(ChangeFileExt(Name, ''), 0);
-    if (Name <> 'preview.png') and ((Index < 1) or (Index > Length(Layers))) then Exit;
-    Img := LoadPng(AStream);
-    try
-      if Name = 'preview.png' then
-      begin
+    if Name = 'preview.png' then
+    begin
+      Img := LoadPng(AStream);
+      try
         Preview.Width := Img.Width; Preview.Height := Img.Height;
         SetLength(Preview.Pixels, Img.Width * Img.Height * 3);
         for Y := 0 to Img.Height - 1 do
@@ -107,22 +116,31 @@ begin
             Preview.Pixels[(Y * Img.Width + X) * 3 + 1] := C.Green shr 8;
             Preview.Pixels[(Y * Img.Width + X) * 3 + 2] := C.Blue shr 8;
           end;
-        Exit;
+      finally
+        Img.Free;
       end;
-      if (Img.Width <> ResX) or (Img.Height <> ResY) then
+      Exit;
+    end;
+    Index := StrToIntDef(ChangeFileExt(Name, ''), 0);
+    if (Index < 1) or (Index > Length(Layers)) then Exit;
+    { camada: decodifica direto numa imagem cinza de 8 bits e codifica dos bytes,
+      sem passar pixel a pixel por TFPColor (telas 8K tem 33 milhoes de pixels) }
+    G := TGrayImage.Create(0, 0);
+    R := TFPReaderPNG.Create;
+    try
+      AStream.Position := 0;
+      G.LoadFromStream(AStream, R);
+      if (G.Width <> ResX) or (G.Height <> ResY) then
       begin
-        Error := Format('A camada %s tem %d x %d px; a tela tem %d x %d px.', [Name, Img.Width, Img.Height, ResX, ResY]);
+        Error := Format('A camada %s tem %d x %d px; a tela tem %d x %d px.', [Name, G.Width, G.Height, ResX, ResY]);
         Exit;
       end;
-      SetLength(Gray, ResX * ResY);
-      for Y := 0 to ResY - 1 do
-        for X := 0 to ResX - 1 do
-          Gray[Y * ResX + X] := Img.Colors[X, Y].Red shr 8;
-      Layers[Index - 1] := CxdlpEncodeRle7(@Gray[0], Length(Gray));
+      Layers[Index - 1] := CxdlpEncodeRle7(G.Pixels, ResX * ResY);
       Inc(Done);
       if Assigned(Progress) then Progress(Done, Total, 'Convertendo camadas');
     finally
-      Img.Free;
+      R.Free;
+      G.Free;
     end;
   finally
     FreeAndNil(AStream);
