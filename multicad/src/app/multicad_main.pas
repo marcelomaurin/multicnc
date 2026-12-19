@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -202,6 +202,7 @@ type
     procedure ImportDXFClick(Sender: TObject);
     procedure DraftClick(Sender: TObject);
     procedure RibClick(Sender: TObject);
+    procedure Drawing2DClick(Sender: TObject);
     procedure GenerateText3DClick(Sender: TObject);
     procedure ConfigureAIClick(Sender: TObject);
     procedure EnsureAIConfig;
@@ -737,6 +738,7 @@ begin
         RibbonButton('STL para impressão 3D...', sikExport, @ExportSTLClick);
         RibbonButton('DXF do esboço ou face...', sikExport, @ExportDXFClick);
         RibbonButton('STEP (outros CADs)...', sikExport, @ExportSTEPClick);
+        RibbonButton('Desenho 2D...', sikFile, @Drawing2DClick);
         RibbonButton('Importar CAD...', sikImport, @ImportSTEPClick);
         RibbonButton('Importar DXF em esboço...', sikImport, @ImportDXFClick);
         RibbonButton('Gerar 3D por texto...', sikImport, @GenerateText3DClick);
@@ -2890,6 +2892,61 @@ begin
     SetStatus(1, 'Casca: clique nas faces que ficam abertas')
   else
     SetStatus(1, CAD_FEATURE_NAMES[F.Kind] + ': clique nas arestas (ou faces) da peça');
+end;
+
+procedure TMainForm.Drawing2DClick(Sender: TObject);
+var
+  D: TSaveDialog;
+  Ms: array of TCadMesh;
+  Info: TCadDrawingInfo;
+  Dw: TCadDrawing;
+  I: Integer;
+  Ok: Boolean;
+  Err: string;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  if RB.BodyCount = 0 then
+  begin
+    CadMessageDlg('A peça ainda não tem corpo para desenhar.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  D := TSaveDialog.Create(Self);
+  try
+    D.Title := 'Desenho 2D (vistas, cotas gerais e carimbo)';
+    D.Filter := 'SVG, folha A4 (*.svg)|*.svg|DXF, folha A4 (*.dxf)|*.dxf|SVG, folha A3 (*.svg)|*.svg|DXF, folha A3 (*.dxf)|*.dxf';
+    D.DefaultExt := 'svg';
+    D.Options := D.Options + [ofOverwritePrompt];
+    if Doc.FileName <> '' then
+    begin
+      D.InitialDir := ExtractFilePath(Doc.FileName);
+      D.FileName := ChangeFileExt(ExtractFileName(Doc.FileName), '') + '_desenho';
+    end;
+    if not D.Execute then
+      Exit;
+    Info := Default(TCadDrawingInfo);
+    if Doc.FileName <> '' then Info.Title := ChangeFileExt(ExtractFileName(Doc.FileName), '')
+    else Info.Title := 'Peça';
+    Info.Material := Doc.MaterialData.Name;
+    Info.SheetA3 := D.FilterIndex >= 3;
+    SetLength(Ms, RB.BodyCount);
+    for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
+    Dw := CadMakeDrawing(Ms, Info);
+    try
+      if (D.FilterIndex = 2) or (D.FilterIndex = 4) or SameText(ExtractFileExt(D.FileName), '.dxf') then
+        Ok := Dw.SaveDXF(ChangeFileExt(D.FileName, '.dxf'), Err)
+      else
+        Ok := Dw.SaveSVG(ChangeFileExt(D.FileName, '.svg'), Err);
+      if Ok then
+        SetStatus(0, Format('Desenho gravado (escala %s): %s', [Dw.ScaleText, D.FileName]))
+      else
+        CadMessageDlg('Não foi possível gravar o desenho: ' + Err, mtWarning, [mbOK], 0);
+    finally
+      Dw.Free;
+    end;
+  finally
+    D.Free;
+  end;
 end;
 
 procedure TMainForm.RibClick(Sender: TObject);

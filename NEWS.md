@@ -2,6 +2,9 @@
 
 ## [Em desenvolvimento]
 
+- **MultiCAD**: **Desenho 2D** (aba Arquivo/Exportar): folha A4 ou A3 com as vistas frontal,
+  superior e lateral esquerda no 1º diedro (ABNT), a isométrica, cotas gerais e carimbo
+  (título, material, escala, data), gravada em SVG ou DXF.
 - **MultiCAD**: **Nervura** na aba Operações: um esboço aberto vira uma parede com a espessura
   escolhida, simétrica ao plano do esboço, que cresce até encontrar a peça (com ou sem o
   OpenCascade); opção de inverter o sentido.
