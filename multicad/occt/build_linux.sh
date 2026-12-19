@@ -3,8 +3,15 @@
 set -e
 cd "$(dirname "$0")"
 OUT=${1:-../../bin/libmcad_occt.so}
+# OpenCascade 7.8+ juntou os tradutores em TKDESTEP/TKDEIGES (o Ubuntu novo do CI usa essa versao);
+# o 7.6/7.7 ainda tem TKSTEP*/TKIGES.
+if ls /usr/lib/*/libTKDESTEP.so /usr/lib/libTKDESTEP.so >/dev/null 2>&1; then
+  DE="-lTKDEIGES -lTKDESTEP -lTKDE -lTKXSBase"
+else
+  DE="-lTKIGES -lTKSTEP -lTKSTEP209 -lTKSTEPAttr -lTKSTEPBase -lTKXSBase"
+fi
 g++ -std=gnu++17 -O2 -fPIC -shared -fvisibility=hidden -I/usr/include/opencascade mcad_occt.cpp -o "$OUT" \
-  -lTKIGES -lTKSTEP -lTKSTEP209 -lTKSTEPAttr -lTKSTEPBase -lTKXSBase -lTKOffset -lTKFillet -lTKBool -lTKBO \
+  $DE -lTKOffset -lTKFillet -lTKBool -lTKBO \
   -lTKPrim -lTKMesh -lTKShHealing -lTKTopAlgo -lTKGeomAlgo -lTKBRep -lTKGeomBase -lTKG3d -lTKG2d \
   -lTKMath -lTKernel
 echo "ok: $OUT"
