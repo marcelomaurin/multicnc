@@ -89,3 +89,6 @@ tools/components/__pycache__/
 **/config/postgres.ini
 multiproject/src/app/multiproject
 src/simucnc/SimuCNC
+laserart/src/app/laserart
+makerouter/src/app/makerouter
+tests/debug_parser
