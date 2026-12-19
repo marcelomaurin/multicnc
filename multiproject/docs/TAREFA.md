@@ -523,3 +523,8 @@ Pendências da fase 7 (levantadas em 26/10):
 - Atualizado pin do CHATGPT para revisão que resolve declaração de AISerial fora do Windows; dependências GTK2 e PostgreSQL nos ambientes necessários.
 - Ajustados testes independentes de CAD (limite numérico) e CalculiX (catálogo sintético explicitamente não aprovado, sem afrouxar a verificação de hash).
 - Novas execuções de CI necessárias antes de considerar homologado.
+
+### Recursos e materiais em sugestões de IA
+- O modelo recebe o cadastro de recursos (sem contatos ou conteúdo de documentos) e pode propor alocações e prazos. As sugestões ficam no plano para revisão, sem criar recursos antes do aceite.
+- Aceitar a tarefa aplica alocações existentes ou cria novos materiais e papéis genéricos, em transação única com desfazer. Máquinas e IA precisam estar previamente cadastradas. Quantidade, unidade e capacidade são verificadas; atribuições manuais existentes não são sobrescritas.
+- Novos testes verificam que recursos são criados apenas no aceite, quantidade e origem IA, prazo e desfazer. CI pendente.

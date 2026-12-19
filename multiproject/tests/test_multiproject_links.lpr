@@ -3,7 +3,7 @@ program test_multiproject_links;
 uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_document, multiproject_json, multiproject_states,
   multiproject_kinds, multiproject_artifacts, multiproject_checks,
-  multiproject_taskctx, multiproject_ai_contract, multisuite_context, multisuite_launcher,
+  multiproject_taskctx, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher,
   multisuite_gcode_writer, multicad_document, multicad_rebuild, multicad_sketch,
   makepcb_model, makepcb_library, makepcb_gerber;
 var Passed: Integer; Root: string;
@@ -105,7 +105,7 @@ begin
 end;
 procedure TestAIPlan;
 const Prefix = '{"format":"MultiProject.AIPlan","schema_version":1,"objective_ref":"",'+
-  '"tasks":[{"ref":"a","parent_ref":"","name":"Carcaca","short":"Modelar","long":"","kind":"part","process":"print3d","duration":"8h","tech_spec":{"items":[{"key":"material","value":"PETG","unit":""}],"text":""},"func_spec":["Conferir dimensoes"]},'+
+  '"tasks":[{"ref":"a","parent_ref":"","name":"Carcaca","short":"Modelar","long":"","kind":"part","process":"print3d","duration":"8h","tech_spec":{"items":[{"key":"material","value":"PETG","unit":""}],"text":""},"func_spec":["Conferir dimensoes"],"deadline":"2027-01-15","resource_requests":[{"resource_id":"","name":"PETG","kind":"material","unit":"kg","amount":0.3},{"resource_id":"","name":"PAPEL: Projetista","kind":"person","unit":"","amount":0.5}]},'+
   '{"ref":"b","parent_ref":"","name":"Conferir","short":"Validar","long":"","kind":"general","process":"none","duration":"1h","tech_spec":{"items":[],"text":""},"func_spec":[]}],"links":[';
   Edge = '{"from_ref":"a","to_ref":"b","type":"FS","lag":"0h","artifact":true}';
   Back = '{"from_ref":"b","to_ref":"a","type":"FS","lag":"0h","artifact":false}';
@@ -121,6 +121,12 @@ begin
     Check(PJImportAIPlan(P,Prefix+Edge+Suffix,'mock',Why)=2,'IA aceita plano valido: '+Why);
     Check((P.Count=2) and (P.LinkCount=1) and (P[0].State=tsSuggested) and
       (P[0].Origin.By='ai') and P[0].Duration.Estimated,'IA propoe sem executar');
+    Check((P.ResourceCount=0) and (P.AssignmentCount=0),'recursos IA aguardam aceite');
+    Check(P[0].Deadline=EncodeDate(2027,1,15),'prazo sugerido');
+    Check(PJDecideSuggestions(P,[P[0].Id],True,Why),'aceita recursos propostos: '+Why);
+    Check((P.ResourceCount=2) and (P.AssignmentCount=2),'material e papel criados no aceite');
+    Check((P.Assignments[0].Source='ai') and (Abs(P.Assignments[0].Quantity-0.3)<1E-8),'quantidade material com origem IA');
+    Check(P.Undo and (P.ResourceCount=0) and (P[0].State=tsSuggested),'desfaz recursos e aceite juntos');
     Check(P.Undo and (P.Count=0),'plano IA pode ser desfeito como uma operacao');
   finally P.Free; end;
 end;

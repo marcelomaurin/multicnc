@@ -2610,7 +2610,7 @@ begin
       end;
       if SameText(AILLMProviderKindName(LLM.ProviderKind),'antigravity') then raise Exception.Create('Provedor de agente CLI nao permitido para planejamento');
       if Trim(LLM.Model)='' then raise Exception.Create('Configure o modelo da IA');
-      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios e nomes/descricoes de tarefas ao provedor '+
+      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios, nomes/descricoes de tarefas e cadastro de recursos (sem contatos) ao provedor '+
         AILLMProviderKindName(LLM.ProviderKind)+' / '+LLM.Model+'? Nenhum arquivo ou credencial do projeto sera enviado no prompt.',
         mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
       LLM.Stream := False; LLM.MaxTokens := 8000; LLM.Temperature := 0.2;

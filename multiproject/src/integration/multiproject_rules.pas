@@ -12,7 +12,7 @@ function PJSetFabricationGate(P: TPJProject; Enabled: Boolean; out Reason: strin
 function PJRuleEnabled(P: TPJProject; const Rule: string): Boolean;
 function PJIsFabrication(K: TPJTaskKind): Boolean;
 implementation
-uses fpjson, jsonparser, aitaskgraph, aiprojectduration, multiproject_json, multiproject_kinds;
+uses fpjson, jsonparser, aitaskgraph, aiprojectduration, multiproject_json, multiproject_kinds, multiproject_ai_resources;
 function PJIsFabrication(K: TPJTaskKind): Boolean;
 begin Result := PJKindInfo(K).Fabrication or (K = tkLathe); end;
 function PJRuleEnabled(P: TPJProject; const Rule: string): Boolean;
@@ -436,7 +436,11 @@ begin
         for J := 0 to High(IDs) do if IDs[J]=T.Id then Selected := True;
         if Selected and (T.State=tsSuggested) then
         begin
-          if Accept then T.State:=tsPlanned else T.State:=tsCancelled;
+          if Accept then
+          begin
+            PJApplyAIResources(Q,T);
+            T.State:=tsPlanned;
+          end else T.State:=tsCancelled;
           Inc(N);
         end;
       end;
