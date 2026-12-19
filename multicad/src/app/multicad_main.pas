@@ -184,6 +184,7 @@ type
     procedure SweepClick(Sender: TObject);
     procedure SweepCutClick(Sender: TObject);
     procedure PlaneClick(Sender: TObject);
+    procedure AxisClick(Sender: TObject);
     procedure BeginEdit(F: TCadFeature; AIsNew: Boolean);
     procedure EndEdit(Accept: Boolean);
     procedure PMChange(Sender: TObject);
@@ -621,6 +622,7 @@ begin
         RibbonButton('Corte varrido', sikSweep, @SweepCutClick);
         RibbonSep;
         RibbonButton('Plano', sikLayers, @PlaneClick);
+        RibbonButton('Eixo', sikMirrorV, @AxisClick);
         RibbonSep;
         RibbonButton('Furo', sikTarget, @HoleClick);
         RibbonButton('Rosca', sikThread, @ThreadClick);
@@ -2379,6 +2381,57 @@ begin
     R := 'plane:' + IntToStr(MCAD_ID_FRONTAL);
   P := Doc.AddPlane(ptOffset, [R], 10);
   BeginEdit(P, True);
+end;
+
+procedure TMainForm.AxisClick(Sender: TObject);
+var
+  A: TCadAxis;
+  I: Integer;
+  S: string;
+  Planes, Lines, Faces: TStringList;
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  Planes := TStringList.Create; Lines := TStringList.Create; Faces := TStringList.Create;
+  try
+    for I := 0 to View.Selected.Count - 1 do
+    begin
+      S := View.Selected[I];
+      if Pos('plane:', S) = 1 then Planes.Add(S)
+      else if Pos('face:', S) = 1 then Faces.Add(S)
+      else if (Pos('edge:', S) = 1) or (Pos('sketch:', S) = 1) or (Pos('axis:', S) = 1) then Lines.Add(S);
+    end;
+    { como no SolidWorks: o tipo sai do que esta selecionado }
+    A := TCadAxis.Create;
+    if Lines.Count > 0 then
+    begin
+      A.AxisType := atEdge;
+      SetLength(A.Refs, 1); A.Refs[0] := Lines[0];
+    end
+    else if Planes.Count + Faces.Count >= 2 then
+    begin
+      A.AxisType := atTwoPlanes;
+      Planes.AddStrings(Faces);
+      SetLength(A.Refs, 2); A.Refs[0] := Planes[0]; A.Refs[1] := Planes[1];
+    end
+    else if Faces.Count = 1 then
+    begin
+      A.AxisType := atCylinder;
+      SetLength(A.Refs, 1); A.Refs[0] := Faces[0];
+    end
+    else
+    begin
+      { sem selecao: eixo Y (Frontal x Lateral), editavel no PropertyManager }
+      A.AxisType := atTwoPlanes;
+      SetLength(A.Refs, 2);
+      A.Refs[0] := 'plane:' + IntToStr(MCAD_ID_FRONTAL);
+      A.Refs[1] := 'plane:' + IntToStr(MCAD_ID_LATERAL);
+    end;
+  finally
+    Planes.Free; Lines.Free; Faces.Free;
+  end;
+  Doc.AddFeature(A);
+  BeginEdit(A, True);
 end;
 
 function TMainForm.SelectedFaceRef: string;

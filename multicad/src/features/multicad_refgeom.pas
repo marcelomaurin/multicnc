@@ -36,6 +36,8 @@ const
   CAD_AXIS_TYPE_CODES: array[TCadAxisType] of string = ('cylinder', 'edge',
     'two_planes', 'two_points', 'point_face');
   CAD_AXIS_TYPE_REFS: array[TCadAxisType] of Integer = (1, 1, 2, 2, 2);
+  CAD_AXIS_TYPE_NAMES: array[TCadAxisType] of string = ('Face cilíndrica/cônica',
+    'Aresta ou linha reta', 'Dois planos', 'Dois pontos', 'Ponto e face plana');
 
 type
   TCadOrigin = class(TCadFeature)

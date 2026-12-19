@@ -53,7 +53,7 @@ type
     edSwProfile, edSwPath, edSwDia, edSwInner: TEdit;
     ckSwCircular: TCheckBox;
     { plano }
-    cbPlaneType: TComboBox;
+    cbPlaneType, cbAxisType: TComboBox;
     edRef: array[0..2] of TEdit;
     edDist, edPlaneAngle, edCount: TEdit;
     ckPlaneFlip: TCheckBox;
@@ -123,12 +123,14 @@ type
     procedure ReadExtrude(X: TCadExtrude);
     procedure ReadRevolve(R: TCadRevolve);
     procedure ReadPlane(P: TCadPlane);
+    procedure ReadAxis(A: TCadAxis);
     procedure EnableExtrude(X: TCadExtrude);
     procedure BuildExtrude(X: TCadExtrude);
     procedure BuildRevolve(R: TCadRevolve);
     procedure BuildSweep(W: TCadSweep);
     procedure ReadSweep(W: TCadSweep);
     procedure BuildPlane(P: TCadPlane);
+    procedure BuildAxis(A: TCadAxis);
     procedure SetActiveRef(E: TEdit);
   public
     constructor Create(AOwner: TComponent); override;
@@ -441,6 +443,7 @@ begin
   FY := 6;
   cbStart := nil; cbEnd1 := nil; cbEnd2 := nil; cbThin := nil; cbCond := nil;
   cbPlaneType := nil;
+  cbAxisType := nil;
   { os controles acima foram liberados: campos usados para comparar com o
     campo ativo nao podem guardar enderecos antigos (um controle novo pode
     nascer no mesmo endereco) }
@@ -743,6 +746,8 @@ begin
       BuildSweep(TCadSweep(F))
     else if F is TCadPlane then
       BuildPlane(TCadPlane(F))
+    else if F is TCadAxis then
+      BuildAxis(TCadAxis(F))
     else if F is TCadHole then
       BuildHole(TCadHole(F))
     else if F is TCadPatternBase then
@@ -1324,6 +1329,50 @@ begin
   edPlaneAngle.Enabled := P.PlaneType = ptAngle;
 end;
 
+{ ---------- eixo de referencia ---------- }
+
+procedure TCadPropManager.BuildAxis(A: TCadAxis);
+var
+  Names: array of string;
+  T: TCadAxisType;
+  I: Integer;
+  S: string;
+begin
+  SetLength(Names, 0);
+  for T := Low(TCadAxisType) to High(TCadAxisType) do
+  begin
+    SetLength(Names, Length(Names) + 1);
+    Names[High(Names)] := CAD_AXIS_TYPE_NAMES[T];
+  end;
+  Section('Tipo');
+  cbAxisType := AddCombo('', Names, Ord(A.AxisType));
+  Section('Referências');
+  for I := 0 to 1 do
+  begin
+    S := '';
+    if I <= High(A.Refs) then
+      S := A.Refs[I];
+    edRef[I] := AddRef(Format('Referência %d', [I + 1]), S);
+    edRef[I].Hint := 'Clique aqui e depois na face, aresta, plano ou ponto';
+  end;
+  SetActiveRef(edRef[0]);
+end;
+
+procedure TCadPropManager.ReadAxis(A: TCadAxis);
+var
+  I, N: Integer;
+begin
+  if cbAxisType = nil then
+    Exit;
+  A.AxisType := TCadAxisType(Max(0, cbAxisType.ItemIndex));
+  N := CAD_AXIS_TYPE_REFS[A.AxisType];
+  SetLength(A.Refs, N);
+  for I := 0 to N - 1 do
+    A.Refs[I] := Trim(edRef[I].Text);
+  for I := 0 to 1 do
+    edRef[I].Enabled := I < N;
+end;
+
 { ---------- furo ---------- }
 
 procedure TCadPropManager.BuildHole(H: TCadHole);
@@ -1797,6 +1846,8 @@ begin
       ReadSweep(TCadSweep(FFeature))
     else if FFeature is TCadPlane then
       ReadPlane(TCadPlane(FFeature))
+    else if FFeature is TCadAxis then
+      ReadAxis(TCadAxis(FFeature))
     else if FFeature is TCadHole then
       ReadHole(TCadHole(FFeature))
     else if FFeature is TCadPatternBase then
