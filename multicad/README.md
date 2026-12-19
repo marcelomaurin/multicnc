@@ -142,9 +142,9 @@ tolerâncias geométricas, acabamento Ra e desenho técnico ABNT/ISO no 1º died
 O núcleo CAD não envia comandos diretamente para máquinas.
 
 ## Paramétrico de verdade
-- **Solver de restrições** (`multicad_constraint_solver`): horizontal, vertical, coincidente, paralelo, perpendicular, igual, distância, raio, ângulo e fixo, resolvidos por Levenberg-Marquardt a partir do desenho aproximado.
+- **Solver de restrições** (`multicad_solver`): relações geométricas e cotas do esboço, resolvidas por Newton amortecido com passo de norma mínima a partir do desenho aproximado (o esboço muda o mínimo ao alterar uma cota).
 - **Graus de liberdade**: após resolver, o posto da Jacobiana classifica o sketch como subrestrito, totalmente restrito, redundante ou conflitante.
-- **Sólidos** (`multicad_mesh`): perfis fechados (linhas encadeadas e círculos) com furos, triangulação por *ear clipping*, extrusão em malha fechada e exportação **STL** binário e **3MF**, que o MultiSlicer importa diretamente.
+- **Sólidos** (`multicad_mesh`, `multicad_kernel`): perfis fechados com furos, triangulação, sólidos em malha fechada ou pelo OpenCascade, e exportação **STL** (que o MultiSlicer importa), **STEP** e **DXF**.
 
 ## Ajustar a profundidade com o mouse
 
