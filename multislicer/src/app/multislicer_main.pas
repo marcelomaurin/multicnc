@@ -366,6 +366,7 @@ type
     property LastMeshReport: TMeshReport read FLastMeshReport;
     procedure OpenProject(const FN: string);
     procedure SaveProjectAs(const FN: string);
+    procedure SetTaskTarget(const FN: string);
     property ProjectFile: string read FProjectFile;
     property ProjectDirty: Boolean read FDirty;
     { False: nao pergunta se salva antes de descartar (testes) }
@@ -1544,6 +1545,15 @@ begin
     end;
   finally
     D.Free;
+  end;
+end;
+
+procedure TMultiSlicerForm.SetTaskTarget(const FN: string);
+begin
+  if (FN<>'') and SameText(ExtractFileExt(FN),'.mslice') and not FileExists(FN) then
+  begin
+    FProjectFile:=ExpandFileName(FN);
+    Caption:='MultiSlicer - '+ExtractFileName(FProjectFile);
   end;
 end;
 
