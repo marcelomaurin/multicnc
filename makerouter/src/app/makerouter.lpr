@@ -9,7 +9,7 @@ program makerouter;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, SysUtils, Forms, makerouter_main, multisuite_context, multisuite_taskpanel;
+  Interfaces, Classes, Dialogs, SysUtils, Forms, makerouter_main, multisuite_context, multisuite_taskpanel, multisuite_taskrefs;
 
 {$R *.res}
 
@@ -17,6 +17,8 @@ var
   F: TMakeRouterForm;
   C: TSuiteContext;
   FN: string;
+  Inputs: TStringList;
+  I: Integer;
 begin
   RequireDerivedFormResource := False;
   Application.Title := 'MakeRouter';
@@ -27,7 +29,18 @@ begin
     FN := ExpandFileName(ParamStr(1));
   Application.CreateForm(TMakeRouterForm, F);
   F.Caption := ContextCaption(F.Caption, C);
-  if (FN <> '') and FileExists(FN) then F.OpenFile(FN);
+  if (FN <> '') and FileExists(FN) then F.OpenFile(FN)
+  else if C.NewFileName<>'' then
+  begin
+    Inputs:=TStringList.Create;
+    try
+      try
+        SuiteTaskInputs(C.TaskFile,['.dxf','.svg'],Inputs,True);
+        for I:=0 to Inputs.Count-1 do F.ImportVectors(Inputs[I]);
+      except on E:Exception do ShowMessage(E.Message); end;
+      F.SetTaskTarget(C.NewFileName);
+    finally Inputs.Free; end;
+  end;
   ShowSuiteTaskPanel(F, C.TaskFile); F.Show;
   Application.Run;
 end.

@@ -207,6 +207,7 @@ type
   public
     { abre uma montagem .massembly (menu Abrir e --file da suite) }
     procedure OpenFile(const FN: string);
+    procedure SetTaskTarget(const FN: string);
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
   end;
@@ -884,6 +885,12 @@ begin
   except
     on E: Exception do MessageDlg('Nao foi possivel abrir', E.Message, mtError, [mbOK], 0);
   end;
+end;
+
+procedure TMultiAssemblyForm.SetTaskTarget(const FN: string);
+begin
+  if (FN<>'') and SameText(ExtractFileExt(FN),'.massembly') and not FileExists(FN) then
+    P.FileName:=ExpandFileName(FN);
 end;
 
 procedure TMultiAssemblyForm.OpenProjectClick(Sender: TObject);

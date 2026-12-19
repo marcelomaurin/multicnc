@@ -528,3 +528,17 @@ Pendências da fase 7 (levantadas em 26/10):
 - O modelo recebe o cadastro de recursos (sem contatos ou conteúdo de documentos) e pode propor alocações e prazos. As sugestões ficam no plano para revisão, sem criar recursos antes do aceite.
 - Aceitar a tarefa aplica alocações existentes ou cria novos materiais e papéis genéricos, em transação única com desfazer. Máquinas e IA precisam estar previamente cadastradas. Quantidade, unidade e capacidade são verificadas; atribuições manuais existentes não são sobrescritas.
 - Novos testes verificam que recursos são criados apenas no aceite, quantidade e origem IA, prazo e desfazer. CI pendente.
+
+
+### Entrega de tarefas aos aplicativos e seleção documental por IA
+- Contrato v1 preserva inputs e references, informa ferramenta e saídas previstas.
+  Para placa, o pacote Gerber/Excellon existente é referenciado a partir do documento MakePCB.
+- Leitor comum de referências filtra formatos e existência, não baixa URLs e mantém compatibilidade com contextos antigos.
+- Novas tarefas MultiPhysics importam uma montagem vinculada; MultiSlicer importa malhas disponíveis;
+  MakeRouter importa DXF/SVG; LaserArt importa SVG; LaserPCB/RouterPCB recebem diretório Gerber inequívoco.
+  Se houver múltiplas montagens ou pacotes PCB, usuário escolhe manualmente. Projetos existentes não são reimportados.
+- MultiAssembly, MultiSlicer e MakeRouter recebem o destino de salvamento. MultiAssembly ainda requer inserção real de geometria;
+  MultiCAM ainda não possui importador CAD completo. Exportação de G-code múltiplo ainda requer vínculo explícito.
+- Botão Decompor com IA habilitado. Catálogo documental envia apenas nomes e identificadores após confirmação;
+  o plano pode selecionar referências existentes, nunca inventar caminhos. Não há leitura do conteúdo nem RAG nesta entrega.
+- Testes de regressão adicionados; CI Linux/Win64 e teste manual dos aplicativos pendentes.

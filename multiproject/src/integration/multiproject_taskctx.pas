@@ -6,7 +6,7 @@ function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFil
 procedure PJWriteTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string);
 procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
 implementation
-uses multiproject_artifacts, multiproject_types;
+uses multiproject_artifacts, multiproject_types, multiproject_kinds, jsonparser;
 procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
 var A: TJSONArray; I: Integer; S: string; J: TJSONData;
 begin
@@ -31,7 +31,7 @@ begin
 end;
 
 function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string): TJSONObject;
-var A, Inputs, Criteria, Refs: TJSONArray; Spec, O: TJSONObject; I: Integer; Pred: TPJTask; Base, ProjectBase: string;
+var A, Inputs, Criteria, Refs, Outputs: TJSONArray; Spec, O: TJSONObject; I: Integer; Pred: TPJTask; Base, ProjectBase: string;
   procedure AddReference(const Value, SourceId, Role, Hash: string);
   var FN, Relative: string; R: TJSONObject;
   begin
@@ -48,6 +48,25 @@ var A, Inputs, Criteria, Refs: TJSONArray; Spec, O: TJSONObject; I: Integer; Pre
     end;
     if Hash <> '' then R.Add('hash', Hash);
     Refs.Add(R);
+  end;
+  procedure AddPCBExports(Pred: TPJTask);
+  var FN, Folder, PCBName: string; L: TStringList; J: TJSONData; K: Integer;
+  begin
+    FN:=PJArtifactFile(Pred,ProjectFile);
+    if not SameText(ExtractFileExt(FN),'.mpcb') or not FileExists(FN) then Exit;
+    L:=TStringList.Create; J:=nil;
+    try
+      try
+        L.LoadFromFile(FN); J:=GetJSON(L.Text);
+        if not (J is TJSONObject) then Exit;
+        PCBName:=Trim(TJSONObject(J).Get('name',''));
+        for K:=1 to Length(PCBName) do
+          if not (PCBName[K] in ['A'..'Z','a'..'z','0'..'9','-','_']) then PCBName[K]:='_';
+        if PCBName='' then PCBName:='placa';
+        Folder:=ExtractFilePath(FN)+PCBName+'_gerber';
+        if DirectoryExists(Folder) then AddReference(Folder,Pred.Id,'input','');
+      except on E: Exception do begin end; end;
+    finally J.Free; L.Free; end;
   end;
   procedure AddDocuments(Raw: TJSONObject; const SourceId: string);
   var D: TJSONArray; N: Integer; Value: string;
@@ -71,6 +90,12 @@ begin
   Refs := TJSONArray.Create; Result.Add('references', Refs);
   Result.Add('notes', T.Notes);
   Result.Add('target', ExtractRelativePath(Base, ExpandFileName(ArtifactFile)));
+  Result.Add('tool', PJKindInfo(T.Kind).ToolName);
+  Outputs:=TJSONArray.Create;
+  Outputs.Add(TJSONObject.Create(['role','primary','path',ExtractRelativePath(Base,ExpandFileName(ArtifactFile))]));
+  if PJKindInfo(T.Kind).Fabrication and not PJIsGCode(ArtifactFile) then
+    Outputs.Add(TJSONObject.Create(['role','gcode','path',ExtractRelativePath(Base,ChangeFileExt(ExpandFileName(ArtifactFile),'.gcode'))]));
+  Result.Add('expected_outputs',Outputs);
   AddDocuments(P.Raw, '');
   AddDocuments(T.Raw, T.Id);
   Result.Add('format', 'MultiProject.Task'); Result.Add('schema_version', 1);
@@ -99,6 +124,7 @@ begin
         begin
           Inputs.Add(ExtractRelativePath(Base, PJArtifactFile(Pred, ProjectFile)));
           AddReference(Pred.Artifact.Path, Pred.Id, 'input', Pred.Artifact.Hash);
+          if (T.Kind=tkPCBFab) and (Pred.Kind=tkElectronics) then AddPCBExports(Pred);
         end;
         AddDocuments(Pred.Raw, Pred.Id);
       end;

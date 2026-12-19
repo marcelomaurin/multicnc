@@ -15,7 +15,7 @@ interface
 uses
   Classes, SysUtils, Math, StrUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
   ComCtrls, Spin, LCLType, IniFiles, multisuite_numfmt, multisuite_controls, multisuite_icons,
-  multisuite_context, multiphysics_types, multiphysics_materials, multiphysics_vector,
+  multisuite_context, multisuite_taskrefs, multiphysics_types, multiphysics_materials, multiphysics_vector,
   multiphysics_geometry, multiphysics_mesh, multiphysics_project, multiphysics_analysis,
   multiphysics_scenario, multiphysics_environment, multiphysics_rigidbody,
   multiphysics_buoyancy, multiphysics_runtime, multiphysics_runtime_types,
@@ -516,6 +516,7 @@ begin
 end;
 
 procedure TMultiPhysicsForm.ApplySuiteContext(const Ctx: TSuiteContext);
+var Inputs: TStringList;
 begin
   if (Ctx.FileName <> '') and FileExists(Ctx.FileName) then
   begin
@@ -531,6 +532,14 @@ begin
       SetStatus('O destino ja existe. Abra o arquivo para evitar sobrescrever.')
     else if SameText(ExtractFileExt(Ctx.NewFileName), MPHYS_EXT) then
     begin
+      Inputs:=TStringList.Create;
+      try
+        try
+          SuiteTaskInputs(Ctx.TaskFile,['.massembly'],Inputs);
+          if Inputs.Count=1 then ImportAssemblyFile(Inputs[0])
+          else if Inputs.Count>1 then Log.Lines.Add('Mais de uma montagem de entrada; selecione a correta manualmente.');
+        except on E:Exception do Log.Lines.Add('Contexto: '+E.Message); end;
+      finally Inputs.Free; end;
       P.FileName := Ctx.NewFileName;
       P.Name := ChangeFileExt(ExtractFileName(Ctx.NewFileName), '');
       P.Modified := True;

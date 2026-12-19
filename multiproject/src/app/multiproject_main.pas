@@ -703,10 +703,9 @@ begin
   GateBox.Caption:='Exigir liberacao antes de fabricar'; GateBox.Checked:=True;
   Btn(S,'Novo a partir de modelo...',16,724,290,sikFolder,@TemplateClick);
   Btn(S, 'Aplicar', 16, 644, 140, sikSave, @ObjectiveApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
-  with Btn(S, 'Decompor com IA', 166, 644, 140, sikWand, nil) do
+  with Btn(S, 'Decompor com IA', 166, 644, 140, sikWand, @GenerateAIClick) do
   begin
-    Enabled := False;
-    Hint := 'Decomposicao do objetivo pela IA: fase 9';
+    Hint := 'Propor tarefas, dependencias, recursos e prazos com IA';
     ShowHint := True;
   end;
 end;
@@ -2585,7 +2584,7 @@ end;
 procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
 var LLM: TAIUnifiedLLM; Config, ModelName, Endpoint, Reason: string; N: Integer; ConfigLoaded: Boolean;
 begin
-  if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Defina primeiro o objetivo do projeto',2); Exit; end;
+  if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Defina e aplique primeiro o objetivo do projeto',2); Exit; end;
   LLM := TAIUnifiedLLM.Create(nil);
   try
     try
@@ -2610,7 +2609,7 @@ begin
       end;
       if SameText(AILLMProviderKindName(LLM.ProviderKind),'antigravity') then raise Exception.Create('Provedor de agente CLI nao permitido para planejamento');
       if Trim(LLM.Model)='' then raise Exception.Create('Configure o modelo da IA');
-      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios, nomes/descricoes de tarefas e cadastro de recursos (sem contatos) ao provedor '+
+      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios, nomes/descricoes de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor '+
         AILLMProviderKindName(LLM.ProviderKind)+' / '+LLM.Model+'? Nenhum arquivo ou credencial do projeto sera enviado no prompt.',
         mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
       LLM.Stream := False; LLM.MaxTokens := 8000; LLM.Temperature := 0.2;
