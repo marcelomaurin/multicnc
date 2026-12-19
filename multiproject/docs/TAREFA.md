@@ -477,3 +477,25 @@ Pendências da fase 7 (levantadas em 26/10):
 - Manifesto de fontes limpas e QA em `setup/build-manifest-016.json` e `setup/qa-tests-016.json`.
 - Modelos instalados com o componente MultiProject; guia e capturas na documentação offline.
 - [Notas da edição](../../docs/SETUP_016.md) e [verificação da fase 6](../../docs/qa/multiproject-fase6-2026-10-22.md).
+
+
+## Correcao de integracao de artefatos e PostgreSQL (19/12/2026)
+
+- PJ-L04/PJ-L06: alteracao ou perda de validade de um artefato reseta os criterios
+  de aceite e desatualiza consumidores e dependencias posteriores, inclusive
+  marcos; sugestoes nao aceitas e canceladas preservam o estado. O desfazer
+  continua agrupando a conferencia.
+- PJ-L05: verificacao estrutural inicial do MultiAssembly (identidades e referencias)
+  e MultiPhysics (formato, pecas, condicoes e configuracao de estudo).
+  Nao equivale a ERC, analise de interferencia ou resultado de solver; a conclusao
+  da tarefa de validacao exige criterios e evidencia preenchidos pelo usuario.
+  Os documentos CAM/slicer/laser continuam exigindo G-code verificado.
+- PostgreSQL: pasta de artefatos escolhida localmente e separada do destino de
+  persistencia. Ao reabrir um projeto do banco, selecione a pasta original ou
+  use Nuvem > Definir pasta de artefatos. Sem pasta, planejamento continua
+  disponivel, mas iniciacao, revisao e conclusao sao bloqueadas.
+  Salvar copia em arquivo preserva o projeto ativo e recalcula caminhos relativos.
+  A pasta e local a sessao; nao ha sincronizacao de arquivos pelo banco.
+- Critérios funcionais: coluna de evidencia/justificativa editavel e persistida.
+- Regressao adicionada em test_multiproject_links. Compilacao Linux e Win64 e
+  teste com PostgreSQL real pendentes; nao declarar a fase pronta sem executa-los.
