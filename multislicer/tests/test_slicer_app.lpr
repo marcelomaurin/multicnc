@@ -16,6 +16,12 @@ var Header:TSuiteGCodeHeader; PrintBounds:TSuiteBounds;
   ObjList: TListBox; DelPartBtn: TSuiteButton;
 procedure Check(OK: Boolean; const Msg: string);
 begin if not OK then raise Exception.Create(Msg); end;
+{ em emulacao (ARM via qemu) o limite de tempo dos testes e maior; os limites de
+  desempenho crescem na mesma proporcao }
+function SlowFactor: Integer;
+begin
+  Result := Max(1, StrToIntDef(GetEnvironmentVariable('MULTICNC_TEST_TIMEOUT'), 30) div 30);
+end;
 type
   { cancela o fatiamento pelo relogio, como o usuario clicando em Cancelar }
   TCanceller = class
@@ -169,9 +175,7 @@ begin
     F.ViewControl3D.Orbit(30, 0);
     F.ViewControl3D.RenderNow;
     Writeln(Format('  quadro completo: %d ms', [F.ViewControl3D.LastRenderMS]));
-    { em emulacao (ARM via qemu) o limite de tempo dos testes e maior: o quadro tambem }
-    Check(F.ViewControl3D.LastRenderMS < 1500 * Max(1, StrToIntDef(GetEnvironmentVariable('MULTICNC_TEST_TIMEOUT'), 30) div 30),
-      'large mesh frame renders in reasonable time');
+    Check(F.ViewControl3D.LastRenderMS < 1500 * SlowFactor, 'large mesh frame renders in reasonable time');
     F.ViewControl3D.Interactive := True;
     F.ViewControl3D.Orbit(30, 0);
     F.ViewControl3D.RenderNow;
@@ -179,7 +183,7 @@ begin
     F.ViewControl3D.Orbit(30, 0);
     F.ViewControl3D.RenderNow;
     Writeln(Format('  quadros seguintes ao girar: %d ms', [F.ViewControl3D.LastRenderMS]));
-    Check(F.ViewControl3D.LastRenderMS < 150, 'orbiting a 200k-triangle part stays interactive');
+    Check(F.ViewControl3D.LastRenderMS < 150 * SlowFactor, 'orbiting a 200k-triangle part stays interactive');
     F.ViewControl3D.Interactive := False;
     { fatiamento em thread: a tela segue viva e Cancelar para logo }
     Canc := TCanceller.Create; Tm := TTimer.Create(nil);
@@ -190,7 +194,7 @@ begin
       Writeln(Format('  cancelar o fatiamento: %d ms', [GetTickCount64 - T0]));
       Check(TCanceller(Canc).WasSlicing, 'UI events run while slicing (thread)');
       Check(Raised and not F.Slicing and not F.ProgramReady, 'cancel stops slicing without a program');
-      Check(GetTickCount64 - T0 < 5000, 'cancel answers quickly');
+      Check(GetTickCount64 - T0 < 5000 * SlowFactor, 'cancel answers quickly');
       Check(TControl(F.FindComponent('CancelSlice')).Visible = False, 'cancel button hidden after slicing');
     finally
       Tm.Free; Canc.Free;
