@@ -139,6 +139,7 @@ type
     FMaterials: TMaterialDefs;
     MaterialBox, MaterialKindBox: TComboBox;
     FActiveMaterial: TMaterialDef;
+    FTemperatureAdjustment: string;
     MaterialSourceBtn: TSuiteButton;
     FilamentKindBox, FilamentBrandBox, FilamentModelBox: TComboBox;
     HotendFirst, Hotend, BedFirst, BedTemp, FanPct, FanLayer: TSpinEdit;
@@ -250,6 +251,7 @@ type
     procedure ReloadMaterials(const SelectName: string);
     procedure ApplyPrinter(const P: TPrinterDef);
     procedure ApplyMaterial(const AMat: TMaterialDef);
+    procedure AdaptMaterialTemperatures;
     procedure RefreshProfileNotes;
     procedure SliceClick(Sender: TObject);
     procedure ValidateClick(Sender: TObject);
@@ -1787,6 +1789,7 @@ begin
     Errors.Add(Format('Temperatura do bico acima do limite do perfil (%d C).', [LimitHotend.Value]));
   if HeatedBedBox.Checked and (Max(BedFirst.Value, BedTemp.Value) > LimitBed.Value) then
     Errors.Add(Format('Temperatura da mesa acima do limite do perfil (%d C).', [LimitBed.Value]));
+  if FTemperatureAdjustment <> '' then Warnings.Add(FTemperatureAdjustment);
   if not FHasMachine then Exit;
   if Max(HotendFirst.Value, Hotend.Value) > FMachine.MaxHotend then
     Errors.Add(Format('Temperatura do bico acima do limite da %s (%.0f C).', [FMachine.Model, FMachine.MaxHotend]));
@@ -3135,6 +3138,11 @@ begin
   Result.Extruder := TExtruderKind(Max(0, ExtruderChoice.ItemIndex));
   Result.MaxPrintSpeed := LimitPrint.Value; Result.MaxTravelSpeed := LimitTravel.Value;
   Result.MaxZSpeed := LimitZ.Value; Result.MaxHotendTemp := LimitHotend.Value; Result.MaxBedTemp := LimitBed.Value;
+  if FHasMachine then
+  begin
+    Result.MaxHotendTemp := Min(Result.MaxHotendTemp, Floor(FMachine.MaxHotend));
+    Result.MaxBedTemp := Min(Result.MaxBedTemp, Floor(FMachine.MaxBed));
+  end;
   Result.HeatedBed := HeatedBedBox.Checked;
   Result.StartGCode := TrimRight(StartMemo.Text);
   Result.EndGCode := TrimRight(EndMemo.Text);
@@ -3261,11 +3269,47 @@ begin
   finally
     FUpdating := False;
   end;
+  AdaptMaterialTemperatures;
+end;
+
+procedure TMultiSlicerForm.AdaptMaterialTemperatures;
+var SavedUpdating: Boolean; HMax, BMax: Integer; TemperatureChanged: Boolean;
+  procedure Cap(Field: TSpinEdit; Limit: Integer);
+  begin
+    if Field.Value > Limit then
+    begin
+      Field.Value := Limit;
+      TemperatureChanged := True;
+    end;
+  end;
+begin
+  if (HotendFirst = nil) or (BedFirst = nil) or (LimitHotend = nil) or (LimitBed = nil) then Exit;
+  FTemperatureAdjustment := '';
+  HMax := LimitHotend.Value;
+  BMax := LimitBed.Value;
+  if FHasMachine then
+  begin
+    HMax := Min(HMax, Floor(FMachine.MaxHotend));
+    BMax := Min(BMax, Floor(FMachine.MaxBed));
+  end;
+  SavedUpdating := FUpdating;
+  FUpdating := True;
+  TemperatureChanged := False;
+  try
+    Cap(HotendFirst, HMax); Cap(Hotend, HMax);
+    if not HeatedBedBox.Checked then BMax := 0;
+    Cap(BedFirst, BMax); Cap(BedTemp, BMax);
+  finally
+    FUpdating := SavedUpdating;
+  end;
+  if TemperatureChanged then
+    FTemperatureAdjustment := Format('Temperaturas ajustadas aos limites da impressora: bico ate %d C; mesa ate %d C.', [HMax, BMax]);
 end;
 
 procedure TMultiSlicerForm.ApplyMaterial(const AMat: TMaterialDef);
 begin
   FActiveMaterial := AMat;
+  FTemperatureAdjustment := '';
   FUpdating := True;
   try
     HotendFirst.Value := AMat.HotendFirst; Hotend.Value := AMat.Hotend;
@@ -3285,6 +3329,7 @@ begin
   finally
     FUpdating := False;
   end;
+  AdaptMaterialTemperatures;
 end;
 
 procedure TMultiSlicerForm.RefreshProfileNotes;
@@ -3337,6 +3382,11 @@ begin
       MaterialNote.Font.Color := clSuiteWarning;
     end
     else MaterialNote.Caption := '';
+    if FTemperatureAdjustment <> '' then
+    begin
+      MaterialNote.Caption := FTemperatureAdjustment;
+      MaterialNote.Font.Color := clSuiteWarning;
+    end;
     MaterialDeleteBtn.Enabled := not FMaterials[K].BuiltIn;
   end;
 end;
@@ -3504,6 +3554,15 @@ begin
   Model := FilamentModelBox.Text;
   if (Model = '') or not FindFilament(Kind, Brand, Model, Spec) then Exit;
 
+  FActiveMaterial := Default(TMaterialDef);
+  FActiveMaterial.Name := Spec.Brand + ' ' + Spec.Model;
+  FActiveMaterial.Kind := Spec.Kind;
+  FActiveMaterial.Brand := Spec.Brand;
+  FActiveMaterial.Product := Spec.Model;
+  FActiveMaterial.RetractBowden := Spec.RetractBowden;
+  FActiveMaterial.RetractDirect := Spec.RetractDirect;
+  FActiveMaterial.Notes := Spec.Notes;
+  FTemperatureAdjustment := '';
   FUpdating := True;
   try
     HotendFirst.Value := Spec.HotendFirst;
@@ -3532,6 +3591,7 @@ begin
     WriteLastChoice('filament_model', Model);
   end;
 
+  AdaptMaterialTemperatures;
   SettingsChanged(Sender);
 end;
 
@@ -3743,6 +3803,8 @@ end;
 procedure TMultiSlicerForm.SettingsChanged(Sender: TObject);
 begin
   if FUpdating then Exit;
+  if (Sender = LimitBed) or (Sender = LimitHotend) or (Sender = HeatedBedBox) then
+    AdaptMaterialTemperatures;
   if not FLoadingProject and not FDirty then
   begin
     FDirty := True;
@@ -3969,6 +4031,10 @@ end;
 function TMultiSlicerForm.Settings: TSliceSettings;
 var I: Integer; B: TBox3; Err: string; PX, PY, PZ, PD: Double;
 begin
+  if (FActiveMaterial.HotendMin > 0) and (Min(HotendFirst.Value, Hotend.Value) < FActiveMaterial.HotendMin) then
+    raise Exception.Create('Temperatura do bico abaixo da faixa do material: impressora e filamento incompativeis com este ajuste.');
+  if (FActiveMaterial.BedMin > 0) and (Min(BedFirst.Value, BedTemp.Value) < FActiveMaterial.BedMin) then
+    raise Exception.Create('Temperatura da mesa abaixo da faixa do material: impressora e filamento incompativeis com este ajuste.');
   Result := DefaultSliceSettings;
   Result.Printer := DefaultPrinterProfile;
   Result.Printer.Name := CurrentPrinter.Name;
@@ -3980,6 +4046,11 @@ begin
   Result.FirstLayerHotendTemp := HotendFirst.Value;
   Result.MaxPrintSpeed := LimitPrint.Value; Result.MaxTravelSpeed := LimitTravel.Value;
   Result.MaxZSpeed := LimitZ.Value; Result.MaxHotendTemp := LimitHotend.Value; Result.MaxBedTemp := LimitBed.Value;
+  if FHasMachine then
+  begin
+    Result.MaxHotendTemp := Min(Result.MaxHotendTemp, Floor(FMachine.MaxHotend));
+    Result.MaxBedTemp := Min(Result.MaxBedTemp, Floor(FMachine.MaxBed));
+  end;
   Result.HeatedBed := HeatedBedBox.Checked;
   if Result.HeatedBed then
   begin

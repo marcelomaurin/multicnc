@@ -15,11 +15,11 @@ begin
       Check(FindPrinterProfile(M.Brand,M.Model,P),'controller lookup '+M.Model);
       Check((P.VolumeX=M.X) and (P.VolumeY=M.Y) and (P.VolumeZ=M.Z),'consistent volumes');
       Check(P.CatalogOnly and (P.BaudRate=0),'no invented raw serial support');
-      Check((P.SourceURL=M.SourceURL) and (P.VerifiedOn='2026-10-15'),'source/date');
+      Check((P.SourceURL=M.SourceURL) and (P.VerifiedOn=M.VerifiedOn),'source/date');
       GetPrinterModels(M.Brand,Names);Check(Names.IndexOf(M.Model)>=0,'UI model list');
       D:=MachinePrinterDef(C[K],'Oficina',0,0,0);
       Check((D.VendorWorkflow<>'') and (D.StartGCode='') and (D.EndGCode=''),'vendor workflow');
-      Check(SameValue(D.Nozzle,0.4) and SameValue(D.FilamentDiameter,1.75) and (D.MaxPrintSpeed>0),'dimensional defaults');
+      Check(SameValue(D.Nozzle,M.Nozzle) and SameValue(D.FilamentDiameter,M.Filament) and (D.MaxPrintSpeed>0),'dimensional defaults');
       Check(FindPrinter(B,M.Brand+' '+M.Model)>=0,'slicer preset list');
       O:=PrinterToJSON(D);
       try D2:=PrinterFromJSON(O);Check(SamePrinter(D,D2),'metadata round trip');finally O.Free;end;
@@ -33,7 +33,15 @@ begin
     Check(C[FindMachine('Prusa','MK4S')].Model='Original Prusa MK4S','MK4S not MK4');
     Check(FindPrinterProfile('Bambu Lab','X1 Carbon',P) and (P.MaxBedTemp=110),'X1C conservative voltage limit');
     Check(FindPrinterProfile('Creality','Ender-3 V2',P) and not P.CatalogOnly and (P.BaudRate=115200),'legacy behavior');
-    Check(PRINTER_PROFILE_COUNT=26,'26 controller models');
-    Writeln('PASS: 11 researched FDM models, exact variants, sources, persistence, compatibility and legacy profiles');
+    Check(Length(B)=Length(C)+2,'all technical models appear as slicer presets');
+    Check(FindPrinter(B,'Creality Ender-3 V2 Neo')>=0,'dedicated native Neo preset');
+    Check(PRINTER_PROFILE_COUNT=40,'40 controller models');
+    Check(C[FindMachine('UltiMaker','S7')].Extruder=ekBowden,'UltiMaker uses Bowden');
+    Check(C[FindMachine('UltiMaker','S7')].FilamentDia=2.85,'UltiMaker preserves 2.85 mm filament');
+    Check(C[FindMachine('Flashforge','Adventurer 5M')].MaxSpeed=0,'travel speed is not a print-speed claim');
+    Check(C[FindMachine('Flashforge','Adventurer 5M')].MaxTravelSpeed=600,'travel speed retained separately');
+    Check(FindMachine('Creality','Ender-3 V2 Unknown')=-1,'unknown legacy variant not mapped to base model');
+    Check(FindMachine('Sovol','SV06 ACE')=-1,'SV06 ACE does not inherit SV06');
+    Writeln('PASS: 24 researched FDM models, exact variants, sources, persistence, compatibility and legacy profiles');
   finally Names.Free;end;
 end.

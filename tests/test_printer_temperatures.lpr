@@ -63,7 +63,7 @@ begin
 
   // Test Prusa Research MK4 profile specs
   Check(FindPrinterProfile('Prusa Research', 'Original Prusa MK4', P), 'Found Prusa MK4 profile');
-  Check(P.MaxHotendTemp = 300, 'Prusa MK4 max hotend temp is 300');
+  Check(P.MaxHotendTemp = 290, 'Prusa MK4 max hotend temp is 290');
   Check(P.MaxBedTemp = 120, 'Prusa MK4 max bed temp is 120');
 
   // Test thermal validators

@@ -37,6 +37,7 @@ type
     HomeCmd: string;                 { 'G28' ou 'G28 W' (Prusa) }
     Leveling: string;                { '' manual, 'M420 S1' malha salva, 'G29' / 'G80' mede }
     LevelingName: string;
+    MaxTravelSpeed: Double;
     PrintSpeed, MaxSpeed: Double;    { mm/s: recomendada e limite }
     RetractLen, RetractSpeed: Double;
     Source: string;
@@ -48,7 +49,7 @@ function MachineCatalog: TMachineSpecs;
 procedure GetMachineBrands(AList: TStrings);
 procedure GetMachineModels(const ABrand: string; AList: TStrings);
 { procura por marca + modelo (sem diferenca de maiusculas, espacos ou hifens);
-  aceita modelo com sufixo ("Ender-3 V2 Neo" acha "Ender-3 V2"). -1 = nao achou }
+  variantes conhecidas sao distintas; -1 = nao achou }
 function FindMachine(const ABrand, AModel: string): Integer;
 function MachineStartGCode(const M: TMachineSpec): string;
 function MachineEndGCode(const M: TMachineSpec): string;
@@ -76,6 +77,7 @@ begin
   M.MaxHotend := AMaxHotend; M.MaxBed := AMaxBed;
   M.HomeCmd := AHome;
   M.Leveling := ALevel; M.LevelingName := ALevelName;
+  M.MaxTravelSpeed := 0; // no independently verified travel ceiling for legacy profiles
   M.PrintSpeed := ASpeed; M.MaxSpeed := AMaxSpeed;
   M.RetractLen := ARetract; M.RetractSpeed := ARetractSpeed;
   M.Source := ASource;
@@ -89,19 +91,21 @@ begin
   if Length(Catalog) > 0 then Exit;
   { Creality }
   Add('Creality', 'Ender-3', 220, 220, 250, ekBowden, 260, 110, 'G28', '', 'manual',
-    50, 180, 0, 0, 'Cura creality_ender3; MatterHackers');
+    50, 100, 0, 0, 'Creality official comparison; Cura creality_ender3; MatterHackers');
   Add('Creality', 'Ender-3 Pro', 220, 220, 250, ekBowden, 260, 110, 'G28', '', 'manual',
-    50, 180, 0, 0, 'Cura creality_ender3pro');
-  Add('Creality', 'Ender-3 V2', 220, 220, 250, ekBowden, 255, 110, 'G28', '', 'manual',
-    50, 120, 0, 0, 'Ficha Creality / 3dprintingspace');
+    50, 100, 0, 0, 'https://store.creality.com/ca/blogs/all/ender-series-3d-printers-parameter-comparison');
+  Add('Creality', 'Ender-3 V2', 220, 220, 250, ekBowden, 260, 100, 'G28', '', 'manual',
+    50, 100, 0, 0, 'https://store.creality.com/ca/blogs/all/ender-series-3d-printers-parameter-comparison');
+  Add('Creality', 'Ender-3 V2 Neo', 220, 220, 250, ekBowden, 260, 100, 'G28', 'M420 S1', 'CR Touch (malha salva)',
+    50, 120, 0, 0, 'https://www.crealitycloud.com/es/product/fff-3d-printer/Ender-3-V2-Neo-62dfc03df7f9b52fafaa86d6');
   Add('Creality', 'Ender-3 S1', 220, 220, 270, ekDirect, 260, 100, 'G28', 'M420 S1', 'CR Touch (malha salva)',
     60, 150, 0.8, 40, 'Cura creality_ender3s1; MatterHackers');
   Add('Creality', 'Ender-3 V3 SE', 220, 220, 250, ekDirect, 260, 100, 'G28', 'M420 S1', 'automatico (malha salva)',
     180, 250, 0.8, 40, 'Cura creality_ender3v3se');
-  Add('Creality', 'CR-10', 300, 300, 400, ekBowden, 260, 110, 'G28', '', 'manual',
+  Add('Creality', 'CR-10', 300, 300, 400, ekBowden, 260, 100, 'G28', '', 'manual',
     50, 100, 0, 0, 'Cura creality_cr10');
-  Add('Creality', 'Ender-5 Pro', 220, 220, 300, ekBowden, 260, 125, 'G28', '', 'manual',
-    80, 180, 0, 0, 'Cura creality_ender5; ficha Creality (Capricorn, V4.2.2)');
+  Add('Creality', 'Ender-5 Pro', 220, 220, 300, ekBowden, 260, 110, 'G28', '', 'manual',
+    50, 100, 0, 0, 'https://store.creality.com/ca/blogs/all/ender-series-3d-printers-parameter-comparison');
   { Prusa Research }
   Add('Prusa Research', 'Original Prusa i3 MK3S+', 250, 210, 210, ekDirect, 300, 120, 'G28 W', 'G80', 'SuperPINDA (mede a malha)',
     60, 200, 0.8, 35, 'Cura prusa_i3_mk3; ficha Prusa');
@@ -130,6 +134,10 @@ begin
     M:=FDM_MODELS[I];
     Add(M.Brand,M.Model,M.X,M.Y,M.Z,ekDirect,M.MaxHotend,M.MaxBed,'','','perfil oficial',
       50,M.MaxSpeed,0,0,M.SourceURL);
+    Catalog[High(Catalog)].Nozzle:=M.Nozzle;
+    Catalog[High(Catalog)].FilamentDia:=M.Filament;
+    if M.Extruder=fdeBowden then Catalog[High(Catalog)].Extruder:=ekBowden;
+    Catalog[High(Catalog)].MaxTravelSpeed:=M.MaxTravelSpeed;
     Catalog[High(Catalog)].VendorWorkflow:=M.Workflow;
   end;
 end;
@@ -221,12 +229,7 @@ begin
       Result := I;
       BestLen := Length(M);
     end;
-    { modelo com sufixo: fica com o mais longo contido no texto do usuario }
-    if (Pos(CM, M) = 1) and (Length(CM) > BestLen) then
-    begin
-      Result := I;
-      BestLen := Length(CM);
-    end;
+
   end;
 end;
 
@@ -304,7 +307,7 @@ begin
   if WorkX > 0 then Result.BedX := WorkX else Result.BedX := M.BedX;
   if WorkY > 0 then Result.BedY := WorkY else Result.BedY := M.BedY;
   if WorkZ > 0 then Result.BedZ := WorkZ else Result.BedZ := M.BedZ;
-  Result.MaxPrintSpeed := IfThen(M.MaxSpeed>0,M.MaxSpeed,150); Result.MaxTravelSpeed := IfThen(M.MaxSpeed>0,M.MaxSpeed,200); Result.MaxZSpeed := 5;
+  Result.MaxPrintSpeed := IfThen(M.MaxSpeed>0,M.MaxSpeed,150); Result.MaxTravelSpeed := IfThen(M.MaxTravelSpeed>0,M.MaxTravelSpeed,200); Result.MaxZSpeed := 5;
   Result.MaxHotendTemp := Floor(M.MaxHotend); Result.MaxBedTemp := Floor(M.MaxBed);
   Result.Nozzle := M.Nozzle;
   Result.FilamentDiameter := M.FilamentDia;

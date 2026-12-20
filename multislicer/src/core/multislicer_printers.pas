@@ -50,6 +50,8 @@ const
 
 implementation
 
+uses multislicer_machines;
+
 const
   ENDER3_START =
     '; Creality Ender-3: aquece, referencia e linha de purga na borda esquerda' + LineEnding +
@@ -96,22 +98,20 @@ begin
 end;
 
 function BuiltinPrinters: TPrinterDefs;
-var I:Integer;M:TFDMModel;
+var I, N: Integer; C: TMachineSpecs;
 begin
-  SetLength(Result, 3+FDM_MODEL_COUNT);
-  { Ender-3 original: mesa 235 mm, area util usual 220 x 220 x 250, Bowden }
+  C := MachineCatalog;
+  SetLength(Result, Length(C) + 2); // catalog plus the two generic profiles
   Result[0] := Def('Creality Ender-3', 220, 220, 250, sfMarlin, ekBowden, ENDER3_START, ENDER3_END);
+  Result[0].MaxPrintSpeed := 100;
   Result[1] := Def('Generic Marlin', 220, 220, 250, sfMarlin, ekDirect, '', '');
   Result[2] := Def('Generic Klipper', 220, 220, 250, sfKlipper, ekDirect, '', '');
-  for I:=0 to FDM_MODEL_COUNT-1 do begin
-    M:=FDM_MODELS[I];
-    Result[I+3]:=Def(M.Brand+' '+M.Model,M.X,M.Y,M.Z,sfMarlin,ekDirect,'','');
-    Result[I+3].Nozzle:=M.Nozzle;Result[I+3].FilamentDiameter:=M.Filament;
-    Result[I+3].MaxHotendTemp:=M.MaxHotend;Result[I+3].MaxBedTemp:=M.MaxBed;
-    if M.MaxSpeed>0 then begin
-      Result[I+3].MaxPrintSpeed:=M.MaxSpeed;Result[I+3].MaxTravelSpeed:=M.MaxSpeed;
-    end;
-    Result[I+3].VendorWorkflow:=M.Workflow;Result[I+3].SourceURL:=M.SourceURL;
+  N := 3;
+  for I := 0 to High(C) do
+  begin
+    if SameText(C[I].Brand, 'Creality') and SameText(C[I].Model, 'Ender-3') then Continue;
+    Result[N] := MachinePrinterDef(C[I], '', 0, 0, 0);
+    Inc(N);
   end;
 end;
 

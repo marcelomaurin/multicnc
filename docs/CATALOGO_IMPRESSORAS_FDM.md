@@ -1,3 +1,34 @@
+# Atualizacao de 01/11/2026
+
+O catalogo tecnico do MultiSlicer passa de **28 para 42 modelos, em 11 marcas**. O MultiCNC passa de 26 para 40 modelos. Foram incluidos 14 modelos e cinco marcas: Sovol, QIDI, Flashforge, UltiMaker e Raise3D. Cada novo cadastro registra fonte oficial e data de verificacao; os anteriores preservam a data original.
+
+Corrigidos limites divergentes: Ender-3/Pro/V2 (velocidade maxima de impressao 100 mm/s), V2 (bico 260 C e mesa 100 C), Ender-5 Pro (mesa 110 C nos dois aplicativos e velocidade 100 mm/s), CR-10 (mesa 100 C, limite conservador ja usado pelo controlador), MK4 (bico 290 C nos dois aplicativos) e Mega S (250 C, limite conservador ja usado pelo slicer).
+
+O importador agora preserva bico, diametro de filamento e extrusora Bowden/direta. Velocidade de deslocamento tem campo separado: 600 mm/s de deslocamento da Flashforge nao vira velocidade maxima de impressao. Zero significa nao cadastrado. Velocidades recomendadas e limites desconhecidos estao nas observacoes; nao sao tratados como limites publicados.
+
+| Marca/modelo novo | Volume X/Y/Z (mm) | Bico/mesa max. (C) | Filamento (mm) | Extrusora | Fonte |
+|---|---|---|---|---|---|
+| Creality Ender-3 V2 Neo | 220 x 220 x 250 | 260/100 | 1.75 | Bowden | [Fabricante](https://www.crealitycloud.com/es/product/fff-3d-printer/Ender-3-V2-Neo-62dfc03df7f9b52fafaa86d6) |
+| Creality Ender-3 V3 KE | 220 x 220 x 240 | 300/100 | 1.75 | Direct | [Fabricante](https://www.creality.com/compare/compare-ender-3-v3-series) |
+| Sovol SV06 | 220 x 220 x 250 | 300/100 | 1.75 | Direct | [Fabricante](https://www.sovol.tech/products/sovol-sv06-3d-printer) |
+| Sovol SV06 Plus | 300 x 300 x 340 | 300/100 | 1.75 | Direct | [Fabricante](https://www.sovol.tech/products/sovol-sv06plus-3d-printer) |
+| Sovol SV07 Plus | 300 x 300 x 350 | 300/100 | 1.75 | Direct | [Fabricante](https://www.sovol3d.com/blogs/news/sovol-sv07-vs-sv07-plus-comparison) |
+| QIDI Q1 Pro | 245 x 245 x 240 | 350/120 | 1.75 | Direct | [Fabricante](https://us.qidi3d.com/products/q1-pro-3d-printer) |
+| QIDI Plus4 | 305 x 305 x 280 | 370/120 | 1.75 | Direct | [Fabricante](https://us.qidi3d.com/blogs/news/qidi-3d-printer-comparison) |
+| Flashforge Adventurer 5M | 220 x 220 x 220 | 280/110 | 1.75 | Direct | [Fabricante](https://en.fss.flashforge.com/10000/software/3e6cd3b54f2c29a7a662c8f397e1ecc6.pdf) |
+| Flashforge Adventurer 5M Pro | 220 x 220 x 220 | 280/110 | 1.75 | Direct | [Fabricante](https://en.fss.flashforge.com/10000/software/3e6cd3b54f2c29a7a662c8f397e1ecc6.pdf) |
+| UltiMaker S5 | 330 x 240 x 300 | 280/140 | 2.85 | Bowden | [Fabricante](https://ultimaker.com/3d-printers/s-series/ultimaker-s5/) |
+| UltiMaker S7 | 330 x 240 x 300 | 280/140 | 2.85 | Bowden | [Fabricante](https://um-support-files.ultimaker.com/manuals/user-manual/S7/PT-UltiMaker-S7-V1.2.pdf) |
+| Raise3D E2 | 330 x 240 x 240 | 300/110 | 1.75 | Direct | [Fabricante](https://www.raise3d.com/public/media/2023/06/Raise3D_E2-Technical-Specifications_V3.0.pdf) |
+| Raise3D Pro3 | 300 x 300 x 300 | 300/120 | 1.75 | Direct | [Fabricante](https://www.raise3d.com/pro3-series/) |
+| Bambu Lab P1P | 256 x 256 x 256 | 300/100 | 1.75 | Direct | [Fabricante](https://public-cdn.bambulab.com/store/bambulab-P1P-tech-specs.pdf) |
+
+A Ender-3 V2 Neo recebe perfil Marlin proprio, sem herdar o da V2. Os outros 13 novos cadastros exigem o fluxo oficial indicado. Todos os 42 modelos agora aparecem tambem como perfis na lista principal do MultiSlicer (mais dois genericos). Dimensoes e limites cadastrados nao representam validacao fisica, integracao de protocolo, controle de camara, troca de ferramentas ou suporte a duas extrusoras. E2 e Pro3 registram o volume nominal de uma extrusora; as restricoes de duas extrusoras constam nas observacoes e devem ser aplicadas no software oficial. Nenhum teto global de temperatura do controlador foi elevado. Variantes desconhecidas deixam de herdar silenciosamente os parametros de um modelo base.
+
+A documentacao anterior permanece abaixo como historico.
+
+---
+
 # Catálogo de impressoras FDM/FFF
 
 Pesquisa e implementação: 15/10/2026. Modelos de resina excluídos por solicitação do usuário.

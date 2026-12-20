@@ -2,11 +2,11 @@ program test_slicer_app;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces, Forms, Graphics, Classes, SysUtils, Math, Spin, StdCtrls, multislicer_main,
   multisuite_gcode_writer, multislicer_mesh, multislicer_pipeline, multislicer_stl, multislicer_types,
-  multislicer_userdata, multislicer_materials, multislicer_scene, multicad_camera, multislicer_quality,
+  multislicer_userdata, multislicer_materials, multislicer_printers, multislicer_scene, multicad_camera, multislicer_quality,
   multicnc_types, multicnc_equipment, ExtCtrls, Controls, ComCtrls, multislicer_meshcheck, fpjson, jsonparser, multisuite_controls,
   multislicer_resin_page, zipper, multisuite_i18n;
 var Header:TSuiteGCodeHeader; PrintBounds:TSuiteBounds;
-  MaterialPreview: TBitmap;
+  MaterialPreview: TBitmap; MaterialsForLimitTest: TMaterialDefs;
   SavedProject, ModelPath: TJSONData; RelativeModelPath: string;
   F: TMultiSlicerForm; Mesh: TMesh; G: TStringList; A, B: TVec3; Bx: TBox3; Pt: TPoint; T0: QWord;
   FN2, FNBig: string; I, J: Integer; Tri: TTriangle; LFino, LNormal, LRasc: Integer; TFino, TNormal, TRasc: Double;
@@ -106,6 +106,22 @@ begin
       'Ender-3 start/end G-code with purge line and {bed_y} expanded');
     Check((Pos('M104 S205', G.Text) > 0) and (Pos('M104 S200', G.Text) > 0) and (Pos('G1 E-5 F2700', G.Text) > 0),
       'PLA first-layer/other temperatures and Bowden retraction');
+    { A printer constrains both layer temperatures without changing the catalog. }
+    TSpinEdit(F.FindComponent('MaxBedTemp')).Value := 100;
+    F.SelectMaterial('Voolt3D ABS Natural');
+    Check((F.CurrentMaterial.BedFirst = 100) and (F.CurrentMaterial.Bed = 100), 'ABS bed adapted to printer limit');
+    F.ExportProgram(Output); G.LoadFromFile(Output);
+    Check(G.IndexOf('M190 S100') >= 0, 'export waits for reachable bed temperature');
+    Check((Pos('M190 S110', G.Text) = 0) and (Pos('M140 S110', G.Text) = 0), 'export never requests 110 C on a 100 C bed');
+    MaterialsForLimitTest := LoadMaterials;
+    Check(MaterialsForLimitTest[FindMaterial(MaterialsForLimitTest, 'Voolt3D ABS Natural')].Bed = 110, 'catalog remains unchanged by adaptation');
+    Check(FindMaterial(LoadMaterials, 'Voolt3D ABS Natural') >= 0, 'commercial source remains available');
+    F.SelectPrinter('Creality Ender-3');
+    F.SelectMaterial('Voolt3D ABS Natural');
+    Check(F.CurrentMaterial.Bed = 110, 'material defaults restored on reselect for capable printer');
+    TSpinEdit(F.FindComponent('MaxBedTemp')).Value := 100;
+    Check((F.CurrentMaterial.BedFirst = 100) and (F.CurrentMaterial.Bed = 100), 'lowering printer limit adapts current material');
+    F.SelectPrinter('Creality Ender-3');
     F.SelectMaterial('PETG');
     F.ExportProgram(Output); G.LoadFromFile(Output);
     Check((Pos('M109 S240', G.Text) > 0) and (Pos('M104 S235', G.Text) > 0) and (Pos('M190 S80', G.Text) > 0) and
@@ -470,6 +486,13 @@ begin
     EqBox.ItemIndex := 0; EqBox.OnChange(EqBox);
     Check(not F.HasMachine and (F.CurrentPrinter.Name = ReadLastChoice('printer')) and
       (ReadLastChoice('printer') <> 'Minha S1'), 'manual returns to the last printer profile chosen by hand');
+    F.SelectPrinter('Creality Ender-3 V2 Neo');
+    F.SelectMaterial('Voolt3D ABS Natural');
+    Check((F.CurrentPrinter.MaxBedTemp=100) and (F.CurrentMaterial.BedFirst=100) and (F.CurrentMaterial.Bed=100),'Neo applies printer bed limit to ABS');
+    Check(F.CurrentPrinter.VendorWorkflow='', 'Neo retains native Marlin export');
+    F.SelectPrinter('UltiMaker S7');
+    Check((F.CurrentPrinter.FilamentDiameter=2.85) and (F.CurrentPrinter.Extruder=ekBowden),'UltiMaker preset preserves filament and Bowden extruder');
+    F.SelectMaterial('PLA');
     F.SelectPrinter('Creality K2');
     Check((F.CurrentPrinter.BedX=260) and (F.CurrentPrinter.VendorWorkflow='Creality Print'),'K2 selected from slicer list');
     Before:=G.Text;Raised:=False;
@@ -575,7 +598,7 @@ begin
     FModel.ItemIndex := FModel.Items.IndexOf('ABS Alta Fluidez');
     FModel.OnChange(FModel);
     Check(TSpinEdit(F.FindComponent('HotendFirstLayer')).Value = 245, '3D Fila ABS Alta Fluidez hotend 245');
-    Check(TSpinEdit(F.FindComponent('BedFirstLayer')).Value = 110, '3D Fila ABS Alta Fluidez bed 110');
+    Check(TSpinEdit(F.FindComponent('BedFirstLayer')).Value = 100, '3D Fila ABS bed adapted to S1 limit');
 
     { Teste Etapa 4: Preenchimento salvo e modificado }
     InfEd := TSpinEdit(F.FindComponent('InfillDensity'));

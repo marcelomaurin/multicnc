@@ -34,17 +34,19 @@ begin
           K := FindMachine(Brands[I], Models[J]);
           Check(K >= 0, 'MultiCNC model missing in the catalog: ' + Brands[I] + ' ' + Models[J]);
           Check(FindPrinterProfile(Brands[I], Models[J], Prof), 'MultiCNC profile');
-          Check(SameValue(Cat[K].MaxHotend, Prof.MaxHotendTemp, 1) or (Cat[K].MaxHotend <= Prof.MaxHotendTemp + 30),
+          Check(SameValue(Cat[K].MaxHotend, Prof.MaxHotendTemp, 0.01) and SameValue(Cat[K].MaxBed, Prof.MaxBedTemp, 0.01),
             'hotend limit coherent: ' + Models[J]);
           Inc(N);
         end;
       end;
-      Check(N >= 15, 'all 15 MultiCNC printers checked');
+      Check(FindPrinterProfile('Creality','Ender-5 Pro',Prof) and (Prof.MaxBedTemp=110), 'controller Ender-5 bed is 110 C');
+    Check(N >= 15, 'all 15 MultiCNC printers checked');
     finally
       Brands.Free; Models.Free;
     end;
+    Check(Cat[FindMachine('Creality', 'Ender-3 V2')].MaxBed = 100, 'Ender-3 V2 bed limit is 100 C');
     Check(Model('Creality', 'Ender 3') = 'Ender-3', 'spaces and hyphens ignored');
-    Check(Model('creality', 'ENDER-3 V2 Neo') = 'Ender-3 V2', 'longest prefix wins for a suffixed model');
+    Check(Model('creality', 'ENDER-3 V2 Neo') = 'Ender-3 V2 Neo', 'Neo has its own exact profile');
     Check(Model('Prusa', 'MK4') = 'Original Prusa MK4', 'short Prusa name');
     Check(Model('Prusa Research', 'i3 MK3S+') = 'Original Prusa i3 MK3S+', 'name without Original');
     Check(Model('', 'Neptune 3 Pro') = 'Neptune 3 Pro', 'brand may be empty');

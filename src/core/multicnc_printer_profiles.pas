@@ -26,7 +26,7 @@ type
   end;
 
 const
-  LEGACY_PRINTER_PROFILE_COUNT = 15;
+  LEGACY_PRINTER_PROFILE_COUNT = 16;
   PRINTER_PROFILE_COUNT = LEGACY_PRINTER_PROFILE_COUNT + FDM_MODEL_COUNT;
 
 procedure GetPrinterBrands(AList: TStrings);
@@ -57,6 +57,15 @@ const
       HasHeatedBed: True; FilamentDiameter: 1.75;
       Firmware: 'Marlin';
       Notes: 'Carborundum glass heated bed, 32-bit silent motherboard'
+    ),
+    (
+      Brand: 'Creality'; Model: 'Ender-3 V2 Neo';
+      VolumeX: 220; VolumeY: 220; VolumeZ: 250;
+      BaudRate: 115200; MaxHotendTemp: 260; MaxBedTemp: 100;
+      HasHeatedBed: True; FilamentDiameter: 1.75; Firmware: 'Marlin';
+      Notes: 'Bowden, CR Touch; dedicated Neo profile'; CatalogOnly: False;
+      SourceURL: 'https://www.crealitycloud.com/es/product/fff-3d-printer/Ender-3-V2-Neo-62dfc03df7f9b52fafaa86d6';
+      VerifiedOn: '2026-11-01'; Workflow: ''
     ),
     (
       Brand: 'Creality';
@@ -93,7 +102,7 @@ const
       Model: 'Ender-5 Pro';
       VolumeX: 220.0; VolumeY: 220.0; VolumeZ: 300.0;
       BaudRate: 115200;
-      MaxHotendTemp: 260; MaxBedTemp: 135;
+      MaxHotendTemp: 260; MaxBedTemp: 110;
       HasHeatedBed: True; FilamentDiameter: 1.75;
       Firmware: 'Marlin';
       Notes: 'Box-frame cubic architecture, Capricorn Bowden PTFE tube'
@@ -115,7 +124,7 @@ const
       Model: 'Original Prusa MK4';
       VolumeX: 250.0; VolumeY: 210.0; VolumeZ: 220.0;
       BaudRate: 115200;
-      MaxHotendTemp: 300; MaxBedTemp: 120;
+      MaxHotendTemp: 290; MaxBedTemp: 120;
       HasHeatedBed: True; FilamentDiameter: 1.75;
       Firmware: 'Marlin';
       Notes: 'Nextruder with load cell sensor, 32-bit xBuddy board'
@@ -137,7 +146,7 @@ const
       Model: 'Mega S (i3 Mega)';
       VolumeX: 210.0; VolumeY: 210.0; VolumeZ: 205.0;
       BaudRate: 250000;
-      MaxHotendTemp: 260; MaxBedTemp: 110;
+      MaxHotendTemp: 250; MaxBedTemp: 110;
       HasHeatedBed: True; FilamentDiameter: 1.75;
       Firmware: 'Marlin';
       Notes: 'Rigid metal frame, Ultrabase heated bed platform'
@@ -220,7 +229,7 @@ begin
   Result.FilamentDiameter:=M.Filament;Result.HasHeatedBed:=True;
   Result.CatalogOnly:=True;Result.Workflow:=M.Workflow;
   Result.Firmware:='Fluxo '+M.Workflow+' (envio direto nao integrado)';
-  Result.SourceURL:=M.SourceURL;Result.VerifiedOn:=FDM_RESEARCH_DATE;
+  Result.SourceURL:=M.SourceURL;Result.VerifiedOn:=M.VerifiedOn;
   Result.Notes:=M.Notes+' Catalogo dimensional; imprimir pelo perfil oficial em '+M.Workflow+'.';
   { BaudRate=0: no raw serial connection specification has been verified. }
 end;
