@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: marcelomaurin/CHATGPT
-          ref: 374b2172f54cc7e2edf52d114ea02219a2b8b618
+          ref: bc7f8c3c3100c075eeac5e22908ebab2c2e73c3f
           path: CHATGPT
           sparse-checkout: |
             pacote/AI Input
