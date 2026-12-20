@@ -1,0 +1,19 @@
+# Arquitetura técnica
+## Fronteiras dos repositórios
+- CHATGPT (marcelomaurin/CHATGPT): biblioteca/automação. Auditar primeiro `pacote/AI Industrial/aiarm_robot.pas` (TAI_Arm_robot, TAI_Arm_robotViewer, juntas e cinemática direta/inversa CCD, JSON), `pacote/packages/openai_industrial.lpk`, AI Vision, AI Input e mecanismos existentes de scripts. Separar núcleo sem GUI do renderizador se necessário, preservando compatibilidade.
+- MultiCNC (marcelomaurin/multicnc): subprojeto multiarm. Interface Lazarus, editor/gravador, catálogo, arquivos de projeto, firmware de referência, simulador independente, exemplos, integração MultiSuite, testes fim a fim. Não transferir para cá a lógica genérica que pode ser consumida por outros aplicativos.
+- Doctor é origem do Robo01 e do exemplo de firmware/mecânica; Cockpit Drone é referência arquitetural de seleção por classe, telemetria, thread e simulador.
+
+## Componentes lógicos propostos (nomes definitivos após auditoria)
+Biblioteca: modelo de robô e juntas; classe base abstrata DriverRobot, subclasses por controlador/modelo (Doctor, UR, ABB, KUKA, FANUC, Yaskawa, Dobot, UFACTORY); adaptadores de transporte; perfil/capacidades; telemetria; cinemática/planejamento/validador; executor de programa e Pascal restrito; captura e calibração das câmeras; percepção de peça; correção de pose; supervisor de execução; simulador backend/protocolo.
+Aplicação: editor gráfico, visualizador, janela de controle manual, editor Pascal, catálogo e configuração, calibração por interface, monitor das câmeras, logs, seleção explícita de simulação ou físico.
+
+## Contratos
+Driver: conectar/desconectar, consultar capacidades e estado, habilitar, mover juntas ou cartesiano quando suportado, garra/I/O, consultar posição, esperar conclusão, pausar/parar, eventos de falha. Registrar se posição é medida, comandada ou estimada. Não fingir suporte a funções ausentes. Comunicação em worker, filas limitadas, identificadores de comando, confirmação de recebimento distinta de conclusão, timeout e cancelamento.
+Perfil: fabricante/modelo, controlador/firmware, versão do protocolo, eixos e tipos, limites de posição/velocidade/aceleração, geometria, ferramenta/TCP, IP/porta ou parâmetros seriais, capacidades, modo permitido. IDs estáveis, esquema JSON versionado e migração.
+Cena/câmera: referenciais mundo, base, junta, ferramenta/TCP, objeto, câmera, destino; transformações rígidas, convenção de unidades explícita (mm e graus na interface, normalização interna documentada); intrínsecos/extrínsecos, distorção, fonte, resolução, sincronização e confiança. Câmera móvel deve usar pose da junta no instante da captura. Não tratar câmera de visualização GLScene como sensor calibrado.
+Programa: operações tipadas, pose nominal, referência à peça e destino, tolerância máxima de correção, velocidade, espera/timeout, verificações e política de falhas. Gravação manual vira passos editáveis e script Pascal. Sem acesso direto a portas, arquivos ou comandos perigosos a partir do script; API permitida, limite de execução e validação.
+Visão: obter quadros → detectar/identificar → estimar pose → transformar → fundir observações → validar confiança → ajuste da pose objetivo → cinemática/colisão → executar → verificar. IA pode auxiliar classificação/planejamento, mas comandos físicos passam por validação determinística. Não estimar profundidade sem método/sensor adequado.
+
+## Segurança
+Desabilitado inicialmente; operador autoriza movimento físico; limites por junta e espaço; aceleração e velocidade compatíveis; intertravamento, parada física do fabricante, watchdog/perda de link, rejeição de quadros antigos, fallback seguro de garra conforme análise de risco (não simplesmente desenergizar cargas suspensas). Não implementar bypass de segurança. Simular primeiro. Testes de hardware exigem aprovação e avaliação de risco específicas.
