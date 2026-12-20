@@ -15,6 +15,28 @@ Modelo/contorno -> stock -> ferramenta -> operações -> passes Z -> toolpath ->
 - 2.5D por camadas
 - relevo 3D (evolução)
 
+## Usinar uma peça do MultiCAD (2,5 eixos)
+**Abrir peça (STL/OBJ)...** lê a malha (ou o MultiProject entrega a malha exportada ao lado do
+`.mcad`) e lista o que encontrou; cada linha pode ser desmarcada antes de **Gerar percurso**:
+
+| Encontrado na peça | Como é usinado |
+|---|---|
+| Contorno externo real (L, curvas, recortes) | Perfil por fora compensado pelo raio da fresa, com pontes (campo *Pontes no contorno externo*) |
+| Bolsão com fundo plano | Esvaziado por anéis paralelos à parede até o fundo; bolsões com degrau saem do mais raso ao mais fundo |
+| Furo passante do tamanho da fresa | Furação com alívio de cavaco no centro |
+| Furo ou recorte passante pequeno (até 4× a fresa) | Esvaziado inteiro |
+| Furo ou recorte passante grande | Contorno por dentro; o miolo solta no fim |
+| Material mais grosso que a peça (profundidade maior que a altura) | Faceamento do excesso antes de tudo |
+
+Ordem: faceamento, bolsões, furos e recortes, contorno externo. Os cortes passantes descem 0,2 mm
+abaixo da peça. Zero: canto inferior esquerdo da caixa da peça, Z no topo do material.
+
+Limites, avisados na tela: paredes inclinadas, superfícies curvas em 3D e rebaixos por baixo não
+viram percurso; degraus no contorno externo são só avisados; furos menores que a fresa são
+ignorados com aviso. A leitura fica em `src/shared/multisuite_partfeatures.pas` (reaproveitável por
+outras ferramentas) e o plano em `src/mechanical/multicam_partplan.pas`. Peças de teste em
+`tests/fixtures` (geradas por `gerar_pecas.py`).
+
 ## Relação com o MakeRouter
 Peças de madeira, letreiros e móveis (desenho, relevo e percursos no mesmo programa) ficam no **MakeRouter** (`makerouter/`, em desenvolvimento). Ver `makerouter/docs/TAREFA.md`, decisão D1.
 

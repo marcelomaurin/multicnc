@@ -1,22 +1,29 @@
 unit multicam_main;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
-uses multisuite_numfmt, multisuite_i18n, Classes, SysUtils, Forms, Controls, StdCtrls, Dialogs,
+uses multisuite_numfmt, multisuite_i18n, Classes, SysUtils, Forms, Controls, StdCtrls, Dialogs, CheckLst, Math,
   multicam_types, multicam_job, multicam_profile, multicam_engine, multicam_validator, multicam_gcode,
-  multisuite_context, multisuite_taskrefs, multisuite_taskresult, multisuite_meshbounds, multisuite_gcode_writer;
+  multisuite_context, multisuite_taskrefs, multisuite_taskresult, multisuite_meshbounds, multisuite_gcode_writer,
+  multisuite_partfeatures, multicam_partplan;
 type
   TMultiCAMForm = class(TForm)
   private
     J: TCamJob;
-    Log: TMemo;
-    W, H, Depth, Diameter, StepDown, SafeZ, Feed, Plunge, RPM: TEdit;
-    BuildBtn, ExportBtn: TButton;
+    BuildBtn, ExportBtn, PartBtn: TButton;
     LangCombo: TComboBox;
+    procedure PartClick(Sender: TObject);
     procedure LangComboChanged(Sender: TObject);
     function E(const ACaption, Value: string): TEdit;
   public
     { arquivo de destino entregue pelo MultiProject (--new/--file); vazio = perguntar }
     TaskTarget: string;
+    Log: TMemo;
+    W, H, Depth, Diameter, StepDown, SafeZ, Feed, Plunge, RPM, TabsEdit: TEdit;
+    { peca lida da malha (contorno, furos, recortes e bolsoes) }
+    Part: TPartAnalysis;
+    PartName: string;
+    Features: TCheckListBox;
+    function JobForTest: TCamJob;
     procedure BuildClick(Sender: TObject);
     procedure ExportClick(Sender: TObject);
     constructor Create(AOwner: TComponent); override;
@@ -63,10 +70,22 @@ begin
   Feed := E('Feed - configurar', '0');
   Plunge := E('Plunge - configurar', '0');
   RPM := E('Spindle RPM - configurar', '0');
+  TabsEdit := E('Pontes no contorno externo', '4');
+  PartBtn := TButton.Create(Self);
+  PartBtn.Parent := Self;
+  PartBtn.Align := alTop;
+  PartBtn.Caption := 'Abrir peca (STL/OBJ)...';
+  PartBtn.OnClick := @PartClick;
+  Features := TCheckListBox.Create(Self);
+  Features.Parent := Self;
+  Features.Align := alTop;
+  Features.Height := 140;
+  Features.Hint := 'Operacoes encontradas na peca; desmarque o que nao quer usinar';
+  Features.ShowHint := True;
   BuildBtn := TButton.Create(Self);
   BuildBtn.Parent := Self;
   BuildBtn.Align := alTop;
-  BuildBtn.Caption := 'Gerar perfil retangular';
+  BuildBtn.Caption := 'Gerar percurso';
   BuildBtn.OnClick := @BuildClick;
   ExportBtn := TButton.Create(Self);
   ExportBtn.Parent := Self;
@@ -91,11 +110,40 @@ begin
   SuiteSetLang(TSuiteLang(LangCombo.ItemIndex));
   SuiteTranslateForm(Self);
 end;
+function TMultiCAMForm.JobForTest: TCamJob;
+begin
+  Result := J;
+end;
+
+procedure TMultiCAMForm.PartClick(Sender: TObject);
+var D: TOpenDialog;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    D.Filter := 'Peca 3D (*.stl;*.obj)|*.stl;*.obj';
+    if D.Execute then ImportPart(D.FileName);
+  finally D.Free; end;
+end;
+
 procedure TMultiCAMForm.BuildClick(Sender: TObject);
+var Sel: array of Boolean; I, N: Integer; O: TPartPlanOptions;
 begin
   J.Tool.Diameter := ParseFloatDef(Diameter.Text, 0);
   J.Settings.StepDown := ParseFloatDef(StepDown.Text, 0);
   J.Settings.SafeZ := ParseFloatDef(SafeZ.Text, 0);
+  if Part.Ok and (Features.Count = Length(Part.Features)) then
+  begin
+    SetLength(Sel, Features.Count);
+    for I := 0 to Features.Count - 1 do Sel[I] := Features.Checked[I];
+    O := DefaultPartPlanOptions;
+    O.TabCount := Max(0, StrToIntDef(Trim(TabsEdit.Text), O.TabCount));
+    { material mais grosso que a peca: faceia o excesso antes }
+    O.StockExtraTop := Abs(ParseFloatDef(Depth.Text, 0)) - Part.Height;
+    if O.StockExtraTop < 0.01 then O.StockExtraTop := 0;
+    N := BuildPartJob(J, Part, Sel, O, Log.Lines);
+    Log.Lines.Add(Format('Percurso da peca: %d operacoes, %d movimentos', [N, J.Count]));
+    Exit;
+  end;
   TCamEngine.RectangleProfile(J, 0, 0, ParseFloatDef(W.Text, 0), ParseFloatDef(H.Text, 0),
     ParseFloatDef(Depth.Text, -1), True);
   Log.Lines.Add(Format('Toolpath: %d movimentos', [J.Count]));
@@ -130,7 +178,14 @@ begin
     Hd.StockW := ParseFloatDef(W.Text, 0); Hd.StockH := ParseFloatDef(H.Text, 0);
     Hd.StockT := Abs(ParseFloatDef(Depth.Text, 0));
     Hd.ToolNumber := 1; Hd.ToolName := 'Fresa'; Hd.ToolDiameter := J.Tool.Diameter;
-    Hd.Title := 'Perfil retangular';
+    if Part.Ok then
+    begin
+      Hd.StockW := Part.SizeX; Hd.StockH := Part.SizeY;
+      Hd.StockT := Max(Part.Height, Hd.StockT);
+      Hd.Title := 'Peca ' + PartName;
+    end
+    else
+      Hd.Title := 'Perfil retangular';
     Hd.ZeroText := 'canto inferior esquerdo, Z no topo do material';
     L := Wr.Build(Hd);
     try L.SaveToFile(FileName); finally L.Free; end;
@@ -143,11 +198,15 @@ end;
 procedure TMultiCAMForm.ExportClick(Sender: TObject);
 var
   D: TSaveDialog;
+  Errs: TStringList;
 begin
   J.Tool.Feed := ParseFloatDef(Feed.Text, 0);
   J.Tool.Plunge := ParseFloatDef(Plunge.Text, 0);
   J.Tool.SpindleRPM := StrToIntDef(RPM.Text, 0);
-  if not TCamValidator.Validate(J, Log.Lines) then Exit;
+  Errs := TStringList.Create;
+  try
+    if not TCamValidator.Validate(J, Errs) then begin Log.Lines.AddStrings(Errs); Exit; end;
+  finally Errs.Free; end;
   if TaskTarget <> '' then
   begin
     { tarefa do MultiProject: grava direto no artefato esperado }
@@ -165,16 +224,30 @@ begin
 end;
 
 function TMultiCAMForm.ImportPart(const FileName: string): Boolean;
-var B: TSuiteMeshBounds; Err: string; FS: TFormatSettings;
+var B: TSuiteMeshBounds; Err: string; FS: TFormatSettings; I: Integer;
 begin
   Result := SuiteMeshBounds(FileName, B, Err);
   if not Result then begin Log.Lines.Add('Peca nao lida: ' + Err); Exit; end;
+  Features.Items.Clear;
+  Part := AnalyzePartFile(FileName);
+  PartName := ExtractFileName(FileName);
+  if Part.Ok then
+  begin
+    for I := 0 to High(Part.Features) do
+    begin
+      Features.Items.Add(PartFeatureText(Part.Features[I]));
+      Features.Checked[I] := True;
+    end;
+    for I := 0 to High(Part.Warnings) do Log.Lines.Add('Aviso: ' + Part.Warnings[I]);
+  end
+  else
+    Log.Lines.Add('Formas da peca nao reconhecidas (' + Part.Error + '); sera usado o perfil retangular.');
   FS := DefaultFormatSettings; FS.DecimalSeparator := '.';
   W.Text := FormatFloat('0.###', B.MaxX - B.MinX, FS);
   H.Text := FormatFloat('0.###', B.MaxY - B.MinY, FS);
   if B.MaxZ - B.MinZ > 0 then Depth.Text := FormatFloat('0.###', -(B.MaxZ - B.MinZ), FS);
-  Log.Lines.Add(Format('Peca %s: %s x %s x %s mm (perfil pelo contorno externo)',
-    [ExtractFileName(FileName), W.Text, H.Text, FormatFloat('0.###', B.MaxZ - B.MinZ, FS)]));
+  Log.Lines.Add(Format('Peca %s: %s x %s x %s mm, %d operacoes encontradas',
+    [ExtractFileName(FileName), W.Text, H.Text, FormatFloat('0.###', B.MaxZ - B.MinZ, FS), Features.Count]));
 end;
 
 procedure TMultiCAMForm.ApplyTask(const C: TSuiteContext);

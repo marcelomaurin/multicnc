@@ -3,7 +3,7 @@ program test_multicam_task;
   da tarefa e G-code gravado direto no artefato, no contrato da suite. }
 {$mode objfpc}{$H+}
 uses Interfaces, Classes, SysUtils, Forms, fpjson, multicam_main, multisuite_context,
-  multisuite_meshbounds, multisuite_gcode_writer;
+  multisuite_meshbounds, multisuite_gcode_writer, multisuite_partfeatures, multicam_types;
 var Passed: Integer; Root: string;
 procedure Check(B: Boolean; const Msg: string);
 begin if not B then raise Exception.Create(Msg); Inc(Passed); end;
@@ -80,12 +80,71 @@ begin
     finally L.Free; Errors.Free; end;
   finally F.Free; end;
 end;
+procedure TestPartPlan;
+var F: TMultiCAMForm; L, Errors: TStringList; I: Integer; MinZ, PeckZ: Double; M: TPathMove;
+  HasPocket3, HasPocket6, HasTab: Boolean; Fixture, Out1: string;
+  function AnyLine(const S: string): Boolean; begin Result := Pos(S, L.Text) > 0; end;
+begin
+  Fixture := ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim + 'tampa.stl';
+  Out1 := Root + 'tampa.gcode';
+  F := TMultiCAMForm.Create(nil);
+  L := TStringList.Create; Errors := TStringList.Create;
+  try
+    Check(F.ImportPart(Fixture), 'peca: importa a tampa');
+    Check(F.Part.Ok and (F.Features.Count = 7), 'peca: 7 operacoes na lista: ' + IntToStr(F.Features.Count));
+    F.TaskTarget := Out1;
+    F.BuildClick(nil);
+    MinZ := 0; HasPocket3 := False; HasPocket6 := False; HasTab := False;
+    for I := 0 to F.JobForTest.Count - 1 do
+    begin
+      M := F.JobForTest.Move(I);
+      if M.P.Z < MinZ then MinZ := M.P.Z;
+      if (not M.Rapid) and (Abs(M.P.Z + 3) < 1e-6) and (M.P.X > 26) and (M.P.X < 50) and (M.P.Y > 22) and (M.P.Y < 36) then HasPocket3 := True;
+      if (not M.Rapid) and (Abs(M.P.Z + 6) < 1e-6) and (M.P.X > 34) and (M.P.X < 42) and (M.P.Y > 26) and (M.P.Y < 32) then HasPocket6 := True;
+      if (not M.Rapid) and (M.P.X < 0) and (Abs(M.P.Z - (-12.2 + 1.5)) < 1e-6) then HasTab := True;
+    end;
+    Check(Abs(MinZ + 12.2) < 1e-6, 'peca: corta 0,2 mm abaixo da peca: ' + FloatToStr(MinZ));
+    Check(HasPocket3 and HasPocket6, 'peca: bolsoes de 3 e 6 mm dentro das paredes');
+    Check(HasTab, 'peca: pontes no contorno externo');
+    F.Feed.Text := '800'; F.Plunge.Text := '200'; F.RPM.Text := '16000';
+    F.ExportClick(nil);
+    L.LoadFromFile(Out1);
+    Check(SuiteCheckGCode(L, Errors), 'peca: contrato do G-code: ' + Errors.Text);
+    Check(AnyLine('Peca tampa.stl'), 'peca: titulo com o nome da peca');
+    { fresa de 6 mm: furos de 6 viram furacao no centro; bolsao 8 x 6 nao cabe }
+    F.Diameter.Text := '6';
+    F.Log.Lines.Clear;
+    F.BuildClick(nil);
+    PeckZ := 0;
+    for I := 0 to F.JobForTest.Count - 1 do
+    begin
+      M := F.JobForTest.Move(I);
+      if (Abs(M.P.X - 10) < 1e-6) and (Abs(M.P.Y - 10) < 1e-6) and (M.P.Z < PeckZ) then PeckZ := M.P.Z;
+    end;
+    Check(Abs(PeckZ + 12.2) < 1e-6, 'peca: furacao no centro do furo de 6 mm');
+    Check(Pos('Ignorado (menor que a fresa): Bolsao 8 x 6', F.Log.Lines.Text) > 0, 'peca: avisa bolsao menor que a fresa');
+    { desmarcar remove a operacao; material mais grosso gera faceamento }
+    F.Diameter.Text := '3.175';
+    F.Features.Checked[0] := False;      { contorno externo }
+    F.Depth.Text := '-14';
+    F.Log.Lines.Clear;
+    F.BuildClick(nil);
+    MinZ := 0;
+    for I := 0 to F.JobForTest.Count - 1 do if F.JobForTest.Move(I).P.Z < MinZ then MinZ := F.JobForTest.Move(I).P.Z;
+    Check(Pos('Faceamento: 2,00', StringReplace(F.Log.Lines.Text, '.', ',', [rfReplaceAll])) > 0, 'peca: faceia 2 mm de excesso: ' + F.Log.Lines.Text);
+    Check(Pos('Contorno externo com', F.Log.Lines.Text) = 0, 'peca: contorno desmarcado nao e gerado');
+    Check(Abs(MinZ + 14.2) < 1e-6, 'peca: profundidades descem junto com o excesso: ' + FloatToStr(MinZ));
+  finally
+    L.Free; Errors.Free; F.Free;
+  end;
+end;
+
 begin
   Root := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'multicam_task_test' + PathDelim;
   ForceDirectories(Root);
   Application.Initialize;
   try
-    TestBounds; TestTask;
+    TestBounds; TestTask; TestPartPlan;
     Writeln('PASS: ', Passed, ' MultiCAM task checks');
   except on E: Exception do begin Writeln('FAIL: ', E.Message); Halt(1); end; end;
 end.

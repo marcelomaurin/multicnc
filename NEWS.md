@@ -12,6 +12,10 @@
   (.zip, .cxdlpv4) passaram a ser verificados como artefato.
 - **MultiCAD**: *Modelar peça por IA* já abre com a descrição e a especificação da tarefa do
   MultiProject.
+- **MultiCAM**: lê a peça 3D (STL/OBJ) e usina o que ela tem de verdade: contorno externo real com
+  pontes, furos (furação ou esvaziamento conforme a fresa), recortes passantes, bolsões de fundo
+  plano (inclusive com degrau) e faceamento do material excedente. Cada operação pode ser
+  desmarcada; superfícies inclinadas ou curvas são avisadas.
 - **MultiCAM**: aberto pelo MultiProject, lê as medidas da peça exportada do MultiCAD e a
   especificação da tarefa e grava o G-code direto no arquivo da tarefa, no padrão da suíte.
 

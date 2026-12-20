@@ -50,7 +50,8 @@ profundidade pela caixa envolvente da peça, e os itens `largura`, `comprimento`
 `diametro_ferramenta`, `avanco`, `mergulho` e `rpm` da especificação têm a palavra final.
 **Validar e exportar G-code** grava direto no arquivo da tarefa, com o cabeçalho da suíte
 (máquina router, material, limites, ferramenta e zero), pronto para ser verificado e aberto
-no MultiCNC. O MultiCAM ainda gera apenas o perfil externo retangular.
+no MultiCNC. O MultiCAM reconhece o contorno externo real, os furos, os recortes passantes e os
+bolsões de fundo plano da peça (usinagem de 2,5 eixos; ver `multicam/README.md`).
 
 ## Regras e modelos (fase 6)
 
