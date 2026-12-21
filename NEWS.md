@@ -2,6 +2,14 @@
 
 ## [Em desenvolvimento]
 
+- **MultiArm — tradutor de comandos e equipamento real**: a sintaxe do firmware Doctor virou o
+  padrão de comandos do MultiArm, e um tradutor converte cada comando para o protocolo de outros
+  braços (prontos: Doctor, padrão MultiArm, SSC-32 e G-code; o usuário cria os seus no **Editor
+  de comandos**, junto com comandos próprios com argumentos). A página Script edita, abre, salva,
+  traduz e converte scripts em sequência. A etapa Conexão lista só equipamentos reais (Doctor e
+  braço serial com tradutor); a simulação virou uma opção separada, e habilitar o braço real pede
+  a confirmação do operador. O Doctor do catálogo agora segue o firmware: 3 servos e pinça no
+  servo 4. Interface do MultiArm traduzida nos 11 idiomas da suíte.
 - **MultiArm** (novo, primeira versão): aplicativo da MultiSuite para programar processos de
   manipulação e montagem com braços robóticos. Catálogo de robôs (braço Doctor de 4 servos e
   perfis didáticos articulado de 6 eixos, SCARA e cartesiano), conexão pelo driver de teste da

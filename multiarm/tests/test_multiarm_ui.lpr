@@ -13,7 +13,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Math, Forms, Graphics,
   airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_main;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, multisuite_i18n, StdCtrls, Controls;
 
 var
   Checks, Failures: Integer;
@@ -21,6 +21,7 @@ var
   ShotDir, FN: string;
   I, N: Integer;
   Pose: TAIRobotJointValues;
+  S: string;
   Last: TMAStep;
 
 procedure Check(Cond: Boolean; const Msg: string);
@@ -81,10 +82,10 @@ begin
 
   { abre sem conexao e sem movimento }
   Check(F.Driver.State = rdsDisconnected, 'abre desconectado');
-  Check(F.Driver.Simulated, 'driver padrao e o de teste (simulacao)');
+  Check((F.Driver is TMADoctorDriver) and not F.Driver.Simulated, 'conexao comeca no driver real do Doctor');
   Check(F.Prog.Profile.Id = 'doctor.robo01', 'robo inicial e o Doctor');
   Check(HasTrack(F.Prog.Profile), 'Doctor comeca com a esteira');
-  Check(F.Prog.Profile.AllowedMode = ramSimulationOnly, 'perfil bloqueia movimento fisico');
+  Check(F.Prog.Profile.AllowedMode = ramPhysicalAllowed, 'perfil do Doctor permite movimento fisico (com autorizacao)');
   Shot('1_robo');
   for I := 0 to F.ComponentCount - 1 do
     if (F.Components[I] is TScrollBox) and TScrollBox(F.Components[I]).IsVisible then
@@ -96,7 +97,7 @@ begin
   F.DemoClick(nil);
   Pump;
   Check(F.Prog.Count = 14, 'exemplo com 14 passos');
-  Check(HasTrack(F.Prog.Profile) and (F.Prog.Profile.JointCount = 5), 'Doctor do exemplo sobre a esteira');
+  Check(HasTrack(F.Prog.Profile) and (F.Prog.Profile.JointCount = 4), 'Doctor do exemplo sobre a esteira');
   F.ValidateClick(nil);
   Check(Pos('valida', F.StatusText) > 0, 'exemplo valido: ' + F.StatusText);
   Shot('2_sequencia');
@@ -104,6 +105,15 @@ begin
   { executar sem habilitar e recusado }
   F.RunClick(nil);
   Check(not F.Runner.Busy, 'execucao recusada com o robo desconectado');
+
+  { equipamento real desconectado: Habilitar leva a etapa Conexao, nada se move }
+  F.EnableToggleClick(nil);
+  Pump;
+  Check(F.Driver.State = rdsDisconnected, 'sem conexao Habilitar nao liga o equipamento');
+  Shot('2b_conexao');
+  { simulacao: modo separado, fora da lista de drivers }
+  F.SetSimulation(True);
+  Check(F.Driver.Simulated, 'simulacao ligada pela barra');
 
   { conectar, habilitar e executar ate o fim }
   F.EnableToggleClick(nil);
@@ -153,7 +163,36 @@ begin
   Check(F.Prog.Count = N + 1, 'gravar posicao acrescenta um passo');
   Shot('6_manual');
   F.ShowStep(4);
+  Check(Pos('MOVEJUNTAS=', F.ScriptText) > 0, 'script gerado da sequencia');
+  F.SetScriptText('# teste'#10'VELOCIDADE=50'#10'MOVEESTEIRA=100'#10'MOVESERVO=1,120'#10'GARRA=100');
+  S := F.TranslateScriptTo('doctor');
+  Check((Pos('MOVESERVO=1,120', S) > 0) and (Pos('MOVESERVO=4,120', S) > 0), 'traduz para o Doctor: ' + S);
+  S := F.TranslateScriptTo('ssc32');
+  Check((Pos('#0P1833T2000', S) > 0) and (Pos('ERRO', S) > 0), 'SSC-32 traduz o servo e recusa a esteira: ' + S);
+  S := F.TranslateScriptTo('gcode');
+  Check(Pos('G1 B100.00', S) > 0, 'G-code leva a esteira ao eixo B: ' + S);
   Shot('7_script');
+
+  { idioma: textos do MultiArm seguem o idioma da suite }
+  SuiteSetLang(slDeDE, False);
+  SuiteTranslateForm(F);
+  F.ShowStep(1);
+  Pump;
+  S := '';
+  for I := 0 to F.ComponentCount - 1 do
+    if F.Components[I] is TControl then S := S + '|' + TControl(F.Components[I]).Caption;
+  Check((Pos('|Verbinden', S) > 0) and (Pos('|Ausführen', S) > 0) and (Pos('Simulation (ohne Gerät)', S) > 0),
+    'interface traduzida para o alemao');
+  Shot('8_deutsch');
+  SuiteSetLang(slPtBR, False);
+  SuiteTranslateForm(F);
+  S := '';
+  for I := 0 to F.ComponentCount - 1 do
+    if F.Components[I] is TControl then S := S + '|' + TControl(F.Components[I]).Caption;
+  Check(Pos('|Conectar', S) > 0, 'volta ao portugues');
+  F.ScriptToSequence;
+  Check(F.Prog.Count = 3, 'script vira 3 passos na sequencia: ' + F.StatusText);
+  N := F.Prog.Count;
 
   { ida e volta do arquivo }
   FN := GetTempDir + 'test_multiarm_ui.marm';
@@ -161,7 +200,7 @@ begin
   F.Driver.Disconnect;
   Pump;
   Check(F.OpenFile(FN), 'abre o .marm salvo');
-  Check(F.Prog.Count = N + 1, 'arquivo com todos os passos');
+  Check(F.Prog.Count = N, 'arquivo com todos os passos');
   DeleteFile(FN);
 
   F.Prog.Modified := False;

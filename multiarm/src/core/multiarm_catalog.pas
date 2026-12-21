@@ -94,11 +94,11 @@ begin
   case AIndex of
     0:
       begin
-        Result := Entry('doctor.robo01', 'Doctor - braco de 4 servos com pinca', rkArticulated, masDescription,
-          'Origem: Robo01 do projeto Doctor. Simula com o driver de teste. O driver Doctor ' +
-          '(MOVESERVO=eixo,angulo) e a geometria medida dependem das tarefas L03 e D02; ' +
-          'movimento fisico bloqueado no perfil. A esteira do modulo de transporte vem ' +
-          'ligada, com 450 mm de curso medido.', True);
+        Result := Entry('doctor.robo01', 'Doctor - braco de 3 servos com pinca', rkArticulated, masDriver,
+          'Doctor com o firmware de transporte (Transporte_firmware.ino): servos 1 a 3 do braco ' +
+          '(MOVESERVO=eixo,angulo, 0 a 180 graus, 90 = centro) e a pinca no servo 4 (50 aberta, ' +
+          '120 fechada). A esteira vem ligada, com 450 mm de curso medido. Driver serial Doctor ' +
+          'na etapa Conexao; a geometria (comprimentos) ainda e provisoria (tarefa D02).', True);
         Result.TrackDefault := True;
         Result.TrackLength := MA_DOCTOR_TRACK_LENGTH;
       end;
@@ -160,14 +160,15 @@ begin
         AModel.AddJoint('Base', jkRevolute, Vec3(0, 0, 1), Vec3(0, 0, 70), -90, 90, 0, 60);
         AModel.AddJoint('Ombro', jkRevolute, Vec3(0, -1, 0), Vec3(0, 0, 0), -90, 90, 60, 60);
         AModel.AddJoint('Cotovelo', jkRevolute, Vec3(0, -1, 0), Vec3(105, 0, 0), -90, 90, -90, 60);
-        AModel.AddJoint('Punho', jkRevolute, Vec3(0, -1, 0), Vec3(95, 0, 0), -90, 90, -30, 60);
-        AModel.TcpOffset := Vec3(60, 0, 0);
+        { o firmware de transporte tem 3 servos de braco; o servo 4 e a pinca }
+        AModel.TcpOffset := Vec3(155, 0, 0);
         Gripper(AModel, 'pinca', 0, 30);
+        AModel.AllowedMode := ramPhysicalAllowed;
         AModel.Capabilities := [rcJointMove, rcGripper, rcSpeedControl, rcPause, rcStop, rcTelemetry, rcTeachMode];
-        AModel.Communication.Protocol := 'doctor-moveservo';
+        AModel.Communication.Protocol := 'doctor';
         AModel.Communication.Transport := 'serial';
         AModel.Communication.BaudRate := 9600;
-        AModel.Communication.ProtocolVersion := 'MOVESERVO=eixo,angulo (a confirmar em D02)';
+        AModel.Communication.ProtocolVersion := 'Transporte_firmware 0.10 (MOVESERVO=eixo,angulo)';
       end;
     1:
       begin

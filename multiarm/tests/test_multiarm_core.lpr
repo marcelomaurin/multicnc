@@ -8,7 +8,8 @@ program test_multiarm_core;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Classes, SysUtils, Math, airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_doctor_track;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_doctor_track,
+  multiarm_protocol, multiarm_script, multiarm_serialdriver;
 
 var
   Passed: Integer;
@@ -46,7 +47,8 @@ begin
       if not M.Validate(Errs) then Writeln(Errs.Text);
       Check(Errs.Count = 0, 'perfil valido ' + E.Id);
       Check(M.Id = E.Id, 'id do perfil = id do catalogo');
-      Check(M.AllowedMode = ramSimulationOnly, 'catalogo nunca libera movimento fisico: ' + E.Id);
+      { so o Doctor, que tem driver real, libera movimento fisico (ainda exige autorizacao do operador) }
+      Check((M.AllowedMode = ramPhysicalAllowed) = (E.Id = 'doctor.robo01'), 'movimento fisico so no perfil com driver real: ' + E.Id);
       F := M.JointFrames(M.HomePosition);
       Check(Length(F) = M.JointCount + 1, 'referenciais + TCP');
       Check(F[High(F)].P.Z > 0, 'TCP acima da bancada na posicao inicial: ' + E.Id);
@@ -66,14 +68,14 @@ begin
     RemoveTrack(M);   { braco sem esteira: 4 juntas }
     P.SetProfile(M);
     P.Name := 'Pega e coloca';
-    P.Add(MoveStep('Aproximar', Q([10, 40, -80, -20]), 0.5));
+    P.Add(MoveStep('Aproximar', Q([10, 40, -80]), 0.5));
     P.Add(GripperStep('Abrir', 25));
     P.Add(WaitStep('Assentar', 120));
-    P.Add(MoveStep('Levar', Q([-30.25, 55, -85, -10]), 1));
+    P.Add(MoveStep('Levar', Q([-30.25, 55, -85]), 1));
     Check(P.Count = 4, 'quatro passos');
     if not P.Validate(M, Errs) then Writeln(Errs.Text);
     Check(Errs.Count = 0, 'sequencia valida');
-    Check(Pos('MoveJoints([10, 40, -80, -20], 0.50);', P.ToPascalPreview) > 0, 'previa Pascal');
+    Check(Pos('MoveJoints([10, 40, -80], 0.50);', P.ToPascalPreview) > 0, 'previa Pascal');
 
     { ida e volta sem perder posicoes, parametros, ordem e tempo }
     FN := GetTempDir + 'test_multiarm_core.marm';
@@ -84,7 +86,7 @@ begin
     Check(P2.Name = 'Pega e coloca', 'nome');
     Check(P2.Count = 4, 'quantidade');
     Check(P2.RobotId = 'doctor.robo01', 'perfil embutido');
-    Check(P2.Profile.JointCount = 4, 'juntas do perfil');
+    Check(P2.Profile.JointCount = 3, 'juntas do perfil');
     S := P2[3];
     Check((S.Kind = mskMove) and SameValue(S.Joints[0], -30.25) and SameValue(S.Speed, 1), 'passo de movimento');
     Check((P2[1].Kind = mskGripper) and SameValue(P2[1].Gripper, 25), 'passo de garra');
@@ -98,7 +100,7 @@ begin
     Check((P2.Count = 3) and (P2[0].Name = 'Aproximar'), 'excluir passo');
 
     { validacao antes da transmissao }
-    P.Add(MoveStep('Fora', Q([0, 0, 0, 120]), 0.5));
+    P.Add(MoveStep('Fora', Q([0, 0, 120]), 0.5));
     Check(not P.Validate(M, Errs), 'limite de junta recusado');
     P.Delete(P.Count - 1);
     P.Add(MoveStep('Juntas', Q([0, 0]), 0.5));
@@ -107,7 +109,7 @@ begin
     P.Add(GripperStep('Garra', 99));
     Check(not P.Validate(M, Errs), 'curso da garra recusado');
     P.Delete(P.Count - 1);
-    P.Add(MoveStep('Vel', Q([0, 0, 0, 0]), 0));
+    P.Add(MoveStep('Vel', Q([0, 0, 0]), 0));
     Check(not P.Validate(M, Errs), 'velocidade zero recusada');
     P.Delete(P.Count - 1);
 
@@ -128,7 +130,7 @@ begin
   try
     { o Doctor vem com esteira; os genericos nao }
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
-    Check(HasTrack(M) and (M.JointCount = 5), 'Doctor com esteira: 5 juntas');
+    Check(HasTrack(M) and (M.JointCount = 4), 'Doctor com esteira: 4 juntas');
     Check(SameValue(TrackLength(M), 450) and SameValue(M.Joints[0].HomeValue, 225), 'curso medido da esteira do Doctor (450 mm, inicio no meio)');
     Check(M.Joints[0].Kind = jkPrismatic, 'esteira e prismatica');
     BuildCatalogModel(CatalogIndexOf('generic.articulated6'), M2);
@@ -156,17 +158,17 @@ begin
     { sequencia acompanha a esteira }
     RemoveTrack(M);
     P.SetProfile(M);
-    P.Add(MoveStep('A', Q([10, 40, -80, -20]), 0.5));
+    P.Add(MoveStep('A', Q([10, 40, -80]), 0.5));
     P.Add(WaitStep('W', 10));
-    Check(P.InsertJointValue(0, 4, 250) = 1, 'um passo ganhou a esteira');
-    Check((Length(P[0].Joints) = 5) and SameValue(P[0].Joints[0], 250) and SameValue(P[0].Joints[1], 10), 'valor da esteira na frente');
+    Check(P.InsertJointValue(0, 3, 250) = 1, 'um passo ganhou a esteira');
+    Check((Length(P[0].Joints) = 4) and SameValue(P[0].Joints[0], 250) and SameValue(P[0].Joints[1], 10), 'valor da esteira na frente');
     AddTrack(M, 500);
     P.SetProfile(M);
     Errs := TStringList.Create;
     try Check(P.Validate(M, Errs), 'sequencia valida com a esteira'); finally Errs.Free; end;
     Check(P.LoadFromJSON(P.ToJSON, Err) and HasTrack(P.Profile), 'esteira sobrevive ao arquivo: ' + Err);
-    Check(P.RemoveJointValue(0, 5) = 1, 'retirar a esteira ajusta o passo');
-    Check((Length(P[0].Joints) = 4) and SameValue(P[0].Joints[0], 10), 'juntas do braco preservadas');
+    Check(P.RemoveJointValue(0, 4) = 1, 'retirar a esteira ajusta o passo');
+    Check((Length(P[0].Joints) = 3) and SameValue(P[0].Joints[0], 10), 'juntas do braco preservadas');
   finally P.Free; M2.Free; M.Free; end;
 end;
 
@@ -196,6 +198,322 @@ begin
   finally R.Free; end;
 end;
 
+function Tr(Lib: TMAProtocolLibrary; const AId, AScript: string; const Ctx: TMATransContext;
+  out AOut: string; AErrors, AWarnings: TStrings): Boolean;
+var L: TMAScriptLines; Items: TMATransItems;
+begin
+  AOut := '';
+  Result := ParseScript(AScript, Lib.Macros, L, AErrors) and
+    TranslateScript(L, Lib.FindDialect(AId), Ctx, Items, AErrors, AWarnings);
+  AOut := Trim(TransItemsToText(Items, False));
+end;
+
+procedure TestProtocol;
+var
+  Lib, Lib2: TMAProtocolLibrary; Ctx: TMATransContext; Errs, Warns: TStringList; O, Err: string;
+  L: TMAScriptLines; Items: TMATransItems; D: TMADialect; M: TAIRobotModel; P, P2: TMAProgram; I: Integer;
+begin
+  Lib := TMAProtocolLibrary.Create; Errs := TStringList.Create; Warns := TStringList.Create;
+  M := TAIRobotModel.Create; P := TMAProgram.Create; P2 := TMAProgram.Create;
+  try
+    Check(Lib.DialectCount = 4, 'quatro dialetos prontos');
+    Check(Lib.FindDialect('doctor').Builtin, 'Doctor e dialeto pronto');
+    { leitura }
+    Check(ParseScript('# comentario'#10'movesERVO = 1, 45'#10'; outro'#10'GARRA=100', nil, L, Errs) and
+      (Length(L) = 2) and (L[0].Kind = ckMoveServo) and (L[0].Text = 'MOVESERVO=1,45') and (L[1].LineNo = 4),
+      'leitura com comentarios e minusculas');
+    Errs.Clear;
+    Check(not ParseScript('MOVESERVO=1'#10'XYZ=3'#10'ESPERA=abc', nil, L, Errs) and (Errs.Count = 3) and
+      (Pos('Linha 2', Errs[1]) = 1), 'erros por linha: ' + Errs.Text);
+
+    Ctx := Default(TMATransContext);
+    Ctx.SourceMmPerStep := 0.15;
+    Ctx.ArmJoints := 3;
+    SetLength(Ctx.HomeAngles, 3);
+    Ctx.HomeAngles[0] := 90; Ctx.HomeAngles[1] := 150; Ctx.HomeAngles[2] := 0;
+    Ctx.TrackLengthMm := 450;
+
+    { Doctor: o proprio protocolo }
+    Errs.Clear;
+    Check(Tr(Lib, 'doctor', 'MOVESERVO=2,120'#10'GARRA=0'#10'GARRA=100'#10'MOVEPASSO=1000'#10'MOVEESTEIRA=150'#10'CALIBRACAO',
+      Ctx, O, Errs, Warns) and (O = 'MOVESERVO=2,120'#13#10'MOVESERVO=4,50'#13#10'MOVESERVO=4,120'#13#10 +
+      'MOVEPASSO=1000'#13#10'MOVEPASSO=1000'#13#10'CALIBRACAO'), 'Doctor fala o proprio protocolo: ' + O + Errs.Text);
+    Check(Tr(Lib, 'doctor', 'HOME', Ctx, O, Errs, Warns) and
+      (O = 'MOVESERVO=1,90'#13#10'MOVESERVO=2,150'#13#10'MOVESERVO=3,0'), 'HOME vira um MOVESERVO por servo: ' + O);
+    Check(not Tr(Lib, 'doctor', 'MOVESERVO=4,90', Ctx, O, Errs, Warns), 'eixo 4 nao e junta do braco (e a pinca)');
+    Errs.Clear;
+    Check(Tr(Lib, 'doctor', 'ESPERA=500', Ctx, O, Errs, Warns) and (O = ''), 'espera do Doctor fica no computador');
+    ParseScript('ESPERA=500', nil, L, Errs);
+    TranslateScript(L, Lib.FindDialect('doctor'), Ctx, Items, Errs, Warns);
+    Check((Length(Items) = 1) and (Items[0].HostWaitMs = 500), 'item de espera no computador');
+    Check(Lib.FindDialect('doctor').ClassifyReply('flgComando=false') = rkOk, 'Doctor confirma com flgComando=false');
+    Check(Lib.FindDialect('doctor').ClassifyReply('Cmd nao reconhecido') = rkError, 'Doctor recusa');
+
+    { SSC-32: pulso = 1500 + 11,1 us por grau }
+    Check(Tr(Lib, 'ssc32', 'MOVESERVO=1,90'#10'MOVEJUNTAS=90,180,0'#10'VELOCIDADE=50'#10'GARRA=100', Ctx, O, Errs, Warns) and
+      (O = '#0P1500T1000'#13#10'#0P1500#1P2500#2P500T1000'#13#10'#5P2000T2000'), 'SSC-32: ' + O + Errs.Text);
+    Warns.Clear;
+    Check(Tr(Lib, 'ssc32', 'MAN'#10'PARAR', Ctx, O, Errs, Warns) and (Warns.Count = 2), 'informativos pulados com aviso');
+    Check(not Tr(Lib, 'ssc32', 'MOVEESTEIRA=100', Ctx, O, Errs, Warns), 'sem esteira recusa movimento');
+    Errs.Clear;
+
+    { G-code }
+    Check(Tr(Lib, 'gcode', 'MOVEJUNTAS=90,100,80'#10'ESPERA=1500'#10'HOME'#10'MOVEPASSO=1000', Ctx, O, Errs, Warns) and
+      (O = 'G1 X0.00 Y10.00 Z-10.00 F3000.00'#13#10'G4 P1.500'#13#10'$H'#13#10'G1 B150.00 F3000.00'),
+      'G-code: ' + O + Errs.Text);
+    Ctx.SourceMmPerStep := 0;
+    Check(not Tr(Lib, 'gcode', 'MOVEPASSO=1000', Ctx, O, Errs, Warns) and (Pos('mm por passo', Errs.Text) > 0),
+      'passos sem mm por passo recusados');
+    Errs.Clear;
+    Ctx.SourceMmPerStep := 0.15;
+
+    { padrao: sai como esta }
+    Ctx.ArmJoints := 0;
+    Check(Tr(Lib, 'padrao', 'MOVEJUNTAS=90,45'#10'GARRA=30'#10'MOVEESTEIRA=12.5', Ctx, O, Errs, Warns) and
+      (O = 'MOVEJUNTAS=90,45'#13#10'GARRA=30'#13#10'MOVEESTEIRA=12.5'), 'padrao: ' + O + Errs.Text);
+    Ctx.ArmJoints := 3;
+
+    { comandos do usuario }
+    Check(Lib.SetMacro('pegar', 'pega a peca', 'GARRA=0'#10'MOVESERVO=2,{1}'#10'GARRA=100', Err), 'macro criada: ' + Err);
+    Check(not Lib.SetMacro('MOVESERVO', '', 'GARRA=0', Err), 'macro nao pode ter nome de comando');
+    Check(not Lib.SetMacro('ruim', '', 'NAOEXISTE=1', Err), 'macro com linha invalida recusada');
+    Check(ParseScript('PEGAR=120', Lib.Macros, L, Errs) and (Length(L) = 3) and (L[1].Text = 'MOVESERVO=2,120') and
+      (L[1].Macro = 'PEGAR') and (L[1].LineNo = 1), 'macro expandida');
+    Check(not ParseScript('PEGAR', Lib.Macros, L, Errs), 'macro sem argumento');
+    Errs.Clear;
+    Lib.SetMacro('A1', '', 'GARRA=0', Err);
+    Lib.SetMacro('B1', '', 'A1', Err);
+    Lib.Macros[Lib.MacroIndex('A1')].Body := 'B1';
+    Check(not ParseScript('A1', Lib.Macros, L, Errs) and (Pos('laco', Errs.Text) > 0), 'laco entre macros detectado');
+    Lib.DeleteMacro(Lib.MacroIndex('A1')); Lib.DeleteMacro(Lib.MacroIndex('B1'));
+    Errs.Clear;
+
+    { dialeto do usuario e arquivo }
+    D := Lib.AddCopy(Lib.FindDialect('ssc32'), 'Meu braco');
+    D.SetTemplate(ckGripper, '#7P{garra}');
+    D.Axes[0].Channel := '9';
+    Check(not D.Builtin and (Lib.DialectCount = 5), 'copia editavel');
+    Lib2 := TMAProtocolLibrary.Create;
+    try
+      Check(Lib2.LoadFromJSON(Lib.ToJSON, Err), 'biblioteca volta do arquivo: ' + Err);
+      Check((Lib2.DialectCount = 5) and (Lib2.FindDialect(D.Id) <> nil) and
+        (Lib2.FindDialect(D.Id).Template(ckGripper) = '#7P{garra}') and (Lib2.FindDialect(D.Id).Axes[0].Channel = '9') and
+        (Lib2.MacroIndex('PEGAR') >= 0), 'dialeto e macro preservados');
+      Check(not Lib2.LoadFromJSON('{"format":"x"}', Err) and (Lib2.DialectCount = 5), 'arquivo invalido nao muda nada');
+    finally Lib2.Free; end;
+    D.SetTemplate(ckMoveServo, 'P{naoexiste}');
+    Check(not Tr(Lib, D.Id, 'MOVESERVO=1,90', Ctx, O, Errs, Warns) and (Pos('naoexiste', Errs.Text) > 0),
+      'marcador desconhecido no modelo');
+    Errs.Clear;
+
+    { script <-> sequencia }
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    Check(ParseScript('VELOCIDADE=50'#10'MOVEESTEIRA=100'#10'MOVESERVO=1,120'#10'GARRA=100'#10'ESPERA=200'#10'HOME'#10'MAN',
+      nil, L, Errs), 'script de teste');
+    Warns.Clear;
+    Check(ScriptToProgram(L, M, 0.15, P, Errs, Warns) and (P.Count = 5) and (Warns.Count = 1), 'script vira 5 passos: ' + Errs.Text);
+    Check(SameValue(P[0].Joints[0], 100) and SameValue(P[1].Joints[1], 30) and SameValue(P[1].Speed, 0.5),
+      'esteira, servo e velocidade');
+    Check((P[2].Kind = mskGripper) and SameValue(P[2].Gripper, 0) and (P[3].WaitMs = 200), 'garra fechada e espera');
+    Check(P.Validate(M, Errs), 'sequencia do script valida');
+    ParseScript('MOVESERVO=2,200', nil, L, Errs);
+    Check(ScriptToProgram(L, M, 0.15, P, Errs, Warns) and not P.Validate(M, Errs), 'limite da junta vem da validacao');
+    Errs.Clear;
+    ParseScript('MOVESERVO=4,90', nil, L, Errs);
+    Check(not ScriptToProgram(L, M, 0.15, P, Errs, Warns), 'eixo inexistente');
+    Errs.Clear;
+    ParseScript('MOVEPASSO=100', nil, L, Errs);
+    Check(not ScriptToProgram(L, M, 0, P, Errs, Warns), 'passos sem mm por passo');
+    Errs.Clear;
+    { ida e volta }
+    ParseScript('VELOCIDADE=40'#10'MOVEJUNTAS=100,120,30'#10'MOVEESTEIRA=300'#10'GARRA=25'#10'ESPERA=10', nil, L, Errs);
+    ScriptToProgram(L, M, 0.15, P, Errs, Warns);
+    P.Name := 'ida e volta';
+    Check(ParseScript(ProgramToScript(P), nil, L, Errs) and ScriptToProgram(L, M, 0.15, P2, Errs, Warns), 'sequencia volta a script');
+    Check(P2.Count = P.Count, 'mesmo numero de passos');
+    for I := 0 to P.Count - 1 do
+      if P[I].Kind = mskMove then
+        Check(SameValue(P[I].Joints[1], P2[I].Joints[1], 1e-6) and SameValue(P[I].Joints[0], P2[I].Joints[0], 1e-6) and
+          SameValue(P[I].Speed, P2[I].Speed), 'passo igual ' + IntToStr(I));
+    Check(MoveToStandard(M, P[0].Joints, P[1].Joints, False) = 'MOVEESTEIRA=300'#13#10, 'so a esteira mudou');
+  finally P2.Free; P.Free; M.Free; Warns.Free; Errs.Free; Lib.Free; end;
+end;
+
+type
+  { ligacao de teste: guarda o que foi enviado e responde como o firmware }
+  TTestLink = class(TMALink)
+  public
+    Opened: Boolean;
+    Sent: TStringList;
+    Reply: string;       // resposta a cada linha ('' = nao responde)
+    Pending: string;
+    FailOpen: Boolean;
+    constructor Create;
+    destructor Destroy; override;
+    function Open(out AError: string): Boolean; override;
+    procedure Close; override;
+    function IsOpen: Boolean; override;
+    function Send(const AData: string; out AError: string): Boolean; override;
+    procedure Poll; override;
+    function Describe: string; override;
+  end;
+
+constructor TTestLink.Create;
+begin
+  Sent := TStringList.Create;
+  Reply := 'flgComando=false';
+end;
+destructor TTestLink.Destroy; begin Sent.Free; inherited Destroy; end;
+function TTestLink.Open(out AError: string): Boolean;
+begin
+  AError := '';
+  if FailOpen then begin AError := 'porta ocupada'; Exit(False); end;
+  Opened := True; Result := True;
+end;
+procedure TTestLink.Close; begin Opened := False; end;
+function TTestLink.IsOpen: Boolean; begin Result := Opened; end;
+function TTestLink.Send(const AData: string; out AError: string): Boolean;
+begin
+  AError := '';
+  Sent.Add(TrimRight(AData));
+  Check(Copy(AData, Length(AData), 1) = #10, 'linha termina em LF');
+  if Reply <> '' then Pending := Pending + 'BRACO:1=90'#13#10 + Reply + #13#10;
+  Result := True;
+end;
+procedure TTestLink.Poll;
+var S: string;
+begin
+  if (Pending <> '') and Assigned(OnData) then
+  begin
+    S := Pending; Pending := '';
+    { chega em dois pedacos, como numa porta serial }
+    OnData(Copy(S, 1, 5)); OnData(Copy(S, 6, MaxInt));
+  end;
+end;
+function TTestLink.Describe: string; begin Result := 'TESTE'; end;
+
+function PollUntil(D: TMASerialRobotDriver; AId: Int64; AMaxMs: Integer): TAIRobotCommandStatus;
+var T0: QWord;
+begin
+  T0 := GetTickCount64;
+  repeat
+    D.Poll;
+    Result := D.CommandStatus(AId);
+    if Result in [rcsCompleted, rcsRejected, rcsFailed, rcsCancelled] then Exit;
+    if D.State = rdsFault then Exit;
+    Sleep(1);
+  until GetTickCount64 - T0 > QWord(AMaxMs);
+end;
+
+procedure TestSerialDriver;
+var
+  M: TAIRobotModel; D: TMASerialRobotDriver; L: TTestLink; Q: TAIRobotJointValues; Id: Int64;
+  St: TAIRobotCommandStatus; Lib: TMAProtocolLibrary;
+begin
+  M := TAIRobotModel.Create;
+  D := TAIRobotDriver(CreateRobotDriver(MA_DRIVER_DOCTOR, nil)) as TMASerialRobotDriver;
+  L := TTestLink.Create;
+  try
+    Check(D is TMADoctorDriver, 'driver Doctor registrado');
+    Check(not D.Simulated, 'driver Doctor e fisico');
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    D.EventMode := remDirect;
+    Check(D.SetModel(M), 'perfil no driver');
+    Check(not D.Connect, 'sem porta nao conecta');
+    L.FailOpen := True;
+    D.SetLink(L);
+    Check(not D.Connect, 'porta ocupada nao conecta');
+    L.FailOpen := False;
+    D.BootWaitMs := 0;
+    D.SourceMmPerStep := 0.15;
+    Check(D.Connect, 'conecta pela ligacao de teste');
+    Check(not D.Enable, 'sem autorizacao do operador nao habilita');
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'habilita com autorizacao');
+    Q := Copy(D.JointPositions);
+    Q[0] := 150; Q[1] := 30; Q[2] := 60; Q[3] := -90;
+    Id := D.MoveJoints(Q, 0.5);
+    St := PollUntil(D, Id, 2000);
+    Check(St = rcsCompleted, 'movimento confirmado pelo firmware: ' + RobotCommandStatusToStr(St) + ' ' + D.FaultMessage);
+    Check(L.Sent.IndexOf('ATIVABRACO') = 0, 'habilitar liga os servos');
+    Check((L.Sent.IndexOf('MOVEPASSO=1000') > 0) and (L.Sent.IndexOf('MOVESERVO=1,120') > 0) and
+      (L.Sent.IndexOf('MOVESERVO=2,150') > 0) and (L.Sent.IndexOf('MOVESERVO=3,0') > 0),
+      'esteira e servos no protocolo do Doctor: ' + L.Sent.CommaText);
+    Check((D.PositionSource = rpsCommanded) and SameValue(D.JointPositions[1], 30), 'posicao comandada');
+    { so o que mudou sai na proxima }
+    L.Sent.Clear;
+    Q[2] := 70;
+    Id := D.MoveJoints(Q, 0.5);
+    Check(PollUntil(D, Id, 2000) = rcsCompleted, 'segundo movimento');
+    Check(Trim(L.Sent.Text) = 'MOVESERVO=2,160', 'so o servo que mudou: ' + L.Sent.CommaText);
+    L.Sent.Clear;
+    Id := D.SetGripper(M.Gripper.MinValue);
+    Check((PollUntil(D, Id, 2000) = rcsCompleted) and (Trim(L.Sent.Text) = 'MOVESERVO=4,120'), 'pinca fechada no servo 4: ' + L.Sent.CommaText);
+    { recusa do equipamento }
+    L.Reply := 'Cmd nao reconhecido';
+    Q[2] := 20;
+    Id := D.MoveJoints(Q, 0.5);
+    Check(PollUntil(D, Id, 2000) = rcsFailed, 'recusa do firmware falha o comando');
+    { sem resposta: falha por prazo }
+    L.Reply := '';
+    D.CommandTimeoutMs := 50;
+    Q[2] := 10;
+    Id := D.MoveJoints(Q, 0.5);
+    PollUntil(D, Id, 2000);
+    Check((D.State = rdsFault) and (Pos('Sem confirmacao', D.FaultMessage) > 0), 'sem confirmacao leva a falha: ' + D.FaultMessage);
+    Check(D.ResetFault, 'reconhece a falha');
+    { porta que fecha sozinha }
+    L.Reply := 'flgComando=false';
+    D.CommandTimeoutMs := 30000;
+    Check(D.Enable, 'habilita de novo');
+    L.Opened := False;
+    D.Poll;
+    Check((D.State = rdsFault) and (Pos('fechou', D.FaultMessage) > 0), 'porta fechada leva a falha');
+    D.Disconnect;
+    { limites conferidos antes de transmitir }
+    L.Opened := False;
+    Check(D.Connect, 'reconecta');
+    Check(not D.Enable, 'desconectar revoga a autorizacao');
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'habilita com nova autorizacao');
+    L.Sent.Clear;
+    Q[2] := 300;
+    Id := D.MoveJoints(Q, 0.5);
+    Check((D.CommandStatus(Id) = rcsRejected) and (L.Sent.Count = 0), 'fora do limite nao sai pela porta');
+    D.Disconnect;
+  finally D.Free; M.Free; end;
+
+  { tradutor: mesmo movimento em outro protocolo; perfil so de simulacao nao habilita }
+  M := TAIRobotModel.Create;
+  D := TAIRobotDriver(CreateRobotDriver(MA_DRIVER_TRANSLATED, nil)) as TMASerialRobotDriver;
+  L := TTestLink.Create;
+  Lib := TMAProtocolLibrary.Create;
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    RemoveTrack(M);
+    D.EventMode := remDirect;
+    D.SetModel(M);
+    D.SetDialect(Lib.FindDialect('gcode'));
+    L.Reply := 'ok';
+    D.SetLink(L);
+    D.BootWaitMs := 0;
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Connect and D.Enable, 'tradutor conecta');
+    D.Poll; D.Poll;
+    Check(L.Sent.CommaText = '$X', 'habilitar no G-code: ' + L.Sent.CommaText);
+    L.Sent.Clear;
+    SetLength(Q, 3); Q[0] := 10; Q[1] := 20; Q[2] := -30;
+    Id := D.MoveJoints(Q, 1);
+    Check(PollUntil(D, Id, 2000) = rcsCompleted, 'G-code confirmado com ok');
+    Check(Trim(L.Sent.Text) = 'G1 X10.00 Y20.00 Z-30.00 F3000.00', 'movimento traduzido: ' + L.Sent.CommaText);
+    D.Disconnect;
+    M.AllowedMode := ramSimulationOnly;
+    D.SetModel(M);
+    Check(D.Connect and not D.Enable, 'perfil so de simulacao bloqueia o fisico');
+    D.Disconnect;
+  finally Lib.Free; D.Free; M.Free; end;
+end;
+
 procedure RunUntilDone(R: TMARunner; ATimeoutMs: Integer);
 var T0: QWord;
 begin
@@ -223,10 +541,10 @@ begin
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
     RemoveTrack(M);   { braco sem esteira: 4 juntas }
     P.SetProfile(M);
-    P.Add(MoveStep('A', Q([20, 30, -60, 0]), 1));
+    P.Add(MoveStep('A', Q([20, 30, -60]), 1));
     P.Add(GripperStep('Fechar', 5));
     P.Add(WaitStep('Espera', 20));
-    P.Add(MoveStep('B', Q([-20, 45, -70, -10]), 1));
+    P.Add(MoveStep('B', Q([-20, 45, -70]), 1));
     Check(D.SetModel(M), 'perfil no driver');
 
     Check(not R.Start(0, 1, False), 'sem conexao nao executa');
@@ -237,7 +555,7 @@ begin
     Check(R.State = mrsFinished, 'concluida: ' + R.Message);
     Check(R.Cycle = 2, 'duas repeticoes');
     Pos := D.JointPositions;
-    Check(SameValue(Pos[0], -20, 0.01) and SameValue(Pos[3], -10, 0.01), 'termina na ultima pose');
+    Check(SameValue(Pos[0], -20, 0.01) and SameValue(Pos[2], -70, 0.01), 'termina na ultima pose');
     Check(SameValue(D.GripperValue, 5, 0.01), 'garra na posicao gravada');
     Check(D.Transmissions = 6, Format('3 comandos x 2 repeticoes transmitidos (%d)', [D.Transmissions]));
 
@@ -253,7 +571,7 @@ begin
 
     { sequencia invalida: nada e transmitido }
     Sent := D.Transmissions;
-    P.Add(MoveStep('Fora', Q([0, 0, 0, 170]), 1));
+    P.Add(MoveStep('Fora', Q([0, 0, 170]), 1));
     Check(not R.Start(0, 1, False), 'sequencia invalida nao comeca');
     Check(D.Transmissions = Sent, 'nada transmitido com passo invalido');
     P.Delete(P.Count - 1);
@@ -279,6 +597,8 @@ begin
   TestProgram;
   TestTrack;
   TestDoctorTrack;
+  TestProtocol;
+  TestSerialDriver;
   TestRunner;
   Writeln('MultiArm core: OK checks=', Passed);
 end.

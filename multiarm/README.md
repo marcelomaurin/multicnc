@@ -1,13 +1,14 @@
 # MultiArm — automação com braços robóticos
 
-> **Estado (21/12/2026):** primeira versão, **somente simulação**. Ensina, salva e reproduz
-> sequências com o driver de teste da biblioteca CHATGPT. Ainda não existem driver físico,
-> visão, IA, editor de scripts nem simulador 3D com colisão; a fila completa, com o que foi
-> feito e o que falta, está em [docs/tasks.md](docs/tasks.md).
+> **Estado (21/12/2026):** ensina, salva e reproduz sequências em simulação e tem os drivers
+> seriais do **Doctor** e de **braços com tradutor de comandos** (ainda não ensaiados na
+> placa real). Padrão de comandos em [docs/PADRAO_COMANDOS.md](docs/PADRAO_COMANDOS.md).
+> Ainda não existem visão, IA nem simulador 3D com colisão; a fila completa está em
+> [docs/tasks.md](docs/tasks.md). Interface nos 11 idiomas da suíte.
 
 ## Usar
 
-1. **Robô**: escolha no catálogo. O braço **Doctor** (4 servos e pinça) e os perfis didáticos
+1. **Robô**: escolha no catálogo. O braço **Doctor** (3 servos e pinça no servo 4, como no firmware) e os perfis didáticos
    **articulado de 6 eixos**, **SCARA** e **cartesiano** podem ser simulados; o **delta**
    aparece só como descrição. **Esteira**: eixo linear opcional sob o braço (o carro do
    módulo de transporte do Doctor). Vem ligada no Doctor, com 450 mm de curso, e pode ser
@@ -17,8 +18,10 @@
    vazio, o MultiArm calcula mm/passo = curso ÷ passos; preenchido, calcula o curso. Abrir a
    porta costuma reiniciar a placa, que leva o carro ao início e zera o curso medido. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
    podem ser importados.
-2. **Conexão**: o driver de teste não tem porta nem equipamento. **Conectar** e depois
-   **Habilitar** (ou só **Habilitar** no rodapé) liberam o movimento simulado.
+2. **Conexão**: só equipamentos reais — **Doctor** (protocolo nativo, 9600 bps) ou **braço por
+   porta serial com tradutor** (escolha o protocolo). Escolha a porta, **Conectar** e
+   **Habilitar**: o MultiArm pede a confirmação do operador, que vale até desconectar. Para
+   ensaiar sem equipamento, marque **Simulação (sem equipamento)** na lateral.
 3. **Manual**: ajuste o alvo de cada junta e da garra; **Mover para o alvo** envia; com
    **Mover ao soltar** cada ajuste é enviado. **Gravar posição**, **Gravar garra** e
    **Gravar espera** acrescentam passos depois do passo selecionado.
@@ -26,7 +29,9 @@
    ou exclua. **Executar** (com repetições) ou **Passo a passo**; **Pausar**, **Seguir** e
    **Parar**. A sequência inteira é validada (limites, garra, velocidade e número de juntas)
    antes do primeiro movimento.
-5. **Script**: prévia somente leitura da sequência como roteiro Pascal.
+5. **Script**: editor de comandos no padrão MultiArm (sintaxe do Doctor), **Da sequência** /
+   **Para a sequência**, abrir e salvar `.mas`, **Traduzir** para o protocolo de outro braço e
+   **Editor de comandos...** (protocolos dos braços e comandos do usuário). Prévia Pascal abaixo.
 6. **Visão**: lista do que ainda vai entrar (câmeras, calibração, peça, correção e conferência).
 
 **PARAR (Esc)** para o robô e a sequência a qualquer momento. Ele não substitui a parada de
