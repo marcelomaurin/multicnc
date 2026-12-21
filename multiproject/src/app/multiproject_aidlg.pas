@@ -75,7 +75,7 @@ begin
   FProvider := TComboBox.Create(Self); FProvider.Parent := Self; FProvider.SetBounds(170, Y, 360, 28);
   FProvider.Style := csDropDownList;
   for K := Low(TAILLMProviderKind) to High(TAILLMProviderKind) do
-    if K <> llmAntigravity then        { agente de linha de comando nao serve para planejar }
+    if Pos('antigravity', LowerCase(AILLMProviderKindName(K))) = 0 then        { agente de linha de comando nao serve para planejar }
     begin
       SetLength(FKinds, Length(FKinds) + 1); FKinds[High(FKinds)] := K;
       FProvider.Items.Add(AILLMProviderKindName(K));
@@ -178,7 +178,7 @@ begin
     end;
     LLM.LoadConfigFromAppData(APP_CONFIG);
   end;
-  if LLM.ProviderKind = llmAntigravity then
+  if Pos('antigravity', LowerCase(AILLMProviderKindName(LLM.ProviderKind))) > 0 then
   begin
     Why := 'Provedor de agente de linha de comando nao serve para planejar';
     FreeAndNil(LLM);
