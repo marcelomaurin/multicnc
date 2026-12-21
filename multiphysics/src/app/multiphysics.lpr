@@ -1,10 +1,12 @@
 program multiphysics;
 {$mode objfpc}{$H+}
 uses Interfaces, Forms, multiphysics_main, multisuite_context, multisuite_taskpanel;
+{$R *.res}
 var
   F: TMultiPhysicsForm;
   C: TSuiteContext;
 begin
+  Application.Title := 'MultiPhysics';
   Application.Initialize;
   C := ReadSuiteContext;
   Application.CreateForm(TMultiPhysicsForm, F);
