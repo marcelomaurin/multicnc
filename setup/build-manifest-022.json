@@ -1,6 +1,6 @@
 {
   "version": "0.22",
-  "source_commit": "8301dca0fde808b6aef4f45a49971f76669a994c",
+  "source_commit": "e2bc2396dc2f202144f0f1dd04e85a5b7055ac27",
   "source_dirty": false,
   "os": "windows",
   "arch": "amd64",
@@ -2416,11 +2416,11 @@
     },
     {
       "path": "laserpcb.exe",
-      "sha256": "6c0ca58a921d7876e7c1f65eba43c48dff3e5bbbf904fcb3dc292809429eb62d"
+      "sha256": "f90cd194898c6895ac569718d68febf50db2205592d76b9e6fac44f8aa004803"
     },
     {
       "path": "makepcb.exe",
-      "sha256": "ad10f9877daab1228f3f47332cce66becf7475b5a3777bee04aeb33238d9a871"
+      "sha256": "f2d39575a18d20949b29fe3943153316f1e334cb8029cbe2ecc32cc24303c1f6"
     },
     {
       "path": "makerouter.exe",
@@ -3012,7 +3012,7 @@
     },
     {
       "path": "multiproject.exe",
-      "sha256": "0a087ec161b812dd87811b142c0af456d675d44e31e1b62bcb16180c78f84d76"
+      "sha256": "ddbdd1edd3f662f42d8d19ef7773a01cb2c3a7c1ca06d2c214d72f7a68757b29"
     },
     {
       "path": "multislicer.exe",
@@ -3248,7 +3248,7 @@
     },
     {
       "path": "tests/multicnc/test_locale_invariant.exe",
-      "sha256": "c20bd10dbe9bc8d8fa498e55f339cc3059e0752624b48fd46dc2f153ab88e524"
+      "sha256": "466faede9d0932c146b81cb52003031a2757dc2db5a8f8a9866350c4b8ca3f3d"
     },
     {
       "path": "tests/multicnc/test_multislicer_print.exe",
@@ -3484,7 +3484,7 @@
     },
     {
       "path": "tests/multiproject/test_multiproject_links.exe",
-      "sha256": "8c5e261e1b704966dbf431f288dc41927075b7b861a3f216be178e8c9a9d1f6a"
+      "sha256": "8b80e3bec39d437f1c541d92778e1af899a35b6df479994db11e2a0ad5078f20"
     },
     {
       "path": "tests/multiproject/test_multiproject_resources.exe",
@@ -3492,7 +3492,7 @@
     },
     {
       "path": "tests/multiproject/test_multiproject_rules.exe",
-      "sha256": "8222077f836cc2fdf477b430ebf8365dcc5b0886fd0433c0ba534ef076868ca3"
+      "sha256": "1b7d0afcb97693586427baeb68f50cd239a056dfad7ae82792b3daff5ec7a3a7"
     },
     {
       "path": "tests/multiproject/test_multiproject_schedule.exe",
