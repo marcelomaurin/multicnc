@@ -73,6 +73,8 @@ type
     { robo }
     CatalogBox: TComboBox;
     RobotInfo: TLabel;
+    TrackBox: TCheckBox;
+    TrackLenEdit: TEdit;
     { conexao }
     DriverBox: TComboBox;
     DriverInfo, TelemetryLbl: TLabel;
@@ -151,6 +153,7 @@ type
     procedure ImportProfileClick(Sender: TObject);
     procedure ImportArmClick(Sender: TObject);
     procedure ExportProfileClick(Sender: TObject);
+    procedure TrackApplyClick(Sender: TObject);
     procedure DriverChange(Sender: TObject);
     procedure ConnectClick(Sender: TObject);
     procedure DisconnectClick(Sender: TObject);
@@ -448,14 +451,22 @@ begin
   CatalogBox.OnChange := @CatalogChange;
   RobotInfo := Lbl(S, '', 16, 108, 290, 420);
   RobotInfo.Font.Color := clSuiteText;
-  Title(S, 'PERFIL', 540);
-  Btn(S, 'Importar perfil...', 16, 566, 290, sikImport, @ImportProfileClick).Hint :=
+  Title(S, 'ESTEIRA', 536);
+  Lbl(S, 'Eixo linear sob o braco (carro do modulo de transporte). Nem todo braco tem.',
+    16, 558, 290, 38);
+  TrackBox := TCheckBox.Create(Self);
+  TrackBox.Parent := S; TrackBox.SetBounds(16, 598, 290, 24);
+  TrackBox.Caption := 'Braco sobre esteira';
+  TrackLenEdit := Field(S, 'Curso da esteira (mm)', '500', 626);
+  Btn(S, 'Aplicar esteira', 16, 682, 290, sikTarget, @TrackApplyClick).SetLook(sbsSolid, clSuitePrimary, sikTarget);
+  Title(S, 'PERFIL', 734);
+  Btn(S, 'Importar perfil...', 16, 760, 290, sikImport, @ImportProfileClick).Hint :=
     'Perfil JSON CHATGPT.RobotProfile (juntas, limites, garra, comunicacao)';
-  Btn(S, 'Importar TAI_Arm_robot...', 16, 606, 290, sikImport, @ImportArmClick).Hint :=
+  Btn(S, 'Importar TAI_Arm_robot...', 16, 800, 290, sikImport, @ImportArmClick).Hint :=
     'JSON do componente TAI_Arm_robot (biblioteca CHATGPT); a geometria e conferida e avisada';
-  Btn(S, 'Exportar perfil...', 16, 646, 290, sikExport, @ExportProfileClick);
-  Lbl(S, 'Trocar o robo exige o driver desconectado. O perfil fica gravado dentro da sequencia (.marm).',
-    16, 690, 290, 60);
+  Btn(S, 'Exportar perfil...', 16, 840, 290, sikExport, @ExportProfileClick);
+  Lbl(S, 'Trocar o robo ou a esteira exige o driver desconectado. O perfil fica gravado dentro da sequencia (.marm).',
+    16, 884, 290, 60);
 end;
 
 procedure TMultiArmForm.BuildConnPage(S: TScrollBox);
@@ -735,6 +746,11 @@ begin
   else S := S + 'Modo permitido: fisico com autorizacao' + LineEnding;
   if M.Description <> '' then S := S + LineEnding + M.Description;
   RobotInfo.Caption := S;
+  FUpdating := True;
+  try
+    TrackBox.Checked := HasTrack(M);
+    if HasTrack(M) then TrackLenEdit.Text := Fmt(TrackLength(M));
+  finally FUpdating := False; end;
 end;
 
 procedure TMultiArmForm.RebuildJointControls;
@@ -1240,19 +1256,22 @@ procedure TMultiArmForm.LoadDemo;
 begin
   FProg.Clear;
   FProg.Name := 'Pegar e colocar (demo)';
-  FProg.Description := 'Leva a peca de A (direita) para B (esquerda) com o braco Doctor, em simulacao.';
-  FProg.Add(MoveStep('Inicio', Q([0, 60, -90, -30]), 0.6));
-  FProg.Add(MoveStep('Aproximar de A', Q([35, 40, -70, -40]), 0.6));
+  FProg.Description := 'Leva a peca de A para B com o braco Doctor sobre a esteira, em simulacao.';
+  { juntas: esteira (mm), base, ombro, cotovelo, punho; A fica a direita, B mais adiante na esteira }
+  FProg.Add(MoveStep('Inicio', Q([250, 0, 60, -90, -30]), 0.6));
+  FProg.Add(MoveStep('Esteira ate A', Q([120, 0, 60, -90, -30]), 0.8));
+  FProg.Add(MoveStep('Aproximar de A', Q([120, 35, 40, -70, -40]), 0.6));
   FProg.Add(GripperStep('Abrir pinca', 25));
-  FProg.Add(MoveStep('Descer em A', Q([35, 20, -45, -60]), 0.3));
+  FProg.Add(MoveStep('Descer em A', Q([120, 35, 20, -45, -60]), 0.3));
   FProg.Add(GripperStep('Fechar pinca', 6));
   FProg.Add(WaitStep('Assentar a pega', 300));
-  FProg.Add(MoveStep('Subir de A', Q([35, 45, -70, -40]), 0.3));
-  FProg.Add(MoveStep('Levar a B', Q([-40, 45, -70, -40]), 0.6));
-  FProg.Add(MoveStep('Descer em B', Q([-40, 20, -45, -60]), 0.3));
+  FProg.Add(MoveStep('Subir de A', Q([120, 35, 45, -70, -40]), 0.3));
+  FProg.Add(MoveStep('Esteira ate B', Q([400, 35, 45, -70, -40]), 0.8));
+  FProg.Add(MoveStep('Girar para B', Q([400, -40, 45, -70, -40]), 0.6));
+  FProg.Add(MoveStep('Descer em B', Q([400, -40, 20, -45, -60]), 0.3));
   FProg.Add(GripperStep('Soltar', 25));
-  FProg.Add(MoveStep('Subir de B', Q([-40, 45, -70, -40]), 0.3));
-  FProg.Add(MoveStep('Voltar ao inicio', Q([0, 60, -90, -30]), 0.6));
+  FProg.Add(MoveStep('Subir de B', Q([400, -40, 45, -70, -40]), 0.3));
+  FProg.Add(MoveStep('Voltar ao inicio', Q([250, 0, 60, -90, -30]), 0.6));
 end;
 
 procedure TMultiArmForm.DemoClick(Sender: TObject);
@@ -1261,8 +1280,10 @@ begin
   if FRunner.Busy then begin SetStatus('Pare a execucao antes de abrir o exemplo.', 2); Exit; end;
   if not ConfirmDiscard then Exit;
   Doctor := CatalogIndexOf('doctor.robo01');
-  if FCatalogIndex <> Doctor then
+  if (FCatalogIndex <> Doctor) or not HasTrack(FProg.Profile) then
   begin
+    FProg.Clear;
+    FCatalogIndex := -1;
     SelectCatalog(Doctor);
     if FCatalogIndex <> Doctor then Exit;
   end;
@@ -1396,6 +1417,51 @@ begin
     Log('Perfil exportado: ' + D.FileName);
     SetStatus('Perfil exportado.', 1);
   finally D.Free; end;
+end;
+
+procedure TMultiArmForm.TrackApplyClick(Sender: TObject);
+var M: TAIRobotModel; L: Double; Old, N: Integer; Had: Boolean;
+begin
+  if FRunner.Busy then begin SetStatus('Pare a execucao antes de mudar a esteira.', 2); Exit; end;
+  if TrackBox.Checked then
+  begin
+    if not ParseNum(TrackLenEdit, 'Curso da esteira', L) then Exit;
+    if (L <= 0) or (L > 10000) then begin SetStatus('Curso da esteira entre 1 e 10000 mm.', 3); Exit; end;
+  end
+  else L := 0;
+  if not EnsureDisconnected('Mudar a esteira') then
+  begin
+    FUpdating := True;
+    try TrackBox.Checked := HasTrack(FProg.Profile); finally FUpdating := False; end;
+    Exit;
+  end;
+  M := TAIRobotModel.Create;
+  try
+    M.Assign(FProg.Profile);
+    Old := M.JointCount;
+    Had := HasTrack(M);
+    N := 0;
+    if TrackBox.Checked then
+    begin
+      AddTrack(M, L);
+      { passos ja ensinados ganham a esteira parada no meio do curso }
+      if not Had then N := FProg.InsertJointValue(0, Old, M.Joints[0].HomeValue);
+      Log(Format('Esteira de %s mm no robo %s.', [Fmt(L), M.ModelName]));
+    end
+    else if Had then
+    begin
+      RemoveTrack(M);
+      N := FProg.RemoveJointValue(0, Old);
+      Log('Esteira retirada do robo ' + M.ModelName + '.');
+    end;
+    FProg.SetProfile(M);
+  finally M.Free; end;
+  ApplyProfile;
+  UpdateHeader;
+  if N > 0 then
+    SetStatus(Format('Esteira atualizada; %d passo(s) ajustado(s). Use Validar para conferir os limites.', [N]), 2)
+  else
+    SetStatus('Esteira atualizada.', 1);
 end;
 
 { ---------------- etapa 2: conexao ---------------- }

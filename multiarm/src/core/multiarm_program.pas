@@ -66,6 +66,10 @@ type
     { troca o robo; os passos ficam (a validacao aponta os incompativeis) }
     procedure SetProfile(AModel: TAIRobotModel);
     function RobotId: string;
+    { eixo acrescentado ou retirado do robo (ex.: esteira): ajusta os passos de
+      movimento que tinham AOldCount juntas; devolve quantos mudaram }
+    function InsertJointValue(AIndex, AOldCount: Integer; AValue: Double): Integer;
+    function RemoveJointValue(AIndex, AOldCount: Integer): Integer;
     { erros por passo (lista vazia = pode executar no perfil) }
     function Validate(AModel: TAIRobotModel; AErrors: TStrings): Boolean;
     function ToJSON: string;
@@ -232,6 +236,41 @@ end;
 function TMAProgram.RobotId: string;
 begin
   Result := FProfile.Id;
+end;
+
+function TMAProgram.InsertJointValue(AIndex, AOldCount: Integer; AValue: Double): Integer;
+var I, K: Integer; J: TAIRobotJointValues;
+begin
+  Result := 0;
+  for I := 0 to High(FSteps) do
+    if (FSteps[I].Kind = mskMove) and (Length(FSteps[I].Joints) = AOldCount) then
+    begin
+      J := FSteps[I].Joints;
+      SetLength(FSteps[I].Joints, AOldCount + 1);
+      for K := 0 to AOldCount do
+        if K < AIndex then FSteps[I].Joints[K] := J[K]
+        else if K = AIndex then FSteps[I].Joints[K] := AValue
+        else FSteps[I].Joints[K] := J[K - 1];
+      Inc(Result);
+    end;
+  if Result > 0 then FModified := True;
+end;
+
+function TMAProgram.RemoveJointValue(AIndex, AOldCount: Integer): Integer;
+var I, K: Integer; J: TAIRobotJointValues;
+begin
+  Result := 0;
+  if (AIndex < 0) or (AIndex >= AOldCount) then Exit;
+  for I := 0 to High(FSteps) do
+    if (FSteps[I].Kind = mskMove) and (Length(FSteps[I].Joints) = AOldCount) then
+    begin
+      J := FSteps[I].Joints;
+      SetLength(FSteps[I].Joints, AOldCount - 1);
+      for K := 0 to AOldCount - 2 do
+        if K < AIndex then FSteps[I].Joints[K] := J[K] else FSteps[I].Joints[K] := J[K + 1];
+      Inc(Result);
+    end;
+  if Result > 0 then FModified := True;
 end;
 
 function TMAProgram.Validate(AModel: TAIRobotModel; AErrors: TStrings): Boolean;

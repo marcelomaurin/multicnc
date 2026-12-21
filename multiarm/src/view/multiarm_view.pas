@@ -131,8 +131,13 @@ begin
   for I := 0 to FModel.JointCount - 1 do
   begin
     J := FModel.Joints[I];
-    Result := Result + Sqrt(Sqr(J.Offset.X) + Sqr(J.Offset.Y) + Sqr(J.Offset.Z));
-    if J.Kind = jkPrismatic then Result := Result + Max(Abs(J.MinValue), Abs(J.MaxValue));
+    if J.Kind = jkPrismatic then
+      { maior distancia do curso: trilho centrado conta so a metade }
+      Result := Result + Max(
+        Sqrt(Sqr(J.Offset.X + J.Axis.X * J.MinValue) + Sqr(J.Offset.Y + J.Axis.Y * J.MinValue) + Sqr(J.Offset.Z + J.Axis.Z * J.MinValue)),
+        Sqrt(Sqr(J.Offset.X + J.Axis.X * J.MaxValue) + Sqr(J.Offset.Y + J.Axis.Y * J.MaxValue) + Sqr(J.Offset.Z + J.Axis.Z * J.MaxValue)))
+    else
+      Result := Result + Sqrt(Sqr(J.Offset.X) + Sqr(J.Offset.Y) + Sqr(J.Offset.Z));
   end;
   T := FModel.TcpOffset;
   Result := Max(150, Result + Sqrt(Sqr(T.X) + Sqr(T.Y) + Sqr(T.Z)));
@@ -224,6 +229,7 @@ var
   C: TCanvas; F: TAIRobotPoses; I, W, R: Integer; Prev, P, Tcp: TPoint;
   LinkColor, JointColor: TColor; Base: TAIRobotPose; Dir, Side: TAIRobotVec3; G: Double;
   FingerA, FingerB: TAIRobotVec3; TcpW: TAIRobotVec3;
+  J0: TAIRobotJointDef; Rail0, Rail1: TAIRobotVec3;
 begin
   if (FModel = nil) or (FModel.JointCount = 0) or (Length(Q) <> FModel.JointCount) then Exit;
   try
@@ -245,17 +251,32 @@ begin
     JointColor := clSuitePrimary;
   end;
 
-  { base: disco na bancada }
+  { base: disco na bancada; com eixo linear na primeira junta (esteira,
+    portico) o trilho aparece e a base acompanha o carro }
   Base := PoseMultiply(PoseTranslation(FModel.BaseOffset), PoseRotation(Vec3(0, 0, 1), FModel.BaseYawDeg));
+  J0 := FModel.Joints[0];
   if not AGhost then
   begin
+    if J0.Kind = jkPrismatic then
+    begin
+      Rail0 := PoseTransformPoint(Base, Vec3(J0.Offset.X + J0.Axis.X * J0.MinValue,
+        J0.Offset.Y + J0.Axis.Y * J0.MinValue, J0.Offset.Z + J0.Axis.Z * J0.MinValue));
+      Rail1 := PoseTransformPoint(Base, Vec3(J0.Offset.X + J0.Axis.X * J0.MaxValue,
+        J0.Offset.Y + J0.Axis.Y * J0.MaxValue, J0.Offset.Z + J0.Axis.Z * J0.MaxValue));
+      C.Pen.Color := SuiteMix(clSuiteFaint, clSuiteCard, 0.2);
+      C.Pen.Width := Max(4, W + 4);
+      C.Line(Pt(Rail0), Pt(Rail1));
+      C.Pen.Color := clSuiteCard; C.Pen.Width := Max(1, W div 3);
+      C.Line(Pt(Rail0), Pt(Rail1));
+    end;
     C.Pen.Color := clSuiteFaint; C.Pen.Width := 1; C.Brush.Color := SuiteMix(clSuiteBorder, clSuiteCard, 0.3);
     C.Brush.Style := bsSolid;
-    P := Pt(Base.P);
+    if J0.Kind = jkPrismatic then P := Pt(F[0].P) else P := Pt(Base.P);
     C.Ellipse(P.X - R * 3, P.Y - R, P.X + R * 3, P.Y + R);
   end;
 
-  Prev := Pt(Base.P);
+  { com eixo linear na primeira junta o braco comeca no carro, nao no centro }
+  if J0.Kind = jkPrismatic then Prev := Pt(F[0].P) else Prev := Pt(Base.P);
   C.Pen.Style := psSolid;
   if AGhost then C.Pen.Style := psDash;
   for I := 0 to High(F) do

@@ -63,6 +63,7 @@ begin
   M := TAIRobotModel.Create; P := TMAProgram.Create; P2 := TMAProgram.Create; Errs := TStringList.Create;
   try
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    RemoveTrack(M);   { braco sem esteira: 4 juntas }
     P.SetProfile(M);
     P.Name := 'Pega e coloca';
     P.Add(MoveStep('Aproximar', Q([10, 40, -80, -20]), 0.5));
@@ -120,6 +121,55 @@ begin
   finally Errs.Free; P2.Free; P.Free; M.Free; end;
 end;
 
+procedure TestTrack;
+var M, M2: TAIRobotModel; P: TMAProgram; Err: string; F0, F1: TAIRobotPoses; Q0: TAIRobotJointValues; Errs: TStringList;
+begin
+  M := TAIRobotModel.Create; M2 := TAIRobotModel.Create; P := TMAProgram.Create;
+  try
+    { o Doctor vem com esteira; os genericos nao }
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    Check(HasTrack(M) and (M.JointCount = 5), 'Doctor com esteira: 5 juntas');
+    Check(SameValue(TrackLength(M), 500), 'curso padrao da esteira');
+    Check(M.Joints[0].Kind = jkPrismatic, 'esteira e prismatica');
+    BuildCatalogModel(CatalogIndexOf('generic.articulated6'), M2);
+    Check(not HasTrack(M2) and (M2.JointCount = 6), 'articulado sem esteira');
+
+    { a esteira leva o braco inteiro: so a coordenada ao longo dela muda }
+    Q0 := M.HomePosition;
+    F0 := M.JointFrames(Q0);
+    Q0[0] := Q0[0] + 100;
+    F1 := M.JointFrames(Q0);
+    Check(SameValue(F1[High(F1)].P.Y - F0[High(F0)].P.Y, 100, 1e-6) and
+      SameValue(F1[High(F1)].P.X, F0[High(F0)].P.X, 1e-6) and SameValue(F1[High(F1)].P.Z, F0[High(F0)].P.Z, 1e-6),
+      'mover 100 mm na esteira desloca o TCP 100 mm');
+
+    { acrescentar e retirar em qualquer braco }
+    AddTrack(M2, 800);
+    Check(HasTrack(M2) and (M2.JointCount = 7) and SameValue(TrackLength(M2), 800), 'esteira acrescentada ao articulado');
+    Check(M2.Joints[1].Name = 'J1 Base', 'juntas originais preservadas em ordem');
+    AddTrack(M2, 300);
+    Check((M2.JointCount = 7) and SameValue(TrackLength(M2), 300), 'trocar o curso nao duplica a esteira');
+    RemoveTrack(M2);
+    Check(not HasTrack(M2) and (M2.JointCount = 6) and (M2.Joints[0].Name = 'J1 Base'), 'esteira retirada');
+    Check(M2.Id = 'generic.articulated6', 'perfil preservado');
+
+    { sequencia acompanha a esteira }
+    RemoveTrack(M);
+    P.SetProfile(M);
+    P.Add(MoveStep('A', Q([10, 40, -80, -20]), 0.5));
+    P.Add(WaitStep('W', 10));
+    Check(P.InsertJointValue(0, 4, 250) = 1, 'um passo ganhou a esteira');
+    Check((Length(P[0].Joints) = 5) and SameValue(P[0].Joints[0], 250) and SameValue(P[0].Joints[1], 10), 'valor da esteira na frente');
+    AddTrack(M, 500);
+    P.SetProfile(M);
+    Errs := TStringList.Create;
+    try Check(P.Validate(M, Errs), 'sequencia valida com a esteira'); finally Errs.Free; end;
+    Check(P.LoadFromJSON(P.ToJSON, Err) and HasTrack(P.Profile), 'esteira sobrevive ao arquivo: ' + Err);
+    Check(P.RemoveJointValue(0, 5) = 1, 'retirar a esteira ajusta o passo');
+    Check((Length(P[0].Joints) = 4) and SameValue(P[0].Joints[0], 10), 'juntas do braco preservadas');
+  finally P.Free; M2.Free; M.Free; end;
+end;
+
 procedure RunUntilDone(R: TMARunner; ATimeoutMs: Integer);
 var T0: QWord;
 begin
@@ -145,6 +195,7 @@ begin
     D.EventMode := remDirect;
     D.TimeScale := 50;
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    RemoveTrack(M);   { braco sem esteira: 4 juntas }
     P.SetProfile(M);
     P.Add(MoveStep('A', Q([20, 30, -60, 0]), 1));
     P.Add(GripperStep('Fechar', 5));
@@ -200,6 +251,7 @@ end;
 begin
   TestCatalog;
   TestProgram;
+  TestTrack;
   TestRunner;
   Writeln('MultiArm core: OK checks=', Passed);
 end.

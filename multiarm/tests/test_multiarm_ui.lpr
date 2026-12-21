@@ -13,7 +13,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Math, Forms, Graphics,
   airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_program, multiarm_runner, multiarm_main;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_main;
 
 var
   Checks, Failures: Integer;
@@ -83,13 +83,15 @@ begin
   Check(F.Driver.State = rdsDisconnected, 'abre desconectado');
   Check(F.Driver.Simulated, 'driver padrao e o de teste (simulacao)');
   Check(F.Prog.Profile.Id = 'doctor.robo01', 'robo inicial e o Doctor');
+  Check(HasTrack(F.Prog.Profile), 'Doctor comeca com a esteira');
   Check(F.Prog.Profile.AllowedMode = ramSimulationOnly, 'perfil bloqueia movimento fisico');
   Shot('1_robo');
 
   { exemplo e validacao }
   F.DemoClick(nil);
   Pump;
-  Check(F.Prog.Count = 12, 'exemplo com 12 passos');
+  Check(F.Prog.Count = 14, 'exemplo com 14 passos');
+  Check(HasTrack(F.Prog.Profile) and (F.Prog.Profile.JointCount = 5), 'Doctor do exemplo sobre a esteira');
   F.ValidateClick(nil);
   Check(Pos('valida', F.StatusText) > 0, 'exemplo valido: ' + F.StatusText);
   Shot('2_sequencia');
@@ -114,6 +116,7 @@ begin
   Pose := F.Driver.JointPositions;
   Check((Length(Pose) = Length(Last.Joints)) and SameValue(Pose[0], Last.Joints[0], 0.05) and
     SameValue(Pose[1], Last.Joints[1], 0.05), 'robo termina na ultima pose ensinada');
+  Check(SameValue(Pose[0], 250, 0.05), 'esteira volta ao meio do curso');
   Shot('4_concluida');
 
   { PARAR no meio }

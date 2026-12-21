@@ -9,7 +9,9 @@
 
 1. **Robô**: escolha no catálogo. O braço **Doctor** (4 servos e pinça) e os perfis didáticos
    **articulado de 6 eixos**, **SCARA** e **cartesiano** podem ser simulados; o **delta**
-   aparece só como descrição. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
+   aparece só como descrição. **Esteira**: eixo linear opcional sob o braço (o carro do
+   módulo de transporte do Doctor). Vem ligada no Doctor e pode ser ligada ou desligada em
+   qualquer robô, com o curso em mm; os passos já ensinados são ajustados. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
    podem ser importados.
 2. **Conexão**: o driver de teste não tem porta nem equipamento. **Conectar** e depois
    **Habilitar** (ou só **Habilitar** no rodapé) liberam o movimento simulado.

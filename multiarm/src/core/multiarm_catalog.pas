@@ -13,7 +13,13 @@ unit multiarm_catalog;
   Doctor (tarefa L03), nao aqui.
 
   A geometria do Doctor e provisoria ate o inventario do projeto mecanico
-  (tarefa D02). Os perfis genericos sao didaticos, para ensinar e simular. }
+  (tarefa D02). Os perfis genericos sao didaticos, para ensinar e simular.
+
+  Esteira: eixo linear opcional sob o braco (o carro do modulo de transporte
+  do Doctor). Nem todo braco tem: no catalogo ela vem ligada so no Doctor e
+  pode ser acrescentada ou retirada de qualquer perfil. Vira a primeira junta
+  (prismatica, ao longo de Y, 0..curso, centrada na bancada), de modo que
+  driver, validacao, ensino e sequencia a tratam como mais um eixo. }
 
 {$mode objfpc}{$H+}
 
@@ -33,6 +39,9 @@ type
     Notes: string;
     { False: so descricao, sem perfil cinematico serial (ex.: delta) }
     HasProfile: Boolean;
+    { esteira ligada por padrao e seu curso (mm) }
+    TrackDefault: Boolean;
+    TrackLength: Double;
   end;
 
 const
@@ -48,16 +57,29 @@ function CatalogIndexOf(const AId: string): Integer;
 function BuildCatalogModel(AIndex: Integer; AModel: TAIRobotModel): Boolean;
 function CapabilitiesText(ACaps: TAIRobotCapabilities): string;
 
+const
+  MA_TRACK_JOINT = 'Esteira';
+  MA_TRACK_DEFAULT_LENGTH = 500;
+
+{ True quando a primeira junta e a esteira }
+function HasTrack(AModel: TAIRobotModel): Boolean;
+function TrackLength(AModel: TAIRobotModel): Double;
+{ acrescenta (ou troca o curso de) a esteira como primeira junta }
+procedure AddTrack(AModel: TAIRobotModel; ALength: Double);
+procedure RemoveTrack(AModel: TAIRobotModel);
+
 implementation
 
 const
   ENTRY_COUNT = 5;
+  TRACK_SPEED = 100; // mm/s, provisorio ate D02
 
 function Entry(const AId, ATitle: string; AKind: TAIRobotKind; AStage: TMAStage;
   const ANotes: string; AHasProfile: Boolean): TMACatalogEntry;
 begin
   Result.Id := AId; Result.Title := ATitle; Result.Kind := AKind; Result.Stage := AStage;
   Result.Notes := ANotes; Result.HasProfile := AHasProfile;
+  Result.TrackDefault := False; Result.TrackLength := MA_TRACK_DEFAULT_LENGTH;
 end;
 
 function CatalogCount: Integer;
@@ -68,10 +90,15 @@ end;
 function CatalogEntry(AIndex: Integer): TMACatalogEntry;
 begin
   case AIndex of
-    0: Result := Entry('doctor.robo01', 'Doctor - braco de 4 servos com pinca', rkArticulated, masDescription,
-         'Origem: Robo01 do projeto Doctor. Simula com o driver de teste. O driver Doctor ' +
-         '(MOVESERVO=eixo,angulo) e a geometria medida dependem das tarefas L03 e D02; ' +
-         'movimento fisico bloqueado no perfil.', True);
+    0:
+      begin
+        Result := Entry('doctor.robo01', 'Doctor - braco de 4 servos com pinca', rkArticulated, masDescription,
+          'Origem: Robo01 do projeto Doctor. Simula com o driver de teste. O driver Doctor ' +
+          '(MOVESERVO=eixo,angulo) e a geometria medida dependem das tarefas L03 e D02; ' +
+          'movimento fisico bloqueado no perfil. A esteira do modulo de transporte vem ' +
+          'ligada; o curso de 500 mm e provisorio.', True);
+        Result.TrackDefault := True;
+      end;
     1: Result := Entry('generic.articulated6', 'Articulado de 6 eixos (didatico)', rkArticulated, masSimulation,
          'Perfil generico para ensinar e simular. Nao corresponde a um fabricante. ' +
          'Os drivers UR, ABB, KUKA, FANUC, Yaskawa, Dobot e UFACTORY sao as tarefas E02 a E08.', True);
@@ -174,6 +201,64 @@ begin
         AModel.Capabilities := [rcJointMove, rcGripper, rcSpeedControl, rcPause, rcStop, rcTelemetry, rcTeachMode];
       end;
   end;
+  if E.TrackDefault then AddTrack(AModel, E.TrackLength);
+end;
+
+function HasTrack(AModel: TAIRobotModel): Boolean;
+begin
+  Result := (AModel <> nil) and (AModel.JointCount > 0) and (AModel.Joints[0].Kind = jkPrismatic) and
+    SameText(AModel.Joints[0].Name, MA_TRACK_JOINT);
+end;
+
+function TrackLength(AModel: TAIRobotModel): Double;
+begin
+  if HasTrack(AModel) then Result := AModel.Joints[0].MaxValue - AModel.Joints[0].MinValue
+  else Result := 0;
+end;
+
+procedure SetJointList(AModel: TAIRobotModel; const ADefs: TAIRobotJointDefs);
+var T: TAIRobotModel; I: Integer;
+begin
+  T := TAIRobotModel.Create;
+  try
+    T.Id := AModel.Id; T.Manufacturer := AModel.Manufacturer; T.ModelName := AModel.ModelName;
+    T.Description := AModel.Description; T.Kind := AModel.Kind; T.Collaborative := AModel.Collaborative;
+    T.BaseOffset := AModel.BaseOffset; T.BaseYawDeg := AModel.BaseYawDeg; T.TcpOffset := AModel.TcpOffset;
+    T.Gripper := AModel.Gripper; T.Communication := AModel.Communication;
+    T.Capabilities := AModel.Capabilities; T.AllowedMode := AModel.AllowedMode;
+    for I := 0 to High(ADefs) do
+      T.AddJoint(ADefs[I].Name, ADefs[I].Kind, ADefs[I].Axis, ADefs[I].Offset, ADefs[I].MinValue,
+        ADefs[I].MaxValue, ADefs[I].HomeValue, ADefs[I].MaxVelocity, ADefs[I].MaxAcceleration);
+    AModel.Assign(T);
+  finally T.Free; end;
+end;
+
+procedure RemoveTrack(AModel: TAIRobotModel);
+var D: TAIRobotJointDefs; I: Integer;
+begin
+  if not HasTrack(AModel) then Exit;
+  SetLength(D, AModel.JointCount - 1);
+  for I := 1 to AModel.JointCount - 1 do D[I - 1] := AModel.Joints[I];
+  SetJointList(AModel, D);
+end;
+
+procedure AddTrack(AModel: TAIRobotModel; ALength: Double);
+var D: TAIRobotJointDefs; I, Start: Integer;
+begin
+  if not (ALength > 0) then raise Exception.Create('Curso da esteira deve ser maior que zero');
+  if HasTrack(AModel) then Start := 1 else Start := 0;
+  SetLength(D, AModel.JointCount - Start + 1);
+  D[0] := Default(TAIRobotJointDef);
+  D[0].Name := MA_TRACK_JOINT;
+  D[0].Kind := jkPrismatic;
+  D[0].Axis := Vec3(0, 1, 0);
+  D[0].Offset := Vec3(0, -ALength / 2, 0);   // curso centrado na bancada
+  D[0].MinValue := 0;
+  D[0].MaxValue := ALength;
+  D[0].HomeValue := ALength / 2;
+  D[0].MaxVelocity := TRACK_SPEED;
+  for I := Start to AModel.JointCount - 1 do D[I - Start + 1] := AModel.Joints[I];
+  SetJointList(AModel, D);
 end;
 
 function CapabilitiesText(ACaps: TAIRobotCapabilities): string;
