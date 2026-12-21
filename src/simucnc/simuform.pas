@@ -3,7 +3,7 @@ unit simuform;
 interface
 uses multisuite_numfmt, Math, aitcpserver, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Dialogs,
   aimarlinserialdevice, aimarlinsimulator, aivirtualserialpair, multicnc_print3d_view, simu_table_config_form, Graphics, Spin,
-  multisuite_icons, multisuite_controls;
+  multisuite_icons, multisuite_controls, multisuite_i18n, simucnc_i18n;
 type
   TMainForm = class(TForm)
   private
@@ -53,6 +53,7 @@ type
     procedure ProtocolChanged(Sender: TObject);
     procedure UpdateMachineButtons;
     procedure UpdateStateBadge;
+    procedure LangChanged(Sender: TObject);
     procedure UpdateViewTitle;
     procedure ApplyMachineDefaults;
   private
@@ -164,6 +165,15 @@ begin
     end;
 end;
 
+procedure TMainForm.LangChanged(Sender: TObject);
+begin
+  { traduz a janela e refaz os textos que o programa monta (estado, status) }
+  SuiteTranslateForm(Self);
+  UpdateStateBadge;
+  UpdateViewTitle;
+  if View <> nil then View.Invalidate;
+end;
+
 procedure TMainForm.UpdateStateBadge;
 begin
   if StateBadge = nil then Exit;
@@ -171,23 +181,23 @@ begin
   begin
     if TCP.Connected then
     begin
-      StateBadge.Caption := 'TCP: controladora conectada';
+      StateBadge.Caption := SuiteTr('TCP: controladora conectada');
       StateBadge.DotColor := clSuiteSuccess;
     end
     else
     begin
-      StateBadge.Caption := 'TCP: aguardando controladora';
+      StateBadge.Caption := SuiteTr('TCP: aguardando controladora');
       StateBadge.DotColor := clSuiteWarning;
     end;
   end
   else if Device.Serial.Active then
   begin
-    StateBadge.Caption := 'Serial ativa em ' + Trim(DeviceEdit.Text);
+    StateBadge.Caption := SuiteTr('Serial ativa em') + ' ' + Trim(DeviceEdit.Text);
     StateBadge.DotColor := clSuiteSuccess;
   end
   else
   begin
-    StateBadge.Caption := 'Simulador desligado';
+    StateBadge.Caption := SuiteTr('Simulador desligado');
     StateBadge.DotColor := clSuiteNeutral;
   end;
 end;
@@ -216,6 +226,7 @@ begin
   Header.Height := 72;
   Header.Setup('SimuCNC', 'Simulador de equipamentos: impressora 3D, CNC router e CNC laser', sikCNC);
   Header.OnResize := @HeaderResize;
+  Header.OnLangChange := @LangChanged;
   HeaderBar := Header;
   StateBadge := TSuiteBadge.Create(Self);
   StateBadge.Parent := Header;
@@ -474,7 +485,7 @@ end;
 procedure TMainForm.UpdateViewTitle;
 begin
   if Assigned(View) and (MachineCombo.ItemIndex >= 0) and (ProtocolCombo.ItemIndex >= 0) then
-    View.InfoTitle := MachineCombo.Items[MachineCombo.ItemIndex] + '  |  ' +
+    View.InfoTitle := SuiteTr(MachineCombo.Items[MachineCombo.ItemIndex]) + '  |  ' +
       ProtocolCombo.Items[ProtocolCombo.ItemIndex];
 end;
 destructor TMainForm.Destroy; begin Timer.Enabled:=False; TCP.OnDisconnect:=nil; TCP.Stop; Device.Close; inherited Destroy; end;
@@ -584,8 +595,8 @@ end;
 
 procedure TMainForm.ConnectClick(Sender:TObject); begin
   if TCP.Active then begin Log('Pare o servidor TCP antes de iniciar a serial.'); Exit; end;
-  if Device.Serial.Active then begin Device.Close; ConnectButton.Caption:='Iniciar serial'; ConnectButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); Status.SimpleText:='Porta virtual desligada'; Log('Porta fechada.'); end
-  else if Device.Open(Trim(DeviceEdit.Text),StrToIntDef(BaudEdit.Text,115200)) then begin ConnectButton.Caption:='Parar serial'; ConnectButton.SetLook(sbsSoft,clSuiteDanger,sikStop); Status.SimpleText:='Marlin virtual ativo em '+DeviceEdit.Text; Log('Marlin virtual pronto.'); end
+  if Device.Serial.Active then begin Device.Close; ConnectButton.Caption:=SuiteTr('Iniciar serial'); ConnectButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); Status.SimpleText:=SuiteTr('Porta virtual desligada'); Log('Porta fechada.'); end
+  else if Device.Open(Trim(DeviceEdit.Text),StrToIntDef(BaudEdit.Text,115200)) then begin ConnectButton.Caption:=SuiteTr('Parar serial'); ConnectButton.SetLook(sbsSoft,clSuiteDanger,sikStop); Status.SimpleText:=SuiteTr('Marlin virtual ativo em')+' '+DeviceEdit.Text; Log('Marlin virtual pronto.'); end
   else Log('Falha ao abrir porta: '+Device.LastError);
   ModeCombo.Enabled:=not Device.Serial.Active;
   DeviceEdit.Enabled:=not Device.Serial.Active; BaudEdit.Enabled:=not Device.Serial.Active;
@@ -707,8 +718,8 @@ begin
     end;
     Log('TCP escutando em '+HostEdit.Text+':'+PortEdit.Text);
   end;
-  if TCP.Active then begin TCPButton.Caption:='Parar TCP'; TCPButton.SetLook(sbsSoft,clSuiteDanger,sikStop); TCPButton.Hint:='Para o servidor TCP e desconecta a controladora'; Status.SimpleText:='Servidor TCP escutando - aguardando controladora'; end
-  else begin TCPButton.Caption:='Iniciar TCP'; TCPButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); TCPButton.Hint:='Inicia o servidor TCP de G-code'; Status.SimpleText:='Servidor TCP parado'; end;
+  if TCP.Active then begin TCPButton.Caption:=SuiteTr('Parar TCP'); TCPButton.SetLook(sbsSoft,clSuiteDanger,sikStop); TCPButton.Hint:=SuiteTr('Para o servidor TCP e desconecta a controladora'); Status.SimpleText:=SuiteTr('Servidor TCP escutando - aguardando controladora'); end
+  else begin TCPButton.Caption:=SuiteTr('Iniciar TCP'); TCPButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); TCPButton.Hint:=SuiteTr('Inicia o servidor TCP de G-code'); Status.SimpleText:=SuiteTr('Servidor TCP parado'); end;
   UpdateStateBadge;
   ModeCombo.Enabled:=not TCP.Active;
   HostEdit.Enabled:=not TCP.Active; PortEdit.Enabled:=not TCP.Active;
@@ -788,13 +799,13 @@ end;
 procedure TMainForm.TCPConnected(Sender:TObject);
 begin
   LaserPower:=0; Log('Controladora TCP conectada');
-  Status.SimpleText:='TCP conectado';CommandBuffer:='';TCPInputBuffer:='';CodeList.Clear; View.ClearPrint; TCPMarlin.Reset;
+  Status.SimpleText:=SuiteTr('TCP conectado');CommandBuffer:='';TCPInputBuffer:='';CodeList.Clear; View.ClearPrint; TCPMarlin.Reset;
   UpdateStateBadge;
 end;
 procedure TMainForm.TCPDisconnected(Sender:TObject);
 begin
   LaserPower:=0; TCPMarlin.Pause;
-  Log('Controladora TCP desconectada'); Status.SimpleText:='TCP aguardando controladora';
+  Log('Controladora TCP desconectada'); Status.SimpleText:=SuiteTr('TCP aguardando controladora');
   UpdateStateBadge;
 end;
 procedure TMainForm.Tick(Sender:TObject);
@@ -833,25 +844,25 @@ begin
   end
   else
   begin
-    HomeStatusLabel.Caption := 'HOME G28: nao definido';
+    HomeStatusLabel.Caption := SuiteTr('HOME G28: nao definido');
     HomeStatusLabel.Font.Color := clSuiteFaint;
     HomeStatusLabel.Hint := 'Stored HOME reference point not yet set with G28.1 (defaults to 0,0,0).';
   end;
   if Sim.G92Active then
   begin
-    RefIconLabel.Caption := 'Origem: G92 ativa (zero da peca)';
+    RefIconLabel.Caption := SuiteTr('Origem: G92 ativa (zero da peca)');
     RefIconLabel.Font.Color := RGBToColor(74, 222, 128);
     RefIconLabel.Hint := 'Workpiece coordinate origin set (G92 active). Machine referenced to work zero.';
   end
   else
   begin
-    RefIconLabel.Caption := 'Origem: zero fisico';
+    RefIconLabel.Caption := SuiteTr('Origem: zero fisico');
     RefIconLabel.Font.Color := clSuiteFaint;
     RefIconLabel.Hint := 'Standard machine physical origin active (no G92 work offset applied).';
   end;
   if Assigned(TemperaturePanel) and TemperaturePanel.Visible then
   begin
-    LblSimHotend.Caption := Format('Bico: %.1f °C / %.0f °C',
+    LblSimHotend.Caption := Format(SuiteTr('Bico: %.1f °C / %.0f °C'),
       [Sim.State.Hotend, Sim.State.HotendTarget], InvariantFS);
     if Sim.State.HotendTarget > 0 then
     begin
@@ -863,7 +874,7 @@ begin
     else
       LblSimHotend.Font.Color := clSuiteText;
 
-    LblSimBed.Caption := Format('Mesa: %.1f °C / %.0f °C',
+    LblSimBed.Caption := Format(SuiteTr('Mesa: %.1f °C / %.0f °C'),
       [Sim.State.Bed, Sim.State.BedTarget], InvariantFS);
     if Sim.State.BedTarget > 0 then
     begin
@@ -885,18 +896,18 @@ begin
       if ((Sim.State.HotendTarget = 0) or (Abs(Sim.State.Hotend - Sim.State.HotendTarget) <= 2)) and
          ((Sim.State.BedTarget = 0) or (Abs(Sim.State.Bed - Sim.State.BedTarget) <= 2)) then
       begin
-        LblSimTempStatus.Caption := 'Temperatura estabilizada';
+        LblSimTempStatus.Caption := SuiteTr('Temperatura estabilizada');
         LblSimTempStatus.Font.Color := $00008800;
       end
       else
       begin
-        LblSimTempStatus.Caption := 'Aquecendo...';
+        LblSimTempStatus.Caption := SuiteTr('Aquecendo...');
         LblSimTempStatus.Font.Color := $000055CC;
       end;
     end
     else
     begin
-      LblSimTempStatus.Caption := 'Aquecedores desligados';
+      LblSimTempStatus.Caption := SuiteTr('Aquecedores desligados');
       LblSimTempStatus.Font.Color := clSuiteMuted;
     end;
   end;

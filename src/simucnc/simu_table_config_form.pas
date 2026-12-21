@@ -5,7 +5,7 @@ unit simu_table_config_form;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Spin, Graphics;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Spin, Graphics, multisuite_i18n;
 
 type
   TTableConfigForm = class(TForm)
@@ -77,12 +77,12 @@ begin
   PresetCombo.Parent := ContentPanel;
   PresetCombo.Style := csDropDownList;
   PresetCombo.SetBounds(160, 13, 240, 26);
-  PresetCombo.Items.Add('Personalizado');
-  PresetCombo.Items.Add('Impressora 3D Padrao (200 x 200 x 200 mm)');
-  PresetCombo.Items.Add('Impressora 3D Media (300 x 300 x 400 mm)');
-  PresetCombo.Items.Add('CNC Router 3018 (300 x 180 x 45 mm)');
-  PresetCombo.Items.Add('Gravadora Laser 4040 (400 x 400 x 50 mm)');
-  PresetCombo.Items.Add('CNC Router Grande (1000 x 1000 x 100 mm)');
+  PresetCombo.Items.Add(SuiteTr('Personalizado'));
+  PresetCombo.Items.Add(SuiteTr('Impressora 3D Padrao (200 x 200 x 200 mm)'));
+  PresetCombo.Items.Add(SuiteTr('Impressora 3D Media (300 x 300 x 400 mm)'));
+  PresetCombo.Items.Add(SuiteTr('CNC Router 3018 (300 x 180 x 45 mm)'));
+  PresetCombo.Items.Add(SuiteTr('Gravadora Laser 4040 (400 x 400 x 50 mm)'));
+  PresetCombo.Items.Add(SuiteTr('CNC Router Grande (1000 x 1000 x 100 mm)'));
   PresetCombo.ItemIndex := 0;
   PresetCombo.OnChange := @PresetChanged;
 
@@ -166,6 +166,7 @@ begin
   BtnCancel.ModalResult := mrCancel;
   BtnCancel.Cancel := True;
   BtnCancel.SetBounds(315, 8, 85, 32);
+  SuiteTranslateForm(Self);
 end;
 
 procedure TTableConfigForm.PresetChanged(Sender: TObject);

@@ -5,7 +5,7 @@ uses multisuite_numfmt, multisuite_i18n, Classes, SysUtils, Forms, Controls, Std
   Graphics, multisuite_controls, multisuite_icons,
   multicam_types, multicam_job, multicam_profile, multicam_engine, multicam_validator, multicam_gcode,
   multisuite_context, multisuite_taskrefs, multisuite_taskresult, multisuite_meshbounds, multisuite_gcode_writer,
-  multisuite_partfeatures, multicam_partplan;
+  multisuite_partfeatures, multicam_partplan, multicam_i18n;
 type
   TMultiCAMForm = class(TForm)
   private
@@ -175,7 +175,7 @@ begin
   Log.ReadOnly := True;
   Log.ScrollBars := ssAutoVertical;
   Log.Color := clSuiteCard;
-  Log.Lines.Add('Configure ferramenta e corte antes de exportar.');
+  Log.Lines.Add(SuiteTr('Configure ferramenta e corte antes de exportar.'));
 end;
 destructor TMultiCAMForm.Destroy;
 begin
@@ -214,13 +214,13 @@ begin
     if O.StockExtraTop < 0.01 then O.StockExtraTop := 0;
     N := BuildPartJob(J, Part, Sel, O, Log.Lines);
     Log.Lines.Add(Format('Percurso da peca: %d operacoes, %d movimentos', [N, J.Count]));
-    StatusLabel.Caption := Format('Percurso da peca: %d operacoes, %d movimentos', [N, J.Count]);
+    StatusLabel.Caption := Format(SuiteTr('Percurso da peca: %d operacoes, %d movimentos'), [N, J.Count]);
     Exit;
   end;
   TCamEngine.RectangleProfile(J, 0, 0, ParseFloatDef(W.Text, 0), ParseFloatDef(H.Text, 0),
     ParseFloatDef(Depth.Text, -1), True);
   Log.Lines.Add(Format('Toolpath: %d movimentos', [J.Count]));
-  StatusLabel.Caption := Format('Perfil retangular: %d movimentos', [J.Count]);
+  StatusLabel.Caption := Format(SuiteTr('Perfil retangular: %d movimentos'), [J.Count]);
 end;
 procedure TMultiCAMForm.SaveGCode(const FileName: string);
 var Wr: TSuiteGCodeWriter; Hd: TSuiteGCodeHeader; L: TStringList; I: Integer; M: TPathMove;
@@ -267,7 +267,7 @@ begin
     Wr.Free;
   end;
   Log.Lines.Add('Gerado: ' + FileName);
-  StatusLabel.Caption := 'G-code gerado: ' + ExtractFileName(FileName);
+  StatusLabel.Caption := Format(SuiteTr('G-code gerado: %s'), [ExtractFileName(FileName)]);
 end;
 
 procedure TMultiCAMForm.ExportClick(Sender: TObject);
@@ -283,7 +283,7 @@ begin
     if not TCamValidator.Validate(J, Errs) then
     begin
       Log.Lines.AddStrings(Errs);
-      StatusLabel.Caption := 'Corrija os itens do registro antes de exportar.';
+      StatusLabel.Caption := SuiteTr('Corrija os itens do registro antes de exportar.');
       Exit;
     end;
   finally Errs.Free; end;

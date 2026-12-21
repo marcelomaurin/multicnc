@@ -28,7 +28,7 @@ interface
 
 uses
   multisuite_numfmt, Classes, SysUtils, Controls, Graphics, Math, Types,
-  aimarlinsimulator;
+  aimarlinsimulator, multisuite_i18n;
 
 type
   TSimMachineKind = (smkPrinter, smkRouter, smkLaser);
@@ -1027,7 +1027,7 @@ begin
   Title := FInfoTitle;
   if Title = '' then
     case FKind of
-      smkPrinter: Title := 'Impressora 3D';
+      smkPrinter: Title := SuiteTr('Impressora 3D');
       smkRouter:  Title := 'CNC Router';
       smkLaser:   Title := 'CNC Laser';
     end;
@@ -1035,8 +1035,8 @@ begin
   case FKind of
     smkPrinter:
       begin
-        Pos := Format('Bico  X %.2f   Y %.2f   Z %.2f mm', [FCurrent.X, FCurrent.Y, FCurrent.Z], InvariantFS);
-        ToolTxt := Format('Bico %.0f/%.0f °C    Mesa %.0f/%.0f °C',
+        Pos := Format(SuiteTr('Bico  X %.2f   Y %.2f   Z %.2f mm'), [FCurrent.X, FCurrent.Y, FCurrent.Z], InvariantFS);
+        ToolTxt := Format(SuiteTr('Bico %.0f/%.0f °C    Mesa %.0f/%.0f °C'),
           [FHotend, FHotendTarget, FBed, FBedTarget], InvariantFS);
         if FHotendTarget > 0 then
           ToolCol := RGBToColor(251, 146, 60)
@@ -1045,16 +1045,16 @@ begin
       end;
     smkRouter:
       begin
-        Pos := Format('Fresa  X %.2f   Y %.2f   Z %.2f mm', [FCurrent.X, FCurrent.Y, FCurrent.Z], InvariantFS);
+        Pos := Format(SuiteTr('Fresa  X %.2f   Y %.2f   Z %.2f mm'), [FCurrent.X, FCurrent.Y, FCurrent.Z], InvariantFS);
         if FToolPower > 0 then
         begin
-          ToolTxt := Format('Spindle LIGADO  S%.0f    Prof. %.2f mm',
+          ToolTxt := Format(SuiteTr('Spindle LIGADO  S%.0f    Prof. %.2f mm'),
             [FToolPower, Max(0, StockTop - FCurrent.Z)], InvariantFS);
           ToolCol := RGBToColor(74, 222, 128);
         end
         else
         begin
-          ToolTxt := Format('Spindle desligado    Superficie Z %.1f mm', [StockTop], InvariantFS);
+          ToolTxt := Format(SuiteTr('Spindle desligado    Superficie Z %.1f mm'), [StockTop], InvariantFS);
           ToolCol := RGBToColor(148, 163, 184);
         end;
       end;
@@ -1063,12 +1063,12 @@ begin
       Pos := Format('Laser  X %.2f   Y %.2f mm', [FCurrent.X, FCurrent.Y], InvariantFS);
       if (FToolPower > 0) and not FRapid then
       begin
-        ToolTxt := Format('Laser LIGADO  S%.0f (%.0f%%)', [FToolPower, FToolPower / 10], InvariantFS);
+        ToolTxt := Format(SuiteTr('Laser LIGADO  S%.0f (%.0f%%)'), [FToolPower, FToolPower / 10], InvariantFS);
         ToolCol := RGBToColor(196, 181, 253);
       end
       else
       begin
-        ToolTxt := 'Laser desligado';
+        ToolTxt := SuiteTr('Laser desligado');
         ToolCol := RGBToColor(148, 163, 184);
       end;
     end;
@@ -1123,14 +1123,14 @@ begin
   ACanvas.Font.Size := 8;
   ACanvas.Font.Color := RGBToColor(100, 116, 139);
   ACanvas.TextOut(16, ClientHeight - 40,
-    'Arrastar: girar   |   Botao direito: mover   |   Roda: zoom   |   Duplo clique: restaurar');
+    SuiteTr('Arrastar: girar   |   Botao direito: mover   |   Roda: zoom   |   Duplo clique: restaurar'));
   case FKind of
-    smkPrinter: Title := Format('Mesa %.0f x %.0f mm  |  Altura %.0f mm  |  Laranja: filamento depositado  |  Trechos: %d',
+    smkPrinter: Title := Format(SuiteTr('Mesa %.0f x %.0f mm  |  Altura %.0f mm  |  Laranja: filamento depositado  |  Trechos: %d'),
       [FVolumeX, FVolumeY, FVolumeZ, FSegCount], InvariantFS);
-    smkRouter: Title := Format('Mesa %.0f x %.0f mm  |  Curso Z %.0f mm  |  Fresa %.2f mm  |  Sulcos mais escuros = mais profundos  |  Trechos: %d',
+    smkRouter: Title := Format(SuiteTr('Mesa %.0f x %.0f mm  |  Curso Z %.0f mm  |  Fresa %.2f mm  |  Sulcos mais escuros = mais profundos  |  Trechos: %d'),
       [FVolumeX, FVolumeY, FVolumeZ, FToolDiameter, FSegCount], InvariantFS);
   else
-    Title := Format('Area %.0f x %.0f mm  |  Queima mais escura = mais potencia  |  Trechos: %d',
+    Title := Format(SuiteTr('Area %.0f x %.0f mm  |  Queima mais escura = mais potencia  |  Trechos: %d'),
       [FVolumeX, FVolumeY, FSegCount], InvariantFS);
   end;
   ACanvas.TextOut(16, ClientHeight - 22, Title);

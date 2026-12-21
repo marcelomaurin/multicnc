@@ -124,6 +124,7 @@ type
     FColor: TColor;
   protected
     procedure Paint; override;
+    procedure TextChanged; override;
   public
     constructor CreateTitle(AOwner: TComponent; const ACaption: string;
       AIcon: TSuiteIconKind; AColor: TColor);
@@ -694,6 +695,13 @@ destructor TSuiteSectionTitle.Destroy;
 begin
   FIcon.Free;
   inherited Destroy;
+end;
+
+procedure TSuiteSectionTitle.TextChanged;
+begin
+  inherited TextChanged;
+  { a traducao troca o texto depois do primeiro desenho }
+  Invalidate;
 end;
 
 procedure TSuiteSectionTitle.Paint;
