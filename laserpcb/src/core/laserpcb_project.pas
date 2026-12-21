@@ -633,7 +633,21 @@ begin
     else raise Exception.Create('Selecione um processo CAM para o Gerber');
     end;
     Result := Generated;
-    if Length(Result) = 0 then raise Exception.Create('CAM vazio; confira camada, feixe e resolucao');
+    if Length(Result) = 0 then
+    begin
+      if (Mode in [cmIsolation, cmRemoveCopper]) and (Copper.CountSet = 0) then
+      begin
+        if Side = lsTop then
+          raise Exception.Create('CAM vazio: nao ha cobre na face de cima (Top). Troque a face para Bottom, ' +
+            'confira a funcao das camadas importadas ou coloque componentes/trilhas nesta face');
+        raise Exception.Create('CAM vazio: nao ha cobre na face de baixo (Bottom). Troque a face para Top, ' +
+          'confira a funcao das camadas importadas ou coloque componentes/trilhas nesta face');
+      end;
+      if SafeBoard.CountSet = 0 then
+        raise Exception.Create(Format('CAM vazio: o feixe (%.3f mm) e grande demais para a placa', [Profile.SpotMM]));
+      raise Exception.Create(Format('CAM vazio: feixe %.3f mm ou resolucao %.3f mm nao cabem no desenho; ' +
+        'diminua o feixe ou a resolucao', [Profile.SpotMM, Board.Res]));
+    end;
   finally SafeBoard.Free; end;
 end;
 
