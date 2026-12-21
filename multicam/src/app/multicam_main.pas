@@ -1,7 +1,8 @@
 unit multicam_main;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
-uses multisuite_numfmt, multisuite_i18n, Classes, SysUtils, Forms, Controls, StdCtrls, Dialogs, CheckLst, Math,
+uses multisuite_numfmt, multisuite_i18n, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Dialogs, CheckLst, Math,
+  Graphics, multisuite_controls, multisuite_icons,
   multicam_types, multicam_job, multicam_profile, multicam_engine, multicam_validator, multicam_gcode,
   multisuite_context, multisuite_taskrefs, multisuite_taskresult, multisuite_meshbounds, multisuite_gcode_writer,
   multisuite_partfeatures, multicam_partplan;
@@ -9,11 +10,13 @@ type
   TMultiCAMForm = class(TForm)
   private
     J: TCamJob;
-    BuildBtn, ExportBtn, PartBtn: TButton;
-    LangCombo: TComboBox;
+    Header: TSuiteHeader;
+    BuildBtn, ExportBtn, PartBtn: TSuiteButton;
+    StatusLabel: TLabel;
     procedure PartClick(Sender: TObject);
-    procedure LangComboChanged(Sender: TObject);
-    function E(const ACaption, Value: string): TEdit;
+    function LabelAt(AParent: TWinControl; const AText: string; X, Y, W, H: Integer): TLabel;
+    function Section(AParent: TWinControl; const AText: string; AIcon: TSuiteIconKind; Y: Integer): TSuiteSectionTitle;
+    function E(AParent: TWinControl; const ACaption, Value: string; X, Y: Integer): TEdit;
   public
     { arquivo de destino entregue pelo MultiProject (--new/--file); vazio = perguntar }
     TaskTarget: string;
@@ -34,81 +37,150 @@ type
     destructor Destroy; override;
   end;
 implementation
-function TMultiCAMForm.E(const ACaption, Value: string): TEdit;
+const
+  FIELD_W = 142;   { dois campos por linha no painel lateral }
+  COL2_X = 172;
+
+function TMultiCAMForm.LabelAt(AParent: TWinControl; const AText: string; X, Y, W, H: Integer): TLabel;
 begin
+  Result := TLabel.Create(Self);
+  Result.Parent := AParent;
+  Result.AutoSize := False;
+  Result.SetBounds(X, Y, W, H);
+  Result.WordWrap := True;
+  Result.Caption := AText;
+  Result.Font.Color := clSuiteMuted;
+end;
+
+function TMultiCAMForm.Section(AParent: TWinControl; const AText: string; AIcon: TSuiteIconKind;
+  Y: Integer): TSuiteSectionTitle;
+begin
+  Result := TSuiteSectionTitle.CreateTitle(Self, AText, AIcon, clSuitePrimary);
+  Result.Parent := AParent;
+  Result.SetBounds(16, Y, 296, 22);
+end;
+
+function TMultiCAMForm.E(AParent: TWinControl; const ACaption, Value: string; X, Y: Integer): TEdit;
+begin
+  LabelAt(AParent, ACaption, X, Y, FIELD_W, 18);
   Result := TEdit.Create(Self);
-  Result.Parent := Self;
-  Result.Align := alTop;
+  Result.Parent := AParent;
+  Result.SetBounds(X, Y + 20, FIELD_W, 28);
   Result.Text := Value;
   Result.TextHint := ACaption;
 end;
+
 constructor TMultiCAMForm.Create(AOwner: TComponent);
 var
-  L: TSuiteLang;
+  Side: TScrollBox;
+  Footer, Work: TPanel;
 begin
   inherited Create(AOwner);
   Caption := 'MultiCAM - CNC Router';
-  Width := 900;
-  Height := 650;
+  Width := 1100;
+  Height := 760;
+  Constraints.MinWidth := 900;
+  Constraints.MinHeight := 640;
+  Position := poScreenCenter;
+  Font.Name := SUITE_FONT;
+  Font.Size := 10;
+  Color := clSuiteSurface;
   J := TCamJob.Create;
   J.Tool := DefaultRouterTool;
   J.Settings := DefaultCamSettings;
-  LangCombo := TComboBox.Create(Self);
-  LangCombo.Parent := Self;
-  LangCombo.Align := alTop;
-  LangCombo.Style := csDropDownList;
-  for L := Low(TSuiteLang) to High(TSuiteLang) do
-    LangCombo.Items.Add(SUITE_LANG_NAMES[L]);
-  LangCombo.ItemIndex := Ord(SuiteCurrentLang);
-  LangCombo.OnChange := @LangComboChanged;
-  W := E('Largura (mm)', '50');
-  H := E('Altura (mm)', '30');
-  Depth := E('Profundidade final negativa', '-2');
-  Diameter := E('Diametro ferramenta', '3.175');
-  StepDown := E('Step-down', '0.5');
-  SafeZ := E('Safe Z', '5');
-  Feed := E('Feed - configurar', '0');
-  Plunge := E('Plunge - configurar', '0');
-  RPM := E('Spindle RPM - configurar', '0');
-  TabsEdit := E('Pontes no contorno externo', '4');
-  PartBtn := TButton.Create(Self);
-  PartBtn.Parent := Self;
-  PartBtn.Align := alTop;
+
+  Header := TSuiteHeader.Create(Self);
+  Header.Parent := Self;
+  Header.Align := alTop;
+  Header.Height := 72;
+  Header.Setup('MultiCAM', 'Percursos de fresamento 2,5D para router CNC  /  MultiSuite', sikCAM);
+
+  Footer := TPanel.Create(Self);
+  Footer.Parent := Self;
+  Footer.Align := alBottom;
+  Footer.Height := 64;
+  Footer.BevelOuter := bvNone;
+  Footer.Color := clSuiteCard;
+  StatusLabel := LabelAt(Footer, 'Abra a peca ou informe as medidas do perfil retangular.', 18, 22, 420, 22);
+  StatusLabel.Anchors := [akLeft, akTop, akRight];
+  ExportBtn := TSuiteButton.Create(Self);
+  ExportBtn.Parent := Footer;
+  ExportBtn.Align := alRight;
+  ExportBtn.Width := 230;
+  ExportBtn.BorderSpacing.Around := 14;
+  ExportBtn.Caption := 'Validar e exportar G-code';
+  ExportBtn.SetLook(sbsSolid, clSuitePrimary, sikExport);
+  ExportBtn.OnClick := @ExportClick;
+  BuildBtn := TSuiteButton.Create(Self);
+  BuildBtn.Parent := Footer;
+  BuildBtn.Align := alRight;
+  BuildBtn.Width := 170;
+  BuildBtn.BorderSpacing.Top := 14;
+  BuildBtn.BorderSpacing.Bottom := 14;
+  BuildBtn.Caption := 'Gerar percurso';
+  BuildBtn.SetLook(sbsSoft, clSuitePrimary, sikCAM);
+  BuildBtn.OnClick := @BuildClick;
+
+  Side := TScrollBox.Create(Self);
+  Side.Parent := Self;
+  Side.Align := alLeft;
+  Side.Width := 344;
+  Side.BorderStyle := bsNone;
+  Side.Color := clSuiteCard;
+  Side.HorzScrollBar.Visible := False;
+
+  Section(Side, 'PECA', sikFile, 16);
+  PartBtn := TSuiteButton.Create(Self);
+  PartBtn.Parent := Side;
+  PartBtn.SetBounds(16, 44, 296, 34);
   PartBtn.Caption := 'Abrir peca (STL/OBJ)...';
+  PartBtn.SetLook(sbsSoft, clSuitePrimary, sikFolder);
   PartBtn.OnClick := @PartClick;
+  LabelAt(Side, 'Operacoes encontradas na peca (desmarque o que nao quer usinar):', 16, 86, 296, 36);
   Features := TCheckListBox.Create(Self);
-  Features.Parent := Self;
-  Features.Align := alTop;
-  Features.Height := 140;
+  Features.Parent := Side;
+  Features.SetBounds(16, 124, 296, 120);
   Features.Hint := 'Operacoes encontradas na peca; desmarque o que nao quer usinar';
   Features.ShowHint := True;
-  BuildBtn := TButton.Create(Self);
-  BuildBtn.Parent := Self;
-  BuildBtn.Align := alTop;
-  BuildBtn.Caption := 'Gerar percurso';
-  BuildBtn.OnClick := @BuildClick;
-  ExportBtn := TButton.Create(Self);
-  ExportBtn.Parent := Self;
-  ExportBtn.Align := alTop;
-  ExportBtn.Caption := 'Validar e exportar G-code';
-  ExportBtn.OnClick := @ExportClick;
+
+  Section(Side, 'MATERIAL E PERFIL', sikRect, 260);
+  W := E(Side, 'Largura X (mm)', '50', 16, 288);
+  H := E(Side, 'Altura Y (mm)', '30', COL2_X, 288);
+  Depth := E(Side, 'Profundidade final (mm)', '-2', 16, 344);
+  TabsEdit := E(Side, 'Pontes no contorno', '4', COL2_X, 344);
+
+  Section(Side, 'FERRAMENTA', sikTarget, 412);
+  Diameter := E(Side, 'Diametro da fresa (mm)', '3.175', 16, 440);
+  StepDown := E(Side, 'Passo vertical (mm)', '0.5', COL2_X, 440);
+  SafeZ := E(Side, 'Z seguro (mm)', '5', 16, 496);
+
+  Section(Side, 'CORTE', sikGauge, 564);
+  Feed := E(Side, 'Avanco (mm/min)', '0', 16, 592);
+  Plunge := E(Side, 'Mergulho (mm/min)', '0', COL2_X, 592);
+  RPM := E(Side, 'Rotacao do spindle (RPM)', '0', 16, 648);
+  LabelAt(Side, 'Avanco, mergulho e rotacao precisam ser configurados para a fresa e o material antes de exportar.',
+    16, 708, 296, 54);
+
+  Work := TPanel.Create(Self);
+  Work.Parent := Self;
+  Work.Align := alClient;
+  Work.BevelOuter := bvNone;
+  Work.Color := clSuiteSurface;
+  Work.BorderSpacing.Around := 12;
+  Section(Work, 'REGISTRO', sikTerminal, 0).Align := alTop;
   Log := TMemo.Create(Self);
-  Log.Parent := Self;
+  Log.Parent := Work;
   Log.Align := alClient;
+  Log.BorderSpacing.Top := 6;
+  Log.ReadOnly := True;
+  Log.ScrollBars := ssAutoVertical;
+  Log.Color := clSuiteCard;
   Log.Lines.Add('Configure ferramenta e corte antes de exportar.');
-  if SuiteCurrentLang <> slPtBR then
-    SuiteTranslateForm(Self);
 end;
 destructor TMultiCAMForm.Destroy;
 begin
   J.Free;
   inherited;
-end;
-procedure TMultiCAMForm.LangComboChanged(Sender: TObject);
-begin
-  if (LangCombo = nil) or (LangCombo.ItemIndex < 0) then Exit;
-  SuiteSetLang(TSuiteLang(LangCombo.ItemIndex));
-  SuiteTranslateForm(Self);
 end;
 function TMultiCAMForm.JobForTest: TCamJob;
 begin
@@ -142,11 +214,13 @@ begin
     if O.StockExtraTop < 0.01 then O.StockExtraTop := 0;
     N := BuildPartJob(J, Part, Sel, O, Log.Lines);
     Log.Lines.Add(Format('Percurso da peca: %d operacoes, %d movimentos', [N, J.Count]));
+    StatusLabel.Caption := Format('Percurso da peca: %d operacoes, %d movimentos', [N, J.Count]);
     Exit;
   end;
   TCamEngine.RectangleProfile(J, 0, 0, ParseFloatDef(W.Text, 0), ParseFloatDef(H.Text, 0),
     ParseFloatDef(Depth.Text, -1), True);
   Log.Lines.Add(Format('Toolpath: %d movimentos', [J.Count]));
+  StatusLabel.Caption := Format('Perfil retangular: %d movimentos', [J.Count]);
 end;
 procedure TMultiCAMForm.SaveGCode(const FileName: string);
 var Wr: TSuiteGCodeWriter; Hd: TSuiteGCodeHeader; L: TStringList; I: Integer; M: TPathMove;
@@ -193,6 +267,7 @@ begin
     Wr.Free;
   end;
   Log.Lines.Add('Gerado: ' + FileName);
+  StatusLabel.Caption := 'G-code gerado: ' + ExtractFileName(FileName);
 end;
 
 procedure TMultiCAMForm.ExportClick(Sender: TObject);
@@ -205,7 +280,12 @@ begin
   J.Tool.SpindleRPM := StrToIntDef(RPM.Text, 0);
   Errs := TStringList.Create;
   try
-    if not TCamValidator.Validate(J, Errs) then begin Log.Lines.AddStrings(Errs); Exit; end;
+    if not TCamValidator.Validate(J, Errs) then
+    begin
+      Log.Lines.AddStrings(Errs);
+      StatusLabel.Caption := 'Corrija os itens do registro antes de exportar.';
+      Exit;
+    end;
   finally Errs.Free; end;
   if TaskTarget <> '' then
   begin
