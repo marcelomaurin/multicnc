@@ -91,7 +91,9 @@ begin
     Check(Length(F.Pads) > 0, F.Name + ': pads');
     for J := 0 to High(F.Pads) do
     begin
-      if F.Category = 'SMD' then
+      { SMD (categoria SMD ou pecas SMD de outras familias, como o ATmega328P-AU):
+        todos os pads sem furo; os demais, todos com furo }
+      if (F.Category = 'SMD') or (F.Pads[0].Drill = 0) then
         Check(F.Pads[J].Drill = 0, F.Name + ': SMD sem furo')
       else
         Check(F.Pads[J].Drill > 0, F.Name + ': furo');

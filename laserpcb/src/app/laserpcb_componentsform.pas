@@ -72,7 +72,7 @@ begin
  LeftPanel:=TPanel.Create(Self);LeftPanel.Parent:=Self;LeftPanel.Align:=alLeft;LeftPanel.Width:=284;LeftPanel.BevelOuter:=bvNone;
  LabelAt(LeftPanel,'Galeria de componentes',10);
  Category:=TComboBox.Create(Self);Category.Parent:=LeftPanel;Category.Name:='ComponentCategory';Category.Style:=csDropDownList;
- Category.SetBounds(12,34,260,28);Category.OnChange:=@FilterChanged;
+ Category.SetBounds(12,34,260,28);Category.OnChange:=@FilterChanged;Category.DropDownCount:=20;
  Search:=TEdit.Create(Self);Search.Parent:=LeftPanel;Search.Name:='ComponentSearch';Search.SetBounds(12,70,260,28);
  Search.Text:='';Search.TextHint:='Buscar componente';Search.OnChange:=@FilterChanged;
  MakeButton(LeftPanel,'NewSharedComponent','Criar componente',12,108,260,sikNew,@NewComponentClick);
@@ -81,7 +81,7 @@ begin
  Scroll:=TScrollBox.Create(Self);Scroll.Parent:=LeftPanel;Scroll.Align:=alBottom;Scroll.Top:=232;
  Scroll.Anchors:=[akLeft,akTop,akRight,akBottom];Scroll.Align:=alNone;Scroll.SetBounds(0,232,284,LeftPanel.Height-232);
  Scroll.BorderStyle:=bsNone;Scroll.HorzScrollBar.Visible:=False;
- Gallery:=TMPGallery.Create(Self);Gallery.Parent:=Scroll;Gallery.Width:=264;Gallery.Left:=4;Gallery.OnPick:=@Pick;
+ Gallery:=TMPGallery.Create(Self);Gallery.Parent:=Scroll;Gallery.Width:=264;Gallery.Left:=4;Gallery.OnPick:=@Pick;Gallery.Grouped:=True;Gallery.Collapsible:=True;
  Right:=TPanel.Create(Self);Right.Parent:=Self;Right.Align:=alRight;Right.Width:=250;Right.BevelOuter:=bvNone;
  LabelAt(Right,'Componentes da placa',10);
  Items:=TListBox.Create(Self);Items.Parent:=Right;Items.Name:='PlacedComponents';Items.SetBounds(12,36,224,150);Items.OnClick:=@SelectItem;
@@ -113,13 +113,14 @@ end;
 destructor TLPComponentsForm.Destroy;
 begin Renderer.Free;FDoc.Free;inherited;end;
 procedure TLPComponentsForm.RefreshGallery;
-var I:Integer;
+var Old:string;I:Integer;
 begin
- Category.Items.Clear;Category.Items.Add('Todos');for I:=0 to FLib.Categories.Count-1 do Category.Items.Add(FLib.Categories[I]);
- Category.ItemIndex:=0;Gallery.Lib:=FLib;Gallery.Reload;
+ Old:=MPCategoryAt(FLib,Category.ItemIndex);MPCategoryCaptions(FLib,Category.Items);
+ I:=FLib.Categories.IndexOf(Old);if Old='' then Category.ItemIndex:=0 else Category.ItemIndex:=I+1;
+ Gallery.Lib:=FLib;Gallery.Category:=MPCategoryAt(FLib,Category.ItemIndex);Gallery.Reload;
 end;
 procedure TLPComponentsForm.FilterChanged(Sender:TObject);
-begin if Category.ItemIndex<=0 then Gallery.Category:='' else Gallery.Category:=Category.Text;Gallery.Filter:=Search.Text;end;
+begin Gallery.Category:=MPCategoryAt(FLib,Category.ItemIndex);Gallery.Filter:=Search.Text;end;
 procedure TLPComponentsForm.RefreshItems;
 var I:Integer;
 begin Items.Items.Clear;for I:=0 to FDoc.ComponentCount-1 do Items.Items.Add(FDoc.Component(I).Ref+' | '+FDoc.Component(I).Footprint.Name);

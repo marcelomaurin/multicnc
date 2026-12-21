@@ -31,7 +31,15 @@ type
     FTiles: array of TRect;
     FHeadText: array of string;
     FHeadTop: array of Integer;
+    FHeadCount: array of Integer;
     FContentH: Integer;
+    FCollapsible: Boolean;
+    FExpanded: TStringList;     { grupos abertos no modo acordeao }
+    FHotHead: Integer;
+    procedure SetCollapsible(AValue: Boolean);
+    function HeadAt(X, Y: Integer): Integer;
+    function GroupOpen(const Cat: string): Boolean;
+    procedure Relayout;
     procedure Rebuild;
     procedure Layout;
     procedure SetGrouped(AValue: Boolean);
@@ -60,18 +68,74 @@ type
     property Filter: string read FFilter write SetFilter;
     { agrupa as miniaturas por categoria, com um titulo por grupo }
     property Grouped: Boolean read FGrouped write SetGrouped;
+    { com Grouped: cada grupo vira uma faixa que abre e fecha (acordeao);
+      todos comecam fechados; com texto na busca os grupos com resultado abrem }
+    property Collapsible: Boolean read FCollapsible write SetCollapsible;
+    procedure ToggleGroup(const Cat: string);
+    procedure ExpandAll(AOpen: Boolean);
     property SelectedFootprint: TMPFootprint read GetSelectedFootprint;
     property OnPick: TMPPickEvent read FOnPick write FOnPick;
   end;
 
+{ itens de uma lista de grupos: 'Todos os grupos (N)' e 'Grupo (n)' }
+procedure MPCategoryCaptions(Lib: TMPLibrary; Into: TStrings);
+{ nome do grupo para exibir (com acentos); a categoria guardada nao muda }
+function MPCategoryTitle(const Cat: string): string;
+{ categoria do item Index dessa lista ('' = todos) }
+function MPCategoryAt(Lib: TMPLibrary; Index: Integer): string;
+
 implementation
 
-uses multisuite_controls;
+uses LazUTF8, multisuite_controls;
+
+function MPCategoryTitle(const Cat: string): string;
+const
+  RAW: array[0..10] of string = ('Protecao', 'Memorias', 'Modulos', 'Logica e flip-flops',
+    'Reguladores e alimentacao', 'Drivers e potencia', 'Interface e comunicacao',
+    'Processadores e perifericos', 'Soquetes e barras femea', 'Conversores AD/DA', 'Circuitos integrados');
+  NICE: array[0..10] of string = ('Proteção', 'Memórias', 'Módulos', 'Lógica e flip-flops',
+    'Reguladores e alimentação', 'Drivers e potência', 'Interface e comunicação',
+    'Processadores e periféricos', 'Soquetes e barras fêmea', 'Conversores A/D e D/A', 'CIs genéricos');
+var
+  I: Integer;
+begin
+  for I := 0 to High(RAW) do
+    if SameText(Cat, RAW[I]) then Exit(NICE[I]);
+  Result := Cat;
+end;
+
+procedure MPCategoryCaptions(Lib: TMPLibrary; Into: TStrings);
+var
+  I, J, N: Integer;
+begin
+  Into.BeginUpdate;
+  try
+    Into.Clear;
+    if Lib = nil then Exit;
+    Into.Add(Format('Todos os grupos (%d)', [Lib.Count]));
+    for I := 0 to Lib.Categories.Count - 1 do
+    begin
+      N := 0;
+      for J := 0 to Lib.Count - 1 do
+        if SameText(Lib.Item(J).Category, Lib.Categories[I]) then Inc(N);
+      Into.Add(Format('%s (%d)', [MPCategoryTitle(Lib.Categories[I]), N]));
+    end;
+  finally
+    Into.EndUpdate;
+  end;
+end;
+
+function MPCategoryAt(Lib: TMPLibrary; Index: Integer): string;
+begin
+  if (Lib = nil) or (Index < 1) or (Index > Lib.Categories.Count) then Result := ''
+  else Result := Lib.Categories[Index - 1];
+end;
 
 const
   TILE_H = 104;
   GAP = 8;
   HEAD_H = 26;
+  ACC_H = 38;      { faixa do grupo no modo acordeao }
 
 constructor TMPGallery.Create(AOwner: TComponent);
 begin
@@ -81,6 +145,9 @@ begin
   FRender := TMPRenderer.Create;
   FSelected := -1; FHot := -1;
   FCols := 2;
+  FExpanded := TStringList.Create;
+  FExpanded.CaseSensitive := False;
+  FHotHead := -1;
   Color := clSuiteCard;
   DoubleBuffered := True;
 end;
@@ -91,6 +158,7 @@ var
 begin
   for I := 0 to High(FCache) do FCache[I].Free;
   FCacheFP.Free;
+  FExpanded.Free;
   FItems.Free;
   FRender.Free;
   inherited Destroy;
@@ -119,6 +187,55 @@ begin
   if FGrouped = AValue then Exit;
   FGrouped := AValue;
   Rebuild;
+end;
+
+procedure TMPGallery.SetCollapsible(AValue: Boolean);
+begin
+  if FCollapsible = AValue then Exit;
+  FCollapsible := AValue;
+  Rebuild;
+end;
+
+function TMPGallery.GroupOpen(const Cat: string): Boolean;
+begin
+  Result := (not FCollapsible) or (Trim(FFilter) <> '') or (FExpanded.IndexOf(Cat) >= 0);
+end;
+
+procedure TMPGallery.ToggleGroup(const Cat: string);
+var
+  I: Integer;
+begin
+  I := FExpanded.IndexOf(Cat);
+  if I >= 0 then FExpanded.Delete(I) else FExpanded.Add(Cat);
+  Relayout;
+end;
+
+procedure TMPGallery.ExpandAll(AOpen: Boolean);
+var
+  I: Integer;
+begin
+  FExpanded.Clear;
+  if AOpen and (FLib <> nil) then
+    for I := 0 to FLib.Categories.Count - 1 do FExpanded.Add(FLib.Categories[I]);
+  Relayout;
+end;
+
+procedure TMPGallery.Relayout;
+begin
+  FHot := -1; FHotHead := -1;
+  Layout;
+  Height := NeededHeight;
+  Invalidate;
+end;
+
+function TMPGallery.HeadAt(X, Y: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  if not (FCollapsible and FGrouped and (FCategory = '')) then Exit;
+  for I := 0 to High(FHeadTop) do
+    if (Y >= FHeadTop[I]) and (Y < FHeadTop[I] + ACC_H) and (X >= 0) and (X < ClientWidth) then Exit(I);
 end;
 
 procedure TMPGallery.Rebuild;
@@ -172,14 +289,17 @@ procedure TMPGallery.Layout;
 var
   I, W, Col, Y, N: Integer;
   Cat, Last: string;
-  Heads: Boolean;
+  Heads, Acc, Open: Boolean;
 begin
   W := (ClientWidth - GAP * (FCols + 1)) div FCols;
   Heads := FGrouped and (FCategory = '');
+  Acc := Heads and FCollapsible;
   SetLength(FTiles, FItems.Count);
   SetLength(FHeadText, 0);
   SetLength(FHeadTop, 0);
-  Col := 0; Y := GAP; Last := #0;
+  SetLength(FHeadCount, 0);
+  Col := 0; Last := #0; Open := True;
+  if Acc then Y := 0 else Y := GAP;
   for I := 0 to FItems.Count - 1 do
   begin
     Cat := TMPFootprint(FItems[I]).Category;
@@ -187,10 +307,22 @@ begin
     begin
       if Col > 0 then begin Col := 0; Inc(Y, TILE_H + GAP); end;
       N := Length(FHeadText);
-      SetLength(FHeadText, N + 1); SetLength(FHeadTop, N + 1);
-      FHeadText[N] := Cat; FHeadTop[N] := Y;
-      Inc(Y, HEAD_H);
+      SetLength(FHeadText, N + 1); SetLength(FHeadTop, N + 1); SetLength(FHeadCount, N + 1);
+      FHeadText[N] := Cat; FHeadTop[N] := Y; FHeadCount[N] := 0;
+      if Acc then
+      begin
+        Inc(Y, ACC_H);
+        Open := GroupOpen(Cat);
+        if Open then Inc(Y, GAP);
+      end
+      else Inc(Y, HEAD_H);
       Last := Cat;
+    end;
+    if Heads then Inc(FHeadCount[High(FHeadCount)]);
+    if Acc and not Open then
+    begin
+      FTiles[I] := Rect(0, 0, 0, 0);    { grupo fechado: miniatura oculta }
+      Continue;
     end;
     FTiles[I] := Rect(GAP + Col * (W + GAP), Y, GAP + Col * (W + GAP) + W, Y + TILE_H);
     Inc(Col);
@@ -245,17 +377,68 @@ var
   R: TRect;
   FP: TMPFootprint;
   S: string;
+  Open: Boolean;
+  K: Integer;
 begin
   Canvas.Brush.Color := clSuiteCard;
   Canvas.FillRect(ClientRect);
   Canvas.Font.Name := SUITE_FONT;
+  if FCollapsible and FGrouped and (FCategory = '') then
+    for I := 0 to High(FHeadText) do
+    begin
+      { faixa do grupo, como um acordeao: nome, quantidade e seta }
+      R := Rect(0, FHeadTop[I], ClientWidth, FHeadTop[I] + ACC_H);
+      Open := GroupOpen(FHeadText[I]);
+      if Open then Canvas.Brush.Color := TColor($FFF1E3)
+      else if I = FHotHead then Canvas.Brush.Color := TColor($FBF8F6)
+      else Canvas.Brush.Color := clSuiteCard;
+      Canvas.Pen.Style := psClear;
+      Canvas.FillRect(R);
+      Canvas.Pen.Style := psSolid;
+      Canvas.Pen.Width := 1;
+      Canvas.Pen.Color := clSuiteBorder;
+      Canvas.Line(0, R.Bottom - 1, ClientWidth, R.Bottom - 1);
+      if Open then
+      begin
+        Canvas.Brush.Color := clSuitePrimary;
+        Canvas.FillRect(Rect(0, R.Top, 4, R.Bottom - 1));
+      end;
+      Canvas.Brush.Style := bsClear;
+      Canvas.Font.Size := 10;
+      Canvas.Font.Style := [fsBold];
+      if Open then Canvas.Font.Color := clSuitePrimary else Canvas.Font.Color := clSuiteText;
+      S := MPCategoryTitle(FHeadText[I]);
+      Canvas.TextOut(12, R.Top + (ACC_H - Canvas.TextHeight(S)) div 2, S);
+      K := 12 + Canvas.TextWidth(S) + 8;    { medido na fonte do titulo }
+      Canvas.Font.Style := [];
+      Canvas.Font.Size := 9;
+      Canvas.Font.Color := clSuiteMuted;
+      Canvas.TextOut(K, R.Top + (ACC_H - Canvas.TextHeight('0')) div 2,
+        '(' + IntToStr(FHeadCount[I]) + ')');
+      { seta: para baixo fechado, para cima aberto }
+      if Open then Canvas.Pen.Color := clSuitePrimary else Canvas.Pen.Color := clSuiteText;
+      Canvas.Pen.Width := 2;
+      if Open then
+      begin
+        Canvas.Line(ClientWidth - 24, R.Top + ACC_H div 2 + 3, ClientWidth - 18, R.Top + ACC_H div 2 - 3);
+        Canvas.Line(ClientWidth - 18, R.Top + ACC_H div 2 - 3, ClientWidth - 12, R.Top + ACC_H div 2 + 3);
+      end
+      else
+      begin
+        Canvas.Line(ClientWidth - 24, R.Top + ACC_H div 2 - 3, ClientWidth - 18, R.Top + ACC_H div 2 + 3);
+        Canvas.Line(ClientWidth - 18, R.Top + ACC_H div 2 + 3, ClientWidth - 12, R.Top + ACC_H div 2 - 3);
+      end;
+      Canvas.Pen.Width := 1;
+      Canvas.Brush.Style := bsSolid;
+    end
+  else
   for I := 0 to High(FHeadText) do
   begin
     Canvas.Brush.Style := bsClear;
     Canvas.Font.Size := 9;
     Canvas.Font.Style := [fsBold];
     Canvas.Font.Color := clSuiteMuted;
-    Canvas.TextOut(GAP, FHeadTop[I] + 3, UpperCase(FHeadText[I]));
+    Canvas.TextOut(GAP, FHeadTop[I] + 3, UTF8UpperCase(MPCategoryTitle(FHeadText[I])));
     Canvas.Pen.Width := 1;
     Canvas.Pen.Color := clSuiteBorder;
     Canvas.Line(GAP, FHeadTop[I] + HEAD_H - 5, ClientWidth - GAP, FHeadTop[I] + HEAD_H - 5);
@@ -265,6 +448,7 @@ begin
   begin
     FP := TMPFootprint(FItems[I]);
     R := TileRect(I);
+    if R.Right <= R.Left then Continue;   { grupo fechado }
     Canvas.Pen.Width := 1;
     if I = FSelected then
     begin
@@ -319,6 +503,12 @@ var
   I: Integer;
 begin
   inherited MouseDown(Button, Shift, X, Y);
+  I := HeadAt(X, Y);
+  if I >= 0 then
+  begin
+    if Trim(FFilter) = '' then ToggleGroup(FHeadText[I]);
+    Exit;
+  end;
   I := IndexAt(X, Y);
   if I < 0 then Exit;
   FSelected := I;
@@ -331,6 +521,13 @@ var
   I: Integer;
 begin
   inherited MouseMove(Shift, X, Y);
+  I := HeadAt(X, Y);
+  if I <> FHotHead then
+  begin
+    FHotHead := I;
+    if I >= 0 then Cursor := crHandPoint else Cursor := crDefault;
+    Invalidate;
+  end;
   I := IndexAt(X, Y);
   if I <> FHot then
   begin
@@ -344,6 +541,7 @@ procedure TMPGallery.MouseLeave;
 begin
   inherited MouseLeave;
   FHot := -1;
+  FHotHead := -1;
   Invalidate;
 end;
 

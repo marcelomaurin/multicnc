@@ -62,7 +62,22 @@ begin
 end;
 
 procedure TLaserPCBForm.DesignFilter(Sender:TObject);
-begin DesignGallery.Filter:=DesignSearch.Text;end;
+begin
+  if DesignGroup<>nil then DesignGallery.Category:=MPCategoryAt(DesignLib,DesignGroup.ItemIndex);
+  DesignGallery.Filter:=DesignSearch.Text;
+end;
+
+procedure TLaserPCBForm.RefreshDesignGroups;
+var Old:string;I:Integer;
+begin
+  { a biblioteca pode ter ganho "Meus componentes": refaz a lista mantendo o grupo }
+  if DesignGroup=nil then Exit;
+  Old:=MPCategoryAt(DesignLib,DesignGroup.ItemIndex);
+  MPCategoryCaptions(DesignLib,DesignGroup.Items);
+  I:=DesignLib.Categories.IndexOf(Old);
+  if Old='' then DesignGroup.ItemIndex:=0 else DesignGroup.ItemIndex:=I+1;
+  DesignGallery.Category:=MPCategoryAt(DesignLib,DesignGroup.ItemIndex);
+end;
 
 procedure TLaserPCBForm.DesignToolClick(Sender:TObject);
 begin

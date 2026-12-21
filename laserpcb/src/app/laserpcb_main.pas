@@ -15,6 +15,7 @@ type
     DesignGallery: TMPGallery;
     DesignGalleryBox: TScrollBox;
     DesignSearch: TEdit;
+    DesignGroup: TComboBox;
     TrackWidthEdit, ClearanceEdit: TEdit;
     RouteLog: TMemo;
     PCBInfoLabel: TLabel;
@@ -38,6 +39,7 @@ type
     procedure DesignStatus(Sender: TObject; const AText: string);
     procedure DesignPick(Sender: TObject; FP: TMPFootprint);
     procedure DesignFilter(Sender: TObject);
+    procedure RefreshDesignGroups;
     procedure DesignToolClick(Sender: TObject);
     procedure DesignUndoClick(Sender: TObject);
     procedure DesignRedoClick(Sender: TObject);
@@ -268,17 +270,21 @@ begin
         Button(Scroll,'Girar 90 graus',166,132,140,sikMove,@DesignRotateClick);
         Button(Scroll,'Biblioteca / conjuntos...',16,174,290,sikLayers,@ComponentsClick);
         Button(Scroll,'Virar componente (Top / Bottom)',16,218,290,sikMirrorH,@DesignFlipClick);
+        DesignGroup:=TComboBox.Create(Self);DesignGroup.Parent:=Scroll;DesignGroup.Name:='DesignGroup';
+        DesignGroup.Style:=csDropDownList;DesignGroup.DropDownCount:=20;DesignGroup.SetBounds(16,264,290,28);
+        DesignGroup.Hint:='Grupo de componentes';DesignGroup.ShowHint:=True;
+        MPCategoryCaptions(DesignLib,DesignGroup.Items);DesignGroup.ItemIndex:=0;DesignGroup.OnChange:=@DesignFilter;
         DesignSearch:=TEdit.Create(Self);DesignSearch.Parent:=Scroll;
-        DesignSearch.SetBounds(16,264,290,28);DesignSearch.TextHint:='Buscar componente';DesignSearch.OnChange:=@DesignFilter;
+        DesignSearch.SetBounds(16,300,290,28);DesignSearch.TextHint:='Buscar componente';DesignSearch.OnChange:=@DesignFilter;
         { a galeria cresce ate caber todos os itens: fica numa caixa propria
           com rolagem para nao cobrir os botoes abaixo }
         DesignGalleryBox:=TScrollBox.Create(Self);DesignGalleryBox.Parent:=Scroll;
-        DesignGalleryBox.SetBounds(16,304,290,400);DesignGalleryBox.BorderStyle:=bsNone;
+        DesignGalleryBox.SetBounds(16,340,290,364);DesignGalleryBox.BorderStyle:=bsNone;
         DesignGalleryBox.Color:=clSuiteCard;DesignGalleryBox.HorzScrollBar.Visible:=False;
         DesignGalleryBox.VertScrollBar.Increment:=40;
         DesignGallery:=TMPGallery.Create(Self);DesignGallery.Parent:=DesignGalleryBox;
         DesignGallery.Left:=0;DesignGallery.Top:=0;DesignGallery.Width:=270;
-        DesignGallery.Grouped:=True;DesignGallery.Lib:=DesignLib;DesignGallery.OnPick:=@DesignPick;
+        DesignGallery.Grouped:=True;DesignGallery.Collapsible:=True;DesignGallery.Lib:=DesignLib;DesignGallery.OnPick:=@DesignPick;
         Button(Scroll,'Abrir projeto PCB...',16,724,290,sikFolder,@OpenDesignClick);
         Button(Scroll,'Salvar projeto PCB...',16,766,290,sikSave,@SaveDesignClick);
       end;
@@ -786,7 +792,7 @@ begin
     SyncDesign;
     F:=TLPComponentsForm.CreateFor(Self,P);
     if F.ShowModal=mrOK then begin FEditOp:=nil;RefreshSources;P.RebuildMasks;View.Invalidate;
-      EnsureDesign;DesignGallery.Reload;
+      EnsureDesign;RefreshDesignGroups;DesignGallery.Reload;
       Status.Caption:='Componentes aplicados. Confira as ligacoes na etapa Trilhas.';end;
   except on E:Exception do ShowError(E);end;
   F.Free;
