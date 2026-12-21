@@ -9,7 +9,8 @@ program test_makepcb_ui;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Process, makepcb_main, makepcb_render,
-  makepcb_route, makepcb_model, makepcb_select, makepcb_library, makepcb_fpeditor, makepcb_schematic, makepcb_print;
+  makepcb_route, makepcb_model, makepcb_select, makepcb_library, makepcb_fpeditor, makepcb_schematic, makepcb_print,
+  Graphics, multicad_camera, makepcb_board3d, makepcb_view3d;
 
 var
   F: TMakePCBForm;
@@ -23,6 +24,12 @@ var
   C, C2: TMPComponent;
   Ed: TMPFootprintEditor;
   PF: TMPPrintForm;
+  V3F: TMPBoard3DForm;
+  Scn: TMPBoard3DScene;
+  Bmp: TBitmap;
+  Dc: TMPDocument;
+  Fin: TMPBoardFinish;
+  X, Y, Lit: Integer;
 
 procedure Check(Ok: Boolean; const Msg: string);
 begin
@@ -162,6 +169,60 @@ begin
     PF.Close;
   finally
     PF.Free;
+  end;
+  { vista 3D: o exemplo do 555 com trilhas e componentes }
+  V3F := TMPBoard3DForm.CreateFor(nil, F.Document, 'teste', bfGreen);
+  try
+    V3F.Show;
+    Pump;
+    Check(V3F.View.Scene.PartCount >= 4, '3D: placa, cobre, pads e corpos');
+    Check(V3F.View.Scene.Bounds.Max.Y > MP_BOARD_THICKNESS + 2, '3D: corpos acima da placa');
+    Check(Length(V3F.View.Scene.Lines) > 0, '3D: serigrafia');
+    Bmp := TBitmap.Create;
+    try
+      V3F.View.RenderTo(Bmp);
+      Check((Bmp.Width = V3F.View.ClientWidth) and (Bmp.Height = V3F.View.ClientHeight), '3D: imagem no tamanho da vista');
+      { a placa verde ocupa uma parte boa do quadro }
+      Lit := 0;
+      for Y := 0 to Bmp.Height div 8 - 1 do
+        for X := 0 to Bmp.Width div 8 - 1 do
+          if Green(Bmp.Canvas.Pixels[X * 8, Y * 8]) > Red(Bmp.Canvas.Pixels[X * 8, Y * 8]) + 30 then Inc(Lit);
+      Check(Lit > (Bmp.Width div 8) * (Bmp.Height div 8) div 10, '3D: placa visivel');
+    finally
+      Bmp.Free;
+    end;
+    V3F.View.Camera.Orbit(40, -20);
+    V3F.View.StdView(svTop);
+    V3F.View.ZoomBy(1.5);
+    V3F.View.FitView;
+    V3F.View.Perspective := True;
+    Pump;
+    Shot('13-vista-3d');
+    V3F.Close;
+  finally
+    V3F.Free;
+  end;
+  { cena 3D com todos os componentes da biblioteca, em cima e embaixo, e
+    em dois acabamentos: nenhum tipo de corpo pode falhar }
+  Dc := TMPDocument.Create;
+  Scn := TMPBoard3DScene.Create;
+  try
+    Dc.BoardW := 400; Dc.BoardH := 400;
+    for I := 0 to MakePCBLibrary.Count - 1 do
+    begin
+      C := Dc.AddComponent(MakePCBLibrary.Item(I), 20 + (I mod 18) * 20, 20 + (I div 18) * 14);
+      C.Rotation := (I mod 4) * 90;
+      C.Flipped := I mod 5 = 0;
+    end;
+    for Fin in [bfGreen, bfBareCopper] do
+    begin
+      Scn.Build(Dc, Fin);
+      Check(Scn.PartCount > 5, '3D: biblioteca inteira, acabamento ' + MP_FINISH_NAMES[Fin]);
+    end;
+    Check(Scn.Bounds.Min.Y < 0, '3D: componentes virados embaixo da placa');
+  finally
+    Scn.Free;
+    Dc.Free;
   end;
   Writeln('PASS: ', Checks, ' checks (MakePCB UI)');
   F.Free;

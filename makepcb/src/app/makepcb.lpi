@@ -43,7 +43,8 @@
    <Filename Value="makepcb" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../core;../export;../route;../ui;../../../src/shared;../../../multisuite/src/core" />
+   <IncludeFiles Value="$(ProjOutDir);../../../multicad/src/ui"/>
+      <OtherUnitFiles Value="../core;../export;../route;../ui;../../../src/shared;../../../multisuite/src/core;../../../multicad/src/core;../../../multicad/src/kernel;../../../multicad/src/ui" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

@@ -74,6 +74,7 @@ type
     DrillPTH, DrillNPTH: TCheckBox;
     ExportButton, SendButton, ValidateButton: TSuiteButton;
     FooterPanel: TPanel;
+    View3DButton: TSuiteButton;
     FUpdating: Boolean;
     FExportedFile: string;
     FEditOp: TLPOperation;   { camada mostrada no editor }
@@ -114,6 +115,7 @@ type
     procedure RefreshCopperSides;
     procedure BedClick(Sender: TObject);
     procedure ComponentsClick(Sender: TObject);
+    procedure View3DClick(Sender: TObject);
     procedure ZoomInClick(Sender: TObject);
     procedure ZoomOutClick(Sender: TObject);
     procedure GenerateClick(Sender: TObject);
@@ -150,7 +152,7 @@ type
     property PCBEditor: TMPEditor read DesignEditor;
   end;
 implementation
-uses laserpcb_job, laserpcb_gcode, laserpcb_profile, laserpcb_nesting,
+uses laserpcb_job, laserpcb_gcode, laserpcb_profile, laserpcb_nesting, makepcb_board3d, makepcb_view3d, multisuite_i18n,
   laserpcb_geom, laserpcb_alignment, laserpcb_drill, multisuite_numfmt, multisuite_registry,
   multisuite_launcher, multisuite_types, multisuite_context, laserart_bedform, laserpcb_boardform, laserpcb_referenceform, laserpcb_powerform, laserpcb_testgrid, laserpcb_testgridform, laserpcb_componentsform, laserpcb_components, laserpcb_design, makepcb_route, makepcb_drc;
 
@@ -201,6 +203,8 @@ begin
   Status := LabelAt(Footer,'Importe SVG ou um conjunto Gerber + Excellon.',18,12,380,44);
   B := Button(Footer,'Validar',Width-550,15,130,sikTests,@ValidateClick);
   ValidateButton := B;
+  View3DButton := Button(Footer,'Vista 3D',Width-690,15,130,sikPCB,@View3DClick);
+  View3DButton.Anchors := [akTop,akRight];
   B.Anchors := [akTop,akRight];
   ExportButton := Button(Footer,'Gerar G-code',Width-410,15,160,sikExport,@ExportClick);
   ExportButton.Anchors := [akTop,akRight]; ExportButton.SetLook(sbsSolid,clSuitePrimary,sikExport);
@@ -453,7 +457,8 @@ begin
   SendButton.Left := FooterPanel.ClientWidth-SendButton.Width-18;
   ExportButton.Left := SendButton.Left-ExportButton.Width-10;
   ValidateButton.Left := ExportButton.Left-ValidateButton.Width-10;
-  Status.Width := Max(120,ValidateButton.Left-30);
+  View3DButton.Left := ValidateButton.Left-View3DButton.Width-10;
+  Status.Width := Max(120,View3DButton.Left-30);
   LayerList.Height := Max(60,LayerList.Parent.ClientHeight-LayerList.Top-116);
 end;
 procedure TLaserPCBForm.ShowUI(Sender: TObject);

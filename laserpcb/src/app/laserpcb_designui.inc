@@ -160,6 +160,26 @@ begin
   Result:=LPCheckPCBDesign(DesignDoc,P,Errors);
 end;
 
+procedure TLaserPCBForm.View3DClick(Sender:TObject);
+var Doc:TMPDocument;Sub:string;
+begin
+  try
+    if P.HasSVG or(P.Width<=0)or(P.Height<=0) then
+      raise Exception.Create(SuiteTr('Crie uma placa no botao Placas ou importe Gerber antes da vista 3D.'));
+    SyncDesign;
+    Doc:=TMPDocument.Create;
+    try
+      { o circuito salvo no projeto (componentes, trilhas e areas) }
+      if P.ComponentSetJSON<>'' then LPLoadPCBDesign(Doc,DesignLib,P.ComponentSetJSON);
+      Doc.BoardW:=P.Width;Doc.BoardH:=P.Height;
+      Sub:=Format('%.1f x %.1f mm  /  LaserPCB',[P.Width,P.Height]);
+      if (Doc.TrackCount=0) and (Doc.AreaCount=0) and not LPCanEditDesign(P) then
+        Sub:=Sub+'  /  '+SuiteTr('cobre do Gerber nao aparece no 3D');
+      MPShowBoard3D(Self,Doc,Sub,bfBareCopper);
+    finally Doc.Free;end;
+  except on E:Exception do ShowError(E);end;
+end;
+
 procedure TLaserPCBForm.CheckDesignClick(Sender:TObject);
 begin
   try

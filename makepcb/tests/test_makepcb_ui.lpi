@@ -10,7 +10,8 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_makepcb_ui"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/app;../src/core;../src/export;../src/route;../src/ui;../../src/shared;../../multisuite/src/core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_makepcb_ui"/></SearchPaths>
+  <SearchPaths><IncludeFiles Value="$(ProjOutDir);../../multicad/src/ui"/>
+      <OtherUnitFiles Value="../src/app;../src/core;../src/export;../src/route;../src/ui;../../src/shared;../../multisuite/src/core;../../multicad/src/core;../../multicad/src/kernel;../../multicad/src/ui"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_makepcb_ui"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
   <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><OverflowChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
  </CompilerOptions>

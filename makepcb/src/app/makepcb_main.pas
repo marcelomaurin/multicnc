@@ -51,7 +51,7 @@ type
     RouteLog: TMemo;
     BOMGrid: TStringGrid;
     OptSilk, OptMask, OptTop, MirrorBox: TCheckBox;
-    CheckButton, ExportButton, OpenLaserButton, OpenRouterButton: TSuiteButton;
+    CheckButton, ExportButton, OpenLaserButton, OpenRouterButton, View3DButton: TSuiteButton;
     FFileName, FExportDir: string;
     FUpdating: Boolean;
     FFocusReason: string;
@@ -131,6 +131,7 @@ type
     procedure SaveBOMClick(Sender: TObject);
     procedure SaveArtworkClick(Sender: TObject);
     procedure PrintClick(Sender: TObject);
+    procedure View3DClick(Sender: TObject);
     function ConfirmDiscard: Boolean;
     function BaseName: string;
     procedure ShowError(E: Exception);
@@ -159,7 +160,7 @@ type
 
 implementation
 
-uses makepcb_gerber, makepcb_route, makepcb_drc, makepcb_bom, multisuite_numfmt,
+uses makepcb_gerber, makepcb_route, makepcb_drc, makepcb_bom, makepcb_board3d, makepcb_view3d, multisuite_numfmt,
   multisuite_registry, multisuite_launcher, multisuite_context;
 
 function FmtNum(V: Double; D: Integer): string;
@@ -303,6 +304,7 @@ begin
   Status := LabelAt(Footer, 'Comece pela placa ou abra o exemplo do 555.', 18, 10, 420, 24);
   Status.Font.Color := clSuiteText;
   Coords := LabelAt(Footer, '', 18, 36, 420, 20);
+  View3DButton := Button(Footer, 'Vista 3D', 0, 15, 130, sikPCB, @View3DClick);
   CheckButton := Button(Footer, 'Verificar (DRC)', 0, 15, 160, sikTests, @CheckClick);
   ExportButton := Button(Footer, 'Exportar Gerber', 0, 15, 180, sikExport, @ExportClick);
   ExportButton.SetLook(sbsSolid, clSuitePrimary, sikExport);
@@ -537,7 +539,8 @@ begin
   B := Button(Bar, '', X, 9, 36, sikTrash, @DeleteClick); B.Hint := 'Excluir (Del)'; B.ShowHint := True; Inc(X, 48);
   B := Button(Bar, '', X, 9, 36, sikFit, @FitClick); B.Hint := 'Ver a placa inteira'; B.ShowHint := True; Inc(X, 40);
   B := Button(Bar, '', X, 9, 36, sikZoomIn, @ZoomInClick); B.Hint := 'Ampliar'; B.ShowHint := True; Inc(X, 40);
-  B := Button(Bar, '', X, 9, 36, sikZoomOut, @ZoomOutClick); B.Hint := 'Reduzir'; B.ShowHint := True;
+  B := Button(Bar, '', X, 9, 36, sikZoomOut, @ZoomOutClick); B.Hint := 'Reduzir'; B.ShowHint := True; Inc(X, 48);
+  B := Button(Bar, '3D', X, 9, 60, sikPCB, @View3DClick); B.Hint := 'Vista 3D da placa (girar e aproximar)'; B.ShowHint := True;
   MirrorBox := TCheckBox.Create(Self);
   MirrorBox.Parent := Sidebar; MirrorBox.SetBounds(16, 532, 186, 24);
   MirrorBox.Caption := 'Espelhar a arte final';
@@ -597,7 +600,8 @@ begin
   OpenRouterButton.Left := OpenLaserButton.Left - OpenRouterButton.Width - 10;
   ExportButton.Left := OpenRouterButton.Left - ExportButton.Width - 10;
   CheckButton.Left := ExportButton.Left - CheckButton.Width - 10;
-  Status.Width := Max(120, CheckButton.Left - 30);
+  View3DButton.Left := CheckButton.Left - View3DButton.Width - 10;
+  Status.Width := Max(120, View3DButton.Left - 30);
   Coords.Width := Status.Width;
   if (Gallery <> nil) and (GalleryBox <> nil) then
     Gallery.Width := GalleryBox.ClientWidth;
@@ -998,6 +1002,17 @@ procedure TMakePCBForm.RedoClick(Sender: TObject);
 begin
   Editor.Redo;
   RefreshBoardFields;
+end;
+
+procedure TMakePCBForm.View3DClick(Sender: TObject);
+begin
+  if (Doc.BoardW <= 0) or (Doc.BoardH <= 0) then
+  begin
+    Status.Caption := 'Defina o tamanho da placa antes da vista 3D.';
+    Exit;
+  end;
+  MPShowBoard3D(Self, Doc, Format('%s  /  %.1f x %.1f mm  /  MakePCB',
+    [ExtractFileName(Doc.Name) + Copy('Placa', 1, 5 * Ord(Doc.Name = '')), Doc.BoardW, Doc.BoardH]), bfGreen);
 end;
 
 procedure TMakePCBForm.FitClick(Sender: TObject);
