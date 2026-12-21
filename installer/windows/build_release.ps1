@@ -44,6 +44,7 @@ foreach ($folder in @('pacote\AI', 'pacote\AI Input\AISerial', 'pacote\AI Simula
 [IO.File]::WriteAllLines($config, $flags)
 $targets = @(
  @('multiproject\src\app\multiproject','multiproject'),
+ @('multiarm\src\app\multiarm','multiarm'),
  @('multicad\src\app\multicad','multicad'),
  @('multiassembly\src\app\multiassembly','multiassembly'),
  @('multiphysics\src\app\multiphysics','multiphysics'),

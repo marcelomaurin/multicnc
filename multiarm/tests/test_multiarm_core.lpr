@@ -1,0 +1,205 @@
+program test_multiarm_core;
+
+{ MultiArm - nucleo sem interface: catalogo, sequencia (.marm) e executor
+  sobre o driver de teste da biblioteca CHATGPT. Nenhum equipamento fisico. }
+
+{$mode objfpc}{$H+}
+
+uses
+  {$IFDEF UNIX}cthreads,{$ENDIF}
+  Classes, SysUtils, Math, airobot_model, airobot_driver, airobot_fakedriver,
+  multiarm_catalog, multiarm_program, multiarm_runner;
+
+var
+  Passed: Integer;
+
+procedure Check(B: Boolean; const Msg: string);
+begin
+  if not B then begin Writeln('FAIL: ', Msg); Halt(1); end;
+  Inc(Passed);
+end;
+
+function Q(const V: array of Double): TAIRobotJointValues;
+var I: Integer;
+begin
+  SetLength(Result, Length(V));
+  for I := 0 to High(V) do Result[I] := V[I];
+end;
+
+procedure TestCatalog;
+var I, Profiles: Integer; M: TAIRobotModel; E: TMACatalogEntry; Errs: TStringList; F: TAIRobotPoses;
+begin
+  M := TAIRobotModel.Create; Errs := TStringList.Create;
+  try
+    Profiles := 0;
+    Check(CatalogCount >= 4, 'catalogo com ao menos 4 entradas');
+    for I := 0 to CatalogCount - 1 do
+    begin
+      E := CatalogEntry(I);
+      Check(CatalogIndexOf(E.Id) = I, 'id unico: ' + E.Id);
+      if not BuildCatalogModel(I, M) then
+      begin
+        Check(not E.HasProfile, 'entrada sem perfil declarada: ' + E.Id);
+        Continue;
+      end;
+      Inc(Profiles);
+      if not M.Validate(Errs) then Writeln(Errs.Text);
+      Check(Errs.Count = 0, 'perfil valido ' + E.Id);
+      Check(M.Id = E.Id, 'id do perfil = id do catalogo');
+      Check(M.AllowedMode = ramSimulationOnly, 'catalogo nunca libera movimento fisico: ' + E.Id);
+      F := M.JointFrames(M.HomePosition);
+      Check(Length(F) = M.JointCount + 1, 'referenciais + TCP');
+      Check(F[High(F)].P.Z > 0, 'TCP acima da bancada na posicao inicial: ' + E.Id);
+    end;
+    Check(Profiles >= 4, 'quatro perfis cinematicos');
+    Check(not CatalogEntry(CatalogIndexOf('generic.delta3')).HasProfile, 'delta so como descricao');
+    Check(not BuildCatalogModel(CatalogIndexOf('generic.delta3'), M), 'delta nao gera perfil serial');
+  finally Errs.Free; M.Free; end;
+end;
+
+procedure TestProgram;
+var M: TAIRobotModel; P, P2: TMAProgram; Errs: TStringList; Err, FN: string; S: TMAStep;
+begin
+  M := TAIRobotModel.Create; P := TMAProgram.Create; P2 := TMAProgram.Create; Errs := TStringList.Create;
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    P.SetProfile(M);
+    P.Name := 'Pega e coloca';
+    P.Add(MoveStep('Aproximar', Q([10, 40, -80, -20]), 0.5));
+    P.Add(GripperStep('Abrir', 25));
+    P.Add(WaitStep('Assentar', 120));
+    P.Add(MoveStep('Levar', Q([-30.25, 55, -85, -10]), 1));
+    Check(P.Count = 4, 'quatro passos');
+    if not P.Validate(M, Errs) then Writeln(Errs.Text);
+    Check(Errs.Count = 0, 'sequencia valida');
+    Check(Pos('MoveJoints([10, 40, -80, -20], 0.50);', P.ToPascalPreview) > 0, 'previa Pascal');
+
+    { ida e volta sem perder posicoes, parametros, ordem e tempo }
+    FN := GetTempDir + 'test_multiarm_core.marm';
+    P.SaveToFile(FN);
+    Check(not P.Modified, 'salvar limpa a alteracao');
+    Check(P2.LoadFromFile(FN, Err), 'abrir: ' + Err);
+    DeleteFile(FN);
+    Check(P2.Name = 'Pega e coloca', 'nome');
+    Check(P2.Count = 4, 'quantidade');
+    Check(P2.RobotId = 'doctor.robo01', 'perfil embutido');
+    Check(P2.Profile.JointCount = 4, 'juntas do perfil');
+    S := P2[3];
+    Check((S.Kind = mskMove) and SameValue(S.Joints[0], -30.25) and SameValue(S.Speed, 1), 'passo de movimento');
+    Check((P2[1].Kind = mskGripper) and SameValue(P2[1].Gripper, 25), 'passo de garra');
+    Check((P2[2].Kind = mskWait) and (P2[2].WaitMs = 120), 'passo de espera');
+    Check(P2.ToJSON = P.ToJSON, 'JSON identico apos ida e volta');
+
+    { edicao }
+    P2.Move(3, 0);
+    Check(P2[0].Name = 'Levar', 'mover passo');
+    P2.Delete(0);
+    Check((P2.Count = 3) and (P2[0].Name = 'Aproximar'), 'excluir passo');
+
+    { validacao antes da transmissao }
+    P.Add(MoveStep('Fora', Q([0, 0, 0, 120]), 0.5));
+    Check(not P.Validate(M, Errs), 'limite de junta recusado');
+    P.Delete(P.Count - 1);
+    P.Add(MoveStep('Juntas', Q([0, 0]), 0.5));
+    Check(not P.Validate(M, Errs), 'quantidade de juntas recusada');
+    P.Delete(P.Count - 1);
+    P.Add(GripperStep('Garra', 99));
+    Check(not P.Validate(M, Errs), 'curso da garra recusado');
+    P.Delete(P.Count - 1);
+    P.Add(MoveStep('Vel', Q([0, 0, 0, 0]), 0));
+    Check(not P.Validate(M, Errs), 'velocidade zero recusada');
+    P.Delete(P.Count - 1);
+
+    { arquivo invalido nao altera o que esta aberto }
+    Check(not P2.LoadFromJSON('{"format":"Outro"}', Err), 'formato errado recusado');
+    Check(not P2.LoadFromJSON('{"format":"MultiArm.Program","schema_version":2}', Err), 'versao futura recusada');
+    Check(not P2.LoadFromJSON('{"format":"MultiArm.Program","schema_version":1,"profile":' + M.ToJSON +
+      ',"steps":[{"kind":"voar"}]}', Err), 'passo desconhecido recusado');
+    Check(not P2.LoadFromJSON('nao e json', Err), 'texto qualquer recusado');
+    Check(P2.Count = 3, 'sequencia aberta preservada apos erro');
+  finally Errs.Free; P2.Free; P.Free; M.Free; end;
+end;
+
+procedure RunUntilDone(R: TMARunner; ATimeoutMs: Integer);
+var T0: QWord;
+begin
+  T0 := GetTickCount64;
+  while R.State = mrsRunning do
+  begin
+    CheckSynchronize(0);
+    R.Poll;
+    Sleep(2);
+    if GetTickCount64 - T0 > QWord(ATimeoutMs) then Break;
+  end;
+end;
+
+procedure TestRunner;
+var
+  M: TAIRobotModel; P: TMAProgram; D: TAIRobotFakeDriver; R: TMARunner; Pos: TAIRobotJointValues;
+  Sent: Integer;
+begin
+  M := TAIRobotModel.Create; P := TMAProgram.Create;
+  D := TAIRobotFakeDriver.Create(nil);
+  R := TMARunner.Create(D, P);
+  try
+    D.EventMode := remDirect;
+    D.TimeScale := 50;
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    P.SetProfile(M);
+    P.Add(MoveStep('A', Q([20, 30, -60, 0]), 1));
+    P.Add(GripperStep('Fechar', 5));
+    P.Add(WaitStep('Espera', 20));
+    P.Add(MoveStep('B', Q([-20, 45, -70, -10]), 1));
+    Check(D.SetModel(M), 'perfil no driver');
+
+    Check(not R.Start(0, 1, False), 'sem conexao nao executa');
+    Check(D.Connect and D.Enable, 'driver de teste conectado e habilitado');
+
+    Check(R.Start(0, 2, False), 'inicia: ' + R.Message);
+    RunUntilDone(R, 20000);
+    Check(R.State = mrsFinished, 'concluida: ' + R.Message);
+    Check(R.Cycle = 2, 'duas repeticoes');
+    Pos := D.JointPositions;
+    Check(SameValue(Pos[0], -20, 0.01) and SameValue(Pos[3], -10, 0.01), 'termina na ultima pose');
+    Check(SameValue(D.GripperValue, 5, 0.01), 'garra na posicao gravada');
+    Check(D.Transmissions = 6, Format('3 comandos x 2 repeticoes transmitidos (%d)', [D.Transmissions]));
+
+    { passo a passo }
+    Check(R.Start(0, 1, True), 'passo a passo inicia');
+    RunUntilDone(R, 10000);
+    Check((R.State = mrsPaused) and (R.CurrentIndex = 1), 'para apos o primeiro passo');
+    Check(R.Continue, 'continua');
+    RunUntilDone(R, 10000);
+    Check((R.State = mrsPaused) and (R.CurrentIndex = 2), 'para apos o segundo passo');
+    R.Stop;
+    Check(R.State = mrsStopped, 'parar encerra');
+
+    { sequencia invalida: nada e transmitido }
+    Sent := D.Transmissions;
+    P.Add(MoveStep('Fora', Q([0, 0, 0, 170]), 1));
+    Check(not R.Start(0, 1, False), 'sequencia invalida nao comeca');
+    Check(D.Transmissions = Sent, 'nada transmitido com passo invalido');
+    P.Delete(P.Count - 1);
+
+    { falha de comunicacao no meio interrompe }
+    D.TimeScale := 0.05;
+    Check(R.Start(0, 1, False), 'inicia para teste de falha');
+    D.SimulateLinkLoss;
+    RunUntilDone(R, 5000);
+    Check(R.State = mrsFailed, 'perda de comunicacao interrompe a sequencia');
+    Check(D.State = rdsFault, 'robo em falha');
+    Check(not R.Start(0, 1, False), 'nao reinicia em falha');
+  finally
+    R.Free;
+    D.Free;
+    P.Free;
+    M.Free;
+  end;
+end;
+
+begin
+  TestCatalog;
+  TestProgram;
+  TestRunner;
+  Writeln('MultiArm core: OK checks=', Passed);
+end.

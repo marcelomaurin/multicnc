@@ -20,7 +20,7 @@ Ferramentas sao executaveis independentes. O launcher envia --project <diretorio
 
 ## Ferramentas registradas
 MultiCAD, MultiAssembly, MultiPhysics, MultiCAM, MultiSlicer, LaserPCB, LaserArt, MultiCNC e MakePCB.
-O registro tem 12 ferramentas, incluindo RouterPCB, MakeRouter e SimuCNC. A bandeja lista os aplicativos em um menu simples.
+O registro tem 14 ferramentas, incluindo RouterPCB, MakeRouter, SimuCNC, MultiProject e MultiArm (grupo FABRICAR da bandeja). A bandeja lista os aplicativos em um menu simples.
 
 Novas ferramentas entram no FIM de `TSuiteToolID` (`multisuite_types.pas`): o workspace `.msuite` grava o ordinal.
 Na bandeja, o menu e construido do registro e inclui somente aplicativos com executavel disponivel.
@@ -33,3 +33,4 @@ O workflow e manual: lancar uma ferramenta nao marca um processo como concluido.
 
 ## Seguranca
 MultiSuite nunca envia diretamente movimento ou acionamento fisico. Execucao real continua exclusiva do MultiCNC.
+Bracos roboticos ficam no MultiArm (multiarm/), que nesta versao so simula: movimento fisico exige driver do equipamento, perfil que o permita e autorizacao do operador (multiarm/docs/ARQUITETURA.md).

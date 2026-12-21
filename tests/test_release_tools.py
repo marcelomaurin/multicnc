@@ -13,7 +13,7 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 NAMES = ("multisuite", "multicad", "multiassembly", "multiphysics",
          "multicam", "multislicer", "laserpcb", "laserart", "multicnc", "multisuite_test_center",
-         "makepcb", "makerouter", "routerpcb", "multiproject")
+         "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm")
 
 
 def elf(machine=62, bits=2, flags=0):

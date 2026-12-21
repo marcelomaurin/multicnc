@@ -62,6 +62,7 @@ FABRICAÇÃO
 | **MakePCB / LaserPCB / RouterPCB** | Projeto e fabricação de placas eletrônicas (laser ou fresagem) |
 | **MultiAssembly** | Integração de mecânica e eletrônica em uma montagem |
 | **MultiPhysics** | Simulação física multidomínio |
+| **MultiArm** | Ensino e execução de sequências com braços robóticos, em simulação ([MultiArm](multiarm/README.md)) |
 
 ### CNC Router, Laser e impressão 3D
 

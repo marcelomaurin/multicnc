@@ -28,6 +28,7 @@ A lista utiliza o registro e os executáveis disponíveis. O setup 007 inclui:
 | RouterPCB | Isolação, furação e recorte por fresagem |
 | LaserPCB | Montagem das formas dos componentes e preparação de PCB para laser |
 | LaserArt | Desenhos, textos, imagens e vetores para laser |
+| MultiArm | Ensino e execução de sequências com braços robóticos (simulação) |
 
 O décimo terceiro executável é a própria bandeja. MultiPCB foi removido; o projeto de placas está no MakePCB. O pacote não inclui `multisuite.exe` nem `multisuite_test_center.exe`.
 

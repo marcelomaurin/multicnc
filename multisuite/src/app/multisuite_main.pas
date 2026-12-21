@@ -132,6 +132,8 @@ begin
     stiMultiCNC, stiRouterPCB, stiMakeRouter, stiSimuCNC: Result := akGCode;
     stiMakePCB: Result := akPCB;
     stiMultiProject: Result := akProject;
+    stiMultiArm: Result := akOther;
+    stiMultiArm: Result := akOther;
   end;
 end;
 
@@ -496,7 +498,7 @@ begin
     SEC_SIMULATE:
       Result := AID in [stiMultiPhysics, stiMultiAssembly, stiSimuCNC];
     SEC_MANUFACTURE:
-      Result := AID = stiMultiCNC;
+      Result := AID in [stiMultiCNC, stiMultiArm];
   end;
 end;
 

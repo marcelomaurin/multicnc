@@ -1,0 +1,60 @@
+# MultiArm — automação com braços robóticos
+
+> **Estado (21/12/2026):** primeira versão, **somente simulação**. Ensina, salva e reproduz
+> sequências com o driver de teste da biblioteca CHATGPT. Ainda não existem driver físico,
+> visão, IA, editor de scripts nem simulador 3D com colisão; a fila completa, com o que foi
+> feito e o que falta, está em [docs/tasks.md](docs/tasks.md).
+
+## Usar
+
+1. **Robô**: escolha no catálogo. O braço **Doctor** (4 servos e pinça) e os perfis didáticos
+   **articulado de 6 eixos**, **SCARA** e **cartesiano** podem ser simulados; o **delta**
+   aparece só como descrição. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
+   podem ser importados.
+2. **Conexão**: o driver de teste não tem porta nem equipamento. **Conectar** e depois
+   **Habilitar** (ou só **Habilitar** no rodapé) liberam o movimento simulado.
+3. **Manual**: ajuste o alvo de cada junta e da garra; **Mover para o alvo** envia; com
+   **Mover ao soltar** cada ajuste é enviado. **Gravar posição**, **Gravar garra** e
+   **Gravar espera** acrescentam passos depois do passo selecionado.
+4. **Sequência**: edite nome, velocidade, curso e espera de cada passo; suba, desça, duplique
+   ou exclua. **Executar** (com repetições) ou **Passo a passo**; **Pausar**, **Seguir** e
+   **Parar**. A sequência inteira é validada (limites, garra, velocidade e número de juntas)
+   antes do primeiro movimento.
+5. **Script**: prévia somente leitura da sequência como roteiro Pascal.
+6. **Visão**: lista do que ainda vai entrar (câmeras, calibração, peça, correção e conferência).
+
+**PARAR (Esc)** para o robô e a sequência a qualquer momento. Ele não substitui a parada de
+emergência física do equipamento. **Demo** abre um pegar e colocar com o braço Doctor.
+
+Arquivos: sequência `.marm` (JSON `MultiArm.Program`, versão 1, com o perfil do robô dentro),
+aberta com `multiarm --file <arquivo.marm>` ou pela bandeja da MultiSuite.
+
+## Segurança
+
+- O robô começa desconectado e desabilitado.
+- Nenhum perfil do catálogo libera movimento físico (`ramSimulationOnly`), e só o driver de
+  teste está registrado.
+- Comandos inválidos são recusados antes de transmitir (`TAIRobotSafety`). Um passo só avança
+  quando o driver informa **concluído**: recebido não basta. Rejeição, falha, cancelamento ou
+  perda de comunicação interrompem a sequência. A falha precisa ser reconhecida, e o robô volta
+  desabilitado.
+
+## Desenvolvimento
+
+| Pasta | Conteúdo |
+|---|---|
+| `src/core` | `multiarm_catalog` (catálogo e estágio), `multiarm_program` (sequência e `.marm`), `multiarm_runner` (executor determinístico) |
+| `src/view` | `multiarm_view` (vista ortográfica do braço no Canvas) |
+| `src/app` | `multiarm.lpi` e a tela no padrão da suíte (`multiarm_main`) |
+| `tests` | `test_multiarm_core` (console) e `test_multiarm_ui` (interface, `--shots <pasta>` grava capturas) |
+| `docs` | requisitos, arquitetura, referências e a fila de tarefas |
+
+O modelo do robô, o contrato de driver, o driver de teste e a validação são da biblioteca
+CHATGPT (`pacote/AI Industrial/airobot_*`). O projeto procura primeiro a biblioteca externa e
+usa a cópia `third_party/chatgpt/AIRobot` quando ela não tem essas units.
+
+```
+lazbuild multiarm/src/app/multiarm.lpi
+python tools/verify_suite.py console multiarm
+lazbuild multiarm/tests/test_multiarm_ui.lpi && multiarm/tests/test_multiarm_ui
+```

@@ -39,6 +39,7 @@ printf '#!/bin/sh\nexec %s @%s "$@"\n' "$(command -v "$FPC_BIN")" "$CONFIG" > "$
 chmod +x "$WRAP"
 TARGETS=(
   "multiproject/src/app/multiproject|multiproject"
+  "multiarm/src/app/multiarm|multiarm"
   "multicad/src/app/multicad|multicad"
   "multiassembly/src/app/multiassembly|multiassembly"
   "multiphysics/src/app/multiphysics|multiphysics"

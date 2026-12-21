@@ -1,0 +1,195 @@
+unit multiarm_catalog;
+
+{ MultiArm - catalogo de robos (R02, R03, E09).
+
+  Cada entrada indica ate onde o equipamento chegou (estagio): descricao,
+  driver, testado, simulacao ou hardware. O estagio informa o que existe;
+  nao e uma promessa de suporte. Os perfis sao TAIRobotModel da biblioteca
+  CHATGPT (airobot_model), no formato CHATGPT.RobotProfile.
+
+  Convencao: mm e graus; Z para cima; cada junta gira/desliza a partir do
+  zero mecanico. Nos servos do Doctor o valor da junta e relativo ao centro
+  do servo (servo = 90 + valor); a conversao para o protocolo fica no driver
+  Doctor (tarefa L03), nao aqui.
+
+  A geometria do Doctor e provisoria ate o inventario do projeto mecanico
+  (tarefa D02). Os perfis genericos sao didaticos, para ensinar e simular. }
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, airobot_model;
+
+type
+  TMAStage = (masDescription, masDriver, masTested, masSimulation, masHardware);
+
+  TMACatalogEntry = record
+    Id: string;
+    Title: string;
+    Kind: TAIRobotKind;
+    Stage: TMAStage;
+    Notes: string;
+    { False: so descricao, sem perfil cinematico serial (ex.: delta) }
+    HasProfile: Boolean;
+  end;
+
+const
+  MA_STAGE_NAMES: array[TMAStage] of string =
+    ('somente descricao', 'driver escrito', 'driver testado', 'simulacao', 'hardware ensaiado');
+  MA_KIND_TITLES: array[TAIRobotKind] of string =
+    ('Articulado', 'SCARA', 'Cartesiano', 'Cilindrico', 'Polar', 'Paralelo / delta');
+
+function CatalogCount: Integer;
+function CatalogEntry(AIndex: Integer): TMACatalogEntry;
+function CatalogIndexOf(const AId: string): Integer;
+{ preenche AModel com o perfil da entrada; False se a entrada nao tem perfil }
+function BuildCatalogModel(AIndex: Integer; AModel: TAIRobotModel): Boolean;
+function CapabilitiesText(ACaps: TAIRobotCapabilities): string;
+
+implementation
+
+const
+  ENTRY_COUNT = 5;
+
+function Entry(const AId, ATitle: string; AKind: TAIRobotKind; AStage: TMAStage;
+  const ANotes: string; AHasProfile: Boolean): TMACatalogEntry;
+begin
+  Result.Id := AId; Result.Title := ATitle; Result.Kind := AKind; Result.Stage := AStage;
+  Result.Notes := ANotes; Result.HasProfile := AHasProfile;
+end;
+
+function CatalogCount: Integer;
+begin
+  Result := ENTRY_COUNT;
+end;
+
+function CatalogEntry(AIndex: Integer): TMACatalogEntry;
+begin
+  case AIndex of
+    0: Result := Entry('doctor.robo01', 'Doctor - braco de 4 servos com pinca', rkArticulated, masDescription,
+         'Origem: Robo01 do projeto Doctor. Simula com o driver de teste. O driver Doctor ' +
+         '(MOVESERVO=eixo,angulo) e a geometria medida dependem das tarefas L03 e D02; ' +
+         'movimento fisico bloqueado no perfil.', True);
+    1: Result := Entry('generic.articulated6', 'Articulado de 6 eixos (didatico)', rkArticulated, masSimulation,
+         'Perfil generico para ensinar e simular. Nao corresponde a um fabricante. ' +
+         'Os drivers UR, ABB, KUKA, FANUC, Yaskawa, Dobot e UFACTORY sao as tarefas E02 a E08.', True);
+    2: Result := Entry('generic.scara4', 'SCARA de 4 eixos (didatico)', rkSCARA, masSimulation,
+         'Dois bracos horizontais, eixo vertical prismatico e giro da ferramenta.', True);
+    3: Result := Entry('generic.cartesian3', 'Cartesiano XYZ (didatico)', rkCartesian, masSimulation,
+         'Portico de tres eixos lineares com pinca.', True);
+    4: Result := Entry('generic.delta3', 'Paralelo / delta de 3 bracos', rkDelta, masDescription,
+         'Cadeia fechada: o modelo serial de juntas nao representa o delta. Fica no ' +
+         'catalogo como descricao ate existir cinematica propria (tarefa L05).', False);
+  else
+    raise Exception.CreateFmt('Entrada %d fora do catalogo', [AIndex]);
+  end;
+end;
+
+function CatalogIndexOf(const AId: string): Integer;
+var I: Integer;
+begin
+  for I := 0 to CatalogCount - 1 do
+    if SameText(CatalogEntry(I).Id, AId) then Exit(I);
+  Result := -1;
+end;
+
+procedure Common(M: TAIRobotModel; const E: TMACatalogEntry; const AMaker, AName: string);
+begin
+  M.Clear;
+  M.Id := E.Id;
+  M.Manufacturer := AMaker;
+  M.ModelName := AName;
+  M.Description := E.Notes;
+  M.Kind := E.Kind;
+  M.AllowedMode := ramSimulationOnly;
+  M.Communication.Protocol := 'fake';
+  M.Communication.Transport := 'none';
+end;
+
+procedure Gripper(M: TAIRobotModel; const AKind: string; AMin, AMax: Double);
+begin
+  M.Gripper.Present := True;
+  M.Gripper.Kind := AKind;
+  M.Gripper.MinValue := AMin;
+  M.Gripper.MaxValue := AMax;
+end;
+
+function BuildCatalogModel(AIndex: Integer; AModel: TAIRobotModel): Boolean;
+var E: TMACatalogEntry;
+begin
+  E := CatalogEntry(AIndex);
+  Result := E.HasProfile;
+  if not Result then Exit;
+  case AIndex of
+    0:
+      begin
+        Common(AModel, E, 'Maurinsoft / Doctor', 'Robo01');
+        { servos 0..180 com centro em 90: juntas -90..90 a partir do centro }
+        AModel.AddJoint('Base', jkRevolute, Vec3(0, 0, 1), Vec3(0, 0, 70), -90, 90, 0, 60);
+        AModel.AddJoint('Ombro', jkRevolute, Vec3(0, -1, 0), Vec3(0, 0, 0), -90, 90, 60, 60);
+        AModel.AddJoint('Cotovelo', jkRevolute, Vec3(0, -1, 0), Vec3(105, 0, 0), -90, 90, -90, 60);
+        AModel.AddJoint('Punho', jkRevolute, Vec3(0, -1, 0), Vec3(95, 0, 0), -90, 90, -30, 60);
+        AModel.TcpOffset := Vec3(60, 0, 0);
+        Gripper(AModel, 'pinca', 0, 30);
+        AModel.Capabilities := [rcJointMove, rcGripper, rcSpeedControl, rcPause, rcStop, rcTelemetry, rcTeachMode];
+        AModel.Communication.Protocol := 'doctor-moveservo';
+        AModel.Communication.Transport := 'serial';
+        AModel.Communication.BaudRate := 9600;
+        AModel.Communication.ProtocolVersion := 'MOVESERVO=eixo,angulo (a confirmar em D02)';
+      end;
+    1:
+      begin
+        Common(AModel, E, 'Generico', 'Articulado 6R');
+        AModel.AddJoint('J1 Base', jkRevolute, Vec3(0, 0, 1), Vec3(0, 0, 160), -170, 170, 0, 120);
+        AModel.AddJoint('J2 Ombro', jkRevolute, Vec3(0, -1, 0), Vec3(0, 0, 0), -90, 135, 70, 90);
+        AModel.AddJoint('J3 Cotovelo', jkRevolute, Vec3(0, -1, 0), Vec3(280, 0, 0), -160, 150, -110, 120);
+        AModel.AddJoint('J4 Antebraco', jkRevolute, Vec3(1, 0, 0), Vec3(60, 0, 0), -180, 180, 0, 180);
+        AModel.AddJoint('J5 Punho', jkRevolute, Vec3(0, -1, 0), Vec3(240, 0, 0), -120, 120, -50, 180);
+        AModel.AddJoint('J6 Flange', jkRevolute, Vec3(1, 0, 0), Vec3(0, 0, 0), -180, 180, 0, 240);
+        AModel.TcpOffset := Vec3(80, 0, 0);
+        Gripper(AModel, 'garra paralela', 0, 60);
+        AModel.Capabilities := [rcJointMove, rcGripper, rcSpeedControl, rcPause, rcStop, rcTelemetry, rcTeachMode];
+      end;
+    2:
+      begin
+        Common(AModel, E, 'Generico', 'SCARA 4 eixos');
+        AModel.AddJoint('J1 Braco', jkRevolute, Vec3(0, 0, 1), Vec3(0, 0, 220), -130, 130, 0, 180);
+        AModel.AddJoint('J2 Antebraco', jkRevolute, Vec3(0, 0, 1), Vec3(225, 0, 0), -145, 145, 45, 180);
+        AModel.AddJoint('J3 Vertical', jkPrismatic, Vec3(0, 0, -1), Vec3(175, 0, 0), 0, 150, 40, 200);
+        AModel.AddJoint('J4 Giro', jkRevolute, Vec3(0, 0, 1), Vec3(0, 0, 0), -180, 180, 0, 360);
+        AModel.TcpOffset := Vec3(0, 0, -50);
+        Gripper(AModel, 'pinca', 0, 40);
+        AModel.Capabilities := [rcJointMove, rcGripper, rcSpeedControl, rcPause, rcStop, rcTelemetry, rcTeachMode];
+      end;
+    3:
+      begin
+        Common(AModel, E, 'Generico', 'Portico XYZ');
+        AModel.AddJoint('X', jkPrismatic, Vec3(1, 0, 0), Vec3(-200, -150, 0), 0, 400, 200, 150);
+        AModel.AddJoint('Y', jkPrismatic, Vec3(0, 1, 0), Vec3(0, 0, 0), 0, 300, 150, 150);
+        AModel.AddJoint('Z', jkPrismatic, Vec3(0, 0, -1), Vec3(0, 0, 300), 0, 200, 60, 100);
+        AModel.TcpOffset := Vec3(0, 0, -40);
+        Gripper(AModel, 'pinca', 0, 40);
+        AModel.Capabilities := [rcJointMove, rcGripper, rcSpeedControl, rcPause, rcStop, rcTelemetry, rcTeachMode];
+      end;
+  end;
+end;
+
+function CapabilitiesText(ACaps: TAIRobotCapabilities): string;
+const
+  TITLES: array[TAIRobotCapability] of string = ('juntas', 'cartesiano', 'garra', 'E/S digital',
+    'posicao medida', 'velocidade', 'pausa', 'parada', 'telemetria', 'ensino');
+var C: TAIRobotCapability;
+begin
+  Result := '';
+  for C := Low(TAIRobotCapability) to High(TAIRobotCapability) do
+    if C in ACaps then
+    begin
+      if Result <> '' then Result := Result + ', ';
+      Result := Result + TITLES[C];
+    end;
+  if Result = '' then Result := 'nenhuma';
+end;
+
+end.

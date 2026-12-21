@@ -593,6 +593,7 @@ begin
     stiRouterPCB:     Result := sikRouterPCB;
     stiMakeRouter:    Result := sikMakeRouter;
     stiMultiProject:  Result := sikProject;
+    stiMultiArm:      Result := sikArm;
     stiMultiAssembly: Result := sikAssembly;
     stiMultiPhysics, stiSimuCNC: Result := sikPhysics;
     stiMultiCAM:      Result := sikCAM;
@@ -613,6 +614,7 @@ begin
     stiRouterPCB:     Result := C(180, 83, 9);
     stiMakeRouter:    Result := C(146, 64, 14);
     stiMultiProject:  Result := C(2, 132, 199);
+    stiMultiArm:      Result := C(13, 148, 136);
     stiLaserPCB:      Result := C(239, 68, 68);
     stiLaserArt:      Result := C(219, 39, 119);
     stiMultiCAM:      Result := C(217, 119, 6);
@@ -806,7 +808,7 @@ begin
   AddGroup('PROJETAR', [stiMultiCAD, stiMakePCB, stiMakeRouter, stiLaserPCB, stiLaserArt]);
   AddGroup('PREPARAR', [stiMultiCAM, stiRouterPCB, stiMultiSlicer]);
   AddGroup('SIMULAR', [stiMultiPhysics, stiMultiAssembly, stiSimuCNC]);
-  AddGroup('FABRICAR', [stiMultiCNC]);
+  AddGroup('FABRICAR', [stiMultiCNC, stiMultiArm]);
 
   FEmpty := TLabel.Create(Self);
   FEmpty.Parent := FList;

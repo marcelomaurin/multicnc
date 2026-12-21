@@ -33,7 +33,7 @@ type
     sikWand, sikFit, sikLayers, sikExport, sikNew, sikZoomIn, sikZoomOut,
     { ferramentas novas (no fim: os ordinais aparecem em caches) }
     sikMakePCB, sikRouterPCB, sikMakeRouter, sikTrim, sikStar, sikProject,
-    sikRevolve, sikThread, sikSweep
+    sikRevolve, sikThread, sikSweep, sikArm
   );
 
   { sifNone    - apenas o glifo, ocupando toda a area
@@ -731,6 +731,18 @@ begin
         Pn.Line(8.5, 13.5, 15.5, 11.5);
         Pn.Line(8.5, 16.5, 15.5, 14.5);
         Pn.Line(8.5, 19.5, 15.5, 17.5);
+      end;
+
+    sikArm:
+      begin
+        { braco robotico: base, dois segmentos com juntas e a pinca }
+        Pn.RoundBox(3, 19, 13, 21.5, 1, False);
+        Pn.Line(8, 19, 8, 15.5);
+        Pn.Circle(8, 14, 1.6);
+        Pn.Line(9, 12.6, 13.4, 6.4);
+        Pn.Circle(14.5, 5, 1.6);
+        Pn.Line(16, 5.6, 19.5, 8.5);
+        Pn.Poly([18, 11.5, 19.5, 8.5, 22, 9.5], False);
       end;
 
     sikProject:

@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [".", "multisuite", "multiphysics", "multicam",
-           "laserpcb", "multislicer", "multiassembly", "multicad", "laserart", "makepcb", "makerouter", "routerpcb", "multiproject"]
+           "laserpcb", "multislicer", "multiassembly", "multicad", "laserart", "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm"]
 
 
 # testes de console mais demorados (segundos)
@@ -44,6 +44,15 @@ def dependency_flags():
         extra.append("-Fu" + str(project_core))
     else:
         extra.append("-Fu" + str(snapshot))
+    # AI Robot (MultiArm): external copy when it has the units, else snapshot.
+    robot = chatgpt / "pacote/AI Industrial"
+    robot_snapshot = ROOT / "third_party/chatgpt/AIRobot"
+    if all((robot / u.name).is_file() for u in robot_snapshot.glob("*.pas")):
+        extra.append("-Fu" + str(robot))
+    else:
+        extra.append("-Fu" + str(robot_snapshot))
+    if not (chatgpt / "pacote/AI/aibase.pas").is_file():
+        extra.append("-Fu" + str(ROOT / "third_party/chatgpt/AIUnified"))
     for folder in ("pacote/AI Input/AIJoystick", "pacote/AI", "pacote/AI Input/AISerial", "pacote/AI Simulation/Marlin", "pacote/AI Input/AISockets", "pacote/AI Input/AIVirtualSerial"):
         path = chatgpt / folder
         if path.is_dir(): extra.append("-Fu" + str(path))

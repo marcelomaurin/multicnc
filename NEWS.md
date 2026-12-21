@@ -2,6 +2,13 @@
 
 ## [Em desenvolvimento]
 
+- **MultiArm** (novo, primeira versão): aplicativo da MultiSuite para programar processos de
+  manipulação e montagem com braços robóticos. Catálogo de robôs (braço Doctor de 4 servos e
+  perfis didáticos articulado de 6 eixos, SCARA e cartesiano), conexão pelo driver de teste da
+  biblioteca CHATGPT, operação manual das juntas e da garra, ensino de posições, sequência
+  `.marm` com execução completa, repetida ou passo a passo, PARAR/Esc e prévia do roteiro
+  Pascal. Só simulação: nenhum driver físico e nenhum perfil que libere movimento real.
+  Visão, IA, scripts e simulador 3D seguem a fila em `multiarm/docs/tasks.md`.
 - **MultiProject**: menu **IA** com *Configurar IA...* (provedor, modelo e chave da biblioteca
   CHATGPT, com teste de conexão), *Gerar tarefas com IA* com nova tentativa automática quando a
   resposta vem fora do contrato e **O que faço agora?** (Ctrl+F1): próximo passo, riscos e

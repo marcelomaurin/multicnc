@@ -1,0 +1,1821 @@
+unit multiarm_main;
+
+{ Tela do MultiArm no padrao da MultiSuite (mesmo esqueleto do MakeRouter e
+  do MultiProject): cabecalho, lateral com as etapas, barra da vista, vista
+  do braco ao centro, painel de propriedades de 336 px e rodape com Validar,
+  Habilitar e PARAR.
+
+  Etapas: 1 Robo (catalogo e perfil), 2 Conexao (driver, estado e
+  telemetria), 3 Manual (juntas, garra e gravacao por ensino), 4 Sequencia
+  (passos, edicao e execucao), 5 Script (previa Pascal; executor na tarefa
+  L07) e 6 Visao (cameras e IA; tarefas V01 a V06).
+
+  Seguranca (R12): o robo comeca desconectado e desabilitado; nenhum perfil
+  do catalogo libera movimento fisico; so o driver de teste (simulacao) esta
+  registrado; a sequencia inteira e validada antes de transmitir; PARAR e Esc
+  param o robo e a execucao a qualquer momento. A logica de robo, driver e
+  validacao e da biblioteca CHATGPT (airobot_*); esta unit liga a interface. }
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, Math, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ComCtrls,
+  Dialogs, LCLType, Clipbrd,
+  multisuite_controls, multisuite_icons,
+  airobot_model, airobot_driver, airobot_fakedriver,
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_view;
+
+const
+  MA_APP_VERSION = '0.1.0.0';
+  MA_STEP_COUNT = 6;
+  MA_STEPS: array[0..MA_STEP_COUNT - 1] of string =
+    ('1  Robo', '2  Conexao', '3  Manual', '4  Sequencia', '5  Script', '6  Visao');
+  MA_STEP_ICONS: array[0..MA_STEP_COUNT - 1] of TSuiteIconKind =
+    (sikArm, sikPlug, sikMove, sikLayers, sikTerminal, sikEye);
+  PAGE_ROBOT = 0; PAGE_CONN = 1; PAGE_MANUAL = 2; PAGE_SEQ = 3; PAGE_SCRIPT = 4; PAGE_VISION = 5;
+
+type
+  TJointControl = record
+    Title, Value: TLabel;
+    Bar: TTrackBar;
+  end;
+
+  TMultiArmForm = class(TForm)
+  private
+    FProg: TMAProgram;
+    FDriver: TAIRobotDriver;
+    FRunner: TMARunner;
+    FTarget: TAIRobotJointValues;
+    FTargetGripper: Double;
+    FTargetDirty: Boolean;
+    FFileName: string;
+    FUpdating: Boolean;
+    FCatalogIndex: Integer;
+    FStep: Integer;
+    FLastTelemetry: string;
+    Timer: TTimer;
+    Header: TSuiteHeader;
+    Pages: TPageControl;
+    Nav: array[0..MA_STEP_COUNT - 1] of TSuiteButton;
+    View: TMAArmView;
+    StepList: TListBox;
+    SideInfo: TLabel;
+    LogMemo: TMemo;
+    { rodape }
+    FooterPanel: TPanel;
+    StateBadge: TSuiteBadge;
+    Status, Detail: TLabel;
+    ValidateButton, EnableButton, StopButton: TSuiteButton;
+    { barra }
+    ShowTargetBox: TCheckBox;
+    { robo }
+    CatalogBox: TComboBox;
+    RobotInfo: TLabel;
+    { conexao }
+    DriverBox: TComboBox;
+    DriverInfo, TelemetryLbl: TLabel;
+    PhysicalBox: TCheckBox;
+    ConnectButton, DisconnectButton, EnableButton2, DisableButton, ResetButton, LinkLossButton: TSuiteButton;
+    { manual }
+    ManualScroll: TScrollBox;
+    JointsHost, ManualRest: TPanel;
+    Joints: array of TJointControl;
+    SpeedBar, GripBar: TTrackBar;
+    SpeedLbl, GripLbl: TLabel;
+    LiveBox: TCheckBox;
+    { sequencia }
+    ProgNameEdit, StepNameEdit, StepSpeedEdit, StepGripEdit, StepWaitEdit, CyclesEdit: TEdit;
+    StepKindLbl, StepJointsLbl, RunLbl: TLabel;
+    RunButton, StepButton, PauseButton, ContinueButton, HaltButton: TSuiteButton;
+    { script }
+    ScriptMemo: TMemo;
+    function Btn(AParent: TWinControl; const AText: string; X, Y, W: Integer;
+      AIcon: TSuiteIconKind; AHandler: TNotifyEvent): TSuiteButton;
+    function Lbl(AParent: TWinControl; const AText: string; X, Y, W, H: Integer): TLabel;
+    function Title(AParent: TWinControl; const AText: string; Y: Integer): TLabel;
+    function Field(AParent: TWinControl; const ACaption, AValue: string; Y: Integer): TEdit;
+    function Combo(AParent: TWinControl; const ACaption: string; Y: Integer): TComboBox;
+    procedure BuildSidebar(S: TPanel);
+    procedure BuildFooter;
+    procedure BuildBar(B: TPanel);
+    procedure BuildRobotPage(S: TScrollBox);
+    procedure BuildConnPage(S: TScrollBox);
+    procedure BuildManualPage(S: TScrollBox);
+    procedure BuildSeqPage(S: TScrollBox);
+    procedure BuildScriptPage(S: TScrollBox);
+    procedure BuildVisionPage(S: TScrollBox);
+    procedure RebuildJointControls;
+    procedure CreateDriver(const AId: string);
+    procedure ApplyProfile;
+    procedure SelectCatalog(AIndex: Integer);
+    function EnsureDisconnected(const AWhy: string): Boolean;
+    function ConfirmDiscard: Boolean;
+    procedure LoadDemo;
+    procedure RefreshRobotInfo;
+    procedure RefreshStepList;
+    procedure LoadStepEditor;
+    procedure RefreshScript;
+    procedure UpdateControls;
+    procedure UpdateHeader;
+    procedure UpdateTargetLabels;
+    procedure SetStatus(const AText: string; AKind: Integer = 0);
+    procedure Log(const S: string);
+    function CurrentPose: TAIRobotJointValues;
+    function SelectedStep: Integer;
+    procedure InsertStep(const S: TMAStep);
+    function ParseNum(E: TEdit; const What: string; out V: Double): Boolean;
+    { eventos }
+    procedure TimerTick(Sender: TObject);
+    procedure DriverState(Sender: TObject);
+    procedure DriverFault(Sender: TObject; const AMessage: string);
+    procedure DriverCommand(Sender: TObject; const ACommand: TAIRobotCommandInfo);
+    procedure RunnerChange(Sender: TObject);
+    procedure RunnerLog(const S: string);
+    procedure FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormResizeUI(Sender: TObject);
+    procedure FormShowUI(Sender: TObject);
+    procedure FormCloseQueryUI(Sender: TObject; var CanClose: Boolean);
+    procedure NavClick(Sender: TObject);
+    procedure NewClick(Sender: TObject);
+    procedure OpenClick(Sender: TObject);
+    procedure SaveClick(Sender: TObject);
+    procedure SaveAsClick(Sender: TObject);
+    procedure ViewPresetClick(Sender: TObject);
+    procedure FitClick(Sender: TObject);
+    procedure ZoomInClick(Sender: TObject);
+    procedure ZoomOutClick(Sender: TObject);
+    procedure ShowTargetChange(Sender: TObject);
+    procedure CatalogChange(Sender: TObject);
+    procedure ImportProfileClick(Sender: TObject);
+    procedure ImportArmClick(Sender: TObject);
+    procedure ExportProfileClick(Sender: TObject);
+    procedure DriverChange(Sender: TObject);
+    procedure ConnectClick(Sender: TObject);
+    procedure DisconnectClick(Sender: TObject);
+    procedure EnableClick(Sender: TObject);
+    procedure DisableClick(Sender: TObject);
+    procedure JointBarChange(Sender: TObject);
+    procedure SpeedBarChange(Sender: TObject);
+    procedure GripBarChange(Sender: TObject);
+    procedure CopyPoseClick(Sender: TObject);
+    procedure GripperClick(Sender: TObject);
+    procedure RecordGripClick(Sender: TObject);
+    procedure RecordWaitClick(Sender: TObject);
+    procedure StepListClick(Sender: TObject);
+    procedure StepListDblClick(Sender: TObject);
+    procedure ProgNameChange(Sender: TObject);
+    procedure StepApplyClick(Sender: TObject);
+    procedure StepUseTargetClick(Sender: TObject);
+    procedure StepShowClick(Sender: TObject);
+    procedure StepUpClick(Sender: TObject);
+    procedure StepDownClick(Sender: TObject);
+    procedure StepDuplicateClick(Sender: TObject);
+    procedure StepDeleteClick(Sender: TObject);
+    procedure StepRunClick(Sender: TObject);
+    procedure PauseClick(Sender: TObject);
+    procedure ContinueClick(Sender: TObject);
+    procedure HaltClick(Sender: TObject);
+    procedure ScriptRefreshClick(Sender: TObject);
+    procedure ScriptCopyClick(Sender: TObject);
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    function OpenFile(const AFileName: string): Boolean;
+    { usados pelos botoes e pelo teste de interface (tests/test_multiarm_ui) }
+    procedure ShowStep(N: Integer);
+    procedure DemoClick(Sender: TObject);
+    procedure EnableToggleClick(Sender: TObject);
+    procedure StopClick(Sender: TObject);
+    procedure ValidateClick(Sender: TObject);
+    procedure ResetClick(Sender: TObject);
+    procedure LinkLossClick(Sender: TObject);
+    procedure RecordPoseClick(Sender: TObject);
+    procedure RunClick(Sender: TObject);
+    procedure HomeClick(Sender: TObject);
+    procedure MoveClick(Sender: TObject);
+    property Prog: TMAProgram read FProg;
+    property Driver: TAIRobotDriver read FDriver;
+    property Runner: TMARunner read FRunner;
+    function StatusText: string;
+  end;
+
+var
+  MultiArmForm: TMultiArmForm;
+
+implementation
+
+var
+  FS: TFormatSettings;
+
+function Fmt(V: Double): string;
+begin
+  Result := FormatFloat('0.##', V, FS);
+end;
+
+function JointUnit(K: TAIRobotJointKind): string;
+begin
+  if K = jkRevolute then Result := 'graus' else Result := 'mm';
+end;
+
+{ ---------------- construcao ---------------- }
+
+function TMultiArmForm.Btn(AParent: TWinControl; const AText: string; X, Y, W: Integer;
+  AIcon: TSuiteIconKind; AHandler: TNotifyEvent): TSuiteButton;
+begin
+  Result := TSuiteButton.Create(Self);
+  Result.Parent := AParent;
+  Result.SetBounds(X, Y, W, 34);
+  Result.Caption := AText;
+  Result.SetLook(sbsSoft, clSuitePrimary, AIcon);
+  Result.OnClick := AHandler;
+end;
+
+function TMultiArmForm.Lbl(AParent: TWinControl; const AText: string; X, Y, W, H: Integer): TLabel;
+begin
+  Result := TLabel.Create(Self);
+  Result.Parent := AParent;
+  Result.AutoSize := False;
+  Result.SetBounds(X, Y, W, H);
+  Result.WordWrap := True;
+  Result.Caption := AText;
+  Result.Font.Color := clSuiteMuted;
+end;
+
+function TMultiArmForm.Title(AParent: TWinControl; const AText: string; Y: Integer): TLabel;
+begin
+  Result := Lbl(AParent, AText, 16, Y, 290, 20);
+  Result.Font.Style := [fsBold];
+  Result.Font.Color := clSuiteText;
+end;
+
+function TMultiArmForm.Field(AParent: TWinControl; const ACaption, AValue: string; Y: Integer): TEdit;
+begin
+  Lbl(AParent, ACaption, 16, Y, 290, 18);
+  Result := TEdit.Create(Self);
+  Result.Parent := AParent;
+  Result.SetBounds(16, Y + 20, 290, 28);
+  Result.Text := AValue;
+end;
+
+function TMultiArmForm.Combo(AParent: TWinControl; const ACaption: string; Y: Integer): TComboBox;
+begin
+  Lbl(AParent, ACaption, 16, Y, 290, 18);
+  Result := TComboBox.Create(Self);
+  Result.Parent := AParent;
+  Result.SetBounds(16, Y + 20, 290, 30);
+  Result.Style := csDropDownList;
+end;
+
+constructor TMultiArmForm.Create(AOwner: TComponent);
+var
+  Sidebar, Work, Bar: TPanel;
+  Page: TTabSheet;
+  Scroll: TScrollBox;
+  I: Integer;
+begin
+  inherited CreateNew(AOwner, 1);
+  Caption := 'MultiArm • MultiSuite';
+  Width := 1280; Height := 860;
+  Constraints.MinWidth := 1060; Constraints.MinHeight := 680;
+  Position := poScreenCenter;
+  Font.Name := SUITE_FONT; Font.Size := 10;
+  Color := clSuiteSurface;
+  KeyPreview := True;
+  OnKeyDown := @FormKey;
+  OnCloseQuery := @FormCloseQueryUI;
+  FUpdating := True;
+  FCatalogIndex := -1;
+  FProg := TMAProgram.Create;
+
+  Header := TSuiteHeader.Create(Self);
+  Header.Parent := Self; Header.Align := alTop; Header.Height := 72;
+  Header.Setup('MultiArm', 'Automacao com bracos roboticos  /  MultiSuite', sikArm);
+
+  BuildFooter;
+
+  Sidebar := TPanel.Create(Self);
+  Sidebar.Parent := Self; Sidebar.Align := alLeft; Sidebar.Width := 214;
+  Sidebar.BevelOuter := bvNone; Sidebar.Color := clSuiteCard;
+  BuildSidebar(Sidebar);
+
+  Pages := TPageControl.Create(Self);
+  Pages.Parent := Self; Pages.Align := alRight; Pages.Width := 336;
+  Pages.ShowTabs := False;
+  for I := 0 to MA_STEP_COUNT - 1 do
+  begin
+    Page := TTabSheet.Create(Self);
+    Page.PageControl := Pages;
+    Page.Caption := MA_STEPS[I];
+    Scroll := TScrollBox.Create(Self);
+    Scroll.Parent := Page; Scroll.Align := alClient;
+    Scroll.BorderStyle := bsNone; Scroll.Color := clSuiteCard;
+    Scroll.HorzScrollBar.Visible := False;
+    Scroll.VertScrollBar.Tracking := True;
+    Lbl(Scroll, MA_STEPS[I], 16, 16, 260, 30).Font.Style := [fsBold];
+    case I of
+      PAGE_ROBOT: BuildRobotPage(Scroll);
+      PAGE_CONN: BuildConnPage(Scroll);
+      PAGE_MANUAL: BuildManualPage(Scroll);
+      PAGE_SEQ: BuildSeqPage(Scroll);
+      PAGE_SCRIPT: BuildScriptPage(Scroll);
+      PAGE_VISION: BuildVisionPage(Scroll);
+    end;
+  end;
+
+  Work := TPanel.Create(Self);
+  Work.Parent := Self; Work.Align := alClient;
+  Work.BevelOuter := bvNone; Work.Color := clSuiteSurface;
+  Bar := TPanel.Create(Self);
+  Bar.Parent := Work; Bar.Align := alTop; Bar.Height := 52;
+  Bar.BevelOuter := bvNone; Bar.Color := clSuiteSurface;
+  BuildBar(Bar);
+  LogMemo := TMemo.Create(Self);
+  LogMemo.Parent := Work; LogMemo.Align := alBottom; LogMemo.Height := 112;
+  LogMemo.ReadOnly := True; LogMemo.ScrollBars := ssVertical;
+  LogMemo.BorderSpacing.Around := 8;
+  LogMemo.Color := clSuiteCard; LogMemo.Font.Color := clSuiteText;
+  LogMemo.Font.Size := 9;
+  View := TMAArmView.Create(Self);
+  View.Parent := Work; View.Align := alClient;
+  View.BorderSpacing.Left := 8; View.BorderSpacing.Right := 8;
+
+  Timer := TTimer.Create(Self);
+  Timer.Interval := 40;
+  Timer.OnTimer := @TimerTick;
+
+  OnResize := @FormResizeUI;
+  OnShow := @FormShowUI;
+
+  CreateDriver('fake');
+  FUpdating := False;
+  SelectCatalog(0);
+  FProg.Modified := False;
+  Log('MultiArm ' + MA_APP_VERSION + '. Robo desconectado e desabilitado. So o driver de teste (simulacao) esta disponivel.');
+  ShowStep(PAGE_ROBOT);
+  UpdateHeader;
+  Timer.Enabled := True;
+end;
+
+destructor TMultiArmForm.Destroy;
+begin
+  if Timer <> nil then Timer.Enabled := False;
+  FreeAndNil(FRunner);
+  if FDriver <> nil then
+  begin
+    FDriver.OnStateChange := nil; FDriver.OnFault := nil; FDriver.OnCommand := nil;
+    if FDriver.State <> rdsDisconnected then FDriver.Disconnect;
+    FreeAndNil(FDriver);
+  end;
+  FProg.Free;
+  inherited Destroy;
+end;
+
+procedure TMultiArmForm.BuildSidebar(S: TPanel);
+var I: Integer;
+begin
+  for I := 0 to MA_STEP_COUNT - 1 do
+  begin
+    Nav[I] := Btn(S, MA_STEPS[I], 12, 16 + I * 44, 190, MA_STEP_ICONS[I], @NavClick);
+    Nav[I].Tag := I;
+  end;
+  Btn(S, 'Novo', 12, 290, 92, sikNew, @NewClick);
+  Btn(S, 'Abrir', 110, 290, 92, sikFolder, @OpenClick);
+  Btn(S, 'Salvar', 12, 330, 92, sikSave, @SaveClick);
+  with Btn(S, 'Demo', 110, 330, 92, sikWand, @DemoClick) do
+  begin
+    Hint := 'Sequencia de exemplo: pegar e colocar com o braco Doctor (simulacao)';
+    ShowHint := True;
+  end;
+  Lbl(S, 'SEQUENCIA', 16, 380, 180, 20).Font.Style := [fsBold];
+  StepList := TListBox.Create(Self);
+  StepList.Parent := S;
+  StepList.SetBounds(12, 404, 190, 200);
+  StepList.Anchors := [akLeft, akTop, akRight, akBottom];
+  StepList.OnClick := @StepListClick;
+  StepList.OnDblClick := @StepListDblClick;
+  SideInfo := Lbl(S, '', 16, 610, 184, 64);
+  SideInfo.Align := alBottom;
+  SideInfo.BorderSpacing.Around := 12;
+end;
+
+procedure TMultiArmForm.BuildFooter;
+begin
+  FooterPanel := TPanel.Create(Self);
+  FooterPanel.Parent := Self; FooterPanel.Align := alBottom; FooterPanel.Height := 66;
+  FooterPanel.BevelOuter := bvNone; FooterPanel.Color := clSuiteCard;
+  StateBadge := TSuiteBadge.Create(Self);
+  StateBadge.Parent := FooterPanel; StateBadge.SetBounds(18, 17, 170, 32);
+  StateBadge.Caption := 'desconectado'; StateBadge.DotColor := clSuiteNeutral;
+  Status := Lbl(FooterPanel, 'Escolha o robo, conecte o driver de teste e ensine a sequencia.', 202, 8, 420, 26);
+  Status.Font.Color := clSuiteText;
+  Detail := Lbl(FooterPanel, '', 202, 36, 420, 22);
+  ValidateButton := Btn(FooterPanel, 'Validar', 0, 15, 120, sikTests, @ValidateClick);
+  EnableButton := Btn(FooterPanel, 'Habilitar', 0, 15, 140, sikUnlock, @EnableToggleClick);
+  StopButton := Btn(FooterPanel, 'PARAR (Esc)', 0, 15, 150, sikStop, @StopClick);
+  StopButton.SetLook(sbsSolid, clSuiteDanger, sikStop);
+  StopButton.Hint := 'Para o robo e a sequencia. Nao substitui a parada de emergencia fisica do equipamento.';
+  StopButton.ShowHint := True;
+end;
+
+procedure TMultiArmForm.BuildBar(B: TPanel);
+var Bt: TSuiteButton;
+begin
+  Bt := Btn(B, '3D', 12, 9, 64, sikEye, @ViewPresetClick); Bt.Tag := Ord(mvp3D);
+  Bt := Btn(B, 'Frente', 82, 9, 84, sikArrowUp, @ViewPresetClick); Bt.Tag := Ord(mvpFront);
+  Bt := Btn(B, 'Lado', 172, 9, 76, sikArrowRight, @ViewPresetClick); Bt.Tag := Ord(mvpSide);
+  Bt := Btn(B, 'Topo', 254, 9, 76, sikArrowDown, @ViewPresetClick); Bt.Tag := Ord(mvpTop);
+  Btn(B, 'Ajustar', 342, 9, 96, sikFit, @FitClick);
+  Btn(B, '', 444, 9, 42, sikZoomIn, @ZoomInClick).Hint := 'Ampliar';
+  Btn(B, '', 492, 9, 42, sikZoomOut, @ZoomOutClick).Hint := 'Reduzir';
+  ShowTargetBox := TCheckBox.Create(Self);
+  ShowTargetBox.Parent := B; ShowTargetBox.SetBounds(548, 14, 150, 24);
+  ShowTargetBox.Caption := 'Mostrar alvo'; ShowTargetBox.Checked := True;
+  ShowTargetBox.OnChange := @ShowTargetChange;
+end;
+
+procedure TMultiArmForm.BuildRobotPage(S: TScrollBox);
+var I: Integer; E: TMACatalogEntry;
+begin
+  CatalogBox := Combo(S, 'Robo do catalogo', 52);
+  for I := 0 to CatalogCount - 1 do
+  begin
+    E := CatalogEntry(I);
+    if E.HasProfile then CatalogBox.Items.Add(E.Title)
+    else CatalogBox.Items.Add(E.Title + ' (somente descricao)');
+  end;
+  CatalogBox.OnChange := @CatalogChange;
+  RobotInfo := Lbl(S, '', 16, 108, 290, 420);
+  RobotInfo.Font.Color := clSuiteText;
+  Title(S, 'PERFIL', 540);
+  Btn(S, 'Importar perfil...', 16, 566, 290, sikImport, @ImportProfileClick).Hint :=
+    'Perfil JSON CHATGPT.RobotProfile (juntas, limites, garra, comunicacao)';
+  Btn(S, 'Importar TAI_Arm_robot...', 16, 606, 290, sikImport, @ImportArmClick).Hint :=
+    'JSON do componente TAI_Arm_robot (biblioteca CHATGPT); a geometria e conferida e avisada';
+  Btn(S, 'Exportar perfil...', 16, 646, 290, sikExport, @ExportProfileClick);
+  Lbl(S, 'Trocar o robo exige o driver desconectado. O perfil fica gravado dentro da sequencia (.marm).',
+    16, 690, 290, 60);
+end;
+
+procedure TMultiArmForm.BuildConnPage(S: TScrollBox);
+begin
+  DriverBox := Combo(S, 'Driver (classe por equipamento)', 52);
+  DriverBox.OnChange := @DriverChange;
+  DriverInfo := Lbl(S, '', 16, 106, 290, 40);
+  Title(S, 'MODO', 152);
+  Lbl(S, 'Simulacao: o driver de teste nao tem porta nem equipamento. Movimento fisico exige ' +
+    'driver do equipamento (L03, E02 a E08), perfil que o permita e autorizacao do operador.',
+    16, 174, 290, 74);
+  PhysicalBox := TCheckBox.Create(Self);
+  PhysicalBox.Parent := S; PhysicalBox.SetBounds(16, 250, 290, 24);
+  PhysicalBox.Caption := 'Movimento fisico autorizado';
+  PhysicalBox.Enabled := False;
+  PhysicalBox.Hint := 'Indisponivel: nenhum driver fisico registrado nesta versao';
+  PhysicalBox.ShowHint := True;
+  Title(S, 'LIGACAO', 290);
+  ConnectButton := Btn(S, 'Conectar', 16, 314, 140, sikPlug, @ConnectClick);
+  DisconnectButton := Btn(S, 'Desconectar', 166, 314, 140, sikPower, @DisconnectClick);
+  EnableButton2 := Btn(S, 'Habilitar', 16, 354, 140, sikUnlock, @EnableClick);
+  DisableButton := Btn(S, 'Desabilitar', 166, 354, 140, sikStop, @DisableClick);
+  ResetButton := Btn(S, 'Reconhecer falha', 16, 394, 290, sikFlag, @ResetClick);
+  ResetButton.Hint := 'Limpa a falha; o robo volta desabilitado e precisa ser habilitado de novo';
+  ResetButton.ShowHint := True;
+  LinkLossButton := Btn(S, 'Simular perda de comunicacao', 16, 434, 290, sikPulse, @LinkLossClick);
+  LinkLossButton.Hint := 'Somente no driver de teste: confere que a sequencia para em seguranca';
+  LinkLossButton.ShowHint := True;
+  Title(S, 'TELEMETRIA', 484);
+  TelemetryLbl := Lbl(S, '', 16, 508, 290, 260);
+  TelemetryLbl.Font.Color := clSuiteText;
+end;
+
+procedure TMultiArmForm.BuildManualPage(S: TScrollBox);
+var B: TSuiteButton;
+begin
+  ManualScroll := S;
+  Lbl(S, 'Ajuste o alvo de cada junta. Com o robo habilitado, "Mover para o alvo" envia; "Mover ao soltar" envia a cada ajuste.',
+    16, 48, 290, 58);
+  JointsHost := TPanel.Create(Self);
+  JointsHost.Parent := S; JointsHost.BevelOuter := bvNone;
+  JointsHost.Color := clSuiteCard; JointsHost.SetBounds(0, 108, 320, 10);
+  ManualRest := TPanel.Create(Self);
+  ManualRest.Parent := S; ManualRest.BevelOuter := bvNone;
+  ManualRest.Color := clSuiteCard; ManualRest.SetBounds(0, 120, 320, 520);
+
+  SpeedLbl := Lbl(ManualRest, 'Velocidade 50%', 16, 0, 290, 18);
+  SpeedBar := TTrackBar.Create(Self);
+  SpeedBar.Parent := ManualRest; SpeedBar.SetBounds(12, 20, 298, 30);
+  SpeedBar.Min := 5; SpeedBar.Max := 100; SpeedBar.Position := 50; SpeedBar.TickStyle := tsNone;
+  SpeedBar.OnChange := @SpeedBarChange;
+  GripLbl := Lbl(ManualRest, 'Garra', 16, 56, 290, 18);
+  GripBar := TTrackBar.Create(Self);
+  GripBar.Parent := ManualRest; GripBar.SetBounds(12, 76, 298, 30);
+  GripBar.TickStyle := tsNone;
+  GripBar.OnChange := @GripBarChange;
+  LiveBox := TCheckBox.Create(Self);
+  LiveBox.Parent := ManualRest; LiveBox.SetBounds(16, 112, 290, 24);
+  LiveBox.Caption := 'Mover ao soltar (jog)';
+  B := Btn(ManualRest, 'Mover para o alvo', 16, 144, 290, sikPlay, @MoveClick);
+  B.SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  Btn(ManualRest, 'Inicio', 16, 184, 92, sikHome, @HomeClick).Hint := 'Alvo na posicao inicial do perfil';
+  Btn(ManualRest, 'Pose', 114, 184, 92, sikCopy, @CopyPoseClick).Hint := 'Alvo = pose atual do robo';
+  Btn(ManualRest, 'Garra', 212, 184, 94, sikSend, @GripperClick).Hint := 'Envia o curso da garra';
+  Title(ManualRest, 'ENSINAR', 236);
+  Lbl(ManualRest, 'Grava depois do passo selecionado. Com o robo conectado grava a pose do robo; desconectado, a pose alvo.',
+    16, 258, 290, 58);
+  Btn(ManualRest, 'Gravar posicao', 16, 318, 290, sikFlag, @RecordPoseClick).SetLook(sbsSolid, clSuiteSuccess, sikFlag);
+  Btn(ManualRest, 'Gravar garra', 16, 358, 140, sikSend, @RecordGripClick);
+  Btn(ManualRest, 'Gravar espera', 166, 358, 140, sikPause, @RecordWaitClick);
+end;
+
+procedure TMultiArmForm.BuildSeqPage(S: TScrollBox);
+begin
+  ProgNameEdit := Field(S, 'Nome da sequencia', '', 52);
+  ProgNameEdit.OnChange := @ProgNameChange;
+  Title(S, 'PASSO SELECIONADO', 112);
+  StepKindLbl := Lbl(S, 'Nenhum passo selecionado.', 16, 134, 290, 20);
+  StepNameEdit := Field(S, 'Nome do passo', '', 158);
+  StepSpeedEdit := Field(S, 'Velocidade (% da maxima de cada junta)', '50', 214);
+  StepGripEdit := Field(S, 'Garra (curso)', '0', 270);
+  StepWaitEdit := Field(S, 'Espera (ms)', '500', 326);
+  StepJointsLbl := Lbl(S, '', 16, 382, 290, 40);
+  Btn(S, 'Aplicar', 16, 424, 290, sikTarget, @StepApplyClick).SetLook(sbsSolid, clSuitePrimary, sikTarget);
+  Btn(S, 'Usar alvo', 16, 464, 140, sikFlag, @StepUseTargetClick).Hint := 'Substitui as juntas do passo pela pose alvo';
+  Btn(S, 'Ver no alvo', 166, 464, 140, sikEye, @StepShowClick).Hint := 'Leva o alvo para as juntas do passo (sem mover o robo)';
+  Btn(S, 'Subir', 16, 504, 92, sikArrowUp, @StepUpClick);
+  Btn(S, 'Descer', 114, 504, 92, sikArrowDown, @StepDownClick);
+  Btn(S, 'Duplicar', 212, 504, 94, sikCopy, @StepDuplicateClick);
+  Btn(S, 'Excluir passo', 16, 544, 290, sikTrash, @StepDeleteClick);
+  Title(S, 'EXECUCAO', 596);
+  CyclesEdit := Field(S, 'Repeticoes', '1', 618);
+  RunButton := Btn(S, 'Executar', 16, 676, 140, sikPlay, @RunClick);
+  RunButton.SetLook(sbsSolid, clSuiteSuccess, sikPlay);
+  StepButton := Btn(S, 'Passo a passo', 166, 676, 140, sikArrowRight, @StepRunClick);
+  PauseButton := Btn(S, 'Pausar', 16, 716, 92, sikPause, @PauseClick);
+  ContinueButton := Btn(S, 'Seguir', 114, 716, 92, sikPlay, @ContinueClick);
+  HaltButton := Btn(S, 'Parar', 212, 716, 94, sikStop, @HaltClick);
+  RunLbl := Lbl(S, 'A execucao comeca no passo selecionado. Toda a sequencia e validada antes do primeiro movimento.',
+    16, 760, 290, 74);
+end;
+
+procedure TMultiArmForm.BuildScriptPage(S: TScrollBox);
+begin
+  Lbl(S, 'Previa da sequencia como roteiro Pascal. O editor e o executor de scripts (API restrita, ' +
+    'condicoes, repeticoes, sensores e cameras) sao as tarefas L07 e A02; nesta versao a previa e somente leitura.',
+    16, 48, 290, 92);
+  ScriptMemo := TMemo.Create(Self);
+  ScriptMemo.Parent := S; ScriptMemo.SetBounds(16, 146, 290, 420);
+  ScriptMemo.ReadOnly := True; ScriptMemo.ScrollBars := ssBoth; ScriptMemo.WordWrap := False;
+  ScriptMemo.Font.Name := {$IFDEF WINDOWS}'Consolas'{$ELSE}'monospace'{$ENDIF};
+  ScriptMemo.Font.Size := 9;
+  Btn(S, 'Atualizar', 16, 576, 140, sikRedo, @ScriptRefreshClick);
+  Btn(S, 'Copiar', 166, 576, 140, sikCopy, @ScriptCopyClick);
+end;
+
+procedure TMultiArmForm.BuildVisionPage(S: TScrollBox);
+begin
+  Lbl(S, 'Visao e IA ainda nao estao nesta versao. O que entra, pela ordem da fila (multiarm/docs/tasks.md):',
+    16, 48, 290, 56);
+  Lbl(S, '• V01  captura de varias cameras com identificacao e sincronismo' + LineEnding +
+    '• V02  calibracao (camera fixa ou na junta) e referenciais' + LineEnding +
+    '• V03  deteccao da peca, pose e confianca' + LineEnding +
+    '• V04  fusao de cameras' + LineEnding +
+    '• V05  correcao da pose nominal com replanejamento limitado' + LineEnding +
+    '• V06  conferencia da pega, do destino e da montagem' + LineEnding +
+    '• A03 / A04  configuracao das cameras e integracao a sequencia',
+    16, 108, 290, 220).Font.Color := clSuiteText;
+  Lbl(S, 'Regra: peca ausente, ambigua, fora de alcance ou com pouca confianca para o robo; ' +
+    'a IA nunca substitui a validacao deterministica dos limites.', 16, 340, 290, 76);
+end;
+
+{ ---------------- robo e driver ---------------- }
+
+procedure TMultiArmForm.CreateDriver(const AId: string);
+var I: Integer;
+begin
+  FreeAndNil(FRunner);
+  if FDriver <> nil then
+  begin
+    FDriver.OnStateChange := nil; FDriver.OnFault := nil; FDriver.OnCommand := nil;
+    if FDriver.State <> rdsDisconnected then FDriver.Disconnect;
+    FreeAndNil(FDriver);
+  end;
+  FDriver := CreateRobotDriver(AId, nil);
+  if FDriver = nil then raise Exception.Create('Driver nao registrado: ' + AId);
+  FDriver.EventMode := remQueued;
+  FDriver.OnStateChange := @DriverState;
+  FDriver.OnFault := @DriverFault;
+  FDriver.OnCommand := @DriverCommand;
+  FDriver.SetModel(FProg.Profile);
+  FRunner := TMARunner.Create(FDriver, FProg);
+  FRunner.OnChange := @RunnerChange;
+  FRunner.OnLog := @RunnerLog;
+  if DriverBox <> nil then
+  begin
+    FUpdating := True;
+    try
+      ListRobotDrivers(DriverBox.Items);
+      I := DriverBox.Items.IndexOf(AId);
+      DriverBox.ItemIndex := I;
+      DriverInfo.Caption := RobotDriverDescription(AId);
+    finally FUpdating := False; end;
+  end;
+end;
+
+procedure TMultiArmForm.ApplyProfile;
+var M: TAIRobotModel;
+begin
+  M := FProg.Profile;
+  FDriver.SetModel(M);
+  FTarget := M.HomePosition;
+  if M.Gripper.Present then FTargetGripper := M.Gripper.MaxValue else FTargetGripper := 0;
+  FTargetDirty := False;
+  View.SetModel(M);
+  View.SetPose(FTarget, FTargetGripper);
+  RebuildJointControls;
+  RefreshRobotInfo;
+  RefreshStepList;
+  UpdateControls;
+end;
+
+function TMultiArmForm.EnsureDisconnected(const AWhy: string): Boolean;
+begin
+  Result := FDriver.State = rdsDisconnected;
+  if Result then Exit;
+  if MessageDlg('MultiArm', AWhy + ' exige o robo desconectado. Parar e desconectar agora?',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  FRunner.Stop;
+  FDriver.Disconnect;
+  Log('Robo desconectado para ' + LowerCase(AWhy) + '.');
+  Result := True;
+end;
+
+function TMultiArmForm.ConfirmDiscard: Boolean;
+begin
+  Result := not FProg.Modified;
+  if Result then Exit;
+  case MessageDlg('MultiArm', 'A sequencia "' + FProg.Name + '" tem alteracoes nao salvas. Salvar?',
+    mtConfirmation, [mbYes, mbNo, mbCancel], 0) of
+    mrYes: begin SaveClick(nil); Result := not FProg.Modified; end;
+    mrNo: Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+procedure TMultiArmForm.SelectCatalog(AIndex: Integer);
+var M: TAIRobotModel; E: TMACatalogEntry; I, Bad: Integer;
+begin
+  if (AIndex < 0) or (AIndex >= CatalogCount) then Exit;
+  E := CatalogEntry(AIndex);
+  if not E.HasProfile then
+  begin
+    MessageDlg(E.Title, E.Notes, mtInformation, [mbOK], 0);
+    FUpdating := True;
+    try CatalogBox.ItemIndex := FCatalogIndex; finally FUpdating := False; end;
+    Exit;
+  end;
+  if not EnsureDisconnected('Trocar o robo') then
+  begin
+    FUpdating := True;
+    try CatalogBox.ItemIndex := FCatalogIndex; finally FUpdating := False; end;
+    Exit;
+  end;
+  M := TAIRobotModel.Create;
+  try
+    BuildCatalogModel(AIndex, M);
+    Bad := 0;
+    for I := 0 to FProg.Count - 1 do
+      if (FProg[I].Kind = mskMove) and (Length(FProg[I].Joints) <> M.JointCount) then Inc(Bad);
+    if (Bad > 0) and (MessageDlg('MultiArm', Format('%d passo(s) foram ensinados para outro numero de juntas e ' +
+      'ficarao invalidos (Validar aponta quais). Trocar o robo mesmo assim?', [Bad]),
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then
+    begin
+      FUpdating := True;
+      try CatalogBox.ItemIndex := FCatalogIndex; finally FUpdating := False; end;
+      Exit;
+    end;
+    FProg.SetProfile(M);
+  finally M.Free; end;
+  FCatalogIndex := AIndex;
+  FUpdating := True;
+  try CatalogBox.ItemIndex := AIndex; finally FUpdating := False; end;
+  ApplyProfile;
+  Log('Robo: ' + E.Title + ' (' + MA_STAGE_NAMES[E.Stage] + ').');
+  UpdateHeader;
+end;
+
+procedure TMultiArmForm.RefreshRobotInfo;
+var M: TAIRobotModel; S: string; I, Idx: Integer; J: TAIRobotJointDef;
+begin
+  M := FProg.Profile;
+  Idx := CatalogIndexOf(M.Id);
+  S := M.Manufacturer + ' - ' + M.ModelName + LineEnding;
+  S := S + 'Id: ' + M.Id + LineEnding;
+  S := S + 'Tipo: ' + MA_KIND_TITLES[M.Kind];
+  if M.Collaborative then S := S + ' (cobot)';
+  S := S + LineEnding;
+  if Idx >= 0 then S := S + 'Estagio: ' + MA_STAGE_NAMES[CatalogEntry(Idx).Stage] + LineEnding
+  else S := S + 'Estagio: perfil importado' + LineEnding;
+  S := S + LineEnding + Format('JUNTAS (%d)', [M.JointCount]) + LineEnding;
+  for I := 0 to M.JointCount - 1 do
+  begin
+    J := M.Joints[I];
+    S := S + Format('  %s: %s..%s %s, inicio %s', [J.Name, Fmt(J.MinValue), Fmt(J.MaxValue),
+      JointUnit(J.Kind), Fmt(J.HomeValue)]) + LineEnding;
+  end;
+  if M.Gripper.Present then
+    S := S + Format('Garra: %s, curso %s..%s', [M.Gripper.Kind, Fmt(M.Gripper.MinValue), Fmt(M.Gripper.MaxValue)]) + LineEnding
+  else S := S + 'Garra: nao descrita' + LineEnding;
+  S := S + 'Capacidades: ' + CapabilitiesText(M.Capabilities) + LineEnding;
+  S := S + 'Protocolo: ' + M.Communication.Protocol;
+  if M.Communication.Transport <> '' then S := S + ' / ' + M.Communication.Transport;
+  S := S + LineEnding;
+  if M.AllowedMode = ramSimulationOnly then S := S + 'Modo permitido: somente simulacao' + LineEnding
+  else S := S + 'Modo permitido: fisico com autorizacao' + LineEnding;
+  if M.Description <> '' then S := S + LineEnding + M.Description;
+  RobotInfo.Caption := S;
+end;
+
+procedure TMultiArmForm.RebuildJointControls;
+var I, Y, Lo, Hi: Integer; M: TAIRobotModel; J: TAIRobotJointDef;
+begin
+  FUpdating := True;
+  try
+    for I := 0 to High(Joints) do
+    begin
+      Joints[I].Title.Free; Joints[I].Value.Free; Joints[I].Bar.Free;
+    end;
+    M := FProg.Profile;
+    SetLength(Joints, M.JointCount);
+    Y := 0;
+    for I := 0 to M.JointCount - 1 do
+    begin
+      J := M.Joints[I];
+      Joints[I].Title := Lbl(JointsHost, Format('%s  (%s..%s %s)', [J.Name, Fmt(J.MinValue), Fmt(J.MaxValue),
+        JointUnit(J.Kind)]), 16, Y, 210, 18);
+      Joints[I].Value := Lbl(JointsHost, '', 226, Y, 80, 18);
+      Joints[I].Value.Alignment := taRightJustify;
+      Joints[I].Value.Font.Color := clSuiteText;
+      Joints[I].Value.Font.Style := [fsBold];
+      Joints[I].Bar := TTrackBar.Create(Self);
+      Joints[I].Bar.Parent := JointsHost;
+      Joints[I].Bar.SetBounds(12, Y + 18, 298, 30);
+      Joints[I].Bar.TickStyle := tsNone;
+      Lo := Ceil(J.MinValue); Hi := Floor(J.MaxValue);
+      if Hi <= Lo then Hi := Lo + 1;
+      Joints[I].Bar.Min := Lo; Joints[I].Bar.Max := Hi;
+      Joints[I].Bar.Position := Round(EnsureRange(FTarget[I], Lo, Hi));
+      Joints[I].Bar.Tag := I;
+      Joints[I].Bar.OnChange := @JointBarChange;
+      Inc(Y, 54);
+    end;
+    JointsHost.Height := Max(10, Y);
+    ManualRest.Top := JointsHost.Top + JointsHost.Height + 6;
+    if M.Gripper.Present then
+    begin
+      GripBar.Enabled := True;
+      GripBar.Min := Ceil(M.Gripper.MinValue);
+      GripBar.Max := Max(GripBar.Min + 1, Floor(M.Gripper.MaxValue));
+      GripBar.Position := Round(FTargetGripper);
+    end
+    else
+      GripBar.Enabled := False;
+  finally FUpdating := False; end;
+  UpdateTargetLabels;
+end;
+
+procedure TMultiArmForm.UpdateTargetLabels;
+var I: Integer; M: TAIRobotModel;
+begin
+  M := FProg.Profile;
+  for I := 0 to High(Joints) do
+    if I < Length(FTarget) then
+      Joints[I].Value.Caption := Fmt(FTarget[I]) + ' ' + JointUnit(M.Joints[I].Kind);
+  SpeedLbl.Caption := Format('Velocidade %d%% da maxima de cada junta', [SpeedBar.Position]);
+  if M.Gripper.Present then GripLbl.Caption := Format('Garra (%s): %s', [M.Gripper.Kind, Fmt(FTargetGripper)])
+  else GripLbl.Caption := 'Garra: o robo nao tem garra descrita';
+end;
+
+{ ---------------- utilitarios ---------------- }
+
+function TMultiArmForm.StatusText: string;
+begin
+  Result := Status.Caption;
+end;
+
+procedure TMultiArmForm.SetStatus(const AText: string; AKind: Integer);
+begin
+  Status.Caption := AText;
+  case AKind of
+    1: Status.Font.Color := clSuiteSuccess;
+    2: Status.Font.Color := clSuiteWarning;
+    3: Status.Font.Color := clSuiteDanger;
+  else
+    Status.Font.Color := clSuiteText;
+  end;
+end;
+
+procedure TMultiArmForm.Log(const S: string);
+begin
+  LogMemo.Lines.Add(FormatDateTime('hh:nn:ss', Now) + '  ' + S);
+  while LogMemo.Lines.Count > 500 do LogMemo.Lines.Delete(0);
+  LogMemo.SelStart := Length(LogMemo.Text);
+end;
+
+function TMultiArmForm.CurrentPose: TAIRobotJointValues;
+begin
+  if FDriver.State <> rdsDisconnected then Result := FDriver.JointPositions
+  else Result := Copy(FTarget);
+end;
+
+function TMultiArmForm.SelectedStep: Integer;
+begin
+  Result := StepList.ItemIndex;
+  if (Result < 0) or (Result >= FProg.Count) then Result := -1;
+end;
+
+procedure TMultiArmForm.InsertStep(const S: TMAStep);
+var I: Integer;
+begin
+  I := SelectedStep + 1;
+  if I <= 0 then I := FProg.Count;
+  FProg.Insert(I, S);
+  RefreshStepList;
+  StepList.ItemIndex := I;
+  LoadStepEditor;
+  UpdateHeader;
+end;
+
+function TMultiArmForm.ParseNum(E: TEdit; const What: string; out V: Double): Boolean;
+var T: string;
+begin
+  T := StringReplace(Trim(E.Text), ',', '.', [rfReplaceAll]);
+  Result := TryStrToFloat(T, V, FS) and not IsNan(V) and not IsInfinite(V);
+  if not Result then
+  begin
+    SetStatus(What + ': numero invalido', 3);
+    E.SetFocus;
+  end;
+end;
+
+procedure TMultiArmForm.RefreshStepList;
+var I, Keep: Integer; S: TMAStep;
+begin
+  Keep := StepList.ItemIndex;
+  StepList.Items.BeginUpdate;
+  try
+    StepList.Items.Clear;
+    for I := 0 to FProg.Count - 1 do
+    begin
+      S := FProg[I];
+      StepList.Items.Add(Format('%d  %s', [I + 1, S.Name]));
+    end;
+  finally StepList.Items.EndUpdate; end;
+  if Keep >= StepList.Items.Count then Keep := StepList.Items.Count - 1;
+  StepList.ItemIndex := Keep;
+  SideInfo.Caption := Format('%d passo(s)' + LineEnding + 'Robo: %s', [FProg.Count, FProg.Profile.ModelName]);
+  if Pages.ActivePageIndex = PAGE_SCRIPT then RefreshScript;
+end;
+
+procedure TMultiArmForm.LoadStepEditor;
+var I: Integer; S: TMAStep;
+begin
+  FUpdating := True;
+  try
+    ProgNameEdit.Text := FProg.Name;
+    I := SelectedStep;
+    if I < 0 then
+    begin
+      StepKindLbl.Caption := 'Nenhum passo selecionado.';
+      StepNameEdit.Text := ''; StepJointsLbl.Caption := '';
+      Exit;
+    end;
+    S := FProg[I];
+    StepKindLbl.Caption := Format('Passo %d: %s', [I + 1, MA_STEP_KIND_TITLES[S.Kind]]);
+    StepNameEdit.Text := S.Name;
+    StepSpeedEdit.Text := Fmt(S.Speed * 100);
+    StepGripEdit.Text := Fmt(S.Gripper);
+    StepWaitEdit.Text := IntToStr(S.WaitMs);
+    StepSpeedEdit.Enabled := S.Kind = mskMove;
+    StepGripEdit.Enabled := S.Kind = mskGripper;
+    StepWaitEdit.Enabled := S.Kind = mskWait;
+    if S.Kind = mskMove then StepJointsLbl.Caption := 'Juntas: ' + StepSummary(S)
+    else StepJointsLbl.Caption := '';
+    if (S.Kind = mskMove) and (Length(S.Joints) = FProg.Profile.JointCount) then
+      View.SetGhost(S.Joints, ShowTargetBox.Checked);
+  finally FUpdating := False; end;
+end;
+
+procedure TMultiArmForm.RefreshScript;
+begin
+  ScriptMemo.Lines.Text := FProg.ToPascalPreview;
+end;
+
+procedure TMultiArmForm.UpdateHeader;
+var S: string;
+begin
+  S := FProg.Name + '  •  ' + FProg.Profile.ModelName;
+  if FProg.Modified then S := S + '  •  alterado';
+  Header.Setup('MultiArm', S + '  /  MultiSuite', sikArm);
+  Header.Invalidate;
+  Caption := 'MultiArm • MultiSuite';
+  if FFileName <> '' then Caption := Caption + ' - ' + ExtractFileName(FFileName);
+  if FProg.Modified then Caption := Caption + ' *';
+end;
+
+procedure TMultiArmForm.UpdateControls;
+var St: TAIRobotDriverState; Busy, Fake: Boolean;
+begin
+  if FDriver = nil then Exit;
+  St := FDriver.State;
+  Busy := (FRunner <> nil) and FRunner.Busy;
+  Fake := FDriver is TAIRobotFakeDriver;
+  StateBadge.Caption := RobotDriverStateToStr(St);
+  case St of
+    rdsDisconnected: StateBadge.DotColor := clSuiteNeutral;
+    rdsConnected: StateBadge.DotColor := clSuiteInfo;
+    rdsEnabled: StateBadge.DotColor := clSuiteSuccess;
+    rdsMoving, rdsPaused: StateBadge.DotColor := clSuiteWarning;
+    rdsFault: StateBadge.DotColor := clSuiteDanger;
+  end;
+  ConnectButton.Enabled := St = rdsDisconnected;
+  DisconnectButton.Enabled := St <> rdsDisconnected;
+  EnableButton2.Enabled := St = rdsConnected;
+  DisableButton.Enabled := St in [rdsEnabled, rdsMoving, rdsPaused];
+  ResetButton.Enabled := St = rdsFault;
+  LinkLossButton.Visible := Fake;
+  LinkLossButton.Enabled := Fake and (St <> rdsDisconnected) and (St <> rdsFault);
+  DriverBox.Enabled := St = rdsDisconnected;
+  CatalogBox.Enabled := not Busy;
+  if St in [rdsEnabled, rdsMoving, rdsPaused] then
+  begin
+    EnableButton.Caption := 'Desabilitar';
+    EnableButton.SetLook(sbsSoft, clSuiteWarning, sikStop);
+  end
+  else
+  begin
+    EnableButton.Caption := 'Habilitar';
+    EnableButton.SetLook(sbsSoft, clSuitePrimary, sikUnlock);
+  end;
+  EnableButton.Enabled := St <> rdsFault;
+  RunButton.Enabled := (St = rdsEnabled) and not Busy and (FProg.Count > 0);
+  StepButton.Enabled := RunButton.Enabled;
+  PauseButton.Enabled := Busy and (FRunner.State = mrsRunning);
+  ContinueButton.Enabled := Busy and (FRunner.State = mrsPaused);
+  HaltButton.Enabled := Busy;
+  if FRunner <> nil then
+  begin
+    Detail.Caption := 'Sequencia ' + MA_RUN_STATE_NAMES[FRunner.State];
+    if FRunner.Busy then
+      Detail.Caption := Detail.Caption + Format('  •  passo %d de %d  •  repeticao %d de %d',
+        [FRunner.CurrentIndex + 1, FProg.Count, FRunner.Cycle, FRunner.Cycles]);
+    if FDriver.Simulated then Detail.Caption := Detail.Caption + '  •  simulacao';
+  end;
+  if FDriver.Simulated then View.Caption := 'Simulacao - ' + RobotDriverDescription(DriverBox.Text)
+  else View.Caption := 'EQUIPAMENTO FISICO';
+end;
+
+procedure TMultiArmForm.ShowStep(N: Integer);
+var I: Integer;
+begin
+  N := EnsureRange(N, 0, MA_STEP_COUNT - 1);
+  FStep := N;
+  Pages.ActivePageIndex := N;
+  for I := 0 to MA_STEP_COUNT - 1 do
+    if I = N then Nav[I].SetLook(sbsSolid, clSuitePrimary, MA_STEP_ICONS[I])
+    else Nav[I].SetLook(sbsSoft, clSuitePrimary, MA_STEP_ICONS[I]);
+  if N = PAGE_SCRIPT then RefreshScript;
+  if N = PAGE_SEQ then LoadStepEditor;
+end;
+
+{ ---------------- laco e eventos do driver ---------------- }
+
+procedure TMultiArmForm.TimerTick(Sender: TObject);
+var Pose: TAIRobotJointValues; Grip: Double; S: string; F: TAIRobotPoses; Id: Int64;
+begin
+  if FDriver = nil then Exit;
+  FRunner.Poll;
+  if FTargetDirty and LiveBox.Checked and (FDriver.State = rdsEnabled) and not FRunner.Busy then
+  begin
+    FTargetDirty := False;
+    Id := FDriver.MoveJoints(FTarget, SpeedBar.Position / 100);
+    if FDriver.CommandStatus(Id) = rcsRejected then SetStatus('Movimento recusado: ' + FDriver.LastError, 3);
+  end;
+  if FDriver.State <> rdsDisconnected then
+  begin
+    Pose := FDriver.JointPositions;
+    Grip := FDriver.GripperValue;
+    if Length(Pose) <> FProg.Profile.JointCount then Pose := Copy(FTarget);
+    View.SetPose(Pose, Grip);
+    if SelectedStep < 0 then View.SetGhost(FTarget, ShowTargetBox.Checked);
+  end
+  else
+  begin
+    Pose := Copy(FTarget);
+    Grip := FTargetGripper;
+    View.SetPose(Pose, Grip);
+    if SelectedStep < 0 then View.SetGhost(FTarget, False);
+  end;
+  S := 'Estado: ' + RobotDriverStateToStr(FDriver.State) + LineEnding;
+  case FDriver.PositionSource of
+    rpsUnknown: S := S + 'Posicao: desconhecida';
+    rpsCommanded: S := S + 'Posicao: comandada (sem leitura do equipamento)';
+    rpsEstimated: S := S + 'Posicao: estimada';
+    rpsMeasured: S := S + 'Posicao: medida';
+  end;
+  S := S + LineEnding + 'Juntas: ';
+  if Length(Pose) > 0 then S := S + StepSummary(MoveStep('', Pose, 1));
+  if FProg.Profile.Gripper.Present then S := S + LineEnding + 'Garra: ' + Fmt(Grip);
+  try
+    if Length(Pose) = FProg.Profile.JointCount then
+    begin
+      F := FProg.Profile.JointFrames(Pose);
+      S := S + LineEnding + Format('TCP: X %s  Y %s  Z %s mm',
+        [Fmt(F[High(F)].P.X), Fmt(F[High(F)].P.Y), Fmt(F[High(F)].P.Z)]);
+    end;
+  except
+  end;
+  if FDriver.FaultMessage <> '' then S := S + LineEnding + 'Falha: ' + FDriver.FaultMessage;
+  if S <> FLastTelemetry then
+  begin
+    FLastTelemetry := S;
+    TelemetryLbl.Caption := S;
+  end;
+end;
+
+procedure TMultiArmForm.DriverState(Sender: TObject);
+begin
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.DriverFault(Sender: TObject; const AMessage: string);
+begin
+  Log('FALHA: ' + AMessage);
+  SetStatus('Falha: ' + AMessage + '. Reconheca a falha (etapa 2) e habilite de novo.', 3);
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.DriverCommand(Sender: TObject; const ACommand: TAIRobotCommandInfo);
+begin
+  if ACommand.Status in [rcsRejected, rcsFailed] then
+    Log(Format('Comando %d %s: %s', [ACommand.Id, RobotCommandStatusToStr(ACommand.Status), ACommand.Message]));
+end;
+
+procedure TMultiArmForm.RunnerChange(Sender: TObject);
+begin
+  if FRunner = nil then Exit;
+  if FRunner.Busy and (FRunner.CurrentIndex >= 0) and (FRunner.CurrentIndex < StepList.Items.Count) then
+  begin
+    { o fantasma mostra para onde o robo esta indo }
+    StepList.ItemIndex := FRunner.CurrentIndex;
+    LoadStepEditor;
+  end;
+  case FRunner.State of
+    mrsFinished:
+      begin
+        { concluida: a proxima execucao comeca do primeiro passo }
+        StepList.ItemIndex := -1;
+        SetStatus(FRunner.Message, 1);
+      end;
+    mrsFailed: SetStatus(FRunner.Message, 3);
+    mrsStopped, mrsPaused: SetStatus(FRunner.Message, 2);
+    mrsRunning: SetStatus(Format('Executando passo %d: %s', [FRunner.CurrentIndex + 1,
+      FProg[FRunner.CurrentIndex].Name]));
+  end;
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.RunnerLog(const S: string);
+begin
+  Log(S);
+end;
+
+{ ---------------- janela ---------------- }
+
+procedure TMultiArmForm.FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_ESCAPE then
+  begin
+    StopClick(nil);
+    Key := 0;
+  end
+  else if (Key = VK_S) and (ssCtrl in Shift) then
+  begin
+    SaveClick(nil);
+    Key := 0;
+  end;
+end;
+
+procedure TMultiArmForm.FormResizeUI(Sender: TObject);
+begin
+  if FooterPanel = nil then Exit;
+  StopButton.Left := FooterPanel.ClientWidth - StopButton.Width - 18;
+  EnableButton.Left := StopButton.Left - EnableButton.Width - 10;
+  ValidateButton.Left := EnableButton.Left - ValidateButton.Width - 10;
+  Status.Width := Max(120, ValidateButton.Left - Status.Left - 12);
+  Detail.Width := Status.Width;
+end;
+
+procedure TMultiArmForm.FormShowUI(Sender: TObject);
+begin
+  FormResizeUI(Sender);
+  View.Fit;
+end;
+
+procedure TMultiArmForm.FormCloseQueryUI(Sender: TObject; var CanClose: Boolean);
+begin
+  CanClose := ConfirmDiscard;
+  if CanClose then
+  begin
+    if FRunner <> nil then FRunner.Stop;
+    if (FDriver <> nil) and (FDriver.State <> rdsDisconnected) then FDriver.Disconnect;
+  end;
+end;
+
+procedure TMultiArmForm.NavClick(Sender: TObject);
+begin
+  ShowStep(TSuiteButton(Sender).Tag);
+end;
+
+{ ---------------- arquivo ---------------- }
+
+procedure TMultiArmForm.NewClick(Sender: TObject);
+begin
+  if FRunner.Busy then begin SetStatus('Pare a execucao antes de comecar outra sequencia.', 2); Exit; end;
+  if not ConfirmDiscard then Exit;
+  FProg.Clear;
+  FFileName := '';
+  RefreshStepList;
+  LoadStepEditor;
+  FProg.Modified := False;
+  UpdateHeader;
+  SetStatus('Nova sequencia para ' + FProg.Profile.ModelName + '. Use a etapa 3 para ensinar as posicoes.');
+end;
+
+function TMultiArmForm.OpenFile(const AFileName: string): Boolean;
+var Err: string; Tmp: TMAProgram;
+begin
+  Result := False;
+  if not EnsureDisconnected('Abrir uma sequencia') then Exit;
+  Tmp := TMAProgram.Create;
+  try
+    if not Tmp.LoadFromFile(AFileName, Err) then
+    begin
+      MessageDlg('MultiArm', 'Nao foi possivel abrir ' + ExtractFileName(AFileName) + ':' + LineEnding + Err,
+        mtError, [mbOK], 0);
+      Exit;
+    end;
+    if not FProg.LoadFromJSON(Tmp.ToJSON, Err) then
+    begin
+      MessageDlg('MultiArm', Err, mtError, [mbOK], 0);
+      Exit;
+    end;
+  finally Tmp.Free; end;
+  FFileName := AFileName;
+  FCatalogIndex := CatalogIndexOf(FProg.RobotId);
+  FUpdating := True;
+  try CatalogBox.ItemIndex := FCatalogIndex; finally FUpdating := False; end;
+  ApplyProfile;
+  StepList.ItemIndex := -1;
+  LoadStepEditor;
+  FProg.Modified := False;
+  UpdateHeader;
+  Log('Aberto: ' + AFileName);
+  SetStatus(Format('"%s": %d passo(s) para %s.', [FProg.Name, FProg.Count, FProg.Profile.ModelName]), 1);
+  Result := True;
+end;
+
+procedure TMultiArmForm.OpenClick(Sender: TObject);
+var D: TOpenDialog;
+begin
+  if FRunner.Busy then begin SetStatus('Pare a execucao antes de abrir outra sequencia.', 2); Exit; end;
+  if not ConfirmDiscard then Exit;
+  D := TOpenDialog.Create(Self);
+  try
+    D.Filter := 'Sequencia MultiArm (*.marm)|*.marm|Todos os arquivos|*.*';
+    D.DefaultExt := 'marm';
+    if D.Execute then OpenFile(D.FileName);
+  finally D.Free; end;
+end;
+
+procedure TMultiArmForm.SaveAsClick(Sender: TObject);
+var D: TSaveDialog;
+begin
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := 'Sequencia MultiArm (*.marm)|*.marm';
+    D.DefaultExt := 'marm';
+    D.Options := D.Options + [ofOverwritePrompt];
+    D.FileName := FProg.Name + '.marm';
+    if not D.Execute then Exit;
+    FFileName := D.FileName;
+  finally D.Free; end;
+  SaveClick(nil);
+end;
+
+procedure TMultiArmForm.SaveClick(Sender: TObject);
+begin
+  if FFileName = '' then begin SaveAsClick(nil); Exit; end;
+  try
+    FProg.SaveToFile(FFileName);
+  except on E: Exception do
+    begin
+      MessageDlg('MultiArm', 'Nao foi possivel salvar: ' + E.Message, mtError, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  UpdateHeader;
+  Log('Salvo: ' + FFileName);
+  SetStatus('Sequencia salva em ' + ExtractFileName(FFileName) + '.', 1);
+end;
+
+procedure TMultiArmForm.LoadDemo;
+  function Q(const V: array of Double): TAIRobotJointValues;
+  var I: Integer;
+  begin
+    SetLength(Result, Length(V));
+    for I := 0 to High(V) do Result[I] := V[I];
+  end;
+begin
+  FProg.Clear;
+  FProg.Name := 'Pegar e colocar (demo)';
+  FProg.Description := 'Leva a peca de A (direita) para B (esquerda) com o braco Doctor, em simulacao.';
+  FProg.Add(MoveStep('Inicio', Q([0, 60, -90, -30]), 0.6));
+  FProg.Add(MoveStep('Aproximar de A', Q([35, 40, -70, -40]), 0.6));
+  FProg.Add(GripperStep('Abrir pinca', 25));
+  FProg.Add(MoveStep('Descer em A', Q([35, 20, -45, -60]), 0.3));
+  FProg.Add(GripperStep('Fechar pinca', 6));
+  FProg.Add(WaitStep('Assentar a pega', 300));
+  FProg.Add(MoveStep('Subir de A', Q([35, 45, -70, -40]), 0.3));
+  FProg.Add(MoveStep('Levar a B', Q([-40, 45, -70, -40]), 0.6));
+  FProg.Add(MoveStep('Descer em B', Q([-40, 20, -45, -60]), 0.3));
+  FProg.Add(GripperStep('Soltar', 25));
+  FProg.Add(MoveStep('Subir de B', Q([-40, 45, -70, -40]), 0.3));
+  FProg.Add(MoveStep('Voltar ao inicio', Q([0, 60, -90, -30]), 0.6));
+end;
+
+procedure TMultiArmForm.DemoClick(Sender: TObject);
+var Doctor: Integer;
+begin
+  if FRunner.Busy then begin SetStatus('Pare a execucao antes de abrir o exemplo.', 2); Exit; end;
+  if not ConfirmDiscard then Exit;
+  Doctor := CatalogIndexOf('doctor.robo01');
+  if FCatalogIndex <> Doctor then
+  begin
+    SelectCatalog(Doctor);
+    if FCatalogIndex <> Doctor then Exit;
+  end;
+  LoadDemo;
+  FFileName := '';
+  FProg.Modified := False;
+  RefreshStepList;
+  StepList.ItemIndex := 0;
+  LoadStepEditor;
+  UpdateHeader;
+  ShowStep(PAGE_SEQ);
+  Log('Exemplo carregado: ' + FProg.Name + '.');
+  SetStatus('Exemplo pronto. Conecte e habilite o driver de teste (etapa 2) e clique em Executar.', 1);
+end;
+
+{ ---------------- barra da vista ---------------- }
+
+procedure TMultiArmForm.ViewPresetClick(Sender: TObject);
+begin
+  View.SetPreset(TMAViewPreset(TSuiteButton(Sender).Tag));
+end;
+
+procedure TMultiArmForm.FitClick(Sender: TObject);
+begin
+  View.Fit;
+end;
+
+procedure TMultiArmForm.ZoomInClick(Sender: TObject);
+begin
+  View.ZoomBy(1.25);
+end;
+
+procedure TMultiArmForm.ZoomOutClick(Sender: TObject);
+begin
+  View.ZoomBy(0.8);
+end;
+
+procedure TMultiArmForm.ShowTargetChange(Sender: TObject);
+begin
+  if SelectedStep >= 0 then LoadStepEditor
+  else View.SetGhost(FTarget, ShowTargetBox.Checked and (FDriver.State <> rdsDisconnected));
+end;
+
+{ ---------------- etapa 1: robo ---------------- }
+
+procedure TMultiArmForm.CatalogChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  SelectCatalog(CatalogBox.ItemIndex);
+end;
+
+procedure TMultiArmForm.ImportProfileClick(Sender: TObject);
+var D: TOpenDialog; M: TAIRobotModel; Err: string; L: TStringList;
+begin
+  if not EnsureDisconnected('Importar um perfil') then Exit;
+  D := TOpenDialog.Create(Self);
+  M := TAIRobotModel.Create;
+  L := TStringList.Create;
+  try
+    D.Filter := 'Perfil de robo (*.json)|*.json|Todos os arquivos|*.*';
+    if not D.Execute then Exit;
+    if not M.LoadFromFile(D.FileName, Err) then
+    begin
+      MessageDlg('MultiArm', 'Perfil recusado: ' + Err, mtError, [mbOK], 0);
+      Exit;
+    end;
+    if not M.Validate(L) then
+    begin
+      MessageDlg('MultiArm', 'Perfil invalido:' + LineEnding + L.Text, mtError, [mbOK], 0);
+      Exit;
+    end;
+    FProg.SetProfile(M);
+    FCatalogIndex := CatalogIndexOf(M.Id);
+    FUpdating := True;
+    try CatalogBox.ItemIndex := FCatalogIndex; finally FUpdating := False; end;
+    ApplyProfile;
+    UpdateHeader;
+    if M.Warnings.Count > 0 then Log('Avisos do perfil: ' + M.Warnings.CommaText);
+    Log('Perfil importado: ' + D.FileName);
+    SetStatus('Perfil ' + M.Id + ' importado.', 1);
+  finally L.Free; M.Free; D.Free; end;
+end;
+
+procedure TMultiArmForm.ImportArmClick(Sender: TObject);
+var D: TOpenDialog; M: TAIRobotModel; Err: string; S: TStringList; L: TStringList;
+begin
+  if not EnsureDisconnected('Importar um perfil') then Exit;
+  D := TOpenDialog.Create(Self);
+  M := TAIRobotModel.Create;
+  S := TStringList.Create;
+  L := TStringList.Create;
+  try
+    D.Filter := 'TAI_Arm_robot (*.json)|*.json|Todos os arquivos|*.*';
+    if not D.Execute then Exit;
+    S.LoadFromFile(D.FileName);
+    if not M.ImportArmRobotJSON(S.Text, Err) then
+    begin
+      MessageDlg('MultiArm', 'Nao foi possivel importar: ' + Err, mtError, [mbOK], 0);
+      Exit;
+    end;
+    if M.Id = '' then M.Id := 'importado.' + ChangeFileExt(ExtractFileName(D.FileName), '');
+    if not M.Validate(L) then
+    begin
+      MessageDlg('MultiArm', 'Perfil invalido:' + LineEnding + L.Text, mtError, [mbOK], 0);
+      Exit;
+    end;
+    M.AllowedMode := ramSimulationOnly;
+    FProg.SetProfile(M);
+    FCatalogIndex := -1;
+    FUpdating := True;
+    try CatalogBox.ItemIndex := -1; finally FUpdating := False; end;
+    ApplyProfile;
+    UpdateHeader;
+    if M.Warnings.Count > 0 then
+      MessageDlg('MultiArm', 'Importado com avisos:' + LineEnding + M.Warnings.Text, mtWarning, [mbOK], 0);
+    Log('TAI_Arm_robot importado: ' + D.FileName + ' (somente simulacao).');
+  finally L.Free; S.Free; M.Free; D.Free; end;
+end;
+
+procedure TMultiArmForm.ExportProfileClick(Sender: TObject);
+var D: TSaveDialog;
+begin
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := 'Perfil de robo (*.json)|*.json';
+    D.DefaultExt := 'json';
+    D.Options := D.Options + [ofOverwritePrompt];
+    D.FileName := FProg.Profile.Id + '.json';
+    if not D.Execute then Exit;
+    FProg.Profile.SaveToFile(D.FileName);
+    Log('Perfil exportado: ' + D.FileName);
+    SetStatus('Perfil exportado.', 1);
+  finally D.Free; end;
+end;
+
+{ ---------------- etapa 2: conexao ---------------- }
+
+procedure TMultiArmForm.DriverChange(Sender: TObject);
+begin
+  if FUpdating or (DriverBox.ItemIndex < 0) then Exit;
+  if FDriver.State <> rdsDisconnected then Exit;
+  CreateDriver(DriverBox.Items[DriverBox.ItemIndex]);
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.ConnectClick(Sender: TObject);
+begin
+  FDriver.SetModel(FProg.Profile);
+  if FDriver.Connect then
+  begin
+    Log('Conectado ao driver ' + DriverBox.Text + ' (' + RobotDriverDescription(DriverBox.Text) + ').');
+    SetStatus('Conectado. O robo esta desabilitado: clique em Habilitar para permitir movimento.', 1);
+  end
+  else
+  begin
+    Log('Conexao recusada: ' + FDriver.LastError);
+    SetStatus('Conexao recusada: ' + FDriver.LastError, 3);
+  end;
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.DisconnectClick(Sender: TObject);
+begin
+  FRunner.Stop;
+  FDriver.Disconnect;
+  FTarget := CurrentPose;
+  Log('Desconectado.');
+  SetStatus('Desconectado.');
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.EnableClick(Sender: TObject);
+begin
+  if FDriver.Enable then
+  begin
+    FTarget := FDriver.JointPositions;
+    RebuildJointControls;
+    Log('Robo habilitado (' + RobotDriverStateToStr(FDriver.State) + ').');
+    SetStatus('Robo habilitado. PARAR ou Esc param tudo a qualquer momento.', 1);
+  end
+  else
+  begin
+    Log('Habilitacao recusada: ' + FDriver.LastError);
+    SetStatus('Habilitacao recusada: ' + FDriver.LastError, 3);
+  end;
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.DisableClick(Sender: TObject);
+begin
+  FRunner.Stop;
+  FDriver.Disable;
+  Log('Robo desabilitado.');
+  SetStatus('Robo desabilitado.');
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.ResetClick(Sender: TObject);
+begin
+  if FDriver.ResetFault then
+  begin
+    Log('Falha reconhecida pelo operador. Robo desabilitado.');
+    SetStatus('Falha reconhecida. Habilite o robo para continuar.', 2);
+  end;
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.LinkLossClick(Sender: TObject);
+begin
+  if FDriver is TAIRobotFakeDriver then
+  begin
+    Log('Teste: perda de comunicacao simulada.');
+    TAIRobotFakeDriver(FDriver).SimulateLinkLoss;
+  end;
+end;
+
+procedure TMultiArmForm.EnableToggleClick(Sender: TObject);
+begin
+  if FDriver.State in [rdsEnabled, rdsMoving, rdsPaused] then
+  begin
+    DisableClick(nil);
+    Exit;
+  end;
+  if FDriver.State = rdsDisconnected then
+  begin
+    if not FDriver.Simulated then
+    begin
+      SetStatus('Conecte o equipamento na etapa 2.', 2);
+      ShowStep(PAGE_CONN);
+      Exit;
+    end;
+    ConnectClick(nil);
+    if FDriver.State = rdsDisconnected then Exit;
+  end;
+  EnableClick(nil);
+end;
+
+procedure TMultiArmForm.StopClick(Sender: TObject);
+begin
+  if FRunner <> nil then FRunner.Stop;
+  if FDriver <> nil then FDriver.Stop;
+  FTargetDirty := False;
+  Log('PARAR acionado pelo operador.');
+  SetStatus('Parado pelo operador.', 2);
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.ValidateClick(Sender: TObject);
+var L: TStringList; I: Integer;
+begin
+  L := TStringList.Create;
+  try
+    if FProg.Validate(FProg.Profile, L) then
+    begin
+      Log(Format('Validacao: %d passo(s) dentro dos limites de %s.', [FProg.Count, FProg.Profile.ModelName]));
+      SetStatus(Format('Sequencia valida: %d passo(s), limites, garra e velocidades conferidos.', [FProg.Count]), 1);
+    end
+    else
+    begin
+      for I := 0 to L.Count - 1 do Log('Validacao: ' + L[I]);
+      SetStatus(Format('%d problema(s): %s', [L.Count, L[0]]), 3);
+    end;
+  finally L.Free; end;
+end;
+
+{ ---------------- etapa 3: manual ---------------- }
+
+procedure TMultiArmForm.JointBarChange(Sender: TObject);
+var I: Integer;
+begin
+  if FUpdating then Exit;
+  I := TTrackBar(Sender).Tag;
+  if (I < 0) or (I >= Length(FTarget)) then Exit;
+  FTarget[I] := TTrackBar(Sender).Position;
+  FTargetDirty := True;
+  if SelectedStep >= 0 then StepList.ItemIndex := -1;
+  UpdateTargetLabels;
+  if FDriver.State = rdsDisconnected then View.SetPose(FTarget, FTargetGripper)
+  else View.SetGhost(FTarget, ShowTargetBox.Checked);
+end;
+
+procedure TMultiArmForm.SpeedBarChange(Sender: TObject);
+begin
+  UpdateTargetLabels;
+end;
+
+procedure TMultiArmForm.GripBarChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  FTargetGripper := GripBar.Position;
+  UpdateTargetLabels;
+  if FDriver.State = rdsDisconnected then View.SetPose(FTarget, FTargetGripper);
+end;
+
+procedure TMultiArmForm.MoveClick(Sender: TObject);
+var Id: Int64; Info: TAIRobotCommandInfo;
+begin
+  if FRunner.Busy then begin SetStatus('A sequencia esta em execucao.', 2); Exit; end;
+  Id := FDriver.MoveJoints(FTarget, SpeedBar.Position / 100);
+  FTargetDirty := False;
+  if FDriver.CommandInfo(Id, Info) and (Info.Status = rcsRejected) then
+    SetStatus('Movimento recusado: ' + Info.Message, 3)
+  else
+    SetStatus('Movendo para o alvo...');
+end;
+
+procedure TMultiArmForm.HomeClick(Sender: TObject);
+begin
+  FTarget := FProg.Profile.HomePosition;
+  FTargetDirty := True;
+  StepList.ItemIndex := -1;
+  RebuildJointControls;
+  if FDriver.State = rdsDisconnected then View.SetPose(FTarget, FTargetGripper);
+end;
+
+procedure TMultiArmForm.CopyPoseClick(Sender: TObject);
+begin
+  FTarget := CurrentPose;
+  FTargetDirty := False;
+  RebuildJointControls;
+end;
+
+procedure TMultiArmForm.GripperClick(Sender: TObject);
+var Id: Int64; Info: TAIRobotCommandInfo;
+begin
+  if FRunner.Busy then begin SetStatus('A sequencia esta em execucao.', 2); Exit; end;
+  Id := FDriver.SetGripper(FTargetGripper);
+  if FDriver.CommandInfo(Id, Info) and (Info.Status = rcsRejected) then
+    SetStatus('Garra recusada: ' + Info.Message, 3)
+  else
+    SetStatus('Garra: ' + Fmt(FTargetGripper));
+end;
+
+procedure TMultiArmForm.RecordPoseClick(Sender: TObject);
+var P: TAIRobotJointValues; Msg: string;
+begin
+  P := CurrentPose;
+  if not FProg.Profile.WithinLimits(P, Msg) then
+  begin
+    SetStatus('Pose fora dos limites: ' + Msg, 3);
+    Exit;
+  end;
+  InsertStep(MoveStep(Format('Posicao %d', [FProg.Count + 1]), P, SpeedBar.Position / 100));
+  Log('Gravado: ' + StepSummary(MoveStep('', P, SpeedBar.Position / 100)));
+end;
+
+procedure TMultiArmForm.RecordGripClick(Sender: TObject);
+begin
+  if not FProg.Profile.Gripper.Present then begin SetStatus('O robo nao tem garra descrita.', 2); Exit; end;
+  InsertStep(GripperStep(Format('Garra %s', [Fmt(FTargetGripper)]), FTargetGripper));
+end;
+
+procedure TMultiArmForm.RecordWaitClick(Sender: TObject);
+begin
+  InsertStep(WaitStep('Esperar', 500));
+end;
+
+{ ---------------- etapa 4: sequencia ---------------- }
+
+procedure TMultiArmForm.StepListClick(Sender: TObject);
+begin
+  LoadStepEditor;
+end;
+
+procedure TMultiArmForm.StepListDblClick(Sender: TObject);
+begin
+  ShowStep(PAGE_SEQ);
+end;
+
+procedure TMultiArmForm.ProgNameChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  FProg.Name := Trim(ProgNameEdit.Text);
+  FProg.Modified := True;
+  UpdateHeader;
+end;
+
+procedure TMultiArmForm.StepApplyClick(Sender: TObject);
+var I: Integer; S: TMAStep; V: Double; Msg: string;
+begin
+  I := SelectedStep;
+  if I < 0 then begin SetStatus('Selecione um passo na lista SEQUENCIA.', 2); Exit; end;
+  S := FProg[I];
+  S.Name := Trim(StepNameEdit.Text);
+  case S.Kind of
+    mskMove:
+      begin
+        if not ParseNum(StepSpeedEdit, 'Velocidade', V) then Exit;
+        if (V <= 0) or (V > 100) then begin SetStatus('Velocidade entre 1 e 100%.', 3); Exit; end;
+        S.Speed := V / 100;
+      end;
+    mskGripper:
+      begin
+        if not ParseNum(StepGripEdit, 'Garra', V) then Exit;
+        if not FProg.Profile.Gripper.Present or (V < FProg.Profile.Gripper.MinValue) or
+          (V > FProg.Profile.Gripper.MaxValue) then
+        begin
+          SetStatus(Format('Garra fora do curso %s..%s.', [Fmt(FProg.Profile.Gripper.MinValue),
+            Fmt(FProg.Profile.Gripper.MaxValue)]), 3);
+          Exit;
+        end;
+        S.Gripper := V;
+      end;
+    mskWait:
+      begin
+        if not ParseNum(StepWaitEdit, 'Espera', V) then Exit;
+        if (V < 0) or (V > MA_MAX_WAIT_MS) then
+        begin
+          SetStatus(Format('Espera entre 0 e %d ms.', [MA_MAX_WAIT_MS]), 3);
+          Exit;
+        end;
+        S.WaitMs := Round(V);
+      end;
+  end;
+  if (S.Kind = mskMove) and not FProg.Profile.WithinLimits(S.Joints, Msg) then
+    SetStatus('Atencao: ' + Msg, 2)
+  else
+    SetStatus(Format('Passo %d atualizado.', [I + 1]), 1);
+  FProg[I] := S;
+  RefreshStepList;
+  LoadStepEditor;
+  UpdateHeader;
+end;
+
+procedure TMultiArmForm.StepUseTargetClick(Sender: TObject);
+var I: Integer; S: TMAStep;
+begin
+  I := SelectedStep;
+  if (I < 0) or (FProg[I].Kind <> mskMove) then begin SetStatus('Selecione um passo de movimento.', 2); Exit; end;
+  S := FProg[I];
+  S.Joints := Copy(FTarget);
+  FProg[I] := S;
+  LoadStepEditor;
+  UpdateHeader;
+  SetStatus(Format('Passo %d agora usa a pose alvo.', [I + 1]), 1);
+end;
+
+procedure TMultiArmForm.StepShowClick(Sender: TObject);
+var I: Integer;
+begin
+  I := SelectedStep;
+  if (I < 0) or (FProg[I].Kind <> mskMove) then begin SetStatus('Selecione um passo de movimento.', 2); Exit; end;
+  if Length(FProg[I].Joints) <> FProg.Profile.JointCount then
+  begin
+    SetStatus('O passo foi gravado para outro numero de juntas.', 3);
+    Exit;
+  end;
+  FTarget := Copy(FProg[I].Joints);
+  FTargetDirty := False;
+  RebuildJointControls;
+  if FDriver.State = rdsDisconnected then View.SetPose(FTarget, FTargetGripper);
+  SetStatus('Alvo = passo ' + IntToStr(I + 1) + '. Use "Mover para o alvo" (etapa 3) para levar o robo ate ele.');
+end;
+
+procedure TMultiArmForm.StepUpClick(Sender: TObject);
+var I: Integer;
+begin
+  I := SelectedStep;
+  if I <= 0 then Exit;
+  FProg.Move(I, I - 1);
+  RefreshStepList;
+  StepList.ItemIndex := I - 1;
+  UpdateHeader;
+end;
+
+procedure TMultiArmForm.StepDownClick(Sender: TObject);
+var I: Integer;
+begin
+  I := SelectedStep;
+  if (I < 0) or (I >= FProg.Count - 1) then Exit;
+  FProg.Move(I, I + 1);
+  RefreshStepList;
+  StepList.ItemIndex := I + 1;
+  UpdateHeader;
+end;
+
+procedure TMultiArmForm.StepDuplicateClick(Sender: TObject);
+var I: Integer; S: TMAStep;
+begin
+  I := SelectedStep;
+  if I < 0 then Exit;
+  S := FProg[I];
+  S.Name := S.Name + ' (copia)';
+  InsertStep(S);
+end;
+
+procedure TMultiArmForm.StepDeleteClick(Sender: TObject);
+var I: Integer;
+begin
+  if FRunner.Busy then begin SetStatus('Pare a execucao antes de excluir passos.', 2); Exit; end;
+  I := SelectedStep;
+  if I < 0 then Exit;
+  FProg.Delete(I);
+  RefreshStepList;
+  if FProg.Count > 0 then StepList.ItemIndex := Min(I, FProg.Count - 1);
+  LoadStepEditor;
+  UpdateHeader;
+end;
+
+procedure TMultiArmForm.RunClick(Sender: TObject);
+var N: Integer; From: Integer;
+begin
+  N := StrToIntDef(Trim(CyclesEdit.Text), 0);
+  if (N < 1) or (N > 10000) then begin SetStatus('Repeticoes entre 1 e 10000.', 3); Exit; end;
+  From := Max(0, SelectedStep);
+  if FRunner.Start(From, N, Sender = StepButton) then
+    Log('Executando "' + FProg.Name + '".')
+  else
+  begin
+    SetStatus(FRunner.Message, 3);
+    Log('Execucao recusada: ' + FRunner.Message);
+  end;
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.StepRunClick(Sender: TObject);
+begin
+  RunClick(StepButton);
+end;
+
+procedure TMultiArmForm.PauseClick(Sender: TObject);
+begin
+  if not FRunner.Pause then SetStatus(FRunner.Message, 3);
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.ContinueClick(Sender: TObject);
+begin
+  if not FRunner.Continue then SetStatus(FRunner.Message, 3);
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.HaltClick(Sender: TObject);
+begin
+  FRunner.Stop;
+  UpdateControls;
+end;
+
+{ ---------------- etapa 5: script ---------------- }
+
+procedure TMultiArmForm.ScriptRefreshClick(Sender: TObject);
+begin
+  RefreshScript;
+end;
+
+procedure TMultiArmForm.ScriptCopyClick(Sender: TObject);
+begin
+  RefreshScript;
+  Clipboard.AsText := ScriptMemo.Lines.Text;
+  SetStatus('Previa copiada.', 1);
+end;
+
+initialization
+  FS := DefaultFormatSettings;
+  FS.DecimalSeparator := '.';
+end.
