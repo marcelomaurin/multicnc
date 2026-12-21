@@ -10,8 +10,12 @@
 1. **Robô**: escolha no catálogo. O braço **Doctor** (4 servos e pinça) e os perfis didáticos
    **articulado de 6 eixos**, **SCARA** e **cartesiano** podem ser simulados; o **delta**
    aparece só como descrição. **Esteira**: eixo linear opcional sob o braço (o carro do
-   módulo de transporte do Doctor). Vem ligada no Doctor e pode ser ligada ou desligada em
-   qualquer robô, com o curso em mm; os passos já ensinados são ajustados. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
+   módulo de transporte do Doctor). Vem ligada no Doctor, com 450 mm de curso, e pode ser
+   ligada ou desligada em qualquer robô; os passos já ensinados são ajustados.
+   **Curso pelo firmware Doctor**: escolha a porta serial e use "Ler curso" (`POSFIMSERVA`)
+   ou "Calibrar e ler" (`CALIBRACAO`, o carro vai aos dois fins de curso). Com "mm por passo"
+   vazio, o MultiArm calcula mm/passo = curso ÷ passos; preenchido, calcula o curso. Abrir a
+   porta costuma reiniciar a placa, que leva o carro ao início e zera o curso medido. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
    podem ser importados.
 2. **Conexão**: o driver de teste não tem porta nem equipamento. **Conectar** e depois
    **Habilitar** (ou só **Habilitar** no rodapé) liberam o movimento simulado.

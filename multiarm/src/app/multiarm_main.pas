@@ -22,10 +22,11 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ComCtrls,
-  Dialogs, LCLType, Clipbrd,
+  Dialogs, LCLType, Clipbrd, IniFiles{$IFDEF WINDOWS}, Registry{$ENDIF},
   multisuite_controls, multisuite_icons,
   airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_view;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_view, multiarm_doctor_track,
+  multisuite_paths, multicnc_chatgpt_serial;
 
 const
   MA_APP_VERSION = '0.1.0.0';
@@ -75,6 +76,12 @@ type
     RobotInfo: TLabel;
     TrackBox: TCheckBox;
     TrackLenEdit: TEdit;
+    FwPortBox: TComboBox;
+    FwMmStepEdit: TEdit;
+    FwResultLbl: TLabel;
+    FwReadButton, FwCalibrateButton: TSuiteButton;
+    FTrackReader: TDoctorTrackReader;
+    FSerialBusy, FSerialCancel: Boolean;
     { conexao }
     DriverBox: TComboBox;
     DriverInfo, TelemetryLbl: TLabel;
@@ -154,6 +161,13 @@ type
     procedure ImportArmClick(Sender: TObject);
     procedure ExportProfileClick(Sender: TObject);
     procedure TrackApplyClick(Sender: TObject);
+    procedure FwReadClick(Sender: TObject);
+    procedure FwCalibrateClick(Sender: TObject);
+    procedure FwPortsClick(Sender: TObject);
+    procedure FwSerialData(const AData: string);
+    procedure ReadTrackFromFirmware(ACalibrate: Boolean);
+    procedure LoadSettings;
+    procedure SaveSettings;
     procedure DriverChange(Sender: TObject);
     procedure ConnectClick(Sender: TObject);
     procedure DisconnectClick(Sender: TObject);
@@ -291,6 +305,7 @@ begin
   FUpdating := True;
   FCatalogIndex := -1;
   FProg := TMAProgram.Create;
+  FTrackReader := TDoctorTrackReader.Create;
 
   Header := TSuiteHeader.Create(Self);
   Header.Parent := Self; Header.Align := alTop; Header.Height := 72;
@@ -358,6 +373,7 @@ begin
   Log('MultiArm ' + MA_APP_VERSION + '. Robo desconectado e desabilitado. So o driver de teste (simulacao) esta disponivel.');
   ShowStep(PAGE_ROBOT);
   UpdateHeader;
+  LoadSettings;
   Timer.Enabled := True;
 end;
 
@@ -372,6 +388,7 @@ begin
     FreeAndNil(FDriver);
   end;
   FProg.Free;
+  FTrackReader.Free;
   inherited Destroy;
 end;
 
@@ -459,14 +476,31 @@ begin
   TrackBox.Caption := 'Braco sobre esteira';
   TrackLenEdit := Field(S, 'Curso da esteira (mm)', '500', 626);
   Btn(S, 'Aplicar esteira', 16, 682, 290, sikTarget, @TrackApplyClick).SetLook(sbsSolid, clSuitePrimary, sikTarget);
-  Title(S, 'PERFIL', 734);
-  Btn(S, 'Importar perfil...', 16, 760, 290, sikImport, @ImportProfileClick).Hint :=
+  Title(S, 'CURSO PELO FIRMWARE DOCTOR', 734);
+  Lbl(S, 'O firmware conta os passos de um fim de curso ao outro (CALIBRACAO / POSFIMSERVA). ' +
+    'Deixe mm por passo vazio para calcular pelo curso medido; preenchido, calcula o curso.', 16, 756, 290, 74);
+  FwPortBox := Combo(S, 'Porta serial (9600)', 832);
+  FwPortBox.Style := csDropDown;
+  FwPortBox.Width := 240;
+  Btn(S, '', 264, 852, 42, sikRedo, @FwPortsClick).Hint := 'Procurar portas';
+  FwMmStepEdit := Field(S, 'mm por passo (vazio = calcular)', '', 890);
+  FwReadButton := Btn(S, 'Ler curso', 16, 948, 140, sikImport, @FwReadClick);
+  FwReadButton.Hint := 'Pede POSFIMSERVA. Abrir a porta pode reiniciar a placa e levar o carro ao inicio.';
+  FwReadButton.ShowHint := True;
+  FwCalibrateButton := Btn(S, 'Calibrar e ler', 166, 948, 140, sikPulse, @FwCalibrateClick);
+  FwCalibrateButton.SetLook(sbsSoft, clSuiteWarning, sikPulse);
+  FwCalibrateButton.Hint := 'Envia CALIBRACAO: o carro vai ate os dois fins de curso. Depois le POSFIMSERVA.';
+  FwCalibrateButton.ShowHint := True;
+  FwResultLbl := Lbl(S, '', 16, 988, 290, 58);
+  FwResultLbl.Font.Color := clSuiteText;
+  Title(S, 'PERFIL', 1052);
+  Btn(S, 'Importar perfil...', 16, 1078, 290, sikImport, @ImportProfileClick).Hint :=
     'Perfil JSON CHATGPT.RobotProfile (juntas, limites, garra, comunicacao)';
-  Btn(S, 'Importar TAI_Arm_robot...', 16, 800, 290, sikImport, @ImportArmClick).Hint :=
+  Btn(S, 'Importar TAI_Arm_robot...', 16, 1118, 290, sikImport, @ImportArmClick).Hint :=
     'JSON do componente TAI_Arm_robot (biblioteca CHATGPT); a geometria e conferida e avisada';
-  Btn(S, 'Exportar perfil...', 16, 840, 290, sikExport, @ExportProfileClick);
+  Btn(S, 'Exportar perfil...', 16, 1158, 290, sikExport, @ExportProfileClick);
   Lbl(S, 'Trocar o robo ou a esteira exige o driver desconectado. O perfil fica gravado dentro da sequencia (.marm).',
-    16, 884, 290, 60);
+    16, 1202, 290, 60);
 end;
 
 procedure TMultiArmForm.BuildConnPage(S: TScrollBox);
@@ -1141,6 +1175,12 @@ end;
 
 procedure TMultiArmForm.FormCloseQueryUI(Sender: TObject; var CanClose: Boolean);
 begin
+  if FSerialBusy then
+  begin
+    FSerialCancel := True;
+    CanClose := False;
+    Exit;
+  end;
   CanClose := ConfirmDiscard;
   if CanClose then
   begin
@@ -1258,7 +1298,7 @@ begin
   FProg.Name := 'Pegar e colocar (demo)';
   FProg.Description := 'Leva a peca de A para B com o braco Doctor sobre a esteira, em simulacao.';
   { juntas: esteira (mm), base, ombro, cotovelo, punho; A fica a direita, B mais adiante na esteira }
-  FProg.Add(MoveStep('Inicio', Q([250, 0, 60, -90, -30]), 0.6));
+  FProg.Add(MoveStep('Inicio', Q([225, 0, 60, -90, -30]), 0.6));
   FProg.Add(MoveStep('Esteira ate A', Q([120, 0, 60, -90, -30]), 0.8));
   FProg.Add(MoveStep('Aproximar de A', Q([120, 35, 40, -70, -40]), 0.6));
   FProg.Add(GripperStep('Abrir pinca', 25));
@@ -1266,12 +1306,12 @@ begin
   FProg.Add(GripperStep('Fechar pinca', 6));
   FProg.Add(WaitStep('Assentar a pega', 300));
   FProg.Add(MoveStep('Subir de A', Q([120, 35, 45, -70, -40]), 0.3));
-  FProg.Add(MoveStep('Esteira ate B', Q([400, 35, 45, -70, -40]), 0.8));
-  FProg.Add(MoveStep('Girar para B', Q([400, -40, 45, -70, -40]), 0.6));
-  FProg.Add(MoveStep('Descer em B', Q([400, -40, 20, -45, -60]), 0.3));
+  FProg.Add(MoveStep('Esteira ate B', Q([360, 35, 45, -70, -40]), 0.8));
+  FProg.Add(MoveStep('Girar para B', Q([360, -40, 45, -70, -40]), 0.6));
+  FProg.Add(MoveStep('Descer em B', Q([360, -40, 20, -45, -60]), 0.3));
   FProg.Add(GripperStep('Soltar', 25));
-  FProg.Add(MoveStep('Subir de B', Q([400, -40, 45, -70, -40]), 0.3));
-  FProg.Add(MoveStep('Voltar ao inicio', Q([250, 0, 60, -90, -30]), 0.6));
+  FProg.Add(MoveStep('Subir de B', Q([360, -40, 45, -70, -40]), 0.3));
+  FProg.Add(MoveStep('Voltar ao inicio', Q([225, 0, 60, -90, -30]), 0.6));
 end;
 
 procedure TMultiArmForm.DemoClick(Sender: TObject);
@@ -1464,6 +1504,242 @@ begin
     SetStatus('Esteira atualizada.', 1);
 end;
 
+procedure ListSerialPorts(AList: TStrings);
+{$IFDEF WINDOWS}
+var R: TRegistry; Names: TStringList; I: Integer;
+{$ELSE}
+var SR: TSearchRec; P: string;
+{$ENDIF}
+begin
+  AList.Clear;
+  {$IFDEF WINDOWS}
+  R := TRegistry.Create(KEY_READ);
+  Names := TStringList.Create;
+  try
+    R.RootKey := HKEY_LOCAL_MACHINE;
+    if R.OpenKeyReadOnly('HARDWARE\DEVICEMAP\SERIALCOMM') then
+    begin
+      R.GetValueNames(Names);
+      for I := 0 to Names.Count - 1 do
+        AList.Add(R.ReadString(Names[I]));
+    end;
+  finally Names.Free; R.Free; end;
+  {$ELSE}
+  for P in ['/dev/ttyUSB*', '/dev/ttyACM*'] do
+    if FindFirst(P, faAnyFile, SR) = 0 then
+    begin
+      repeat AList.Add('/dev/' + SR.Name); until FindNext(SR) <> 0;
+      FindClose(SR);
+    end;
+  {$ENDIF}
+end;
+
+function SettingsFile: string;
+begin
+  Result := SuiteConfigDir + 'multiarm.ini';
+end;
+
+procedure TMultiArmForm.LoadSettings;
+var Ini: TIniFile;
+begin
+  FwPortsClick(nil);
+  try
+    Ini := TIniFile.Create(SettingsFile);
+    try
+      FwPortBox.Text := Ini.ReadString('doctor', 'port', FwPortBox.Text);
+      FwMmStepEdit.Text := Ini.ReadString('doctor', 'mm_per_step', '');
+    finally Ini.Free; end;
+  except
+  end;
+end;
+
+procedure TMultiArmForm.SaveSettings;
+var Ini: TIniFile;
+begin
+  try
+    ForceDirectories(ExtractFileDir(SettingsFile));
+    Ini := TIniFile.Create(SettingsFile);
+    try
+      Ini.WriteString('doctor', 'port', Trim(FwPortBox.Text));
+      Ini.WriteString('doctor', 'mm_per_step', Trim(FwMmStepEdit.Text));
+    finally Ini.Free; end;
+  except on E: Exception do Log('Nao foi possivel gravar as preferencias: ' + E.Message); end;
+end;
+
+procedure TMultiArmForm.FwPortsClick(Sender: TObject);
+var Keep: string;
+begin
+  Keep := FwPortBox.Text;
+  ListSerialPorts(FwPortBox.Items);
+  if Keep <> '' then FwPortBox.Text := Keep
+  else if FwPortBox.Items.Count > 0 then FwPortBox.ItemIndex := 0;
+  if Sender <> nil then SetStatus(Format('%d porta(s) serial encontrada(s).', [FwPortBox.Items.Count]));
+end;
+
+procedure TMultiArmForm.FwSerialData(const AData: string);
+begin
+  FTrackReader.Feed(AData);
+end;
+
+procedure TMultiArmForm.FwReadClick(Sender: TObject);
+begin
+  ReadTrackFromFirmware(False);
+end;
+
+procedure TMultiArmForm.FwCalibrateClick(Sender: TObject);
+begin
+  ReadTrackFromFirmware(True);
+end;
+
+procedure TMultiArmForm.ReadTrackFromFirmware(ACalibrate: Boolean);
+var
+  Port, Msg, Err: string; MmStep, Mm: Double; Port0: TChatGPTSerialTransport;
+  T0: QWord; Timeout: Integer; Need, I, Shown: Integer; Ok: Boolean;
+
+  procedure Wait(AMs: Integer);
+  var W0: QWord;
+  begin
+    W0 := GetTickCount64;
+    while (GetTickCount64 - W0 < QWord(AMs)) and not FSerialCancel and Port0.IsConnected do
+    begin
+      Port0.Poll;
+      Application.ProcessMessages;
+      Sleep(10);
+    end;
+  end;
+
+begin
+  if FSerialBusy then Exit;
+  if FRunner.Busy then begin SetStatus('Pare a sequencia antes de falar com o firmware.', 2); Exit; end;
+  Port := Trim(FwPortBox.Text);
+  if Port = '' then begin SetStatus('Escolha a porta serial do Doctor.', 3); Exit; end;
+  { sem mm por passo: usa o curso conhecido (etapa Esteira) para calcular }
+  if Trim(FwMmStepEdit.Text) = '' then MmStep := 0
+  else
+  begin
+    if not ParseNum(FwMmStepEdit, 'mm por passo', MmStep) then Exit;
+    if MmStep <= 0 then begin SetStatus('mm por passo deve ser maior que zero.', 3); Exit; end;
+  end;
+  if (MmStep = 0) and not (HasTrack(FProg.Profile) and (TrackLength(FProg.Profile) > 0)) then
+  begin
+    SetStatus('Informe os mm por passo ou ligue a esteira com o curso medido.', 3);
+    Exit;
+  end;
+  if ACalibrate then
+    Msg := 'A esteira do Doctor VAI SE MOVER em ' + Port + ':' + LineEnding +
+      '- abrir a porta pode reiniciar a placa, que leva o carro ao inicio;' + LineEnding +
+      '- CALIBRACAO leva o carro ate o fim de curso final e de volta ao inicio.' + LineEnding + LineEnding +
+      'O firmware nao tem limite de tempo nem comando de parada da esteira: mantenha a parada ' +
+      'de emergencia (corte de energia) ao alcance e o trilho livre.' + LineEnding + LineEnding +
+      'Mover a esteira agora?'
+  else
+    Msg := 'Ler o curso em ' + Port + ' (POSFIMSERVA).' + LineEnding + LineEnding +
+      'Abrir a porta pode reiniciar a placa, e o firmware leva o carro ao inicio ao ligar. ' +
+      'Depois de reiniciar o curso volta a 0 e sera preciso "Calibrar e ler".' + LineEnding + LineEnding +
+      'Continuar?';
+  if MessageDlg('MultiArm - esteira do Doctor', Msg, mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+
+  FSerialBusy := True;
+  FSerialCancel := False;
+  FwReadButton.Enabled := False; FwCalibrateButton.Enabled := False;
+  FTrackReader.Reset;
+  Port0 := TChatGPTSerialTransport.Create(Port, DOCTOR_BAUD);
+  Ok := False;
+  try
+    Port0.SetOnData(@FwSerialData);
+    SetStatus('Abrindo ' + Port + '...');
+    Log('Firmware Doctor: abrindo ' + Port + ' a ' + IntToStr(DOCTOR_BAUD) + ' bps.');
+    if not Port0.Connect then
+    begin
+      SetStatus('Nao abriu ' + Port + ': ' + Port0.LastError, 3);
+      Log('Firmware Doctor: ' + Port0.LastError);
+      Exit;
+    end;
+    SetStatus('Aguardando a placa iniciar...');
+    Wait(DOCTOR_BOOT_WAIT_MS);
+    Shown := FTrackReader.Lines.Count;
+    FTrackReader.Reset;
+    if ACalibrate then
+    begin
+      Port0.Send(DOCTOR_CMD_CALIBRATE);
+      Log('Firmware Doctor: CALIBRACAO enviado (a esteira se move).');
+      Timeout := DOCTOR_CALIBRATE_TIMEOUT_MS;
+      Need := 2;
+    end
+    else
+    begin
+      Timeout := DOCTOR_QUERY_TIMEOUT_MS;
+      Need := 1;
+    end;
+    Port0.Send(DOCTOR_CMD_TRAVEL);
+    SetStatus('Aguardando o firmware (Esc cancela a espera)...');
+    T0 := GetTickCount64;
+    while not FSerialCancel and Port0.IsConnected and (GetTickCount64 - T0 < QWord(Timeout)) do
+    begin
+      { fim: os comandos enviados terminaram e chegou a resposta do POSFIMSERVA }
+      if (FTrackReader.DoneCount >= Need) and (FTrackReader.TravelCount > 0) then Break;
+      if (not ACalibrate) and (FTrackReader.TravelCount > 0) then Break;
+      if FTrackReader.UnknownCommand then Break;
+      Wait(50);
+    end;
+    Port0.Poll;
+    for I := 0 to FTrackReader.Lines.Count - 1 do Log('  < ' + FTrackReader.Lines[I]);
+    if FSerialCancel then
+    begin
+      SetStatus('Espera cancelada. O firmware continua o que comecou: a esteira so para no fim de curso.', 2);
+      Exit;
+    end;
+    if FTrackReader.UnknownCommand then
+    begin
+      SetStatus('O firmware nao reconheceu o comando: confira a versao do Transporte_firmware.', 3);
+      Exit;
+    end;
+    if FTrackReader.TravelCount = 0 then
+    begin
+      if Shown = 0 then
+        SetStatus('Sem resposta de ' + Port + '. Confira a porta, o cabo e se e o modulo de transporte.', 3)
+      else
+        SetStatus('O firmware respondeu, mas sem POSFIMSERVA dentro do tempo.', 3);
+      Exit;
+    end;
+    if (MmStep = 0) and (FTrackReader.TravelSteps > 0) then
+    begin
+      { curso medido / passos contados pelo firmware }
+      MmStep := TrackLength(FProg.Profile) / FTrackReader.TravelSteps;
+      FwMmStepEdit.Text := FormatFloat('0.######', MmStep);
+      Log(Format('Firmware Doctor: %s mm / %d passos = %s mm por passo.',
+        [Fmt(TrackLength(FProg.Profile)), FTrackReader.TravelSteps, FwMmStepEdit.Text]));
+    end;
+    if not DoctorTravelMm(FTrackReader.TravelSteps, MmStep, Mm, Err) then
+    begin
+      FwResultLbl.Caption := Format('Firmware: %d passos.', [FTrackReader.TravelSteps]);
+      SetStatus(Err, 3);
+      Exit;
+    end;
+    Ok := True;
+  finally
+    Port0.Disconnect;
+    Port0.Free;
+    FSerialBusy := False;
+    FwReadButton.Enabled := True; FwCalibrateButton.Enabled := True;
+  end;
+  if not Ok then Exit;
+  SaveSettings;
+  FwResultLbl.Caption := Format('Firmware: %d passos x %s mm = %s mm de curso.',
+    [FTrackReader.TravelSteps, Fmt(MmStep), Fmt(Mm)]);
+  Log(Format('Firmware Doctor: curso %d passos = %s mm.', [FTrackReader.TravelSteps, Fmt(Mm)]));
+  FUpdating := True;
+  try
+    TrackBox.Checked := True;
+    TrackLenEdit.Text := Fmt(Mm);
+  finally FUpdating := False; end;
+  TrackApplyClick(nil);
+  FProg.Profile.Communication.SerialPort := Port;
+  if Pos('Esteira atualizada', StatusText) > 0 then
+    SetStatus(Format('Curso da esteira: %s mm (%d passos), lido do firmware. %s',
+      [Fmt(Mm), FTrackReader.TravelSteps, 'O valor pode ficar ate alguns blocos de 50 passos abaixo do real.']), 1);
+end;
+
 { ---------------- etapa 2: conexao ---------------- }
 
 procedure TMultiArmForm.DriverChange(Sender: TObject);
@@ -1568,6 +1844,7 @@ end;
 
 procedure TMultiArmForm.StopClick(Sender: TObject);
 begin
+  FSerialCancel := True;
   if FRunner <> nil then FRunner.Stop;
   if FDriver <> nil then FDriver.Stop;
   FTargetDirty := False;

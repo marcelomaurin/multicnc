@@ -10,7 +10,7 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_multiarm_ui"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/core;../src/view;../src/app;../../multisuite/src/core;../../src/shared;../../../CHATGPT/pacote/AI Industrial;../../third_party/chatgpt/AIRobot;../../../CHATGPT/pacote/AI;../../third_party/chatgpt/AIUnified"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_multiarm_ui"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../src/core;../src/view;../src/app;../../multisuite/src/core;../../src/shared;../../src/core;../../src/transports;../../../CHATGPT/pacote/AI Input/AISerial;../../../CHATGPT/pacote/AI Industrial;../../third_party/chatgpt/AIRobot;../../../CHATGPT/pacote/AI;../../third_party/chatgpt/AIUnified"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_multiarm_ui"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
   <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
  </CompilerOptions>

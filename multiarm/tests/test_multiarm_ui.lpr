@@ -86,6 +86,11 @@ begin
   Check(HasTrack(F.Prog.Profile), 'Doctor comeca com a esteira');
   Check(F.Prog.Profile.AllowedMode = ramSimulationOnly, 'perfil bloqueia movimento fisico');
   Shot('1_robo');
+  for I := 0 to F.ComponentCount - 1 do
+    if (F.Components[I] is TScrollBox) and TScrollBox(F.Components[I]).IsVisible then
+      TScrollBox(F.Components[I]).VertScrollBar.Position := 760;
+  Application.ProcessMessages;
+  Shot('1b_robo_firmware');
 
   { exemplo e validacao }
   F.DemoClick(nil);
@@ -116,7 +121,7 @@ begin
   Pose := F.Driver.JointPositions;
   Check((Length(Pose) = Length(Last.Joints)) and SameValue(Pose[0], Last.Joints[0], 0.05) and
     SameValue(Pose[1], Last.Joints[1], 0.05), 'robo termina na ultima pose ensinada');
-  Check(SameValue(Pose[0], 250, 0.05), 'esteira volta ao meio do curso');
+  Check(SameValue(Pose[0], 225, 0.05), 'esteira volta ao meio do curso');
   Shot('4_concluida');
 
   { PARAR no meio }

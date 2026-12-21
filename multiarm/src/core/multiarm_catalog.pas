@@ -60,6 +60,8 @@ function CapabilitiesText(ACaps: TAIRobotCapabilities): string;
 const
   MA_TRACK_JOINT = 'Esteira';
   MA_TRACK_DEFAULT_LENGTH = 500;
+  { curso medido da esteira do Doctor (21/12/2026) }
+  MA_DOCTOR_TRACK_LENGTH = 450;
 
 { True quando a primeira junta e a esteira }
 function HasTrack(AModel: TAIRobotModel): Boolean;
@@ -96,8 +98,9 @@ begin
           'Origem: Robo01 do projeto Doctor. Simula com o driver de teste. O driver Doctor ' +
           '(MOVESERVO=eixo,angulo) e a geometria medida dependem das tarefas L03 e D02; ' +
           'movimento fisico bloqueado no perfil. A esteira do modulo de transporte vem ' +
-          'ligada; o curso de 500 mm e provisorio.', True);
+          'ligada, com 450 mm de curso medido.', True);
         Result.TrackDefault := True;
+        Result.TrackLength := MA_DOCTOR_TRACK_LENGTH;
       end;
     1: Result := Entry('generic.articulated6', 'Articulado de 6 eixos (didatico)', rkArticulated, masSimulation,
          'Perfil generico para ensinar e simular. Nao corresponde a um fabricante. ' +

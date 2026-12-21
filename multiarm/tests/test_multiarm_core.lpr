@@ -8,7 +8,7 @@ program test_multiarm_core;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Classes, SysUtils, Math, airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_doctor_track;
 
 var
   Passed: Integer;
@@ -129,7 +129,7 @@ begin
     { o Doctor vem com esteira; os genericos nao }
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
     Check(HasTrack(M) and (M.JointCount = 5), 'Doctor com esteira: 5 juntas');
-    Check(SameValue(TrackLength(M), 500), 'curso padrao da esteira');
+    Check(SameValue(TrackLength(M), 450) and SameValue(M.Joints[0].HomeValue, 225), 'curso medido da esteira do Doctor (450 mm, inicio no meio)');
     Check(M.Joints[0].Kind = jkPrismatic, 'esteira e prismatica');
     BuildCatalogModel(CatalogIndexOf('generic.articulated6'), M2);
     Check(not HasTrack(M2) and (M2.JointCount = 6), 'articulado sem esteira');
@@ -168,6 +168,32 @@ begin
     Check(P.RemoveJointValue(0, 5) = 1, 'retirar a esteira ajusta o passo');
     Check((Length(P[0].Joints) = 4) and SameValue(P[0].Joints[0], 10), 'juntas do braco preservadas');
   finally P.Free; M2.Free; M.Free; end;
+end;
+
+procedure TestDoctorTrack;
+var R: TDoctorTrackReader; Mm: Double; Err: string;
+begin
+  R := TDoctorTrackReader.Create;
+  try
+    Check(DOCTOR_CMD_TRAVEL = 'POSFIMSERVA'#10, 'consulta termina so com LF');
+    Check(DOCTOR_CMD_CALIBRATE = 'CALIBRACAO'#10, 'calibracao termina so com LF');
+    { respostas em pedacos, com CRLF, e o valor impresso durante a calibracao }
+    R.Feed('flgFIMA1=ON'#13#10'POSFIMSE');
+    Check(R.TravelCount = 0, 'linha incompleta ainda nao conta');
+    R.Feed('RVA=3150'#13#10'CALIBRACAO'#13#10'POSFIMSERVA=3200'#10'flgComando=false'#10);
+    Check((R.TravelCount = 2) and (R.TravelSteps = 3200), 'vale o ultimo POSFIMSERVA=');
+    Check(not R.UnknownCommand, 'sem comando desconhecido');
+    Check(R.DoneCount = 1, 'fim de comando contado');
+    R.Feed('Cmd nao reconhecido'#10'POSFIMSERVA=abc'#10);
+    Check(R.UnknownCommand and (R.TravelSteps = 3200), 'texto invalido nao muda o curso');
+    R.Reset;
+    Check((R.TravelCount = 0) and (R.TravelSteps = 0), 'reset');
+
+    Check(DoctorTravelMm(3200, 0.15, Mm, Err) and SameValue(Mm, 480), 'passos x mm por passo');
+    Check(not DoctorTravelMm(0, 0.15, Mm, Err) and (Pos('calibrada', Err) > 0), 'curso zero pede calibracao');
+    Check(not DoctorTravelMm(3200, 0, Mm, Err), 'sem mm por passo recusa');
+    Check(not DoctorTravelMm(3200, 10, Mm, Err), 'curso absurdo recusado');
+  finally R.Free; end;
 end;
 
 procedure RunUntilDone(R: TMARunner; ATimeoutMs: Integer);
@@ -252,6 +278,7 @@ begin
   TestCatalog;
   TestProgram;
   TestTrack;
+  TestDoctorTrack;
   TestRunner;
   Writeln('MultiArm core: OK checks=', Passed);
 end.
