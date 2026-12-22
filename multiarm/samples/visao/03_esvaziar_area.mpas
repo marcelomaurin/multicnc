@@ -4,11 +4,45 @@ const
   ENTRADA = 'entrada';
   SAIDA = 'saida';
   ALTURA_SEGURA = 80;
+  DEGRAU = 10;
   ALTURA_OBJETO = 20;
   MAX_VOLTAS = 50;
 var
   Lista: TObjetos;
   Movidos, Voltas: Integer;
+  Levou: Boolean;           { a volta anterior levou um objeto... }
+  UltimoX, UltimoY: Double; { ...que estava aqui }
+
+{ Z e o topo do objeto: a garra fecha no meio da altura }
+function ZPega(const O: TObjeto): Double;
+begin
+  Result := O.Z - O.Altura / 2;
+end;
+
+{ O braco pode mover um servo por vez: em degraus pequenos a garra desce quase
+  na vertical, sem encostar na mesa nem empurrar o objeto }
+procedure Descer(X, Y, Z: Double);
+var
+  Altura: Double;
+begin
+  Altura := ALTURA_SEGURA;
+  while Altura - DEGRAU > Z do
+  begin
+    Altura := Altura - DEGRAU;
+    Robo.MoverPara(X, Y, Altura);
+  end;
+  Robo.MoverPara(X, Y, Z);
+end;
+
+procedure Subir(X, Y, Z: Double);
+begin
+  while Z + DEGRAU < ALTURA_SEGURA do
+  begin
+    Z := Z + DEGRAU;
+    Robo.MoverPara(X, Y, Z);
+  end;
+  Robo.MoverPara(X, Y, ALTURA_SEGURA);
+end;
 
 function Pegar(const O: TObjeto): Boolean;
 var
@@ -20,17 +54,22 @@ begin
     Exit;
   Garra.Abrir;
   Robo.Seguir(T);
-  Robo.MoverPara(O.X, O.Y, O.Z);
+  try
+    Descer(O.X, O.Y, ZPega(O));
+  except
+    Robo.MoverPara(O.X, O.Y, ALTURA_SEGURA); { alcanca em cima, mas nao embaixo }
+    Exit;
+  end;
   Garra.Fechar;
-  Robo.MoverPara(O.X, O.Y, ALTURA_SEGURA);
+  Subir(O.X, O.Y, ZPega(O));
   Result := True;
 end;
 
 procedure Soltar(X, Y, Z: Double);
 begin
-  Robo.MoverPara(X, Y, Z);
+  Descer(X, Y, Z);
   Garra.Abrir;
-  Robo.MoverPara(X, Y, ALTURA_SEGURA);
+  Subir(X, Y, Z);
 end;
 
 procedure Transferir(const O: TObjeto);
@@ -54,13 +93,32 @@ begin
   Volta := Robo.Calcular(Lugar.X, Lugar.Y, ALTURA_SEGURA, ALTURA_SEGURA);
   if not Volta.Valida then
   begin
-    Soltar(O.X, O.Y, O.Z); { devolve ao lugar de onde saiu }
+    Soltar(O.X, O.Y, ZPega(O)); { devolve ao lugar de onde saiu }
     Falhar('Nao alcanca a saida: ' + Volta.Motivo);
   end;
   Robo.Seguir(Volta);
-  Soltar(Lugar.X, Lugar.Y, O.Z);
+  Soltar(Lugar.X, Lugar.Y, ZPega(O));
   Areas.Ocupar(Lugar);
   Movidos := Movidos + 1;
+  Levou := True;
+  UltimoX := O.X;
+  UltimoY := O.Y;
+end;
+
+{ A foto nova mostra se o objeto da volta anterior saiu mesmo do lugar }
+procedure ConferirUltimo;
+var
+  I: Integer;
+begin
+  if not Levou then
+    Exit;
+  Levou := False;
+  for I := 0 to GetArrayLength(Lista) - 1 do
+    if (Abs(Lista[I].X - UltimoX) < 5) and (Abs(Lista[I].Y - UltimoY) < 5) then
+    begin
+      Movidos := Movidos - 1;
+      Falhar(Format('O objeto em %.0f, %.0f nao saiu do lugar', [UltimoX, UltimoY]));
+    end;
 end;
 
 begin
@@ -77,6 +135,7 @@ begin
       if not Camera.Capturar then
         Falhar('Camera sem imagem');
       Lista := Visao.DetectarTodos(ENTRADA, ALTURA_OBJETO);
+      ConferirUltimo;
       if GetArrayLength(Lista) > 0 then
         Transferir(Lista[0]);
     until GetArrayLength(Lista) = 0;

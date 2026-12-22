@@ -10,7 +10,7 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="multiarmc"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../core;../../../../CHATGPT/pacote/AI Industrial;../../../third_party/chatgpt/AIRobot;../../../../CHATGPT/pacote/AI;../../../third_party/chatgpt/AIUnified;$(LazarusDir)/components/PascalScript/Source"/><IncludeFiles Value="$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../core;../../../../CHATGPT/pacote/AI Industrial;../../../third_party/chatgpt/AIRobot;../../../third_party/chatgpt/AIVision;../../../../CHATGPT/pacote/AI;../../../third_party/chatgpt/AIUnified;$(LazarusDir)/components/PascalScript/Source"/><IncludeFiles Value="$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
  </CompilerOptions>
 </CONFIG>

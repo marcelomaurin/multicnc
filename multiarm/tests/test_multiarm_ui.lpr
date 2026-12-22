@@ -13,13 +13,16 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Math, Forms, Graphics,
   airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, multisuite_i18n, StdCtrls, Controls;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, aijoystick, multiarm_joystick, multisuite_i18n, StdCtrls, Controls;
 
 var
   Checks, Failures: Integer;
   F: TMultiArmForm;
   ShotDir, FN: string;
   I, N: Integer;
+  JoyS: TMAJoystickSettings;
+  InSt: TAIJoystickState;
+  InitCount: Integer;
   Pose: TAIRobotJointValues;
   S: string;
   Last: TMAStep;
@@ -381,6 +384,64 @@ begin
   Check(F.OpenFile(FN), 'abre o .marm salvo');
   Check(F.Prog.Count = N, 'arquivo com todos os passos');
   DeleteFile(FN);
+
+  F.Prog.Modified := False;
+  { T5: controle manual por joystick }
+  F.SetSimulation(True);
+  if F.Driver.State = rdsDisconnected then F.Driver.Connect;
+  if F.Driver.State = rdsConnected then F.Driver.Enable;
+  F.ShowStep(PAGE_MANUAL);
+  Pump;
+  JoyS := DefaultMAJoystickSettings;
+  JoyS.Enabled := True;
+  JoyS.DeviceID := 'fake-ui-joy';
+  JoyS.SafetyButton := ajLB;
+  JoyS.RecordButton := ajY;
+  JoyS.JointAxes[0] := 0;
+  JoyS.DeadZone := 0.20;
+  JoyS.StepDeg := 8.0;
+  F.ApplyJoystickSettings(JoyS);
+  F.SaveSettings;
+  F.LoadSettings;
+  Check(F.JoySettings.Enabled and (F.JoySettings.SafetyButton = ajLB),
+    'T5 UI: configuracao do joystick salva e relida');
+
+  InitCount := F.Prog.Count;
+  InSt := Default(TAIJoystickState);
+  InSt.Connected := True;
+  InSt.DeviceID := 'fake-ui-joy';
+  InSt.Axes[0] := 0.8;
+  F.StepJoystick(InSt, 100);
+  Check(not F.JoyControl.OwnMotion, 'T5 UI: sem seguranca nao envia');
+
+  InSt.Controls[ajLB] := True;
+  InSt.Axes[0] := 0.15;
+  F.StepJoystick(InSt, 200);
+  Check(not F.JoyControl.OwnMotion, 'T5 UI: zona morta nao envia');
+
+  InSt.Axes[0] := 1.0;
+  InSt.Controls[ajY] := True;
+  F.StepJoystick(InSt, 300);
+  Check(F.JoyControl.OwnMotion, 'T5 UI: envia movimento com seguranca ativa');
+  Check(F.Prog.Count = InitCount + 1, 'T5 UI: botao Gravar posicao registra passo');
+
+  InSt.Controls[ajLB] := False;
+  F.StepJoystick(InSt, 400);
+  Check(not F.JoyControl.OwnMotion, 'T5 UI: soltar seguranca para envio');
+
+  { T6: ponto de parada e desfazer/refazer na sequencia }
+  F.ShowStep(PAGE_SEQ);
+  Pump;
+  Check(F.Prog.Count > 0, 'T6 UI: sequencia tem passos');
+  F.BreakCheck.Checked := True;
+  Pump;
+  Check(F.Prog[F.Prog.Count - 1].Breakpoint, 'T6 UI: marca ponto de parada no passo');
+  F.UndoSequence;
+  Pump;
+  Check(not F.Prog[F.Prog.Count - 1].Breakpoint, 'T6 UI: desfazer remove ponto de parada');
+  F.RedoSequence;
+  Pump;
+  Check(F.Prog[F.Prog.Count - 1].Breakpoint, 'T6 UI: refazer restaura ponto de parada');
 
   F.Prog.Modified := False;
   F.Free;

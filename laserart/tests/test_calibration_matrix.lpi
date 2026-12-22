@@ -26,7 +26,7 @@
    <Filename Value="test_calibration_matrix" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../src/core;../src/ui;../../src/shared;../../multisuite/src/core" />
+   <OtherUnitFiles Value="../src/core;../src/ui;../../src/shared;../../src/shared/clipper2;../../multisuite/src/core" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

@@ -32,6 +32,8 @@ type
   end;
 
   TLAPaths = array of TLAPath;
+  TLAPathWidths = array of Double;
+  TLAWidths = array of TLAPathWidths;
 
   TLALayerMode = (lmLine, lmFill, lmImage);
   { novos no fim: os ordinais sao gravados no .lart }
@@ -42,7 +44,7 @@ type
     ldStucki, ldAtkinson,
     ldSketchHatch); { esboco: bordas + hachuras nas sombras }
   TLAShapeKind = (skRect, skEllipse, skPolygon, skPath, skText, skImage,
-    skGear, skStar);
+    skGear, skStar, skPen);
   TLAStartFrom = (sfAbsolute, sfUserOrigin, sfWorkZero);
 
   TLALayer = class
@@ -87,7 +89,9 @@ type
     EffectSize: Double;          { imagem: celula da reticula / passo das linhas, mm }
     EffectAngle: Double;         { imagem: angulo da reticula / linhas, graus }
     Local: TLAPaths;             { caminho/texto: geometria propria }
+    LocalWidths: TLAWidths;      { caneta: espessura em mm por ponto de Local }
     LocalW, LocalH: Double;      { tamanho da geometria propria }
+    StrokeWidth: Double;         { espessura do contorno em mm (0 = linha simples) }
     Text, FontName: string;
     Bold, Italic: Boolean;
     ImageFile: string;
@@ -298,6 +302,7 @@ begin
   EffectAngle := 45;
   if AKind = skStar then Sides := 5;
   if AKind = skGear then begin W := 40; H := 40; end;
+  if AKind = skPen then StrokeWidth := 2.0;
 end;
 
 destructor TLAShape.Destroy;
@@ -335,7 +340,11 @@ begin
     Local[I].Closed := Src.Local[I].Closed;
     Local[I].Pts := Copy(Src.Local[I].Pts);
   end;
+  SetLength(LocalWidths, Length(Src.LocalWidths));
+  for I := 0 to High(Src.LocalWidths) do
+    LocalWidths[I] := Copy(Src.LocalWidths[I]);
   LocalW := Src.LocalW; LocalH := Src.LocalH;
+  StrokeWidth := Src.StrokeWidth;
   Text := Src.Text; FontName := Src.FontName;
   Bold := Src.Bold; Italic := Src.Italic;
   ImageFile := Src.ImageFile;
@@ -361,6 +370,7 @@ begin
     skText:    Result := 'Texto';
     skGear:    Result := 'Engrenagem';
     skStar:    Result := 'Estrela';
+    skPen:     Result := 'Caneta';
   else
     Result := 'Imagem';
   end;
@@ -577,6 +587,39 @@ begin
   end;
 end;
 
+function WidthsToJSON(const W: TLAWidths): TJSONArray;
+var
+  I, J: Integer;
+  Row: TJSONArray;
+begin
+  Result := TJSONArray.Create;
+  for I := 0 to High(W) do
+  begin
+    Row := TJSONArray.Create;
+    for J := 0 to High(W[I]) do
+      Row.Add(W[I][J]);
+    Result.Add(Row);
+  end;
+end;
+
+function WidthsFromJSON(A: TJSONArray): TLAWidths;
+var
+  I, J: Integer;
+  Row: TJSONArray;
+begin
+  SetLength(Result, 0);
+  if A = nil then Exit;
+  SetLength(Result, A.Count);
+  for I := 0 to A.Count - 1 do
+  begin
+    if not (A.Items[I] is TJSONArray) then Continue;
+    Row := A.Arrays[I];
+    SetLength(Result[I], Row.Count);
+    for J := 0 to Row.Count - 1 do
+      Result[I][J] := Max(0.0, Row.Floats[J]);
+  end;
+end;
+
 function TLADocument.ToJSON: string;
 var
   Root, O: TJSONObject;
@@ -648,6 +691,7 @@ begin
       O.Add('locked', S.Locked);
       O.Add('sides', S.Sides);
       O.Add('corner', S.CornerRadius);
+      if S.StrokeWidth > 0 then O.Add('stroke_width', S.StrokeWidth);
       if S.Kind = skStar then O.Add('star_inner', S.StarInner);
       if S.Kind = skGear then
       begin
@@ -659,6 +703,8 @@ begin
         O.Add('local_w', S.LocalW);
         O.Add('local_h', S.LocalH);
       end;
+      if Length(S.LocalWidths) > 0 then
+        O.Add('local_widths', WidthsToJSON(S.LocalWidths));
       if S.Kind = skText then
       begin
         O.Add('text', S.Text); O.Add('font', S.FontName);
@@ -756,11 +802,13 @@ begin
         Sh.Locked := O.Get('locked', False);
         Sh.Sides := O.Get('sides', 6);
         Sh.CornerRadius := O.Get('corner', 0.0);
+        Sh.StrokeWidth := Max(0.0, O.Get('stroke_width', 0.0));
         Sh.StarInner := EnsureRange(O.Get('star_inner', 0.5), 0.05, 0.95);
         Sh.GearModule := O.Get('gear_module', 2.0);
         if not (Sh.GearModule > 0) then Sh.GearModule := 2;
         Sh.GearBore := Max(0, O.Get('gear_bore', 0.0));
         Sh.Local := PathsFromJSON(O.Get('local', TJSONArray(nil)));
+        Sh.LocalWidths := WidthsFromJSON(O.Get('local_widths', TJSONArray(nil)));
         Sh.LocalW := O.Get('local_w', 0.0);
         Sh.LocalH := O.Get('local_h', 0.0);
         Sh.Text := O.Get('text', '');

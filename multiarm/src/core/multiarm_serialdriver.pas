@@ -41,6 +41,10 @@ type
   end;
 
   TMATrafficEvent = procedure(Sender: TObject; AOutgoing: Boolean; const ALine: string) of object;
+  { False = nao envie. Com AWait, a imagem ainda esta atrasada: o comando fica na
+    fila e a pergunta se repete no proximo Poll; sem AWait, o movimento acaba }
+  TMASerialGuardCheckEvent = function(Sender: TObject; out AReason: string;
+    out AWait: Boolean): Boolean of object;
 
   TMASerialRobotDriver = class(TAIRobotDriver)
   private
@@ -63,6 +67,14 @@ type
     FEstimatedPose: TAIRobotJointValues;
     FOnTraffic: TMATrafficEvent;
     FLastSent: string;
+    FChunkTargets: array of TAIRobotJointValues;
+    FChunkIndex: Integer;
+    FChunkSpeed: Double;
+    FHeldPose: TAIRobotJointValues;   // onde termina o trecho interrompido que ja saiu
+    FMaxChunkDeg: Double;
+    FOnGuardCheck: TMASerialGuardCheckEvent;
+    procedure ChunkReached(const APose: TAIRobotJointValues);
+    function GuardRefuses(out AReason: string; out AWait: Boolean): Boolean;
     procedure LinkData(const AData: string);
     procedure HandleLine(const ALine: string);
     procedure ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
@@ -98,6 +110,8 @@ type
     property BootReady: Boolean read FBootReady;
     property BootTimedOut: Boolean read FBootTimedOut;
     property LastSent: string read FLastSent;
+    property MaxChunkDeg: Double read FMaxChunkDeg write FMaxChunkDeg;
+    property OnGuardCheck: TMASerialGuardCheckEvent read FOnGuardCheck write FOnGuardCheck;
     property OnTraffic: TMATrafficEvent read FOnTraffic write FOnTraffic;
   end;
 
@@ -110,7 +124,82 @@ const
   MA_DRIVER_DOCTOR = 'doctor';
   MA_DRIVER_TRANSLATED = 'tradutor';
 
+{ Divide um movimento de juntas em trechos onde nenhuma junta rotativa muda mais
+  que AMaxDeg graus (padrao 10). Retorna ao menos 1 pose (ATarget). }
+function SplitJointMoveChunks(AModel: TAIRobotModel;
+  const AFrom, ATarget: TAIRobotJointValues;
+  AMaxDeg: Double = 10.0;
+  ASequential: Boolean = False): specialize TArray<TAIRobotJointValues>;
+
 implementation
+
+function SplitJointMoveChunks(AModel: TAIRobotModel;
+  const AFrom, ATarget: TAIRobotJointValues;
+  AMaxDeg: Double; ASequential: Boolean): specialize TArray<TAIRobotJointValues>;
+var
+  I, K, Steps, N, Count: Integer;
+  MaxD, D, T: Double;
+  P, Cur: TAIRobotJointValues;
+begin
+  Result := nil;
+  N := Length(ATarget);
+  if N = 0 then Exit;
+  if (AMaxDeg <= 0) or (Length(AFrom) <> N) then
+  begin
+    SetLength(Result, 1);
+    Result[0] := Copy(ATarget);
+    Exit;
+  end;
+  if ASequential then
+  begin
+    Cur := Copy(AFrom);
+    Count := 0;
+    for I := 0 to N - 1 do
+    begin
+      D := Abs(ATarget[I] - Cur[I]);
+      if (AModel <> nil) and (I < AModel.JointCount) and
+         (AModel.Joints[I].Kind = jkPrismatic) then
+        D := D * 0.2;
+      if D <= 1e-6 then System.Continue;
+      Steps := Max(1, Ceil(D / AMaxDeg));
+      for K := 1 to Steps do
+      begin
+        T := K / Steps;
+        P := Copy(Cur);
+        P[I] := Cur[I] + (ATarget[I] - Cur[I]) * T;
+        Inc(Count);
+        SetLength(Result, Count);
+        Result[Count - 1] := P;
+      end;
+      Cur[I] := ATarget[I];
+    end;
+    if Count = 0 then
+    begin
+      SetLength(Result, 1);
+      Result[0] := Copy(ATarget);
+    end;
+    Exit;
+  end;
+  MaxD := 0;
+  for I := 0 to N - 1 do
+  begin
+    D := Abs(ATarget[I] - AFrom[I]);
+    if (AModel <> nil) and (I < AModel.JointCount) and
+       (AModel.Joints[I].Kind = jkPrismatic) then
+      D := D * 0.2;
+    if D > MaxD then MaxD := D;
+  end;
+  Steps := Max(1, Ceil(MaxD / AMaxDeg));
+  SetLength(Result, Steps);
+  for K := 1 to Steps do
+  begin
+    T := K / Steps;
+    SetLength(P, N);
+    for I := 0 to N - 1 do
+      P[I] := AFrom[I] + (ATarget[I] - AFrom[I]) * T;
+    Result[K - 1] := P;
+  end;
+end;
 
 constructor TMASerialRobotDriver.Create(AOwner: TComponent);
 var Lib: TMAProtocolLibrary;
@@ -166,9 +255,28 @@ begin
   FWaitUntil := 0;
 end;
 
+{ o trecho foi confirmado: passa a ser a posicao de partida do proximo movimento.
+  O Doctor so informa os servos; a esteira ficaria na posicao de antes }
+procedure TMASerialRobotDriver.ChunkReached(const APose: TAIRobotJointValues);
+begin
+  if Length(APose) <> Model.JointCount then Exit;
+  FEstimatedPose := Copy(APose);
+  ReportPositions(FEstimatedPose, rpsCommanded);
+end;
+
+function TMASerialRobotDriver.GuardRefuses(out AReason: string; out AWait: Boolean): Boolean;
+begin
+  AReason := '';
+  AWait := False;
+  Result := Assigned(FOnGuardCheck) and not FOnGuardCheck(Self, AReason, AWait);
+end;
+
 procedure TMASerialRobotDriver.Fault(const AMsg: string);
 begin
   ClearQueue;
+  FHeldPose := nil;
+  SetLength(FChunkTargets, 0);
+  FChunkIndex := 0;
   FActiveCmd := 0;
   FLastPose := nil;   // posicao real desconhecida depois de uma falha
   ReportFault(AMsg);
@@ -219,7 +327,10 @@ end;
 procedure TMASerialRobotDriver.DoDisconnect;
 begin
   FStopHold := False;
+  FHeldPose := nil;
   ClearQueue;
+  SetLength(FChunkTargets, 0);
+  FChunkIndex := 0;
   FActiveCmd := 0;
   if FLink <> nil then FLink.Close;
 end;
@@ -277,29 +388,71 @@ begin
 end;
 
 function TMASerialRobotDriver.DoSendMoveJoints(const ACommand: TAIRobotCommandInfo; out AError: string): Boolean;
-var Std: string;
+var
+  Std, GuardErr: string;
+  StartPose: TAIRobotJointValues;
+  Chunks: specialize TArray<TAIRobotJointValues>;
+  I: Integer;
+  Wait: Boolean;
 begin
   if FStopHold then
   begin
     AError := 'Aguarde o movimento interrompido terminar antes de enviar novo comando.';
     Exit(False);
   end;
-  Std := MoveToStandard(Model, FLastPose, ACommand.Target, FDialect.Template(ckMoveJoints) <> '');
+  { se for so esperar, o comando entra na fila e o Poll segura o envio }
+  if GuardRefuses(GuardErr, Wait) and not Wait then
+  begin
+    AError := GuardErr;
+    Exit(False);
+  end;
+  SetLength(FChunkTargets, 0);
+  FChunkIndex := 0;
+  FChunkSpeed := ACommand.SpeedFraction;
+  if Length(FLastPose) = Model.JointCount then StartPose := FLastPose
+  else StartPose := JointPositions;
+  if (FMaxChunkDeg > 0) and (Length(StartPose) = Model.JointCount) then
+  begin
+    Chunks := SplitJointMoveChunks(Model, StartPose, ACommand.Target, FMaxChunkDeg,
+      FDialect.Template(ckMoveJoints) = '');
+    SetLength(FChunkTargets, Length(Chunks));
+    for I := 0 to High(Chunks) do FChunkTargets[I] := Chunks[I];
+    FChunkIndex := 1;
+    { posicao desconhecida (FLastPose vazio): manda todas as juntas, sem supor nada }
+    Std := MoveToStandard(Model, FLastPose, FChunkTargets[0], FDialect.Template(ckMoveJoints) <> '');
+  end
+  else
+    Std := MoveToStandard(Model, FLastPose, ACommand.Target, FDialect.Template(ckMoveJoints) <> '');
   FNoAckDelayMs := Round(FDialect.TimeBaseMs / Max(0.01, ACommand.SpeedFraction));
   Result := Enqueue(SpeedLine(ACommand.SpeedFraction) + Std, AError);
-  if not Result then Exit;
+  if not Result then
+  begin
+    SetLength(FChunkTargets, 0);
+    FChunkIndex := 0;
+    Exit;
+  end;
+  if Length(FChunkTargets) > 0 then
+    FLastPose := Copy(FChunkTargets[0]);
   FActiveCmd := ACommand.Id;
   FActiveIsGripper := False;
   FTarget := Copy(ACommand.Target);
 end;
 
 function TMASerialRobotDriver.DoSendGripper(const ACommand: TAIRobotCommandInfo; out AError: string): Boolean;
+var GuardErr: string; Wait: Boolean;
 begin
   if FStopHold then
   begin
     AError := 'Aguarde o movimento interrompido terminar antes de enviar novo comando.';
     Exit(False);
   end;
+  if GuardRefuses(GuardErr, Wait) and not Wait then
+  begin
+    AError := GuardErr;
+    Exit(False);
+  end;
+  SetLength(FChunkTargets, 0);
+  FChunkIndex := 0;
   FNoAckDelayMs := FDialect.TimeBaseMs;
   Result := Enqueue('GARRA=' + FormatStdNum(GripperToPct(Model, ACommand.GripperValue)), AError);
   if not Result then Exit;
@@ -327,7 +480,12 @@ begin
   WasInFlight := FAwaitAck or ((Trim(FDialect.ReplyOk) = '') and (FActiveCmd <> 0) and (GetTickCount64 < FWaitUntil));
   Until0 := FWaitUntil;
   if Trim(FDialect.ReplyOk) <> '' then Until0 := FSentAt + QWord(CommandTimeoutMs);
+  FHeldPose := nil;
+  if WasInFlight and (Length(FChunkTargets) > 0) and (Length(FQueue) = 0) then
+    FHeldPose := Copy(FLastPose);
   ClearQueue;
+  SetLength(FChunkTargets, 0);
+  FChunkIndex := 0;
   FActiveCmd := 0;
   FLastPose := nil;
   T := FDialect.Template(ckStop);
@@ -448,6 +606,8 @@ begin
   if K = rkOk then
   begin
     FAwaitAck := False;
+    if FStopHold then ChunkReached(FHeldPose);
+    FHeldPose := nil;
     FStopHold := False;
   end
   else if K = rkError then
@@ -467,7 +627,7 @@ begin
 end;
 
 procedure TMASerialRobotDriver.Poll;
-var Now: QWord; Item: TMATransItem; Id: Int64;
+var Now: QWord; Item: TMATransItem; Id: Int64; GuardErr, Std: string; Wait: Boolean;
 begin
   if (FLink = nil) or (State = rdsDisconnected) then Exit;
   if not FLink.IsOpen then
@@ -485,7 +645,13 @@ begin
   end;
   if FStopHold then
   begin
-    if Now >= FHoldUntil then FStopHold := False;
+    if Now >= FHoldUntil then
+    begin
+      { sem resposta no protocolo, o prazo e o proprio fim do movimento }
+      if Trim(FDialect.ReplyOk) = '' then ChunkReached(FHeldPose);
+      FHeldPose := nil;
+      FStopHold := False;
+    end;
     Exit;
   end;
   if FAwaitAck then
@@ -497,6 +663,19 @@ begin
   if (Now < FReadyAt) or (Now < FWaitUntil) then Exit;
   if Length(FQueue) > 0 then
   begin
+    { a vigia responde antes de cada linha de movimento, e nao so antes do trecho }
+    if (FActiveCmd <> 0) and (FQueue[0].Text <> '') and GuardRefuses(GuardErr, Wait) then
+    begin
+      if Wait then Exit;
+      Id := FActiveCmd;
+      if Id <> 0 then   // a vigia pode ja ter chamado PARAR aqui dentro
+      begin
+        DoStop;
+        ReportFailed(Id, GuardErr);
+      end;
+      Exit;
+    end;
+    if Length(FQueue) = 0 then Exit;
     Item := FQueue[0];
     Delete(FQueue, 0, 1);
     if Item.Text = '' then
@@ -514,8 +693,25 @@ begin
   end;
   if FActiveCmd <> 0 then
   begin
+    if (not FActiveIsGripper) and (FChunkIndex < Length(FChunkTargets)) then
+    begin
+      ChunkReached(FLastPose);
+      Std := MoveToStandard(Model, FLastPose, FChunkTargets[FChunkIndex], FDialect.Template(ckMoveJoints) <> '');
+      if not Enqueue(SpeedLine(FChunkSpeed) + Std, GuardErr) then
+      begin
+        Id := FActiveCmd;
+        DoStop;
+        ReportFailed(Id, GuardErr);
+        Exit;
+      end;
+      FLastPose := Copy(FChunkTargets[FChunkIndex]);
+      Inc(FChunkIndex);
+      Exit;
+    end;
     Id := FActiveCmd;
     FActiveCmd := 0;
+    SetLength(FChunkTargets, 0);
+    FChunkIndex := 0;
     if FActiveIsGripper then ReportGripper(FGripTarget)
     else
     begin

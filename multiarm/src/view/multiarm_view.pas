@@ -19,7 +19,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Controls, Graphics, ExtCtrls, Types, LCLType,
-  airobot_model, multisuite_controls;
+  airobot_model, multisuite_controls, multisuite_i18n;
 
 type
   TMAViewPreset = (mvp3D, mvpFront, mvpSide, mvpTop);
@@ -29,6 +29,8 @@ type
     FModel: TAIRobotModel;
     FActual, FGhost: TAIRobotJointValues;
     FShowGhost: Boolean;
+    FTrajectory: array of TAIRobotVec3;
+    FShowTrajectory: Boolean;
     FGripper: Double;
     FYaw, FPitch: Double;     // graus
     FScale: Double;           // px por mm
@@ -56,6 +58,7 @@ type
     procedure SetModel(AModel: TAIRobotModel);
     procedure SetPose(const AActual: TAIRobotJointValues; AGripper: Double);
     procedure SetGhost(const AGhost: TAIRobotJointValues; AVisible: Boolean);
+    procedure SetTrajectory(const APts: array of TAIRobotVec3; AVisible: Boolean);
     procedure SetPreset(APreset: TMAViewPreset);
     procedure Fit;
     procedure ZoomBy(AFactor: Double);
@@ -108,6 +111,15 @@ procedure TMAArmView.SetGhost(const AGhost: TAIRobotJointValues; AVisible: Boole
 begin
   FGhost := Copy(AGhost);
   FShowGhost := AVisible;
+  Invalidate;
+end;
+
+procedure TMAArmView.SetTrajectory(const APts: array of TAIRobotVec3; AVisible: Boolean);
+var I: Integer;
+begin
+  SetLength(FTrajectory, Length(APts));
+  for I := 0 to High(APts) do FTrajectory[I] := APts[I];
+  FShowTrajectory := AVisible;
   Invalidate;
 end;
 
@@ -345,6 +357,20 @@ begin
     Exit;
   end;
   if FShowGhost and not SamePose(FGhost, FActual) then DrawArm(FGhost, True);
+  if FShowTrajectory and (Length(FTrajectory) >= 2) then
+  begin
+    C.Pen.Color := clSuiteWarning;
+    C.Pen.Style := psDash;
+    C.Pen.Width := 2;
+    for Y := 0 to High(FTrajectory) - 1 do
+      C.Line(Pt(FTrajectory[Y]), Pt(FTrajectory[Y + 1]));
+    C.Pen.Style := psSolid;
+    C.Brush.Style := bsSolid;
+    C.Brush.Color := clSuiteWarning;
+    for Y := 0 to High(FTrajectory) do
+      C.Ellipse(Pt(FTrajectory[Y]).X - 3, Pt(FTrajectory[Y]).Y - 3,
+        Pt(FTrajectory[Y]).X + 4, Pt(FTrajectory[Y]).Y + 4);
+  end;
   DrawArm(FActual, False);
 
   { legenda }
@@ -365,7 +391,7 @@ begin
   if FShowGhost and not SamePose(FGhost, FActual) then
   begin
     C.Font.Color := clSuitePrimary;
-    C.TextOut(14, Y + 18, 'Tracejado: pose alvo / passo');
+    C.TextOut(14, Y + 18, SuiteTr('Tracejado: pose alvo / passo'));
   end;
 end;
 

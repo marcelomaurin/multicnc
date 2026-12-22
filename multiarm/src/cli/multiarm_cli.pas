@@ -10,7 +10,7 @@ interface
 
 uses
   Classes, SysUtils, fpjson, airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_pascal, multiarm_language;
+  multiarm_catalog, multiarm_pascal, multiarm_language, multiarm_vision;
 
 const
   MA_CLI_OK = 0;
@@ -25,7 +25,7 @@ type
   private
     FWrite: TMACliWrite;
     FJson: Boolean;
-    FFile, FRobot: string;
+    FFile, FRobot, FSceneFile: string;
     FPas: TMAPascal;
     FMaxSeconds, FLastLine: Integer;
     FLastState: TMAPasState;
@@ -168,15 +168,49 @@ begin
 end;
 
 function TMACli.CheckOrSimulate(ASimulate: Boolean): Integer;
-var Source: string; D: TAIRobotFakeDriver; I, Idx: Integer; Q: TAIRobotJointValues; A: TJSONArray;
+var
+  Source, Err: string;
+  D: TAIRobotFakeDriver;
+  I, Idx: Integer;
+  Q: TAIRobotJointValues;
+  A: TJSONArray;
+  Scene: TMAVisionStore;
+  FileSrc: TMAFileCameraSource;
 begin
   if not LoadSource(Source) then
     Exit(Usage('Nao foi possivel ler (ou passa de 4 MB): ' + FFile));
   Idx := CatalogIndexOf(FRobot);
   if Idx < 0 then Exit(Usage('Perfil de robo desconhecido: ' + FRobot));
+  Scene := nil;
+  FileSrc := nil;
+  if FSceneFile <> '' then
+  begin
+    if not FileExists(FSceneFile) then
+      Exit(Usage('Arquivo de cena nao encontrado: ' + FSceneFile));
+    Scene := TMAVisionStore.Create;
+    if SameText(ExtractFileExt(FSceneFile), '.json') then
+    begin
+      if not Scene.LoadFromFile(FSceneFile, Err) then
+      begin
+        Scene.Free;
+        Exit(Usage(Err));
+      end;
+    end
+    else
+    begin
+      if FileExists(TMAVisionStore.DefaultFilePath) then
+        Scene.LoadFromFile(TMAVisionStore.DefaultFilePath, Err);
+      FileSrc := TMAFileCameraSource.Create(FSceneFile);
+      if Scene.CameraCount = 0 then
+        Scene.AddOrUpdateCamera('mesa', mckFile, 0, FSceneFile);
+      for I := 0 to Scene.CameraCount - 1 do
+        Scene.SetCameraOverride(Scene.CameraAt(I).Name, FileSrc);
+    end;
+  end;
   Result := MA_CLI_PROGRAM_ERROR;
   D := TAIRobotFakeDriver.Create(nil);
   FPas := TMAPascal.Create(D);
+  if Scene <> nil then FPas.VisionStore := Scene;
   try
     if not FPas.Check(Source) then
     begin
@@ -217,6 +251,8 @@ begin
     D.Disconnect;
   finally
     FreeAndNil(FPas);
+    Scene.Free;
+    FileSrc.Free;
     D.Free;
   end;
 end;
@@ -224,7 +260,7 @@ end;
 function TMACli.Run(const AArgs: array of string): Integer;
 var I: Integer; Mode, S: string; Expect: string;
 begin
-  FJson := False; FFile := ''; FRobot := 'doctor.robo01'; FMaxSeconds := 600; FLastLine := 0; FLastState := mpsIdle;
+  FJson := False; FFile := ''; FRobot := 'doctor.robo01'; FSceneFile := ''; FMaxSeconds := 600; FLastLine := 0; FLastState := mpsIdle;
   Mode := ''; Expect := '';
   for I := 0 to High(AArgs) do if AArgs[I] = '--json' then FJson := True;
   for I := 0 to High(AArgs) do
@@ -234,6 +270,7 @@ begin
     if Expect <> '' then
     begin
       if Expect = '--robot' then FRobot := S
+      else if Expect = '--scene' then FSceneFile := S
       else
       begin
         FMaxSeconds := StrToIntDef(S, 0);
@@ -247,8 +284,7 @@ begin
       if Mode <> '' then Exit(Usage('Escolha so uma: --language, --check ou --simulate'));
       Mode := S;
     end
-    else if (S = '--robot') or (S = '--max-seconds') then Expect := S
-    else if S = '--scene' then Exit(Usage('--scene ainda nao existe: a camera simulada entra na tarefa C6'))
+    else if (S = '--robot') or (S = '--max-seconds') or (S = '--scene') then Expect := S
     else if (Copy(S, 1, 2) = '--') then Exit(Usage('Opcao desconhecida: ' + S))
     else if FFile <> '' then Exit(Usage('So um arquivo por vez: ' + S))
     else FFile := S;

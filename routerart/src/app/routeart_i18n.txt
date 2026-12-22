@@ -1,0 +1,153 @@
+# Tabela de traducoes do RouterArt (11 idiomas)
+# pt-BR || en || es || it || fr || de || ru || zh || hi || ja || ar
+Pecas em madeira e relevo 3D para CNC Router || Wood parts and 3D relief for CNC Router || Piezas de madera y relieve 3D para CNC Router || Parti in legno e rilievo 3D per CNC Router || Pieces en bois et relief 3D pour CNC Router || Holzteile und 3D-Relief fuer CNC Router || Детали из дерева и 3D-рельеф для ЧПУ || 木工零件与3D浮雕CNC || CNC राउटर के लिए लकड़ी के हिस्से और 3D रिलीफ || CNCルーター用木工パーツと3Dレリーフ || قطع خشبية ونقش ثلاثي الأبعاد لماكينة CNC
+Nova peca || New part || Nueva pieza || Nuovo pezzo || Nouvelle piece || Neues Teil || Новая деталь || 新零件 || नया भाग || 新規パーツ || قطعة جديدة
+Pronto. || Ready. || Listo. || Pronto. || Pret. || Bereit. || Готово. || 就绪。 || तैयार। || 準備完了。 || جاهز.
+Novo || New || Nuevo || Nuovo || Nouveau || Neu || Новый || 新建 || नया || 新規 || جديد
+Abrir || Open || Abrir || Apri || Ouvrir || Oeffnen || Открыть || 打开 || खोलें || 開く || فتح
+Salvar || Save || Guardar || Salva || Enregistrer || Speichern || Сохранить || 保存 || सहेजें || 保存 || حفظ
+Desfazer || Undo || Deshacer || Annulla || Annuler || Rueckgaengig || Отменить || 撤销 || पूर्ववत करें || 元に戻す || تراجع
+Refazer || Redo || Rehacer || Ripeti || Retablir || Wiederholen || Повторить || 重做 || फिर से करें || やり直し || إعادة
+Aproximar || Zoom in || Acercar || Ingrandisci || Zoom avant || Vergroessern || Приблизить || 放大 || ज़ूम इन || 拡大 || تكبير
+Afastar || Zoom out || Alejar || Rimpicciolisci || Zoom arriere || Verkleinern || Отдалить || 缩小 || ज़ूम आउट || 縮小 || تصغير
+Ajustar na tela || Fit to screen || Ajustar a la pantalla || Adatta allo schermo || Ajuster a l'ecran || An Bildschirm anpassen || По экрану || 适应屏幕 || स्क्रीन में फ़िट करें || 画面に合わせる || ملاءمة الشاشة
+1. Material || 1. Material || 1. Material || 1. Materiale || 1. Materiau || 1. Material || 1. Материал || 1. 材料 || 1. सामग्री || 1. 材料 || 1. المادة
+2. Desenho || 2. Design || 2. Diseno || 2. Disegno || 2. Dessin || 2. Entwurf || 2. Рисунок || 2. 设计 || 2. डिज़ाइन || 2. デザイン || 2. التصميم
+3. Relevo || 3. Relief || 3. Relieve || 3. Rilievo || 3. Relief || 3. Relief || 3. Рельеф || 3. 浮雕 || 3. रिलीफ || 3. レリーフ || 3. النقش
+4. Percursos || 4. Toolpaths || 4. Trayectorias || 4. Percorsi || 4. Parcours || 4. Werkzeugwege || 4. Траектории || 4. 刀路 || 4. टूलपाथ || 4. ツールパス || 4. المسارات
+5. Simular || 5. Simulate || 5. Simular || 5. Simula || 5. Simuler || 5. Simulieren || 5. Симуляция || 5. 模拟 || 5. सिमुलेट || 5. シミュレーション || 5. المحاكاة
+6. Saida || 6. Output || 6. Salida || 6. Uscita || 6. Sortie || 6. Ausgabe || 6. Выход || 6. 输出 || 6. आउटपुट || 6. 出力 || 6. الإخراج
+Aplicar material || Apply material || Aplicar material || Applica materiale || Appliquer le materiau || Material anwenden || Применить материал || 应用材料 || सामग्री लागू करें || 材料を適用 || تطبيق المادة
+Importar SVG / DXF / Imagem... || Import SVG / DXF / Image... || Importar SVG / DXF / Imagen... || Importa SVG / DXF / Immagine... || Importer SVG / DXF / Image... || SVG / DXF / Bild importieren... || Импорт SVG / DXF / Изображения... || 导入 SVG / DXF / 图片... || SVG / DXF / छवि आयात करें... || SVG / DXF / 画像をインポート... || استيراد SVG / DXF / صورة...
+Centralizar || Center || Centrar || Centra || Centrer || Zentrieren || Центрировать || 居中 || केंद्र में करें || 中央揃え || توسيط
+Excluir || Delete || Eliminar || Elimina || Supprimer || Loeschen || Удалить || 删除 || हटाएं || 削除 || حذف
+Negrito || Bold || Negrita || Grassetto || Gras || Fett || Жирный || 粗体 || बोल्ड || 太字 || عريض
+Italico || Italic || Cursiva || Corsivo || Italique || Kursiv || Курсив || 斜体 || इटैलिक || 斜体 || مائل
+Texto || Text || Texto || Testo || Texte || Text || Текст || 文本 || पाठ || テキスト || نص
+Nada selecionado || Nothing selected || Nada seleccionado || Nessuna selezione || Rien de selectionne || Nichts ausgewaehlt || Ничего не выбрано || 未选择 || कुछ नहीं चुना गया || 未選択 || لا شيء محدد
+objetos || objects || objetos || oggetti || objets || Objekte || объектов || 个对象 || वस्तुएं || オブジェクト || كائنات
+O relevo vem do claro e escuro da imagem; uma foto comum nao tem profundidade real. Desenhos em tons de cinza feitos como mapa de alturas dao o melhor resultado. || Relief comes from image brightness; a regular photo has no real depth. Grayscale heightmaps give the best result. || El relieve viene de la luz y sombra de la imagen; una foto comun no tiene profundidad real. Los mapas de altura en escala de grises dan el mejor resultado. || Il rilievo deriva da chiaro e scuro dell'immagine; una foto comune non ha profondita reale. Le mappe di altezza in scala di grigi danno il miglior risultato. || Le relief provient des zones claires et sombres de l'image ; une photo ordinaire n'a pas de vraie profondeur. Les cartes de hauteur en niveaux de gris donnent le meilleur resultat. || Das Relief entsteht aus Hell und Dunkel des Bildes; ein normales Foto hat keine echte Tiefe. Graustufen-Hoehenkarten liefern das beste Ergebnis. || Рельеф строится по яркости изображения; обычное фото не имеет реальной глубины. Лучший результат дают карты высот в оттенках серого. || 浮雕来自图像明暗；普通照片没有真实深度。灰度高度图效果最佳。 || रिलीफ छवि की चमक से आता है; सामान्य फोटो में वास्तविक गहराई नहीं होती। ग्रेस्केल हाइटमैप सबसे अच्छा परिणाम देते हैं। || レリーフは画像の明暗から生成されます。通常の写真には実際の奥行きはありません。グレースケールのハイトマップが最適です。 || يأتي النقش من إضاءة الصورة وظلالها؛ الصورة العادية ليس لها عمق حقيقي. خرائط الارتفاع الرمادية تعطي أفضل نتيجة.
+Imagem original || Original image || Imagen original || Immagine originale || Image originale || Originalbild || Исходное изображение || 原始图像 || मूल छवि || 元画像 || الصورة الأصلية
+Previa sombreada do relevo || Shaded relief preview || Vista previa sombreada del relieve || Anteprima ombreggiata del rilievo || Apercu ombre du relief || Schattierte Reliefvorschau || Затененный предпросмотр рельефа || 浮雕阴影预览 || रिलीफ छायांकित पूर्वावलोकन || レリーフ陰影プレビュー || معاينة النقش المظلل
+Niveis automaticos || Auto levels || Niveles automaticos || Livelli automatici || Niveaux automatiques || Automatische Tonwerte || Автоуровни || 自动色阶 || ऑटो लेवल || 自動レベル || مستويات تلقائية
+Inverter relevo || Invert relief || Invertir relieve || Inverti rilievo || Inverser le relief || Relief umkehren || Инвертировать рельеф || 反转浮雕 || रिलीफ उलटें || レリーフを反転 || عكس النقش
+Transformar em relevo || Convert to relief || Convertir en relieve || Trasforma in rilievo || Convertir en relief || In Relief umwandeln || Преобразовать в рельеф || 转换为浮雕 || रिलीफ में बदलें || レリーフに変換 || تحويل إلى نقش
+Calcular percursos || Calculate toolpaths || Calcular trayectorias || Calcola percorsi || Calculer les parcours || Werkzeugwege berechnen || Рассчитать траектории || 计算刀路 || टूलपाथ की गणना करें || ツールパス計算 || حساب المسارات
+Cancelar || Cancel || Cancelar || Annulla || Annuler || Abbrechen || Отмена || 取消 || रद्द करें || キャンセル || إلغاء
+Simular desgaste || Simulate carving || Simular desbaste || Simula fresatura || Simuler l'usinage || Fraesen simulieren || Симулировать фрезеровку || 模拟切削 || नक्काशी सिमुलेट करें || 切削シミュレーション || محاكاة النحت
+Arquivo unico com troca de fresa || Single file with tool change || Archivo unico con cambio de fresa || File unico con cambio fresa || Fichier unique avec changement d'outil || Einzeldatei mit Werkzeugwechsel || Один файл со сменой фрезы || 单文件带换刀 || टूल बदलने के साथ एकल फ़ाइल || ツール交換付き単一ファイル || ملف واحد مع تغيير الأداة
+Validar || Validate || Validar || Valida || Valider || Pruefen || Проверить || 验证 || सत्यापित करें || 検証 || تحقق
+Salvar G-code... || Save G-code... || Guardar G-code... || Salva G-code... || Enregistrer le G-code... || G-Code speichern... || Сохранить G-code... || 保存 G 代码... || G-code सहेजें... || Gコードを保存... || حفظ G-code...
+Abrir no MultiCNC || Open in MultiCNC || Abrir en MultiCNC || Apri in MultiCNC || Ouvrir dans MultiCNC || In MultiCNC oeffnen || Открыть в MultiCNC || 在 MultiCNC 中打开 || MultiCNC में खोलें || MultiCNC で開く || فتح في MultiCNC
+Topo do material || Material top || Parte superior del material || Parte superiore materiale || Dessus du materiau || Materialoberseite || Верх материала || 材料顶面 || सामग्री का शीर्ष || 材料上面 || أعلى المادة
+Mesa (base do material) || Bed (material bottom) || Mesa (base del material) || Piano (base materiale) || Table (bas du materiau) || Tisch (Materialunterseite) || Стол (низ материала) || 工作台（材料底面） || बेड (सामग्री का तल) || テーブル（材料下面） || الطاولة (أسفل المادة)
+Mapa de alturas || Heightmap || Mapa de alturas || Mappa di altezza || Carte de hauteur || Hoehenkarte || Карта высот || 高度图 || हाइटमैप || ハイトマップ || خريطة الارتفاع
+Foto || Photo || Foto || Foto || Photo || Foto || Фото || 照片 || फोटो || 写真 || صورة
+Nenhum || None || Ninguno || Nessuno || Aucun || Keine || Нет || 无 || कोई नहीं || なし || لا شيء
+Plano no topo || Flat at top || Plano arriba || Piano in alto || Plat en haut || Flach oben || Плоский сверху || 顶部平坦 || शीर्ष पर समतल || 上面フラット || مسطح في الأعلى
+Plano no fundo || Flat at bottom || Plano abajo || Piano in basso || Plat en bas || Flach unten || Плоский снизу || 底部平坦 || तल पर समतल || 下面フラット || مسطح في الأسفل
+Horizontal (0 graus) || Horizontal (0 deg) || Horizontal (0 grados) || Orizzontale (0 gradi) || Horizontal (0 deg) || Horizontal (0 Grad) || Горизонтально (0 град.) || 水平（0度） || क्षैतिज (0 डिग्री) || 水平（0度） || أفقي (0 درجة)
+Vertical (90 graus) || Vertical (90 deg) || Vertical (90 grados) || Verticale (90 gradi) || Vertical (90 deg) || Vertikal (90 Grad) || Вертикально (90 град.) || 垂直（90度） || लंबवत (90 डिग्री) || 垂直（90度） || عمودي (90 درجة)
+Sem ferramenta || No tool || Sin herramienta || Nessun utensile || Sans outil || Kein Werkzeug || Без фрезы || 无刀具 || कोई टूल नहीं || 工具なし || بدون أداة
+desatualizado || outdated || desactualizado || non aggiornato || obsolete || veraltet || устарел || 已过期 || पुराना || 要再計算 || قديم
+Material atualizado; percursos marcados para recalculo. || Material updated; toolpaths marked for recalculation. || Material actualizado; trayectorias marcadas para recalculo. || Materiale aggiornato; percorsi da ricalcolare. || Materiau mis a jour ; parcours a recalculer. || Material aktualisiert; Werkzeugwege muessen neu berechnet werden. || Материал обновлен; траектории требуют перерасчета. || 材料已更新；刀路需重新计算。 || सामग्री अपडेट हो गई; टूलपाथ को पुनः गणना के लिए चिह्नित किया गया। || 材料を更新しました。ツールパスの再計算が必要です。 || تم تحديث المادة؛ المسارات تحتاج إعادة حساب.
+Arquivos compativeis || Compatible files || Archivos compatibles || File compatibili || Fichiers compatibles || Kompatible Dateien || Совместимые файлы || 兼容文件 || संगत फ़ाइलें || 対応ファイル || الملفات المتوافقة
+Todos os arquivos || All files || Todos los archivos || Tutti i file || Tous les fichiers || Alle Dateien || Все файлы || 所有文件 || सभी फ़ाइलें || すべてのファイル || جميع الملفات
+Desbaste do relevo || Relief roughing || Desbaste del relieve || Sgrossatura rilievo || Ebauche du relief || Relief-Schruppen || Черновая рельефа || 浮雕粗加工 || रिलीफ रफिंग || レリーフ荒加工 || التخشين
+Acabamento do relevo || Relief finishing || Acabado del relieve || Finitura rilievo || Finition du relief || Relief-Schlichten || Чистовая рельефа || 浮雕精加工 || रिलीफ फिनिशिंग || レリーフ仕上げ || التشطيب
+Relevo || Relief || Relieve || Rilievo || Relief || Relief || Рельеф || 浮雕 || रिलीफ || レリーフ || النقش
+Importe ou selecione uma imagem primeiro. || Import or select an image first. || Importe o seleccione una imagen primero. || Importa o seleziona prima un'immagine. || Importez ou selectionnez d'abord une image. || Zuerst ein Bild importieren oder auswaehlen. || Сначала импортируйте или выберите изображение. || 请先导入或选择图像。 || पहले कोई छवि आयात या चुनें। || 先に画像をインポートまたは選択してください。 || استورد أو اختر صورة أولاً.
+Relevo gerado: %d x %d celulas (%.2f mm). || Relief generated: %d x %d cells (%.2f mm). || Relieve generado: %d x %d celdas (%.2f mm). || Rilievo generato: %d x %d celle (%.2f mm). || Relief genere : %d x %d cellules (%.2f mm). || Relief erstellt: %d x %d Zellen (%.2f mm). || Рельеф создан: %d x %d ячеек (%.2f мм). || 浮雕已生成：%d x %d 单元（%.2f mm）。 || रिलीफ बन गया: %d x %d सेल (%.2f mm)। || レリーフ生成完了: %d x %d セル (%.2f mm)。 || تم إنشاء النقش: %d × %d خلية (%.2f مم).
+Erro no relevo || Relief error || Error en el relieve || Errore rilievo || Erreur de relief || Relief-Fehler || Ошибка рельефа || 浮雕错误 || रिलीफ त्रुटि || レリーフエラー || خطأ في النقش
+Percursos || Toolpaths || Trayectorias || Percorsi || Parcours || Werkzeugwege || Траектории || 刀路 || टूलपाथ || ツールパス || المسارات
+Transforme uma imagem em relevo primeiro. || Convert an image to relief first. || Convierta una imagen en relieve primero. || Trasforma prima un'immagine in rilievo. || Convertissez d'abord une image en relief. || Wandeln Sie zuerst ein Bild in ein Relief um. || Сначала преобразуйте изображение в рельеф. || 请先将图像转换为浮雕。 || पहले छवि को रिलीफ में बदलें। || 先に画像をレリーフに変換してください。 || حوّل الصورة إلى نقش أولاً.
+Calculo cancelado. || Calculation cancelled. || Calculo cancelado. || Calcolo annullato. || Calcul annule. || Berechnung abgebrochen. || Расчет отменен. || 计算已取消。 || गणना रद्द की गई। || 計算をキャンセルしました。 || تم إلغاء الحساب.
+Tempo estimado: %s  |  Tamanho aprox.: %d KB || Estimated time: %s  |  Approx. size: %d KB || Tiempo estimado: %s  |  Tamano aprox.: %d KB || Tempo stimato: %s  |  Dimensione approx.: %d KB || Temps estime : %s  |  Taille approx. : %d Ko || Geschaetzte Zeit: %s  |  Groesse ca.: %d KB || Оценочное время: %s  |  Размер: ~%d КБ || 预计时间：%s  |  约大小：%d KB || अनुमानित समय: %s  |  आकार: ~%d KB || 推定時間: %s  |  サイズ: 約 %d KB || الوقت المقدر: %s  |  الحجم التقريبي: %d ك.ب
+Percursos calculados. || Toolpaths calculated. || Trayectorias calculadas. || Percorsi calcolati. || Parcours calcules. || Werkzeugwege berechnet. || Траектории рассчитаны. || 刀路已计算。 || टूलपाथ की गणना हो गई। || ツールパスを計算しました。 || تم حساب المسارات.
+Erro ao calcular || Calculation error || Error al calcular || Errore di calcolo || Erreur de calcul || Berechnungsfehler || Ошибка расчета || 计算错误 || गणना त्रुटि || 計算エラー || خطأ في الحساب
+Atencao: %d celula(s) cortam abaixo da base do material! || Warning: %d cell(s) cut below material base! || Atencion: %d celda(s) cortan debajo de la base del material! || Attenzione: %d cella/e tagliano sotto la base del materiale! || Attention : %d cellule(s) coupent sous la base du materiau ! || Achtung: %d Zelle(n) schneiden unter der Materialbasis! || Внимание: %d ячеек режут ниже основания материала! || 警告：%d 个单元切穿材料底面！ || चेतावनी: %d सेल सामग्री के आधार से नीचे काटते हैं! || 警告: %d セルが材料下面を突き抜けています！ || تحذير: %d خلية تقطع أسفل قاعدة المادة!
+Volume removido: %.1f mm3 || Removed volume: %.1f mm3 || Volumen eliminado: %.1f mm3 || Volume rimosso: %.1f mm3 || Volume enleve : %.1f mm3 || Abgetragenes Volumen: %.1f mm3 || Удаленный объем: %.1f мм3 || 切除体积：%.1f mm3 || हटाया गया आयतन: %.1f mm3 || 切削体積: %.1f mm3 || الحجم المزال: %.1f مم3
+Simulacao concluida. || Simulation finished. || Simulacion completada. || Simulazione completata. || Simulation terminee. || Simulation abgeschlossen. || Симуляция завершена. || 模拟完成。 || सिमुलेशन पूरा हुआ। || シミュレーション完了。 || اكتملت المحاكاة.
+%d programa(s), tempo %s || %d program(s), time %s || %d programa(s), tiempo %s || %d programma/i, tempo %s || %d programme(s), duree %s || %d Programm(e), Zeit %s || %d программ(ы), время %s || %d 个程序，时间 %s || %d प्रोग्राम, समय %s || %d プログラム、時間 %s || %d برنامج، الوقت %s
+Trabalho valido || Job valid || Trabajo valido || Lavoro valido || Travail valide || Auftrag gueltig || Задание корректно || 任务有效 || कार्य मान्य है || ジョブ有効 || العمل صالح
+Corrigir antes de gerar || Fix before generating || Corregir antes de generar || Correggi prima di generare || Corriger avant de generer || Vor Erzeugung korrigieren || Исправьте перед генерацией || 生成前请修正 || बनाने से पहले सुधारें || 生成前に修正してください || أصلح قبل التوليد
+Validacao || Validation || Validacion || Convalida || Validation || Pruefung || Проверка || 验证 || सत्यापन || 検証 || التحقق
+Pasta para os programas G-code || Folder for G-code programs || Carpeta para los programas G-code || Cartella per i programmi G-code || Dossier pour les programmes G-code || Ordner fuer G-Code-Programme || Папка для программ G-code || G 代码输出文件夹 || G-code प्रोग्राम के लिए फ़ोल्डर || Gコード出力フォルダ || مجلد برامج G-code
+G-code salvo com sucesso. || G-code saved successfully. || G-code guardado con exito. || G-code salvato con successo. || G-code enregistre avec succes. || G-Code erfolgreich gespeichert. || G-code успешно сохранен. || G 代码保存成功。 || G-code सफलतापूर्वक सहेजा गया। || Gコードを保存しました。 || تم حفظ G-code بنجاح.
+Erro ao salvar || Save error || Error al guardar || Errore di salvataggio || Erreur d'enregistrement || Speicherfehler || Ошибка сохранения || 保存错误 || सहेजने में त्रुटि || 保存エラー || خطأ في الحفظ
+Programa aberto no MultiCNC. || Program opened in MultiCNC. || Programa abierto en MultiCNC. || Programma aperto in MultiCNC. || Programme ouvert dans MultiCNC. || Programm in MultiCNC geoeffnet. || Программа открыта в MultiCNC. || 已在 MultiCNC 中打开程序。 || MultiCNC में प्रोग्राम खोला गया। || MultiCNC でプログラムを開きました。 || تم فتح البرنامج في MultiCNC.
+Salvar as alteracoes antes de sair? || Save changes before closing? || Guardar los cambios antes de salir? || Salvare le modifiche prima di uscire? || Enregistrer les modifications avant de quitter ? || Aenderungen vor dem Schliessen speichern? || Сохранить изменения перед выходом? || 关闭前保存更改？ || बाहर निकलने से पहले बदलाव सहेजें? || 終了前に変更を保存しますか？ || هل تريد حفظ التغييرات قبل الخروج؟
+Projeto salvo. || Project saved. || Proyecto guardado. || Progetto salvato. || Projet enregistre. || Projekt gespeichert. || Проект сохранен. || 项目已保存。 || प्रोजेक्ट सहेजा गया। || プロジェクトを保存しました。 || تم حفظ المشروع.
+Pinus || Pine || Pino || Pino || Pin || Kiefer || Сосна || 松木 || पाइन || パイン || صنوبر
+MDF || MDF || MDF || MDF || MDF || MDF || МДФ || 密度板 || MDF || MDF || MDF
+Maple || Maple || Arce || Acero || Erable || Ahorn || Клен || 枫木 || मेपल || メープル || قيقب
+Imbuia || Walnut || Nogal || Noce || Noyer || Nussbaum || Орех || 胡桃木 || अखरोट || ウォールナット || جوز
+Acrilico || Acrylic || Acrilico || Acrilico || Acrylique || Acryl || Акрил || 亚克力 || एक्रेलिक || アクリル || أكريليك
+Canto inferior esquerdo || Bottom left || Inferior izquierda || Basso sinistra || Bas gauche || Unten links || Нижний левый || 左下角 || नीचे बाएं || 左下 || أسفل اليسار
+Meio da borda inferior || Bottom center || Centro inferior || Centro basso || Bas centre || Unten Mitte || Нижний центр || 下中 || नीचे मध्य || 下中央 || أسفل الوسط
+Canto inferior direito || Bottom right || Inferior derecha || Basso destra || Bas droite || Unten rechts || Нижний правый || 右下角 || नीचे दाएं || 右下 || أسفل اليمين
+Meio da borda esquerda || Middle left || Centro izquierda || Centro sinistra || Milieu gauche || Mitte links || Левый центр || 左中 || मध्य बाएं || 左中 || وسط اليسار
+Centro || Center || Centro || Centro || Centre || Zentrum || Центр || 中心 || केंद्र || 中央 || الوسط
+Meio da borda direita || Middle right || Centro derecha || Centro destra || Milieu droite || Mitte rechts || Правый центр || 右中 || मध्य दाएं || 右中 || وسط اليمين
+Canto superior esquerdo || Top left || Superior izquierda || Alto sinistra || Haut gauche || Oben links || Верхний левый || 左上角 || ऊपर बाएं || 左上 || أعلى اليسار
+Meio da borda superior || Top center || Centro superior || Centro alto || Haut centre || Oben Mitte || Верхний центр || 上中 || ऊपर मध्य || 上中央 || أعلى الوسط
+Canto superior direito || Top right || Superior derecha || Alto destra || Haut droite || Oben rechts || Верхний правый || 右上角 || ऊपर दाएं || 右上 || أعلى اليمين
+MATERIAL (MADEIRA) || MATERIAL (WOOD) || MATERIAL (MADERA) || MATERIALE (LEGNO) || MATERIAU (BOIS) || MATERIAL (HOLZ) || МАТЕРИАЛ (ДЕРЕВО) || 材料（木材） || सामग्री (लकड़ी) || 材料（木材） || المادة (الخشب)
+DESENHO || DESIGN || DISENO || DISEGNO || DESSIN || ENTWURF || РИСУНОК || 设计 || डिज़ाइन || デザイン || التصميم
+RELEVO 3D || 3D RELIEF || RELIEVE 3D || RILIEVO 3D || RELIEF 3D || 3D-RELIEF || 3D-РЕЛЬЕФ || 3D浮雕 || 3D रिलीफ || 3Dレリーフ || نقش ثلاثي الأبعاد
+PERCURSOS DO RELEVO || RELIEF TOOLPATHS || TRAYECTORIAS DEL RELIEVE || PERCORSI RILIEVO || PARCOURS DU RELIEF || RELIEF-WERKZEUGWEGE || ТРАЕКТОРИИ РЕЛЬЕФА || 浮雕刀路 || रिलीफ टूलपाथ || レリーフツールパス || مسارات النقش
+SIMULACAO || SIMULATION || SIMULACION || SIMULAZIONE || SIMULATION || SIMULATION || СИМУЛЯЦИЯ || 模拟 || सिमुलेशन || シミュレーション || المحاكاة
+SAIDA G-CODE || G-CODE OUTPUT || SALIDA G-CODE || USCITA G-CODE || SORTIE G-CODE || G-CODE-AUSGABE || ВЫХОД G-CODE || G代码输出 || G-CODE आउटपुट || Gコード出力 || إخراج G-CODE
+Largura (mm) || Width (mm) || Ancho (mm) || Larghezza (mm) || Largeur (mm) || Breite (mm) || Ширина (мм) || 宽度 (mm) || चौड़ाई (mm) || 幅 (mm) || العرض (مم)
+Altura (mm) || Height (mm) || Alto (mm) || Altezza (mm) || Hauteur (mm) || Hoehe (mm) || Высота (мм) || 高度 (mm) || ऊंचाई (mm) || 高さ (mm) || الارتفاع (مم)
+Espessura (mm) || Thickness (mm) || Espesor (mm) || Spessore (mm) || Epaisseur (mm) || Staerke (mm) || Толщина (мм) || 厚度 (mm) || मोटाई (mm) || 厚さ (mm) || السمك (مم)
+Madeira || Wood || Madera || Legno || Bois || Holz || Дерево || 木材 || लकड़ी || 木材 || الخشب
+Zero Z || Z Zero || Cero Z || Zero Z || Zero Z || Z-Nullpunkt || Ноль Z || Z零点 || Z शून्य || Z原点 || صفر Z
+Ponto de zero XY || XY Zero point || Punto cero XY || Punto zero XY || Point zero XY || XY-Nullpunkt || Ноль XY || XY零点 || XY शून्य बिंदु || XY原点 || نقطة صفر XY
+Z seguro (mm) || Safe Z (mm) || Z seguro (mm) || Z sicurezza (mm) || Z securite (mm) || Sicheres Z (mm) || Безопасный Z (мм) || 安全Z (mm) || सुरक्षित Z (mm) || 安全Z (mm) || Z الآمن (مم)
+Z deslocamento (mm) || Travel Z (mm) || Z desplazamiento (mm) || Z spostamento (mm) || Z deplacement (mm) || Verfahr-Z (mm) || Z переезда (мм) || 移动Z (mm) || यात्रा Z (mm) || 移動Z (mm) || Z الانتقال (مم)
+Camada || Layer || Capa || Livello || Calque || Ebene || Слой || 图层 || परत || レイヤー || الطبقة
+Largura || Width || Ancho || Larghezza || Largeur || Breite || Ширина || 宽度 || चौड़ाई || 幅 || العرض
+Altura || Height || Alto || Altezza || Hauteur || Hoehe || Высота || 高度 || ऊंचाई || 高さ || الارتفاع
+Rotacao (graus) || Rotation (deg) || Rotacion (grados) || Rotazione (gradi) || Rotation (deg) || Drehung (Grad) || Поворот (град.) || 旋转（度） || घुमाव (डिग्री) || 回転（度） || الدوران (درجة)
+Ajuste pronto || Preset || Ajuste predefinido || Preimpostazione || Prereglage || Vorlage || Пресет || 预设 || प्रीसेट || プリセット || إعداد مسبق
+Fundo || Background || Fondo || Sfondo || Arriere-plan || Hintergrund || Фон || 背景 || पृष्ठभूमि || 背景 || الخلفية
+Profundidade (mm) || Depth (mm) || Profundidad (mm) || Profondita (mm) || Profondeur (mm) || Tiefe (mm) || Глубина (мм) || 深度 (mm) || गहराई (mm) || 深さ (mm) || العمق (مم)
+Base min. (mm) || Min. base (mm) || Base min. (mm) || Base min. (mm) || Base min. (mm) || Min. Basis (mm) || Мин. база (мм) || 最小底座 (mm) || न्यूनतम आधार (mm) || 最小ベース (mm) || أقل قاعدة (مم)
+Celula (mm) || Cell (mm) || Celda (mm) || Cella (mm) || Cellule (mm) || Zelle (mm) || Ячейка (мм) || 单元 (mm) || सेल (mm) || セル (mm) || الخلية (مم)
+Suavizacao (mm) || Smoothing (mm) || Suavizado (mm) || Levigatura (mm) || Lissage (mm) || Glaettung (mm) || Сглаживание (мм) || 平滑 (mm) || स्मूथिंग (mm) || スムージング (mm) || التنعيم (مم)
+Borda (mm) || Border fade (mm) || Borde (mm) || Bordo (mm) || Bord (mm) || Rand (mm) || Край (мм) || 边缘 (mm) || किनारा (mm) || 境界 (mm) || الحافة (مم)
+Gama || Gamma || Gamma || Gamma || Gamma || Gamma || Гамма || 伽马 || गामा || ガンマ || جاما
+Brilho || Brightness || Brillo || Luminosita || Luminosite || Helligkeit || Яркость || 亮度 || चमक || 明るさ || السطوع
+Contraste || Contrast || Contraste || Contrasto || Contrasto || Kontrast || Контраст || 对比度 || कंट्रास्ट || コントラスト || التباين
+Limiar fundo || Bg threshold || Umbral fondo || Soglia sfondo || Seuil fond || Hintergrundschwelle || Порог фона || 背景阈值 || पृष्ठभूमि सीमा || 背景しきい値 || عتبة الخلفية
+Fresa de desbaste || Roughing tool || Fresa de desbaste || Fresa sgrossatura || Fraise ebauche || Schruppfraeser || Черновая фреза || 粗加工刀具 || रफिंग टूल || 荒加工工具 || أداة التخشين
+Fresa de acabamento || Finishing tool || Fresa de acabado || Fresa finitura || Fraise finition || Schlichtfraeser || Чистовая фреза || 精加工刀具 || फिनिशिंग टूल || 仕上げ工具 || أداة التشطيب
+Sobremetal desb. (mm) || Roughing allowance (mm) || Sobrematerial desb. (mm) || Sovrametallo (mm) || Surepaisseur (mm) || Aufmass (mm) || Припуск (мм) || 粗加工余量 (mm) || रफिंग छूट (mm) || 荒加工取り代 (mm) || سماح التخشين (مم)
+Passo desb. (%) || Roughing step (%) || Paso desb. (%) || Passo sgross. (%) || Pas ebauche (%) || Schruppschritt (%) || Шаг черн. (%) || 粗加工步距 (%) || रफिंग स्टेप (%) || 荒加工ステップ (%) || خطوة التخشين (%)
+Passo acab. (%) || Finishing step (%) || Paso acab. (%) || Passo finit. (%) || Pas finition (%) || Schlichtschritt (%) || Шаг чист. (%) || 精加工步距 (%) || फिनिशिंग स्टेप (%) || 仕上げステップ (%) || خطوة التشطيب (%)
+Direcao acabamento || Finishing direction || Direccion acabado || Direzione finitura || Direction finition || Schlichtrichtung || Направление чист. || 精加工方向 || फिनिशिंग दिशा || 仕上げ方向 || اتجاه التشطيب
+Limpar fundo || Clear flat || Limpiar fondo || Svuota fondo || Vider le fond || Grund raeumen || Очистить дно || 清理平底 || समतल साफ़ करें || 底面をさらう || تنظيف القاع
+Adicionar operacao || Add operation || Agregar operacion || Aggiungi operazione || Ajouter operation || Operation hinzufuegen || Добавить операцию || 添加操作 || ऑपरेशन जोड़ें || 操作を追加 || إضافة عملية
+Recorte (por fora) || Profile (outside) || Corte (exterior) || Taglio (esterno) || Decoupe (exterieur) || Kontur (aussen) || Вырезка (снаружи) || 轮廓切割（外侧） || प्रोफ़ाइल (बाहर) || 輪郭（外側） || قطع (خارجي)
+Recorte (por dentro) || Profile (inside) || Corte (interior) || Taglio (interno) || Decoupe (interieur) || Kontur (innen) || Вырезка (изнутри) || 轮廓切割（内侧） || प्रोफ़ाइल (अंदर) || 輪郭（内側） || قطع (داخلي)
+Recorte (na linha) || Profile (on line) || Corte (en linea) || Taglio (su linea) || Decoupe (sur ligne) || Kontur (auf Linie) || Вырезка (по линии) || 轮廓切割（线上） || प्रोफ़ाइल (लाइन पर) || 輪郭（線上） || قطع (على الخط)
+Rebaixo || Pocket || Vaciado || Svotamento || Poche || Tasche || Выборка || 型腔 || पॉकेट || ポケット || جيب
+V-Carve || V-Carve || V-Carve || V-Carve || Gravure en V || V-Carve || V-гравировка || V型雕刻 || V-कार्व || Vカーブ || نقش V
+Gravacao || Engrave || Grabado || Incisione || Gravure || Gravur || Гравировка || 雕刻 || उत्कीर्णन || 彫刻 || حفر
+Furacao || Drill || Taladrado || Foratura || Percage || Bohren || Сверление || 钻孔 || ड्रिल || 穴あけ || ثقب
+Transforme uma imagem em relevo ou adicione uma operacao primeiro. || Convert an image to relief or add an operation first. || Convierta una imagen en relieve o agregue una operacion primero. || Trasforma un'immagine in rilievo o aggiungi un'operazione prima. || Convertissez une image en relief ou ajoutez d'abord une operation. || Wandeln Sie zuerst ein Bild in ein Relief um oder fuegen Sie eine Operation hinzu. || Сначала преобразуйте изображение в рельеф или добавьте операцию. || 请先将图像转换为浮雕或添加操作。 || पहले छवि को रिलीफ में बदलें या कोई ऑपरेशन जोड़ें। || 先に画像をレリーフに変換するか操作を追加してください。 || حوّل صورة إلى نقش أو أضف عملية أولاً.
+Nova operacao (camada/selecao) || New operation (layer/selection) || Nueva operacion (capa/seleccion) || Nuova operazione (livello/selezione) || Nouvelle operation (calque/selection) || Neue Operation (Ebene/Auswahl) || Новая операция (слой/выделение) || 新操作（图层/选区） || नया ऑपरेशन (परत/चयन) || 新規操作（レイヤー/選択） || عملية جديدة (طبقة/تحديد)
+Fresa da operacao || Operation tool || Fresa de la operacion || Utensile operazione || Fraise de l'operation || Operationsfraeser || Фреза операции || 操作刀具 || ऑपरेशन टूल || 操作工具 || أداة العملية
+Pontes (recorte) || Tabs (profile) || Puentes (corte) || Ponti (taglio) || Ponts (decoupe) || Stege (Kontur) || Перемычки || 连接桥 || टैब (प्रोफ़ाइल) || タブ（輪郭） || جسور (قطع)
+Plano || Flat || Plano || Piatto || Plat || Flach || Плоский || 平面 || समतल || フラット || مسطح
+Arredondado || Round || Redondeado || Arrotondato || Arrondi || Gerundet || Скругленный || 圆弧 || गोल || ラウンド || مستدير
+Chanfrado || Bevel || Biselado || Smussato || Chanfreine || Gefast || Скошенный || 斜面 || बेवेल || 面取り || مشطوف
+Somar || Add || Sumar || Somma || Ajouter || Addieren || Сложить || 相加 || जोड़ें || 加算 || جمع
+Subtrair || Subtract || Restar || Sottrai || Soustraire || Subtrahieren || Вычесть || 相减 || घटाएं || 減算 || طرح
+Mais alto || Merge highest || Mas alto || Piu alto || Plus haut || Hoechster || Максимум || 取高 || अधिकतम || 高い方 || الأعلى
+Mais baixo || Merge lowest || Mas bajo || Piu basso || Plus bas || Niedrigster || Минимум || 取低 || न्यूनतम || 低い方 || الأدنى
+Adicionar ao relevo || Add to relief || Agregar al relieve || Aggiungi al rilievo || Ajouter au relief || Zum Relief hinzufuegen || Добавить к рельефу || 添加到浮雕 || रिलीफ में जोड़ें || レリーフに追加 || إضافة إلى النقش
+Remover || Remove || Quitar || Rimuovi || Retirer || Entfernen || Удалить || 移除 || हटाएं || 削除 || إزالة
+Selecione uma figura ou texto fechado no desenho. || Select a closed shape or text in the design. || Seleccione una figura o texto cerrado en el diseno. || Seleziona una figura o testo chiuso nel disegno. || Selectionnez une forme ou un texte ferme dans le dessin. || Waehlen Sie eine geschlossene Form oder einen Text im Entwurf. || Выберите замкнутую фигуру или текст на рисунке. || 请在设计中选择闭合图形或文本。 || डिज़ाइन में कोई बंद आकृति या टेक्स्ट चुनें। || デザインで閉じた図形またはテキストを選択してください。 || اختر شكلاً مغلقاً أو نصاً في التصميم.
+Componentes (figuras / textos) || Components (shapes / text) || Componentes (figuras / textos) || Componenti (forme / testi) || Composants (formes / texte) || Komponenten (Formen / Text) || Компоненты (фигуры / текст) || 组件（图形/文本） || घटक (आकृतियाँ / टेक्स्ट) || コンポーネント（図形 / テキスト） || المكونات (الأشكال / النص)

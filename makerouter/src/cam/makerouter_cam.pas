@@ -330,6 +330,12 @@ begin
     Errors.Add(T.Name + ': inicio deve ficar entre o topo e a profundidade final');
   if not MRFinite(T.Allowance) or (T.Allowance < 0) or (T.Allowance > 10) then
     Errors.Add(T.Name + ': sobremetal de 0 a 10 mm');
+  if T.Kind = tpRelief then
+  begin
+    if T.Dirty or (Length(T.Moves) = 0) then
+      Errors.Add(T.Name + ': relevo desatualizado ou vazio; recalcule os percursos');
+    Exit(Errors.Count = N);
+  end;
   if Length(T.ShapeIds) = 0 then Errors.Add(T.Name + ': nenhuma forma selecionada');
   Closed := MRToolpathPaths(P, T, True);
   All := MRToolpathPaths(P, T, False);
@@ -773,6 +779,11 @@ begin
   B := TMRBuilder.Create;
   try
     if not MRValidateToolpath(P, T, Errors) then raise Exception.Create(Errors[0]);
+    if T.Kind = tpRelief then
+    begin
+      T.Dirty := False;
+      Exit;
+    end;
     Tool := P.Tools[T.Tool];
     B.TravelZ := P.Material.TravelZ;
     B.Feed := Tool.Feed;

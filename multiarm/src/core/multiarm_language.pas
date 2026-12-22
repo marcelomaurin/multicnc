@@ -20,7 +20,7 @@ const
   MA_LANGUAGE_FORMAT = 'MultiArm.Language';
   MA_LANGUAGE_SCHEMA = 1;
   { muda quando um comando entra, sai ou muda de assinatura }
-  MA_LANGUAGE_VERSION = '0.1';
+  MA_LANGUAGE_VERSION = '0.2';
 
   MA_PAS_KEYWORDS: array[0..42] of string = (
     'and', 'array', 'begin', 'break', 'case', 'chr', 'const', 'continue', 'div', 'do', 'downto', 'else', 'end',
@@ -30,20 +30,27 @@ const
   { palavras restantes, com o mesmo tratamento na IDE }
   MA_PAS_KEYWORDS_MORE: array[0..2] of string = ('while', 'with', 'xor');
 
-  MA_PAS_TYPES: array[0..6] of TMAPasCommand = (
+  MA_PAS_TYPES: array[0..10] of TMAPasCommand = (
     (Obj: ''; Decl: 'Integer'; Help: 'Numero inteiro.'),
     (Obj: ''; Decl: 'Int64'; Help: 'Numero inteiro grande.'),
     (Obj: ''; Decl: 'Double'; Help: 'Numero com casas decimais.'),
     (Obj: ''; Decl: 'Boolean'; Help: 'True ou False.'),
     (Obj: ''; Decl: 'string'; Help: 'Texto.'),
     (Obj: ''; Decl: 'Char'; Help: 'Uma letra.'),
-    (Obj: ''; Decl: 'Byte'; Help: 'Numero de 0 a 255.')
+    (Obj: ''; Decl: 'Byte'; Help: 'Numero de 0 a 255.'),
+    (Obj: ''; Decl: 'TObjeto'; Help: 'Objeto detectado pela visao (Id, Nome, X, Y, Z, Angulo, Largura, Comprimento, Altura, Confianca, Duvidoso).'),
+    (Obj: ''; Decl: 'TObjetos'; Help: 'Lista de objetos detectados (array of TObjeto).'),
+    (Obj: ''; Decl: 'TLugar'; Help: 'Posicao livre calculada em uma area (Id, Area, X, Y, Livre).'),
+    (Obj: ''; Decl: 'TTrajetoria'; Help: 'Trajetoria calculada sem mover o robo (Id, X, Y, Z, Valida, Erro, Motivo).')
   );
 
-  MA_PAS_OBJECT_HELP: array[0..2] of TMAPasCommand = (
+  MA_PAS_OBJECT_HELP: array[0..5] of TMAPasCommand = (
     (Obj: 'Robo'; Decl: ''; Help: 'O braco: movimentos, velocidade e posicao atual.'),
     (Obj: 'Garra'; Decl: ''; Help: 'A garra do braco.'),
-    (Obj: 'Esteira'; Decl: ''; Help: 'A esteira onde o braco anda, se houver.')
+    (Obj: 'Esteira'; Decl: ''; Help: 'A esteira onde o braco anda, se houver.'),
+    (Obj: 'Camera'; Decl: ''; Help: 'Selecao e captura de imagem da camera.'),
+    (Obj: 'Visao'; Decl: ''; Help: 'Deteccao de objetos na mesa pela camera.'),
+    (Obj: 'Areas'; Decl: ''; Help: 'Areas de trabalho e lugares livres na mesa.')
   );
 
   MA_PAS_BUILTINS: array[0..36] of TMAPasCommand = (
@@ -144,7 +151,7 @@ begin
 end;
 
 function LanguageToJSON: string;
-var Root, O: TJSONObject; A, M: TJSONArray; I, K: Integer;
+var Root, O: TJSONObject; A, M: TJSONArray; I, K, N: Integer;
 begin
   Root := TJSONObject.Create(['format', MA_LANGUAGE_FORMAT, 'schema_version', MA_LANGUAGE_SCHEMA,
     'language_version', MA_LANGUAGE_VERSION]);
@@ -155,7 +162,24 @@ begin
     for I := 0 to High(MA_PAS_KEYWORDS_MORE) do A.Add(MA_PAS_KEYWORDS_MORE[I]);
     A := TJSONArray.Create; Root.Add('types', A);
     for I := 0 to High(MA_PAS_TYPES) do
-      A.Add(TJSONObject.Create(['name', MA_PAS_TYPES[I].Decl, 'kind', 'basic', 'help', MA_PAS_TYPES[I].Help]));
+    begin
+      O := TJSONObject.Create(['name', MA_PAS_TYPES[I].Decl]);
+      A.Add(O);
+      M := TJSONArray.Create;
+      for K := 0 to High(MA_PAS_FIELDS) do
+        if MA_PAS_FIELDS[K].Obj = MA_PAS_TYPES[I].Decl then
+        begin
+          N := Pos(':', MA_PAS_FIELDS[K].Decl);
+          M.Add(TJSONObject.Create(['name', Copy(MA_PAS_FIELDS[K].Decl, 1, N - 1),
+            'type', Trim(Copy(MA_PAS_FIELDS[K].Decl, N + 1, MaxInt)), 'help', MA_PAS_FIELDS[K].Help]));
+        end;
+      if MA_PAS_TYPES[I].Decl = 'TObjetos' then O.Add('kind', 'array')
+      else if M.Count > 0 then O.Add('kind', 'record')
+      else O.Add('kind', 'basic');
+      O.Add('help', MA_PAS_TYPES[I].Help);
+      if MA_PAS_TYPES[I].Decl = 'TObjetos' then O.Add('element', 'TObjeto');
+      if M.Count > 0 then O.Add('fields', M) else M.Free;
+    end;
     A := TJSONArray.Create; Root.Add('objects', A);
     for K := 0 to High(MA_PAS_OBJECT_HELP) do
     begin

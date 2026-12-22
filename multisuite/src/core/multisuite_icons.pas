@@ -33,7 +33,7 @@ type
     sikWand, sikFit, sikLayers, sikExport, sikNew, sikZoomIn, sikZoomOut,
     { ferramentas novas (no fim: os ordinais aparecem em caches) }
     sikMakePCB, sikRouterPCB, sikMakeRouter, sikTrim, sikStar, sikProject,
-    sikRevolve, sikThread, sikSweep, sikArm
+    sikRevolve, sikThread, sikSweep, sikArm, sikRouterArt, sikLine
   );
 
   { sifNone    - apenas o glifo, ocupando toda a area
@@ -900,6 +900,24 @@ begin
         Pn.Circle(10.5, 10.5, 6.5);
         Pn.Line(15.5, 15.5, 20.5, 20.5);
         Pn.Line(7.5, 10.5, 13.5, 10.5);
+      end;
+
+    sikRouterArt:
+      begin
+        { bloco de madeira com relevo 3D esculpido e fresa V/esferica }
+        Pn.RoundBox(2.5, 13, 21.5, 21, 1.5, False);
+        Pn.Poly([4.5, 17, 8, 13.5, 12, 16, 16, 13.5, 19.5, 17], False);
+        Pn.RoundBox(9.5, 1.5, 14.5, 5.5, 1, False);
+        Pn.Line(10.5, 5.5, 12, 11);
+        Pn.Line(13.5, 5.5, 12, 11);
+      end;
+
+    sikLine:
+      begin
+        { segmento de reta com dois pontos de ancoragem }
+        Pn.Line(5, 19, 19, 5);
+        Pn.Circle(5, 19, 2);
+        Pn.Circle(19, 5, 2);
       end;
   end;
 end;

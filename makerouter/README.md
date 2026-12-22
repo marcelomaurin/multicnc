@@ -10,6 +10,11 @@
 > **importação DXF/SVG** (etapa 2 Desenho). **Ainda não tem** relevo 3D (fase 6). O andamento
 > está em [docs/TAREFA.md](docs/TAREFA.md).
 
+> **22/12/2026:** Integração com o **RouterArt** (`routerart -> makerouter -> multicnc`): o
+> MakeRouter agora abre/importa projetos `.rart` (arte vetorial do RouterArt) preservando a
+> madeira e as fresas escolhidas para o cálculo de desbaste e rotas, permitindo reutilizar a
+> mesma arte em madeiras diferentes.
+
 | | |
 |---|---|
 | ![Percursos](../imgs/Makerouter02.png) | ![Simulação](../imgs/Makerouter03.png) |

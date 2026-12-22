@@ -55,7 +55,8 @@ type
     LayerEditor: TPanel;
 
     { objeto }
-    PnlText, PnlImage, PnlShape, PnlNoSel: TPanel;
+    PnlObjLayer, PnlLayerSwatch, PnlText, PnlImage, PnlShape, PnlNoSel: TPanel;
+    CbObjLayer: TComboBox;
     MemoText: TMemo;
     CbFont: TComboBox;
     ChkBold, ChkItalic: TCheckBox;
@@ -67,9 +68,9 @@ type
     EdSides: TSpinEdit;
     EdCorner: TFloatSpinEdit;
     EdTextRot, EdSlant, EdArc, EdEffSize, EdEffAngle: TFloatSpinEdit;
-    EdStarInner, EdGearModule, EdGearBore, EdTabW, EdTabSp: TFloatSpinEdit;
+    EdStarInner, EdGearModule, EdGearBore, EdStrokeW, EdTabW, EdTabSp: TFloatSpinEdit;
     LblGear: TLabel;
-    ChkLocked: TCheckBox;
+    ChkLocked, ChkPenSens: TCheckBox;
     TextTimer: TTimer;
 
     { materiais }
@@ -164,6 +165,7 @@ type
     procedure ShowLayer(L: Integer);
     procedure TextChange(Sender: TObject);
     procedure TextTimerFire(Sender: TObject);
+    procedure ObjectLayerChange(Sender: TObject);
     procedure ObjectParamChange(Sender: TObject);
     procedure MaterialSelect(Sender: TObject);
     procedure MaterialApplyClick(Sender: TObject);
@@ -360,10 +362,11 @@ var
   T: TLATool;
   Y: Integer;
 const
-  Icons: array[TLATool] of TSuiteIconKind = (sikPointer, sikRect, sikCircle, sikPolygon, sikPen, sikText,
-    sikGear, sikStar);
+  Icons: array[TLATool] of TSuiteIconKind = (sikPointer, sikRect, sikCircle, sikPolygon, sikLine, sikPen,
+    sikText, sikGear, sikStar);
   Hints: array[TLATool] of string = ('Selecionar e mover (V)', 'Retangulo (R)', 'Elipse (E)',
-    'Poligono (P)', 'Linha / polilinha: clique os pontos; duplo clique termina (L)', 'Texto (T)',
+    'Poligono (P)', 'Linha / polilinha: clique os pontos; duplo clique termina (L)',
+    'Caneta (K): desenho livre com sensibilidade a pressao do tablet', 'Texto (T)',
     'Engrenagem (G): aumentar o tamanho acrescenta dentes do mesmo modulo', 'Estrela (S)');
 begin
   P := NewPanel(Self, alLeft, 54, clSuiteCard);
@@ -475,11 +478,33 @@ begin
   Sc.VertScrollBar.Tracking := True;
   AParent := Sc;
   PnlNoSel := NewPanel(AParent, alClient, 0, clSuiteCard);
-  with NewLabel(PnlNoSel, 'Selecione um objeto na area de trabalho para editar texto, imagem ou forma.', 12, 14, 340) do
+  with NewLabel(PnlNoSel, 'Selecione um objeto na area de trabalho para editar camada, texto, imagem ou forma.', 12, 14, 340) do
   begin
     Height := 40;
     WordWrap := True;
   end;
+
+  { camada do objeto }
+  PnlObjLayer := NewPanel(AParent, alTop, 70, clSuiteCard);
+  with TSuiteSectionTitle.CreateTitle(Self, 'CAMADA', sikLayers, ArtAccent) do
+  begin
+    Parent := PnlObjLayer; SetBounds(12, 6, 300, 22);
+  end;
+  PnlLayerSwatch := TPanel.Create(Self);
+  PnlLayerSwatch.Parent := PnlObjLayer;
+  PnlLayerSwatch.BevelOuter := bvNone;
+  PnlLayerSwatch.BorderStyle := bsSingle;
+  PnlLayerSwatch.ParentBackground := False;
+  PnlLayerSwatch.ParentColor := False;
+  PnlLayerSwatch.SetBounds(12, 34, 24, 26);
+  CbObjLayer := TComboBox.Create(Self);
+  CbObjLayer.Parent := PnlObjLayer;
+  CbObjLayer.Style := csDropDownList;
+  CbObjLayer.DropDownCount := 15;
+  CbObjLayer.SetBounds(42, 34, 314, 26);
+  CbObjLayer.Hint := 'Muda a camada dos objetos selecionados';
+  CbObjLayer.ShowHint := True;
+  CbObjLayer.OnChange := @ObjectLayerChange;
 
   { texto }
   PnlText := NewPanel(AParent, alTop, 282, clSuiteCard);
@@ -571,7 +596,7 @@ begin
     12, Y + 96, 344, 30, sbsSoft, ArtAccent, sikSave, @SaveFilteredClick);
 
   { forma }
-  PnlShape := NewPanel(AParent, alTop, 180, clSuiteCard);
+  PnlShape := NewPanel(AParent, alTop, 232, clSuiteCard);
   with TSuiteSectionTitle.CreateTitle(Self, 'FORMA', sikPolygon, ArtAccent) do
   begin
     Parent := PnlShape; SetBounds(12, 6, 300, 22);
@@ -597,11 +622,24 @@ begin
   NewLabel(PnlShape, 'Furo (mm)', 244, 76, 112);
   EdGearBore := NewFloat(PnlShape, 244, 94, 112, 0, 500, 2, @ObjectParamChange);
   LblGear := NewLabel(PnlShape, '', 12, 124, 344);
-  ChkLocked.SetBounds(12, 148, 340, 24);
+  NewLabel(PnlShape, 'Espessura contorno (mm)', 12, 144, 168);
+  EdStrokeW := NewFloat(PnlShape, 12, 162, 110, 0, 50, 2, @ObjectParamChange);
+  EdStrokeW.Hint := '0 = linha simples; > 0 = contorno com espessura em mm';
+  EdStrokeW.ShowHint := True;
+  ChkPenSens := TCheckBox.Create(Self);
+  ChkPenSens.Parent := PnlShape;
+  ChkPenSens.Caption := 'Pressao da caneta';
+  ChkPenSens.Hint := 'Ajusta a espessura do risco conforme a pressao da caneta/tablet';
+  ChkPenSens.ShowHint := True;
+  ChkPenSens.Checked := True;
+  ChkPenSens.SetBounds(140, 164, 210, 24);
+  ChkPenSens.OnChange := @ObjectParamChange;
+  ChkLocked.SetBounds(12, 198, 340, 24);
   ChkLocked.OnChange := @ObjectParamChange;
 
-  { ordem de cima para baixo: texto, imagem, forma }
-  PnlText.Top := 0;
+  { ordem de cima para baixo: camada, texto, imagem, forma }
+  PnlObjLayer.Top := 0;
+  PnlText.Top := PnlObjLayer.Top + PnlObjLayer.Height + 1;
   PnlImage.Top := PnlText.Top + PnlText.Height + 1;
   PnlShape.Top := PnlImage.Top + PnlImage.Height + 1;
 
@@ -905,16 +943,72 @@ procedure TLaserArtForm.RefreshObjectPanel;
 var
   Sel: TList;
   S: TLAShape;
+  I, FirstLayer: Integer;
+  SameLayer: Boolean;
+  ItemText: string;
 begin
   FUpdating := True;
   try
     Sel := Editor.Selection;
     if Sel.Count = 1 then S := TLAShape(Sel[0]) else S := nil;
+    PnlNoSel.Visible := (Sel.Count = 0) and (Editor.Tool <> ltPen);
+    PnlObjLayer.Visible := Sel.Count > 0;
     PnlText.Visible := (S <> nil) and (S.Kind = skText);
     PnlImage.Visible := (S <> nil) and (S.Kind = skImage);
-    PnlShape.Visible := (S <> nil);
-    PnlNoSel.Visible := S = nil;
-    if S = nil then Exit;
+    PnlShape.Visible := (S <> nil) or ((Sel.Count = 0) and (Editor.Tool = ltPen));
+    if Sel.Count > 0 then
+    begin
+      CbObjLayer.Items.BeginUpdate;
+      try
+        CbObjLayer.Items.Clear;
+        for I := 0 to LA_LAYER_COUNT - 1 do
+        begin
+          ItemText := Format('C%.2d - %s', [I, LayerModeName(Doc.Layers[I].Mode)]);
+          if Doc.Layers[I].Calibrated then
+            ItemText := ItemText + Format(' (%.0f mm/min, %.0f%%)',
+              [Doc.Layers[I].Speed, Doc.Layers[I].PowerMax], InvariantFS);
+          CbObjLayer.Items.Add(ItemText);
+        end;
+      finally
+        CbObjLayer.Items.EndUpdate;
+      end;
+      FirstLayer := TLAShape(Sel[0]).Layer;
+      SameLayer := True;
+      for I := 1 to Sel.Count - 1 do
+        if TLAShape(Sel[I]).Layer <> FirstLayer then
+        begin
+          SameLayer := False;
+          Break;
+        end;
+      if SameLayer then
+      begin
+        CbObjLayer.ItemIndex := EnsureRange(FirstLayer, 0, LA_LAYER_COUNT - 1);
+        PnlLayerSwatch.Color := LayerColor(FirstLayer);
+      end
+      else
+      begin
+        CbObjLayer.ItemIndex := -1;
+        PnlLayerSwatch.Color := clSuiteCard;
+      end;
+    end;
+    if S = nil then
+    begin
+      if (Sel.Count = 0) and (Editor.Tool = ltPen) then
+      begin
+        EdSides.Enabled := False;
+        EdCorner.Enabled := False;
+        EdStarInner.Enabled := False;
+        EdGearModule.Enabled := False;
+        EdGearBore.Enabled := False;
+        ChkLocked.Enabled := False;
+        LblGear.Caption := '';
+        EdStrokeW.Enabled := True;
+        EdStrokeW.Value := Editor.PenWidth;
+        ChkPenSens.Checked := Editor.PenSensitivity;
+      end;
+      Exit;
+    end;
+    ChkLocked.Enabled := True;
     if S.Kind = skText then
     begin
       if MemoText.Text <> S.Text then MemoText.Text := S.Text;
@@ -952,6 +1046,9 @@ begin
     EdSides.Value := S.Sides;
     EdCorner.Enabled := S.Kind = skRect;
     EdCorner.Value := S.CornerRadius;
+    EdStrokeW.Enabled := S.Kind <> skImage;
+    EdStrokeW.Value := S.StrokeWidth;
+    ChkPenSens.Checked := Editor.PenSensitivity;
     ChkLocked.Checked := S.Locked;
   finally
     FUpdating := False;
@@ -1093,8 +1190,10 @@ procedure TLaserArtForm.ToolClick(Sender: TObject);
 begin
   Editor.Tool := TLATool(TControl(Sender).Tag);
   RefreshTools;
+  RefreshObjectPanel;
   case Editor.Tool of
     ltLine: SetStatus('Linha: clique os pontos. Clique no primeiro ponto para fechar; duplo clique ou Enter termina; Esc cancela.');
+    ltPen: SetStatus('Caneta: desenhe livremente (suporta pressao de tablet; espessura ajustavel na aba Objeto).');
     ltText: SetStatus('Texto: clique onde o texto deve comecar e edite na aba Objeto.');
     ltSelect: SetStatus('Selecionar: clique ou arraste. Shift adiciona a selecao; setas movem 1 mm (Shift: 10 mm).');
   else
@@ -1727,6 +1826,7 @@ begin
   LayerList.Invalidate;
   Editor.PreviewJob := nil;
   if Sender = EdInterval then Editor.InvalidatePreviews;
+  RefreshObjectPanel;
   SetModified(True);
 end;
 
@@ -1853,8 +1953,22 @@ end;
 procedure TLaserArtForm.ObjectParamChange(Sender: TObject);
 var
   S: TLAShape;
+  I, J: Integer;
+  Ratio: Double;
 begin
-  if FUpdating or (Editor.Selection.Count <> 1) then Exit;
+  if FUpdating then Exit;
+  if Sender = ChkPenSens then
+  begin
+    Editor.PenSensitivity := ChkPenSens.Checked;
+    Exit;
+  end;
+  if (Sender = EdStrokeW) and (Editor.Selection.Count <> 1) then
+  begin
+    if Editor.Tool = ltPen then
+      Editor.PenWidth := Max(0.1, EdStrokeW.Value);
+    Exit;
+  end;
+  if Editor.Selection.Count <> 1 then Exit;
   S := TLAShape(Editor.Selection[0]);
   PushUndo('obj' + TComponent(Sender).Name + IntToStr(PtrInt(Sender)));
   if (Sender = CbFont) or (Sender = ChkBold) or (Sender = ChkItalic) then
@@ -1899,11 +2013,40 @@ begin
     S.Sides := EdSides.Value
   else if Sender = EdCorner then
     S.CornerRadius := EdCorner.Value
+  else if Sender = EdStrokeW then
+  begin
+    if S.Kind = skPen then
+    begin
+      if (S.StrokeWidth > 0) and (EdStrokeW.Value > 0) then
+      begin
+        Ratio := EdStrokeW.Value / S.StrokeWidth;
+        for I := 0 to High(S.LocalWidths) do
+          for J := 0 to High(S.LocalWidths[I]) do
+            S.LocalWidths[I][J] := Max(0.05, S.LocalWidths[I][J] * Ratio);
+      end;
+      S.StrokeWidth := Max(0.1, EdStrokeW.Value);
+      Editor.PenWidth := S.StrokeWidth;
+    end
+    else
+      S.StrokeWidth := Max(0.0, EdStrokeW.Value);
+  end
   else if Sender = ChkLocked then
     S.Locked := ChkLocked.Checked;
   EditorChange(nil);
   RefreshPropBar;
   Editor.Invalidate;
+end;
+
+procedure TLaserArtForm.ObjectLayerChange(Sender: TObject);
+var
+  L: Integer;
+begin
+  if FUpdating or (Editor.Selection.Count = 0) then Exit;
+  L := CbObjLayer.ItemIndex;
+  if (L < 0) or (L >= LA_LAYER_COUNT) then Exit;
+  Editor.SetSelectionLayer(L);
+  ShowLayer(L);
+  SetStatus(Format('Camada atual: C%.2d', [L]));
 end;
 
 { ---------------------------------------------------------------------------- }
@@ -2252,6 +2395,7 @@ begin
     VK_E: Editor.Tool := ltEllipse;
     VK_P: Editor.Tool := ltPolygon;
     VK_L: Editor.Tool := ltLine;
+    VK_K: Editor.Tool := ltPen;
     VK_T: Editor.Tool := ltText;
     VK_G: Editor.Tool := ltGear;
     VK_S: Editor.Tool := ltStar;

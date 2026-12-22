@@ -22,17 +22,18 @@ unit laserart_editor;
 interface
 
 uses
+  {$IFDEF WINDOWS} Windows, Messages, {$ENDIF}
   Classes, SysUtils, Math, Types, Controls, Graphics, LCLType, LCLIntf,
   laserart_model, laserart_geom, laserart_imaging, laserart_output;
 
 type
-  TLATool = (ltSelect, ltRect, ltEllipse, ltPolygon, ltLine, ltText, ltGear, ltStar);
+  TLATool = (ltSelect, ltRect, ltEllipse, ltPolygon, ltLine, ltPen, ltText, ltGear, ltStar);
   TRectArray = array of TRect;
   TLACursorEvent = procedure(Sender: TObject; X, Y: Double) of object;
 
   TLAEditor = class(TCustomControl)
   private type
-    TDragMode = (dmNone, dmMove, dmScale, dmMarquee, dmCreate, dmPan);
+    TDragMode = (dmNone, dmMove, dmScale, dmMarquee, dmCreate, dmPan, dmPen);
     TOrig = record
       S: TLAShape;
       X, Y, W, H: Double;
@@ -57,6 +58,13 @@ type
     FCreated: TLAShape;
     FPoly: array of TLAPoint;
     FHoverW: TLAPoint;
+    FPenWidth: Double;
+    FPenSensitivity: Boolean;
+    FPenPressure: Double;
+    FHasTabletPressure: Boolean;
+    FPenPts: array of TLAPoint;
+    FPenWidths: array of Double;
+    FLastPenTick: QWord;
     FChangeNotified: Boolean;
     FFitted: Boolean;
     FOnBeforeChange, FOnChange, FOnSelectionChange, FOnToolChange: TNotifyEvent;
@@ -83,7 +91,11 @@ type
     procedure SelectionChanged;
     procedure SnapshotSelection;
     procedure UpdateCreated(const W: TLAPoint; Shift: TShiftState);
+    function CalcPenWidth(Pressure: Double): Double;
   protected
+    {$IFDEF WINDOWS}
+    procedure WndProc(var Message: TMessage); override;
+    {$ENDIF}
     procedure Paint; override;
     procedure Resize; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -114,6 +126,9 @@ type
     procedure SetSelectionAngle(A: Double);
     procedure BringSelection(ToFront: Boolean);
     procedure FinishPolyline(Close: Boolean);
+    procedure BeginPenStroke(const W: TLAPoint; Pressure: Double);
+    procedure AddPenPoint(const W: TLAPoint; Pressure: Double);
+    procedure EndPenStroke;
     procedure CancelTool;
     procedure DocumentReplaced;
     procedure InvalidatePreviews;
@@ -126,6 +141,9 @@ type
     property LockRatio: Boolean read FLockRatio write FLockRatio;
     property PolygonSides: Integer read FPolygonSides write FPolygonSides;
     property DefaultFont: string read FDefaultFont write FDefaultFont;
+    property PenWidth: Double read FPenWidth write FPenWidth;
+    property PenSensitivity: Boolean read FPenSensitivity write FPenSensitivity;
+    property PenPressure: Double read FPenPressure;
     property ViewScale: Double read FScale;
     property OnBeforeChange: TNotifyEvent read FOnBeforeChange write FOnBeforeChange;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
@@ -165,6 +183,9 @@ begin
   FOffY := 600;
   FCurrentLayer := 0;
   FPolygonSides := 6;
+  FPenWidth := 2.0;
+  FPenSensitivity := True;
+  FPenPressure := 0.5;
   FDefaultFont := {$IFDEF WINDOWS}'Arial'{$ELSE}'Sans'{$ENDIF};
   FHandle := -1;
   DoubleBuffered := True;
@@ -190,6 +211,8 @@ begin
   FSel.Clear;
   FCreated := nil;
   SetLength(FPoly, 0);
+  SetLength(FPenPts, 0);
+  SetLength(FPenWidths, 0);
   FDrag := dmNone;
   SetPreviewJob(nil);
   SelectionChanged;
@@ -452,25 +475,58 @@ end;
 
 procedure TLAEditor.DrawShape(C: TCanvas; S: TLAShape; Dim, Selected: Boolean);
 var
-  P: TLAPaths;
-  I: Integer;
+  P, Rib: TLAPaths;
+  I, J: Integer;
   Col: TColor;
+  SPts: array of TPoint;
 begin
   if S.Kind = skImage then
   begin
     DrawImagePreview(C, S, Dim);
     Exit;
   end;
-  P := ShapeWorldPaths(S);
   Col := LayerColor(S.Layer);
   if Dim then Col := Lighten(Col, 0.65);
+  if S.Kind = skPen then
+  begin
+    Rib := ShapeStrokePaths(S, 0);
+    C.Brush.Style := bsSolid;
+    C.Brush.Color := Col;
+    C.Pen.Color := Col;
+    C.Pen.Width := 1;
+    C.Pen.Style := psSolid;
+    for I := 0 to High(Rib) do
+    begin
+      if Length(Rib[I].Pts) < 3 then Continue;
+      SetLength(SPts, Length(Rib[I].Pts));
+      for J := 0 to High(Rib[I].Pts) do
+        SPts[J] := W2S(Rib[I].Pts[J].X, Rib[I].Pts[J].Y);
+      C.Polygon(SPts, True);   { o cruzamento do risco tambem fica cheio }
+    end;
+    if Selected then
+    begin
+      C.Brush.Style := bsClear;
+      C.Pen.Color := RGB3(37, 99, 235);
+      C.Pen.Style := psDash;
+      P := ShapeWorldPaths(S);
+      for I := 0 to High(P) do
+        DrawPathScreen(C, P[I]);
+      C.Pen.Style := psSolid;
+    end;
+    Exit;
+  end;
+  P := ShapeWorldPaths(S);
   C.Pen.Color := Col;
-  C.Pen.Width := 1;
+  if S.StrokeWidth > 0 then
+    C.Pen.Width := Max(1, Round(S.StrokeWidth * FScale))
+  else
+    C.Pen.Width := 1;
   if Selected then C.Pen.Style := psDash else C.Pen.Style := psSolid;
   C.Brush.Style := bsClear;
   for I := 0 to High(P) do
     DrawPathScreen(C, P[I]);
   C.Pen.Style := psSolid;
+  C.Pen.Width := 1;
 end;
 
 procedure TLAEditor.DrawPreviewJob(C: TCanvas);
@@ -582,9 +638,31 @@ end;
 procedure TLAEditor.DrawToolFeedback(C: TCanvas);
 var
   A, B: TPoint;
-  I: Integer;
+  I, J: Integer;
   Pts: array of TPoint;
+  Tmp: TLAPath;
+  Rib: TLAPaths;
 begin
+  if (FDrag = dmPen) and (Length(FPenPts) >= 2) then
+  begin
+    Tmp.Pts := FPenPts;
+    Tmp.Closed := False;
+    Rib := ExpandPathRibbon(Tmp, FPenWidths);
+    C.Brush.Style := bsSolid;
+    C.Brush.Color := LayerColor(FCurrentLayer);
+    C.Pen.Color := LayerColor(FCurrentLayer);
+    C.Pen.Width := 1;
+    C.Pen.Style := psSolid;
+    for I := 0 to High(Rib) do
+    begin
+      if Length(Rib[I].Pts) < 3 then Continue;
+      SetLength(Pts, Length(Rib[I].Pts));
+      for J := 0 to High(Rib[I].Pts) do
+        Pts[J] := W2S(Rib[I].Pts[J].X, Rib[I].Pts[J].Y);
+      C.Polygon(Pts, True);
+    end;
+    Exit;
+  end;
   if FDrag = dmMarquee then
   begin
     A := W2S(FDownW.X, FDownW.Y);
@@ -1067,7 +1145,14 @@ end;
 
 procedure TLAEditor.CancelTool;
 begin
-  if Length(FPoly) > 0 then
+  if FDrag = dmPen then
+  begin
+    FDrag := dmNone;
+    SetLength(FPenPts, 0);
+    SetLength(FPenWidths, 0);
+    Invalidate;
+  end
+  else if Length(FPoly) > 0 then
   begin
     SetLength(FPoly, 0);
     Invalidate;
@@ -1077,6 +1162,176 @@ begin
   else
     ClearSelection;
 end;
+
+function TLAEditor.CalcPenWidth(Pressure: Double): Double;
+var
+  P, BaseW: Double;
+begin
+  BaseW := Max(0.1, FPenWidth);
+  if not FPenSensitivity then
+    Exit(BaseW);
+  P := EnsureRange(Pressure, 0.0, 1.0);
+  Result := BaseW * (0.15 + 0.85 * P);
+end;
+
+procedure TLAEditor.BeginPenStroke(const W: TLAPoint; Pressure: Double);
+begin
+  FDrag := dmPen;
+  SetLength(FPenPts, 1);
+  SetLength(FPenWidths, 1);
+  FPenPts[0] := W;
+  FPenWidths[0] := CalcPenWidth(Pressure);
+  FLastPenTick := GetTickCount64;
+  Invalidate;
+end;
+
+procedure TLAEditor.AddPenPoint(const W: TLAPoint; Pressure: Double);
+var
+  N: Integer;
+begin
+  if FDrag <> dmPen then Exit;
+  N := Length(FPenPts);
+  if (N > 0) and (Hypot(W.X - FPenPts[N - 1].X, W.Y - FPenPts[N - 1].Y) < Max(0.1, 0.25 / Max(0.1, FScale))) then
+    Exit;
+  SetLength(FPenPts, N + 1);
+  SetLength(FPenWidths, N + 1);
+  FPenPts[N] := W;
+  FPenWidths[N] := CalcPenWidth(Pressure);
+  Invalidate;
+end;
+
+procedure TLAEditor.EndPenStroke;
+var
+  S: TLAShape;
+  B: TLABox;
+  W, H: Double;
+begin
+  if FDrag = dmPen then FDrag := dmNone;
+  if Length(FPenPts) = 0 then Exit;
+  if Length(FPenPts) = 1 then
+  begin
+    SetLength(FPenPts, 2);
+    SetLength(FPenWidths, 2);
+    FPenPts[1] := LAPoint(FPenPts[0].X + 0.05, FPenPts[0].Y + 0.05);
+    FPenWidths[1] := FPenWidths[0];
+  end;
+  BeforeChange;
+  S := TLAShape.Create(skPen);
+  S.Layer := FCurrentLayer;
+  S.Name := 'Caneta';
+  S.StrokeWidth := Max(0.1, FPenWidth);
+  SetLength(S.Local, 1);
+  S.Local[0].Pts := Copy(FPenPts);
+  S.Local[0].Closed := False;
+  B := PathsBox(S.Local);
+  NormalizePaths(S.Local, W, H);
+  SetLength(S.LocalWidths, 1);
+  S.LocalWidths[0] := Copy(FPenWidths);
+  S.LocalW := Max(W, 0.01);
+  S.LocalH := Max(H, 0.01);
+  S.W := S.LocalW;
+  S.H := S.LocalH;
+  S.X := B.X1;
+  S.Y := B.Y1;
+  FDoc.Add(S);
+  SetLength(FPenPts, 0);
+  SetLength(FPenWidths, 0);
+  FSel.Clear;
+  FSel.Add(S);
+  Changed;
+  SelectionChanged;
+end;
+
+{$IFDEF WINDOWS}
+const
+  LA_WM_POINTERUPDATE = $0245;
+  LA_WM_POINTERDOWN   = $0246;
+  LA_WM_POINTERUP     = $0247;
+  LA_PT_PEN           = 3;
+  LA_PEN_MASK_PRESSURE = $00000001;
+
+type
+  TPointerInfo = record
+    pointerType: DWORD;
+    pointerId: UINT32;
+    frameId: UINT32;
+    pointerFlags: UINT32;
+    sourceDevice: THandle;
+    hwndTarget: HWND;
+    ptPixelLocation: TPoint;
+    ptHimetricLocation: TPoint;
+    ptPixelLocationRaw: TPoint;
+    ptHimetricLocationRaw: TPoint;
+    dwTime: DWORD;
+    historyCount: UINT32;
+    InputData: Int32;
+    dwKeyStates: DWORD;
+    PerformanceCount: UInt64;
+    ButtonChangeType: Int32;
+  end;
+
+  TPointerPenInfo = record
+    pointerInfo: TPointerInfo;
+    penFlags: UINT32;
+    penMask: UINT32;
+    pressure: UINT32;
+    rotation: UINT32;
+    tiltX: Int32;
+    tiltY: Int32;
+  end;
+
+  TGetPointerTypeFn = function(pointerId: UINT32; out pointerType: DWORD): BOOL; stdcall;
+  TGetPointerPenInfoFn = function(pointerId: UINT32; out penInfo: TPointerPenInfo): BOOL; stdcall;
+
+var
+  PointerProcsLoaded: Boolean = False;
+  GetPointerTypeFn: TGetPointerTypeFn = nil;
+  GetPointerPenInfoFn: TGetPointerPenInfoFn = nil;
+
+procedure EnsurePointerProcs;
+var
+  H: HMODULE;
+begin
+  if PointerProcsLoaded then Exit;
+  PointerProcsLoaded := True;
+  H := GetModuleHandle('user32.dll');
+  if H = 0 then H := LoadLibrary('user32.dll');
+  if H <> 0 then
+  begin
+    Pointer(GetPointerTypeFn) := GetProcAddress(H, 'GetPointerType');
+    Pointer(GetPointerPenInfoFn) := GetProcAddress(H, 'GetPointerPenInfo');
+  end;
+end;
+
+procedure TLAEditor.WndProc(var Message: TMessage);
+var
+  PId: UINT32;
+  PType: DWORD;
+  PenInfo: TPointerPenInfo;
+begin
+  if (Message.Msg = LA_WM_POINTERDOWN) or (Message.Msg = LA_WM_POINTERUPDATE) or (Message.Msg = LA_WM_POINTERUP) then
+  begin
+    EnsurePointerProcs;
+    if Assigned(GetPointerTypeFn) and Assigned(GetPointerPenInfoFn) then
+    begin
+      PId := LoWord(Message.WParam);
+      if GetPointerTypeFn(PId, PType) and (PType = LA_PT_PEN) then
+      begin
+        if GetPointerPenInfoFn(PId, PenInfo) then
+        begin
+          { so o toque liga a pressao; a caneta pairando nao }
+          if Message.Msg = LA_WM_POINTERDOWN then FHasTabletPressure := True;
+          if (PenInfo.penMask and LA_PEN_MASK_PRESSURE) <> 0 then
+            FPenPressure := EnsureRange(PenInfo.pressure / 1024.0, 0.0, 1.0);
+        end;
+      end
+      else if Message.Msg = LA_WM_POINTERDOWN then
+        FHasTabletPressure := False;
+    end;
+  end;
+  inherited WndProc(Message);
+end;
+{$ENDIF}
 
 { ---------------------------------------------------------------------------- }
 { Mouse                                                                        }
@@ -1163,6 +1418,13 @@ begin
         FPoly[High(FPoly)] := W;
         FHoverW := W;
         Invalidate;
+      end;
+    ltPen:
+      begin
+        if FHasTabletPressure then
+          BeginPenStroke(W, FPenPressure)
+        else
+          BeginPenStroke(W, 0.5);
       end;
     ltText:
       begin
@@ -1294,6 +1556,20 @@ begin
         Invalidate;
         if Assigned(FOnSelectionChange) then FOnSelectionChange(Self);
       end;
+    dmPen:
+      begin
+        if FHasTabletPressure then
+          AddPenPoint(W, FPenPressure)
+        else
+        begin
+          { sem tablet: sensibilidade suave pela velocidade do movimento }
+          DX := Hypot(W.X - FLastW.X, W.Y - FLastW.Y);
+          DY := Max(1, Int64(GetTickCount64) - Int64(FLastPenTick));
+          FLastW := W;
+          FLastPenTick := GetTickCount64;
+          AddPenPoint(W, EnsureRange(0.85 - (DX / DY) * 2.5, 0.2, 0.95));
+        end;
+      end;
   else
     if Length(FPoly) > 0 then
     begin
@@ -1358,7 +1634,12 @@ begin
           SelectionChanged;
         end;
       end;
+    dmPen:
+      EndPenStroke;
   end;
+  { cada toque da caneta avisa de novo (WM_POINTERDOWN). Sem zerar aqui, o
+    proximo risco com o mouse usaria a ultima pressao da caneta }
+  FHasTabletPressure := False;
   Invalidate;
 end;
 

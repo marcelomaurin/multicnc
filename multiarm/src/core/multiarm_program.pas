@@ -41,14 +41,23 @@ type
     Speed: Double;       // fracao da velocidade maxima, 0 < v <= 1
     Gripper: Double;     // curso da garra (mm ou graus)
     WaitMs: Integer;
+    Breakpoint: Boolean;
   end;
   TMASteps = array of TMAStep;
+
+  TMASnapshot = record
+    Name, Description: string;
+    Steps: TMASteps;
+  end;
 
   TMAProgram = class
   private
     FSteps: TMASteps;
     FProfile: TAIRobotModel;
     FModified: Boolean;
+    FUndoStack, FRedoStack: array of TMASnapshot;
+    function CaptureSnapshot: TMASnapshot;
+    procedure RestoreSnapshot(const Snap: TMASnapshot);
     function GetStep(I: Integer): TMAStep;
     procedure SetStep(I: Integer; const AValue: TMAStep);
     procedure CheckIndex(I: Integer);
@@ -63,6 +72,12 @@ type
     procedure Insert(AIndex: Integer; const AStep: TMAStep);
     procedure Delete(AIndex: Integer);
     procedure Move(AFrom, ATo: Integer);
+    procedure PushUndo;
+    function CanUndo: Boolean;
+    function CanRedo: Boolean;
+    function Undo: Boolean;
+    function Redo: Boolean;
+    procedure ClearHistory;
     { troca o robo; os passos ficam (a validacao aponta os incompativeis) }
     procedure SetProfile(AModel: TAIRobotModel);
     function RobotId: string;
@@ -324,6 +339,7 @@ begin
       O := TJSONObject.Create;
       O.Add('kind', MA_STEP_KIND_IDS[FSteps[I].Kind]);
       O.Add('name', FSteps[I].Name);
+      if FSteps[I].Breakpoint then O.Add('breakpoint', True);
       case FSteps[I].Kind of
         mskMove:
           begin
@@ -383,6 +399,7 @@ begin
         NewSteps[I] := Default(TMAStep);
         NewSteps[I].Kind := Kind;
         NewSteps[I].Name := O.Get('name', '');
+        NewSteps[I].Breakpoint := O.Get('breakpoint', False);
         NewSteps[I].Speed := 1;
         case Kind of
           mskMove:
@@ -407,6 +424,7 @@ begin
       FSteps := NewSteps;
       Name := Root.Get('name', 'Sequencia');
       Description := Root.Get('description', '');
+      ClearHistory;
       FModified := False;
       Result := True;
     except on E: Exception do AError := 'Arquivo invalido: ' + E.Message; end;
@@ -439,6 +457,99 @@ begin
     except on E: Exception do begin AError := E.Message; Exit; end; end;
     Result := LoadFromJSON(S.Text, AError);
   finally S.Free; end;
+end;
+
+function TMAProgram.CaptureSnapshot: TMASnapshot;
+var
+  I: Integer;
+begin
+  Result.Name := Name;
+  Result.Description := Description;
+  SetLength(Result.Steps, Length(FSteps));
+  for I := 0 to High(FSteps) do
+  begin
+    Result.Steps[I] := FSteps[I];
+    Result.Steps[I].Joints := Copy(FSteps[I].Joints);
+  end;
+end;
+
+procedure TMAProgram.RestoreSnapshot(const Snap: TMASnapshot);
+var
+  I: Integer;
+begin
+  Name := Snap.Name;
+  Description := Snap.Description;
+  SetLength(FSteps, Length(Snap.Steps));
+  for I := 0 to High(Snap.Steps) do
+  begin
+    FSteps[I] := Snap.Steps[I];
+    FSteps[I].Joints := Copy(Snap.Steps[I].Joints);
+  end;
+  FModified := True;
+end;
+
+procedure TMAProgram.PushUndo;
+var
+  I, N: Integer;
+begin
+  N := Length(FUndoStack);
+  if N >= 50 then
+  begin
+    for I := 0 to N - 2 do
+      FUndoStack[I] := FUndoStack[I + 1];
+    Dec(N);
+  end;
+  SetLength(FUndoStack, N + 1);
+  FUndoStack[N] := CaptureSnapshot;
+  SetLength(FRedoStack, 0);
+end;
+
+function TMAProgram.CanUndo: Boolean;
+begin
+  Result := Length(FUndoStack) > 0;
+end;
+
+function TMAProgram.CanRedo: Boolean;
+begin
+  Result := Length(FRedoStack) > 0;
+end;
+
+function TMAProgram.Undo: Boolean;
+var
+  NU, NR: Integer;
+  Snap: TMASnapshot;
+begin
+  NU := Length(FUndoStack);
+  if NU = 0 then Exit(False);
+  NR := Length(FRedoStack);
+  SetLength(FRedoStack, NR + 1);
+  FRedoStack[NR] := CaptureSnapshot;
+  Snap := FUndoStack[NU - 1];
+  SetLength(FUndoStack, NU - 1);
+  RestoreSnapshot(Snap);
+  Result := True;
+end;
+
+function TMAProgram.Redo: Boolean;
+var
+  NU, NR: Integer;
+  Snap: TMASnapshot;
+begin
+  NR := Length(FRedoStack);
+  if NR = 0 then Exit(False);
+  NU := Length(FUndoStack);
+  SetLength(FUndoStack, NU + 1);
+  FUndoStack[NU] := CaptureSnapshot;
+  Snap := FRedoStack[NR - 1];
+  SetLength(FRedoStack, NR - 1);
+  RestoreSnapshot(Snap);
+  Result := True;
+end;
+
+procedure TMAProgram.ClearHistory;
+begin
+  SetLength(FUndoStack, 0);
+  SetLength(FRedoStack, 0);
 end;
 
 initialization

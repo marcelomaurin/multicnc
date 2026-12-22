@@ -663,6 +663,13 @@ begin
     Ids := MRAddImportToProject(P, MRImportDXFText(DXF(DLine(-500, 0, 500, 0), 4)), 'x', Msg);
     Check(Near(P.ShapeById(Ids[0]).Bounds.MinX, -480, 1e-6) and (Pos('maior que o material', Msg) > 0),
       'importar: fora do material centraliza e avisa');
+    { tpRelief: exige percurso calculado }
+    T := TMRToolpath.Create(tpRelief);
+    T.Name := 'Relevo'; T.Tool := 0; T.Depth := 5;
+    P.AddToolpath(T);
+    Msg := '';
+    try MRGenerate(P, T); except on E: Exception do Msg := E.Message; end;
+    Check(Msg <> '', 'tpRelief vazio/desatualizado pede para recalcular');
   finally
     P.Free;
   end;

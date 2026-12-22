@@ -51,6 +51,14 @@ function PointInPaths(const P: TLAPaths; X, Y: Double): Boolean;
 function DistanceToPaths(const P: TLAPaths; X, Y: Double): Double;
 function NormalizePaths(var P: TLAPaths; out W, H: Double): Boolean;
 function RotatePoint(const P, C: TLAPoint; AngleDeg: Double): TLAPoint;
+function OffsetPath(const P: TLAPath; Dist: Double): TLAPath;
+function ExpandPathRibbon(const P: TLAPath; const Widths: array of Double): TLAPaths;
+const
+  { 50 mm (maximo da tela) com o menor passo, 0,05 mm: nunca deixa vaos }
+  LA_MAX_STROKE_PASSES = 1001;
+{ Step > 0: passadas paralelas (modo Linha). Step = 0: borda do traco, que pode
+  se sobrepor; para preencher use StrokeRegion (laserart_stroke). }
+function ShapeStrokePaths(S: TLAShape; Step: Double = 0): TLAPaths;
 
 implementation
 
@@ -273,7 +281,7 @@ begin
         end;
         AddClosed(Result, Pts);
       end;
-    skPath, skText:
+    skPath, skText, skPen:
       begin
         if (S.LocalW <= 0) and (S.LocalH <= 0) then Exit;
         if S.LocalW > 0 then SX := S.W / S.LocalW else SX := 1;
@@ -697,6 +705,198 @@ begin
       end;
       Put(PointAt(B));
       SetLength(Result, Out_ + 1); Result[Out_] := Piece; Inc(Out_);
+    end;
+  end;
+end;
+
+function OffsetPathVar(const P: TLAPath; const Dists: array of Double): TLAPath;
+var
+  N, I, PrevI, NextI: Integer;
+  T1X, T1Y, T2X, T2Y, L1, L2: Double;
+  N1X, N1Y, N2X, N2Y, MX, MY, ML, Dot, Sc, D: Double;
+begin
+  Result.Closed := P.Closed;
+  N := Length(P.Pts);
+  SetLength(Result.Pts, N);
+  if N = 0 then Exit;
+  if N = 1 then
+  begin
+    Result.Pts[0] := P.Pts[0];
+    Exit;
+  end;
+  for I := 0 to N - 1 do
+  begin
+    if I <= High(Dists) then D := Dists[I] else if Length(Dists) > 0 then D := Dists[0] else D := 0;
+    if D = 0 then
+    begin
+      Result.Pts[I] := P.Pts[I];
+      Continue;
+    end;
+    if P.Closed then
+    begin
+      PrevI := (I - 1 + N) mod N;
+      NextI := (I + 1) mod N;
+    end
+    else
+    begin
+      PrevI := Max(0, I - 1);
+      NextI := Min(N - 1, I + 1);
+    end;
+    T1X := P.Pts[I].X - P.Pts[PrevI].X; T1Y := P.Pts[I].Y - P.Pts[PrevI].Y;
+    L1 := Hypot(T1X, T1Y);
+    T2X := P.Pts[NextI].X - P.Pts[I].X; T2Y := P.Pts[NextI].Y - P.Pts[I].Y;
+    L2 := Hypot(T2X, T2Y);
+    if (L1 <= 1e-9) and (L2 <= 1e-9) then
+    begin
+      Result.Pts[I] := P.Pts[I];
+      Continue;
+    end;
+    if L1 > 1e-9 then begin N1X := -T1Y / L1; N1Y := T1X / L1; end else begin N1X := -T2Y / L2; N1Y := T2X / L2; end;
+    if L2 > 1e-9 then begin N2X := -T2Y / L2; N2Y := T2X / L2; end else begin N2X := N1X; N2Y := N1Y; end;
+    MX := N1X + N2X; MY := N1Y + N2Y;
+    ML := Hypot(MX, MY);
+    if ML < 1e-6 then
+    begin
+      MX := N2X; MY := N2Y; Sc := 1.0;
+    end
+    else
+    begin
+      MX := MX / ML; MY := MY / ML;
+      Dot := MX * N2X + MY * N2Y;
+      if Dot < 0.4 then Sc := 2.5 else Sc := 1.0 / Dot;
+    end;
+    Result.Pts[I] := LAPoint(P.Pts[I].X + MX * D * Sc, P.Pts[I].Y + MY * D * Sc);
+  end;
+end;
+
+function OffsetPath(const P: TLAPath; Dist: Double): TLAPath;
+var
+  Dists: array of Double;
+  I: Integer;
+begin
+  SetLength(Dists, Length(P.Pts));
+  for I := 0 to High(Dists) do Dists[I] := Dist;
+  Result := OffsetPathVar(P, Dists);
+end;
+
+function ExpandPathRibbon(const P: TLAPath; const Widths: array of Double): TLAPaths;
+var
+  N, I: Integer;
+  HalfPos, HalfNeg: array of Double;
+  OuterP, InnerP, Rib: TLAPath;
+  W: Double;
+begin
+  SetLength(Result, 0);
+  N := Length(P.Pts);
+  if N < 2 then Exit;
+  SetLength(HalfPos, N);
+  SetLength(HalfNeg, N);
+  for I := 0 to N - 1 do
+  begin
+    if I <= High(Widths) then W := Widths[I]
+    else if Length(Widths) > 0 then W := Widths[0]
+    else W := 0;
+    W := Max(0.01, W);
+    HalfPos[I] := W * 0.5;
+    HalfNeg[I] := -W * 0.5;
+  end;
+  OuterP := OffsetPathVar(P, HalfPos);
+  InnerP := OffsetPathVar(P, HalfNeg);
+  if P.Closed and (N >= 3) then
+  begin
+    SetLength(Result, 2);
+    OuterP.Closed := True;
+    InnerP.Closed := True;
+    Result[0] := OuterP;
+    Result[1] := InnerP;
+  end
+  else
+  begin
+    SetLength(Result, 1);
+    Rib.Closed := True;
+    SetLength(Rib.Pts, 2 * N);
+    for I := 0 to N - 1 do Rib.Pts[I] := OuterP.Pts[I];
+    for I := 0 to N - 1 do Rib.Pts[N + I] := InnerP.Pts[N - 1 - I];
+    Result[0] := Rib;
+  end;
+end;
+
+function ShapeStrokePaths(S: TLAShape; Step: Double): TLAPaths;
+var
+  WP, Rib: TLAPaths;
+  I, J, K, Passes, Out_: Integer;
+  WArr, DArr: array of Double;
+  WScale, MaxW, F, D: Double;
+
+  procedure AppendPath(const Q: TLAPath);
+  begin
+    SetLength(Result, Out_ + 1);
+    Result[Out_] := Q;
+    Inc(Out_);
+  end;
+
+begin
+  WP := ShapeWorldPaths(S);
+  if (S.Kind <> skPen) and (S.StrokeWidth <= 0) then
+    Exit(WP);
+  SetLength(Result, 0);
+  Out_ := 0;
+  if S.Kind = skPen then
+  begin
+    if (S.LocalW > 0) and (S.LocalH > 0) then
+      WScale := Sqrt((S.W / S.LocalW) * (S.H / S.LocalH))
+    else
+      WScale := 1.0;
+    for I := 0 to High(WP) do
+    begin
+      if Length(WP[I].Pts) < 2 then Continue;
+      SetLength(WArr, Length(WP[I].Pts));
+      MaxW := 0.1;
+      for J := 0 to High(WP[I].Pts) do
+      begin
+        if (I <= High(S.LocalWidths)) and (J <= High(S.LocalWidths[I])) then
+          WArr[J] := Max(0.05, S.LocalWidths[I][J] * WScale)
+        else
+          WArr[J] := Max(0.1, S.StrokeWidth);
+        if WArr[J] > MaxW then MaxW := WArr[J];
+      end;
+      if Step <= 0 then
+      begin
+        Rib := ExpandPathRibbon(WP[I], WArr);
+        for K := 0 to High(Rib) do AppendPath(Rib[K]);
+      end
+      else
+      begin
+        Passes := EnsureRange(Ceil(MaxW / Step) + 1, 2, LA_MAX_STROKE_PASSES);
+        SetLength(DArr, Length(WP[I].Pts));
+        for K := 0 to Passes - 1 do
+        begin
+          F := -0.5 + K / (Passes - 1);
+          for J := 0 to High(WP[I].Pts) do DArr[J] := F * WArr[J];
+          AppendPath(OffsetPathVar(WP[I], DArr));
+        end;
+      end;
+    end;
+  end
+  else
+  begin
+    for I := 0 to High(WP) do
+    begin
+      if Length(WP[I].Pts) < 2 then Continue;
+      if Step <= 0 then
+      begin
+        Rib := ExpandPathRibbon(WP[I], [S.StrokeWidth]);
+        for K := 0 to High(Rib) do AppendPath(Rib[K]);
+      end
+      else
+      begin
+        Passes := EnsureRange(Ceil(S.StrokeWidth / Step) + 1, 2, LA_MAX_STROKE_PASSES);
+        for K := 0 to Passes - 1 do
+        begin
+          D := (-0.5 + K / (Passes - 1)) * S.StrokeWidth;
+          AppendPath(OffsetPath(WP[I], D));
+        end;
+      end;
     end;
   end;
 end;

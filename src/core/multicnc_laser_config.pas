@@ -115,6 +115,82 @@ begin
     [ModeName, Pwr, Feed, Settings.PassCount, AirStr], InvariantFS);
 end;
 
+function IsFeedMotionLine(const ACode: string): Boolean;
+var
+  S: string;
+  P, I: Integer;
+  InParen: Boolean;
+begin
+  S := '';
+  InParen := False;
+  for I := 1 to Length(ACode) do
+  begin
+    if ACode[I] = '(' then InParen := True
+    else if (ACode[I] = ')') and InParen then InParen := False
+    else if not InParen then S := S + ACode[I];
+  end;
+  S := UpperCase(TrimLeft(S));
+  Result := False;
+  if Length(S) < 2 then Exit;
+  if S[1] <> 'G' then Exit;
+  P := 2;
+  if (P <= Length(S)) and (S[P] = '0') then Inc(P);
+  if (P <= Length(S)) and (S[P] in ['1', '2', '3']) then
+  begin
+    Inc(P);
+    Result := (P > Length(S)) or not (S[P] in ['0'..'9']);
+  end;
+end;
+
+function ReplaceFeedWord(const ALine: string; AFeed: Double): string;
+var
+  I, N, NumStart, NumEnd, CodeEnd: Integer;
+  InParen: Boolean;
+  C: Char;
+  CodePart, FeedStr: string;
+begin
+  Result := ALine;
+  N := Length(ALine);
+  CodeEnd := N;
+  InParen := False;
+  for I := 1 to N do
+  begin
+    C := ALine[I];
+    if C = '(' then InParen := True
+    else if (C = ')') and InParen then InParen := False
+    else if (C = ';') and not InParen then
+    begin
+      CodeEnd := I - 1;
+      Break;
+    end;
+  end;
+  CodePart := Copy(ALine, 1, CodeEnd);
+  if not IsFeedMotionLine(CodePart) then Exit;
+
+  InParen := False;
+  I := 1;
+  while I <= CodeEnd do
+  begin
+    C := ALine[I];
+    if C = '(' then begin InParen := True; Inc(I); Continue; end;
+    if (C = ')') and InParen then begin InParen := False; Inc(I); Continue; end;
+    if not InParen and (UpCase(C) = 'F') then
+    begin
+      NumStart := I + 1;
+      if (NumStart <= CodeEnd) and (ALine[NumStart] in ['0'..'9', '.']) then
+      begin
+        NumEnd := NumStart;
+        while (NumEnd <= CodeEnd) and (ALine[NumEnd] in ['0'..'9', '.']) do
+          Inc(NumEnd);
+        FeedStr := Format('F%.0f', [AFeed], InvariantFS);
+        Result := Copy(ALine, 1, I - 1) + FeedStr + Copy(ALine, NumEnd, MaxInt);
+        Exit;
+      end;
+    end;
+    Inc(I);
+  end;
+end;
+
 function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings): TStringList;
 var
   Pass, I, SVal: Integer;
@@ -163,11 +239,8 @@ begin
         Line := LaserCmd + Copy(Line, 3, MaxInt);
 
       // Substituicao de velocidade se habilitado
-      if Settings.OverrideSpeeds and ((Copy(Line, 1, 3) = 'G1 ') or (Copy(Line, 1, 3) = 'G2 ') or (Copy(Line, 1, 3) = 'G3 ')) then
-      begin
-        if Pos(' F', Line) > 0 then
-          Line := Line + Format(' F%.0f', [EffectiveFeed], InvariantFS);
-      end;
+      if Settings.OverrideSpeeds then
+        Line := ReplaceFeedWord(Line, EffectiveFeed);
 
       Result.Add(Line);
     end;

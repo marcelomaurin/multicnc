@@ -40,7 +40,7 @@
    <Filename Value="multiarm" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../core;../view;../../../multisuite/src/core;../../../src/shared;../../../src/core;../../../src/transports;../../../../CHATGPT/pacote/AI Input/AISerial;../../../../CHATGPT/pacote/AI Industrial;../../../third_party/chatgpt/AIRobot;../../../../CHATGPT/pacote/AI;../../../third_party/chatgpt/AIUnified;$(LazarusDir)/components/PascalScript/Source" />
+   <OtherUnitFiles Value="../core;../view;../../../multisuite/src/core;../../../src/shared;../../../src/core;../../../src/transports;../../../../CHATGPT/pacote/AI Input/AISerial;../../../../CHATGPT/pacote/AI Industrial;../../../third_party/chatgpt/AIRobot;../../../third_party/chatgpt/AIVision;../../../third_party/chatgpt/AIJoystick;../../../../CHATGPT/pacote/AI;../../../third_party/chatgpt/AIUnified;$(LazarusDir)/components/PascalScript/Source" />
    <IncludeFiles Value="$(LazarusDir)/components/PascalScript/Source" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>

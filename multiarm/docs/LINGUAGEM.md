@@ -32,7 +32,7 @@ Diferenças, conferidas no interpretador:
 ```pascal
 TObjeto = record
   Id: Integer; Nome: string;
-  X, Y, Z: Double;                       // centro e topo, em mm, na base do robô
+  X, Y, Z: Double;                       // centro e topo, em mm, na base do robô; para pegar, desça a Z - Altura / 2
   Angulo, Largura, Comprimento, Altura: Double;
   Confianca: Double;                     // 0 a 100
   Duvidoso: Boolean;                     // encostado em outro ou cortado pela borda

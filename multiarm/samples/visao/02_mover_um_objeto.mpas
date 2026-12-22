@@ -2,10 +2,37 @@ program MoverUmObjeto;
 { Leva um objeto ensinado com o nome "peca" para um lugar livre da saida. }
 const
   ALTURA_SEGURA = 80;
+  DEGRAU = 10;
 var
   Lista: TObjetos;
   Peca: TObjeto;
   Lugar: TLugar;
+  ZPega: Double;
+
+{ O braco pode mover um servo por vez: em degraus pequenos a garra desce quase
+  na vertical, sem encostar na mesa nem empurrar o objeto }
+procedure Descer(X, Y, Z: Double);
+var
+  Altura: Double;
+begin
+  Altura := ALTURA_SEGURA;
+  while Altura - DEGRAU > Z do
+  begin
+    Altura := Altura - DEGRAU;
+    Robo.MoverPara(X, Y, Altura);
+  end;
+  Robo.MoverPara(X, Y, Z);
+end;
+
+procedure Subir(X, Y, Z: Double);
+begin
+  while Z + DEGRAU < ALTURA_SEGURA do
+  begin
+    Z := Z + DEGRAU;
+    Robo.MoverPara(X, Y, Z);
+  end;
+  Robo.MoverPara(X, Y, ALTURA_SEGURA);
+end;
 
 procedure IrAte(X, Y: Double);
 var
@@ -30,15 +57,16 @@ begin
   if not Lugar.Livre then
     Falhar('Area de saida cheia');
 
+  ZPega := Peca.Z - Peca.Altura / 2; { Z e o topo: fecha no meio da altura }
   Garra.Abrir;
   IrAte(Peca.X, Peca.Y);
-  Robo.MoverPara(Peca.X, Peca.Y, Peca.Z);
+  Descer(Peca.X, Peca.Y, ZPega);
   Garra.Fechar;
-  Robo.MoverPara(Peca.X, Peca.Y, ALTURA_SEGURA);
+  Subir(Peca.X, Peca.Y, ZPega);
   IrAte(Lugar.X, Lugar.Y);
-  Robo.MoverPara(Lugar.X, Lugar.Y, Peca.Z);
+  Descer(Lugar.X, Lugar.Y, ZPega);
   Garra.Abrir;
-  Robo.MoverPara(Lugar.X, Lugar.Y, ALTURA_SEGURA);
+  Subir(Lugar.X, Lugar.Y, ZPega);
   Areas.Ocupar(Lugar);
   Robo.Inicio;
 end.

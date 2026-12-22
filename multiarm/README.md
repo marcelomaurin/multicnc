@@ -1,10 +1,8 @@
 # MultiArm — automação com braços robóticos
 
-> **Estado (21/12/2026):** ensina, salva e reproduz sequências em simulação e tem os drivers
-> seriais do **Doctor** e de **braços com tradutor de comandos** (ainda não ensaiados na
-> placa real). Padrão de comandos em [docs/PADRAO_COMANDOS.md](docs/PADRAO_COMANDOS.md).
-> Ainda não existem visão, IA nem simulador 3D com colisão; a fila completa está em
-> [docs/tasks.md](docs/tasks.md). Interface nos 11 idiomas da suíte.
+> **Estado (22/12/2026):** ensina, salva e reproduz sequências em simulação, executa scripts Pascal (`.mpas`) com visão (câmera, calibração, áreas e trajetória) e tem os drivers seriais do **Doctor** e de **braços com tradutor de comandos** (ainda não ensaiados na placa real). Padrão de comandos em [docs/PADRAO_COMANDOS.md](docs/PADRAO_COMANDOS.md). Interface nos 11 idiomas da suíte.
+> A visão só foi testada com imagens de arquivo e sintéticas. Ainda não existem simulador 3D com colisão nem
+> identificação de peças por IA; a fila completa está em [docs/tasks.md](docs/tasks.md).
 
 ## Usar
 
@@ -36,7 +34,7 @@
    **Para a sequência**, abrir e salvar `.mas`, **Traduzir** para o protocolo de outro braço e
    **Editor de comandos...** (protocolos dos braços e comandos do usuário). Abaixo, a sequência convertida
    em programa `.mpas` ([docs/LINGUAGEM.md](docs/LINGUAGEM.md)).
-6. **Visão**: lista do que ainda vai entrar (câmeras, calibração, peça, correção e conferência).
+6. **Visão**: cadastro de câmeras (arquivo, webcam ou Kinect), calibração da mesa (4+ pontos), mesa vazia e áreas (`Areas.Definir`), ensino de objetos por retângulo, teste de detecção e prévia de trajetória no braço. Os exemplos prontos ficam em `samples/visao/` (`01_testar_deteccao.mpas` a `04_separar_por_tipo.mpas`) e são copiados junto com o aplicativo no instalador.
 
 **PARAR (Esc)** interrompe a sequência e o envio de comandos (no Doctor não há comando de parada:
 o movimento em andamento termina na placa). Ele não substitui a parada de emergência física do
@@ -55,15 +53,26 @@ aberta com `multiarm --file <arquivo.marm>` ou pela bandeja da MultiSuite.
   quando o driver informa **concluído**: recebido não basta. Rejeição, falha, cancelamento ou
   perda de comunicação interrompem a sequência. A falha precisa ser reconhecida, e o robô volta
   desabilitado.
+- **Vigia de pessoa (ajuda visual):** opcional na etapa Visão, vigia uma área cadastrada (com mesa
+  calibrada e foto da mesa vazia), interrompe o movimento ao detectar mudança na zona ou perda de
+  imagem (`sem detector de corpo`) e divide movimentos no Doctor em trechos de até 10° na ordem
+  das juntas; só libera por clique explícito do operador. Braço que entra na zona também dispara.
+  O operador escolhe a área: nenhuma vem escolhida. A vigia não liga com o robô em movimento, e
+  câmera simulada ou foto não serve para o robô real. Com a imagem atrasada, o envio espera; depois
+  de 1 s, a vigia dispara. Abrir a porta do Doctor (conectar, detectar, ler ou calibrar a esteira)
+  também depende da zona livre.
+  **Não é proteção de segurança:** a câmera erra e atrasa; corte de energia físico e distância
+  segura continuam obrigatórios.
 
 ## Desenvolvimento
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/core` | `multiarm_catalog` (catálogo e estágio), `multiarm_program` (sequência e `.marm`), `multiarm_runner` (executor determinístico) |
+| `src/core` | `multiarm_catalog`, `multiarm_program`, `multiarm_runner`, `multiarm_guard` (vigia de pessoa) |
 | `src/view` | `multiarm_view` (vista ortográfica do braço no Canvas) |
 | `src/app` | `multiarm.lpi` e a tela no padrão da suíte (`multiarm_main`) |
-| `tests` | `test_multiarm_core` (console) e `test_multiarm_ui` (interface, `--shots <pasta>` grava capturas) |
+| `samples/visao` | exemplos `.mpas` de detecção, transferência, esvaziamento de área e separação por tipo |
+| `tests` | `test_multiarm_core`, `test_multiarm_ide`, `test_multiarm_pascal`, `test_multiarm_vision` (console) e `test_multiarm_ui` (interface, `--shots <pasta>` grava capturas) |
 | `docs` | requisitos, arquitetura, referências e a fila de tarefas |
 
 O modelo do robô, o contrato de driver, o driver de teste e a validação são da biblioteca

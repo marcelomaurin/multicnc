@@ -7,9 +7,11 @@ Leia README.md, REQUISITOS.md, ARQUITETURA.md e PROTOCOLOS_E_REFERENCIAS.md ante
 ## Fase 0 — descoberta e portabilidade
 - [x] D01 **LIB** — Inventariar TAI_Arm_robot, Viewer, pacote industrial, entradas, visão, scripts e componentes de automação existentes; produzir matriz reutilizar/estender/criar. Aceite: caminhos, símbolos e testes reais.
   - Feito em 20/12/2026, CHATGPT `1e0128d`: `pacote/DOC/AI Industrial/ROBOTICA_INVENTARIO.md`. Achados: `aiarm_robot.pas` mistura modelo, cinemática e GLScene (sem teste); não há contrato de driver, drivers comerciais, calibração, fusão nem motor de script na biblioteca; PascalScript existe na instalação do Lazarus (candidato para L07).
-- [ ] D02 **REF/APP** — Inventariar Robo01, BRobotico, firmware e arquivos mecânicos/eletrônicos Doctor; identificar licença e protocolo de cada versão. Aceite: lista de arquivos e hashes/origem.
+- [x] D02 **REF/APP** — Inventariar Robo01, BRobotico, firmware e arquivos mecânicos/eletrônicos Doctor; identificar licença e protocolo de cada versão. Aceite: lista de arquivos e hashes/origem.
+  - Feito em 22/12/2026: `multiarm/docs/INVENTARIO_DOCTOR.md` e atualização de `multiarm/firmware/README.md` (commit `c740f9cd75e84dc91e8007b861466e283d7b6358`, licença `não informada`, placa Arduino Mega 2560 + pinos + versões das bibliotecas, hashes SHA-256 completos de Robo01, BRobotico, firmware, mecânica e eletrônica).
 - [ ] D03 **APP** — Portar Robo01 para multiarm/src, renomear projeto MultiArm, remover dependências laboratoriais; manter programação por ensino/repetição. Dep.: D01,D02. Aceite: compilação Lazarus e abertura sem conexão física.
 - [ ] D04 **APP** — Portar firmware e projeto mecânico Doctor para multiarm/firmware e multiarm/projects/doctor. Dep.: D02. Aceite: fontes, modelos, instruções, origem verificadas.
+  - Parcial em 22/12/2026: firmware `Transporte_firmware.ino` conferido byte a byte com SHA-256 completo em `multiarm/firmware/README.md`; projeto mecânico ainda não copiado para `multiarm/projects/doctor` (apenas inventariado em `D02`).
 - [ ] D05 **LIB/APP** — Documentar contratos versionados e estratégia Git entre repositórios. Dep.: D01. Aceite: API pública acordada e revisão rastreável.
 
 ## Fase 1 — biblioteca de automação (CHATGPT)

@@ -3,7 +3,7 @@ program test_tray;
 uses Interfaces, Forms, SysUtils, Classes, Controls, StdCtrls, LCLType,
   multisuite_tray_form, multisuite_registry, multisuite_paths;
 var F: TTrayForm; R: TSuiteRegistry; I, J, Count: Integer;
-    T, First: TSuiteTile; Search: TSuiteSearchBox; Key: Word;
+    T, First, ProjTile: TSuiteTile; Search: TSuiteSearchBox; Key: Word;
 procedure Check(OK: Boolean; const Msg: string);
 begin if not OK then raise Exception.Create(Msg); end;
 begin
@@ -14,7 +14,7 @@ begin
     R := TSuiteRegistry.Create;
     try
       Check(not F.Visible, 'starts hidden until requested');
-      Search := nil; First := nil; Count := 0;
+      Search := nil; First := nil; ProjTile := nil; Count := 0;
       for I := 0 to F.ComponentCount - 1 do begin
         if F.Components[I] is TSuiteSearchBox then
           Search := TSuiteSearchBox(F.Components[I]);
@@ -25,6 +25,7 @@ begin
           Check(Assigned(T.OnClick), 'tool can be opened');
           Check(T.GroupTitle <> '', 'tool belongs to visual group');
           if First = nil then First := T;
+          if (ProjTile = nil) and (T.GroupTitle = 'PROJETAR') then ProjTile := T;
           Inc(Count);
         end;
       end;
@@ -68,10 +69,11 @@ begin
       Key := VK_RETURN;
       Search.Edit.OnKeyDown(Search.Edit, Key, []);
       Search.Edit.Text := '';
-      Check(First.Matches('projetar'), 'search matches original group labels');
+      Check(First.Matches('planejar') and (ProjTile <> nil) and ProjTile.Matches('projetar'),
+        'search matches original group labels');
       F.HidePanel;
       Check(not F.Visible, 'panel closes');
-      Writeln('Tray: OK (original panel, 13 current tools, search, keyboard and launcher targets)');
+      Writeln('Tray: OK (original panel, ', R.Count, ' current tools, search, keyboard and launcher targets)');
     finally R.Free; F.Free; end;
   except on E: Exception do begin Writeln('FAIL: ', E.Message); Halt(1); end; end;
 end.

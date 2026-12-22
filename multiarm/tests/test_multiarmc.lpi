@@ -10,7 +10,7 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_multiarmc"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/cli;../src/core;../src/view;../src/app;../../multisuite/src/core;../../src/shared;../../src/core;../../src/transports;../../../CHATGPT/pacote/AI Input/AISerial;../../../CHATGPT/pacote/AI Industrial;../../third_party/chatgpt/AIRobot;../../../CHATGPT/pacote/AI;../../third_party/chatgpt/AIUnified;$(LazarusDir)/components/PascalScript/Source"/><IncludeFiles Value="$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_multiarmc"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../src/cli;../src/core;../src/view;../src/app;../../multisuite/src/core;../../src/shared;../../src/core;../../src/transports;../../../CHATGPT/pacote/AI Input/AISerial;../../../CHATGPT/pacote/AI Industrial;../../third_party/chatgpt/AIRobot;../../third_party/chatgpt/AIVision;../../../CHATGPT/pacote/AI;../../third_party/chatgpt/AIUnified;$(LazarusDir)/components/PascalScript/Source"/><IncludeFiles Value="$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_multiarmc"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
   <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
  </CompilerOptions>

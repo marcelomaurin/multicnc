@@ -43,7 +43,7 @@ type
   end;
 
 { gera (calculando o que estiver desatualizado) e confere os programas }
-function MRBuildPrograms(P: TMRProject; SingleFile: Boolean): TMRPrograms;
+function MRBuildPrograms(P: TMRProject; SingleFile: Boolean; const AOrigin: string = 'MakeRouter'): TMRPrograms;
 { grava em Folder; devolve os nomes completos na ordem de execucao }
 function MRSavePrograms(Progs: TMRPrograms; const Folder, Base: string): TStringList;
 function MRSafeFileName(const S: string): string;
@@ -144,7 +144,7 @@ begin
   end;
 end;
 
-function MRBuildPrograms(P: TMRProject; SingleFile: Boolean): TMRPrograms;
+function MRBuildPrograms(P: TMRProject; SingleFile: Boolean; const AOrigin: string): TMRPrograms;
 var
   Errors: TStringList;
   I, J, K, Stage, Stages, ToolI: Integer;
@@ -224,7 +224,7 @@ begin
           Inc(J);
         until not SingleFile or (J > High(Groups));
         H := SuiteEmptyHeader;
-        H.Origin := 'MakeRouter';
+        if Trim(AOrigin) <> '' then H.Origin := AOrigin else H.Origin := 'MakeRouter';
         H.Machine := 'router';
         H.DatumXY := MR_DATUM_CODES[P.Material.DatumXY];
         H.DatumZ := MR_DATUMZ_CODES[P.Material.DatumZ];

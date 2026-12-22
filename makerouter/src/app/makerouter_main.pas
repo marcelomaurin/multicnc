@@ -16,7 +16,7 @@ uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, CheckLst,
   Dialogs, Graphics, LCLType, laserpcb_geom, makerouter_types, makerouter_project,
   makerouter_cam, makerouter_sim, makerouter_gcode, makerouter_view, makerouter_import,
-  multisuite_controls, multisuite_icons;
+  routeart_project, multisuite_controls, multisuite_icons;
 
 type
   TMakeRouterForm = class(TForm)
@@ -128,6 +128,7 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     { uso pela linha de comando e pelos testes }
+    function ImportRouterArt(const FN: string): Integer;
     procedure OpenFile(const FN: string);
     procedure SetTaskTarget(const FN: string);
     { importa DXF/SVG como polilinhas; devolve quantas formas entraram }
@@ -375,7 +376,7 @@ begin
   B := Button(S, 'Poligono', 166, 98, 140, sikPolygon, @AddShapeClick); B.Tag := Ord(skPolygon);
   B := Button(S, 'Estrela', 16, 140, 140, sikWand, @AddShapeClick); B.Tag := Ord(skStar);
   B := Button(S, 'Texto', 166, 140, 140, sikText, @AddShapeClick); B.Tag := Ord(skText);
-  B := Button(S, 'Importar DXF / SVG...', 16, 182, 290, sikFolder, @ImportClick);
+  B := Button(S, 'Importar DXF / SVG / RART...', 16, 182, 290, sikFolder, @ImportClick);
   B.Hint := 'Vetores de CAD (DXF) ou Inkscape/Illustrator (SVG); texto precisa estar convertido em curvas';
   B.ShowHint := True;
   Button(S, 'Duplicar', 16, 232, 140, sikCopy, @DuplicateClick);
@@ -730,10 +731,57 @@ begin
   Changed(S.KindName + ' adicionado. Edite as medidas ou arraste na vista.');
 end;
 
+function TMakeRouterForm.ImportRouterArt(const FN: string): Integer;
+var
+  RA: TRAProject;
+  I: Integer;
+  Src, Dst: TMRShape;
+begin
+  Result := 0;
+  RA := TRAProject.Create;
+  try
+    RA.LoadFromFile(FN);
+    View.ClearSelection;
+    for I := 0 to RA.Cam.ShapeCount - 1 do
+    begin
+      Src := RA.Cam.Shapes[I];
+      Dst := TMRShape.Create(Src.Kind);
+      Dst.Name := Src.Name;
+      Dst.Closed := Src.Closed;
+      Dst.X := Src.X;
+      Dst.Y := Src.Y;
+      Dst.W := Src.W;
+      Dst.H := Src.H;
+      Dst.Radius := Src.Radius;
+      Dst.Sides := Src.Sides;
+      Dst.Text := Src.Text;
+      Dst.TextHeight := Src.TextHeight;
+      Dst.Points := Copy(Src.Points);
+      P.AddShape(Dst);
+      if Result = 0 then View.SelectOnly(Dst.Id) else View.AddToSelection(Dst.Id);
+      Inc(Result);
+    end;
+    RefreshShapeList;
+    View.FitMaterial;
+    Changed(Format('Arte RouterArt importada (%d forma(s)). Escolha a madeira/fresas e calcule as rotas.', [Result]));
+  finally
+    RA.Free;
+  end;
+end;
+
 function TMakeRouterForm.ImportVectors(const FN: string): Integer;
 var R: TMRImportResult; Ids: TMRIdArray; Msg: string; I: Integer;
 begin
   Result := 0;
+  if SameText(ExtractFileExt(FN), '.rart') then
+  begin
+    try
+      Result := ImportRouterArt(FN);
+    except
+      on E: Exception do ShowError(E);
+    end;
+    Exit;
+  end;
   try
     R := MRImportFile(FN);
     Ids := MRAddImportToProject(P, R, ChangeFileExt(ExtractFileName(FN), ''), Msg);
@@ -755,8 +803,8 @@ var D: TOpenDialog;
 begin
   D := TOpenDialog.Create(Self);
   try
-    D.Title := 'Importar vetores';
-    D.Filter := 'Vetores (DXF, SVG)|*.dxf;*.DXF;*.svg;*.SVG|DXF|*.dxf;*.DXF|SVG|*.svg;*.SVG';
+    D.Title := 'Importar vetores ou arte RouterArt';
+    D.Filter := 'Vetores e Arte (DXF, SVG, RART)|*.dxf;*.DXF;*.svg;*.SVG;*.rart;*.RART|DXF|*.dxf;*.DXF|SVG|*.svg;*.SVG|Arte RouterArt (*.rart)|*.rart;*.RART';
     if P.FileName <> '' then D.InitialDir := ExtractFilePath(P.FileName);
     if D.Execute then
     begin
@@ -1408,6 +1456,17 @@ end;
 procedure TMakeRouterForm.OpenFile(const FN: string);
 begin
   try
+    if SameText(ExtractFileExt(FN), '.rart') then
+    begin
+      while P.ToolpathCount > 0 do P.DeleteToolpath(0);
+      while P.ShapeCount > 0 do P.DeleteShape(0);
+      P.Name := ChangeFileExt(ExtractFileName(FN), '');
+      P.FileName := '';
+      ImportRouterArt(FN);
+      RefreshPathList;
+      ShowStep(0);
+      Exit;
+    end;
     P.LoadFromFile(FN);
     View.ClearSelection;
     LoadMaterialEditor;
@@ -1433,7 +1492,7 @@ var D: TOpenDialog;
 begin
   D := TOpenDialog.Create(Self);
   try
-    D.Filter := 'Projeto MakeRouter|*.mrouter|Todos os arquivos|*';
+    D.Filter := 'Projeto MakeRouter ou Arte RouterArt|*.mrouter;*.rart|Projeto MakeRouter|*.mrouter|Arte RouterArt|*.rart|Todos os arquivos|*';
     if D.Execute then OpenFile(D.FileName);
   finally
     D.Free;

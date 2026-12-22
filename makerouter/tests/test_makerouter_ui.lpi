@@ -10,7 +10,7 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_makerouter_ui"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/core;../src/geom;../src/cam;../src/sim;../src/export;../src/ui;../src/app;../../laserpcb/src/geom;../../makepcb/src/core;../../src/shared;../../src/shared/clipper2;../../multisuite/src/core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_makerouter_ui"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../src/core;../src/geom;../src/cam;../src/sim;../src/export;../src/ui;../src/app;../../routerart/src/core;../../laserart/src/core;../../laserpcb/src/geom;../../makepcb/src/core;../../src/shared;../../src/shared/clipper2;../../multisuite/src/core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_makerouter_ui"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
   <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
  </CompilerOptions>

@@ -9,7 +9,8 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Classes, SysUtils, Math, airobot_model, airobot_driver, airobot_fakedriver,
   multiarm_catalog, multiarm_program, multiarm_runner, multiarm_doctor_track,
-  multiarm_protocol, multiarm_script, multiarm_serialdriver, multiarm_pascal;
+  multiarm_protocol, multiarm_script, multiarm_serialdriver, multiarm_pascal,
+  aijoystick, multiarm_joystick;
 
 var
   Passed: Integer;
@@ -704,6 +705,445 @@ begin
   end;
 end;
 
+type
+  TGuardBridge = class
+  public
+    Allowed: Boolean;
+    Reason: string;
+    Wait: Boolean;
+    function CheckGuard(Sender: TObject; out AReason: string; out AWait: Boolean): Boolean;
+  end;
+
+function TGuardBridge.CheckGuard(Sender: TObject; out AReason: string; out AWait: Boolean): Boolean;
+begin
+  AWait := Wait;
+  Result := Allowed;
+  if not Result then AReason := Reason else AReason := '';
+end;
+
+procedure TestPersonGuard;
+var
+  Drv: TMADoctorDriver;
+  Link: TTestLink;
+  M: TAIRobotModel;
+  Bridge: TGuardBridge;
+  Chunks: specialize TArray<TAIRobotJointValues>;
+  FromP, ToP: TAIRobotJointValues;
+  SentAfterTrip, I, K, S: Integer;
+  MinZ1, MinZ2, Z: Double;
+  SegA, SegB: TAIRobotJointValues;
+begin
+  Drv := TMADoctorDriver.Create(nil);
+  Link := TTestLink.Create;
+  M := TAIRobotModel.Create;
+  Bridge := TGuardBridge.Create;
+  try
+    { 1. Divisao sequencial em trechos de <= 10 graus }
+    FromP := Q([0, 90, 90, 90]);
+    ToP := Q([0, 125, 90, 90]);
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    Chunks := SplitJointMoveChunks(M, FromP, ToP, 10.0, True);
+    Check(Length(Chunks) = 4, 'P2 35 graus divididos em 4 trechos');
+
+    { 1b. 2000 caminhos aleatorios: menor Z com trechos sequenciais igual ao caminho sem trechos }
+    RandSeed := 42;
+    for I := 1 to 2000 do
+    begin
+      SetLength(FromP, M.JointCount);
+      SetLength(ToP, M.JointCount);
+      for K := 0 to M.JointCount - 1 do
+      begin
+        FromP[K] := M.Joints[K].MinValue + Random * (M.Joints[K].MaxValue - M.Joints[K].MinValue);
+        ToP[K] := M.Joints[K].MinValue + Random * (M.Joints[K].MaxValue - M.Joints[K].MinValue);
+      end;
+      { menor Z sem trechos (junta por junta na ordem do Doctor) }
+      MinZ1 := 1e9;
+      SegA := Copy(FromP);
+      for K := 0 to M.JointCount - 1 do
+      begin
+        for S := 0 to 180 do
+        begin
+          SegB := Copy(SegA);
+          SegB[K] := SegA[K] + (ToP[K] - SegA[K]) * (S / 180.0);
+          Z := M.ForwardKinematics(SegB).P.Z;
+          if Z < MinZ1 then MinZ1 := Z;
+        end;
+        SegA[K] := ToP[K];
+      end;
+      { menor Z com trechos sequenciais de 10 graus }
+      Chunks := SplitJointMoveChunks(M, FromP, ToP, 10.0, True);
+      MinZ2 := 1e9;
+      SegA := Copy(FromP);
+      for K := 0 to High(Chunks) do
+      begin
+        for S := 0 to 4 do
+        begin
+          SetLength(SegB, M.JointCount);
+          for SentAfterTrip := 0 to M.JointCount - 1 do
+            SegB[SentAfterTrip] := SegA[SentAfterTrip] + (Chunks[K][SentAfterTrip] - SegA[SentAfterTrip]) * (S / 4.0);
+          Z := M.ForwardKinematics(SegB).P.Z;
+          if Z < MinZ2 then MinZ2 := Z;
+        end;
+        SegA := Copy(Chunks[K]);
+      end;
+      Check(Abs(MinZ1 - MinZ2) <= 1.0, Format('P2 caminho %d menor Z igual (%.2f vs %.2f)', [I, MinZ1, MinZ2]));
+    end;
+
+    { 2. Doctor + link falso: envia 1o trecho, vigia acusa -> nenhum trecho seguinte sai }
+    Drv.SetModel(M);
+    Drv.SetLink(Link);
+    Link.Reply := 'OK';
+    Drv.BootWaitMs := 0;
+    Check(Drv.Connect, 'P2 doctor conecta');
+    Link.Pending := 'MAN para ajuda' + LineEnding;
+    Drv.Poll;
+    Drv.AuthorizePhysicalMotion('op');
+    Check(Drv.Enable, 'P2 habilita');
+    Bridge.Allowed := True;
+    Drv.MaxChunkDeg := 10.0;
+    Drv.OnGuardCheck := @Bridge.CheckGuard;
+    Link.Sent.Clear;
+    Check(Drv.MoveJoints(Q([225, 125, 60, -90]), 1.0) > 0, 'P2 inicia movimento em trechos');
+    Drv.Poll; { envia o 1o trecho }
+    SentAfterTrip := Link.Sent.Count;
+    Check(SentAfterTrip >= 1, 'P2 enviou 1o trecho');
+
+    { Vigia acusa pessoa / nao sei -> proximo Poll bloqueia 2o trecho }
+    Bridge.Allowed := False;
+    Bridge.Reason := 'Pessoa detectada na zona';
+    for I := 1 to 5 do
+    begin
+      Link.Pending := 'OK' + LineEnding;
+      Drv.Poll;
+    end;
+    Check(Link.Sent.Count = SentAfterTrip, 'P2 nenhum trecho sai depois de pessoa/nao sei');
+    Check(Drv.CommandStatus(Drv.MoveJoints(Q([225, 90, 60, -90]), 1.0)) in [rcsRejected, rcsFailed],
+      'P2 novo movimento recusado enquanto vigia bloqueia');
+    Check(Link.Sent.Count = SentAfterTrip, 'P2 nada transmitido apos bloqueio');
+  finally
+    Drv.Disconnect;
+    Drv.Free;
+    M.Free;
+    Bridge.Free;
+  end;
+end;
+
+{ Revisao da P2: posicao depois de uma parada. O Doctor nao conta onde esta a
+  esteira, e o protocolo padrao nao conta nada: o que ja saiu tem de valer }
+procedure TestGuardStopPose;
+var
+  Drv: TMASerialRobotDriver;
+  Link: TTestLink;
+  M: TAIRobotModel;
+  Home, P: TAIRobotJointValues;
+  Id: Int64;
+  I, N, Moves: Integer;
+  T0: QWord;
+
+  function CountMoves(const APrefix: string): Integer;
+  var K: Integer;
+  begin
+    Result := 0;
+    for K := 0 to Link.Sent.Count - 1 do
+      if Pos(APrefix, Link.Sent[K]) = 1 then Inc(Result);
+  end;
+
+begin
+  M := TAIRobotModel.Create;
+  Link := TTestLink.Create;
+  Drv := TMADoctorDriver.Create(nil);
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    Drv.SetModel(M);
+    Drv.SetLink(Link);
+    Drv.BootWaitMs := 0;
+    Drv.SourceMmPerStep := 0.5;
+    Check(Drv.Connect, 'P2 parada: conecta');
+    Drv.AuthorizePhysicalMotion('op');
+    Check(Drv.Enable, 'P2 parada: habilita');
+    Drv.MaxChunkDeg := 10;
+    Home := Copy(Drv.JointPositions);
+    P := Copy(Home);
+    Id := Drv.MoveJoints(P, 1);
+    Check(PollUntil(Drv, Id, 3000) = rcsCompleted, 'P2 parada: vai ao ponto de partida');
+
+    { esteira anda em trechos; PARAR depois do segundo }
+    P[0] := P[0] + 200;
+    Link.Sent.Clear;
+    Drv.MoveJoints(P, 1);
+    T0 := GetTickCount64;
+    while (CountMoves('MOVEPASSO') < 2) and (GetTickCount64 - T0 < 3000) do Drv.Poll;
+    Check(CountMoves('MOVEPASSO') = 2, 'P2 parada: dois trechos da esteira sairam');
+    Drv.Stop;
+    for I := 1 to 5 do Drv.Poll;
+    Check(Abs(Drv.JointPositions[0] - (Home[0] + 100)) < 1,
+      Format('P2 parada: a posicao mostra os trechos ja feitos (%.1f)', [Drv.JointPositions[0]]));
+
+    { voltar ao inicio tem de mandar a esteira de volta }
+    Link.Sent.Clear;
+    Id := Drv.MoveJoints(Home, 1);
+    Check(PollUntil(Drv, Id, 3000) = rcsCompleted, 'P2 parada: volta ao inicio');
+    Check(CountMoves('MOVEPASSO') >= 2, Format('P2 parada: a volta move a esteira em trechos (%d comandos)',
+      [CountMoves('MOVEPASSO')]));
+  finally
+    Drv.Disconnect;
+    Drv.Free;
+  end;
+
+  { posicao desconhecida: ir para a pose estimada tambem tem de sair pela porta }
+  Drv := TMASerialRobotDriver.Create(nil);
+  Link := TTestLink.Create;
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    RemoveTrack(M);
+    Drv.SetModel(M);
+    Link.Reply := 'OK';
+    Drv.SetLink(Link);
+    Drv.BootWaitMs := 0;
+    Check(Drv.Connect, 'P2 pose desconhecida: conecta');
+    Drv.AuthorizePhysicalMotion('op');
+    Check(Drv.Enable, 'P2 pose desconhecida: habilita');
+    Drv.MaxChunkDeg := 10;
+    T0 := GetTickCount64;
+    while Drv.Busy and (GetTickCount64 - T0 < 1000) do Drv.Poll;
+    Link.Sent.Clear;
+    Id := Drv.MoveJoints(M.HomePosition, 1);
+    Drv.CommandStatus(Id);
+    PollUntil(Drv, Id, 3000);
+    Moves := 0;
+    for N := 0 to Link.Sent.Count - 1 do
+      if Pos('MOVE', Link.Sent[N]) = 1 then Inc(Moves);
+    Check(Moves > 0, 'P2 pose desconhecida: o primeiro movimento e enviado');
+  finally
+    Drv.Disconnect;
+    Drv.Free;
+    M.Free;
+  end;
+end;
+
+type
+  TJoySink = class
+  public
+    MoveCount, GripCount, RecCount, StopCount: Integer;
+    LastTarget: TAIRobotJointValues;
+    LastSpeed: Double;
+    LastOpen: Boolean;
+    function OnMove(const Target: TAIRobotJointValues; Speed: Double): Boolean;
+    function OnGrip(OpenDir: Boolean): Boolean;
+    procedure OnRec;
+    procedure OnStop;
+  end;
+
+function TJoySink.OnMove(const Target: TAIRobotJointValues; Speed: Double): Boolean;
+begin
+  Inc(MoveCount);
+  LastTarget := Copy(Target);
+  LastSpeed := Speed;
+  Result := True;
+end;
+
+function TJoySink.OnGrip(OpenDir: Boolean): Boolean;
+begin
+  Inc(GripCount);
+  LastOpen := OpenDir;
+  Result := True;
+end;
+
+procedure TJoySink.OnRec;
+begin
+  Inc(RecCount);
+end;
+
+procedure TJoySink.OnStop;
+begin
+  Inc(StopCount);
+end;
+
+procedure TestJoystick;
+var
+  Ctrl: TMAJoystickControl;
+  Sink: TJoySink;
+  S, S2: TMAJoystickSettings;
+  M: TAIRobotModel;
+  Pose: TAIRobotJointValues;
+  InSt: TAIJoystickState;
+  IniFile: string;
+begin
+  M := TAIRobotModel.Create;
+  Ctrl := TMAJoystickControl.Create;
+  Sink := TJoySink.Create;
+  IniFile := GetTempDir + 'test_multiarm_joy.ini';
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    S := DefaultMAJoystickSettings;
+    S.Enabled := True;
+    S.DeviceID := 'joy-sim-1';
+    S.SafetyButton := ajLB;
+    S.GripOpenButton := ajA;
+    S.GripCloseButton := ajB;
+    S.RecordButton := ajY;
+    S.JointAxes[0] := 0;
+    S.InvertAxes[0] := True;
+    S.DeadZone := 0.25;
+    S.StepDeg := 10.0;
+    S.SpeedScale := 0.40;
+    Ctrl.Settings := S;
+    Ctrl.OnMoveJoints := @Sink.OnMove;
+    Ctrl.OnGripper := @Sink.OnGrip;
+    Ctrl.OnRecordPose := @Sink.OnRec;
+    Ctrl.OnStop := @Sink.OnStop;
+
+    Pose := M.HomePosition;
+    InSt := Default(TAIJoystickState);
+    InSt.Connected := True;
+    InSt.DeviceID := 'joy-sim-1';
+    InSt.Axes[0] := 0.9;
+    InSt.Controls[ajY] := True;
+
+    { 1. Sem botao de seguranca: nada e enviado }
+    Ctrl.Update(InSt, True, True, False, M, Pose, 0.80, 100);
+    Check((Sink.MoveCount = 0) and (Sink.RecCount = 0) and not Ctrl.OwnMotion,
+      'T5: sem botao de seguranca nada e enviado');
+
+    { 2. Zona morta: eixo abaixo de DeadZone nao move }
+    InSt.Controls[ajY] := False;
+    InSt.Controls[ajLB] := True;
+    InSt.Axes[0] := 0.20;
+    Ctrl.Update(InSt, True, True, False, M, Pose, 0.80, 200);
+    Check(Sink.MoveCount = 0, 'T5: zona morta bloqueia micro-oscilacao');
+
+    { 3. Com seguranca, robo desabilitado ou sequencia rodando: nada sai }
+    InSt.Axes[0] := 0.8;
+    Ctrl.Update(InSt, True, False, False, M, Pose, 0.80, 300);
+    Check(Sink.MoveCount = 0, 'T5: robo desabilitado nao move pelo joystick');
+    Ctrl.Update(InSt, True, True, True, M, Pose, 0.80, 350);
+    Check(Sink.MoveCount = 0, 'T5: sequencia em execucao bloqueia joystick');
+
+    { 4. Com seguranca, habilitado e parado: move, respeita limite e velocidade }
+    Pose[0] := M.Joints[0].MaxValue - 2.0;
+    InSt.Axes[0] := -1.0; { InvertAxes[0]=True => +StepDeg = +10, deve grampear no MaxValue }
+    Ctrl.Update(InSt, True, True, False, M, Pose, 0.30, 400);
+    Check((Sink.MoveCount = 1) and Ctrl.OwnMotion, 'T5: move com botao de seguranca');
+    Check(SameValue(Sink.LastTarget[0], M.Joints[0].MaxValue, 1e-4),
+      'T5: limite da junta nao e ultrapassado');
+    Check(Sink.LastSpeed <= 0.30 + 1e-6, 'T5: velocidade respeita teto manual/perfil');
+
+    { 5. Soltar o botao de seguranca para o envio }
+    InSt.Controls[ajLB] := False;
+    Ctrl.Update(InSt, True, True, False, M, Pose, 0.30, 500);
+    Check((Sink.StopCount = 1) and not Ctrl.OwnMotion, 'T5: soltar seguranca para envio');
+
+    { 6. Desconectar joystick durante movimento para o envio }
+    InSt.Controls[ajLB] := True;
+    InSt.Axes[0] := 0.9;
+    Ctrl.Update(InSt, True, True, False, M, Pose, 0.50, 650);
+    Check(Ctrl.OwnMotion, 'T5: retoma movimento');
+    InSt.Connected := False;
+    Ctrl.Update(InSt, True, True, False, M, Pose, 0.50, 750);
+    Check((Sink.StopCount = 2) and not Ctrl.OwnMotion, 'T5: desconectar para envio');
+
+    { 7. Persistencia INI }
+    if FileExists(IniFile) then DeleteFile(IniFile);
+    SaveMAJoystickSettings(IniFile, S);
+    S2 := LoadMAJoystickSettings(IniFile);
+    Check(S2.Enabled and (S2.DeviceID = 'joy-sim-1') and (S2.SafetyButton = ajLB) and
+      (S2.RecordButton = ajY) and (S2.JointAxes[0] = 0) and S2.InvertAxes[0] and
+      SameValue(S2.DeadZone, 0.25, 1e-4), 'T5: associacao salva e relida');
+  finally
+    if FileExists(IniFile) then DeleteFile(IniFile);
+    Sink.Free;
+    Ctrl.Free;
+    M.Free;
+  end;
+end;
+
+procedure TestBreakpointsAndUndo;
+var
+  P, P2: TMAProgram;
+  Drv: TAIRobotFakeDriver;
+  R: TMARunner;
+  S0, S1: TMAStep;
+  JsonNoBp, Err, FN: string;
+  T0: QWord;
+begin
+  P := TMAProgram.Create;
+  P2 := TMAProgram.Create;
+  Drv := TAIRobotFakeDriver.Create(nil);
+  R := TMARunner.Create(Drv, P);
+  FN := GetTempDir + 'test_bp_undo.marm';
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), P.Profile);
+    Drv.SetModel(P.Profile);
+    Check(Drv.Connect and Drv.Enable, 'T6: fake driver conecta e habilita');
+
+    S0 := MoveStep('Passo A', P.Profile.HomePosition, 0.8);
+    S1 := WaitStep('Espera B', 10);
+    P.Add(S0);
+    P.Add(S1);
+
+    { 1. .marm antigo sem campo breakpoint abre com Breakpoint=False }
+    JsonNoBp := P.ToJSON;
+    Check(P2.LoadFromJSON(JsonNoBp, Err), 'T6: .marm sem breakpoint abre: ' + Err);
+    Check(not P2[0].Breakpoint and not P2[1].Breakpoint, 'T6: default Breakpoint=False');
+
+    { 2. Salvar e reler preserva ponto de parada }
+    P.PushUndo;
+    S1 := P[1];
+    S1.Breakpoint := True;
+    P[1] := S1;
+    P.SaveToFile(FN);
+    Check(P2.LoadFromFile(FN, Err), 'T6: carrega .marm com breakpoint: ' + Err);
+    Check((not P2[0].Breakpoint) and P2[1].Breakpoint, 'T6: ponto de parada salvo e relido');
+
+    { 3. Desfazer e refazer devolve sequencia exata }
+    Check(P.Undo, 'T6: Undo disponivel');
+    Check(not P[1].Breakpoint, 'T6: Undo restaura estado anterior');
+    Check(P.Redo, 'T6: Redo disponivel');
+    Check(P[1].Breakpoint, 'T6: Redo restaura ponto de parada');
+
+    P.PushUndo;
+    P.Delete(0);
+    Check(P.Count = 1, 'T6: Delete remove passo');
+    Check(P.Undo and (P.Count = 2) and (P[0].Name = 'Passo A'), 'T6: Undo restaura passo excluido');
+    Check(P.Redo and (P.Count = 1), 'T6: Redo reaplica exclusao');
+    P.Undo;
+
+    { 4. Executor pausa antes do ponto de parada na 1a e na 2a repeticao }
+    Check(R.Start(0, 2, False), 'T6: inicia 2 repeticoes');
+    T0 := GetTickCount64;
+    while (R.State = mrsRunning) and (GetTickCount64 - T0 < 2000) do
+    begin
+      R.Poll;
+      Sleep(5);
+    end;
+    Check((R.State = mrsPaused) and (R.CurrentIndex = 1) and (R.Cycle = 1),
+      'T6: pausa antes do passo com breakpoint na 1a repeticao');
+    Check(R.Continue, 'T6: Seguir apos 1a parada');
+    T0 := GetTickCount64;
+    while (R.State = mrsRunning) and (GetTickCount64 - T0 < 2000) do
+    begin
+      R.Poll;
+      Sleep(5);
+    end;
+    Check((R.State = mrsPaused) and (R.CurrentIndex = 1) and (R.Cycle = 2),
+      'T6: pausa antes do passo com breakpoint tambem na 2a repeticao');
+    Check(R.Continue, 'T6: Seguir apos 2a parada');
+    T0 := GetTickCount64;
+    while (R.State = mrsRunning) and (GetTickCount64 - T0 < 2000) do
+    begin
+      R.Poll;
+      Sleep(5);
+    end;
+    Check(R.State = mrsFinished, 'T6: conclui apos ultima repeticao');
+  finally
+    if FileExists(FN) then DeleteFile(FN);
+    R.Free;
+    Drv.Free;
+    P2.Free;
+    P.Free;
+  end;
+end;
+
 begin
   TestCatalog;
   TestProgram;
@@ -712,5 +1152,9 @@ begin
   TestProtocol;
   TestSerialDriver;
   TestRunner;
+  TestPersonGuard;
+  TestGuardStopPose;
+  TestJoystick;
+  TestBreakpointsAndUndo;
   Writeln('MultiArm core: OK checks=', Passed);
 end.

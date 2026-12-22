@@ -3,7 +3,7 @@ unit multisuite_types;
 interface
 type
  { O ordinal 1 fica reservado para projetos anteriores; nao corresponde a um aplicativo. }
- TSuiteToolID=(stiMultiCAD,stiReservedPCB,stiMultiAssembly,stiMultiPhysics,stiMultiCAM,stiMultiSlicer,stiLaserPCB,stiLaserArt,stiMultiCNC,stiMakePCB,stiRouterPCB,stiMakeRouter,stiSimuCNC,stiMultiProject,stiMultiArm);
+ TSuiteToolID=(stiMultiCAD,stiReservedPCB,stiMultiAssembly,stiMultiPhysics,stiMultiCAM,stiMultiSlicer,stiLaserPCB,stiLaserArt,stiMultiCNC,stiMakePCB,stiRouterPCB,stiMakeRouter,stiSimuCNC,stiMultiProject,stiMultiArm,stiRouterArt);
  TSuiteToolInfo=record ID:TSuiteToolID;Name,Description,Executable,ProjectFile:string;end;
  TSuiteProject=record Name,RootPath,Description:string;end;
 implementation

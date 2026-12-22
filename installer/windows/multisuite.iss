@@ -64,6 +64,7 @@ Name: "tools\multicam"; Description: "MultiCAM - CAM e Simulacao CNC Router"; Ty
 Name: "tools\multislicer"; Description: "MultiSlicer - Fatiador para Impressao 3D"; Types: full custom
 Name: "tools\makepcb"; Description: "MakePCB - Projeto de Placas do Zero (Gerber/Excellon)"; Types: full custom
 Name: "tools\makerouter"; Description: "MakeRouter - Projeto e usinagem de madeira na CNC Router"; Types: full custom
+Name: "tools\routerart"; Description: "RouterArt - Pecas em madeira e relevo 3D para CNC Router"; Types: full custom
 Name: "tools\routerpcb"; Description: "RouterPCB - Fresagem de PCB na CNC Router (isolacao, furacao, recorte, nivelamento)"; Types: full custom
 Name: "tools\laserpcb"; Description: "LaserPCB - Preparacao e Gravacao de PCB a Laser"; Types: full custom
 Name: "tools\laserart"; Description: "LaserArt - Vetorizacao e Gravacao de Imagens a Laser"; Types: full custom
@@ -100,6 +101,7 @@ Source: "..\..\dist\app\multicam.exe"; DestDir: "{app}"; Components: tools\multi
 Source: "..\..\dist\app\multislicer.exe"; DestDir: "{app}"; Components: tools\multislicer; Flags: ignoreversion
 Source: "..\..\dist\app\makepcb.exe"; DestDir: "{app}"; Components: tools\makepcb; Flags: ignoreversion
 Source: "..\..\dist\app\makerouter.exe"; DestDir: "{app}"; Components: tools\makerouter; Flags: ignoreversion
+Source: "..\..\dist\app\routeart.exe"; DestDir: "{app}"; Components: tools\routerart; Flags: ignoreversion
 Source: "..\..\dist\app\routerpcb.exe"; DestDir: "{app}"; Components: tools\routerpcb; Flags: ignoreversion
 Source: "..\..\dist\app\laserpcb.exe"; DestDir: "{app}"; Components: tools\laserpcb; Flags: ignoreversion
 Source: "..\..\dist\app\laserart.exe"; DestDir: "{app}"; Components: tools\laserart; Flags: ignoreversion
@@ -140,6 +142,7 @@ Name: "{autoprograms}\MultiSuite\MultiCAM"; Filename: "{app}\multicam.exe"; Comp
 Name: "{autoprograms}\MultiSuite\MultiSlicer"; Filename: "{app}\multislicer.exe"; Components: tools\multislicer
 Name: "{autoprograms}\MultiSuite\MakePCB"; Filename: "{app}\makepcb.exe"; Components: tools\makepcb
 Name: "{autoprograms}\MultiSuite\MakeRouter"; Filename: "{app}\makerouter.exe"; Components: tools\makerouter
+Name: "{autoprograms}\MultiSuite\RouterArt"; Filename: "{app}\routeart.exe"; Components: tools\routerart
 Name: "{autoprograms}\MultiSuite\RouterPCB"; Filename: "{app}\routerpcb.exe"; Components: tools\routerpcb
 Name: "{autoprograms}\MultiSuite\LaserPCB"; Filename: "{app}\laserpcb.exe"; Components: tools\laserpcb
 Name: "{autoprograms}\MultiSuite\LaserArt"; Filename: "{app}\laserart.exe"; Components: tools\laserart

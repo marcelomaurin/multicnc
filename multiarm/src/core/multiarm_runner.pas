@@ -121,8 +121,11 @@ begin
   FWaiting := False;
   SetState(mrsRunning, '');
   Log(Format('Execucao iniciada no passo %d (%d repeticao(oes))', [FIndex + 1, FCycles]));
-  Issue;
-  Result := FState = mrsRunning;
+  if FProgram[FIndex].Breakpoint then
+    SetState(mrsPaused, Format('Ponto de parada: passo %d', [FIndex + 1]))
+  else
+    Issue;
+  Result := FState in [mrsRunning, mrsPaused];
 end;
 
 procedure TMARunner.Issue;
@@ -167,6 +170,11 @@ begin
     Inc(FCycle);
     FIndex := 0;
     Log(Format('Repeticao %d de %d', [FCycle, FCycles]));
+  end;
+  if FProgram[FIndex].Breakpoint then
+  begin
+    SetState(mrsPaused, Format('Ponto de parada: passo %d', [FIndex + 1]));
+    Exit;
   end;
   if FSingleStep then
   begin

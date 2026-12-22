@@ -43,7 +43,7 @@ type
   TMRTools = array of TMRTool;
 
   { novos no fim: o ordinal e gravado no .mrouter }
-  TMRToolpathKind = (tpProfile, tpPocket, tpDrill, tpEngrave, tpVCarve);
+  TMRToolpathKind = (tpProfile, tpPocket, tpDrill, tpEngrave, tpVCarve, tpRelief);
   TMRProfileSide = (psOutside, psInside, psOn);
   TMRCutDirection = (cdClimb, cdConventional);
 
@@ -57,7 +57,7 @@ const
   MR_TOOLKIND_NAMES: array[TMRToolKind] of string = ('Fresa reta', 'Fresa esferica', 'Fresa V',
     'Broca', 'Gravacao');
   MR_TOOLPATH_NAMES: array[TMRToolpathKind] of string = ('Perfil', 'Bolsao', 'Furacao', 'Gravacao',
-    'V-Carve');
+    'V-Carve', 'Relevo');
   MR_SIDE_NAMES: array[TMRProfileSide] of string = ('Por fora', 'Por dentro', 'Na linha');
   MR_DIR_NAMES: array[TMRCutDirection] of string = ('Concordante', 'Discordante');
   { madeiras da previa: nome e cor clara/escura (RGB) }

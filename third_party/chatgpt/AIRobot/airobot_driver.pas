@@ -315,9 +315,9 @@ begin
 end;
 
 procedure TAIRobotDriver.FinishCommand(AId: Int64; AStatus: TAIRobotCommandStatus; const AMessage: string);
-var I: Integer; C: TAIRobotCommandInfo; Changed: Boolean; NewState: TAIRobotDriverState;
+var I: Integer; C, Dummy: TAIRobotCommandInfo; Changed: Boolean;
 begin
-  Changed := False; NewState := rdsEnabled;
+  Changed := False;
   FLock.Enter;
   try
     I := IndexOfCommand(AId);
@@ -329,10 +329,16 @@ begin
     if FActiveId = AId then
     begin
       FActiveId := 0;
-      if FState in [rdsMoving, rdsPaused] then begin Changed := True; NewState := rdsEnabled; end;
+      { troca junto com o comando: quem ve o comando concluido ja pode mandar o
+        proximo. Fora da trava, ele era recusado como movimento em andamento }
+      if FState in [rdsMoving, rdsPaused] then begin Changed := True; FState := rdsEnabled; end;
     end;
   finally FLock.Leave; end;
-  if Changed then SetState(NewState);
+  if Changed then
+  begin
+    Dummy := Default(TAIRobotCommandInfo);
+    Post(pkState, Dummy, '');
+  end;
   Post(pkCommand, C, AMessage);
 end;
 

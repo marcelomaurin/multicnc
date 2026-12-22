@@ -35,7 +35,7 @@ begin
     Inputs:=TStringList.Create;
     try
       try
-        SuiteTaskInputs(C.TaskFile,['.dxf','.svg'],Inputs,True);
+        SuiteTaskInputs(C.TaskFile,['.dxf','.svg','.rart'],Inputs,True);
         for I:=0 to Inputs.Count-1 do F.ImportVectors(Inputs[I]);
       except on E:Exception do ShowMessage(E.Message); end;
       F.SetTaskTarget(C.NewFileName);

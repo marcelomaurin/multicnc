@@ -91,5 +91,7 @@ function DefaultTestCatalog:TTestDefinitions;begin SetLength(Result,0);
  Add(Result,'MultiPhysics','MCU por eventos e validacao do grafo','multiphysics/tests/test_mcu_graph.lpr','multiphysics/tests/test_mcu_graph');
  Add(Result,'MultiCAD','Restricoes, DOF, extrusao, STL/3MF','multicad/tests/test_parametric.lpr','multicad/tests/test_parametric');
  Add(Result,'MultiAssembly','ERC, BOM e configuracao de firmware','multiassembly/tests/test_engineering.lpr','multiassembly/tests/test_engineering');
+ Add(Result,'RouterArt','Projeto, formas, texto e percursos','routeart/tests/test_routeart_core.lpr','routeart/tests/test_routeart_core');
+ Add(Result,'RouterArt','Relevo 3D e componentes parametricos','routeart/tests/test_routeart_relief.lpr','routeart/tests/test_routeart_relief');
 end;
 end.

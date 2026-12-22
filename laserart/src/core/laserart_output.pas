@@ -23,7 +23,7 @@ interface
 
 uses
   Classes, SysUtils, Math, StrUtils, Graphics, multisuite_numfmt, multisuite_limits, laserart_model, laserart_geom,
-  laserart_imaging;
+  laserart_imaging, laserart_stroke;
 
 const
   LA_MULTICNC_MAX_BYTES = MULTICNC_MAX_PROGRAM_BYTES;  { limite de arquivo do MultiCNC }
@@ -437,7 +437,7 @@ var
   L: TLALayer;
   Shapes: TList;
   S: TLAShape;
-  Paths, WP: TLAPaths;
+  Paths, Strokes, WP: TLAPaths;
   N, J: Integer;
   SMaxVal, AX, AY, CX, CY: Double;
   HasVector, OpenSkipped: Boolean;
@@ -494,13 +494,30 @@ begin
 
       { geometria vetorial da camada }
       SetLength(Paths, 0);
+      SetLength(Strokes, 0);
       HasVector := False;
       OpenSkipped := False;
       for I := 0 to Shapes.Count - 1 do
       begin
         S := TLAShape(Shapes[I]);
         if S.Kind = skImage then Continue;
-        WP := ShapeWorldPaths(S);
+        if HasStroke(S) then
+        begin
+          if L.Mode <> lmLine then
+          begin
+            { junta todos os tracos da camada: o cruzamento entre eles tambem grava }
+            WP := StrokeRegion(S);
+            for J := 0 to High(WP) do
+            begin
+              SetLength(Strokes, Length(Strokes) + 1);
+              Strokes[High(Strokes)] := WP[J];
+            end;
+            Continue;
+          end;
+          WP := ShapeStrokePaths(S, Max(0.05, IfThen(L.Interval > 0, L.Interval, Doc.LaserSpot)));
+        end
+        else
+          WP := ShapeWorldPaths(S);
         for J := 0 to High(WP) do
         begin
           if (L.Mode <> lmLine) and not WP[J].Closed then
@@ -511,6 +528,16 @@ begin
           N := Length(Paths);
           SetLength(Paths, N + 1);
           Paths[N] := WP[J];
+          HasVector := True;
+        end;
+      end;
+      if Length(Strokes) > 0 then
+      begin
+        Strokes := UnionRegions(Strokes);
+        for J := 0 to High(Strokes) do
+        begin
+          SetLength(Paths, Length(Paths) + 1);
+          Paths[High(Paths)] := Strokes[J];
           HasVector := True;
         end;
       end;

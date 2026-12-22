@@ -2,6 +2,32 @@ program SepararPorTipo;
 { Parafusos vao para a caixa_a e porcas para a caixa_b (objetos ensinados). }
 const
   ALTURA_SEGURA = 80;
+  DEGRAU = 10;
+
+{ O braco pode mover um servo por vez: em degraus pequenos a garra desce quase
+  na vertical, sem encostar na mesa nem empurrar o objeto }
+procedure Descer(X, Y, Z: Double);
+var
+  Altura: Double;
+begin
+  Altura := ALTURA_SEGURA;
+  while Altura - DEGRAU > Z do
+  begin
+    Altura := Altura - DEGRAU;
+    Robo.MoverPara(X, Y, Altura);
+  end;
+  Robo.MoverPara(X, Y, Z);
+end;
+
+procedure Subir(X, Y, Z: Double);
+begin
+  while Z + DEGRAU < ALTURA_SEGURA do
+  begin
+    Z := Z + DEGRAU;
+    Robo.MoverPara(X, Y, Z);
+  end;
+  Robo.MoverPara(X, Y, ALTURA_SEGURA);
+end;
 
 procedure IrAte(X, Y: Double);
 var
@@ -18,7 +44,9 @@ var
   Lista: TObjetos;
   Lugar: TLugar;
   Voltas: Integer;
+  ZPega, UltimoX, UltimoY: Double;
 begin
+  UltimoX := -10000; UltimoY := -10000;
   for Voltas := 1 to 20 do
   begin
     Robo.Inicio;
@@ -27,18 +55,22 @@ begin
     Lista := Visao.Detectar(Nome, 'entrada');
     if GetArrayLength(Lista) = 0 then
       Exit;
+    if (Abs(Lista[0].X - UltimoX) < 5) and (Abs(Lista[0].Y - UltimoY) < 5) then
+      Falhar('O objeto nao saiu do lugar: ' + Nome);
+    UltimoX := Lista[0].X; UltimoY := Lista[0].Y;
+    ZPega := Lista[0].Z - Lista[0].Altura / 2; { Z e o topo: fecha no meio da altura }
     Lugar := Areas.LugarLivre(Caixa, Lista[0], 10);
     if not Lugar.Livre then
       Falhar('Caixa cheia: ' + Caixa);
     Garra.Abrir;
     IrAte(Lista[0].X, Lista[0].Y);
-    Robo.MoverPara(Lista[0].X, Lista[0].Y, Lista[0].Z);
+    Descer(Lista[0].X, Lista[0].Y, ZPega);
     Garra.Fechar;
-    Robo.MoverPara(Lista[0].X, Lista[0].Y, ALTURA_SEGURA);
+    Subir(Lista[0].X, Lista[0].Y, ZPega);
     IrAte(Lugar.X, Lugar.Y);
-    Robo.MoverPara(Lugar.X, Lugar.Y, Lista[0].Z);
+    Descer(Lugar.X, Lugar.Y, ZPega);
     Garra.Abrir;
-    Robo.MoverPara(Lugar.X, Lugar.Y, ALTURA_SEGURA);
+    Subir(Lugar.X, Lugar.Y, ZPega);
     Areas.Ocupar(Lugar);
   end;
 end;

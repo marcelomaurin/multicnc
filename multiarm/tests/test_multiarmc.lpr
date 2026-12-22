@@ -81,6 +81,9 @@ begin
   if T = 'string' then Exit('S');
   if T = 'char' then Exit('C');
   if (T = 'integer') or (T = 'int64') then Exit('N');
+  if T = 'ttrajetoria' then Exit('Traj');
+  if T = 'tobjeto' then Exit('Obj');
+  if T = 'tlugar' then Exit('Lug');
   Result := 'R';
 end;
 
@@ -127,12 +130,12 @@ end;
 
 const
   HEAD = 'program T;'#10'type TE = (e1, e2); TQ = set of TE;'#10 +
-    'var S: string; C: Char; N: Integer; R: Double; V: array of Integer; Q: TQ;'#10'begin'#10;
+    'var S: string; C: Char; N: Integer; R: Double; V: array of Integer; Q: TQ; Traj: TTrajetoria; Obj: TObjeto; Lug: TLugar;'#10'begin'#10;
 
 procedure TestLanguage;
 var
   J: TJSONData; Root, O: TJSONObject; A, M: TJSONArray; I, K: Integer; P: TMAPascal; D: TAIRobotFakeDriver;
-  Accepted, Listed: TStringList; Src, Kind: string;
+  Accepted, Listed: TStringList; Src, Kind: string; NArrays: Integer = 0; NRecords: Integer = 0;
 
   procedure Compiles(const ACall, AKind, AWhat: string);
   begin
@@ -152,7 +155,7 @@ begin
     Check(Root.Arrays['extensions'].Strings[0] = '.mpas', 'extensao');
     { arquivo -> interpretador }
     A := Root.Arrays['objects'];
-    Check(A.Count = 3, 'tres objetos');
+    Check(A.Count = 6, 'seis objetos');
     K := 0;
     for I := 0 to A.Count - 1 do
     begin
@@ -175,7 +178,26 @@ begin
     end;
     A := Root.Arrays['types'];
     for I := 0 to A.Count - 1 do
-      Check(P.Check('program T; var X: ' + A.Objects[I].Get('name', '') + '; begin end.'), 'tipo ' + A.Objects[I].Get('name', ''));
+    begin
+      O := A.Objects[I];
+      Check(P.Check('program T; var X: ' + O.Get('name', '') + '; begin end.'), 'tipo ' + O.Get('name', ''));
+      if O.Get('kind', '') = 'array' then
+      begin
+        Inc(NArrays);
+        Check(P.Check('program T; var X: ' + O.Get('name', '') + '; Y: ' + O.Get('element', '') + '; begin Y := X[0]; end.'),
+          'item de ' + O.Get('name', '') + ': ' + P.Message);
+      end;
+      if O.Find('fields') <> nil then
+      begin
+        Inc(NRecords);
+        M := O.Arrays['fields'];
+        for K := 0 to M.Count - 1 do
+          Check(P.Check('program T; var X: ' + O.Get('name', '') + '; Y: ' + M.Objects[K].Get('type', '') +
+            '; begin Y := X.' + M.Objects[K].Get('name', '') + '; end.'), 'campo ' + O.Get('name', '') + '.' +
+            M.Objects[K].Get('name', '') + ': ' + P.Message);
+      end;
+    end;
+    Check((NArrays = 1) and (NRecords = 3), 'TObjetos com o tipo do item e tres registros com os campos');
     { interpretador -> arquivo }
     ListAcceptedFunctions(Accepted);
     Check(Accepted.Count > 40, 'lista do interpretador');
@@ -256,7 +278,15 @@ begin
   Check(Run(['--check', '--simulate', 'x']) = MA_CLI_USAGE, 'dois modos');
   Check(Run(['--check', 'x', 'y']) = MA_CLI_USAGE, 'dois arquivos');
   Check(Run(['--voar', 'x']) = MA_CLI_USAGE, 'opcao desconhecida');
-  Check(Run(['--simulate', Prog('begin end.'), '--scene', 'x']) = MA_CLI_USAGE, 'cena ainda nao existe');
+  Check(Run(['--simulate', Prog('begin end.'), '--scene', 'nao_existe.json']) = MA_CLI_USAGE, 'cena ausente');
+  { --scene com arquivo JSON valido }
+  with TStringList.Create do
+  try
+    Text := '{"format":"MultiArm.Vision","version":1,"cameras":[],"areas":[{"name":"a1","points":[{"x":0,"y":0},{"x":100,"y":0},{"x":100,"y":100}]}],"objects":{}}';
+    SaveToFile(Dir + 'cena.json');
+  finally Free; end;
+  Check(Run(['--simulate', Prog('begin Areas.Limpar(''a1''); end.'), '--scene', Dir + 'cena.json']) = MA_CLI_OK, 'simulacao com --scene JSON');
+  DeleteFile(Dir + 'cena.json');
   Check(Run(['--simulate', Prog('begin end.'), '--robot', 'nada']) = MA_CLI_USAGE, 'robo desconhecido');
   Check(Run(['--simulate', Prog('begin end.'), '--max-seconds', '0']) = MA_CLI_USAGE, 'prazo invalido');
   Check(Run(['--simulate', Prog('begin end.'), '--robot']) = MA_CLI_USAGE, 'falta valor');

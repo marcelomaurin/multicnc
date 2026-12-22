@@ -17,12 +17,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [".", "multisuite", "multiphysics", "multicam",
-           "laserpcb", "multislicer", "multiassembly", "multicad", "laserart", "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm"]
+           "laserpcb", "multislicer", "multiassembly", "multicad", "laserart", "routeart", "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm"]
 
 
 # testes de console mais demorados (segundos)
 SLOW_TESTS = {"test_multicad": 600, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 180,
-              "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180}
+              "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90}
 
 
 def execute(command, cwd=ROOT, timeout=120):
@@ -51,6 +51,9 @@ def dependency_flags():
     if all((robot / u.name).is_file() for u in robot_snapshot.glob("*.pas")):
         extra.append("-Fu" + str(robot))
     extra.append("-Fu" + str(robot_snapshot))
+    # AI Vision (programas .mpas com camera): so a copia, a CHATGPT principal ainda nao tem estas units.
+    vision = ROOT / "third_party/chatgpt/AIVision"
+    extra += ["-Fu" + str(vision), "-Fi" + str(vision)]
     if not (chatgpt / "pacote/AI/aibase.pas").is_file():
         extra.append("-Fu" + str(ROOT / "third_party/chatgpt/AIUnified"))
     for folder in ("pacote/AI Input/AIJoystick", "pacote/AI", "pacote/AI Input/AISerial", "pacote/AI Simulation/Marlin", "pacote/AI Input/AISockets", "pacote/AI Input/AIVirtualSerial"):
