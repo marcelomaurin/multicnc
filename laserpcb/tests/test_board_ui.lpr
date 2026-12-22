@@ -2,7 +2,7 @@ program test_board_ui;
 {$mode objfpc}{$H+}
 uses Interfaces, Forms, Controls, StdCtrls, ExtCtrls, Spin, Classes, SysUtils,
   laserpcb_main, laserpcb_boardform, laserpcb_project, laserpcb_types,
-  multisuite_controls;
+  makepcb_model, multisuite_controls, multisuite_i18n;
 procedure Check(OK:Boolean;const Msg:string);
 begin if not OK then raise Exception.Create(Msg); end;
 type TDriver=class
@@ -53,6 +53,7 @@ begin
   Failure:='Placas dialog not opened';
 end;
 var Main:TLaserPCBForm; Button:TSuiteButton; D:TDriver; I:Integer; S:TComboBox;
+  T:TMPTrack; A:TMPArea; CheckBtn,TracesTab:TSuiteButton; RouteMemo:TMemo;
 procedure Run(ModelIndex,N,CurrentCount:Integer;Cancel:Boolean);
 begin
   D.ModelIndex:=ModelIndex; D.N:=N; D.CurrentCount:=CurrentCount;
@@ -61,7 +62,9 @@ begin
 end;
 begin
  try
-  Application.Initialize; Main:=TLaserPCBForm.Create(nil); D:=TDriver.Create;
+  Application.Initialize;
+  SuiteSetLang(slPtBR, False);
+  Main:=TLaserPCBForm.Create(nil); D:=TDriver.Create;
   D.Timer:=TTimer.Create(nil);
   try
     D.Timer.Enabled:=False; D.Timer.Interval:=50; D.Timer.OnTimer:=@D.Choose;
@@ -89,7 +92,27 @@ begin
     Check(Main.Project.CopperLayerCount=6,'Cancel preserves board');
     Run(1,1,6,False);
     Check((Main.Project.CopperLayerCount=1) and (Main.Project.Side=lsBottom),'Optional single Bottom board');
-    WriteLn('PASS: Placas dialog, simple/double/N layers, dimensions, face selection and cancel');
+    { Teste L2 na UI: trilha com ilha abaixo do feixe }
+    Run(2,2,1,False);
+    Main.Project.Profile.SpotMM:=0.5;
+    TracesTab:=nil; CheckBtn:=nil; RouteMemo:=nil;
+    for I:=0 to Main.ComponentCount-1 do
+    begin
+      if (Main.Components[I] is TSuiteButton) and (TSuiteButton(Main.Components[I]).Caption='3  Trilhas') then TracesTab:=TSuiteButton(Main.Components[I]);
+      if (Main.Components[I] is TSuiteButton) and (TSuiteButton(Main.Components[I]).Caption='Verificar trilhas') then CheckBtn:=TSuiteButton(Main.Components[I]);
+      if (Main.Components[I] is TMemo) and (Main.Components[I].Name='RouteLog') then RouteMemo:=TMemo(Main.Components[I]);
+    end;
+    Check((TracesTab<>nil) and (CheckBtn<>nil) and (RouteMemo<>nil),'Traces tab and RouteLog found');
+    TracesTab.Click; Application.ProcessMessages;
+    T:=Main.PCBDesign.AddTrack(mlTopCopper,1.0); T.AddPoint(5,10); T.AddPoint(25,10);
+    A:=Main.PCBDesign.AddArea(mlTopCopper); A.Clearance:=0; SetLength(A.Points,4);
+    A.Points[0]:=MPPoint(5,10.8); A.Points[1]:=MPPoint(25,10.8);
+    A.Points[2]:=MPPoint(25,15); A.Points[3]:=MPPoint(5,15);
+    Main.PCBEditor.Changed;
+    CheckBtn.Click; Application.ProcessMessages;
+    Check(Length(Main.Project.ShortIssues)=1,'UI detected 1 short point');
+    Check(Pos('0.300',RouteMemo.Text)>0,'UI reported min clearance 0.300 mm');
+    WriteLn('PASS: Placas dialog, simple/double/N layers, dimensions, face selection, cancel and spot short warning');
   finally D.Timer.Free; D.Free; Main.Free; end;
  except on E:Exception do begin WriteLn('FAIL: ',E.Message); Halt(1); end;
  end;

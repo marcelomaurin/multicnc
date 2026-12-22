@@ -108,10 +108,12 @@ begin
 end;
 
 class function TGCodeStreamer.CleanLine(const S: string): string;
-var I: Integer; InParen: Boolean; C: Char;
+var I, N: Integer; InParen: Boolean; C: Char;
 begin
   // Remove comentarios ';' e '( )', espacos nas pontas e caracteres de controle.
   Result := '';
+  SetLength(Result, Length(S));
+  N := 0;
   InParen := False;
   for I := 1 to Length(S) do begin
     C := S[I];
@@ -122,8 +124,10 @@ begin
     if C = '(' then begin InParen := True; Continue; end;
     if C = ';' then Break;
     if C < ' ' then Continue;
-    Result := Result + C;
+    Inc(N);
+    Result[N] := C;
   end;
+  SetLength(Result, N);
   Result := Trim(Result);
   if Result = '%' then Result := '';
 end;

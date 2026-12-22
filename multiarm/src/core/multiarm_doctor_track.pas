@@ -50,6 +50,8 @@ type
     FTravelCount: Integer;
     FUnknownCommand: Boolean;
     FDoneCount: Integer;
+    FIsDoctor: Boolean;
+    FVersion: string;
     procedure HandleLine(const ALine: string);
   public
     constructor Create;
@@ -62,10 +64,15 @@ type
     property UnknownCommand: Boolean read FUnknownCommand;
     { comandos terminados (o firmware imprime flgComando=false ao fim de cada um) }
     property DoneCount: Integer read FDoneCount;
+    { True quando a saida serial corresponde ao banner/protocolo do Doctor }
+    property IsDoctor: Boolean read FIsDoctor;
+    property Version: string read FVersion;
     { ultimas linhas recebidas (para o registro) }
     property Lines: TStringList read FLines;
   end;
 
+{ extrai o nome da porta (ex.: 'COM3 - Doctor' -> 'COM3') }
+function ExtractSerialPortName(const AText: string): string;
 { curso em mm; False com AError quando os dados nao servem }
 function DoctorTravelMm(ASteps: Int64; AMmPerStep: Double; out AMm: Double; out AError: string): Boolean;
 
@@ -94,19 +101,28 @@ begin
   FTravelCount := 0;
   FUnknownCommand := False;
   FDoneCount := 0;
+  FIsDoctor := False;
+  FVersion := '';
 end;
 
 procedure TDoctorTrackReader.HandleLine(const ALine: string);
-var S, V: string; P: Integer; N: Int64;
+var S, U, V: string; P: Integer; N: Int64;
 begin
   S := Trim(ALine);
   if S = '' then Exit;
   FLines.Add(S);
   while FLines.Count > MAX_LINES do FLines.Delete(0);
+  U := UpperCase(S);
   if Pos('Cmd nao reconhecido', S) > 0 then FUnknownCommand := True;
   if Pos('flgcomando=false', LowerCase(S)) > 0 then Inc(FDoneCount);
+  if (Pos('DOCTOR - AUTOMACAO LABORATORIAL', U) > 0) or
+     (Pos('PROJETO DOCTOR', U) > 0) or
+     (Pos('MOVESERVO=NRO_SERVO', U) > 0) then
+    FIsDoctor := True;
+  if Pos('VERSAO:', U) = 1 then
+    FVersion := Trim(Copy(S, 8, MaxInt));
   { o firmware tambem imprime POSFIMSERVA= durante a calibracao: vale o ultimo }
-  P := Pos(UpperCase(DOCTOR_TRAVEL_KEY), UpperCase(S));
+  P := Pos(UpperCase(DOCTOR_TRAVEL_KEY), U);
   if P = 1 then
   begin
     V := Trim(Copy(S, Length(DOCTOR_TRAVEL_KEY) + 1, MaxInt));
@@ -114,6 +130,7 @@ begin
     begin
       FTravelSteps := N;
       Inc(FTravelCount);
+      FIsDoctor := True;
     end;
   end;
 end;
@@ -133,6 +150,14 @@ begin
       FPartial := FPartial + C;
   end;
   if Length(FPartial) > 4096 then FPartial := '';
+end;
+
+function ExtractSerialPortName(const AText: string): string;
+var P: Integer;
+begin
+  Result := Trim(AText);
+  P := Pos(' ', Result);
+  if P > 0 then Result := Trim(Copy(Result, 1, P - 1));
 end;
 
 function DoctorTravelMm(ASteps: Int64; AMmPerStep: Double; out AMm: Double; out AError: string): Boolean;

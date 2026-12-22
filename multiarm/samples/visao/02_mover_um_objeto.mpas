@@ -1,0 +1,44 @@
+program MoverUmObjeto;
+{ Leva um objeto ensinado com o nome "peca" para um lugar livre da saida. }
+const
+  ALTURA_SEGURA = 80;
+var
+  Lista: TObjetos;
+  Peca: TObjeto;
+  Lugar: TLugar;
+
+procedure IrAte(X, Y: Double);
+var
+  T: TTrajetoria;
+begin
+  T := Robo.Calcular(X, Y, ALTURA_SEGURA, ALTURA_SEGURA);
+  if not T.Valida then
+    Falhar('Fora do alcance: ' + T.Motivo);
+  Robo.Seguir(T);
+end;
+
+begin
+  Robo.Velocidade(30);
+  Camera.Usar('mesa');
+  if not Camera.Capturar then
+    Falhar('Camera sem imagem');
+  Lista := Visao.Detectar('peca', 'entrada');
+  if GetArrayLength(Lista) = 0 then
+    Falhar('Nenhuma peca na entrada');
+  Peca := Lista[0];
+  Lugar := Areas.LugarLivre('saida', Peca, 10);
+  if not Lugar.Livre then
+    Falhar('Area de saida cheia');
+
+  Garra.Abrir;
+  IrAte(Peca.X, Peca.Y);
+  Robo.MoverPara(Peca.X, Peca.Y, Peca.Z);
+  Garra.Fechar;
+  Robo.MoverPara(Peca.X, Peca.Y, ALTURA_SEGURA);
+  IrAte(Lugar.X, Lugar.Y);
+  Robo.MoverPara(Lugar.X, Lugar.Y, Peca.Z);
+  Garra.Abrir;
+  Robo.MoverPara(Lugar.X, Lugar.Y, ALTURA_SEGURA);
+  Areas.Ocupar(Lugar);
+  Robo.Inicio;
+end.

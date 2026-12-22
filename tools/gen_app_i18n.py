@@ -6,10 +6,11 @@ Cada linha do .txt: pt-BR || en || es || it || fr || de || ru || zh || hi || ja 
 Uso:
   python tools/gen_app_i18n.py multicam/src/app/multicam_i18n.txt
   python tools/gen_app_i18n.py src/simucnc/simucnc_i18n.txt
+  python tools/gen_app_i18n.py laserpcb/src/app/laserpcb_i18n.txt laserpcb/src/ui laserpcb/src/core
 
 A unidade sai ao lado do .txt, com o mesmo nome (.pas), e registra a tabela
 na suite (multisuite_i18n). Confere se cada texto pt-BR existe no codigo
-da pasta do .txt.
+da pasta do .txt (e pastas extras opcionais), lendo arquivos .pas e .inc.
 """
 import os
 import re
@@ -24,19 +25,23 @@ def pas_str(s):
     return ' + '.join("'" + p + "'" for p in parts)
 
 
-def source_text(folder):
+def source_text(folders):
     out = []
-    for f in os.listdir(folder):
-        if f.endswith('.pas') and not f.endswith('_i18n.pas'):
-            with open(os.path.join(folder, f), encoding='utf-8', errors='replace') as h:
-                out.append(h.read())
+    for folder in folders:
+        if not os.path.isdir(folder):
+            continue
+        for f in sorted(os.listdir(folder)):
+            if (f.endswith('.pas') or f.endswith('.inc')) and not f.endswith('_i18n.pas'):
+                with open(os.path.join(folder, f), encoding='utf-8', errors='replace') as h:
+                    out.append(h.read())
     txt = '\n'.join(out)
     return re.sub(r"'\s*\+\s*'", '', txt).replace("''", "'")
 
 
-def main(txt_path):
+def main(txt_path, extra_folders=()):
     txt_path = os.path.abspath(txt_path)
     folder = os.path.dirname(txt_path)
+    folders = [folder] + [os.path.abspath(p) for p in extra_folders]
     unit = os.path.splitext(os.path.basename(txt_path))[0]
     rel = os.path.relpath(txt_path, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
     rows = []
@@ -53,7 +58,7 @@ def main(txt_path):
     dup = {k for k in keys if keys.count(k) > 1}
     if dup:
         sys.exit('textos repetidos: %s' % ', '.join(sorted(dup)))
-    src = source_text(folder)
+    src = source_text(folders)
     for k in keys:
         if k not in src:
             print('aviso: texto nao encontrado no codigo: %r' % k)
@@ -90,6 +95,6 @@ def main(txt_path):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2:])

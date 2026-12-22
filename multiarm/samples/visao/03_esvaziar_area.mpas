@@ -1,0 +1,86 @@
+program EsvaziarArea;
+{ Leva tudo o que estiver na entrada para a saida, olhando de novo a cada objeto. }
+const
+  ENTRADA = 'entrada';
+  SAIDA = 'saida';
+  ALTURA_SEGURA = 80;
+  ALTURA_OBJETO = 20;
+  MAX_VOLTAS = 50;
+var
+  Lista: TObjetos;
+  Movidos, Voltas: Integer;
+
+function Pegar(const O: TObjeto): Boolean;
+var
+  T: TTrajetoria;
+begin
+  Result := False;
+  T := Robo.Calcular(O.X, O.Y, ALTURA_SEGURA, ALTURA_SEGURA);
+  if not T.Valida then
+    Exit;
+  Garra.Abrir;
+  Robo.Seguir(T);
+  Robo.MoverPara(O.X, O.Y, O.Z);
+  Garra.Fechar;
+  Robo.MoverPara(O.X, O.Y, ALTURA_SEGURA);
+  Result := True;
+end;
+
+procedure Soltar(X, Y, Z: Double);
+begin
+  Robo.MoverPara(X, Y, Z);
+  Garra.Abrir;
+  Robo.MoverPara(X, Y, ALTURA_SEGURA);
+end;
+
+procedure Transferir(const O: TObjeto);
+var
+  Lugar: TLugar;
+  Volta: TTrajetoria;
+begin
+  if O.Duvidoso then
+  begin
+    Visao.Ignorar(O, 'encostado em outro ou cortado pela borda');
+    Exit;
+  end;
+  Lugar := Areas.LugarLivre(SAIDA, O, 10);
+  if not Lugar.Livre then
+    Falhar('Area de saida cheia');
+  if not Pegar(O) then
+  begin
+    Visao.Ignorar(O, 'fora do alcance');
+    Exit;
+  end;
+  Volta := Robo.Calcular(Lugar.X, Lugar.Y, ALTURA_SEGURA, ALTURA_SEGURA);
+  if not Volta.Valida then
+  begin
+    Soltar(O.X, O.Y, O.Z); { devolve ao lugar de onde saiu }
+    Falhar('Nao alcanca a saida: ' + Volta.Motivo);
+  end;
+  Robo.Seguir(Volta);
+  Soltar(Lugar.X, Lugar.Y, O.Z);
+  Areas.Ocupar(Lugar);
+  Movidos := Movidos + 1;
+end;
+
+begin
+  Areas.Definir(ENTRADA, [120, -100, 200, -100, 200, -20, 120, -20]);
+  Areas.Definir(SAIDA, [120, 20, 200, 20, 200, 100, 120, 100]);
+  Robo.Velocidade(30);
+  Camera.Usar('mesa');
+  try
+    repeat
+      Voltas := Voltas + 1;
+      if Voltas > MAX_VOLTAS then
+        Falhar('Muitas voltas sem esvaziar a entrada');
+      Robo.Inicio; { sai da frente da camera }
+      if not Camera.Capturar then
+        Falhar('Camera sem imagem');
+      Lista := Visao.DetectarTodos(ENTRADA, ALTURA_OBJETO);
+      if GetArrayLength(Lista) > 0 then
+        Transferir(Lista[0]);
+    until GetArrayLength(Lista) = 0;
+  finally
+    Registrar(Format('Objetos transferidos: %d', [Movidos]));
+  end;
+end.

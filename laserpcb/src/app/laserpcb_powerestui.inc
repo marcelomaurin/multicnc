@@ -19,7 +19,7 @@ procedure TLaserPCBForm.ApplyEstimate(Op:TLPOperation;const E:TLPEstimate);
 var SLimit:Double;
 begin
   SLimit:=Number(SMax,'S-max');
-  Op.Power:=Max(1,Round(E.Percent*SLimit/100));
+  Op.FollowTrack:=False;Op.Power:=Max(1,Round(E.Percent*SLimit/100));
   Op.Feed:=E.Feed;
   { na isolacao Passes sao os aneis (largura isolada): repete cada anel }
   if Op.Mode=cmIsolation then Op.Repeats:=E.Passes else Op.Passes:=E.Passes;
@@ -34,8 +34,8 @@ begin
     CommitLayerEditor;
     In_:=Default(TLPEstimateInput);
     In_.Source:=TLPLaserSource(EnsureRange(P.Profile.LaserSource,0,Ord(High(TLPLaserSource))));
-    In_.OpticalW:=Number(OpticalPower,'Potencia optica');
-    In_.SpotMM:=Number(Spot,'Feixe');
+    In_.OpticalW:=Number(OpticalPower,SuiteTr('Potencia optica'));
+    In_.SpotMM:=Number(Spot,SuiteTr('Feixe'));
     In_.CopperUM:=P.Profile.CopperUM;In_.BoardMM:=P.Profile.BoardMM;In_.MaxFeed:=P.Profile.MaxFeed;
     In_.CopperEv:=P.Profile.CopperEv;In_.CutEv:=P.Profile.CutEv;
     Op:=SelectedOperation;
@@ -62,13 +62,13 @@ begin
         if (Est.Feed>0) and Est.Feasible then begin ApplyEstimate(P.Operation(I),Est);Inc(Applied);end
         else Skipped:=Skipped+#10+P.Operation(I).Name+': '+Est.Note;
       end;
-      if (R=mrOK) and (Op=nil) then raise Exception.Create('Selecione uma camada na tabela Cortes / Camadas.');
+      if (R=mrOK) and (Op=nil) then raise Exception.Create(SuiteTr('Selecione uma camada na tabela Cortes / Camadas.'));
     finally F.Free;end;
     LoadLayerEditor;Layers.Invalidate;SettingsChanged(nil);
     if Applied>0 then
-      Status.Caption:=Format('Estimativa aplicada em %d camada(s). Faca um teste de material antes da placa.',[Applied])
-    else Status.Caption:='Nenhuma camada recebeu a estimativa.';
-    if Skipped<>'' then MessageDlg('Estimativa nao aplicada','Camadas sem estimativa viavel:'+Skipped,mtWarning,[mbOK],0);
+      Status.Caption:=Format(SuiteTr('Estimativa aplicada em %d camada(s). Faca um teste de material antes da placa.'),[Applied])
+    else Status.Caption:=SuiteTr('Nenhuma camada recebeu a estimativa.');
+    if Skipped<>'' then MessageDlg(SuiteTr('Estimativa nao aplicada'),SuiteTr('Camadas sem estimativa viavel:')+Skipped,mtWarning,[mbOK],0);
   except on E:Exception do ShowError(E);end;
 end;
 
@@ -77,17 +77,17 @@ var F:TLaserTestGridForm;G:TLPTestGrid;
 begin
   try
     G:=LPDefaultTestGrid;
-    G.OpticalW:=Number(OpticalPower,'Potencia optica');G.SMax:=Number(SMax,'S-max');
-    G.BedW:=Number(BedW,'Largura da mesa');G.BedH:=Number(BedH,'Altura da mesa');
-    G.OriginX:=Number(Margin,'Margem');G.OriginY:=G.OriginX;
+    G.OpticalW:=Number(OpticalPower,SuiteTr('Potencia optica'));G.SMax:=Number(SMax,'S-max');
+    G.BedW:=Number(BedW,SuiteTr('Largura da mesa'));G.BedH:=Number(BedH,SuiteTr('Altura da mesa'));
+    G.OriginX:=Number(Margin,SuiteTr('Margem'));G.OriginY:=G.OriginX;
     F:=TLaserTestGridForm.Create(Self);
     try
-      F.Configure(G,Number(Spot,'Feixe'),P.Profile.CopperUM,P.Profile.BoardMM,P.Profile.CopperEv,P.Profile.CutEv);
+      F.Configure(G,Number(Spot,SuiteTr('Feixe')),P.Profile.CopperUM,P.Profile.BoardMM,P.Profile.CopperEv,P.Profile.CutEv);
       if F.ShowModal<>mrOK then Exit;
       P.Profile.CopperEv:=F.CopperEv;P.Profile.CutEv:=F.CutEv;
       if (F.CopperEv>0) or (F.CutEv>0) then
-        Status.Caption:='Afericao salva no perfil: a estimativa de cobre/corte passa a usar o gabarito. Salve o perfil para guardar.'
-      else Status.Caption:='Afericao removida: a estimativa volta aos coeficientes teoricos.';
+        Status.Caption:=SuiteTr('Afericao salva no perfil: a estimativa de cobre/corte passa a usar o gabarito. Salve o perfil para guardar.')
+      else Status.Caption:=SuiteTr('Afericao removida: a estimativa volta aos coeficientes teoricos.');
     finally F.Free;end;
   except on E:Exception do ShowError(E);end;
 end;

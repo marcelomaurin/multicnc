@@ -266,7 +266,8 @@ begin
     Check(P.OperationCount=5,'default layers: '+IntToStr(P.OperationCount));
     Check(P.Operation(0).Mode=cmIsolation,'isolation first');
     Check(P.Operation(P.OperationCount-1).Mode=cmOutline,'outline last');
-    Check(P.Operation(0).Output and not P.Operation(1).Output,'only isolation outputs by default');
+    Check(P.Operation(0).Output and P.Operation(1).Output and (P.Operation(1).Mode=cmDrillMarks) and not P.HolesLeftOut,'isolation and holes output by default');
+    for I:=2 to P.OperationCount-1 do Check(not P.Operation(I).Output,'extra layers start without output');
     Check(P.Operation(0).Power=0,'new layer uncalibrated');
     P.CreateDefaultOperations;Check(P.OperationCount=5,'defaults not duplicated');
     P.Profile.SpotMM:=0.2;P.GenerateOperations;
@@ -331,6 +332,93 @@ begin
     Check(Abs(LPRectWidth(B)-4.4)<0.05,'negative scale constant physical spot');
   finally P.Free;end;
 end;
+
+procedure TestWarningClassification;
+const Header='%FSLAX46Y46*%%MOMM*%%LPD*%';
+  ValidCut=Header+'%ADD10C,0.1*%D10*X0Y0D02*X10000000Y0D01*X10000000Y10000000D01*X0Y10000000D01*X0Y0D01*M02*';
+  ValidCu=Header+'%ADD10C,2*%D10*X5000000Y5000000D03*M02*';
+var P:TLaserPCBProject; Blk,Warn,Err:TStringList;
+  procedure SetupValidOp;
+  begin
+    P.CreateDefaultOperations;
+    P.Operation(0).Power:=300; P.Operation(0).Feed:=600;
+    P.Profile.SpotMM:=0.2; P.GenerateOperations;
+  end;
+begin
+  Blk:=TStringList.Create; Warn:=TStringList.Create; Err:=TStringList.Create;
+  try
+    { 1. Bloqueia: contorno aberto }
+    P:=TLaserPCBProject.Create;
+    try
+      Save(Dir+'w_cu.gtl',ValidCu);
+      Save(Dir+'w_open.gm1',Header+'%ADD10C,0.1*%D10*X0Y0D02*X10000000Y0D01*M02*');
+      P.ImportFile(Dir+'w_cu.gtl'); P.ImportFile(Dir+'w_open.gm1');
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check(Pos('aberto',Blk.Text)>0,'open outline blocks');
+    finally P.Free; end;
+
+    { 2. Bloqueia: Gerber negativo }
+    P:=TLaserPCBProject.Create;
+    try
+      Save(Dir+'w_neg.gtl','%FSLAX46Y46*%%MOMM*%%IPNEG*%%ADD10C,2*%D10*X5000000Y5000000D03*M02*');
+      Save(Dir+'w_cut.gm1',ValidCut);
+      P.ImportFile(Dir+'w_neg.gtl'); P.ImportFile(Dir+'w_cut.gm1');
+      SetupValidOp;
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check(Pos('negativo',Blk.Text)>0,'negative Gerber blocks');
+      Err.Clear; Check(not P.ValidateOperations(Err,True),'negative Gerber fails ValidateOperations');
+    finally P.Free; end;
+
+    { 3. Bloqueia: dado nao reconhecido no cobre }
+    P:=TLaserPCBProject.Create;
+    try
+      Save(Dir+'w_badcu.gtl',Header+'%ADD10C,2*%D10*X5000000Y5000000D03*D99*X2000000Y2000000D03*M02*');
+      P.ImportFile(Dir+'w_badcu.gtl'); P.ImportFile(Dir+'w_cut.gm1');
+      SetupValidOp;
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check(Blk.Count>0,'unrecognized copper data blocks');
+      Err.Clear; Check(not P.ValidateOperations(Err,True),'unrecognized copper fails ValidateOperations');
+    finally P.Free; end;
+
+    { 4. Nao bloqueia (aviso): dado nao reconhecido na serigrafia + Excellon sem diametro }
+    P:=TLaserPCBProject.Create;
+    try
+      Save(Dir+'w_badsilk.gto',Header+'%ADD10C,2.0*%D10*X5000000Y5000000D03*D99*X3000000Y3000000D03*M02*');
+      Save(Dir+'w_baddrl.drl','M48'+#10+'METRIC,TZ'+#10+'T01C0.8'+#10+'T02'+#10+'%'+#10+'T01'+#10+'X005000Y005000'+#10+'M30');
+      P.ImportFile(Dir+'w_cu.gtl'); P.ImportFile(Dir+'w_cut.gm1');
+      P.ImportFile(Dir+'w_badsilk.gto'); P.ImportFile(Dir+'w_baddrl.drl');
+      SetupValidOp;
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check(Blk.Count=0,'silk and drill warnings do not block');
+      Check(Warn.Count>=2,'silk and drill warnings preserved as NonBlocking');
+      Err.Clear; Check(P.ValidateOperations(Err,True),'non-blocking warnings allow ValidateOperations: '+Err.Text);
+    finally P.Free; end;
+
+    { 5. SVG: viewBox / clipPath bloqueiam; texto/CSS viram aviso }
+    P:=TLaserPCBProject.Create;
+    try
+      Save(Dir+'w_svg_bad.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="5" height="5" fill="none" stroke="#000"/></svg>');
+      P.ImportFile(Dir+'w_svg_bad.svg');
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check((Blk.Count>=1) and (Pos('viewBox',Blk.Text)>0),'SVG missing mm blocks');
+    finally P.Free; end;
+
+    P:=TLaserPCBProject.Create;
+    try
+      P.ImportFile(Dir+'unsafe.svg');
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check((Blk.Count>=1) and (Pos('recorte ou mascara',Blk.Text)>0),'SVG clipPath blocks');
+    finally P.Free; end;
+
+    P:=TLaserPCBProject.Create;
+    try
+      Save(Dir+'w_svg_warn.svg','<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm"><style>.a{fill:none}</style><text x="2" y="2">T</text><rect x="2" y="2" width="10" height="10" fill="none" stroke="#000"/></svg>');
+      P.ImportFile(Dir+'w_svg_warn.svg');
+      Blk.Clear; Warn.Clear; P.ClassifyWarnings(Blk,Warn);
+      Check((Blk.Count=0) and (Warn.Count>0),'SVG CSS and text become non-blocking warnings');
+    finally P.Free; end;
+  finally Blk.Free; Warn.Free; Err.Free; end;
+end;
 begin
   DataDir:='laserpcb/tests/data/';
   if not FileExists(DataDir+'demo-F_Cu.gtl') then
@@ -338,6 +426,6 @@ begin
   DefaultFormatSettings.DecimalSeparator:=',';DefaultFormatSettings.ThousandSeparator:='.';
   Dir:=IncludeTrailingPathDelimiter(GetTempDir)+'laserpcb_regressions_'+IntToStr(GetProcessID)+PathDelim;
   ForceDirectories(Dir);
-  TestSVG;TestMirrorExport;TestLayout;TestGerberAndCAM;TestProject;TestDrillProject;TestOperations;TestPhysicalSpotAfterScale;
+  TestSVG;TestMirrorExport;TestLayout;TestGerberAndCAM;TestProject;TestDrillProject;TestOperations;TestPhysicalSpotAfterScale;TestWarningClassification;
   Writeln('PASS: ',Checks,' checks (SVG, mirror, export, geometry, nesting, Gerber, Excellon, CAM, drilling, layers)');
 end.

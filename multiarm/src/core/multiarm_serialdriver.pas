@@ -56,11 +56,18 @@ type
     FLastPose: TAIRobotJointValues;
     FPartial: string;
     FNoAckDelayMs: Integer;
+    FBootReady: Boolean;
+    FBootTimedOut: Boolean;
+    FStopHold: Boolean;       // PARAR sem comando de parada: o movimento ainda termina na placa
+    FHoldUntil: QWord;
+    FEstimatedPose: TAIRobotJointValues;
     FOnTraffic: TMATrafficEvent;
     FLastSent: string;
     procedure LinkData(const AData: string);
     procedure HandleLine(const ALine: string);
+    procedure ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
     procedure ClearQueue;
+    procedure ResetDoctorPose;
     function Enqueue(const AStdScript: string; out AError: string): Boolean;
     procedure SendRaw(const AText: string);
     procedure Fault(const AMsg: string);
@@ -87,6 +94,9 @@ type
     property Link: TMALink read FLink;
     procedure Poll;
     function Busy: Boolean;
+    function SupportsStopCommand: Boolean;
+    property BootReady: Boolean read FBootReady;
+    property BootTimedOut: Boolean read FBootTimedOut;
     property LastSent: string read FLastSent;
     property OnTraffic: TMATrafficEvent read FOnTraffic write FOnTraffic;
   end;
@@ -150,6 +160,7 @@ end;
 
 procedure TMASerialRobotDriver.ClearQueue;
 begin
+  { FStopHold e FHoldUntil ficam: limpar a fila nao termina o movimento na placa }
   SetLength(FQueue, 0);
   FAwaitAck := False;
   FWaitUntil := 0;
@@ -161,6 +172,18 @@ begin
   FActiveCmd := 0;
   FLastPose := nil;   // posicao real desconhecida depois de uma falha
   ReportFault(AMsg);
+end;
+
+{ setup() do firmware Doctor chama Retorna_Servos: servos 1..3 em 1 grau (-89) e garra fechada (120) }
+procedure TMASerialRobotDriver.ResetDoctorPose;
+var I: Integer;
+begin
+  SetLength(FEstimatedPose, Model.JointCount);
+  for I := 0 to Model.JointCount - 1 do
+    if Model.Joints[I].Kind = jkPrismatic then FEstimatedPose[I] := Model.Joints[I].HomeValue
+    else FEstimatedPose[I] := EnsureRange(1 - MA_SERVO_CENTER, Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
+  ReportPositions(FEstimatedPose, rpsUnknown);
+  if Model.Gripper.Present then ReportGripper(Model.Gripper.MinValue);
 end;
 
 function TMASerialRobotDriver.DoConnect(out AError: string): Boolean;
@@ -179,14 +202,23 @@ begin
   Result := FLink.Open(AError);
   if not Result then Exit;
   FReadyAt := GetTickCount64 + QWord(Max(0, BootWaitMs));
-  { posicao real ainda desconhecida: mostra a inicial do perfil como estimativa }
-  SetLength(Home, Model.JointCount);
-  for I := 0 to Model.JointCount - 1 do Home[I] := Model.Joints[I].HomeValue;
-  ReportPositions(Home, rpsUnknown);
+  FBootTimedOut := False;
+  FStopHold := False;
+  FBootReady := (not (Self is TMADoctorDriver)) or (BootWaitMs <= 0);
+  if Self is TMADoctorDriver then ResetDoctorPose
+  else
+  begin
+    { posicao real ainda desconhecida: mostra a inicial do perfil como estimativa }
+    SetLength(Home, Model.JointCount);
+    for I := 0 to Model.JointCount - 1 do Home[I] := Model.Joints[I].HomeValue;
+    FEstimatedPose := Copy(Home);
+    ReportPositions(Home, rpsUnknown);
+  end;
 end;
 
 procedure TMASerialRobotDriver.DoDisconnect;
 begin
+  FStopHold := False;
   ClearQueue;
   FActiveCmd := 0;
   if FLink <> nil then FLink.Close;
@@ -195,6 +227,16 @@ end;
 function TMASerialRobotDriver.DoEnable(out AError: string): Boolean;
 begin
   AError := '';
+  if FStopHold then
+  begin
+    AError := 'Aguarde o movimento interrompido terminar antes de enviar novo comando.';
+    Exit(False);
+  end;
+  if (Self is TMADoctorDriver) and not FBootReady then
+  begin
+    AError := 'Aguarde o Doctor terminar de iniciar (MAN para ajuda) antes de habilitar.';
+    Exit(False);
+  end;
   Result := True;
   if FDialect.Template(ckEnable) <> '' then
     Result := Enqueue(MA_COMMANDS[ckEnable].Name, AError);
@@ -237,6 +279,11 @@ end;
 function TMASerialRobotDriver.DoSendMoveJoints(const ACommand: TAIRobotCommandInfo; out AError: string): Boolean;
 var Std: string;
 begin
+  if FStopHold then
+  begin
+    AError := 'Aguarde o movimento interrompido terminar antes de enviar novo comando.';
+    Exit(False);
+  end;
   Std := MoveToStandard(Model, FLastPose, ACommand.Target, FDialect.Template(ckMoveJoints) <> '');
   FNoAckDelayMs := Round(FDialect.TimeBaseMs / Max(0.01, ACommand.SpeedFraction));
   Result := Enqueue(SpeedLine(ACommand.SpeedFraction) + Std, AError);
@@ -248,6 +295,11 @@ end;
 
 function TMASerialRobotDriver.DoSendGripper(const ACommand: TAIRobotCommandInfo; out AError: string): Boolean;
 begin
+  if FStopHold then
+  begin
+    AError := 'Aguarde o movimento interrompido terminar antes de enviar novo comando.';
+    Exit(False);
+  end;
   FNoAckDelayMs := FDialect.TimeBaseMs;
   Result := Enqueue('GARRA=' + FormatStdNum(GripperToPct(Model, ACommand.GripperValue)), AError);
   if not Result then Exit;
@@ -256,14 +308,39 @@ begin
   FGripTarget := ACommand.GripperValue;
 end;
 
-procedure TMASerialRobotDriver.DoStop;
-var T: string; Items: TMATransItems; L: TMAScriptLines; Errs: TStringList; Ctx: TMATransContext;
+function TMASerialRobotDriver.SupportsStopCommand: Boolean;
 begin
+  Result := Trim(FDialect.Template(ckStop)) <> '';
+end;
+
+procedure TMASerialRobotDriver.DoStop;
+var
+  T: string;
+  Items: TMATransItems;
+  L: TMAScriptLines;
+  Errs: TStringList;
+  Ctx: TMATransContext;
+  WasInFlight: Boolean;
+  Until0: QWord;
+begin
+  { so o que ja saiu pela porta: comando ainda na fila simplesmente some }
+  WasInFlight := FAwaitAck or ((Trim(FDialect.ReplyOk) = '') and (FActiveCmd <> 0) and (GetTickCount64 < FWaitUntil));
+  Until0 := FWaitUntil;
+  if Trim(FDialect.ReplyOk) <> '' then Until0 := FSentAt + QWord(CommandTimeoutMs);
   ClearQueue;
   FActiveCmd := 0;
   FLastPose := nil;
   T := FDialect.Template(ckStop);
-  if (T = '') or (FLink = nil) or not FLink.IsOpen then Exit;
+  if (T = '') or (FLink = nil) or not FLink.IsOpen then
+  begin
+    if (T = '') and WasInFlight and (FLink <> nil) and FLink.IsOpen then
+    begin
+      FStopHold := True;
+      FHoldUntil := Until0;
+    end;
+    Exit;
+  end;
+  FStopHold := False;
   Errs := TStringList.Create;
   try
     Ctx := ContextFromModel(Model, SourceMmPerStep);
@@ -296,18 +373,88 @@ begin
   if Length(FPartial) > 4096 then FPartial := '';
 end;
 
+procedure TMASerialRobotDriver.ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
+var
+  I, ArmIdx: Integer;
+  Frac, Grip: Double;
+begin
+  if (AAxis >= 1) and (AAxis <= 3) then
+  begin
+    if Length(FEstimatedPose) <> Model.JointCount then Exit;
+    ArmIdx := 0;
+    for I := 0 to Model.JointCount - 1 do
+    begin
+      if Model.Joints[I].Kind = jkPrismatic then Continue;
+      Inc(ArmIdx);
+      if ArmIdx = AAxis then
+      begin
+        FEstimatedPose[I] := EnsureRange(AAngle - MA_SERVO_CENTER,
+          Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
+        ReportPositions(FEstimatedPose, rpsUnknown);
+        Break;
+      end;
+    end;
+  end
+  else if (AAxis = 4) and Model.Gripper.Present and (FDialect.GripClosed <> FDialect.GripOpen) then
+  begin
+    Frac := (AAngle - FDialect.GripClosed) / (FDialect.GripOpen - FDialect.GripClosed);
+    Grip := Model.Gripper.MinValue + EnsureRange(Frac, 0, 1) * (Model.Gripper.MaxValue - Model.Gripper.MinValue);
+    ReportGripper(Grip);
+  end;
+end;
+
 procedure TMASerialRobotDriver.HandleLine(const ALine: string);
-var K: TMAReplyKind; Id: Int64;
+var
+  K: TMAReplyKind;
+  Id: Int64;
+  S, Left, Right: string;
+  P, Axis, Angle: Integer;
 begin
   if Assigned(FOnTraffic) then FOnTraffic(Self, False, ALine);
-  if not FAwaitAck then Exit;
+  if Self is TMADoctorDriver then
+  begin
+    if (Pos('Starting modules', ALine) > 0) and (FBootReady or (State in [rdsEnabled, rdsMoving, rdsPaused])) then
+    begin
+      FStopHold := False;
+      { ela inicia de novo, com os servos andando: vale a mesma espera da conexao }
+      FBootReady := False;
+      FBootTimedOut := False;
+      FReadyAt := GetTickCount64 + QWord(Max(0, BootWaitMs));
+      Fault('A placa Doctor reiniciou durante o uso: fila limpa e pose invalida.');
+      ResetDoctorPose;
+      Exit;
+    end;
+    if Pos('MAN para ajuda', ALine) > 0 then
+    begin
+      FBootReady := True;
+      FBootTimedOut := False;
+      FReadyAt := GetTickCount64;
+    end
+    else if Copy(ALine, 1, 6) = 'BRACO:' then
+    begin
+      S := Copy(ALine, 7, MaxInt);
+      P := Pos('=', S);
+      if P > 1 then
+      begin
+        Left := Trim(Copy(S, 1, P - 1));
+        Right := Trim(Copy(S, P + 1, MaxInt));
+        if TryStrToInt(Left, Axis) and TryStrToInt(Right, Angle) then
+          ApplyDoctorServoFeedback(Axis, Angle);
+      end;
+    end;
+  end;
+  if not (FAwaitAck or FStopHold) then Exit;
   K := FDialect.ClassifyReply(ALine);
   if K = rkOk then
-    FAwaitAck := False
+  begin
+    FAwaitAck := False;
+    FStopHold := False;
+  end
   else if K = rkError then
   begin
     Id := FActiveCmd;
     ClearQueue;
+    FStopHold := False;
     FActiveCmd := 0;
     FLastPose := nil;
     if Id <> 0 then ReportFailed(Id, 'O equipamento recusou "' + FLastSent + '": ' + ALine);
@@ -316,7 +463,7 @@ end;
 
 function TMASerialRobotDriver.Busy: Boolean;
 begin
-  Result := FAwaitAck or (Length(FQueue) > 0) or (FActiveCmd <> 0);
+  Result := FStopHold or FAwaitAck or (Length(FQueue) > 0) or (FActiveCmd <> 0);
 end;
 
 procedure TMASerialRobotDriver.Poll;
@@ -331,6 +478,16 @@ begin
   FLink.Poll;
   if State = rdsFault then Exit;
   Now := GetTickCount64;
+  if not FBootReady and (Now >= FReadyAt) then
+  begin
+    FBootReady := True;
+    FBootTimedOut := True;
+  end;
+  if FStopHold then
+  begin
+    if Now >= FHoldUntil then FStopHold := False;
+    Exit;
+  end;
   if FAwaitAck then
   begin
     if Now - FSentAt > QWord(CommandTimeoutMs) then
@@ -363,6 +520,7 @@ begin
     else
     begin
       FLastPose := Copy(FTarget);
+      FEstimatedPose := Copy(FTarget);  { base das proximas linhas BRACO: (elas nao trazem a esteira) }
       ReportPositions(FTarget, rpsCommanded);
     end;
     ReportCompleted(Id);
@@ -375,7 +533,9 @@ begin
   inherited Create(AOwner);
   Lib := TMAProtocolLibrary.Create;
   try FDialect.Assign(Lib.FindDialect('doctor')); finally Lib.Free; end;
-  BootWaitMs := 3000;
+  { o setup() do firmware leva os servos ao inicio (uns 3 s) e ainda inicia tela,
+    impressora e cartao: o prazo so vale para placa que nao avisa que terminou }
+  BootWaitMs := 20000;
 end;
 
 initialization

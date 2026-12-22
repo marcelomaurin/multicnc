@@ -23,6 +23,10 @@ interface
 uses
   Classes, SysUtils, Math;
 
+const
+  { trava contra analise sem fim; cobre um arquivo de 200 MB }
+  MAX_ANALYSIS_SEGMENTS = 20000000;
+
 type
   TMachineEnvelope = record
     MinX, MaxX, MinY, MaxY, MinZ, MaxZ: Double; // mm, coordenadas de trabalho
@@ -57,19 +61,31 @@ type
   private
     FSegments: array of TGCodeSegment;
     FCount: Integer;
-    FTruncated: Boolean;
+    FTruncated, FHasXY: Boolean;
+    FSeen, FStride: Int64;
+    FMinX, FMaxX, FMinY, FMaxY: Double;
+    procedure IncludeXY(X, Y: Double);
   public
     procedure Clear;
     procedure Add(X1, Y1, Z1, X2, Y2, Z2: Double; ARapid: Boolean; ASourceLine: Integer);
     function Segment(I: Integer): TGCodeSegment;
     property Count: Integer read FCount;
+    { programa grande: guarda uma amostra que cobre o trabalho inteiro
+      (1 de cada Stride movimentos) }
     property Truncated: Boolean read FTruncated;
+    property Stride: Int64 read FStride;
+    { limites XY de TODOS os movimentos, mesmo com a amostra }
+    property HasXY: Boolean read FHasXY;
+    property MinX: Double read FMinX;
+    property MaxX: Double read FMaxX;
+    property MinY: Double read FMinY;
+    property MaxY: Double read FMaxY;
   end;
 
   TGCodeAnalyzer = class
   public
     class function Analyze(Source: TStrings; const Env: TMachineEnvelope;
-      Warnings: TStrings; Trace: TGCodeTrace = nil; MaxSegments: Integer = 1000000): TGCodeReport;
+      Warnings: TStrings; Trace: TGCodeTrace = nil; MaxSegments: Integer = MAX_ANALYSIS_SEGMENTS): TGCodeReport;
     class function AnalyzeFile(const FileName: string; const Env: TMachineEnvelope;
       Warnings: TStrings): TGCodeReport;
   end;
@@ -117,14 +133,47 @@ type
 
 const
   MAX_WARNINGS = 200;
-  MAX_TRACE_SEGMENTS = 200000;
+  MAX_TRACE_SEGMENTS = 200000;  { par: a amostra e reduzida pela metade }
+  MAX_PLAN_SEGMENTS = 200000;
 
 procedure TGCodeTrace.Clear;
-begin FCount := 0; FTruncated := False; end;
+begin
+  FCount := 0; FTruncated := False; FSeen := 0; FStride := 1;
+  FHasXY := False; FMinX := 0; FMaxX := 0; FMinY := 0; FMaxY := 0;
+end;
+
+procedure TGCodeTrace.IncludeXY(X, Y: Double);
+begin
+  if not FHasXY then begin
+    FHasXY := True; FMinX := X; FMaxX := X; FMinY := Y; FMaxY := Y;
+  end else begin
+    FMinX := Min(FMinX, X); FMaxX := Max(FMaxX, X);
+    FMinY := Min(FMinY, Y); FMaxY := Max(FMaxY, Y);
+  end;
+end;
 
 procedure TGCodeTrace.Add(X1, Y1, Z1, X2, Y2, Z2: Double; ARapid: Boolean; ASourceLine: Integer);
+var I, Block: Int64;
 begin
-  if FCount >= MAX_TRACE_SEGMENTS then begin FTruncated := True; Exit; end;
+  { a aproximacao inicial (rapido) e movimentos so em Z nao contam na area }
+  if (Abs(X2 - X1) >= 1e-10) or (Abs(Y2 - Y1) >= 1e-10) then begin
+    if not ARapid then IncludeXY(X1, Y1);
+    IncludeXY(X2, Y2);
+  end;
+  if FStride < 1 then FStride := 1;
+  if FCount >= MAX_TRACE_SEGMENTS then begin
+    { escolha irregular: pegar sempre o par eliminaria todos os cortes de um
+      programa que alterna corte e deslocamento }
+    for I := 0 to MAX_TRACE_SEGMENTS div 2 - 1 do
+      FSegments[I] := FSegments[I * 2 + ((I * 40503) shr 7) and 1];
+    FCount := MAX_TRACE_SEGMENTS div 2;
+    FStride := FStride * 2;
+    FTruncated := True;
+  end;
+  Block := FSeen div FStride;
+  I := FSeen mod FStride;
+  Inc(FSeen);
+  if I <> ((Block * 40503) shr 7) mod FStride then Exit;
   if FCount >= Length(FSegments) then SetLength(FSegments, Min(MAX_TRACE_SEGMENTS, Max(256, FCount * 2)));
   with FSegments[FCount] do begin
     StartPoint.X := X1; StartPoint.Y := Y1; StartPoint.Z := Z1;
@@ -223,6 +272,8 @@ begin
     raise EAnalysisLimit.Create('Limite de analise');
   end;
   Inc(TotalSegments);
+  { programa enorme: calcula o tempo em partes, sem guardar tudo na memoria }
+  if PlanCount >= MAX_PLAN_SEGMENTS then FlushPlan;
   if PlanCount >= Length(Plan) then SetLength(Plan, Max(64, PlanCount * 2));
   Plan[PlanCount].Length := L;
   Plan[PlanCount].NominalSpeed := Max(SpeedMMs, 0.01);
@@ -430,12 +481,12 @@ begin
   X := TX; Y := TY; Z := TZ;
 end;
 
+var
+  PointFS: TFormatSettings;   { montado uma vez: copiar a cada numero e lento }
+
 function InvFloat(const S: string; out V: Double): Boolean;
-var FS: TFormatSettings;
 begin
-  FS := DefaultFormatSettings;
-  FS.DecimalSeparator := '.';
-  Result := TryStrToFloat(S, V, FS) and not IsNan(V) and not IsInfinite(V) and (Abs(V) <= 1e9);
+  Result := TryStrToFloat(S, V, PointFS) and not IsNan(V) and not IsInfinite(V) and (Abs(V) <= 1e9);
 end;
 
 class function TGCodeAnalyzer.Analyze(Source: TStrings; const Env: TMachineEnvelope;
@@ -455,7 +506,7 @@ begin
   St := TAnalyzerState.Create;
   try
     St.Env := Env;
-    St.MaxSegments := Min(MaxSegments, 1000000);
+    St.MaxSegments := Min(MaxSegments, MAX_ANALYSIS_SEGMENTS);
     St.Warnings := Warnings;
     St.Trace := Trace;
     if Assigned(Trace) then Trace.Clear;
@@ -497,11 +548,9 @@ begin
         if not (Letter in ['A'..'Z']) then begin Inc(P); Continue; end;
         Q := P + 1;
         while (Q <= Length(Line)) and (Line[Q] in [' ', #9]) do Inc(Q);
-        Num := '';
-        while (Q <= Length(Line)) and (Line[Q] in ['0'..'9', '.', '-', '+']) do begin
-          Num := Num + Line[Q];
-          Inc(Q);
-        end;
+        P := Q;
+        while (Q <= Length(Line)) and (Line[Q] in ['0'..'9', '.', '-', '+']) do Inc(Q);
+        Num := Copy(Line, P, Q - P);
         P := Q;
         { Marlin aceita letras sem valor em M-codes e homing/nivelamento
           ("M84 X Y E", "G28 W", "G28 X Y"): nao e erro, so nao tem coordenada }
@@ -679,4 +728,7 @@ begin
   end;
 end;
 
+initialization
+  PointFS := DefaultFormatSettings;
+  PointFS.DecimalSeparator := '.';
 end.

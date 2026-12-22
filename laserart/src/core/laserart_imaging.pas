@@ -5,8 +5,8 @@ unit laserart_imaging;
   - Carregamento em tons de cinza (BMP, PNG, JPG) e ajuste de brilho,
     contraste e inversao.
   - Reamostragem para a grade do laser (intervalo entre linhas).
-  - Dithering: limiar, Floyd-Steinberg, Jarvis-Judice-Ninke e tons de
-    cinza (potencia proporcional).
+  - Filtros: limiar, Floyd-Steinberg, Jarvis, Stucki, Atkinson, tons de
+    cinza (potencia proporcional), reticula, linhas e esbocos.
   - Texto: renderiza qualquer fonte instalada em uma mascara.
   - Vetorizacao: segue as bordas da mascara e gera contornos fechados
     (usada para converter texto em vetor e para "vetorizar imagem").
@@ -288,13 +288,45 @@ begin
   for Y := 0 to G.H - 1 do begin Result.Data[Y * G.W] := 0; Result.Data[Y * G.W + G.W - 1] := 0; end;
 end;
 
+{ esboco com hachuras: riscos nas sombras, cruzados nas partes mais escuras }
+function SketchHatchBurn(const G: TLAGray; Pitch, AngleDeg: Double): TLAGray;
+var
+  X, Y, I: Integer;
+  S, C: Double;
+  function OnLine(V: Double): Boolean; inline;
+  begin
+    Result := V - Floor(V / Pitch) * Pitch < 1;   { risco de um pixel }
+  end;
+begin
+  Result := SketchBurn(G);
+  SinCos(DegToRad(AngleDeg), S, C);
+  for Y := 0 to G.H - 1 do
+    for X := 0 to G.W - 1 do
+    begin
+      I := Y * G.W + X;
+      if ((G.Data[I] < 128) and OnLine(-X * S + Y * C)) or
+         ((G.Data[I] < 64) and OnLine(X * C + Y * S)) then
+        Result.Data[I] := 255;
+    end;
+end;
+
+type
+  TErrorKernel = array[0..2, -2..2] of Byte;
+const
+  { distribuicao do erro para os vizinhos }
+  FLOYD_K: TErrorKernel = ((0, 0, 0, 7, 0), (0, 3, 5, 1, 0), (0, 0, 0, 0, 0));
+  JARVIS_K: TErrorKernel = ((0, 0, 0, 7, 5), (3, 5, 7, 5, 3), (1, 3, 5, 3, 1));
+  STUCKI_K: TErrorKernel = ((0, 0, 0, 8, 4), (2, 4, 8, 4, 2), (1, 2, 4, 2, 1));
+  { Atkinson espalha so 6/8 do erro: por isso o contraste maior }
+  ATKINSON_K: TErrorKernel = ((0, 0, 0, 1, 1), (0, 1, 1, 1, 0), (0, 0, 1, 0, 0));
+
 function DitherBurnEx(const G: TLAGray; Mode: TLADither; CellPx, AngleDeg: Double): TLAGray;
 var
   E: array of Single;
   X, Y, I, DX, DY: Integer;
   Old, New, Err: Single;
-const
-  JW: array[0..2, -2..2] of Byte = ((0, 0, 0, 7, 5), (3, 5, 7, 5, 3), (1, 3, 5, 3, 1));
+  Den: Integer;
+  K: TErrorKernel;
 begin
   Result := NewGray(G.W, G.H, 0);
   if (G.W = 0) or (G.H = 0) then Exit;
@@ -303,6 +335,7 @@ begin
     ldHalftone: Result := HalftoneBurn(G, CellPx, AngleDeg);
     ldLines: Result := LinesBurn(G, CellPx, AngleDeg);
     ldSketch: Result := SketchBurn(G);
+    ldSketchHatch: Result := SketchHatchBurn(G, CellPx, AngleDeg);
     ldGrayscale:
       for I := 0 to High(G.Data) do
         Result.Data[I] := 255 - G.Data[I];
@@ -311,6 +344,13 @@ begin
         if G.Data[I] < 128 then Result.Data[I] := 255;
   else
     begin
+      case Mode of
+        ldJarvis: begin K := JARVIS_K; Den := 48; end;
+        ldStucki: begin K := STUCKI_K; Den := 42; end;
+        ldAtkinson: begin K := ATKINSON_K; Den := 8; end;
+      else
+        K := FLOYD_K; Den := 16;
+      end;
       SetLength(E, Length(G.Data));
       for I := 0 to High(G.Data) do
         E[I] := G.Data[I];
@@ -322,21 +362,10 @@ begin
           if Old < 128 then New := 0 else New := 255;
           if New = 0 then Result.Data[I] := 255;
           Err := Old - New;
-          if Mode = ldFloyd then
-          begin
-            if X + 1 < G.W then E[I + 1] := E[I + 1] + Err * 7 / 16;
-            if Y + 1 < G.H then
-            begin
-              if X > 0 then E[I + G.W - 1] := E[I + G.W - 1] + Err * 3 / 16;
-              E[I + G.W] := E[I + G.W] + Err * 5 / 16;
-              if X + 1 < G.W then E[I + G.W + 1] := E[I + G.W + 1] + Err / 16;
-            end;
-          end
-          else
-            for DY := 0 to 2 do
-              for DX := -2 to 2 do
-                if (JW[DY, DX] > 0) and (Y + DY < G.H) and (X + DX >= 0) and (X + DX < G.W) then
-                  E[I + DY * G.W + DX] := E[I + DY * G.W + DX] + Err * JW[DY, DX] / 48;
+          for DY := 0 to 2 do
+            for DX := -2 to 2 do
+              if (K[DY, DX] > 0) and (Y + DY < G.H) and (X + DX >= 0) and (X + DX < G.W) then
+                E[I + DY * G.W + DX] := E[I + DY * G.W + DX] + Err * K[DY, DX] / Den;
         end;
     end;
   end;

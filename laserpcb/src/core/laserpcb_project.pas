@@ -1,10 +1,12 @@
 unit laserpcb_project;
 {$mode objfpc}{$H+}
 interface
-uses Classes, SysUtils, Math, laserpcb_types, laserpcb_job, laserpcb_layout,
+uses Classes, SysUtils, Math, fpjson, laserpcb_types, laserpcb_job, laserpcb_layout,
   laserpcb_geom, laserpcb_gerber, laserpcb_excellon, laserpcb_raster, laserpcb_drill,
   laserpcb_roles;
 
+const
+  LASERPCB_FILE_VERSION = 1;
 type
   { cmDrillMarks: marca a laser o lugar de cada furo (laserpcb_drill)
     cmOutline:    percorre o contorno da placa (linha, sem compensacao) }
@@ -13,6 +15,7 @@ type
   TLPLayerRole = laserpcb_roles.TLPLayerRole;
   TLPSource = class
     FileName: string;
+    Data: RawByteString; { conteudo importado, embutido no projeto salvo }
     Role: TLPLayerRole;
     CopperIndex: Integer; { 1-based board stack; 0 for other sources }
     ComponentGeometry: Boolean;
@@ -40,6 +43,9 @@ type
     Estimated: Boolean;
     MarkKind: TLPMarkKind;
     MarkDiameter: Double;
+    { furos marcados junto com as trilhas: mesma potencia, velocidade e processo
+      da isolacao, ate o usuario definir valores proprios }
+    FollowTrack: Boolean;
     Output, Show: Boolean;
     ItemPaths: array of TLPPaths;   { trajetorias por copia (Generate) }
     constructor Create;
@@ -49,6 +55,14 @@ type
     function CutLength: Double;
   end;
 
+  TLPShortIssue = record
+    X, Y: Double;
+    Clearance: Double;
+    CopperIndex: Integer;
+    LayerName: string;
+  end;
+  TLPShortIssues = array of TLPShortIssue;
+
   TLaserPCBProject = class
   private
     FOperations: TList;
@@ -57,8 +71,11 @@ type
     FBoard, FCopper, FArtwork: TLPMask;
     FPaths: TLPPaths;
     FItemPaths: array of TLPPaths;
+    FShortIssues: TLPShortIssues;
     FBounds: TLPRect;
     FSVGFile: string;
+    FSVGData: RawByteString;
+    FDrillData: TStringList; { conteudo de cada DrillFiles }
     FComponentSources: array[0..3] of TLPSource;
     FImportedDrills, FComponentDrills: TLPDrillFile;
     function ComponentCopper: TLPGerberLayer;
@@ -82,6 +99,9 @@ type
     Side: TPCBLayerSide;
     ActiveCopperIndex: Integer;
     MirrorBottom: Boolean;
+    { frente e verso no mesmo programa (laserpcb_twoface); largura 0 = so as placas }
+    TwoFaces: Boolean;
+    StockX, StockWidth: Double;
     Mode: TLPCamMode;
     Resolution, Overlap: Double;
     SelectedLayer: Integer;
@@ -145,6 +165,12 @@ type
     procedure ClearOperations;
     { cria as camadas tipicas para o que foi importado (so se nao houver camadas) }
     procedure CreateDefaultOperations;
+    { copia os valores da trilha para as camadas de furo que a acompanham }
+    procedure FollowTrackValues;
+    { a placa tem furos, mas nenhuma camada de furos com Saida ligada }
+    function HolesLeftOut: Boolean;
+    { liga a camada de furos, criando-a se for preciso }
+    procedure IncludeHoles;
     { copia os parametros da camada para os campos do processo unico }
     procedure ApplyOperation(Op: TLPOperation);
     { gera as camadas com Saida ou Mostrar ligado; erro cita a camada }
@@ -152,14 +178,25 @@ type
     procedure GenerateOperations;
     procedure InvalidateOperations;
     function ValidateOperations(Errors: TStrings; ForExport: Boolean): Boolean;
+    procedure ClassifyWarnings(Blocking, NonBlocking: TStrings);
+    function CheckSpotClearance(out MinClearance: Double): TLPShortIssues;
+    property ShortIssues: TLPShortIssues read FShortIssues;
     { trabalho unico com potencia/velocidade por camada; passadas expandidas }
     function BuildOperationsJob: TLaserPCBJob;
     { comprimento de corte e tempo estimado das camadas com Saida }
+    function AnyGenerated: Boolean;
     procedure EstimateOperations(RapidFeed: Double; out CutMM, TravelMM, Seconds: Double);
+  public
+    { ---- arquivo de projeto (laserpcb_projectfile) ---- }
+    function StateToJSON: TJSONObject;
+    procedure LoadStateGeometry(O: TJSONObject);
+    procedure LoadStateSettings(O: TJSONObject);
   end;
 function CamModeName(Mode: TLPCamMode): string;
 implementation
-uses laserpcb_svg, laserpcb_profile, laserpcb_cam, laserpcb_gcode;
+uses jsonparser, base64, laserpcb_svg, laserpcb_profile, laserpcb_cam, laserpcb_gcode;
+
+{$I laserpcb_projectstate.inc}
 
 function CamModeName(Mode: TLPCamMode): string;
 begin
@@ -208,7 +245,7 @@ begin
   FSources := TList.Create; FSVG := TLaserPCBJob.Create; FOperations := TList.Create;
   Layout := TLaserBedLayout.Create; Drills := TLPDrillFile.Create;
   FImportedDrills:=TLPDrillFile.Create; FComponentDrills:=TLPDrillFile.Create;
-  DrillFiles := TStringList.Create; Warnings := TStringList.Create;
+  DrillFiles := TStringList.Create; FDrillData := TStringList.Create; Warnings := TStringList.Create;
   Profile := DefaultLaserProfile;
   Side := lsTop; MirrorBottom := True; Mode := cmIsolation;
   Resolution := 0.05; Overlap := 0.2; SelectedLayer := -1;
@@ -220,19 +257,20 @@ end;
 destructor TLaserPCBProject.Destroy;
 begin
   Clear; FOperations.Free; FSources.Free; FSVG.Free; Layout.Free; Drills.Free;
-  DrillFiles.Free; Warnings.Free; FImportedDrills.Free; FComponentDrills.Free; inherited Destroy;
+  DrillFiles.Free; FDrillData.Free; Warnings.Free; FImportedDrills.Free; FComponentDrills.Free; inherited Destroy;
 end;
 procedure TLaserPCBProject.FreeMasks;
 begin FreeAndNil(FBoard); FreeAndNil(FCopper); FreeAndNil(FArtwork); end;
 procedure TLaserPCBProject.InvalidateCAM;
-begin FPaths := nil; FItemPaths := nil; FreeMasks; InvalidateOperations; end;
+begin FPaths := nil; FItemPaths := nil; FShortIssues := nil; FreeMasks; InvalidateOperations; end;
 procedure TLaserPCBProject.Clear;
 var I: Integer;
 begin
   InvalidateCAM; ClearOperations;
+  TwoFaces := False; StockX := 0; StockWidth := 0;
   for I := 0 to FSources.Count - 1 do TObject(FSources[I]).Free;
-  FSources.Clear; FSVG.Clear; FSVGFile := ''; FBounds := LPEmptyRect; Mode := cmIsolation;
-  Layout.Clear; Drills.Clear; DrillFiles.Clear; Warnings.Clear; SelectedLayer := -1;
+  FSources.Clear; FSVG.Clear; FSVGFile := ''; FSVGData := ''; FBounds := LPEmptyRect; Mode := cmIsolation;
+  Layout.Clear; Drills.Clear; DrillFiles.Clear; FDrillData.Clear; Warnings.Clear; SelectedLayer := -1;
   ActiveCopperIndex := 0; ComponentSetJSON:='';
   for I:=0 to 3 do FComponentSources[I]:=nil;
   FImportedDrills.Clear; FComponentDrills.Clear;
@@ -443,17 +481,17 @@ begin
   if (Layout.Count = 0) and (Width > 0) and (Height > 0) then AddCopy;
 end;
 procedure TLaserPCBProject.ImportFile(const FileName: string);
-var E: string; S: TLPSource; D: TLPDrillFile; J: TLaserPCBJob; I,K,StackIndex,ReplaceIndex: Integer;
+var E: string; Data: RawByteString; S: TLPSource; D: TLPDrillFile; J: TLaserPCBJob; I,K,StackIndex,ReplaceIndex: Integer;
   Parts: TStringList;
 begin
   if not FileExists(FileName) then raise Exception.Create('Arquivo nao encontrado: ' + FileName);
-  E := LowerCase(ExtractFileExt(FileName));
+  E := LowerCase(ExtractFileExt(FileName)); Data := LPReadBytes(FileName);
   if E = '.svg' then
   begin
     J := TLaserPCBJob.Create;
     try
       if not TSVGImporter.ImportFile(FileName, J) then raise Exception.Create('SVG sem vetores reconhecidos');
-      Clear; FSVG.Free; FSVG := J; J := nil; FSVGFile := ExpandFileName(FileName); Mode := cmVectors;
+      Clear; FSVG.Free; FSVG := J; J := nil; FSVGFile := ExpandFileName(FileName); FSVGData := Data; Mode := cmVectors;
     finally J.Free; end;
   end
   else if (E = '.drl') or (E = '.xln') or (E = '.exc') then
@@ -464,7 +502,7 @@ begin
     try
       if not TLPExcellonReader.LoadFromFile(FileName, D) then raise Exception.Create('Excellon sem furos reconhecidos');
       FImportedDrills.Merge(D); FImportedDrills.Warnings.AddStrings(D.Warnings); RefreshDrills;
-      DrillFiles.Add(ExpandFileName(FileName));
+      DrillFiles.Add(ExpandFileName(FileName)); FDrillData.Add(Data);
     finally D.Free; end;
   end
   else
@@ -473,7 +511,7 @@ begin
     try
       if not TLPGerberReader.LoadFromFile(FileName, S.Layer) then raise Exception.Create('Gerber sem geometria reconhecida');
       if HasSVG then begin Clear; Mode := cmIsolation; end;
-      S.FileName := ExpandFileName(FileName);
+      S.FileName := ExpandFileName(FileName); S.Data := Data;
       S.Role := DetectLayerRole(FileName, S.Layer.FileFunction);
       StackIndex := 0;
       Parts := TStringList.Create;
@@ -847,7 +885,7 @@ var I, J, K: Integer; Q: TLPPoint; B: TLPRect; Job: TLaserPCBJob; ItemPaths: TLP
 begin
   Layout.Validate(Errors);
   if Layout.Count = 0 then Errors.Add('Importe uma placa');
-  Errors.AddStrings(Warnings);
+  ClassifyWarnings(Errors, nil);
   if Length(FPaths) = 0 then Errors.Add('Atualize as trajetorias CAM');
   for I := 0 to Layout.Count - 1 do
   begin
@@ -928,6 +966,48 @@ begin
   for I := 0 to OperationCount-1 do Operation(I).ItemPaths := nil;
 end;
 
+procedure TLaserPCBProject.FollowTrackValues;
+var I: Integer; Track: TLPOperation;
+begin
+  Track := nil;
+  for I := 0 to OperationCount-1 do
+    if (Operation(I).Mode = cmIsolation) and (Operation(I).Power > 0) and (Operation(I).Feed > 0) then
+    begin Track := Operation(I); Break; end;
+  if Track = nil then Exit;
+  for I := 0 to OperationCount-1 do
+    with Operation(I) do
+      { cortar o furo pede outra potencia: nunca copia da trilha }
+      if FollowTrack and (Mode = cmDrillMarks) and (MarkKind <> mkCutHole) then
+      begin
+        Power := Track.Power; Feed := Track.Feed; Process := Track.Process;
+        Passes := Max(1,Track.Repeats); Estimated := Track.Estimated;
+      end;
+end;
+
+function TLaserPCBProject.HolesLeftOut: Boolean;
+var I: Integer;
+begin
+  Result := not HasSVG and (Drills.HoleCount > 0);
+  for I := 0 to OperationCount-1 do
+    if (Operation(I).Mode = cmDrillMarks) and Operation(I).Output then Result := False;
+end;
+
+procedure TLaserPCBProject.IncludeHoles;
+var I: Integer;
+begin
+  if not HolesLeftOut then Exit;
+  for I := 0 to OperationCount-1 do
+    with Operation(I) do
+      if Mode = cmDrillMarks then
+      begin
+        Output := True; Show := True;
+        if (Power <= 0) and (Feed <= 0) and (MarkKind <> mkCutHole) then
+        begin MarkKind := mkOutline; FollowTrack := True; end;
+        Exit;
+      end;
+  CreateDefaultOperations;
+end;
+
 procedure TLaserPCBProject.CreateDefaultOperations;
 var I,K: Integer; Op: TLPOperation;CopperRole:TLPLayerRole;
 
@@ -958,7 +1038,11 @@ begin
   if ((FindRole(lrTopCopper) <> nil) or (FindRole(lrBottomCopper) <> nil)) and
     not HasMode(cmIsolation) then AddOperation(cmIsolation,'Isolacao do cobre',1);
   if (Drills.HoleCount > 0) and not HasMode(cmDrillMarks) then
-  begin Op := AddOperation(cmDrillMarks,'Marcar furos',6); Op.Output := False; end;
+  begin
+    { os furos fazem parte do componente: saem com as trilhas, no diametro real }
+    Op := AddOperation(cmDrillMarks,'Furos',6);
+    Op.MarkKind := mkOutline; Op.FollowTrack := True;
+  end;
   for I := 0 to SourceCount-1 do
     if (Source(I).Role in [lrTopMask,lrBottomMask,lrTopSilk,lrBottomSilk]) and
       (Source(I).Layer.ShapeCount>0) and not HasSource(I) then
@@ -1003,7 +1087,7 @@ var I, J, Count: Integer; Op: TLPOperation; SavedMode: TLPCamMode; SavedProfile:
 begin
   SavedMode := Mode; SavedProfile := Profile; SavedOverlap := Overlap;
   SavedSelected := SelectedLayer; SavedMark := MarkKind; SavedMarkDia := MarkDiameter;
-  InvalidateOperations; Count := 0;
+  InvalidateOperations; Count := 0; FollowTrackValues;
   try
     for I := 0 to OperationCount-1 do
     begin
@@ -1028,14 +1112,351 @@ begin
   end;
 end;
 
+function TLaserPCBProject.CheckSpotClearance(out MinClearance: Double): TLPShortIssues;
+type
+  TPairRec = record
+    CA, CB: Integer;
+    Dist: Double;
+    Mid: TLPPoint;
+  end;
+  TShortPoly = record
+    Path: TLPPath;
+    Box: TLPRect;
+    Src: Integer;      { 0 = arquivo, 1 = componentes }
+    Clear: Boolean;    { recorte (LPC): apaga o cobre desenhado antes dele }
+  end;
+var
+  Spot, OX, OY: Double;
+  Polys: array of TShortPoly;
+  Parent: array of Integer;
+  Pairs: array of TPairRec;
+  I, J, K, CI, LayerIdx, NumLayers, NPolys, CA, CB, PairIdx: Integer;
+  Found: Boolean;
+  LName: string;
+  L1, L2: TLPGerberLayer;
+  Mid: TLPPoint;
+  D: Double;
+
+  function PointInPoly(const Pt: TLPPoint; const Poly: TLPPath): Boolean;
+  var Idx, Prev: Integer; XInt: Double;
+  begin
+    Result := False;
+    if Length(Poly) < 3 then Exit;
+    Prev := High(Poly);
+    for Idx := 0 to High(Poly) do
+    begin
+      if ((Poly[Idx].Y > Pt.Y) <> (Poly[Prev].Y > Pt.Y)) then
+      begin
+        XInt := Poly[Idx].X + (Pt.Y - Poly[Idx].Y) * (Poly[Prev].X - Poly[Idx].X) / (Poly[Prev].Y - Poly[Idx].Y);
+        if Pt.X < XInt then Result := not Result;
+      end;
+      Prev := Idx;
+    end;
+  end;
+
+  function PointSegClosest(const P, A, B: TLPPoint; out Q: TLPPoint): Double;
+  var DX, DY, L2, T: Double;
+  begin
+    DX := B.X - A.X; DY := B.Y - A.Y;
+    L2 := DX * DX + DY * DY;
+    if L2 <= 1e-18 then
+    begin
+      Q := A;
+      Exit(Hypot(P.X - A.X, P.Y - A.Y));
+    end;
+    T := EnsureRange(((P.X - A.X) * DX + (P.Y - A.Y) * DY) / L2, 0.0, 1.0);
+    Q.X := A.X + T * DX; Q.Y := A.Y + T * DY;
+    Result := Hypot(P.X - Q.X, P.Y - Q.Y);
+  end;
+
+  function SegsIntersect(const A1, A2, B1, B2: TLPPoint; out Hit: TLPPoint): Boolean;
+  var D1, D2, D3, D4, Den, U: Double;
+    function Cross(const O, P, Q: TLPPoint): Double;
+    begin Result := (P.X - O.X) * (Q.Y - O.Y) - (P.Y - O.Y) * (Q.X - O.X); end;
+  begin
+    Result := False;
+    if (Max(A1.X, A2.X) < Min(B1.X, B2.X) - 1e-9) or (Max(B1.X, B2.X) < Min(A1.X, A2.X) - 1e-9) or
+       (Max(A1.Y, A2.Y) < Min(B1.Y, B2.Y) - 1e-9) or (Max(B1.Y, B2.Y) < Min(A1.Y, A2.Y) - 1e-9) then Exit;
+    D1 := Cross(B1, B2, A1); D2 := Cross(B1, B2, A2);
+    D3 := Cross(A1, A2, B1); D4 := Cross(A1, A2, B2);
+    if ((D1 > 1e-9) and (D2 < -1e-9) or (D1 < -1e-9) and (D2 > 1e-9)) and
+       ((D3 > 1e-9) and (D4 < -1e-9) or (D3 < -1e-9) and (D4 > 1e-9)) then
+    begin
+      Den := (A2.X - A1.X) * (B2.Y - B1.Y) - (A2.Y - A1.Y) * (B2.X - B1.X);
+      if Abs(Den) > 1e-12 then
+      begin
+        U := ((B1.X - A1.X) * (B2.Y - B1.Y) - (B1.Y - A1.Y) * (B2.X - B1.X)) / Den;
+        Hit.X := A1.X + U * (A2.X - A1.X); Hit.Y := A1.Y + U * (A2.Y - A1.Y);
+      end else Hit := A1;
+      Exit(True);
+    end;
+    Result := False;
+  end;
+
+  function SegSegClosest(const A1, A2, B1, B2: TLPPoint; out C1, C2: TLPPoint): Double;
+  var D0: Double; Q: TLPPoint;
+  begin
+    if SegsIntersect(A1, A2, B1, B2, Q) then begin C1 := Q; C2 := Q; Exit(0); end;
+    Result := PointSegClosest(A1, B1, B2, Q); C1 := A1; C2 := Q;
+    D0 := PointSegClosest(A2, B1, B2, Q); if D0 < Result then begin Result := D0; C1 := A2; C2 := Q; end;
+    D0 := PointSegClosest(B1, A1, A2, Q); if D0 < Result then begin Result := D0; C1 := Q; C2 := B1; end;
+    D0 := PointSegClosest(B2, A1, A2, Q); if D0 < Result then begin Result := D0; C1 := Q; C2 := B2; end;
+  end;
+
+  function BoxGap(const R1, R2: TLPRect): Double;
+  var DX, DY: Double;
+  begin
+    DX := Max(0.0, Max(R1.MinX - R2.MaxX, R2.MinX - R1.MaxX));
+    DY := Max(0.0, Max(R1.MinY - R2.MaxY, R2.MinY - R1.MaxY));
+    Result := Hypot(DX, DY);
+  end;
+
+  function SegBox(const A, B: TLPPoint): TLPRect;
+  begin
+    Result := LPEmptyRect;
+    LPRectInclude(Result, A.X, A.Y); LPRectInclude(Result, B.X, B.Y);
+  end;
+
+  { menor distancia entre as bordas; Limit quando nao ha nada mais perto que isso }
+  function EdgeDist(const P1, P2: TLPPath; const Box2: TLPRect; Limit: Double;
+    out MidPt: TLPPoint; out On2: TLPPoint): Double;
+  var A, B, NA, NB: Integer; C1, C2, A1, A2: TLPPoint; D0: Double; R: TLPRect;
+  begin
+    NA := Length(P1); NB := Length(P2); Result := Limit;
+    MidPt := P1[0]; On2 := P2[0];
+    for A := 0 to NA - 1 do
+    begin
+      A1 := P1[A]; A2 := P1[(A + 1) mod NA];
+      R := SegBox(A1, A2);
+      if BoxGap(R, Box2) >= Result then Continue;
+      for B := 0 to NB - 1 do
+      begin
+        if BoxGap(R, SegBox(P2[B], P2[(B + 1) mod NB])) >= Result then Continue;
+        D0 := SegSegClosest(A1, A2, P2[B], P2[(B + 1) mod NB], C1, C2);
+        if D0 < Result then
+        begin
+          Result := D0; On2 := C2;
+          MidPt := LPPoint((C1.X + C2.X) * 0.5, (C1.Y + C2.Y) * 0.5);
+          if Result <= 1e-6 then Exit;
+        end;
+      end;
+    end;
+  end;
+
+  { distancia de J ate o cobre I. Se J esta dentro de um recorte feito em I,
+    vale a distancia ate a borda do recorte }
+  function CopperDist(I0, J0: Integer; Limit: Double; out MidPt: TLPPoint): Double;
+  var C: Integer; D0, Best: Double; M, Q: TLPPoint; Inside: Boolean;
+  begin
+    if (Length(Polys[I0].Path) < 3) or (Length(Polys[J0].Path) < 3) then
+    begin MidPt := LPPoint(0, 0); Exit(MaxDouble); end;
+    Inside := False; Best := 0;
+    for C := I0 + 1 to J0 - 1 do
+    begin
+      if not Polys[C].Clear or (Polys[C].Src <> Polys[I0].Src) then Continue;
+      if BoxGap(Polys[C].Box, Polys[J0].Box) > 0 then Continue;
+      if not PointInPoly(Polys[J0].Path[0], Polys[C].Path) then Continue;
+      D0 := EdgeDist(Polys[J0].Path, Polys[C].Path, Polys[C].Box, Limit, M, Q);
+      if D0 <= 1e-6 then Continue;  { J atravessa a borda do recorte }
+      { a borda do recorte so conta onde ha cobre de I do outro lado }
+      if (D0 < Limit) and not PointInPoly(Q, Polys[I0].Path) then D0 := Limit;
+      if not Inside or (D0 > Best) then begin Best := D0; MidPt := M; end;
+      Inside := True;
+    end;
+    if Inside then Exit(Best);
+    MidPt := Polys[J0].Path[0];
+    if PointInPoly(MidPt, Polys[I0].Path) then Exit(0);
+    MidPt := Polys[I0].Path[0];
+    if PointInPoly(MidPt, Polys[J0].Path) then Exit(0);
+    Result := EdgeDist(Polys[I0].Path, Polys[J0].Path, Polys[J0].Box, Limit, MidPt, Q);
+  end;
+
+  procedure AddLayerPolys(L: TLPGerberLayer; ASrc: Integer);
+  var SIdx, IIdx, PIdx, PtIdx, N: Integer; Sh: TLPGShape; Pt: TLPPath; B: TLPRect;
+  begin
+    if L = nil then Exit;
+    for SIdx := 0 to L.ShapeCount - 1 do
+    begin
+      Sh := L.Shape(SIdx);
+      for IIdx := 0 to High(Sh.Items) do
+      begin
+        if not Sh.Items[IIdx].Dark then Continue;
+        for PIdx := 0 to High(Sh.Items[IIdx].Paths) do
+        begin
+          Pt := Sh.Items[IIdx].Paths[PIdx];
+          if Length(Pt) < 3 then Continue;
+          B := LPEmptyRect;
+          for PtIdx := 0 to High(Pt) do LPRectInclude(B, Pt[PtIdx].X, Pt[PtIdx].Y);
+          if not B.Valid then Continue;
+          N := Length(Polys);
+          SetLength(Polys, N + 1);
+          Polys[N].Path := Pt;
+          Polys[N].Box := B;
+          Polys[N].Src := ASrc;
+          Polys[N].Clear := not Sh.Dark;
+        end;
+      end;
+    end;
+  end;
+
+  function UF(X: Integer): Integer;
+  begin
+    while Parent[X] <> X do
+    begin
+      Parent[X] := Parent[Parent[X]];
+      X := Parent[X];
+    end;
+    Result := X;
+  end;
+
+begin
+  Result := nil;
+  FShortIssues := nil;
+  MinClearance := 0;
+  Spot := Profile.SpotMM;
+  if HasSVG or not FiniteNumber(Spot) or (Spot <= 1e-6) then Exit;
+  OX := OriginX; OY := OriginY;
+  if CopperLayerCount > 0 then NumLayers := CopperLayerCount else NumLayers := 2;
+  for LayerIdx := 1 to NumLayers do
+  begin
+    Polys := nil;
+    if CopperLayerCount > 0 then
+    begin
+      CI := LayerIdx;
+      LName := CopperLayerName(LayerIdx);
+      L1 := CopperSource(LayerIdx).Layer;
+      if (CopperSource(LayerIdx).Role = lrTopCopper) and (FComponentSources[0] <> nil) then L2 := FComponentSources[0].Layer
+      else if (CopperSource(LayerIdx).Role = lrBottomCopper) and (FComponentSources[1] <> nil) then L2 := FComponentSources[1].Layer
+      else L2 := nil;
+      if L1 = L2 then L2 := nil;
+    end
+    else
+    begin
+      CI := 0;
+      if LayerIdx = 1 then
+      begin
+        LName := 'Top'; L1 := FindRole(lrTopCopper);
+        if FComponentSources[0] <> nil then L2 := FComponentSources[0].Layer else L2 := nil;
+      end
+      else
+      begin
+        LName := 'Bottom'; L1 := FindRole(lrBottomCopper);
+        if FComponentSources[1] <> nil then L2 := FComponentSources[1].Layer else L2 := nil;
+      end;
+      if L1 = L2 then L2 := nil;
+    end;
+    AddLayerPolys(L1, 0);
+    AddLayerPolys(L2, 1);
+    NPolys := Length(Polys);
+    if NPolys < 2 then Continue;
+    SetLength(Parent, NPolys);
+    for I := 0 to NPolys - 1 do Parent[I] := I;
+    for I := 0 to NPolys - 1 do
+      for J := I + 1 to NPolys - 1 do
+      begin
+        if Polys[I].Clear or Polys[J].Clear then Continue;
+        if UF(I) = UF(J) then Continue;
+        if BoxGap(Polys[I].Box, Polys[J].Box) > 1e-6 then Continue;
+        if CopperDist(I, J, 1e-5, Mid) <= 1e-6 then
+          Parent[UF(I)] := UF(J);
+      end;
+    Pairs := nil;
+    for I := 0 to NPolys - 1 do
+      for J := I + 1 to NPolys - 1 do
+      begin
+        if Polys[I].Clear or Polys[J].Clear then Continue;
+        CA := UF(I); CB := UF(J);
+        if CA = CB then Continue;
+        if BoxGap(Polys[I].Box, Polys[J].Box) >= Spot - 1e-6 then Continue;
+        D := CopperDist(I, J, Spot, Mid);
+        if (D > 1e-6) and (D < Spot - 1e-6) then
+        begin
+          if CA > CB then begin K := CA; CA := CB; CB := K; end;
+          Found := False;
+          for PairIdx := 0 to High(Pairs) do
+            if (Pairs[PairIdx].CA = CA) and (Pairs[PairIdx].CB = CB) then
+            begin
+              Found := True;
+              if D < Pairs[PairIdx].Dist then
+              begin
+                Pairs[PairIdx].Dist := D;
+                Pairs[PairIdx].Mid := Mid;
+              end;
+              Break;
+            end;
+          if not Found then
+          begin
+            PairIdx := Length(Pairs);
+            SetLength(Pairs, PairIdx + 1);
+            Pairs[PairIdx].CA := CA;
+            Pairs[PairIdx].CB := CB;
+            Pairs[PairIdx].Dist := D;
+            Pairs[PairIdx].Mid := Mid;
+          end;
+        end;
+      end;
+    for PairIdx := 0 to High(Pairs) do
+    begin
+      K := Length(Result);
+      SetLength(Result, K + 1);
+      Result[K].X := Pairs[PairIdx].Mid.X - OX;
+      Result[K].Y := Pairs[PairIdx].Mid.Y - OY;
+      Result[K].Clearance := Pairs[PairIdx].Dist;
+      Result[K].CopperIndex := CI;
+      Result[K].LayerName := LName;
+      if (MinClearance = 0) or (Pairs[PairIdx].Dist < MinClearance) then
+        MinClearance := Pairs[PairIdx].Dist;
+    end;
+  end;
+  FShortIssues := Copy(Result);
+end;
+
+procedure TLaserPCBProject.ClassifyWarnings(Blocking, NonBlocking: TStrings);
+var I, J: Integer; P: TLPPaths; L: TLPGerberLayer; S: TLPSource; IsCopper: Boolean; W: string;
+  procedure AddBlk(const Msg: string); begin if Blocking <> nil then Blocking.Add(Msg); end;
+  procedure AddWarn(const Msg: string); begin if NonBlocking <> nil then NonBlocking.Add(Msg); end;
+begin
+  if HasSVG then
+  begin
+    for I := 0 to FSVG.Warnings.Count - 1 do
+    begin
+      W := FSVG.Warnings[I];
+      if (Pos('viewBox', W) > 0) or (Pos('recorte ou mascara', W) > 0) then AddBlk(W)
+      else AddWarn(W);
+    end;
+    Exit;
+  end;
+  L := FindRole(lrOutline);
+  if L <> nil then
+  begin
+    P := L.TracePaths;
+    for I := 0 to High(P) do
+      if not LPIsClosed(P[I], 0.01) then AddBlk('Contorno da placa esta aberto');
+    if Length(P) = 0 then AddBlk('Contorno sem linhas de centro reconhecidas');
+  end;
+  if not FBounds.Valid and (SourceCount > 0) then
+    AddBlk('Importe um contorno Gerber fechado para gerar CAM');
+  for I := 0 to SourceCount - 1 do
+  begin
+    S := Source(I);
+    IsCopper := (S.Role in [lrTopCopper, lrBottomCopper]) or (S.CopperIndex > 0);
+    for J := 0 to S.Layer.Warnings.Count - 1 do
+      if IsCopper then AddBlk(S.Layer.Warnings[J])
+      else AddWarn(S.Layer.Warnings[J]);
+    if S.Layer.Negative then AddBlk('Gerber negativo precisa de conversao para positivo');
+  end;
+  for I := 0 to Drills.Warnings.Count - 1 do
+    AddWarn(Drills.Warnings[I]);
+end;
+
 function TLaserPCBProject.ValidateOperations(Errors: TStrings; ForExport: Boolean): Boolean;
 var I, J, K, L, N, Outputs: Integer; Op: TLPOperation; B: TLPRect; Q: TLPPoint;
   Item: TLaserLayoutItem; P: TLPPaths; Job: TLaserPCBJob; Name: string;
 begin
-  N := Errors.Count;
+  N := Errors.Count; FollowTrackValues;
   Layout.Validate(Errors);
   if Layout.Count = 0 then Errors.Add('Importe uma placa');
-  Errors.AddStrings(Warnings);
+  ClassifyWarnings(Errors, nil);
   if not FiniteNumber(Profile.SMax) or (Profile.SMax < 1) then Errors.Add('S-max da maquina invalido');
   Outputs := 0;
   for I := 0 to OperationCount-1 do
@@ -1103,6 +1524,13 @@ begin
   except Result.Free; raise; end;
 end;
 
+function TLaserPCBProject.AnyGenerated: Boolean;
+var I: Integer;
+begin
+  for I := 0 to OperationCount-1 do
+    if Operation(I).Generated then Exit(True);
+  Result := False;
+end;
 procedure TLaserPCBProject.EstimateOperations(RapidFeed: Double; out CutMM, TravelMM, Seconds: Double);
 var I, J, K, R, Repeats: Integer; Op: TLPOperation; P: TLPPaths; Last, A: TLPPoint; Len: Double;
 begin

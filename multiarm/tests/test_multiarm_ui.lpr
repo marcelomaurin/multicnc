@@ -23,6 +23,108 @@ var
   Pose: TAIRobotJointValues;
   S: string;
   Last: TMAStep;
+  ProbedPorts, LastConfirmMsg, DoctorPort: string;
+  ConfirmCalls: Integer;
+  ConfirmAnswer, FakeLinkOpened: Boolean;
+
+type
+  TUIFakeLink = class(TMALink)
+  public
+    Opened: Boolean;
+    Sent: TStringList;
+    constructor Create;
+    destructor Destroy; override;
+    function Open(out AError: string): Boolean; override;
+    procedure Close; override;
+    function IsOpen: Boolean; override;
+    function Send(const AData: string; out AError: string): Boolean; override;
+    procedure Poll; override;
+    function Describe: string; override;
+    procedure Push(const AData: string);
+  end;
+
+var
+  LastUILink: TUIFakeLink = nil;
+
+constructor TUIFakeLink.Create;
+begin
+  inherited Create;
+  Sent := TStringList.Create;
+end;
+
+destructor TUIFakeLink.Destroy;
+begin
+  Sent.Free;
+  if LastUILink = Self then LastUILink := nil;
+  inherited Destroy;
+end;
+
+function TUIFakeLink.Open(out AError: string): Boolean;
+begin
+  AError := '';
+  Opened := True;
+  FakeLinkOpened := True;
+  Result := True;
+end;
+
+procedure TUIFakeLink.Close;
+begin
+  Opened := False;
+end;
+
+function TUIFakeLink.IsOpen: Boolean;
+begin
+  Result := Opened;
+end;
+
+function TUIFakeLink.Send(const AData: string; out AError: string): Boolean;
+begin
+  AError := '';
+  Sent.Add(Trim(AData));
+  Result := True;
+end;
+
+procedure TUIFakeLink.Poll;
+begin
+end;
+
+function TUIFakeLink.Describe: string;
+begin
+  Result := 'UI-FAKE';
+end;
+
+procedure TUIFakeLink.Push(const AData: string);
+begin
+  if Assigned(OnData) then OnData(AData);
+end;
+
+function FakeCreateUILink(const APort: string; ABaud: Integer): TMALink;
+begin
+  LastUILink := TUIFakeLink.Create;
+  Result := LastUILink;
+end;
+
+procedure FakeListPorts(AList: TStrings);
+begin
+  AList.Clear;
+  AList.Add('COM3');
+  AList.Add('COM7');
+end;
+
+function FakeConfirmDetect(const ACaption, AMsg: string): Boolean;
+begin
+  Inc(ConfirmCalls);
+  LastConfirmMsg := AMsg;
+  Result := ConfirmAnswer;
+end;
+
+function FakeProbeDoctor(AForm: TObject; const APort: string; out AVersion: string): Boolean;
+begin
+  if ProbedPorts <> '' then ProbedPorts := ProbedPorts + ',';
+  ProbedPorts := ProbedPorts + APort;
+  Result := (DoctorPort <> '') and (APort = DoctorPort);
+  if Result then AVersion := 'v1.2' else AVersion := '';
+end;
 
 procedure Check(Cond: Boolean; const Msg: string);
 begin
@@ -76,6 +178,7 @@ begin
   if ShotDir <> '' then ForceDirectories(ShotDir);
   RequireDerivedFormResource := False;
   Application.Initialize;
+  SuiteSetLang(slPtBR, False);
   Application.CreateForm(TMultiArmForm, F);
   F.Show;
   Pump;
@@ -92,6 +195,81 @@ begin
       TScrollBox(F.Components[I]).VertScrollBar.Position := 760;
   Application.ProcessMessages;
   Shot('1b_robo_firmware');
+
+  { T2: procurar portas nao abre porta; detectar pergunta (padrao Nao) e preserva porta }
+  MAListPorts := @FakeListPorts;
+  MAConfirmDetect := @FakeConfirmDetect;
+  MAProbeDoctor := @FakeProbeDoctor;
+  try
+    F.PortCombo.Text := 'COM5';
+    F.FwPortCombo.Text := 'COM5';
+    ProbedPorts := '';
+    ConfirmCalls := 0;
+    F.PortsRefreshClick(F.PortCombo);
+    F.FwPortsClick(F.FwPortCombo);
+    Check((ProbedPorts = '') and (ConfirmCalls = 0), 'Procurar portas nao abre nenhuma porta');
+    Check((F.PortCombo.Items.Count = 2) and (F.PortCombo.Text = 'COM5'), 'Procurar portas lista e mantem porta escolhida');
+
+    ConfirmAnswer := False;
+    DoctorPort := 'COM7';
+    ProbedPorts := '';
+    ConfirmCalls := 0;
+    F.DetectDoctorClick(nil);
+    Check((ConfirmCalls = 1) and (Pos('COM3', LastConfirmMsg) > 0) and (Pos('COM7', LastConfirmMsg) > 0) and
+      (Pos('reiniciar', LastConfirmMsg) > 0), 'Detectar pergunta mostrando as portas e avisando sobre reinicio');
+    Check(ProbedPorts = '', 'resposta Nao nao abre nenhuma porta');
+    Check((F.PortCombo.Text = 'COM5') and (F.FwPortCombo.Text = 'COM5'), 'resposta Nao mantem a porta escolhida');
+
+    ConfirmAnswer := True;
+    DoctorPort := '';
+    ProbedPorts := '';
+    F.DetectDoctorClick(nil);
+    Check((Pos('COM3', ProbedPorts) > 0) and (Pos('COM7', ProbedPorts) > 0), 'Detectar com Sim testa as portas');
+    Check((F.PortCombo.Text = 'COM5') and (F.FwPortCombo.Text = 'COM5'), 'sem Doctor mantem a porta escolhida');
+
+    ConfirmAnswer := True;
+    DoctorPort := 'COM7';
+    ProbedPorts := '';
+    F.DetectDoctorClick(nil);
+    Check((Pos('COM7 - Doctor (v1.2)', F.PortCombo.Text) > 0) and
+      (Pos('COM7 - Doctor (v1.2)', F.FwPortCombo.Text) > 0), 'Doctor achado quando existe');
+  finally
+    MAListPorts := nil;
+    MAConfirmDetect := nil;
+    MAProbeDoctor := nil;
+  end;
+
+  { T9: conectar ao Doctor pergunta (padrao Nao), usa pose BRACO: e espera MAN para ajuda }
+  MAConfirmConnect := @FakeConfirmDetect;
+  MACreateSerialLink := @FakeCreateUILink;
+  try
+    F.PortCombo.Text := 'COM7';
+    ConfirmAnswer := False;
+    FakeLinkOpened := False;
+    LastUILink := nil;
+    F.ConnectClick(nil);
+    Check((F.Driver.State = rdsDisconnected) and (not FakeLinkOpened), 'T9 UI: Nao na confirmacao nao abre a porta');
+
+    ConfirmAnswer := True;
+    F.ConnectClick(nil);
+    Check((F.Driver.State = rdsConnected) and (LastUILink <> nil) and LastUILink.Opened, 'T9 UI: Sim abre a porta');
+    Check(SameValue(F.Driver.JointPositions[1], -89), 'T9 UI: pose inicial -89 apos conectar');
+    F.EnableClick(nil);
+    Check((F.Driver.State = rdsConnected) and (LastUILink.Sent.Count = 0), 'T9 UI: nao habilita nem envia antes de MAN para ajuda');
+    LastUILink.Push('BRACO:1=100'#10'MAN para ajuda'#10);
+    Pump(50);
+    Check(SameValue(F.Driver.JointPositions[1], 10), 'T9 UI: pose segue BRACO:1=100');
+    Check(TMASerialRobotDriver(F.Driver).BootReady, 'T9 UI: MAN para ajuda libera partida');
+    { T3 UI: mensagem de PARAR muda entre protocolo sem parada (Doctor) e com parada }
+    F.StopClick(nil);
+    Check((Pos('termina no equipamento', F.StatusText) > 0) and (Pos('parada fisica', F.StatusText) > 0),
+      'T3 UI: PARAR no Doctor avisa que movimento termina no equipamento: ' + F.StatusText);
+    F.Driver.Disconnect;
+    Pump;
+  finally
+    MAConfirmConnect := nil;
+    MACreateSerialLink := nil;
+  end;
 
   { exemplo e validacao }
   F.DemoClick(nil);
@@ -141,6 +319,7 @@ begin
   F.StopClick(nil);
   Pump;
   Check(F.Runner.State = mrsStopped, 'PARAR interrompe a sequencia');
+  Check(Pos('Parado pelo operador', F.StatusText) > 0, 'T3 UI: PARAR em modo com parada usa mensagem padrao');
   Check(F.Driver.State = rdsEnabled, 'robo parado e ainda habilitado');
 
   { perda de comunicacao: a sequencia para e o robo fica em falha }

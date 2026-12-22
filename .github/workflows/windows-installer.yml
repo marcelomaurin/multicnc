@@ -4,7 +4,7 @@ on:
     inputs:
       version:
         description: Versao de desenvolvimento/release
-        default: '0.19'
+        default: '0.24'
         required: true
   push:
     tags:
@@ -20,7 +20,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      VERSION: ${{ inputs.version || '0.19' }}
+      VERSION: ${{ inputs.version || '0.24' }}
     defaults:
       run:
         working-directory: multicnc

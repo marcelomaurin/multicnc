@@ -30,7 +30,7 @@ As três capturas abaixo são registros de 10/10/2026. As telas atuais e os reco
 - importar SVG (camada por cor) e imagens (BMP/PNG/JPG)
 - criar texto (qualquer fonte), retangulo, elipse, poligono e linha
 - 30 camadas com modo Linha, Preencher ou Imagem
-- dithering (Floyd, Jarvis, limiar, tons de cinza) e vetorizacao de imagem
+- filtros de imagem (Jarvis, Stucki, Atkinson, Floyd-Steinberg, meio-tom, tons de cinza, limiar, esbocos e linhas) e vetorizacao
 - teste de material (matriz potencia x velocidade) e biblioteca de materiais
 - previa do trabalho com tempo estimado
 - gerar G-code GRBL (M4/M3) e enviar ao MultiCNC
@@ -51,6 +51,9 @@ Cadastros sem área válida não aparecem; cadastro ausente ou inválido permite
 continuar com o ajuste manual.
 
 ## Recursos acrescentados depois do manual 0.02.1
+- **Filtros da imagem** (aba do objeto, *Filtro da imagem*): Stucki, Atkinson e *Esboço com hachuras*
+  se juntam aos que já existiam, e cada filtro mostra para que serve. **Salvar imagem com filtro...**
+  grava em PNG ou BMP o que o laser vai gravar, com um pixel por linha de gravação.
 - **Caixa com encaixes...** (barra superior): gera as faces de uma caixa com dentes nas
   arestas a partir das medidas (internas ou externas), da espessura do material e do kerf, com
   ou sem tampa (6 ou 5 faces). Os dentes são alargados pelo kerf para o encaixe ficar justo.

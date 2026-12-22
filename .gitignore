@@ -40,6 +40,12 @@ __pycache__/
 
 /makepcb/tests/test_makepcb
 /makepcb/tests/test_makepcb_ui
+/makepcb/tests/test_export3d
+/makepcb/tests/export3d_out/
+/laserpcb/tests/test_project
+/laserpcb/tests/test_tools
+/tests/test_program_stop
+/tests/test_flip_ui
 /makepcb/src/app/makepcb
 /routerpcb/src/app/routerpcb
 /routerpcb/tests/test_routerpcb

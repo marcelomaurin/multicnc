@@ -28,6 +28,7 @@ uses
   airobot_model, airobot_driver, airobot_fakedriver,
   multiarm_catalog, multiarm_program, multiarm_runner, multiarm_view, multiarm_doctor_track,
   multiarm_protocol, multiarm_script, multiarm_serialdriver, multiarm_seriallink, multiarm_cmdeditor,
+  multiarm_pascal,
   multisuite_paths, multicnc_chatgpt_serial, multiarm_i18n;
 
 const
@@ -40,6 +41,11 @@ const
   PAGE_ROBOT = 0; PAGE_CONN = 1; PAGE_MANUAL = 2; PAGE_SEQ = 3; PAGE_SCRIPT = 4; PAGE_VISION = 5;
 
 type
+  TMAListPortsProc = procedure(AList: TStrings);
+  TMAConfirmDetectFunc = function(const ACaption, AMsg: string): Boolean;
+  TMAProbeDoctorFunc = function(AForm: TObject; const APort: string; out AVersion: string): Boolean;
+  TMACreateSerialLinkFunc = function(const APort: string; ABaud: Integer): TMALink;
+
   TJointControl = record
     Title, Value: TLabel;
     Bar: TTrackBar;
@@ -88,6 +94,7 @@ type
     FwReadButton, FwCalibrateButton: TSuiteButton;
     FTrackReader: TDoctorTrackReader;
     FSerialBusy, FSerialCancel: Boolean;
+    FBootTimeoutWarned, FPrevBootReady: Boolean;
     { conexao }
     DriverBox, PortBox, DialectBox: TComboBox;
     DriverInfo, TelemetryLbl, DialectLbl: TLabel;
@@ -170,15 +177,17 @@ type
     procedure TrackApplyClick(Sender: TObject);
     procedure FwReadClick(Sender: TObject);
     procedure FwCalibrateClick(Sender: TObject);
-    procedure FwPortsClick(Sender: TObject);
+    procedure DetectDoctorPorts;
+    procedure QuerySerialPorts(AList: TStrings);
+    function ConfirmDetect(const ACaption, AMsg: string): Boolean;
+    function ConfirmConnect(const ACaption, AMsg: string): Boolean;
+    function ProbeDoctorPort(const APort: string; out AVersion: string): Boolean;
     procedure FwSerialData(const AData: string);
     procedure ReadTrackFromFirmware(ACalibrate: Boolean);
     procedure LoadSettings;
     procedure SaveSettings;
     procedure DriverChange(Sender: TObject);
-    procedure ConnectClick(Sender: TObject);
     procedure DisconnectClick(Sender: TObject);
-    procedure EnableClick(Sender: TObject);
     procedure DisableClick(Sender: TObject);
     procedure JointBarChange(Sender: TObject);
     procedure SpeedBarChange(Sender: TObject);
@@ -205,7 +214,6 @@ type
     procedure ScriptCopyClick(Sender: TObject);
     procedure SimChange(Sender: TObject);
     procedure LangChanged(Sender: TObject);
-    procedure PortsRefreshClick(Sender: TObject);
     procedure DialectBoxChange(Sender: TObject);
     procedure EditCommandsClick(Sender: TObject);
     procedure ScriptFromSeqClick(Sender: TObject);
@@ -236,6 +244,13 @@ type
     procedure ResetClick(Sender: TObject);
     procedure LinkLossClick(Sender: TObject);
     procedure RecordPoseClick(Sender: TObject);
+    procedure FwPortsClick(Sender: TObject);
+    procedure PortsRefreshClick(Sender: TObject);
+    procedure DetectDoctorClick(Sender: TObject);
+    procedure ConnectClick(Sender: TObject);
+    procedure EnableClick(Sender: TObject);
+    property PortCombo: TComboBox read PortBox;
+    property FwPortCombo: TComboBox read FwPortBox;
     procedure RunClick(Sender: TObject);
     procedure HomeClick(Sender: TObject);
     procedure MoveClick(Sender: TObject);
@@ -255,6 +270,11 @@ type
 
 var
   MultiArmForm: TMultiArmForm;
+  MAListPorts: TMAListPortsProc = nil;
+  MAConfirmDetect: TMAConfirmDetectFunc = nil;
+  MAConfirmConnect: TMAConfirmDetectFunc = nil;
+  MAProbeDoctor: TMAProbeDoctorFunc = nil;
+  MACreateSerialLink: TMACreateSerialLinkFunc = nil;
 
 implementation
 
@@ -529,8 +549,9 @@ begin
     'Deixe mm por passo vazio para calcular pelo curso medido; preenchido, calcula o curso.', 16, 756, 290, 74);
   FwPortBox := Combo(S, 'Porta serial (9600)', 832);
   FwPortBox.Style := csDropDown;
-  FwPortBox.Width := 240;
-  Btn(S, '', 264, 852, 42, sikRedo, @FwPortsClick).Hint := 'Procurar portas';
+  FwPortBox.Width := 196;
+  Btn(S, '', 218, 852, 42, sikRedo, @FwPortsClick).Hint := 'Procurar portas';
+  Btn(S, '', 264, 852, 42, sikSearch, @DetectDoctorClick).Hint := 'Detectar porta do Doctor (9600 bps)';
   FwMmStepEdit := Field(S, 'mm por passo (vazio = calcular)', '', 890);
   FwReadButton := Btn(S, 'Ler curso', 16, 948, 140, sikImport, @FwReadClick);
   FwReadButton.Hint := 'Pede POSFIMSERVA. Abrir a porta pode reiniciar a placa e levar o carro ao inicio.';
@@ -558,8 +579,9 @@ begin
   DriverInfo := Lbl(S, '', 16, 106, 290, 40);
   PortBox := Combo(S, 'Porta serial', 150);
   PortBox.Style := csDropDown;
-  PortBox.Width := 240;
-  Btn(S, '', 264, 170, 42, sikRedo, @PortsRefreshClick).Hint := 'Procurar portas';
+  PortBox.Width := 196;
+  Btn(S, '', 218, 170, 42, sikRedo, @PortsRefreshClick).Hint := 'Procurar portas';
+  Btn(S, '', 264, 170, 42, sikSearch, @DetectDoctorClick).Hint := 'Detectar porta do Doctor (9600 bps)';
   DialectLbl := Lbl(S, 'Protocolo do braco (tradutor)', 16, 206, 290, 18);
   DialectBox := TComboBox.Create(Self);
   DialectBox.Parent := S; DialectBox.SetBounds(16, 226, 290, 30);
@@ -757,6 +779,7 @@ begin
         DriverInfo.Caption := SuiteTr('Os comandos do padrao saem traduzidos para o protocolo escolhido abaixo.');
     finally FUpdating := False; end;
   end;
+  if SpeedLbl <> nil then UpdateTargetLabels;
 end;
 
 procedure TMultiArmForm.ApplyProfile;
@@ -934,7 +957,10 @@ begin
   for I := 0 to High(Joints) do
     if I < Length(FTarget) then
       Joints[I].Value.Caption := Fmt(FTarget[I]) + ' ' + JointUnit(M.Joints[I].Kind);
-  SpeedLbl.Caption := Format(SuiteTr('Velocidade %d%% da maxima de cada junta'), [SpeedBar.Position]);
+  if (FDriver is TMADoctorDriver) and not FDriver.Simulated then
+    SpeedLbl.Caption := Format(SuiteTr('Velocidade %d%% (Doctor: servos usam velocidade fixa)'), [SpeedBar.Position])
+  else
+    SpeedLbl.Caption := Format(SuiteTr('Velocidade %d%% da maxima de cada junta'), [SpeedBar.Position]);
   if M.Gripper.Present then GripLbl.Caption := Format(SuiteTr('Garra (%s): %s'), [M.Gripper.Kind, Fmt(FTargetGripper)])
   else GripLbl.Caption := 'Garra: o robo nao tem garra descrita';
 end;
@@ -1051,7 +1077,7 @@ end;
 
 procedure TMultiArmForm.RefreshScript;
 begin
-  ScriptMemo.Lines.Text := FProg.ToPascalPreview;
+  ScriptMemo.Lines.Text := SequenceToPascal(FProg);
 end;
 
 procedure TMultiArmForm.UpdateHeader;
@@ -1067,12 +1093,13 @@ begin
 end;
 
 procedure TMultiArmForm.UpdateControls;
-var St: TAIRobotDriverState; Busy, Fake: Boolean;
+var St: TAIRobotDriverState; Busy, Fake, WaitBoot: Boolean;
 begin
   if FDriver = nil then Exit;
   St := FDriver.State;
   Busy := (FRunner <> nil) and FRunner.Busy;
   Fake := FDriver.Simulated;
+  WaitBoot := (FDriver is TMADoctorDriver) and (St = rdsConnected) and not TMASerialRobotDriver(FDriver).BootReady;
   StateBadge.Caption := RobotDriverStateToStr(St);
   case St of
     rdsDisconnected: StateBadge.DotColor := clSuiteNeutral;
@@ -1083,7 +1110,7 @@ begin
   end;
   ConnectButton.Enabled := St = rdsDisconnected;
   DisconnectButton.Enabled := St <> rdsDisconnected;
-  EnableButton2.Enabled := St = rdsConnected;
+  EnableButton2.Enabled := (St = rdsConnected) and not WaitBoot;
   DisableButton.Enabled := St in [rdsEnabled, rdsMoving, rdsPaused];
   ResetButton.Enabled := St = rdsFault;
   LinkLossButton.Visible := Fake;
@@ -1109,7 +1136,7 @@ begin
     EnableButton.Caption := 'Habilitar';
     EnableButton.SetLook(sbsSoft, clSuitePrimary, sikUnlock);
   end;
-  EnableButton.Enabled := St <> rdsFault;
+  EnableButton.Enabled := (St <> rdsFault) and not WaitBoot;
   RunButton.Enabled := (St = rdsEnabled) and not Busy and (FProg.Count > 0);
   StepButton.Enabled := RunButton.Enabled;
   PauseButton.Enabled := Busy and (FRunner.State = mrsRunning);
@@ -1151,6 +1178,20 @@ var Pose: TAIRobotJointValues; Grip: Double; S: string; F: TAIRobotPoses; Id: In
 begin
   if FDriver = nil then Exit;
   if FDriver is TMASerialRobotDriver then TMASerialRobotDriver(FDriver).Poll;
+  if (FDriver is TMADoctorDriver) and (FDriver.State = rdsConnected) and
+    TMASerialRobotDriver(FDriver).BootReady and not FPrevBootReady then
+  begin
+    FPrevBootReady := True;
+    if TMASerialRobotDriver(FDriver).BootTimedOut and not FBootTimeoutWarned then
+    begin
+      FBootTimeoutWarned := True;
+      Log('Prazo de inicializacao do Doctor esgotado (sem "MAN para ajuda").');
+      SetStatus('Prazo de inicializacao do Doctor esgotado (sem "MAN para ajuda"): confira a placa antes de habilitar.', 2);
+    end
+    else
+      SetStatus('Doctor pronto. O robo esta desabilitado: clique em Habilitar para permitir movimento.', 1);
+    UpdateControls;
+  end;
   FRunner.Poll;
   if FTargetDirty and LiveBox.Checked and (FDriver.State = rdsEnabled) and not FRunner.Busy then
   begin
@@ -1635,7 +1676,7 @@ procedure TMultiArmForm.LoadSettings;
 var Ini: TIniFile; I: Integer;
 begin
   FwPortsClick(nil);
-  ListSerialPorts(PortBox.Items);
+  QuerySerialPorts(PortBox.Items);
   try
     Ini := TIniFile.Create(SettingsFile);
     try
@@ -1658,9 +1699,9 @@ begin
     ForceDirectories(ExtractFileDir(SettingsFile));
     Ini := TIniFile.Create(SettingsFile);
     try
-      Ini.WriteString('doctor', 'port', Trim(FwPortBox.Text));
+      Ini.WriteString('doctor', 'port', ExtractSerialPortName(FwPortBox.Text));
       Ini.WriteString('doctor', 'mm_per_step', Trim(FwMmStepEdit.Text));
-      Ini.WriteString('arm', 'port', Trim(PortBox.Text));
+      Ini.WriteString('arm', 'port', ExtractSerialPortName(PortBox.Text));
       if SelectedDialect(DialectBox) <> nil then Ini.WriteString('arm', 'dialect', SelectedDialect(DialectBox).Id);
       if (FDriver <> nil) and not FDriver.Simulated and (DriverBox.ItemIndex >= 0) then
         Ini.WriteString('arm', 'driver', FDriverIds[DriverBox.ItemIndex]);
@@ -1668,14 +1709,182 @@ begin
   except on E: Exception do Log('Nao foi possivel gravar as preferencias: ' + E.Message); end;
 end;
 
+procedure TMultiArmForm.QuerySerialPorts(AList: TStrings);
+begin
+  if Assigned(MAListPorts) then
+    MAListPorts(AList)
+  else
+    ListSerialPorts(AList);
+end;
+
+function TMultiArmForm.ConfirmDetect(const ACaption, AMsg: string): Boolean;
+begin
+  if Assigned(MAConfirmDetect) then
+    Result := MAConfirmDetect(ACaption, AMsg)
+  else
+    Result := MessageDlg(ACaption, AMsg, mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
+function TMultiArmForm.ConfirmConnect(const ACaption, AMsg: string): Boolean;
+begin
+  if Assigned(MAConfirmConnect) then
+    Result := MAConfirmConnect(ACaption, AMsg)
+  else
+    Result := MessageDlg(ACaption, AMsg, mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
+function TMultiArmForm.ProbeDoctorPort(const APort: string; out AVersion: string): Boolean;
+var
+  Port0: TChatGPTSerialTransport;
+
+  procedure WaitDetect(AMs: Integer);
+  var W0: QWord;
+  begin
+    W0 := GetTickCount64;
+    while (GetTickCount64 - W0 < QWord(AMs)) and not FSerialCancel and Port0.IsConnected do
+    begin
+      Port0.Poll;
+      if FTrackReader.IsDoctor then Break;
+      Application.ProcessMessages;
+      Sleep(10);
+    end;
+  end;
+
+begin
+  Result := False;
+  AVersion := '';
+  if Assigned(MAProbeDoctor) then
+  begin
+    Result := MAProbeDoctor(Self, APort, AVersion);
+    Exit;
+  end;
+  FTrackReader.Reset;
+  Port0 := TChatGPTSerialTransport.Create(APort, DOCTOR_BAUD);
+  try
+    Port0.SetOnData(@FwSerialData);
+    if Port0.Connect then
+    begin
+      WaitDetect(DOCTOR_BOOT_WAIT_MS);
+      if not FTrackReader.IsDoctor and not FSerialCancel and Port0.IsConnected then
+      begin
+        Port0.Send(DOCTOR_CMD_TRAVEL);
+        WaitDetect(1200);
+      end;
+      Port0.Disconnect;
+    end;
+  finally
+    Port0.Free;
+  end;
+  Result := FTrackReader.IsDoctor;
+  AVersion := FTrackReader.Version;
+end;
+
 procedure TMultiArmForm.FwPortsClick(Sender: TObject);
 var Keep: string;
 begin
-  Keep := FwPortBox.Text;
-  ListSerialPorts(FwPortBox.Items);
+  Keep := ExtractSerialPortName(FwPortBox.Text);
+  QuerySerialPorts(FwPortBox.Items);
   if Keep <> '' then FwPortBox.Text := Keep
   else if FwPortBox.Items.Count > 0 then FwPortBox.ItemIndex := 0;
-  if Sender <> nil then SetStatus(Format(SuiteTr('%d porta(s) serial encontrada(s).'), [FwPortBox.Items.Count]));
+  if Sender <> nil then
+    SetStatus(Format(SuiteTr('%d porta(s) serial encontrada(s).'), [FwPortBox.Items.Count]));
+end;
+
+procedure TMultiArmForm.DetectDoctorClick(Sender: TObject);
+begin
+  DetectDoctorPorts;
+end;
+
+procedure TMultiArmForm.DetectDoctorPorts;
+var
+  Raw, Labeled: TStringList;
+  I: Integer;
+  P, Detected, PortLabel, PortList, Msg, Ver, KeepPort, KeepFwPort: string;
+begin
+  if FSerialBusy then Exit;
+  if (FRunner <> nil) and FRunner.Busy then
+  begin
+    SetStatus('Pare a sequencia antes de detectar a porta.', 2);
+    Exit;
+  end;
+  if not FDriver.Simulated and (FDriver.State <> rdsDisconnected) then
+  begin
+    SetStatus('Desconecte o equipamento antes de detectar as portas.', 2);
+    Exit;
+  end;
+
+  Raw := TStringList.Create;
+  Labeled := TStringList.Create;
+  try
+    QuerySerialPorts(Raw);
+    if Raw.Count = 0 then
+    begin
+      SetStatus('Nenhuma porta serial encontrada.', 2);
+      Exit;
+    end;
+
+    PortList := Trim(StringReplace(Trim(Raw.Text), LineEnding, ', ', [rfReplaceAll]));
+    Msg := Format(SuiteTr('Testar as portas (%s) a %d bps para detectar o Doctor?') + LineEnding + LineEnding +
+      SuiteTr('Abrir a porta serial pode reiniciar placas ligadas nela (laser, CNC ou outro equipamento) e mover o braco do Doctor.'),
+      [PortList, DOCTOR_BAUD]);
+    if not ConfirmDetect('MultiArm - ' + SuiteTr('detectar Doctor'), Msg) then
+    begin
+      SetStatus('Deteccao cancelada.', 2);
+      Exit;
+    end;
+
+    KeepPort := PortBox.Text;
+    KeepFwPort := FwPortBox.Text;
+    FSerialBusy := True;
+    FSerialCancel := False;
+    if FwReadButton <> nil then FwReadButton.Enabled := False;
+    if FwCalibrateButton <> nil then FwCalibrateButton.Enabled := False;
+    Detected := '';
+    try
+      for I := 0 to Raw.Count - 1 do
+      begin
+        if FSerialCancel then Break;
+        P := Trim(Raw[I]);
+        SetStatus(Format(SuiteTr('Testando %s a %d bps (%d/%d)...'), [P, DOCTOR_BAUD, I + 1, Raw.Count]));
+        if ProbeDoctorPort(P, Ver) then
+        begin
+          PortLabel := P + ' - Doctor';
+          if Ver <> '' then PortLabel := PortLabel + ' (' + Ver + ')';
+          Labeled.Add(PortLabel);
+          if Detected = '' then Detected := PortLabel;
+          Log('Auto-deteccao: ' + PortLabel + ' em ' + IntToStr(DOCTOR_BAUD) + ' bps.');
+        end
+        else
+          Labeled.Add(Format(SuiteTr('%s (sem resposta Doctor)'), [P]));
+      end;
+
+      PortBox.Items.Assign(Labeled);
+      FwPortBox.Items.Assign(Labeled);
+      if Detected <> '' then
+      begin
+        PortBox.Text := Detected;
+        FwPortBox.Text := Detected;
+        SaveSettings;
+        SetStatus(Format(SuiteTr('Doctor detectado: %s (%d bps).'), [Detected, DOCTOR_BAUD]), 1);
+      end
+      else
+      begin
+        PortBox.Text := KeepPort;
+        FwPortBox.Text := KeepFwPort;
+        if FSerialCancel then
+          SetStatus('Deteccao cancelada.', 2)
+        else
+          SetStatus('Doctor nao respondeu em nenhuma porta serial a 9600 bps.', 2);
+      end;
+    finally
+      FSerialBusy := False;
+      if FwReadButton <> nil then FwReadButton.Enabled := True;
+      if FwCalibrateButton <> nil then FwCalibrateButton.Enabled := True;
+    end;
+  finally
+    Raw.Free;
+    Labeled.Free;
+  end;
 end;
 
 procedure TMultiArmForm.FwSerialData(const AData: string);
@@ -1718,7 +1927,7 @@ begin
     SetStatus('Desconecte o equipamento (etapa Conexao) antes de ler o curso: a porta e a mesma.', 2);
     Exit;
   end;
-  Port := Trim(FwPortBox.Text);
+  Port := ExtractSerialPortName(FwPortBox.Text);
   if Port = '' then begin SetStatus('Escolha a porta serial do Doctor.', 3); Exit; end;
   { sem mm por passo: usa o curso conhecido (etapa Esteira) para calcular }
   if Trim(FwMmStepEdit.Text) = '' then MmStep := 0
@@ -1733,18 +1942,18 @@ begin
     Exit;
   end;
   if ACalibrate then
-    Msg := 'A esteira do Doctor VAI SE MOVER em ' + Port + ':' + LineEnding +
-      '- abrir a porta pode reiniciar a placa, que leva o carro ao inicio;' + LineEnding +
+    Msg := 'O braco e a esteira do Doctor VAO SE MOVER em ' + Port + ':' + LineEnding +
+      '- abrir a porta pode reiniciar a placa, levando o carro ao inicio e os servos do braco para 1 grau (garra fechada);' + LineEnding +
       '- CALIBRACAO leva o carro ate o fim de curso final e de volta ao inicio.' + LineEnding + LineEnding +
       'O firmware nao tem limite de tempo nem comando de parada da esteira: mantenha a parada ' +
       'de emergencia (corte de energia) ao alcance e o trilho livre.' + LineEnding + LineEnding +
       'Mover a esteira agora?'
   else
     Msg := 'Ler o curso em ' + Port + ' (POSFIMSERVA).' + LineEnding + LineEnding +
-      'Abrir a porta pode reiniciar a placa, e o firmware leva o carro ao inicio ao ligar. ' +
+      'Abrir a porta pode reiniciar a placa: os servos do braco se movem na hora (1 grau, garra fechada) e o carro vai ao inicio. ' +
       'Depois de reiniciar o curso volta a 0 e sera preciso "Calibrar e ler".' + LineEnding + LineEnding +
       'Continuar?';
-  if MessageDlg('MultiArm - esteira do Doctor', Msg, mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if MessageDlg('MultiArm - esteira do Doctor', Msg, mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes then Exit;
 
   FSerialBusy := True;
   FSerialCancel := False;
@@ -1859,18 +2068,42 @@ begin
 end;
 
 procedure TMultiArmForm.ConnectClick(Sender: TObject);
+var Port, Msg: string;
 begin
   if not FDriver.Simulated then
   begin
     if not ConfirmPhysicalProfile then Exit;
+    if FDriver is TMADoctorDriver then
+    begin
+      Port := ExtractSerialPortName(PortBox.Text);
+      if Port = '' then
+      begin
+        SetStatus('Escolha a porta serial do equipamento.', 3);
+        Exit;
+      end;
+      Msg := Format(SuiteTr('Abrir a porta %s para conectar ao Doctor?') + LineEnding + LineEnding +
+        SuiteTr('A placa pode reiniciar ao abrir a porta e os servos se movem na hora para a posicao inicial (1 grau, garra fechada).'),
+        [Port]);
+      if not ConfirmConnect('MultiArm - ' + SuiteTr('conectar Doctor'), Msg) then
+      begin
+        SetStatus('Conexao cancelada: a porta continua fechada.', 2);
+        UpdateControls;
+        Exit;
+      end;
+    end;
     if not SetupRealDriver then Exit;
   end;
   FDriver.SetModel(FProg.Profile);
   if FDriver.Connect then
   begin
+    FBootTimeoutWarned := False;
+    FPrevBootReady := (not (FDriver is TMADoctorDriver)) or TMASerialRobotDriver(FDriver).BootReady;
     if FDriver.Simulated then Log(SuiteTr('Simulacao conectada (nada e enviado ao equipamento).'))
     else Log(Format(SuiteTr('Conectado: %s em %s.'), [DriverBox.Text, TMASerialRobotDriver(FDriver).Link.Describe]));
-    SetStatus('Conectado. O robo esta desabilitado: clique em Habilitar para permitir movimento.', 1);
+    if (FDriver is TMADoctorDriver) and not FPrevBootReady then
+      SetStatus('Conectado ao Doctor: aguardando inicializacao (MAN para ajuda)...', 2)
+    else
+      SetStatus('Conectado. O robo esta desabilitado: clique em Habilitar para permitir movimento.', 1);
   end
   else
   begin
@@ -1892,6 +2125,12 @@ end;
 
 procedure TMultiArmForm.EnableClick(Sender: TObject);
 begin
+  if (FDriver is TMADoctorDriver) and not TMASerialRobotDriver(FDriver).BootReady then
+  begin
+    SetStatus('Aguarde o Doctor terminar de iniciar (MAN para ajuda) antes de habilitar.', 2);
+    UpdateControls;
+    Exit;
+  end;
   if not FDriver.Simulated and (FDriver.AuthorizedBy = '') and not AuthorizePhysical then
   begin
     SetStatus('Habilitacao cancelada: o braco continua parado.', 2);
@@ -1969,7 +2208,11 @@ begin
   if FDriver <> nil then FDriver.Stop;
   FTargetDirty := False;
   Log('PARAR acionado pelo operador.');
-  SetStatus('Parado pelo operador.', 2);
+  if (FDriver is TMASerialRobotDriver) and (not FDriver.Simulated) and
+    (not TMASerialRobotDriver(FDriver).SupportsStopCommand) then
+    SetStatus('Envio parado. O movimento atual termina no equipamento; emergencia e na parada fisica.', 2)
+  else
+    SetStatus('Parado pelo operador.', 2);
   UpdateControls;
 end;
 
@@ -2378,11 +2621,12 @@ end;
 procedure TMultiArmForm.PortsRefreshClick(Sender: TObject);
 var Keep: string;
 begin
-  Keep := PortBox.Text;
-  ListSerialPorts(PortBox.Items);
+  Keep := ExtractSerialPortName(PortBox.Text);
+  QuerySerialPorts(PortBox.Items);
   if Keep <> '' then PortBox.Text := Keep
   else if PortBox.Items.Count > 0 then PortBox.ItemIndex := 0;
-  SetStatus(Format(SuiteTr('%d porta(s) serial encontrada(s).'), [PortBox.Items.Count]));
+  if Sender <> nil then
+    SetStatus(Format(SuiteTr('%d porta(s) serial encontrada(s).'), [PortBox.Items.Count]));
 end;
 
 procedure TMultiArmForm.DialectBoxChange(Sender: TObject);
@@ -2439,7 +2683,7 @@ begin
   Result := False;
   if not (FDriver is TMASerialRobotDriver) then Exit;
   D := TMASerialRobotDriver(FDriver);
-  Port := Trim(PortBox.Text);
+  Port := ExtractSerialPortName(PortBox.Text);
   if Port = '' then
   begin
     SetStatus('Escolha a porta serial do equipamento.', 3);
@@ -2452,7 +2696,10 @@ begin
     D.SetDialect(Dl);
   end;
   D.SourceMmPerStep := MmPerStep;
-  D.SetLink(TMASerialLink.Create(Port, D.Dialect.BaudRate));
+  if Assigned(MACreateSerialLink) then
+    D.SetLink(MACreateSerialLink(Port, D.Dialect.BaudRate))
+  else
+    D.SetLink(TMASerialLink.Create(Port, D.Dialect.BaudRate));
   SaveSettings;
   Result := True;
 end;

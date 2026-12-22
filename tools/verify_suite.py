@@ -21,7 +21,8 @@ MODULES = [".", "multisuite", "multiphysics", "multicam",
 
 
 # testes de console mais demorados (segundos)
-SLOW_TESTS = {"test_multicad": 600, "test_resin_export": 180}
+SLOW_TESTS = {"test_multicad": 600, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 180,
+              "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180}
 
 
 def execute(command, cwd=ROOT, timeout=120):
@@ -49,8 +50,7 @@ def dependency_flags():
     robot_snapshot = ROOT / "third_party/chatgpt/AIRobot"
     if all((robot / u.name).is_file() for u in robot_snapshot.glob("*.pas")):
         extra.append("-Fu" + str(robot))
-    else:
-        extra.append("-Fu" + str(robot_snapshot))
+    extra.append("-Fu" + str(robot_snapshot))
     if not (chatgpt / "pacote/AI/aibase.pas").is_file():
         extra.append("-Fu" + str(ROOT / "third_party/chatgpt/AIUnified"))
     for folder in ("pacote/AI Input/AIJoystick", "pacote/AI", "pacote/AI Input/AISerial", "pacote/AI Simulation/Marlin", "pacote/AI Input/AISockets", "pacote/AI Input/AIVirtualSerial"):
@@ -59,6 +59,8 @@ def dependency_flags():
     lazarus = Path(os.environ.get("LAZARUS_DIR", "C:/lazarus"))
     roots = [lazarus] if lazarus.is_dir() else sorted(Path("/usr/lib/lazarus").glob("*"))
     for root in roots:
+        pascal = root / "components/PascalScript/Source"  # programas .mpas do MultiArm
+        if pascal.is_dir(): extra += ["-Fu" + str(pascal), "-Fi" + str(pascal)]
         for pattern in ("lcl/units/*", "lcl/units/*/nogui", "lcl/units/*/win32", "components/lazutils/lib/*"):
             for path in root.glob(pattern):
                 if path.is_dir(): extra.append("-Fu" + str(path))

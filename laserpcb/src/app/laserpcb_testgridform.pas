@@ -5,8 +5,8 @@ unit laserpcb_testgridform;
   aferir os coeficientes de cobre e de corte da estimativa. }
 interface
 uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Dialogs,
-  multisuite_controls, multisuite_icons, multisuite_numfmt, makepcb_model, makepcb_font,
-  laserpcb_job, laserpcb_gcode, laserpcb_testgrid;
+  multisuite_controls, multisuite_icons, multisuite_numfmt, multisuite_i18n, makepcb_model, makepcb_font,
+  laserpcb_job, laserpcb_gcode, laserpcb_testgrid, laserpcb_msgtr;
 type
   TLPCellResult = (crUnknown, crNothing, crMarked, crTrack, crCut);
   TLaserTestGridForm=class(TForm)
@@ -50,11 +50,11 @@ const
 function CellResultName(R:TLPCellResult):string;
 begin
   case R of
-    crNothing:Result:='Nada';
-    crMarked:Result:='Marcou';
-    crTrack:Result:='Trilha (cobre removido)';
-    crCut:Result:='Cortou';
-  else Result:='Sem resultado';end;
+    crNothing:Result:=SuiteTr('Nada');
+    crMarked:Result:=SuiteTr('Marcou');
+    crTrack:Result:=SuiteTr('Trilha (cobre removido)');
+    crCut:Result:=SuiteTr('Cortou');
+  else Result:=SuiteTr('Sem resultado');end;
 end;
 
 function TLaserTestGridForm.Edit(const ACaption,Value:string;X,Y,W:Integer):TEdit;
@@ -105,6 +105,7 @@ begin
   Button('ClearTestGrid','Limpar aferição',636,630,130,sikTrash,@ClearClick);
   Button('CloseTestGrid','Fechar',778,630,102,sikArrowLeft,@CloseClick);
   FGrid:=LPDefaultTestGrid;
+  SuiteTranslateForm(Self);
 end;
 
 procedure TLaserTestGridForm.Configure(const AGrid:TLPTestGrid;Spot,CopperUM,BoardMM,CopperEv,CutEv:Double);
@@ -122,22 +123,22 @@ procedure TLaserTestGridForm.ReadGrid;
 var G:TLPTestGrid;V:array[0..11] of Double;N,I:Integer;X:Double;Secs,Len:Double;C:TLPCellRect;
   Labels:TMPStrokes;Dummy:string;
   function Num(E:TEdit;const What:string):Double;
-  begin if not TryParseFloat(E.Text,Result) then raise Exception.Create(What+': número inválido.');end;
+  begin if not TryParseFloat(E.Text,Result) then raise Exception.Create(What+SuiteTr(': número inválido.'));end;
 begin
   G:=FGrid;
   try
-    G.OpticalW:=Num(WattsEdit,'Laser');
-    G.Feed:=Num(SpeedEdit,'Velocidade')*60;
+    G.OpticalW:=Num(WattsEdit,SuiteTr('Laser'));
+    G.Feed:=Num(SpeedEdit,SuiteTr('Velocidade'))*60;
     N:=LPParseNumbers(PowersEdit.Text,V,8);SetLength(G.Powers,N);
     for I:=0 to N-1 do G.Powers[I]:=V[I];
     N:=LPParseNumbers(PassesEdit.Text,V,10);SetLength(G.Passes,N);
     for I:=0 to N-1 do
     begin
-      if Frac(V[I])<>0 then raise Exception.Create('Passadas devem ser inteiras.');
+      if Frac(V[I])<>0 then raise Exception.Create(SuiteTr('Passadas devem ser inteiras.'));
       G.Passes[I]:=Round(V[I]);
     end;
-    G.TextPercent:=Num(TextPctEdit,'Potência dos textos');G.TextFeed:=Num(TextFeedEdit,'Velocidade dos textos');
-    G.PlateW:=Num(PlateWEdit,'Largura');G.PlateH:=Num(PlateHEdit,'Altura');
+    G.TextPercent:=Num(TextPctEdit,SuiteTr('Potência dos textos'));G.TextFeed:=Num(TextFeedEdit,SuiteTr('Velocidade dos textos'));
+    G.PlateW:=Num(PlateWEdit,SuiteTr('Largura'));G.PlateH:=Num(PlateHEdit,SuiteTr('Altura'));
     G.OriginX:=Num(OrgXEdit,'X');G.OriginY:=Num(OrgYEdit,'Y');
     LPValidateTestGrid(G);
     if (Length(G.Powers)<>Length(FGrid.Powers)) or (Length(G.Passes)<>Length(FGrid.Passes)) or
@@ -154,13 +155,12 @@ begin
       Len:=Len+Hypot(Labels[I][N].X-Labels[I][N-1].X,Labels[I][N].Y-Labels[I][N-1].Y);
     Secs:=Secs+Len/G.TextFeed*60;
     X:=C.X1-C.X0;
-    Info.Caption:=Format('Células de %.1f mm. Tempo aproximado %d min.',[X,Round(Secs/60)],InvariantFS)+#13#10+
-      Format('Energia por mm: %.2f a %.2f J/mm (potência nominal).',
+    Info.Caption:=Format(SuiteTr('Células de %.1f mm. Tempo aproximado %d min.'),[X,Round(Secs/60)],InvariantFS)+#13#10+
+      Format(SuiteTr('Energia por mm: %.2f a %.2f J/mm (potência nominal).'),
         [LPTestCellEnergy(G,0,0),LPTestCellEnergy(G,High(G.Powers),High(G.Passes))],InvariantFS)+#13#10+
-      'Prenda a placa de teste na posição informada, com o foco ajustado. '+
-      'Cortar FR4 exige exaustão e filtro (fumaça tóxica).'+#13#10+
-      'Depois de executar, clique em cada célula para marcar: Nada, Marcou, Trilha, Cortou.';
-  except on E:Exception do begin FValid:=False;Info.Caption:=E.Message;end;end;
+      SuiteTr('Prenda a placa de teste na posição informada, com o foco ajustado. Cortar FR4 exige exaustão e filtro (fumaça tóxica).')+#13#10+
+      SuiteTr('Depois de executar, clique em cada célula para marcar: Nada, Marcou, Trilha, Cortou.');
+  except on E:Exception do begin FValid:=False;Info.Caption:=LPTrBackendMessage(E.Message);end;end;
   Preview.Invalidate;
   Calibrate(Dummy);
 end;
@@ -185,17 +185,17 @@ begin
   if MinCut<Infinity then
   begin
     Kerf:=Max(FSpot*1.5,0.1);
-    S:=S+Format('Corte a partir de %.2f J/mm. Placa %.2f mm, sulco %.2f mm.',[MinCut,FBoardMM,Kerf],InvariantFS)+#13#10;
+    S:=S+Format(SuiteTr('Corte a partir de %.2f J/mm. Placa %.2f mm, sulco %.2f mm.'),[MinCut,FBoardMM,Kerf],InvariantFS)+#13#10;
     Result:=True;
-  end else S:=S+'Nenhuma célula marcada como Cortou.'+#13#10;
+  end else S:=S+SuiteTr('Nenhuma célula marcada como Cortou.')+#13#10;
   if MinTrack<Infinity then
   begin
-    S:=S+Format('Trilha (cobre removido) a partir de %.2f J/mm, cobre %.0f um.',[MinTrack,FCopperUM],InvariantFS)+#13#10;
+    S:=S+Format(SuiteTr('Trilha (cobre removido) a partir de %.2f J/mm, cobre %.0f um.'),[MinTrack,FCopperUM],InvariantFS)+#13#10;
     Result:=True;
-  end else S:=S+'Nenhuma célula marcada como Trilha.'+#13#10;
-  if Irregular then S:=S+'Atenção: há células com mais energia que não cortaram. Confira foco e planicidade.'+#13#10;
-  S:=S+Format('Aplicar usa %.0f%% da menor energia que funcionou.',[CAL_MARGIN*100],InvariantFS);
-  if (FCopperEv>0) or (FCutEv>0) then S:=S+#13#10+'Já existe aferição salva no perfil.';
+  end else S:=S+SuiteTr('Nenhuma célula marcada como Trilha.')+#13#10;
+  if Irregular then S:=S+SuiteTr('Atenção: há células com mais energia que não cortaram. Confira foco e planicidade.')+#13#10;
+  S:=S+Format(SuiteTr('Aplicar usa %.0f%% da menor energia que funcionou.'),[CAL_MARGIN*100],InvariantFS);
+  if (FCopperEv>0) or (FCutEv>0) then S:=S+#13#10+SuiteTr('Já existe aferição salva no perfil.');
   ResultInfo.Caption:=S;Summary:=S;
 end;
 
@@ -252,7 +252,7 @@ procedure TLaserTestGridForm.SaveGCodeClick(Sender:TObject);
 var D:TSaveDialog;Job:TLaserPCBJob;
 begin
   if not FValid then begin ShowMessage(Info.Caption);Exit;end;
-  if not (FGrid.OpticalW>0) then begin ShowMessage('Informe a potência do laser (W) para o gabarito ficar escrito.');Exit;end;
+  if not (FGrid.OpticalW>0) then begin ShowMessage(SuiteTr('Informe a potência do laser (W) para o gabarito ficar escrito.'));Exit;end;
   D:=TSaveDialog.Create(Self);
   try
     D.Filter:='G-code|*.gcode';D.DefaultExt:='gcode';D.Options:=D.Options+[ofOverwritePrompt];
@@ -260,15 +260,15 @@ begin
     if not D.Execute then Exit;
     Job:=LPBuildTestGridJob(FGrid);
     try TLaserGCodeExporter.ExportJob(Job,D.FileName);finally Job.Free;end;
-    ShowMessage('Gabarito salvo. Abra no MultiCNC, confira o enquadramento (Frame) e execute.');
+    ShowMessage(SuiteTr('Gabarito salvo. Abra no MultiCNC, confira o enquadramento (Frame) e execute.'));
   finally D.Free;end;
 end;
 
 procedure TLaserTestGridForm.ApplyClick(Sender:TObject);
 var R,C:Integer;E,MinCut,MinTrack:Double;S:string;
 begin
-  if not Calibrate(S) then begin ShowMessage('Marque ao menos uma célula como Trilha ou Cortou.');Exit;end;
-  if not (FSpot>0) then begin ShowMessage('Informe o feixe em Camadas e laser.');Exit;end;
+  if not Calibrate(S) then begin ShowMessage(SuiteTr('Marque ao menos uma célula como Trilha ou Cortou.'));Exit;end;
+  if not (FSpot>0) then begin ShowMessage(SuiteTr('Informe o feixe em Camadas e laser.'));Exit;end;
   MinCut:=Infinity;MinTrack:=Infinity;
   for R:=0 to High(FResults) do for C:=0 to High(FResults[R]) do
   begin
@@ -286,12 +286,12 @@ var R,C:Integer;L:TStringList;
 begin
   L:=TStringList.Create;
   try
-    L.Add('Gabarito de teste LaserPCB - '+DateTimeToStr(Now));
-    L.Add(Format('Laser %.2f W | velocidade %.2f mm/s (%.0f mm/min) | placa %.1f x %.1f mm | feixe %.3f mm',
+    L.Add(SuiteTr('Gabarito de teste LaserPCB')+' - '+DateTimeToStr(Now));
+    L.Add(Format(SuiteTr('Laser %.2f W | velocidade %.2f mm/s (%.0f mm/min) | placa %.1f x %.1f mm | feixe %.3f mm'),
       [FGrid.OpticalW,FGrid.Feed/60,FGrid.Feed,FGrid.PlateW,FGrid.PlateH,FSpot],InvariantFS));
-    L.Add(Format('Cobre %.0f um | espessura da placa %.2f mm',[FCopperUM,FBoardMM],InvariantFS));
+    L.Add(Format(SuiteTr('Cobre %.0f um | espessura da placa %.2f mm'),[FCopperUM,FBoardMM],InvariantFS));
     L.Add('');
-    L.Add('Potencia;Passadas;J/mm;Resultado');
+    L.Add(SuiteTr('Potencia;Passadas;J/mm;Resultado'));
     for R:=High(FGrid.Powers) downto 0 do
       for C:=0 to High(FGrid.Passes) do
         L.Add(Format('%g%%;%d;%.3f;%s',[FGrid.Powers[R],FGrid.Passes[C],LPTestCellEnergy(FGrid,R,C),
@@ -308,7 +308,7 @@ begin
   if not FValid then Exit;
   D:=TSaveDialog.Create(Self);L:=TStringList.Create;
   try
-    D.Filter:='Relatorio (*.csv)|*.csv|Texto (*.txt)|*.txt';D.DefaultExt:='csv';
+    D.Filter:=SuiteTr('Relatorio (*.csv)|*.csv|Texto (*.txt)|*.txt');D.DefaultExt:='csv';
     D.Options:=D.Options+[ofOverwritePrompt];
     if not D.Execute then Exit;
     L.Text:=ReportText;L.SaveToFile(D.FileName);
@@ -317,7 +317,7 @@ end;
 
 procedure TLaserTestGridForm.ClearClick(Sender:TObject);
 begin
-  if MessageDlg('Limpar aferição','Voltar aos coeficientes teóricos de cobre e corte?',mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
+  if MessageDlg(SuiteTr('Limpar aferição'),SuiteTr('Voltar aos coeficientes teóricos de cobre e corte?'),mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
   FCopperEv:=0;FCutEv:=0;ModalResult:=mrOK;
 end;
 

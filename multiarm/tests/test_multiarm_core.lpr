@@ -9,7 +9,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Classes, SysUtils, Math, airobot_model, airobot_driver, airobot_fakedriver,
   multiarm_catalog, multiarm_program, multiarm_runner, multiarm_doctor_track,
-  multiarm_protocol, multiarm_script, multiarm_serialdriver;
+  multiarm_protocol, multiarm_script, multiarm_serialdriver, multiarm_pascal;
 
 var
   Passed: Integer;
@@ -75,7 +75,7 @@ begin
     Check(P.Count = 4, 'quatro passos');
     if not P.Validate(M, Errs) then Writeln(Errs.Text);
     Check(Errs.Count = 0, 'sequencia valida');
-    Check(Pos('MoveJoints([10, 40, -80], 0.50);', P.ToPascalPreview) > 0, 'previa Pascal');
+    Check(Pos('Robo.MoverJuntas([100, 130, 10]);', SequenceToPascal(P)) > 0, 'previa Pascal');
 
     { ida e volta sem perder posicoes, parametros, ordem e tempo }
     FN := GetTempDir + 'test_multiarm_core.marm';
@@ -189,7 +189,16 @@ begin
     R.Feed('Cmd nao reconhecido'#10'POSFIMSERVA=abc'#10);
     Check(R.UnknownCommand and (R.TravelSteps = 3200), 'texto invalido nao muda o curso');
     R.Reset;
-    Check((R.TravelCount = 0) and (R.TravelSteps = 0), 'reset');
+    Check((R.TravelCount = 0) and (R.TravelSteps = 0) and not R.IsDoctor, 'reset');
+    R.Feed('Starting modules...'#13#10'Bem vindo'#13#10'DOCTOR - Automacao Laboratorial'#13#10'Versao:0.10'#13#10);
+    Check(R.IsDoctor and (R.Version = '0.10'), 'detecta banner e versao do Doctor');
+    R.Reset;
+    R.Feed('flgComando=false'#10);
+    Check(not R.IsDoctor, 'flgComando isolado nao identifica Doctor');
+    R.Feed('POSFIMSERVA=0'#10);
+    Check(R.IsDoctor, 'POSFIMSERVA identifica Doctor');
+    Check(ExtractSerialPortName('COM3 - Doctor (0.10)') = 'COM3', 'extrai porta com rotulo');
+    Check(ExtractSerialPortName('  COM12  ') = 'COM12', 'extrai porta limpa');
 
     Check(DoctorTravelMm(3200, 0.15, Mm, Err) and SameValue(Mm, 480), 'passos x mm por passo');
     Check(not DoctorTravelMm(0, 0.15, Mm, Err) and (Pos('calibrada', Err) > 0), 'curso zero pede calibracao');
@@ -415,6 +424,7 @@ begin
   L := TTestLink.Create;
   try
     Check(D is TMADoctorDriver, 'driver Doctor registrado');
+    Check(D.BootWaitMs >= 15000, 'T9: prazo cobre a partida do Doctor (servos ao inicio levam uns 3 s)');
     Check(not D.Simulated, 'driver Doctor e fisico');
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
     D.EventMode := remDirect;
@@ -446,6 +456,9 @@ begin
     Id := D.MoveJoints(Q, 0.5);
     Check(PollUntil(D, Id, 2000) = rcsCompleted, 'segundo movimento');
     Check(Trim(L.Sent.Text) = 'MOVESERVO=2,160', 'so o servo que mudou: ' + L.Sent.CommaText);
+    L.OnData('BRACO:1=121'#10);
+    Check(SameValue(D.JointPositions[0], 150) and SameValue(D.JointPositions[1], 31) and
+      SameValue(D.JointPositions[2], 70), 'T9: BRACO: muda so o servo informado, sem voltar a esteira');
     L.Sent.Clear;
     Id := D.SetGripper(M.Gripper.MinValue);
     Check((PollUntil(D, Id, 2000) = rcsCompleted) and (Trim(L.Sent.Text) = 'MOVESERVO=4,120'), 'pinca fechada no servo 4: ' + L.Sent.CommaText);
@@ -480,6 +493,105 @@ begin
     Q[2] := 300;
     Id := D.MoveJoints(Q, 0.5);
     Check((D.CommandStatus(Id) = rcsRejected) and (L.Sent.Count = 0), 'fora do limite nao sai pela porta');
+    D.Disconnect;
+
+    { T9: partida do Doctor, pose inicial -89/fechada, linhas BRACO: e espera MAN para ajuda }
+    D.BootWaitMs := 3000;
+    L.Sent.Clear;
+    Check(D.Connect, 'T9: conecta com espera de partida');
+    Q := Copy(D.JointPositions);
+    Check(SameValue(Q[1], -89) and SameValue(Q[2], -89) and SameValue(Q[3], -89) and
+      SameValue(D.GripperValue, M.Gripper.MinValue), 'T9: pose inicial do setup (-89 e garra fechada)');
+    D.AuthorizePhysicalMotion('teste');
+    Check((not D.Enable) and (L.Sent.Count = 0), 'T9: nao habilita nem envia antes de MAN para ajuda');
+    L.OnData('BRACO:1=90'#10'BRACO:2=45'#10'BRACO:3=120'#10'BRACO:4=50'#10);
+    Q := Copy(D.JointPositions);
+    Check(SameValue(Q[1], 0) and SameValue(Q[2], -45) and SameValue(Q[3], 30) and
+      SameValue(D.GripperValue, M.Gripper.MaxValue), 'T9: pose acompanha linhas BRACO:');
+    Check((not D.BootReady) and (not D.Enable) and (L.Sent.Count = 0), 'T9: ainda bloqueado antes de MAN para ajuda');
+    L.OnData('MAN para ajuda'#10);
+    Check(D.BootReady and (not D.BootTimedOut), 'T9: MAN para ajuda libera partida');
+    Check(D.Enable, 'T9: habilita depois de MAN para ajuda');
+    D.Disconnect;
+    D.BootWaitMs := 20;
+    Check(D.Connect, 'T9: conecta para teste de prazo');
+    Sleep(35);
+    D.Poll;
+    Check(D.BootReady and D.BootTimedOut, 'T9: prazo esgotado sinaliza BootTimedOut');
+    D.Disconnect;
+
+    { T3: PARAR sem comando de parada bloqueia novo envio ate confirmacao ou prazo }
+    D.BootWaitMs := 0;
+    D.CommandTimeoutMs := 30000;
+    L.Reply := '';
+    Check(D.Connect, 'T3: conecta Doctor');
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'T3: habilita');
+    L.Sent.Clear;
+    Q := Copy(D.JointPositions);
+    Q[1] := 15;
+    Id := D.MoveJoints(Q, 0.5);
+    D.Poll;
+    Check(L.Sent.Count = 1, 'T3: movimento em andamento enviado');
+    D.Stop;
+    L.Sent.Clear;
+    Q[1] := 25;
+    Id := D.MoveJoints(Q, 0.5);
+    Check((D.CommandStatus(Id) = rcsFailed) and (L.Sent.Count = 0) and D.Busy,
+      'T3: nenhum comando novo sai antes da confirmacao do movimento interrompido');
+    L.OnData('flgComando=false'#10);
+    Check(not D.Busy, 'T3: confirmacao do movimento interrompido libera novo envio');
+    Q[1] := 30;
+    Id := D.MoveJoints(Q, 0.5);
+    Check(not (D.CommandStatus(Id) in [rcsRejected, rcsFailed]), 'T3: aceita novo comando apos confirmacao');
+    { T3 item 4: reinicio da placa durante o uso entra em falha e limpa a fila }
+    L.OnData('Starting modules...'#10);
+    Check((D.State = rdsFault) and (Pos('reiniciou', D.FaultMessage) > 0) and (not D.Busy),
+      'T3: Starting modules durante o uso leva a falha e limpa fila');
+    { a placa ainda esta iniciando, com os servos andando: reconhecer a falha nao libera }
+    D.BootWaitMs := 20000;
+    D.Disconnect;
+    Check(D.Connect, 'T3: reconecta');
+    L.OnData('MAN para ajuda'#10);
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'T3: habilita depois da partida');
+    L.OnData('Starting modules...'#10);
+    Check(D.State = rdsFault, 'T3: reinicio em falha');
+    Check(D.ResetFault, 'T3: reconhece a falha');
+    D.Poll;
+    D.AuthorizePhysicalMotion('teste');
+    Check(not D.Enable, 'T3: placa ainda iniciando nao habilita');
+    Check(SameValue(D.JointPositions[1], -89), 'T3: a pose estimada volta a ser a da partida');
+    L.OnData('MAN para ajuda'#10);
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'T3: habilita quando a placa termina de iniciar');
+
+    { nem PARAR de novo nem desabilitar encurtam a espera }
+    L.Sent.Clear;
+    D.CommandTimeoutMs := 500;
+    Q := Copy(D.JointPositions); Q[1] := -60;
+    D.MoveJoints(Q, 0.5); D.Poll;
+    Check(L.Sent.Count = 1, 'T3: movimento enviado');
+    D.Stop; D.Stop; D.Poll;
+    Check(D.Busy, 'T3: segundo PARAR mantem a espera');
+    D.Disable; D.Poll; D.Poll;
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Busy and not D.Enable, 'T3: desabilitar nao encerra a espera');
+    Check(L.Sent.Count = 1, 'T3: o comando de desabilitar tambem espera');
+    { fim do prazo sem confirmacao }
+    Sleep(550); D.Poll; D.Poll;
+    Check(L.Sent.Count = 2, 'T3: depois do prazo ele sai');
+    L.OnData('flgComando=false'#10);
+    D.AuthorizePhysicalMotion('teste');
+    Check(not D.Busy, 'T3: o fim do prazo libera');
+    Check(D.Enable, 'T3: habilita depois do prazo: ' + D.LastError + ' ' + RobotDriverStateToStr(D.State));
+    D.CommandTimeoutMs := 30000;
+
+    { nada foi enviado: nao ha o que esperar }
+    L.Sent.Clear;
+    Q[1] := -50; D.MoveJoints(Q, 0.5);
+    D.Stop;
+    Check((L.Sent.Count = 0) and not D.Busy, 'T3: PARAR antes do envio nao bloqueia');
     D.Disconnect;
   finally D.Free; M.Free; end;
 

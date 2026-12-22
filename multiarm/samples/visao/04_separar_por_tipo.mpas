@@ -1,0 +1,51 @@
+program SepararPorTipo;
+{ Parafusos vao para a caixa_a e porcas para a caixa_b (objetos ensinados). }
+const
+  ALTURA_SEGURA = 80;
+
+procedure IrAte(X, Y: Double);
+var
+  T: TTrajetoria;
+begin
+  T := Robo.Calcular(X, Y, ALTURA_SEGURA, ALTURA_SEGURA);
+  if not T.Valida then
+    Falhar('Fora do alcance: ' + T.Motivo);
+  Robo.Seguir(T);
+end;
+
+procedure Separar(const Nome, Caixa: string);
+var
+  Lista: TObjetos;
+  Lugar: TLugar;
+  Voltas: Integer;
+begin
+  for Voltas := 1 to 20 do
+  begin
+    Robo.Inicio;
+    if not Camera.Capturar then
+      Falhar('Camera sem imagem');
+    Lista := Visao.Detectar(Nome, 'entrada');
+    if GetArrayLength(Lista) = 0 then
+      Exit;
+    Lugar := Areas.LugarLivre(Caixa, Lista[0], 10);
+    if not Lugar.Livre then
+      Falhar('Caixa cheia: ' + Caixa);
+    Garra.Abrir;
+    IrAte(Lista[0].X, Lista[0].Y);
+    Robo.MoverPara(Lista[0].X, Lista[0].Y, Lista[0].Z);
+    Garra.Fechar;
+    Robo.MoverPara(Lista[0].X, Lista[0].Y, ALTURA_SEGURA);
+    IrAte(Lugar.X, Lugar.Y);
+    Robo.MoverPara(Lugar.X, Lugar.Y, Lista[0].Z);
+    Garra.Abrir;
+    Robo.MoverPara(Lugar.X, Lugar.Y, ALTURA_SEGURA);
+    Areas.Ocupar(Lugar);
+  end;
+end;
+
+begin
+  Robo.Velocidade(30);
+  Camera.Usar('mesa');
+  Separar('parafuso', 'caixa_a');
+  Separar('porca', 'caixa_b');
+end.

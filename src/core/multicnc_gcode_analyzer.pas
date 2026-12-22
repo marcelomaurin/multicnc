@@ -27,7 +27,7 @@ type
     class function Analyze(ALines: TStrings; out Bounds: TGCodeBounds): Boolean; static; overload;
     class function AnalyzeFile(const FileName: string; const Env: TMachineEnvelope; Warnings: TStrings): TGCodeReport; static;
     class function DefaultEnvelope: TMachineEnvelope; static;
-    class function Analyze(ALines: TStrings; const Envelope: TMachineEnvelope; Warnings: TStrings; Trace: TGCodeTrace = nil; MaxSegments: Integer = 1000000): TGCodeReport; static; overload;
+    class function Analyze(ALines: TStrings; const Envelope: TMachineEnvelope; Warnings: TStrings; Trace: TGCodeTrace = nil; MaxSegments: Integer = MAX_ANALYSIS_SEGMENTS): TGCodeReport; static; overload;
     class function BuildFramingGCode(const Bounds: TGCodeBounds;
       AFramingFeed: Double; AUseLaser: Boolean; ALaserPowerS: Integer): TStringList; static;
   end;

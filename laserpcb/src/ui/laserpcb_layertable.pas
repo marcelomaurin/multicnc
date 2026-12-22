@@ -12,7 +12,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Types, Controls, Graphics, LCLType,
-  laserpcb_project, laserart_model;
+  multisuite_i18n, laserpcb_project, laserart_model;
 
 type
   TLPLayerEvent = procedure(Sender: TObject; Index: Integer) of object;
@@ -160,17 +160,17 @@ begin
   C.FillRect(0, 0, ClientWidth, HEAD_H);
   C.Brush.Style := bsClear;
   C.TextOut(8, 5, '#');
-  C.TextOut(48, 5, 'Camada');
-  C.TextOut(ColOutput - 74, 5, 'Vel/Pot');
-  C.TextOut(ColOutput - 2, 5, 'Saida');
-  C.TextOut(ColShow - 4, 5, 'Ver');
+  C.TextOut(48, 5, SuiteTr('Camada'));
+  C.TextOut(ColOutput - 74, 5, SuiteTr('Vel/Pot'));
+  C.TextOut(ColOutput - 2, 5, SuiteTr('Saida'));
+  C.TextOut(ColShow - 4, 5, SuiteTr('Ver'));
   C.Pen.Color := RGBToColor(226, 232, 240);
   C.Line(0, HEAD_H - 1, ClientWidth, HEAD_H - 1);
   C.Font.Style := [];
   if (FProject = nil) or (FProject.OperationCount = 0) then
   begin
     C.Font.Color := RGBToColor(148, 163, 184);
-    C.TextOut(8, HEAD_H + 10, 'Importe a placa para criar as camadas.');
+    C.TextOut(8, HEAD_H + 10, SuiteTr('Importe a placa para criar as camadas.'));
     Exit;
   end;
   ClampScroll;
@@ -200,12 +200,12 @@ begin
     { nome e modo }
     C.Font.Style := [];
     C.Font.Color := RGBToColor(15, 23, 42);
-    S := Op.Name;
+    S := SuiteTr(Op.Name);  { o projeto guarda o nome em portugues }
     while (S <> '') and (C.TextWidth(S) > ColOutput - 130) do Delete(S, Length(S), 1);
     C.TextOut(48, Y + 2, S);
     C.Font.Color := RGBToColor(100, 116, 139);
     C.Font.Size := 7;
-    S := CamModeName(Op.Mode);
+    S := SuiteTr(CamModeName(Op.Mode));
     if Op.Generated then S := S + '  ok';
     C.TextOut(48, Y + 15, S);
     { velocidade / potencia }
@@ -213,7 +213,7 @@ begin
     if (Op.Power <= 0) or (Op.Feed <= 0) or (FProject.Profile.SMax<=0) then
     begin
       C.Font.Color := RGBToColor(220, 38, 38);
-      S := 'calibrar';
+      S := SuiteTr('calibrar');
     end
     else
     begin

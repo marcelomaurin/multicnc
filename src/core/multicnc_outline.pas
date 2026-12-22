@@ -4,6 +4,10 @@ interface
 uses Classes, SysUtils, Math, multisuite_numfmt, multicnc_gcode_analyzer;
 function BuildOutline(const Source: TStrings; Feed: Double;
   out Bounds: TGCodeBounds): TStringList;
+{ em duas partes: medir le o programa inteiro (lento em arquivo grande) e so
+  precisa ser feito uma vez, antes de escolher a velocidade }
+procedure MeasureOutline(const Source: TStrings; out Bounds: TGCodeBounds; out WorkSystem: string);
+function OutlinePath(const Bounds: TGCodeBounds; const WorkSystem: string; Feed: Double): TStringList;
 function OutlineFeed(const Bounds: TGCodeBounds; CurrentX, CurrentY: Double): Double;
 implementation
 uses multicnc_streamer;
@@ -19,25 +23,33 @@ begin
   Result := Max(1, Ceil(Distance * 60 / 8));
 end;
 
+{ maiusculas, sem espacos nem tabulacoes }
+function CompactLine(const S: string): string;
+var I, N: Integer;
+begin
+  Result := '';
+  SetLength(Result, Length(S));
+  N := 0;
+  for I := 1 to Length(S) do
+    if not (S[I] in [' ', #9]) then begin Inc(N); Result[N] := UpCase(S[I]); end;
+  SetLength(Result, N);
+end;
+
 function BuildOutline(const Source: TStrings; Feed: Double;
   out Bounds: TGCodeBounds): TStringList;
+var WorkSystem: string;
+begin
+  MeasureOutline(Source, Bounds, WorkSystem);
+  Result := OutlinePath(Bounds, WorkSystem, Feed);
+end;
+
+procedure MeasureOutline(const Source: TStrings; out Bounds: TGCodeBounds; out WorkSystem: string);
 var Lines, Warnings: TStringList; Env: TMachineEnvelope;
-    Report: TGCodeReport; I: Integer; Line, Compact, WorkSystem: string; SeenMotion: Boolean;
-    Trace: TGCodeTrace; Segment: TGCodeSegment;
-  procedure IncludeXY(X, Y: Double);
-  begin
-    if not Bounds.HasMotion then
-    begin Bounds.MinX := X; Bounds.MaxX := X; Bounds.MinY := Y; Bounds.MaxY := Y; Bounds.HasMotion := True; end
-    else begin
-      Bounds.MinX := Min(Bounds.MinX, X); Bounds.MaxX := Max(Bounds.MaxX, X);
-      Bounds.MinY := Min(Bounds.MinY, Y); Bounds.MaxY := Max(Bounds.MaxY, Y);
-    end;
-  end;
+    Report: TGCodeReport; I: Integer; Line, Compact: string; SeenMotion: Boolean;
+    Trace: TGCodeTrace;
 begin
   Bounds := TGCodeAnalyzer.EmptyBounds;
   if (Source = nil) or (Source.Count = 0) then raise Exception.Create('No program loaded.');
-  if IsNan(Feed) or IsInfinite(Feed) or (Feed <= 0) then
-    raise Exception.Create('Invalid outline feed.');
   Lines := TStringList.Create; Warnings := TStringList.Create; Trace := TGCodeTrace.Create;
   try
     SeenMotion := False; WorkSystem := '';
@@ -45,7 +57,7 @@ begin
     begin
       Line := TGCodeStreamer.CleanLine(Source[I]);
       if Line = '' then Continue;
-      Compact := UpperCase(StringReplace(StringReplace(Line, ' ', '', [rfReplaceAll]), #9, '', [rfReplaceAll]));
+      Compact := CompactLine(Line);
       { Initial zero declarations describe the operator's work origin.
         They are analyzed as zero, but never sent by Outline. Later origin
         changes are left for the analyzer to reject as ambiguous. }
@@ -72,32 +84,34 @@ begin
     Report := TGCodeAnalyzer.Analyze(Lines, Env, Warnings, Trace);
     if Report.Incomplete or Report.LimitReached or (Report.Errors > 0) then
       raise Exception.Create('Cannot determine a reliable outline: ' + Trim(Warnings.Text));
-    for I := 0 to Trace.Count - 1 do
-    begin
-      Segment := Trace.Segment(I);
-      if (Abs(Segment.EndPoint.X - Segment.StartPoint.X) < 1e-10) and
-         (Abs(Segment.EndPoint.Y - Segment.StartPoint.Y) < 1e-10) then Continue;
-      { Ignore the assumed starting origin of the initial rapid approach,
-        and Z-only moves. Cutting segments also include their start. }
-      if not Segment.Rapid then IncludeXY(Segment.StartPoint.X, Segment.StartPoint.Y);
-      IncludeXY(Segment.EndPoint.X, Segment.EndPoint.Y);
+    { limites do programa inteiro: a lista de segmentos pode ser so uma amostra }
+    if Trace.HasXY then begin
+      Bounds.MinX := Trace.MinX; Bounds.MaxX := Trace.MaxX;
+      Bounds.MinY := Trace.MinY; Bounds.MaxY := Trace.MaxY;
+      Bounds.HasMotion := True;
     end;
     if not Bounds.HasMotion or
        ((Abs(Bounds.MaxX - Bounds.MinX) < 0.0001) and
         (Abs(Bounds.MaxY - Bounds.MinY) < 0.0001)) then
       raise Exception.Create('No XY extent found in the loaded program.');
-    Result := TStringList.Create;
-    try
-      Result.Add('M5');
-      Result.Add('G21 G90 G94');
-      if WorkSystem <> '' then Result.Add(WorkSystem);
-      Result.Add(Format('G1 X%.3f Y%.3f F%.3f', [Bounds.MinX, Bounds.MinY, Feed], InvariantFS));
-      Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MaxX, Bounds.MinY], InvariantFS));
-      Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MaxX, Bounds.MaxY], InvariantFS));
-      Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MinX, Bounds.MaxY], InvariantFS));
-      Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MinX, Bounds.MinY], InvariantFS));
-      Result.Add('M5');
-    except Result.Free; raise; end;
   finally Trace.Free; Lines.Free; Warnings.Free; end;
+end;
+
+function OutlinePath(const Bounds: TGCodeBounds; const WorkSystem: string; Feed: Double): TStringList;
+begin
+  if IsNan(Feed) or IsInfinite(Feed) or (Feed <= 0) then
+    raise Exception.Create('Invalid outline feed.');
+  Result := TStringList.Create;
+  try
+    Result.Add('M5');
+    Result.Add('G21 G90 G94');
+    if WorkSystem <> '' then Result.Add(WorkSystem);
+    Result.Add(Format('G1 X%.3f Y%.3f F%.3f', [Bounds.MinX, Bounds.MinY, Feed], InvariantFS));
+    Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MaxX, Bounds.MinY], InvariantFS));
+    Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MaxX, Bounds.MaxY], InvariantFS));
+    Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MinX, Bounds.MaxY], InvariantFS));
+    Result.Add(Format('G1 X%.3f Y%.3f', [Bounds.MinX, Bounds.MinY], InvariantFS));
+    Result.Add('M5');
+  except Result.Free; raise; end;
 end;
 end.

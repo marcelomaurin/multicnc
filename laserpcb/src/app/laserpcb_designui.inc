@@ -4,14 +4,14 @@ begin
   Result:=False;
   if not LPCanEditDesign(P) then
   begin
-    Status.Caption:='Crie uma placa ou abra um projeto .mpcb para editar. Gerber/SVG pronto segue para Camadas e laser.';
+    Status.Caption:=SuiteTr('Crie uma placa ou abra um projeto .mpcb para editar. Gerber/SVG pronto segue para Camadas e laser.');
     Exit;
   end;
   if P.ActiveCopperIndex>0 then
   begin
     S:=P.CopperSource(P.ActiveCopperIndex);
     if (S<>nil) and not (S.Role in [lrTopCopper,lrBottomCopper]) then
-    begin Status.Caption:='Camadas internas podem ser importadas; a edicao de trilhas usa Top ou Bottom.';Exit;end;
+    begin Status.Caption:=SuiteTr('Camadas internas podem ser importadas; a edicao de trilhas usa Top ou Bottom.');Exit;end;
   end;
   if (FDesignStamp<>P.ComponentSetJSON) and not FDesignDirty then
   begin
@@ -28,7 +28,7 @@ begin
     TrackWidthEdit.Text:=FloatToStr(DesignDoc.TrackWidth,InvariantFS);
     ClearanceEdit.Text:=FloatToStr(DesignDoc.Clearance,InvariantFS);
   finally FUpdating:=False;end;
-  PCBInfoLabel.Caption:=Format('%d componentes | %d trilhas'+#10+'%d ligacoes pendentes',
+  PCBInfoLabel.Caption:=Format(SuiteTr('%d componentes | %d trilhas')+#10+SuiteTr('%d ligacoes pendentes'),
     [DesignDoc.ComponentCount,DesignDoc.TrackCount,Length(MPPendingConnections(DesignDoc))]);
   Result:=True;
 end;
@@ -45,9 +45,9 @@ end;
 procedure TLaserPCBForm.DesignChanged(Sender:TObject);
 begin
   FDesignDirty:=True;FExportedFile:='';SendButton.Enabled:=False;P.InvalidateCAM;
-  State.Caption:='Circuito alterado';State.DotColor:=clSuiteWarning;
+  State.Caption:=SuiteTr('Circuito alterado');State.DotColor:=clSuiteWarning;
   DesignEditor.SetIssues(nil);
-  PCBInfoLabel.Caption:=Format('%d componentes | %d trilhas'+#10+'%d ligacoes pendentes',
+  PCBInfoLabel.Caption:=Format(SuiteTr('%d componentes | %d trilhas')+#10+SuiteTr('%d ligacoes pendentes'),
     [DesignDoc.ComponentCount,DesignDoc.TrackCount,Length(MPPendingConnections(DesignDoc))]);
 end;
 
@@ -106,15 +106,15 @@ begin
   if FUpdating then Exit;
   if not TryParseFloat(TrackWidthEdit.Text,W) or not FiniteNumber(W) or (W<=0) or
     not TryParseFloat(ClearanceEdit.Text,C) or not FiniteNumber(C) or (C<=0) then
-  begin Status.Caption:='Largura e folga devem ser numeros positivos em mm.';Exit;end;
+  begin Status.Caption:=SuiteTr('Largura e folga devem ser numeros positivos em mm.');Exit;end;
   DesignDoc.TrackWidth:=W;DesignDoc.Clearance:=C;DesignDoc.Changed;DesignChanged(Sender);
 end;
 
 procedure TLaserPCBForm.ReadDesignRules;
 var W,C:Double;
 begin
-  W:=Number(TrackWidthEdit,'Largura da trilha');C:=Number(ClearanceEdit,'Folga');
-  if (W<=0) or (C<=0) then raise Exception.Create('Largura e folga devem ser positivas.');
+  W:=Number(TrackWidthEdit,SuiteTr('Largura da trilha'));C:=Number(ClearanceEdit,SuiteTr('Folga'));
+  if (W<=0) or (C<=0) then raise Exception.Create(SuiteTr('Largura e folga devem ser positivas.'));
   if (W<>DesignDoc.TrackWidth) or (C<>DesignDoc.Clearance) then
   begin DesignDoc.TrackWidth:=W;DesignDoc.Clearance:=C;DesignDoc.Changed;DesignChanged(nil);end;
 end;
@@ -126,18 +126,18 @@ begin
     ReadDesignRules;
     if not EnsureDesign then Exit;
     if Length(MPPendingConnections(DesignDoc))=0 then
-    begin Status.Caption:='Nao ha ligacoes pendentes. Use Ligar terminais para definir o circuito.';Exit;end;
+    begin Status.Caption:=SuiteTr('Nao ha ligacoes pendentes. Use Ligar terminais para definir o circuito.');Exit;end;
     DesignEditor.CancelOperation;DesignEditor.Snapshot;
     Failed:=TStringList.Create;
     Screen.Cursor:=crHourGlass;
     try
       RouteResult:=LPRoutePCBDesign(DesignDoc,DesignLib,P,Failed);
       RouteLog.Clear;
-      RouteLog.Lines.Add(Format('Roteadas: %d | Pendentes: %d',[RouteResult.Routed,RouteResult.Failed]));
-      RouteLog.Lines.Add(Format('Trilhas novas: %d | Vias: %d',[RouteResult.Tracks,RouteResult.Vias]));
+      RouteLog.Lines.Add(Format(SuiteTr('Roteadas: %d | Pendentes: %d'),[RouteResult.Routed,RouteResult.Failed]));
+      RouteLog.Lines.Add(Format(SuiteTr('Trilhas novas: %d | Vias: %d'),[RouteResult.Tracks,RouteResult.Vias]));
       RouteLog.Lines.AddStrings(Failed);DesignEditor.Changed;
-      if RouteResult.Failed=0 then Status.Caption:='Roteamento concluido. Verifique as trilhas antes de gerar.'
-      else Status.Caption:='Ha ligacoes sem caminho. Ajuste a posicao ou desenhe as trilhas manualmente.';
+      if RouteResult.Failed=0 then Status.Caption:=SuiteTr('Roteamento concluido. Verifique as trilhas antes de gerar.')
+      else Status.Caption:=SuiteTr('Ha ligacoes sem caminho. Ajuste a posicao ou desenhe as trilhas manualmente.');
     finally Screen.Cursor:=crDefault;Failed.Free;end;
   except on E:Exception do ShowError(E);end;
 end;
@@ -164,14 +164,8 @@ procedure TLaserPCBForm.View3DClick(Sender:TObject);
 var Doc:TMPDocument;Sub:string;
 begin
   try
-    if P.HasSVG or(P.Width<=0)or(P.Height<=0) then
-      raise Exception.Create(SuiteTr('Crie uma placa no botao Placas ou importe Gerber antes da vista 3D.'));
-    SyncDesign;
-    Doc:=TMPDocument.Create;
+    Doc:=Design3DDoc;
     try
-      { o circuito salvo no projeto (componentes, trilhas e areas) }
-      if P.ComponentSetJSON<>'' then LPLoadPCBDesign(Doc,DesignLib,P.ComponentSetJSON);
-      Doc.BoardW:=P.Width;Doc.BoardH:=P.Height;
       Sub:=Format('%.1f x %.1f mm  /  LaserPCB',[P.Width,P.Height]);
       if (Doc.TrackCount=0) and (Doc.AreaCount=0) and not LPCanEditDesign(P) then
         Sub:=Sub+'  /  '+SuiteTr('cobre do Gerber nao aparece no 3D');
@@ -181,13 +175,42 @@ begin
 end;
 
 procedure TLaserPCBForm.CheckDesignClick(Sender:TObject);
+var Shorts:TLPShortIssues;MinClr:Double;Issues:TMPDrcIssues;I,N:Integer;
 begin
   try
+    Shorts:=nil;
     if DesignEditor.Visible then ReadDesignRules;
     RouteLog.Clear;
-    if CheckDesign(RouteLog.Lines) then
-    begin RouteLog.Lines.Add('Circuito valido: sem violacoes de largura, folga ou ligacoes pendentes.');Status.Caption:='Trilhas verificadas.';end
-    else begin DesignEditor.SetIssues(MPCheckDesign(DesignDoc,DesignDoc.TrackWidth));Status.Caption:=RouteLog.Lines[0];end;
+    Issues:=MPCheckDesign(DesignDoc,DesignDoc.TrackWidth);
+    if LPCanEditDesign(P) and (P.Width>0) and (P.Height>0) then
+    begin
+      try
+        SyncDesign;
+        Shorts:=P.CheckSpotClearance(MinClr);
+        if Length(Shorts)>0 then
+        begin
+          RouteLog.Lines.Add(Format(SuiteTr('Aviso: %d ponto(s) com folga menor que o feixe (%.3f mm); menor folga %.3f mm (risco de curto).'),
+            [Length(Shorts),P.Profile.SpotMM,MinClr],InvariantFS));
+          N:=Length(Issues);SetLength(Issues,N+Length(Shorts));
+          for I:=0 to High(Shorts) do
+          begin
+            Issues[N+I].Kind:=dkShort;
+            Issues[N+I].X:=Shorts[I].X;
+            Issues[N+I].Y:=Shorts[I].Y;
+            Issues[N+I].Text:=Format(SuiteTr('Folga %.3f mm menor que o feixe (%.3f mm) em %s'),
+              [Shorts[I].Clearance,P.Profile.SpotMM,Shorts[I].LayerName],InvariantFS);
+          end;
+        end;
+      except end;
+    end;
+    if CheckDesign(RouteLog.Lines) and (Length(Shorts)=0) then
+    begin RouteLog.Lines.Add(SuiteTr('Circuito valido: sem violacoes de largura, folga ou ligacoes pendentes.'));Status.Caption:=SuiteTr('Trilhas verificadas.');end
+    else
+    begin
+      DesignEditor.SetIssues(Issues);
+      if RouteLog.Lines.Count>0 then Status.Caption:=RouteLog.Lines[0];
+    end;
+    View.Invalidate;
   except on E:Exception do ShowError(E);end;
 end;
 
@@ -199,8 +222,8 @@ begin
     if not EnsureDesign then Exit;
     SyncDesign;D:=TSaveDialog.Create(Self);
     try
-      D.Filter:='Projeto PCB (*.mpcb)|*.mpcb';D.DefaultExt:='mpcb';D.Options:=D.Options+[ofOverwritePrompt];
-      if D.Execute then begin LPSavePCBDesign(D.FileName,P,DesignDoc);Status.Caption:='Projeto PCB salvo com componentes, ligacoes e trilhas.';end;
+      D.Filter:=SuiteTr('Projeto PCB (*.mpcb)|*.mpcb');D.DefaultExt:='mpcb';D.Options:=D.Options+[ofOverwritePrompt];
+      if D.Execute then begin LPSavePCBDesign(D.FileName,P,DesignDoc);Status.Caption:=SuiteTr('Projeto PCB salvo com componentes, ligacoes e trilhas.');end;
     finally D.Free;end;
   except on E:Exception do ShowError(E);end;
 end;
@@ -209,6 +232,6 @@ procedure TLaserPCBForm.OpenDesignClick(Sender:TObject);
 var D:TOpenDialog;
 begin
   D:=TOpenDialog.Create(Self);
-  try D.Filter:='Projeto PCB (*.mpcb)|*.mpcb';D.Options:=D.Options+[ofFileMustExist];if D.Execute then OpenFile(D.FileName);
+  try D.Filter:=SuiteTr('Projeto PCB (*.mpcb)|*.mpcb');D.Options:=D.Options+[ofFileMustExist];if D.Execute and CanDiscard then OpenFile(D.FileName);
   finally D.Free;end;
 end;

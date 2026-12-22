@@ -76,6 +76,7 @@ type
     procedure SilkClick(Sender: TObject);
     procedure PerspClick(Sender: TObject);
     procedure SaveClick(Sender: TObject);
+    procedure ExportClick(Sender: TObject);
     procedure CloseClick(Sender: TObject);
     procedure FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
   public
@@ -89,9 +90,62 @@ type
 procedure MPShowBoard3D(AOwner: TComponent; Doc: TMPDocument; const ASubtitle: string;
   AFinish: TMPBoardFinish = bfGreen);
 
+{ pergunta formato e nome e grava o modelo 3D; devolve o arquivo ou vazio }
+function MPExport3DDialog(AOwner: TComponent; Doc: TMPDocument; AFinish: TMPBoardFinish): string;
+
 implementation
 
-uses multisuite_controls, multisuite_icons, multisuite_i18n;
+uses multisuite_controls, multisuite_icons, multisuite_i18n, makepcb_export3d;
+
+function MPExport3DDialog(AOwner: TComponent; Doc: TMPDocument; AFinish: TMPBoardFinish): string;
+var
+  D: TSaveDialog;
+  F, Fmt: TMP3DFormat;
+  M: TMP3DModel;
+  FN, Old: string;
+begin
+  Result := '';
+  D := TSaveDialog.Create(AOwner);
+  try
+    D.Title := SuiteTr('Exportar modelo 3D');
+    for F := Low(F) to High(F) do
+      D.Filter := D.Filter + SuiteTr(MP_3D_NAMES[F]) + '|*' + MP_3D_EXT[F] + '|';
+    D.Filter := Copy(D.Filter, 1, Length(D.Filter) - 1);
+    D.FilterIndex := 1;
+    D.FileName := ChangeFileExt(ExtractFileName(Doc.Name), '');
+    if D.FileName = '' then D.FileName := 'placa';
+    D.Options := D.Options + [ofOverwritePrompt, ofPathMustExist];
+    if not D.Execute then Exit;
+    FN := D.FileName;
+    { a extensao digitada vale mais que o tipo escolhido na lista }
+    Fmt := TMP3DFormat(EnsureRange(D.FilterIndex - 1, 0, Ord(High(TMP3DFormat))));
+    for F := Low(F) to High(F) do if SameText(ExtractFileExt(FN), MP_3D_EXT[F]) then Fmt := F;
+    if not SameText(ExtractFileExt(FN), MP_3D_EXT[Fmt]) then FN := FN + MP_3D_EXT[Fmt];
+    { nomes que a janela de salvar nao chegou a perguntar }
+    Old := '';
+    if (FN <> D.FileName) and FileExists(FN) then Old := FN;
+    if (Fmt = m3MultiCAD) and FileExists(MP3DSideStep(FN)) then Old := MP3DSideStep(FN);
+    if (Old <> '') and (MessageDlg(SuiteTr('Exportar modelo 3D'), Format(SuiteTr('Substituir %s?'), [ExtractFileName(Old)]),
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+    Screen.Cursor := crHourGlass;
+    try
+      M := TMP3DModel.Create(Doc, AFinish);
+      try
+        M.SaveTo(FN, Fmt);
+      finally
+        M.Free;
+      end;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    Result := FN;
+    if Fmt = m3MultiCAD then
+      MessageDlg(SuiteTr('Exportar modelo 3D'), Format(SuiteTr('Mantenha juntos na mesma pasta: %s e %s.'),
+        [ExtractFileName(FN), ExtractFileName(MP3DSideStep(FN))]), mtInformation, [mbOK], 0);
+  finally
+    D.Free;
+  end;
+end;
 
 { ---------------- controle ---------------- }
 
@@ -371,7 +425,7 @@ begin
   inherited CreateNew(AOwner, 1);
   FDoc := Doc;
   Caption := 'Vista 3D da placa';
-  Width := 1180;
+  Width := 1270;
   Height := 800;
   Constraints.MinWidth := 900;
   Constraints.MinHeight := 560;
@@ -390,6 +444,7 @@ begin
 
   Bar := TPanel.Create(Self);
   Bar.Parent := Self;
+  Bar.Top := Header.Height;   { abaixo do cabecalho }
   Bar.Align := alTop;
   Bar.Height := 54;
   Bar.BevelOuter := bvNone;
@@ -431,13 +486,16 @@ begin
 
   Foot := TPanel.Create(Self);
   Foot.Parent := Self;
+  { largura final antes dos botoes: a ancora a direita parte dela }
+  Foot.SetBounds(0, Height - 54, Width, 54);
   Foot.Align := alBottom;
-  Foot.Height := 54;
   Foot.BevelOuter := bvNone;
   Foot.Color := clSuiteSurface;
   FInfo := TLabel.Create(Self);
   FInfo.Parent := Foot;
-  FInfo.SetBounds(16, 18, 760, 22);
+  FInfo.AutoSize := False;
+  FInfo.SetBounds(16, 18, Width - 560, 22);
+  FInfo.Anchors := [akLeft, akTop, akRight];
   FInfo.Font.Color := clSuiteMuted;
   B := TSuiteButton.Create(Self);
   B.Parent := Foot;
@@ -453,6 +511,13 @@ begin
   B.Anchors := [akTop, akRight];
   B.SetLook(sbsSoft, clSuitePrimary, sikImage);
   B.OnClick := @SaveClick;
+  B := TSuiteButton.Create(Self);
+  B.Parent := Foot;
+  B.Caption := 'Exportar 3D...';
+  B.SetBounds(Width - 530, 10, 180, 34);
+  B.Anchors := [akTop, akRight];
+  B.SetLook(sbsSoft, clSuitePrimary, sikExport);
+  B.OnClick := @ExportClick;
 
   FView := TMPBoard3DView.Create(Self);
   FView.Parent := Self;
@@ -494,6 +559,18 @@ end;
 procedure TMPBoard3DForm.PerspClick(Sender: TObject);
 begin
   FView.Perspective := TCheckBox(Sender).Checked;
+end;
+
+procedure TMPBoard3DForm.ExportClick(Sender: TObject);
+var
+  FN: string;
+begin
+  try
+    FN := MPExport3DDialog(Self, FDoc, TMPBoardFinish(Max(0, FFinish.ItemIndex)));
+    if FN <> '' then FInfo.Caption := SuiteTr('Modelo 3D exportado:') + ' ' + ExtractFileName(FN);
+  except
+    on E: Exception do MessageDlg(SuiteTr('Exportar modelo 3D'), E.Message, mtError, [mbOK], 0);
+  end;
 end;
 
 procedure TMPBoard3DForm.SaveClick(Sender: TObject);

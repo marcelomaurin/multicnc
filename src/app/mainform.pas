@@ -15,6 +15,9 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
 type
   TMainForm = class(TForm)
   private
+    { programa grande: ProgramMemo mostra so um trecho, a partir desta linha }
+    FViewFirst, FSearchLine: Integer;
+    FViewPartial: Boolean;
     Session: TSimulationSession;
     Calibration: TBedCalibration;
     CalibrationTab: TTabSheet;
@@ -176,6 +179,9 @@ type
     procedure CommandClick(Sender: TObject);
     procedure FramingClick(Sender: TObject);
     procedure OutlineClick(Sender: TObject);
+    procedure ShowProgram(FirstLine: Integer);
+    procedure ProgramRangeNote;
+    procedure SearchLargeProgram(const Query: string);
     procedure JogClick(Sender: TObject);
     procedure Tick(Sender: TObject);
     procedure Log(const AText: string);
@@ -229,6 +235,14 @@ type
     TaskFile, TaskArtifact: string;
     TaskRunStarted: TDateTime;
     procedure ReportTaskResult(const AStatus, AMsg: string);
+  private
+    AskingOperator: Boolean;
+    AskedHold: Integer;      { ultima parada M0 ja perguntada }
+    procedure AskOperator;
+    function AskHold(const ATitle, AText: string): Boolean;
+  public
+    { substitui a pergunta da parada M0 (testes) }
+    OnAskHold: function(const ATitle, AText: string): Boolean of object;
     { pacote de camadas de impressora de resina (.zip) }
     procedure OpenResinJob(const AFileName: string);
     procedure OpenFile(const AFileName: string);
@@ -240,6 +254,7 @@ type
 
 implementation
 
+uses LazFileUtils, multisuite_limits;
 
 procedure TMainForm.CreateCalibrationTab;
 var Scroll: TScrollBox; L: TLabel;
@@ -2739,9 +2754,9 @@ function TMainForm.CheckBlockDepth(out Msg: string): Boolean;
 var B: TBlockPlacement; D, A: Double;
 begin
   Msg := '';
-  if (ZeroAssist <> nil) and (ZeroAssist.ProgramText = ProgramMemo.Lines.Text) then
+  if (ZeroAssist <> nil) and (ZeroAssist.ProgramText = Session.ProgramText) then
     Exit(ZeroAssist.DepthOK(Msg));
-  B := BlockPlacement(ProgramMemo.Lines);
+  B := BlockPlacement(Session.ProgramLines);
   Result := CheckCutDepth(B, B.Thickness, MIN_DEPTH_CLEARANCE, D, A, Msg) or (B.Thickness <= 0);
 end;
 
@@ -2754,13 +2769,13 @@ begin
     Exit;
   end;
   { mesmo programa: reabre a janela com a espessura e as marcacoes }
-  if (ZeroAssist <> nil) and (ZeroAssist.ProgramText = ProgramMemo.Lines.Text) then
+  if (ZeroAssist <> nil) and (ZeroAssist.ProgramText = Session.ProgramText) then
   begin
     ZeroAssist.Show;
     Exit;
   end;
   FreeAndNil(ZeroAssist);
-  ZeroAssist := TZeroAssistForm.CreateAssist(Self, Session, ProgramMemo.Lines, @Log);
+  ZeroAssist := TZeroAssistForm.CreateAssist(Self, Session, Session.ProgramLines, @Log);
   if not ZeroAssist.Block.Valid then
     Log('Zero pelo bloco: o programa nao tem movimento de corte (G1/G2/G3).');
   ZeroAssist.Show;
@@ -3312,14 +3327,18 @@ begin
 end;
 
 procedure TMainForm.LoadProgram(const AFileName: string);
+var OldCursor: TCursor;
 begin
-  try
+  OldCursor := Screen.Cursor;
+  Screen.Cursor := crHourGlass;   { um arquivo grande leva alguns segundos }
+  try try
     Session.LoadFile(AFileName);
-    ProgramMemo.Text := Session.ProgramText;
+    ShowProgram(0);
     Envelope.RequireSpindleForCut := MachineType.ItemIndex <> Ord(mtPrinter3D);
     AnalyzeProgram;
     ProgramMemo.SelStart := 0;
     SearchEdit.Clear;
+    ProgramRangeNote;
     Pages.ActivePage := PreviewTab;
     FileLabel.Caption := ExtractFileName(Session.FileName);
     FileLabel.Hint := Session.FileName;
@@ -3331,8 +3350,12 @@ begin
          Session.Bounds.MinX, Session.Bounds.MaxX,
          Session.Bounds.MinY, Session.Bounds.MaxY], InvariantFS));
   except
-    on E: Exception do MessageDlg('Could not open file', E.Message, mtError, [mbOK], 0);
+    on E: Exception do begin
+      Screen.Cursor := OldCursor;
+      MessageDlg('Could not open file', E.Message, mtError, [mbOK], 0);
+    end;
   end;
+  finally Screen.Cursor := OldCursor; end;
   UpdateControls;
 end;
 
@@ -3368,6 +3391,12 @@ begin
   if IsResinPackage(AFileName) then
   begin
     OpenResinJob(AFileName);
+    Exit;
+  end;
+  { acima do limite: LoadProgram recusa e avisa, sem ler o arquivo todo aqui }
+  if FileSizeUtf8(AFileName) > MULTICNC_MAX_PROGRAM_BYTES then
+  begin
+    LoadProgram(AFileName);
     Exit;
   end;
   Origin := soNone;
@@ -3509,7 +3538,7 @@ begin
   if Session.Count = 0 then begin Preview.SetProgram(Trace, Envelope); Exit; end;
   W := TStringList.Create;
   try
-    Report := TGCodeAnalyzer.Analyze(ProgramMemo.Lines, Envelope, W, Trace);
+    Report := TGCodeAnalyzer.Analyze(Session.ProgramLines, Envelope, W, Trace);
     AnalysisWarnings.Lines.Assign(W);
     AnalysisLabel.Caption := Format('%d movimentos | %d arcos | %d erros | %d avisos',
       [Report.Motions, Report.Arcs, Report.Errors, W.Count]) + LineEnding +
@@ -3522,7 +3551,8 @@ begin
       'Origem de trabalho assumida: X0 Y0 Z0. Tempo e trajetoria sao estimativas.';
     if Report.Incomplete and not Report.LimitReached then AnalysisWarnings.Lines.Insert(0,
       'Analise parcial: coordenadas de maquina, homing ou probe dependem do controlador.');
-    if Trace.Truncated then AnalysisWarnings.Lines.Add('Previa limitada aos primeiros 200000 segmentos. Consulte os avisos para limites da analise.');
+    if Trace.Truncated then AnalysisWarnings.Lines.Add(Format(
+      'Programa grande: o desenho mostra 1 de cada %d movimentos. Limites, erros e Outline usam o programa inteiro.', [Trace.Stride]));
     AnalysisWarnings.Visible := AnalysisWarnings.Lines.Count > 0;
     Preview.SetProgram(Trace, Envelope);
     if Report.Errors > 0 then
@@ -3610,6 +3640,62 @@ begin
   ProgramMemo.SelStart := 0;
   ProgramMemo.SelLength := 0;
   SearchResult.Caption := 'Press Enter or F3 to search. Search wraps to start.';
+  FSearchLine := -1;
+end;
+
+const
+  { o campo de texto do Windows leva varios segundos com centenas de milhares de
+    linhas: acima do limite mostra um trecho. A sessao tem sempre o programa todo. }
+  FULL_VIEW_LINES = 100000;
+  PART_VIEW_LINES = 20000;
+
+procedure TMainForm.ShowProgram(FirstLine: Integer);
+var L: TStringList; I: Integer; P: TStrings;
+begin
+  P := Session.ProgramLines;
+  FSearchLine := -1;
+  FViewFirst := 0;
+  FViewPartial := P.Count > FULL_VIEW_LINES;
+  if not FViewPartial then begin ProgramMemo.Text := P.Text; Exit; end;
+  FViewFirst := EnsureRange(FirstLine, 0, P.Count - PART_VIEW_LINES);
+  L := TStringList.Create;
+  try
+    for I := FViewFirst to FViewFirst + PART_VIEW_LINES - 1 do L.Add(P[I]);
+    ProgramMemo.Text := L.Text;
+  finally L.Free; end;
+end;
+
+procedure TMainForm.ProgramRangeNote;
+begin
+  if FViewPartial then
+    SearchResult.Caption := Format('Linhas %d a %d de %d. A busca percorre o programa inteiro.',
+      [FViewFirst + 1, FViewFirst + PART_VIEW_LINES, Session.ProgramLines.Count]);
+end;
+
+{ uma ocorrencia por linha; troca o trecho mostrado quando precisa }
+procedure TMainForm.SearchLargeProgram(const Query: string);
+var P: TStrings; N, I, K, Found, Column, Offset: Integer; Wrapped: Boolean;
+begin
+  P := Session.ProgramLines;
+  N := P.Count; Found := -1; Column := 0; K := 0;
+  for I := 1 to N do begin
+    K := (FSearchLine + I) mod N;
+    Column := Pos(Query, UpperCase(P[K]));
+    if Column > 0 then begin Found := K; Break; end;
+  end;
+  if Found < 0 then begin SearchResult.Caption := 'Text not found.'; Exit; end;
+  Wrapped := Found <= FSearchLine;
+  if (Found < FViewFirst) or (Found >= FViewFirst + PART_VIEW_LINES) then
+    ShowProgram(Found - PART_VIEW_LINES div 2);
+  FSearchLine := Found;
+  Pages.ActivePage := ProgramTab;
+  Offset := UTF8Length(Copy(P[Found], 1, Column - 1));
+  for I := FViewFirst to Found - 1 do Inc(Offset, UTF8Length(P[I]) + Length(LineEnding));
+  ProgramMemo.SelStart := Offset;
+  ProgramMemo.SelLength := UTF8Length(Query);
+  SearchResult.Caption := Format('Command %d in loaded program', [Found + 1]);
+  if Wrapped then SearchResult.Caption := SearchResult.Caption + ' (wrapped to beginning)';
+  ProgramMemo.HideSelection := False;
 end;
 
 procedure TMainForm.SearchClick(Sender: TObject);
@@ -3617,6 +3703,7 @@ var Source, Query: string; Offset, FoundAt, LineNo, I: Integer; Wrapped: Boolean
 begin
   Query := UpperCase(SearchEdit.Text);
   if Query = '' then begin SearchResult.Caption := 'Please enter text to search.'; Exit; end;
+  if FViewPartial then begin SearchLargeProgram(Query); Exit; end;
   Source := UpperCase(ProgramMemo.Text);
   Offset := Length(UTF8Copy(Source, 1, ProgramMemo.SelStart + ProgramMemo.SelLength)) + 1;
   FoundAt := PosEx(Query, Source, Offset);
@@ -3817,7 +3904,12 @@ begin
     OK := Session.Start;
   end
   else if Sender = BtnPause then OK := Session.Pause
-  else if Sender = BtnResume then OK := Session.Resume
+  else if Sender = BtnResume then
+  begin
+    { parada M0: retomar pede a mesma confirmacao }
+    if Session.WaitingOperator then begin AskOperator; UpdateControls; Exit; end;
+    OK := Session.Resume;
+  end
   else if Sender = BtnStop then OK := Session.Stop
   else if Sender = BtnHome then OK := Session.Home(FeedRate.Value)
   else if Sender = BtnSetHome then begin
@@ -3895,6 +3987,50 @@ begin
     LastState := Session.State;
   end;
   UpdateControls;
+  { por ultimo: a janela segura este Tick, mas o temporizador continua }
+  if Session.WaitingOperator and (Session.HoldSerial <> AskedHold) then
+  begin
+    AskOperator;
+    UpdateControls;
+  end;
+end;
+
+function TMainForm.AskHold(const ATitle, AText: string): Boolean;
+begin
+  Result := MessageDlg(ATitle, AText, mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
+{ Parada programada: so continua com a resposta do operador. }
+procedure TMainForm.AskOperator;
+var MsgTitle, MsgText: string; Go: Boolean;
+begin
+  if AskingOperator or not Session.WaitingOperator then Exit;
+  AskedHold := Session.HoldSerial;
+  if Session.OperatorFlipFace then
+  begin
+    MsgTitle := 'Trocar a face da placa';
+    MsgText := 'O programa parou e o laser está desligado.' + LineEnding + LineEnding +
+      '1. Vire a placa da esquerda para a direita, como a página de um livro.' + LineEnding +
+      '2. Encoste a placa no mesmo canto em que ela estava.' + LineEnding +
+      '3. Não mova a máquina nem o zero.' + LineEnding + LineEnding +
+      'A placa já está virada e presa? Sim = continuar e LIGAR O LASER.';
+  end
+  else
+  begin
+    MsgTitle := 'Parada programada (M0)';
+    MsgText := 'O programa parou e espera por você.' + LineEnding + LineEnding;
+    if Session.OperatorText <> '' then MsgText := MsgText + Session.OperatorText + LineEnding + LineEnding;
+    MsgText := MsgText + 'Já pode continuar?';
+  end;
+  AskingOperator := True;
+  try
+    if Assigned(OnAskHold) then Go := OnAskHold(MsgTitle, MsgText) else Go := AskHold(MsgTitle, MsgText);
+  finally AskingOperator := False; end;
+  { a maquina pode ter caido ou sido parada com a pergunta aberta }
+  if not Session.WaitingOperator then Exit;
+  if not Go then Log('Programa continua parado. Use Retomar quando estiver pronto, ou Parar para encerrar.')
+  else if Session.Resume then Log('Operador confirmou: programa retomado.')
+  else Log('Action rejected: ' + Session.LastError);
 end;
 
 procedure TMainForm.ReportTaskResult(const AStatus, AMsg: string);

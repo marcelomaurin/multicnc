@@ -44,7 +44,7 @@
   </Target>
   <SearchPaths>
    <IncludeFiles Value="$(ProjOutDir);../../../multicad/src/ui"/>
-      <OtherUnitFiles Value="../core;../export;../route;../ui;../../../src/shared;../../../multisuite/src/core;../../../multicad/src/core;../../../multicad/src/kernel;../../../multicad/src/ui" />
+      <OtherUnitFiles Value="../core;../export;../route;../ui;../../../src/shared;../../../src/shared/clipper2;../../../multisuite/src/core;../../../multicad/src/core;../../../multicad/src/kernel;../../../multicad/src/ui" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

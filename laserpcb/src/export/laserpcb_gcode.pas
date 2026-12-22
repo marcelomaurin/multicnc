@@ -13,6 +13,9 @@ type TLaserGCodeExporter = class
   public
     class procedure BuildProgram(J: TLaserPCBJob; Output: TStrings);
     class procedure ValidateJob(J: TLaserPCBJob);
+    { ExportJob em partes, para juntar mais de um trabalho no mesmo programa }
+    class procedure AddHeader(S: TStrings);
+    class procedure AppendJob(J: TLaserPCBJob; S: TStrings);
     class procedure ExportJob(J: TLaserPCBJob; const FN: string);
 end;
 implementation
@@ -85,40 +88,51 @@ begin
   if Cuts = 0 then raise Exception.Create('O trabalho nao possui movimentos de processamento');
 end;
 
-class procedure TLaserGCodeExporter.ExportJob(J: TLaserPCBJob; const FN: string);
-var S: TStringList; I, K: Integer; P: TPathPoint; Power, Feed: Double;
+class procedure TLaserGCodeExporter.AddHeader(S: TStrings);
+begin
+  S.Add('; LaserPCB -> MultiCNC');
+  S.Add('; GRBL laser: conferir $32=1 e $30 (S-max) no MultiCNC');
+  S.Add('G21'); S.Add('G90'); S.Add('G94'); S.Add('M5');
+end;
+
+class procedure TLaserGCodeExporter.AppendJob(J: TLaserPCBJob; S: TStrings);
+var I, K: Integer; P: TPathPoint; Power, Feed: Double;
   LaserActive: Boolean; LastPower: Int64;
 begin
   ValidateJob(J);
+  for K := 1 to J.Profile.Passes do
+  begin
+    S.Add(Format('; PASS %d/%d', [K, J.Profile.Passes]));
+    LaserActive := False; LastPower := -1;
+    for I := 0 to J.Count - 1 do
+    begin
+      P := J.Point(I);
+      if P.LaserOn then
+      begin
+        Power := P.Power; if Power = 0 then Power := J.Profile.Power;
+        Feed := P.Feed; if Feed = 0 then Feed := J.Profile.Feed;
+        if not LaserActive then S.Add('M4 S' + IntToStr(Round(Power)))
+        else if LastPower <> Round(Power) then S.Add('S' + IntToStr(Round(Power)));
+        LaserActive := True; LastPower := Round(Power);
+        S.Add(Format('G1 X%.3f Y%.3f F%.3f', [P.X, P.Y, Feed], InvariantFS));
+      end
+      else
+      begin
+        S.Add('M5'); LaserActive := False;
+        S.Add(Format('G0 X%.3f Y%.3f', [P.X, P.Y], InvariantFS));
+      end;
+    end;
+    S.Add('M5');
+  end;
+end;
+
+class procedure TLaserGCodeExporter.ExportJob(J: TLaserPCBJob; const FN: string);
+var S: TStringList;
+begin
   S := TStringList.Create;
   try
-    S.Add('; LaserPCB -> MultiCNC');
-    S.Add('; GRBL laser: conferir $32=1 e $30 (S-max) no MultiCNC');
-    S.Add('G21'); S.Add('G90'); S.Add('G94'); S.Add('M5');
-    for K := 1 to J.Profile.Passes do
-    begin
-      S.Add(Format('; PASS %d/%d', [K, J.Profile.Passes]));
-      LaserActive := False; LastPower := -1;
-      for I := 0 to J.Count - 1 do
-      begin
-        P := J.Point(I);
-        if P.LaserOn then
-        begin
-          Power := P.Power; if Power = 0 then Power := J.Profile.Power;
-          Feed := P.Feed; if Feed = 0 then Feed := J.Profile.Feed;
-          if not LaserActive then S.Add('M4 S' + IntToStr(Round(Power)))
-          else if LastPower <> Round(Power) then S.Add('S' + IntToStr(Round(Power)));
-          LaserActive := True; LastPower := Round(Power);
-          S.Add(Format('G1 X%.3f Y%.3f F%.3f', [P.X, P.Y, Feed], InvariantFS));
-        end
-        else
-        begin
-          S.Add('M5'); LaserActive := False;
-          S.Add(Format('G0 X%.3f Y%.3f', [P.X, P.Y], InvariantFS));
-        end;
-      end;
-      S.Add('M5');
-    end;
+    AddHeader(S);
+    AppendJob(J, S);
     S.Add('M5');
     { Verificacao completa antes de tocar no arquivo. }
     S.SaveToFile(FN);

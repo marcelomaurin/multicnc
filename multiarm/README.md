@@ -19,9 +19,12 @@
    porta costuma reiniciar a placa, que leva o carro ao início e zera o curso medido. Perfis `CHATGPT.RobotProfile` e JSON do `TAI_Arm_robot`
    podem ser importados.
 2. **Conexão**: só equipamentos reais — **Doctor** (protocolo nativo, 9600 bps) ou **braço por
-   porta serial com tradutor** (escolha o protocolo). Escolha a porta, **Conectar** e
-   **Habilitar**: o MultiArm pede a confirmação do operador, que vale até desconectar. Para
-   ensaiar sem equipamento, marque **Simulação (sem equipamento)** na lateral.
+   porta serial com tradutor** (escolha o protocolo). No Doctor, **Conectar** pede confirmação
+   antes de abrir a porta (a placa pode reiniciar e mover os servos na hora para 1°, garra fechada);
+   a pose inicial segue as linhas `BRACO:eixo=ângulo`, **Habilitar** aguarda o fim da partida
+   (`MAN para ajuda` ou prazo) e pede a confirmação do operador (válida até desconectar). A
+   velocidade da tela não vale para os servos do Doctor (passo fixo no firmware). Para ensaiar sem
+   equipamento, marque **Simulação (sem equipamento)** na lateral.
 3. **Manual**: ajuste o alvo de cada junta e da garra; **Mover para o alvo** envia; com
    **Mover ao soltar** cada ajuste é enviado. **Gravar posição**, **Gravar garra** e
    **Gravar espera** acrescentam passos depois do passo selecionado.
@@ -31,11 +34,13 @@
    antes do primeiro movimento.
 5. **Script**: editor de comandos no padrão MultiArm (sintaxe do Doctor), **Da sequência** /
    **Para a sequência**, abrir e salvar `.mas`, **Traduzir** para o protocolo de outro braço e
-   **Editor de comandos...** (protocolos dos braços e comandos do usuário). Prévia Pascal abaixo.
+   **Editor de comandos...** (protocolos dos braços e comandos do usuário). Abaixo, a sequência convertida
+   em programa `.mpas` ([docs/LINGUAGEM.md](docs/LINGUAGEM.md)).
 6. **Visão**: lista do que ainda vai entrar (câmeras, calibração, peça, correção e conferência).
 
-**PARAR (Esc)** para o robô e a sequência a qualquer momento. Ele não substitui a parada de
-emergência física do equipamento. **Demo** abre um pegar e colocar com o braço Doctor.
+**PARAR (Esc)** interrompe a sequência e o envio de comandos (no Doctor não há comando de parada:
+o movimento em andamento termina na placa). Ele não substitui a parada de emergência física do
+equipamento. **Demo** abre um pegar e colocar com o braço Doctor.
 
 Arquivos: sequência `.marm` (JSON `MultiArm.Program`, versão 1, com o perfil do robô dentro),
 aberta com `multiarm --file <arquivo.marm>` ou pela bandeja da MultiSuite.
@@ -43,8 +48,9 @@ aberta com `multiarm --file <arquivo.marm>` ou pela bandeja da MultiSuite.
 ## Segurança
 
 - O robô começa desconectado e desabilitado.
-- Nenhum perfil do catálogo libera movimento físico (`ramSimulationOnly`), e só o driver de
-  teste está registrado.
+- Apenas o perfil do Doctor libera movimento físico (`ramPhysicalAllowed`, exigindo autorização
+  explícita do operador ao habilitar); os drivers reais (`doctor` e `tradutor`) estão registrados
+  além do modo simulação.
 - Comandos inválidos são recusados antes de transmitir (`TAIRobotSafety`). Um passo só avança
   quando o driver informa **concluído**: recebido não basta. Rejeição, falha, cancelamento ou
   perda de comunicação interrompem a sequência. A falha precisa ser reconhecida, e o robô volta

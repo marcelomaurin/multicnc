@@ -10,6 +10,21 @@ public
   class function LaunchArtifact(const Tool: TSuiteToolInfo; const SuiteRoot, ProjectRoot, ArtifactFile: string; out Err: string; const TaskFile: string = ''): Boolean; static;
 end;
 implementation
+uses multisuite_limits;
+{ o MultiCNC recusa G-code acima do limite: avisar aqui, antes de abri-lo.
+  Pacote de resina (.zip) nao passa por esse limite. }
+function TooBigForMultiCNC(const Tool: TSuiteToolInfo; const FileName: string; out Err: string): Boolean;
+var SR: TSearchRec; Size: Int64;
+begin
+  Result := False;
+  if (Tool.Id <> stiMultiCNC) or SameText(ExtractFileExt(FileName), '.zip') then Exit;
+  Size := 0;
+  if FindFirst(FileName, faAnyFile, SR) = 0 then begin Size := SR.Size; FindClose(SR); end;
+  Result := Size > MULTICNC_MAX_PROGRAM_BYTES;
+  if Result then
+    Err := Format('O G-code tem %d MB e o MultiCNC aceita ate %d MB. O arquivo ficou salvo em: %s',
+      [Size div (1024 * 1024), MULTICNC_MAX_PROGRAM_BYTES div (1024 * 1024), FileName]);
+end;
 class function TSuiteLauncher.BuildArguments(const ProjectRoot, ArtifactFile, TaskFile: string; IsNew: Boolean): TStringList;
 begin
   Result := TStringList.Create;
@@ -33,6 +48,7 @@ begin
       AF := ExpandFileName(IncludeTrailingPathDelimiter(ProjectRoot) + AF);
     if not IsNew and not FileExists(AF) then begin Err := 'Arquivo nao encontrado: ' + AF; Exit; end;
     if IsNew and FileExists(AF) then begin Err := 'Arquivo ja existe: ' + AF; Exit; end;
+    if not IsNew and TooBigForMultiCNC(Tool, AF, Err) then Exit;
   end;
   P := TProcess.Create(nil);
   try

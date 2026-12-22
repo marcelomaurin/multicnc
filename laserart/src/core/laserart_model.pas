@@ -38,7 +38,9 @@ type
   TLADither = (ldThreshold, ldFloyd, ldJarvis, ldGrayscale,
     ldHalftone,   { retícula de jornal: bolinhas numa grade inclinada }
     ldLines,      { gravura riscada: linhas com largura pelo tom }
-    ldSketch);    { esboco: so as bordas da foto }
+    ldSketch,     { esboco: so as bordas da foto }
+    ldStucki, ldAtkinson,
+    ldSketchHatch); { esboco: bordas + hachuras nas sombras }
   TLAShapeKind = (skRect, skEllipse, skPolygon, skPath, skText, skImage,
     skGear, skStar);
   TLAStartFrom = (sfAbsolute, sfUserOrigin, sfWorkZero);
@@ -148,7 +150,16 @@ type
 function LAPoint(X, Y: Double): TLAPoint; inline;
 function LayerColor(I: Integer): TColor;
 function LayerModeName(M: TLALayerMode): string;
+const
+  { filtros que usam o tamanho da celula e o angulo }
+  LA_CELL_DITHERS = [ldHalftone, ldLines, ldSketchHatch];
+  { ordem na tela; os ordinais ficam como estao por causa do .lart }
+  LA_DITHER_ORDER: array[0..Ord(High(TLADither))] of TLADither = (ldJarvis, ldStucki,
+    ldAtkinson, ldFloyd, ldHalftone, ldGrayscale, ldThreshold, ldSketch, ldSketchHatch, ldLines);
+
 function DitherName(D: TLADither): string;
+function DitherHint(D: TLADither): string;
+function DitherOrderIndex(D: TLADither): Integer;
 
 implementation
 
@@ -187,12 +198,39 @@ end;
 function DitherName(D: TLADither): string;
 begin
   case D of
-    ldThreshold: Result := 'Limiar';
-    ldFloyd:     Result := 'Floyd-Steinberg';
-    ldJarvis:    Result := 'Jarvis';
-  else
-    Result := 'Tons de cinza';
+    ldThreshold:   Result := 'Limiar (preto e branco)';
+    ldFloyd:       Result := 'Pontilhado Floyd-Steinberg';
+    ldJarvis:      Result := 'Pontilhado Jarvis';
+    ldStucki:      Result := 'Pontilhado Stucki';
+    ldAtkinson:    Result := 'Pontilhado Atkinson';
+    ldGrayscale:   Result := 'Tons de cinza (potencia variavel)';
+    ldHalftone:    Result := 'Meio-tom / reticula (bolinhas)';
+    ldLines:       Result := 'Gravura riscada (linhas)';
+    ldSketch:      Result := 'Esboco (so contornos)';
+    ldSketchHatch: Result := 'Esboco com hachuras';
   end;
+end;
+
+function DitherHint(D: TLADither): string;
+begin
+  case D of
+    ldThreshold:   Result := 'Logotipos, silhuetas, assinaturas e tracos. Nao use em fotos.';
+    ldFloyd:       Result := 'Uso geral, pontos bem finos.';
+    ldJarvis:      Result := 'Retratos: transicoes suaves em madeira, MDF e couro.';
+    ldStucki:      Result := 'Retratos: parecido com o Jarvis, um pouco mais nitido.';
+    ldAtkinson:    Result := 'Mais contraste: clareia as luzes e fecha as sombras.';
+    ldGrayscale:   Result := 'Varia a potencia. Exige material homogeneo e calibracao.';
+    ldHalftone:    Result := 'Visual de jornal. Melhor em gravacoes grandes.';
+    ldLines:       Result := 'Linhas mais grossas nas areas escuras.';
+    ldSketch:      Result := 'So os contornos da foto. Grava rapido.';
+    ldSketchHatch: Result := 'Contornos e riscos nas sombras, como desenho a caneta.';
+  end;
+end;
+
+function DitherOrderIndex(D: TLADither): Integer;
+begin
+  Result := High(LA_DITHER_ORDER);
+  while (Result > 0) and (LA_DITHER_ORDER[Result] <> D) do Dec(Result);
 end;
 
 { ---------------------------------------------------------------------------- }

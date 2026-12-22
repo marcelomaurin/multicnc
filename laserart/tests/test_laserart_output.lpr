@@ -258,6 +258,127 @@ begin
   end;
 end;
 
+procedure TestFilters;
+{ faixas de cinza conhecido: o pontilhado tem de guardar o tom medio }
+const
+  N = 120;
+  Tone: array[TLADither] of Boolean = (False, True, True, True, True, True, False, True, False, False);
+var
+  G, B, B2: TLAGray;
+  D: TLADither;
+  Seen: set of TLADither;
+  I, V, X, Y, W, H: Integer;
+  Dark, Mean: Double;
+  Both: Boolean;
+  Doc, Doc2: TLADocument;
+  S: TLAShape;
+  Bmp: TBitmap;
+  Png: TPortableNetworkGraphic;
+  FN, FO: string;
+
+  function Coverage(const A: TLAGray): Double;
+  var K: Integer;
+  begin
+    Result := 0;
+    for K := 0 to High(A.Data) do Result := Result + A.Data[K] / 255;
+    Result := Result / Length(A.Data);
+  end;
+
+begin
+  Writeln('Filtros da imagem');
+  Seen := [];
+  for D in LA_DITHER_ORDER do Include(Seen, D);
+  Check(Seen = [Low(TLADither)..High(TLADither)], 'todos os filtros aparecem na lista');
+  Both := True;
+  for D := Low(TLADither) to High(TLADither) do
+    Both := Both and (LA_DITHER_ORDER[DitherOrderIndex(D)] = D) and (DitherName(D) <> '') and (DitherHint(D) <> '');
+  Check(Both, 'nome, uso e posicao de cada filtro');
+  Check((Ord(ldThreshold) = 0) and (Ord(ldFloyd) = 1) and (Ord(ldJarvis) = 2) and (Ord(ldGrayscale) = 3) and
+    (Ord(ldHalftone) = 4) and (Ord(ldLines) = 5) and (Ord(ldSketch) = 6), 'numeros dos .lart antigos nao mudaram');
+  for D := Low(TLADither) to High(TLADither) do
+  begin
+    { branco nao queima, em nenhum filtro }
+    B := DitherBurnEx(NewGray(N, N, 255), D, 8, 45);
+    Check(Coverage(B) = 0, DitherName(D) + ': branco nao queima');
+    if D <> ldGrayscale then
+    begin
+      Both := True;
+      B := DitherBurnEx(NewGray(N, N, 100), D, 8, 45);
+      for I := 0 to High(B.Data) do Both := Both and (B.Data[I] in [0, 255]);
+      Check(Both, DitherName(D) + ': so liga ou desliga');
+    end;
+    if Tone[D] then
+      for V := 1 to 3 do
+      begin
+        Dark := V / 4;
+        Mean := Coverage(DitherBurnEx(NewGray(N, N, Round(255 * (1 - Dark))), D, 12, 45));
+        { Atkinson aumenta o contraste de proposito }
+        if D = ldAtkinson then
+          Check(Abs(Mean - Dark) < 0.15, Format('%s: tom %.0f%% -> %.0f%%', [DitherName(D), Dark * 100, Mean * 100]))
+        else
+          Check(Abs(Mean - Dark) < 0.04, Format('%s: tom %.0f%% -> %.0f%%', [DitherName(D), Dark * 100, Mean * 100]));
+      end;
+  end;
+  { nucleos diferentes dao padroes diferentes }
+  G := NewGray(N, N, 90);
+  B := DitherBurnEx(G, ldJarvis, 8, 45);
+  B2 := DitherBurnEx(G, ldStucki, 8, 45);
+  Check(CompareByte(B.Data[0], B2.Data[0], Length(B.Data)) <> 0, 'Stucki difere do Jarvis');
+  B2 := DitherBurnEx(G, ldAtkinson, 8, 45);
+  Check(CompareByte(B.Data[0], B2.Data[0], Length(B.Data)) <> 0, 'Atkinson difere do Jarvis');
+  Check(Coverage(DitherBurnEx(NewGray(N, N, 235), ldAtkinson, 8, 45)) <
+    Coverage(DitherBurnEx(NewGray(N, N, 235), ldJarvis, 8, 45)), 'Atkinson clareia as luzes');
+  { hachura: meio escuro = um sentido, bem escuro = cruzada }
+  Check(Coverage(DitherBurnEx(NewGray(N, N, 200), ldSketchHatch, 8, 45)) = 0, 'hachura: area clara fica limpa');
+  Dark := Coverage(DitherBurnEx(NewGray(N, N, 100), ldSketchHatch, 8, 45));
+  Mean := Coverage(DitherBurnEx(NewGray(N, N, 20), ldSketchHatch, 8, 45));
+  Check((Dark > 0.05) and (Mean > Dark * 1.5) and (Mean < 0.5), 'hachura: cruza no mais escuro');
+
+  { gravar e reler: projeto e imagem filtrada }
+  FN := GetTempDir + 'laserart_filtro.bmp';
+  FO := GetTempDir + 'laserart_filtro_saida';
+  Bmp := TBitmap.Create;
+  Doc := NewDoc; Doc2 := NewDoc;
+  try
+    Bmp.SetSize(80, 40);
+    for Y := 0 to 39 do
+      for X := 0 to 79 do Bmp.Canvas.Pixels[X, Y] := RGBToColor(X * 3, X * 3, X * 3);
+    Bmp.SaveToFile(FN);
+    S := TLAShape.Create(skImage);
+    S.ImageFile := FN; S.W := 20; S.H := 10;
+    Doc.Add(S);
+    Both := True;
+    for D := Low(TLADither) to High(TLADither) do
+    begin
+      S.Dither := D;
+      Doc2.FromJSON(Doc.ToJSON);
+      Both := Both and (Doc2.Shape(0).Dither = D);
+    end;
+    Check(Both, '.lart guarda cada filtro');
+    S.Dither := ldStucki;
+    Check(SaveFilteredImage(S, 0.1, FO + '.png', W, H) and (W = 200) and (H = 100), 'imagem filtrada: 200 x 100 px');
+    B := ImageBurnGrid(S, 0.1);
+    Png := TPortableNetworkGraphic.Create;
+    try
+      Png.LoadFromFile(FO + '.png');
+      Check((Png.Width = 200) and (Png.Height = 100), 'PNG com o tamanho da gravacao');
+    finally
+      Png.Free;
+    end;
+    B2 := LoadGray(FO + '.png');
+    Both := Length(B2.Data) = Length(B.Data);
+    if Both then
+      for I := 0 to High(B.Data) do Both := Both and (B2.Data[I] = 255 - B.Data[I]);
+    Check(Both, 'PNG igual ao que o laser grava');
+    Check(SaveFilteredImage(S, 0.1, FO + '.bmp', W, H) and (LoadGray(FO + '.bmp').W = 200), 'BMP tambem');
+    S.ImageFile := FN + '.nao_existe';
+    Check(not SaveFilteredImage(S, 0.1, FO + '2.png', W, H) and not FileExists(FO + '2.png'), 'sem original nao grava nada');
+  finally
+    Bmp.Free; Doc.Free; Doc2.Free;
+    DeleteFile(FN); DeleteFile(FO + '.png'); DeleteFile(FO + '.bmp');
+  end;
+end;
+
 procedure TestTextAndSvg;
 var
   D, D2: TLADocument;
@@ -297,6 +418,7 @@ begin
   TestFillAndPasses;
   TestWorkZero;
   TestImage;
+  TestFilters;
   TestTextAndSvg;
   Writeln;
   if Fails = 0 then

@@ -85,6 +85,22 @@ Sem esquema, tambem da para ligar pad a pad direto na placa (etapa 2, "Ligacao p
 "Abrir no LaserPCB" chama `laserpcb --file <pasta>`; o LaserPCB importa a pasta
 inteira e, em face simples, ja abre pelo lado Bottom.
 
+## Exportar o modelo 3D
+
+Na Vista 3D, **Exportar 3D...** grava a placa montada em:
+
+| Formato | Uso | Observacao |
+| --- | --- | --- |
+| `.stl` | Impressao 3D | So a forma, sem cor |
+| `.dxf` | AutoCAD | DXF R12 com faces 3D, camadas e cores; o DWG e proprietario |
+| `.step` | SolidWorks e outros CADs | STEP AP214 (ISO 10303), solidos com cor |
+| `.glb` | 3D com textura e cor | glTF 2.0 binario (ISO/IEC 12113) |
+| `.mcad` | MultiCAD | Grava tambem `<nome>_3d.step`; mantenha os dois juntos |
+| `.massembly` | MultiAssembly | Placa e cada componente separados |
+| `.json` | Biblioteca do MultiAssembly | A placa montada como uma peca |
+
+Unidade: mm. Placas importadas de Gerber nao mostram o cobre no 3D, e textos soltos do desenho nao entram no modelo.
+
 ## Impressao (transferencia termica / fotolito)
 
 "Imprimir arte final (1:1)" usa os DPI da impressora. Escolha a face, espelhamento e quantas copias

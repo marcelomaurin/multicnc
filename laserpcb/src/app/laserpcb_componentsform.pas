@@ -3,7 +3,7 @@ unit laserpcb_componentsform;
 interface
 uses Classes,SysUtils,Math,Types,Forms,Controls,StdCtrls,ExtCtrls,Dialogs,Spin,
   Graphics,makepcb_model,makepcb_library,makepcb_gallery,makepcb_fpeditor,
-  makepcb_render,laserpcb_project,multisuite_controls,multisuite_icons;
+  makepcb_render,laserpcb_project,laserpcb_msgtr,multisuite_controls,multisuite_icons,multisuite_i18n;
 type
  TLPComponentsForm=class(TForm)
  private
@@ -74,7 +74,7 @@ begin
  Category:=TComboBox.Create(Self);Category.Parent:=LeftPanel;Category.Name:='ComponentCategory';Category.Style:=csDropDownList;
  Category.SetBounds(12,34,260,28);Category.OnChange:=@FilterChanged;Category.DropDownCount:=20;
  Search:=TEdit.Create(Self);Search.Parent:=LeftPanel;Search.Name:='ComponentSearch';Search.SetBounds(12,70,260,28);
- Search.Text:='';Search.TextHint:='Buscar componente';Search.OnChange:=@FilterChanged;
+ Search.Text:='';Search.TextHint:=SuiteTr('Buscar componente');Search.OnChange:=@FilterChanged;
  MakeButton(LeftPanel,'NewSharedComponent','Criar componente',12,108,260,sikNew,@NewComponentClick);
  MakeButton(LeftPanel,'EditSharedComponent','Editar / criar copia',12,148,260,sikGear,@NewComponentClick);
  MakeButton(LeftPanel,'ImportComponentLibrary','Importar biblioteca...',12,188,260,sikImport,@ImportLibraryClick);
@@ -101,6 +101,7 @@ begin
  PaintBox.OnPaint:=@PaintPreview;PaintBox.OnMouseDown:=@PreviewDown;PaintBox.OnMouseMove:=@PreviewMove;PaintBox.OnMouseUp:=@PreviewUp;
  RefreshGallery;RefreshItems;FUpdating:=False;
  PX.Value:=Project.Width/2;PY.Value:=Project.Height/2;OnResize:=@LayoutChanged;OnShow:=@LayoutChanged;
+ SuiteTranslateForm(Self);
 end;
 procedure TLPComponentsForm.LayoutChanged(Sender:TObject);
 var B:TSuiteButton;
@@ -131,7 +132,7 @@ begin Selected:=Items.ItemIndex;if Selected<0 then Exit;Pending:=nil;C:=FDoc.Com
  try PX.Value:=C.X;PY.Value:=C.Y;Angle.ItemIndex:=((C.Rotation mod 360)+360)mod 360 div 90;Face.ItemIndex:=Ord(C.Flipped);RefEdit.Text:=C.Ref;
  finally FUpdating:=False;end;PaintBox.Invalidate;end;
 procedure TLPComponentsForm.Pick(Sender:TObject;FP:TMPFootprint);
-begin Pending:=FP;Selected:=-1;Items.ItemIndex:=-1;Info.Caption:='Selecionado: '+FP.Name+'. Clique na placa ou em Adicionar escolhido.';PaintBox.Invalidate;end;
+begin Pending:=FP;Selected:=-1;Items.ItemIndex:=-1;Info.Caption:=Format(SuiteTr('Selecionado: %s. Clique na placa ou em Adicionar escolhido.'),[FP.Name]);PaintBox.Invalidate;end;
 procedure TLPComponentsForm.PaintPreview(Sender:TObject);
 begin
  Viewport.Scale:=Max(0.001,Min((PaintBox.Width-48)/Max(1,FDoc.BoardW),(PaintBox.Height-48)/Max(1,FDoc.BoardH)));
@@ -160,46 +161,46 @@ begin if FUpdating or(Selected<0) then Exit;C:=FDoc.Component(Selected);
  if Trim(RefEdit.Text)<>'' then C.Ref:=Trim(RefEdit.Text);FDoc.Changed;RefreshItems;end;
 procedure TLPComponentsForm.AddClick(Sender:TObject);
 var C:TMPComponent;
-begin if Pending=nil then begin Info.Caption:='Escolha primeiro um componente na galeria.';Exit;end;
+begin if Pending=nil then begin Info.Caption:=SuiteTr('Escolha primeiro um componente na galeria.');Exit;end;
  C:=FDoc.AddComponent(Pending,PX.Value,PY.Value);C.Rotation:=Angle.ItemIndex*90;C.Flipped:=Face.ItemIndex=1;
  Selected:=FDoc.ComponentCount-1;Pending:=nil;RefreshItems;SelectItem(nil);end;
 procedure TLPComponentsForm.DeleteClick(Sender:TObject);
 begin if Selected<0 then Exit;FDoc.DeleteComponent(Selected);RefreshItems;SelectItem(nil);end;
 procedure TLPComponentsForm.ImportLibraryClick(Sender:TObject);
 var D:TOpenDialog;N:Integer;
-begin D:=TOpenDialog.Create(Self);try D.Filter:='Biblioteca MakePCB (*.json)|*.json';if not D.Execute then Exit;
+begin D:=TOpenDialog.Create(Self);try D.Filter:=SuiteTr('Biblioteca MakePCB (*.json)|*.json');if not D.Execute then Exit;
  try FLib.LoadUserFile(FLibraryFile);N:=LPImportComponentLibrary(FLib,D.FileName);FLib.SaveUserFile(FLibraryFile);
-  Pending:=nil;RefreshGallery;Info.Caption:=IntToStr(N)+' componentes importados na biblioteca compartilhada.';
- except on E:Exception do Info.Caption:=E.Message;end;
+  Pending:=nil;RefreshGallery;Info.Caption:=Format(SuiteTr('%d componentes importados na biblioteca compartilhada.'),[N]);
+ except on E:Exception do Info.Caption:=LPTrBackendMessage(E.Message);end;
  finally D.Free;end;end;
 procedure TLPComponentsForm.LoadSet(const FileName:string);
 var S:TStringList;
 begin S:=TStringList.Create;try S.LoadFromFile(FileName);LPLoadComponentSet(FDoc,FLib,S.Text);
  FDoc.BoardW:=FProject.Width;FDoc.BoardH:=FProject.Height;FDoc.DoubleSided:=True;
- Selected:=-1;Pending:=nil;RefreshItems;Info.Caption:='Conjunto aberto. Confira as posicoes e aplique na placa.';
+ Selected:=-1;Pending:=nil;RefreshItems;Info.Caption:=SuiteTr('Conjunto aberto. Confira as posicoes e aplique na placa.');
  finally S.Free;end;end;
 procedure TLPComponentsForm.OpenSetClick(Sender:TObject);
 var D:TOpenDialog;
-begin D:=TOpenDialog.Create(Self);try D.Filter:='Conjunto / projeto MakePCB (*.mpcb)|*.mpcb|JSON|*.json';if D.Execute then
- try LoadSet(D.FileName);except on E:Exception do Info.Caption:=E.Message;end;finally D.Free;end;end;
+begin D:=TOpenDialog.Create(Self);try D.Filter:=SuiteTr('Conjunto / projeto MakePCB (*.mpcb)|*.mpcb|JSON|*.json');if D.Execute then
+ try LoadSet(D.FileName);except on E:Exception do Info.Caption:=LPTrBackendMessage(E.Message);end;finally D.Free;end;end;
 procedure TLPComponentsForm.SaveSetClick(Sender:TObject);
 var D:TSaveDialog;
-begin D:=TSaveDialog.Create(Self);try D.Filter:='Conjunto MakePCB (*.mpcb)|*.mpcb';D.DefaultExt:='mpcb';D.Options:=D.Options+[ofOverwritePrompt];
- if D.Execute then try FDoc.SaveToFile(D.FileName);Info.Caption:='Conjunto salvo: '+D.FileName;
- except on E:Exception do Info.Caption:=E.Message;end;finally D.Free;end;end;
+begin D:=TSaveDialog.Create(Self);try D.Filter:=SuiteTr('Conjunto MakePCB (*.mpcb)|*.mpcb');D.DefaultExt:='mpcb';D.Options:=D.Options+[ofOverwritePrompt];
+ if D.Execute then try FDoc.SaveToFile(D.FileName);Info.Caption:=SuiteTr('Conjunto salvo:')+' '+D.FileName;
+ except on E:Exception do Info.Caption:=LPTrBackendMessage(E.Message);end;finally D.Free;end;end;
 procedure TLPComponentsForm.NewComponentClick(Sender:TObject);
 var Ed:TMPFootprintEditor;FP,Template:TMPFootprint;
 begin
  Template:=nil;if(Sender<>nil)and(TComponent(Sender).Name='EditSharedComponent') then Template:=Gallery.SelectedFootprint;
- if (Sender<>nil)and(TComponent(Sender).Name='EditSharedComponent')and(Template=nil) then begin Info.Caption:='Escolha um componente para editar.';Exit;end;
+ if (Sender<>nil)and(TComponent(Sender).Name='EditSharedComponent')and(Template=nil) then begin Info.Caption:=SuiteTr('Escolha um componente para editar.');Exit;end;
  Ed:=TMPFootprintEditor.CreateFor(Self,Template);FP:=nil;
  try FP:=Ed.Execute;finally Ed.Free;end;if FP=nil then Exit;
  try FLib.LoadUserFile(FLibraryFile);FLib.AddUser(FP);FP:=nil;FLib.SaveUserFile(FLibraryFile);Pending:=nil;RefreshGallery;
- Info.Caption:='Componente salvo na biblioteca compartilhada com o MakePCB.';
- except on E:Exception do begin FP.Free;Info.Caption:=E.Message;end;end;
+ Info.Caption:=SuiteTr('Componente salvo na biblioteca compartilhada com o MakePCB.');
+ except on E:Exception do begin FP.Free;Info.Caption:=LPTrBackendMessage(E.Message);end;end;
 end;
 procedure TLPComponentsForm.CancelClick(Sender:TObject);
 begin ModalResult:=mrCancel;end;
 procedure TLPComponentsForm.ApplyClick(Sender:TObject);
-begin try LPApplyComponents(FDoc,FProject);ModalResult:=mrOK;except on E:Exception do Info.Caption:=E.Message;end;end;
+begin try LPApplyComponents(FDoc,FProject);ModalResult:=mrOK;except on E:Exception do Info.Caption:=LPTrBackendMessage(E.Message);end;end;
 end.

@@ -27,7 +27,7 @@ potencia, saida, setas de ordem), com o visual da suite
 | `src/core/laserart_geom.pas` | Contornos no mundo, caixas, preenchimento par-impar, Douglas-Peucker, ordenacao de caminhos, selecao |
 | `src/core/laserart_imaging.pas` | Imagem em cinza, brilho/contraste/inverter, dithering (limiar, Floyd, Jarvis, tons de cinza), texto -> contornos, vetorizar imagem |
 | `src/core/laserart_svgimport.pas` | Importador SVG: unidades/viewBox, transform, line/rect/circle/ellipse/polyline/polygon/path (inclui arco A), cor -> camada |
-| `src/core/laserart_output.pas` | `BuildJob` + `JobToGCode`: Linha, Preencher, Imagem; passadas; ar M8/M9; M4 (ou M3); Iniciar de (absoluto, origem do usuario, zero da peca); tempo estimado; limite de 5 MB do MultiCNC |
+| `src/core/laserart_output.pas` | `BuildJob` + `JobToGCode`: Linha, Preencher, Imagem; passadas; ar M8/M9; M4 (ou M3); Iniciar de (absoluto, origem do usuario, zero da peca); tempo estimado; limite de 200 MB do MultiCNC |
 | `src/core/laserart_materials.pas` | Biblioteca de materiais (JSON em `GetAppConfigDir`), aplicar/salvar camada |
 | `src/ui/laserart_editor.pas` | Canvas: reguas, grade, zoom/pan, selecao com alcas, ferramentas, previa do trabalho |
 | `src/ui/laserart_widgets.pas` | Lista de camadas (com rolagem), seletor de origem 3x3, paleta |

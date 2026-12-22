@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+ <ProjectOptions>
+  <Version Value="12"/>
+  <General><Title Value="test_export3d"/><UseAppBundle Value="False"/><ResourceType Value="res"/></General>
+  <BuildModes Count="1"><Item1 Name="Default" Default="True"/></BuildModes>
+  <Units Count="1"><Unit0><Filename Value="test_export3d.lpr"/><IsPartOfProject Value="True"/></Unit0></Units>
+  <RequiredPackages Count="1"><Item1><PackageName Value="LCL"/></Item1></RequiredPackages>
+ </ProjectOptions>
+ <CompilerOptions>
+  <Version Value="11"/>
+  <Target><Filename Value="test_export3d"/></Target>
+  <SearchPaths><IncludeFiles Value="$(ProjOutDir);../../multicad/src/ui"/>
+      <OtherUnitFiles Value="../../multicad/src/features;../../multicad/src/sketch;../../multislicer/src/core;../../multislicer/src/import;../../multiassembly/src/core;../src/core;../src/export;../src/route;../../laserpcb/src/core;../../laserpcb/src/import;../../laserpcb/src/export;../../laserpcb/src/layout;../../laserpcb/src/geom;../../laserpcb/src/cam;../../laserpcb/src/drill;../../src/shared;../../src/shared/clipper2;../../laserart/src/core;../../multisuite/src/core;../../multicad/src/core;../../multicad/src/kernel;../../multicad/src/ui"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_export3d"/></SearchPaths>
+  <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
+  <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><OverflowChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
+ </CompilerOptions>
+</CONFIG>

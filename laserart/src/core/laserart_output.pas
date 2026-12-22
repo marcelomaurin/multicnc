@@ -22,11 +22,11 @@ unit laserart_output;
 interface
 
 uses
-  Classes, SysUtils, Math, StrUtils, multisuite_numfmt, laserart_model, laserart_geom,
+  Classes, SysUtils, Math, StrUtils, Graphics, multisuite_numfmt, multisuite_limits, laserart_model, laserart_geom,
   laserart_imaging;
 
 const
-  LA_MULTICNC_MAX_BYTES = 5 * 1024 * 1024;  { limite de arquivo do MultiCNC }
+  LA_MULTICNC_MAX_BYTES = MULTICNC_MAX_PROGRAM_BYTES;  { limite de arquivo do MultiCNC }
 
 type
   TLAMoveKind = (mkRapid, mkCut, mkBlank);
@@ -70,6 +70,10 @@ function JobToGCode(Doc: TLADocument; Job: TLAJob): TStringList;
 { Grade de queima de uma imagem (0..255 por pixel, linha 0 = topo).
   MaxPx limita a resolucao (0 = sem limite). }
 function ImageBurnGrid(S: TLAShape; Interval: Double; MaxPx: Integer = 0): TLAGray;
+{ salva a imagem filtrada na resolucao da gravacao (PNG ou BMP pela extensao);
+  False = imagem original nao encontrada }
+function SaveFilteredImage(S: TLAShape; Interval: Double; const FileName: string;
+  out PxW, PxH: Integer): Boolean;
 function FormatDuration(Seconds: Double): string;
 function StartFromName(SF: TLAStartFrom): string;
 procedure ClearImageCache;
@@ -151,6 +155,37 @@ begin
   end;
   { celula do efeito em pixels da grade gravada }
   Result := DitherBurnEx(M, S.Dither, S.EffectSize / (S.W / M.W), S.EffectAngle);
+end;
+
+function SaveFilteredImage(S: TLAShape; Interval: Double; const FileName: string;
+  out PxW, PxH: Integer): Boolean;
+var
+  G: TLAGray;
+  B: TBitmap;
+  P: TPortableNetworkGraphic;
+begin
+  G := ImageBurnGrid(S, Interval);
+  PxW := G.W;
+  PxH := G.H;
+  Result := G.W > 0;
+  if not Result then Exit;
+  B := BurnToBitmap(G, clBlack);
+  try
+    if SameText(ExtractFileExt(FileName), '.bmp') then
+      B.SaveToFile(FileName)
+    else
+    begin
+      P := TPortableNetworkGraphic.Create;
+      try
+        P.Assign(B);
+        P.SaveToFile(FileName);
+      finally
+        P.Free;
+      end;
+    end;
+  finally
+    B.Free;
+  end;
 end;
 
 { ---------------------------------------------------------------------------- }

@@ -11,7 +11,7 @@
   <Version Value="11"/>
   <Target><Filename Value="test_laser_layers"/></Target>
   <SearchPaths><IncludeFiles Value="$(ProjOutDir);../../multicad/src/ui"/>
-      <OtherUnitFiles Value="../../makepcb/src/core;../../makepcb/src/ui;../../makepcb/src/route;../../makepcb/src/export;../src/core;../src/import;../src/export;../src/layout;../src/geom;../src/cam;../src/drill;../src/ui;../src/app;../../src/core;../../laserart/src/app;../../src/shared;../../laserart/src/core;../../laserart/src/ui;../../multisuite/src/core;../../multicad/src/core;../../multicad/src/kernel;../../multicad/src/ui"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_laser_layers"/></SearchPaths>
+      <OtherUnitFiles Value="../../makepcb/src/core;../../makepcb/src/ui;../../makepcb/src/route;../../makepcb/src/export;../src/core;../src/import;../src/export;../src/layout;../src/geom;../src/cam;../src/drill;../src/ui;../src/app;../../src/core;../../laserart/src/app;../../src/shared;../../src/shared/clipper2;../../laserart/src/core;../../laserart/src/ui;../../multisuite/src/core;../../multicad/src/core;../../multicad/src/kernel;../../multicad/src/ui"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_laser_layers"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
   <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><OverflowChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
  </CompilerOptions>

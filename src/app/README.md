@@ -38,7 +38,7 @@ com exemplos demonstrativos de **12/10/2026**.
 2. Confira curso/área útil, porta COM e baud ou IP/porta TCP. Para aprender sem
    equipamento, escolha **Simulador local**.
 3. Abra o programa por **Open Program...**, `Ctrl+O`, arrastando o arquivo ou
-   recebendo-o pelo launcher. O limite é 5 MB; o arquivo precisa ter comandos.
+   recebendo-o pelo launcher. O limite é 200 MB; o arquivo precisa ter comandos.
 4. Confira **Trajetoria e analise**, projeções XY/XZ/YZ, limites e avisos.
 5. Clique **Connect Device** e aguarde a controladora pronta. Consulte **Console**
    e **Status / Pos** se houver dúvida sobre a conexão.

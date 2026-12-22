@@ -144,7 +144,39 @@ begin
           else H := LPCircle(X,Y,Diameter/2,0.02);
           LPAddPath(P,H);
         end;
+      { furo cheio e com tamanho minimo, para nao sumir na vista afastada }
+      Canvas.Pen.Color := RGBToColor(30,41,59); Canvas.Pen.Width := 1;
+      Canvas.Brush.Style := bsSolid; Canvas.Brush.Color := RGBToColor(30,41,59);
+      for J := 0 to FProject.Drills.HoleCount-1 do
+        with FProject.Drills.Holes[J] do
+          if not Slot then
+          begin
+            Pin[0] := FProject.WorldPoint(Layout.Item(I),LPPoint(X,Y));
+            Pin[1] := FProject.WorldPoint(Layout.Item(I),LPPoint(X+FProject.Drills.Tools[Tool].Diameter/2,Y));
+            C := ScreenPoint(Pin[0].X,Pin[0].Y); E := ScreenPoint(Pin[1].X,Pin[1].Y);
+            R := Max(2,Round(Sqrt(Sqr(E.X-C.X)+Sqr(E.Y-C.Y))));
+            Canvas.Ellipse(C.X-R,C.Y-R,C.X+R+1,C.Y+R+1);
+          end;
+      Canvas.Brush.Style := bsClear;
       DrawPaths(Layout.Item(I),P,RGBToColor(30,41,59));
+    end;
+    if Length(FProject.ShortIssues) > 0 then
+    begin
+      Canvas.Pen.Color := RGBToColor(220,38,38);
+      Canvas.Pen.Width := 2;
+      Canvas.Brush.Style := bsClear;
+      for J := 0 to High(FProject.ShortIssues) do
+        with FProject.ShortIssues[J] do
+          if (CopperIndex = 0) or (FProject.ActiveCopperIndex = 0) or (CopperIndex = FProject.ActiveCopperIndex) then
+          begin
+            Pin[0] := FProject.WorldPoint(Layout.Item(I),LPPoint(X+FProject.OriginX,Y+FProject.OriginY));
+            C := ScreenPoint(Pin[0].X,Pin[0].Y);
+            R := 8;
+            Canvas.Ellipse(C.X-R,C.Y-R,C.X+R+1,C.Y+R+1);
+            Canvas.MoveTo(C.X-R,C.Y-R); Canvas.LineTo(C.X+R+1,C.Y+R+1);
+            Canvas.MoveTo(C.X-R,C.Y+R); Canvas.LineTo(C.X+R+1,C.Y-R);
+          end;
+      Canvas.Pen.Width := 1;
     end;
   end;
 end;

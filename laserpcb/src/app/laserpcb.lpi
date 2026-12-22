@@ -41,7 +41,7 @@
   </Target>
   <SearchPaths>
    <IncludeFiles Value="$(ProjOutDir);../../../multicad/src/ui"/>
-      <OtherUnitFiles Value="../../../makepcb/src/core;../../../makepcb/src/ui;../../../makepcb/src/route;../../../makepcb/src/export;../core;../layout;../camera;../import;../export;../ui;../geom;../cam;../drill;../../../src/core;../../../laserart/src/app;../../../src/shared;../../../laserart/src/core;../../../laserart/src/ui;../../../multisuite/src/core;../../../multicad/src/core;../../../multicad/src/kernel;../../../multicad/src/ui" />
+      <OtherUnitFiles Value="../../../makepcb/src/core;../../../makepcb/src/ui;../../../makepcb/src/route;../../../makepcb/src/export;../core;../layout;../camera;../import;../export;../ui;../geom;../cam;../drill;../../../src/core;../../../laserart/src/app;../../../src/shared;../../../src/shared/clipper2;../../../laserart/src/core;../../../laserart/src/ui;../../../multisuite/src/core;../../../multicad/src/core;../../../multicad/src/kernel;../../../multicad/src/ui" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

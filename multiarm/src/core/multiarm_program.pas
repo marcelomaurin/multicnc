@@ -77,7 +77,6 @@ type
     procedure SaveToFile(const AFileName: string);
     function LoadFromFile(const AFileName: string; out AError: string): Boolean;
     { previa do roteiro em Pascal (o executor de scripts e a tarefa L07) }
-    function ToPascalPreview: string;
     property Steps[I: Integer]: TMAStep read GetStep write SetStep; default;
     property Profile: TAIRobotModel read FProfile;
     property Modified: Boolean read FModified write FModified;
@@ -440,40 +439,6 @@ begin
     except on E: Exception do begin AError := E.Message; Exit; end; end;
     Result := LoadFromJSON(S.Text, AError);
   finally S.Free; end;
-end;
-
-function TMAProgram.ToPascalPreview: string;
-var L: TStringList; I, K: Integer; S, V: string;
-begin
-  L := TStringList.Create;
-  try
-    L.Add('{ Previa gerada pelo MultiArm a partir da sequencia ensinada.');
-    L.Add('  Somente leitura: o executor de scripts Pascal e a tarefa L07. }');
-    L.Add('program ' + StringReplace(Trim(Name), ' ', '_', [rfReplaceAll]) + ';');
-    L.Add('{ robo: ' + FProfile.Id + ' }');
-    L.Add('begin');
-    for I := 0 to High(FSteps) do
-    begin
-      case FSteps[I].Kind of
-        mskMove:
-          begin
-            V := '';
-            for K := 0 to High(FSteps[I].Joints) do
-            begin
-              if K > 0 then V := V + ', ';
-              V := V + FmtNum(FSteps[I].Joints[K]);
-            end;
-            S := Format('  MoveJoints([%s], %s);', [V, FormatFloat('0.00', FSteps[I].Speed, FS)]);
-          end;
-        mskGripper: S := Format('  SetGripper(%s);', [FmtNum(FSteps[I].Gripper)]);
-        mskWait: S := Format('  Wait(%d);', [FSteps[I].WaitMs]);
-      end;
-      if FSteps[I].Name <> '' then S := S + ' // ' + FSteps[I].Name;
-      L.Add(S);
-    end;
-    L.Add('end.');
-    Result := L.Text;
-  finally L.Free; end;
 end;
 
 initialization

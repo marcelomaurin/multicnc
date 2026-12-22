@@ -133,7 +133,6 @@ begin
     stiMakePCB: Result := akPCB;
     stiMultiProject: Result := akProject;
     stiMultiArm: Result := akOther;
-    stiMultiArm: Result := akOther;
   end;
 end;
 

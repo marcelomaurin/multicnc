@@ -36,7 +36,23 @@ type
     Color: LongWord;
   end;
 
+  { primitiva de um corpo de componente, como foi pedida: a exportacao 3D
+    (makepcb_export3d) monta solidos exatos com ela, sem partir da malha }
+  TMPBoard3DPrimKind = (bpBox, bpCylinder, bpHCylinder);
+  TMPBoard3DPrim = record
+    Kind: TMPBoard3DPrimKind;
+    Comp: Integer;                { indice do componente no documento }
+    Color: LongWord;
+    Alpha: Double;
+    X1, Y1, X2, Y2, R: Double;    { placa, mm; cilindro vertical: centro X1,Y1 }
+    Z1, Z2: Double;               { altura; cilindro deitado: eixo em Z1 }
+  end;
+
   TMPBoard3DScene = class
+  private
+    FComp: Integer;
+    procedure AddPrim(AKind: TMPBoard3DPrimKind; AColor: LongWord; AAlpha,
+      X1, Y1, X2, Y2, R, Z1, Z2: Double);
   private
     FParts: TObjectList;
     FPrim: Integer;
@@ -47,6 +63,9 @@ type
     procedure AddLine(const A, B: TCadVec3; AColor: LongWord);
   public
     Lines: array of TMPBoard3DLine;
+    Prims: array of TMPBoard3DPrim;    { so os corpos dos componentes }
+    PrimCount: Integer;
+    MaskColor, TrackColor, PadColor: LongWord;
     Bounds: TCadBox3;
     BoardW, BoardH: Double;
     constructor Create;
@@ -133,6 +152,7 @@ begin
   FParts := TObjectList.Create(True);
   FThick := MP_BOARD_THICKNESS;
   Bounds := BoxEmpty;
+  FComp := -1;
 end;
 
 destructor TMPBoard3DScene.Destroy;
@@ -145,8 +165,30 @@ procedure TMPBoard3DScene.Clear;
 begin
   FParts.Clear;
   Lines := nil;
+  Prims := nil;
+  PrimCount := 0;
+  FComp := -1;
   Bounds := BoxEmpty;
   FPrim := 0;
+end;
+
+procedure TMPBoard3DScene.AddPrim(AKind: TMPBoard3DPrimKind; AColor: LongWord; AAlpha,
+  X1, Y1, X2, Y2, R, Z1, Z2: Double);
+begin
+  if FComp < 0 then Exit;
+  if PrimCount = Length(Prims) then SetLength(Prims, Max(64, PrimCount * 2));
+  Prims[PrimCount].Kind := AKind;
+  Prims[PrimCount].Comp := FComp;
+  Prims[PrimCount].Color := AColor;
+  Prims[PrimCount].Alpha := AAlpha;
+  Prims[PrimCount].X1 := X1;
+  Prims[PrimCount].Y1 := Y1;
+  Prims[PrimCount].X2 := X2;
+  Prims[PrimCount].Y2 := Y2;
+  Prims[PrimCount].R := R;
+  Prims[PrimCount].Z1 := Z1;
+  Prims[PrimCount].Z2 := Z2;
+  Inc(PrimCount);
 end;
 
 function TMPBoard3DScene.PartCount: Integer;
@@ -220,6 +262,8 @@ begin
   if (Abs(X2 - X1) < 1e-4) or (Abs(Y2 - Y1) < 1e-4) or (Abs(H2 - H1) < 1e-4) then Exit;
   A := SideY(Bottom, H1);
   B := SideY(Bottom, H2);
+  AddPrim(bpBox, AColor, AAlpha, Min(X1, X2), Min(Y1, Y2), Max(X1, X2), Max(Y1, Y2), 0,
+    Min(A, B), Max(A, B));
   AddMesh(CadMakeBox(V3(Min(X1, X2), Min(A, B), -Max(Y1, Y2)),
     V3(Max(X1, X2), Max(A, B), -Min(Y1, Y2)), NextName), AColor, AAlpha);
 end;
@@ -233,6 +277,7 @@ begin
   if (R < 1e-4) or (Abs(H2 - H1) < 1e-4) then Exit;
   A := Min(SideY(Bottom, H1), SideY(Bottom, H2));
   B := Max(SideY(Bottom, H1), SideY(Bottom, H2));
+  AddPrim(bpCylinder, AColor, AAlpha, CX, CY, CX, CY, R, A, B);
   if R > 3 then Seg := 32 else if R > 1 then Seg := 20 else Seg := 12;
   AddMesh(CadMakeCylinder(V3(CX, A, -CY), V3(0, 1, 0), R, B - A, NextName, Seg), AColor, AAlpha);
 end;
@@ -244,6 +289,7 @@ var
 begin
   L := Hypot(X2 - X1, Y2 - Y1);
   if (L < 1e-4) or (R < 1e-4) then Exit;
+  AddPrim(bpHCylinder, AColor, 1, X1, Y1, X2, Y2, R, SideY(Bottom, HC), SideY(Bottom, HC));
   if R > 3 then Seg := 28 else if R > 1 then Seg := 18 else Seg := 10;
   AddMesh(CadMakeCylinder(V3(X1, SideY(Bottom, HC), -Y1), V3((X2 - X1) / L, 0, -(Y2 - Y1) / L),
     R, L, NextName, Seg), AColor);
@@ -814,6 +860,9 @@ begin
     PadC := COL_GOLD;
     if Finish = bfWhite then SilkC := $202020 else SilkC := $F2F2F2;
   end;
+  MaskColor := Mask;
+  TrackColor := TrackC;
+  PadColor := PadC;
   if (BoardW > 0) and (BoardH > 0) then
   begin
     AddMesh(CadMakeBox(V3(0, 0, -BoardH), V3(BoardW, FThick, 0), NextName), Mask);
@@ -854,7 +903,9 @@ begin
       end;
     end;
     Silk(C);
+    FComp := I;
     Body(C);
+    FComp := -1;
   end;
 end;
 

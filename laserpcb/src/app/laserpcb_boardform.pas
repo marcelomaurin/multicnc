@@ -2,7 +2,7 @@ unit laserpcb_boardform;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
 uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Spin,
-  laserpcb_project, multisuite_controls, multisuite_icons;
+  laserpcb_project, multisuite_controls, multisuite_icons, multisuite_i18n;
 type
   TPCBBoardForm = class(TForm)
   private
@@ -69,10 +69,10 @@ begin
   LabelAt('Modelo da nova placa',20,190,380);
   Model:=TComboBox.Create(Self); Model.Parent:=Self; Model.Name:='BoardModel';
   Model.SetBounds(20,214,380,30); Model.Style:=csDropDownList;
-  Model.Items.Add('Face simples — cobre Top (em cima)');
-  Model.Items.Add('Face simples — cobre Bottom (embaixo)');
-  Model.Items.Add('Face dupla — cobre Top / Bottom');
-  Model.Items.Add('Personalizada — N camadas');
+  Model.Items.Add(SuiteTr('Face simples — cobre Top (em cima)'));
+  Model.Items.Add(SuiteTr('Face simples — cobre Bottom (embaixo)'));
+  Model.Items.Add(SuiteTr('Face dupla — cobre Top / Bottom'));
+  Model.Items.Add(SuiteTr('Personalizada — N camadas'));
   Model.ItemIndex:=0; Model.OnChange:=@ModelChanged;
   LabelAt('Camadas de cobre (N)',420,190,180);
   CountField:=TSpinEdit.Create(Self); CountField.Parent:=Self;
@@ -99,15 +99,16 @@ begin
   CreateButton:=B;
   AddButton('CancelBoard','Cancelar',470,130,@CancelClick);
   ModelChanged(nil);
+  SuiteTranslateForm(Self);
 end;
 procedure TPCBBoardForm.Configure(Project: TLaserPCBProject);
 var I: Integer;
 begin
-  Summary.Caption:=Format('%d camadas de cobre | %d operações de gravação',
+  Summary.Caption:=Format(SuiteTr('%d camadas de cobre | %d operações de gravação'),
     [Project.CopperLayerCount,Project.OperationCount]);
   Stack.Items.Clear;
   for I:=1 to Project.CopperLayerCount do Stack.Items.Add(Project.CopperLayerName(I));
-  if Project.CopperLayerCount=0 then Stack.Items.Add('Nenhuma camada de cobre configurada.');
+  if Project.CopperLayerCount=0 then Stack.Items.Add(SuiteTr('Nenhuma camada de cobre configurada.'));
   if Project.Width>0 then WidthField.Value:=Project.Width;
   if Project.Height>0 then HeightField.Value:=Project.Height;
 end;
@@ -137,7 +138,7 @@ begin
   for I:=1 to N do
   begin
     if (N=1) and not SingleBottom then LayerName:='Top'
-    else if I=N then LayerName:='Bottom (espelhada em X)'
+    else if I=N then LayerName:=SuiteTr('Bottom (espelhada em X)')
     else if I=1 then LayerName:='Top'
     else LayerName:='Inner '+IntToStr(I-1);
     PreviewStack.Items.Add(Format('%d — %s',[I,LayerName]));
@@ -153,10 +154,10 @@ begin
   Reviewed[I]:=True; Seen:=0;
   for K:=0 to High(Reviewed) do if Reviewed[K] then Inc(Seen);
   if (I=High(Reviewed)) and ((Length(Reviewed)>1) or SingleBottom) then
-    Detail:='Bottom: cobre inferior, espelhado em X.'
-  else if I=0 then Detail:='Top: cobre superior, sem espelhamento.'
-  else Detail:='Camada interna de cobre, sem espelhamento.';
-  PreviewInfo.Caption:=Format('Camada %d de %d — %s  Revisadas: %d/%d',
+    Detail:=SuiteTr('Bottom: cobre inferior, espelhado em X.')
+  else if I=0 then Detail:=SuiteTr('Top: cobre superior, sem espelhamento.')
+  else Detail:=SuiteTr('Camada interna de cobre, sem espelhamento.');
+  PreviewInfo.Caption:=Format(SuiteTr('Camada %d de %d — %s  Revisadas: %d/%d'),
     [I+1,Length(Reviewed),Detail,Seen,Length(Reviewed)]);
   PreviousButton.Enabled:=I>0;
   NextButton.Enabled:=I<High(Reviewed);

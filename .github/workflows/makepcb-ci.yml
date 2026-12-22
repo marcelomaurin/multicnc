@@ -16,6 +16,8 @@ jobs:
           set -e
           lazbuild --ws=nogui makepcb/tests/test_makepcb.lpi
           ./makepcb/tests/test_makepcb
+          lazbuild --ws=nogui makepcb/tests/test_export3d.lpi
+          EXPORT3D_STEP=0 ./makepcb/tests/test_export3d 1 26
       - name: Build and exercise the UI
         run: |
           set -e
@@ -39,6 +41,11 @@ jobs:
           lazbuild makepcb\tests\test_makepcb.lpi
           if errorlevel 1 exit /b 1
           makepcb\tests\test_makepcb.exe
+          if errorlevel 1 exit /b 1
+          lazbuild makepcb\tests\test_export3d.lpi
+          if errorlevel 1 exit /b 1
+          set MULTICAD_OCCT_LIB=%CD%\bin\mcad_occt.dll
+          makepcb\tests\test_export3d.exe 1 26
           if errorlevel 1 exit /b 1
           lazbuild makepcb\src\app\makepcb.lpi
           if errorlevel 1 exit /b 1

@@ -325,6 +325,7 @@ const
 
 var
   GCurrentLang: TSuiteLang = slPtBR;
+  GPrevLang: TSuiteLang = slPtBR;
   GOrigKeys: TFPList = nil;
   GOrigVals: TStringList = nil;
   GSetVals: TStringList = nil;   { texto que a traducao colocou no controle }
@@ -343,6 +344,9 @@ function LangConfigPath: string;
 var
   Dir: string;
 begin
+  { mesma pasta alternativa das outras configuracoes (testes) }
+  Dir := GetEnvironmentVariableUTF8('MULTISUITE_CONFIG_DIR');
+  if Dir <> '' then Exit(IncludeTrailingPathDelimiter(Dir) + 'language.ini');
   {$IFDEF WINDOWS}
   Dir := GetEnvironmentVariableUTF8('LOCALAPPDATA');
   if Dir = '' then Exit('');
@@ -393,6 +397,7 @@ end;
 
 procedure SuiteSetLang(ALang: TSuiteLang; ASave: Boolean);
 begin
+  if ALang <> GCurrentLang then GPrevLang := GCurrentLang;
   GCurrentLang := ALang;
   if ASave then
     SaveSuiteLang;
@@ -438,6 +443,29 @@ begin
   Result := APtBR;
 end;
 
+{ o programa pode ter posto o texto ja traduzido (SuiteTr) no idioma anterior:
+  acha o original em portugues, para a troca de idioma alcancar esse texto }
+function OriginalText(const S: string): string;
+
+  function Find(L: TSuiteLang; out Orig: string): Boolean;
+  var I: Integer;
+  begin
+    Result := False; Orig := S;
+    if L = slPtBR then Exit;
+    for I := 0 to High(GAppTr) do
+      if GAppTr[I].S[L] = S then begin Orig := GAppTr[I].S[slPtBR]; Exit(True); end;
+    for I := Low(TR_TABLE) to High(TR_TABLE) do
+      if TR_TABLE[I].S[L] = S then begin Orig := TR_TABLE[I].S[slPtBR]; Exit(True); end;
+    for I := Low(TR_EXTRA) to High(TR_EXTRA) do
+      if TR_EXTRA[I].S[L] = S then begin Orig := TR_EXTRA[I].S[slPtBR]; Exit(True); end;
+  end;
+
+begin
+  Result := S;
+  if (S = '') or (SuiteTr(S) <> S) then Exit;   { ja e o original }
+  if not Find(GPrevLang, Result) then Find(GCurrentLang, Result);
+end;
+
 function RememberOrig(Obj: Pointer; const CurrentText: string): string;
 var
   Idx: Integer;
@@ -452,16 +480,16 @@ begin
   if Idx < 0 then
   begin
     GOrigKeys.Add(Obj);
-    GOrigVals.Add(CurrentText);
-    GSetVals.Add(SuiteTr(CurrentText));
-    Result := CurrentText;
+    Result := OriginalText(CurrentText);
+    GOrigVals.Add(Result);
+    GSetVals.Add(SuiteTr(Result));
   end
   else
   begin
     { o programa trocou o texto depois da ultima traducao (status, avisos):
       o texto novo passa a ser o original }
     if CurrentText <> GSetVals[Idx] then
-      GOrigVals[Idx] := CurrentText;
+      GOrigVals[Idx] := OriginalText(CurrentText);
     Result := GOrigVals[Idx];
     GSetVals[Idx] := SuiteTr(Result);
   end;

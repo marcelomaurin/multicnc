@@ -1,8 +1,8 @@
 program test_launcher_delivery;
 {$mode objfpc}{$H+}
 uses Classes, SysUtils, {$IFDEF UNIX}BaseUnix,{$ENDIF}
-  multisuite_types, multisuite_registry, multisuite_paths, multisuite_launcher;
-var R: TSuiteRegistry; T: TSuiteToolInfo; S: TStringList; Base, Repo, Installed, Project,
+  multisuite_types, multisuite_registry, multisuite_paths, multisuite_limits, multisuite_launcher;
+var Big: TFileStream; R: TSuiteRegistry; T: TSuiteToolInfo; S: TStringList; Base, Repo, Installed, Project,
   Exe, Artifact, ErrorText: string; Start: QWord; I: Integer;
 procedure Check(OK: Boolean; const Msg: string);
 begin if not OK then raise Exception.Create(Msg); end;
@@ -51,7 +51,14 @@ begin
       (S[2] = '--file') and (S[3] = ExpandFileName(Artifact)), 'spaces and absolute file context survive launch');
     Check(not TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'missing.nc', ErrorText), 'missing artifact is rejected');
     Check(Pos('Arquivo nao encontrado', ErrorText) > 0, 'specific missing-file feedback');
+    { G-code grande demais: avisa antes de abrir o MultiCNC }
     DeleteFile(Project + '/args.txt');
+    Big := TFileStream.Create(Project + '/grande.nc', fmCreate);
+    try Big.Size := Int64(MULTICNC_MAX_PROGRAM_BYTES) + 1; finally Big.Free; end;
+    Check(not TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'grande.nc', ErrorText) and
+      (Pos('200 MB', ErrorText) > 0), 'oversized G-code is reported: ' + ErrorText);
+    Sleep(200); Check(not FileExists(Project + '/args.txt'), 'MultiCNC is not opened for an oversized file');
+    DeleteFile(Project + '/grande.nc');
     S.Text := '{"format":"MultiProject.Task"}'; S.SaveToFile(Project + '/new.mcad.task.json');
     T := R.Tool(R.Find(stiMultiCAD));
     CopySelf(Repo + '/bin/multicad' + ExtractFileExt(Exe));

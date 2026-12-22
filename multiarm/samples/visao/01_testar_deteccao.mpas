@@ -1,0 +1,15 @@
+program TestarDeteccao;
+{ Mostra o que a camera encontra na entrada. Nao move o braco. }
+var
+  Lista: TObjetos;
+  I: Integer;
+begin
+  Camera.Usar('mesa');
+  if not Camera.Capturar then
+    Falhar('Camera sem imagem');
+  Lista := Visao.DetectarTodos('entrada', 20);
+  Registrar('Encontrados: ' + IntToStr(GetArrayLength(Lista)));
+  for I := 0 to GetArrayLength(Lista) - 1 do
+    Registrar(Format('%d: X=%.1f Y=%.1f angulo=%.0f confianca=%.0f',
+      [I + 1, Lista[I].X, Lista[I].Y, Lista[I].Angulo, Lista[I].Confianca]));
+end.

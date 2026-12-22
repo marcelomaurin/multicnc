@@ -1,0 +1,154 @@
+laserpcb_components.pas	Biblioteca de componentes invalida.	Biblioteca de componentes invalida
+laserpcb_components.pas	Selecione uma biblioteca makepcb-library (JSON).	Selecione uma biblioteca makepcb-library (JSON)
+laserpcb_components.pas	Versao de biblioteca nao suportada.	Versao de biblioteca nao suportada
+laserpcb_components.pas	Biblioteca sem componentes.	Biblioteca sem componentes
+laserpcb_components.pas	Componente invalido.	Componente invalido
+laserpcb_components.pas	Componente sem nome.	Componente sem nome
+laserpcb_components.pas	Nome reservado pela biblioteca: XQ1	Nome reservado pela biblioteca
+laserpcb_components.pas	Nome repetido no conjunto: XQ1	Nome repetido no conjunto
+laserpcb_components.pas	Dimensoes invalidas: XQ1	Dimensoes invalidas
+laserpcb_components.pas	Conjunto de componentes invalido.	Conjunto de componentes invalido
+laserpcb_components.pas	Crie ou importe uma placa antes dos componentes.	Crie ou importe uma placa antes dos componentes
+laserpcb_components.pas	Posicao ou rotacao invalida: XQ1	Posicao ou rotacao invalida
+laserpcb_components.pas	Componente fora da placa: XQ1	Componente fora da placa
+laserpcb_components.pas	Pad invalido: XQ1	Pad invalido
+laserpcb_design.pas	Dimensoes ou camadas do projeto PCB invalidas para esta mesa.	Dimensoes ou camadas do projeto PCB invalidas para esta mesa
+laserpcb_design.pas	Defina as ligacoes entre terminais para conferir o circuito.	Defina as ligacoes entre terminais para conferir o circuito
+laserpcb_design.pas	Trilha em uma face que a placa nao possui.	Trilha em uma face que a placa nao possui
+laserpcb_design.pas	Area de cobre em uma face que a placa nao possui.	Area de cobre em uma face que a placa nao possui
+laserpcb_design.pas	Via exige duas faces de cobre.	Via exige duas faces de cobre
+laserpcb_design.pas	XQ1: componente SMD em uma face que a placa nao possui.	componente SMD em uma face que a placa nao possui
+laserpcb_design.pas	Abra um projeto PCB editavel para rotear.	Abra um projeto PCB editavel para rotear
+laserpcb_job.pas	Coordenadas e parametros devem ser numeros finitos	Coordenadas e parametros devem ser numeros finitos
+laserpcb_job.pas	Potencia e velocidade nao podem ser negativas	Potencia e velocidade nao podem ser negativas
+laserpcb_job.pas	Indice de ponto invalido	Indice de ponto invalido
+laserpcb_profile.pas	Perfil deve ser um objeto JSON	Perfil deve ser um objeto JSON
+laserpcb_profile.pas	Processo do perfil invalido	Processo do perfil invalido
+laserpcb_profile.pas	Parametros invalidos no perfil laser	Parametros invalidos no perfil laser
+laserpcb_project.pas	Dimensoes da placa invalidas ou maiores que a area util da mesa.	Dimensoes da placa invalidas ou maiores que a area util da mesa
+laserpcb_project.pas	Use de 1 a 64 camadas de cobre.	Use de 1 a 64 camadas de cobre
+laserpcb_project.pas	Camada de cobre inexistente.	Camada de cobre inexistente
+laserpcb_project.pas	Mais de uma camada: XQ1	Mais de uma camada
+laserpcb_project.pas	Use uma placa em mm para montar componentes.	Use uma placa em mm para montar componentes
+laserpcb_project.pas	Contorno da placa esta aberto	Contorno da placa esta aberto
+laserpcb_project.pas	Contorno sem linhas de centro reconhecidas	Contorno sem linhas de centro reconhecidas
+laserpcb_project.pas	Importe um contorno Gerber fechado para gerar CAM	Importe um contorno Gerber fechado para gerar CAM
+laserpcb_project.pas	Gerber negativo precisa de conversao para positivo	Gerber negativo precisa de conversao para positivo
+laserpcb_project.pas	Arquivo nao encontrado: XQ1	Arquivo nao encontrado
+laserpcb_project.pas	SVG sem vetores reconhecidos	SVG sem vetores reconhecidos
+laserpcb_project.pas	Inicie um projeto Gerber antes de adicionar Excellon	Inicie um projeto Gerber antes de adicionar Excellon
+laserpcb_project.pas	Excellon sem furos reconhecidos	Excellon sem furos reconhecidos
+laserpcb_project.pas	Gerber sem geometria reconhecida	Gerber sem geometria reconhecida
+laserpcb_project.pas	Pasta nao encontrada: XQ1	Pasta nao encontrada
+laserpcb_project.pas	Nenhum Gerber na pasta: XQ1	Nenhum Gerber na pasta
+laserpcb_project.pas	Importe uma placa primeiro	Importe uma placa primeiro
+laserpcb_project.pas	Resolucao deve ser pelo menos 0,001 mm	Resolucao deve ser pelo menos 0,001 mm
+laserpcb_project.pas	Importe um contorno Gerber fechado	Importe um contorno Gerber fechado
+laserpcb_project.pas	Contorno sem trajetorias	Contorno sem trajetorias
+laserpcb_project.pas	Contorno da placa aberto	Contorno da placa aberto
+laserpcb_project.pas	Camada de cobre do lado selecionado ausente	Camada de cobre do lado selecionado ausente
+laserpcb_project.pas	Selecione uma camada para preencher	Selecione uma camada para preencher
+laserpcb_project.pas	Defina a funcao da camada a preencher	Defina a funcao da camada a preencher
+laserpcb_project.pas	Selecione um processo CAM para o Gerber	Selecione um processo CAM para o Gerber
+laserpcb_project.pas	CAM vazio: nao ha cobre na face de cima (Top). Troque a face para Bottom, confira a funcao das camadas importadas ou coloque componentes/trilhas nesta face	CAM vazio: nao ha cobre na face de cima (Top). Troque a face para Bottom|confira a funcao das camadas importadas ou coloque componentes/trilhas nesta face
+laserpcb_project.pas	CAM vazio: nao ha cobre na face de baixo (Bottom). Troque a face para Top, confira a funcao das camadas importadas ou coloque componentes/trilhas nesta face	CAM vazio: nao ha cobre na face de baixo (Bottom). Troque a face para Top|confira a funcao das camadas importadas ou coloque componentes/trilhas nesta face
+laserpcb_project.pas	CAM vazio: o feixe (0.123 mm) e grande demais para a placa	CAM vazio: o feixe (|mm) e grande demais para a placa
+laserpcb_project.pas	CAM vazio: feixe 0.123 mm ou resolucao 0.123 mm nao cabem no desenho; diminua o feixe ou a resolucao	CAM vazio: feixe|mm ou resolucao|mm nao cabem no desenho; diminua o feixe ou a resolucao
+laserpcb_project.pas	Feixe, passadas ou sobreposicao invalidos	Feixe, passadas ou sobreposicao invalidos
+laserpcb_project.pas	SVG usa modo Vetores; areas de cobre requerem Gerber	SVG usa modo Vetores; areas de cobre requerem Gerber
+laserpcb_project.pas	Nenhum furo selecionado para marcar	Nenhum furo selecionado para marcar
+laserpcb_project.pas	Escala da placa invalida	Escala da placa invalida
+laserpcb_project.pas	Importe um Excellon para marcar os furos	Importe um Excellon para marcar os furos
+laserpcb_project.pas	Furacao requer um projeto Gerber + Excellon	Furacao requer um projeto Gerber + Excellon
+laserpcb_project.pas	Importe um arquivo Excellon	Importe um arquivo Excellon
+laserpcb_project.pas	Importe uma placa	Importe uma placa
+laserpcb_project.pas	Pinos de registro: afastamento deve ser maior que o raio do pino	Pinos de registro: afastamento deve ser maior que o raio do pino
+laserpcb_project.pas	XQ1: pinos de registro exigem rotacao 0 ou 180 graus	pinos de registro exigem rotacao 0 ou 180 graus
+laserpcb_project.pas	Nenhum furo passa pelo filtro de diametro/tipo	Nenhum furo passa pelo filtro de diametro/tipo
+laserpcb_project.pas	Furos ou pinos de registro fora da mesa	Furos ou pinos de registro fora da mesa
+laserpcb_project.pas	Atualize as trajetorias CAM	Atualize as trajetorias CAM
+laserpcb_project.pas	XQ1: trajetorias fora da placa	trajetorias fora da placa
+laserpcb_project.pas	XQ1 XQ1: escolha a camada a preencher	escolha a camada a preencher
+laserpcb_project.pas	Ligue a Saida ou Mostrar de pelo menos uma camada	Ligue a Saida ou Mostrar de pelo menos uma camada
+laserpcb_project.pas	S-max da maquina invalido	S-max da maquina invalido
+laserpcb_project.pas	XQ1: camada de cobre invalida	camada de cobre invalida
+laserpcb_project.pas	C01 XQ1: potencia nao calibrada	potencia nao calibrada
+laserpcb_project.pas	C01 XQ1: potencia maior que o S-max	potencia maior que o S-max
+laserpcb_project.pas	C01 XQ1: potencia seria arredondada para S0	potencia seria arredondada para S0
+laserpcb_project.pas	C01 XQ1: velocidade nao calibrada	velocidade nao calibrada
+laserpcb_project.pas	C01 XQ1: use 1 a 1000 passadas	use 1 a 1000 passadas
+laserpcb_project.pas	C01 XQ1: use 1 a 1000 repeticoes	use 1 a 1000 repeticoes
+laserpcb_project.pas	C01 XQ1: atualize as trajetorias	atualize as trajetorias
+laserpcb_project.pas	C01 XQ1: XQ1: trajetorias fora da placa	trajetorias fora da placa
+laserpcb_project.pas	Nenhuma camada com Saida ligada	Nenhuma camada com Saida ligada
+laserpcb_projectfile.pas	O arquivo nao e um projeto LaserPCB	O arquivo nao e um projeto LaserPCB
+laserpcb_projectfile.pas	Crie ou importe uma placa antes de salvar o projeto.	Crie ou importe uma placa antes de salvar o projeto
+laserpcb_projectfile.pas	Nao foi possivel substituir XQ1	Nao foi possivel substituir
+laserpcb_projectfile.pas	Projeto gravado em XQ1, mas nao foi possivel renomear.	Projeto gravado em|mas nao foi possivel renomear
+laserpcb_setup.pas	Arquivo de Setup inválido: XQ1	Arquivo de Setup inválido
+laserpcb_setup.pas	Setup: valores inválidos em XQ1	Setup: valores inválidos em
+laserpcb_setup.pas	Não foi possível criar a pasta do Setup	Não foi possível criar a pasta do Setup
+laserpcb_setup.pas	A placa não tem "XQ1". Importe a camada ou coloque componentes.	A placa não tem|Importe a camada ou coloque componentes
+laserpcb_setup.pas	SVG usa só o tipo Vetores.	SVG usa só o tipo Vetores
+laserpcb_setup.pas	O tipo Vetores é só para arquivos SVG.	O tipo Vetores é só para arquivos SVG
+laserpcb_setup.pas	Esta placa não tem cobre nessa face.	Esta placa não tem cobre nessa face
+laserpcb_setup.pas	A placa não tem furos. Coloque componentes ou importe o Excellon.	A placa não tem furos. Coloque componentes ou importe o Excellon
+laserpcb_setup.pas	Crie uma placa ou importe o contorno antes de cortar.	Crie uma placa ou importe o contorno antes de cortar
+laserpcb_testgrid.pas	Lista invalida: "XQ1"	Lista invalida
+laserpcb_testgrid.pas	Use no maximo 7 valores.	Use no maximo|valores
+laserpcb_testgrid.pas	Lista vazia.	Lista vazia
+laserpcb_testgrid.pas	Informe potencias e passadas.	Informe potencias e passadas
+laserpcb_testgrid.pas	Potencias entre 1 e 100%.	Potencias entre 1 e 100%
+laserpcb_testgrid.pas	Passadas entre 1 e 100.	Passadas entre 1 e 100
+laserpcb_testgrid.pas	Velocidade invalida.	Velocidade invalida
+laserpcb_testgrid.pas	Potencia e velocidade dos textos invalidas.	Potencia e velocidade dos textos invalidas
+laserpcb_testgrid.pas	S-max invalido.	S-max invalido
+laserpcb_testgrid.pas	Placa de teste minima: 30 x 25 mm.	Placa de teste minima: 30 x 25 mm
+laserpcb_testgrid.pas	A placa de teste nao cabe na mesa nessa posicao.	A placa de teste nao cabe na mesa nessa posicao
+laserpcb_testgrid.pas	Celulas menores que 2 mm: aumente a placa ou reduza potencias/passadas.	Celulas menores que 2 mm: aumente a placa ou reduza potencias/passadas
+laserpcb_twoface.pas	XQ1: nenhuma camada com Saída ligada nesta face.	nenhuma camada com Saída ligada nesta face
+laserpcb_twoface.pas	Verso: com a placa virada o desenho sai da mesa ou entra numa zona proibida. Confira a borda e a largura da chapa.	Verso: com a placa virada o desenho sai da mesa ou entra numa zona proibida|Confira a borda e a largura da chapa
+laserpcb_twoface.pas	Frente e verso requer uma placa PCB; o SVG tem uma face só.	Frente e verso requer uma placa PCB; o SVG tem uma face só
+laserpcb_twoface.pas	Borda ou largura da chapa inválida.	Borda ou largura da chapa inválida
+laserpcb_twoface.pas	Deixe o corte da placa como última camada: depois dele a placa fica solta.	Deixe o corte da placa como última camada: depois dele a placa fica solta
+laserpcb_cam.pas	Parametros de isolacao invalidos	Parametros de isolacao invalidos
+laserpcb_cam.pas	Folga de cobre invalida	Folga de cobre invalida
+laserpcb_raster.pas	Area ou resolucao raster invalida	Area ou resolucao raster invalida
+laserpcb_raster.pas	Raster excede 16 milhoes de pixels; aumente a resolucao em mm	Raster excede 16 milhoes de pixels; aumente a resolucao em mm
+laserpcb_raster.pas	Mascaras usam grades diferentes	Mascaras usam grades diferentes
+laserpcb_drill.pas	Furo invalido	Furo invalido
+laserpcb_drill.pas	Rasgo invalido	Rasgo invalido
+laserpcb_drill.pas	Furacao: nenhum furo selecionado	Furacao: nenhum furo selecionado
+laserpcb_drill.pas	Furacao: broca inexistente	Furacao: broca inexistente
+laserpcb_drill.pas	Marcacao: feixe invalido	Marcacao: feixe invalido
+laserpcb_gcode.pas	Potencia/velocidade nao calibradas no ponto 7	Potencia/velocidade nao calibradas no ponto
+laserpcb_gcode.pas	Trabalho inexistente	Trabalho inexistente
+laserpcb_gcode.pas	O trabalho nao possui trajetorias	O trabalho nao possui trajetorias
+laserpcb_gcode.pas	Informe 1 a 1000 passadas	Informe 1 a 1000 passadas
+laserpcb_gcode.pas	S-max deve ser positivo e finito	S-max deve ser positivo e finito
+laserpcb_gcode.pas	Coordenada invalida no ponto 7	Coordenada invalida no ponto
+laserpcb_gcode.pas	A trajetoria deve iniciar com laser desligado	A trajetoria deve iniciar com laser desligado
+laserpcb_gcode.pas	Potencia invalida no ponto 7	Potencia invalida no ponto
+laserpcb_gcode.pas	A potencia seria arredondada para S0	A potencia seria arredondada para S0
+laserpcb_gcode.pas	Potencia maior que o S-max configurado	Potencia maior que o S-max configurado
+laserpcb_gcode.pas	Velocidade invalida no ponto 7	Velocidade invalida no ponto
+laserpcb_gcode.pas	O trabalho nao possui movimentos de processamento	O trabalho nao possui movimentos de processamento
+laserpcb_excellon.pas	Ferramenta TXQ1 sem diametro	Ferramenta T|sem diametro
+laserpcb_excellon.pas	Coordenada sem ferramenta: XQ1	Coordenada sem ferramenta
+laserpcb_gerber.pas	Macro XQ1: primitiva 7 ignorada	primitiva|ignorada
+laserpcb_gerber.pas	Abertura D7: macro desconhecida XQ1	Abertura D|macro desconhecida
+laserpcb_gerber.pas	D03 sem abertura selecionada	D03 sem abertura selecionada
+laserpcb_gerber.pas	D01 sem abertura selecionada	D01 sem abertura selecionada
+laserpcb_gerber.pas	Blocos de abertura (%AB) nao suportados	Blocos de abertura (%AB) nao suportados
+laserpcb_gerber.pas	Comando antigo %XQ1 ignorado	Comando antigo %|ignorado
+laserpcb_gerber.pas	Abertura DXQ1 nao definida	Abertura D|nao definida
+laserpcb_svg.pas	SVG usa regras CSS externas aos elementos; converta para estilos inline	SVG usa regras CSS externas aos elementos; converta para estilos inline
+laserpcb_svg.pas	SVG viewBox sem tamanho fisico; declare width/height em mm	SVG viewBox sem tamanho fisico; declare width/height em mm
+laserpcb_svg.pas	SVG usa recorte ou mascara nao suportados: XQ1	SVG usa recorte ou mascara nao suportados
+laserpcb_svg.pas	Elementos SVG ignorados: XQ1	Elementos SVG ignorados
+laserpcb_layout.pas	Escala nula	Escala nula
+laserpcb_layout.pas	Zona proibida deve ter coordenadas finitas e dimensoes positivas	Zona proibida deve ter coordenadas finitas e dimensoes positivas
+laserpcb_layout.pas	Area util, margem ou espacamento invalidos	Area util, margem ou espacamento invalidos
+laserpcb_layout.pas	XQ1: fora da area util ou dimensoes invalidas	fora da area util ou dimensoes invalidas
+laserpcb_layout.pas	XQ1: invade zona proibida	invade zona proibida
+laserpcb_layout.pas	XQ1 colide com XQ1	colide com

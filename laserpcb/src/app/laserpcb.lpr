@@ -16,7 +16,7 @@ begin
   Application.CreateForm(TLaserPCBForm, F);
   F.Caption := ContextCaption(F.Caption, C);
   F.Hint := 'Projeto: ' + C.ProjectRoot + ' | Arquivo: ' + C.FileName;
-  F.ShowHint := True;
+  F.ShowHint := True; F.ConfirmUnsaved := True;
   if C.FileName <> '' then F.OpenFile(C.FileName)
   else if (C.NewFileName<>'') and (C.TaskFile<>'') then
   begin

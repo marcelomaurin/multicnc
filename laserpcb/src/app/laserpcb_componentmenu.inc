@@ -34,39 +34,39 @@ begin
       if (DesignEditor.Selection[I].Kind=ikComponent) and
         DesignDoc.Component(DesignEditor.Selection[I].Index).Locked then AnyLocked:=True;
     Movable:=not AnyLocked;
-    if One and C.Locked then Head:=MenuItem(Root,C.Ref+'  ('+C.Footprint.Name+')  - travado','',0,False)
+    if One and C.Locked then Head:=MenuItem(Root,C.Ref+'  ('+C.Footprint.Name+')  - '+SuiteTr('travado'),'',0,False)
     else if One then Head:=MenuItem(Root,C.Ref+'  ('+C.Footprint.Name+')','',0,False)
-    else Head:=MenuItem(Root,Format('%d itens selecionados',[DesignEditor.Selection.Count]),'',0,False);
+    else Head:=MenuItem(Root,Format(SuiteTr('%d itens selecionados'),[DesignEditor.Selection.Count]),'',0,False);
     Head.Default:=True;
     MenuLine(Root);
-    MenuItem(Root,'Girar 90 graus a direita (horario)','Shift+R',1,Movable);
-    MenuItem(Root,'Girar 90 graus a esquerda (anti-horario)','R',2,Movable);
-    MenuItem(Root,'Girar 180 graus','',3,Movable);
-    MenuItem(Root,'Virar face (Top / Bottom)','F',4,Movable);
+    MenuItem(Root,SuiteTr('Girar 90 graus a direita (horario)'),'Shift+R',1,Movable);
+    MenuItem(Root,SuiteTr('Girar 90 graus a esquerda (anti-horario)'),'R',2,Movable);
+    MenuItem(Root,SuiteTr('Girar 180 graus'),'',3,Movable);
+    MenuItem(Root,SuiteTr('Virar face (Top / Bottom)'),'F',4,Movable);
     MenuLine(Root);
-    MenuItem(Root,'Mover para coordenadas...','',5,One and Movable);
-    MenuItem(Root,'Alinhar a grade','',6,Movable);
-    if C.Locked then MenuItem(Root,'Destravar componente','',15,True)
-    else MenuItem(Root,'Travar componente','',15,True);
+    MenuItem(Root,SuiteTr('Mover para coordenadas...'),'',5,One and Movable);
+    MenuItem(Root,SuiteTr('Alinhar a grade'),'',6,Movable);
+    if C.Locked then MenuItem(Root,SuiteTr('Destravar componente'),'',15,True)
+    else MenuItem(Root,SuiteTr('Travar componente'),'',15,True);
     MenuLine(Root);
-    MenuItem(Root,'Nome (referencia)...','',7,One);
-    MenuItem(Root,'Valor...','',8,One);
+    MenuItem(Root,SuiteTr('Nome (referencia)...'),'',7,One);
+    MenuItem(Root,SuiteTr('Valor...'),'',8,One);
     MenuLine(Root);
-    MenuItem(Root,'Copiar','Ctrl+C',9,True);
-    MenuItem(Root,'Recortar','Ctrl+X',10,True);
-    MenuItem(Root,'Duplicar','',11,True);
-    MenuItem(Root,'Excluir','Del',12,True);
+    MenuItem(Root,SuiteTr('Copiar'),'Ctrl+C',9,True);
+    MenuItem(Root,SuiteTr('Recortar'),'Ctrl+X',10,True);
+    MenuItem(Root,SuiteTr('Duplicar'),'',11,True);
+    MenuItem(Root,SuiteTr('Excluir'),'Del',12,True);
     MenuLine(Root);
-    MenuItem(Root,'Desfazer trilhas do componente','',13,True);
+    MenuItem(Root,SuiteTr('Desfazer trilhas do componente'),'',13,True);
     MenuLine(Root);
-    MenuItem(Root,'Propriedades...','',14,One);
+    MenuItem(Root,SuiteTr('Propriedades...'),'',14,One);
   end
   else
   begin
     { trilha, texto ou area: so as operacoes de edicao }
-    MenuItem(Root,'Copiar','Ctrl+C',9,True);
-    MenuItem(Root,'Duplicar','',11,True);
-    MenuItem(Root,'Excluir','Del',12,True);
+    MenuItem(Root,SuiteTr('Copiar'),'Ctrl+C',9,True);
+    MenuItem(Root,SuiteTr('Duplicar'),'',11,True);
+    MenuItem(Root,SuiteTr('Excluir'),'Del',12,True);
   end;
   ComponentMenu.PopUp(ScreenPos.X,ScreenPos.Y);
 end;
@@ -99,8 +99,8 @@ begin
     if Hit then begin DesignDoc.DeleteTrack(I);Inc(N);end;
   end;
   DesignEditor.Select(selNone,-1);
-  if N=0 then Status.Caption:='O componente nao tem trilhas ligadas.'
-  else begin DesignEditor.Changed;Status.Caption:=Format('%d trilhas removidas; as ligacoes voltam a ficar pendentes.',[N]);end;
+  if N=0 then Status.Caption:=SuiteTr('O componente nao tem trilhas ligadas.')
+  else begin DesignEditor.Changed;Status.Caption:=Format(SuiteTr('%d trilhas removidas; as ligacoes voltam a ficar pendentes.'),[N]);end;
 end;
 
 procedure TLaserPCBForm.ShowComponentProperties(C:TMPComponent);
@@ -109,19 +109,19 @@ begin
   SMD:=0;for I:=0 to C.PadCount-1 do if C.IsSMD(I) then Inc(SMD);
   Tracks:=0;for I:=0 to DesignDoc.TrackCount-1 do if ComponentTrackHits(FMenuComp,DesignDoc.Track(I)) then Inc(Tracks);
   if C.Flipped then
-  begin Face:='Bottom (lado da solda)';Laser:='gravado espelhado, junto com a face Bottom';end
-  else begin Face:='Top (lado dos componentes)';Laser:='gravado na face Top';end;
-  MessageDlg('Propriedades de '+C.Ref,
-    'Referencia: '+C.Ref+#10+
-    'Valor: '+C.Value+#10+
-    'Footprint: '+C.Footprint.Name+#10+
-    Format('Posicao: X %.2f  Y %.2f mm',[C.X,C.Y],InvariantFS)+#10+
-    Format('Rotacao: %d graus',[C.Rotation])+#10+
-    'Face: '+Face+#10+
-    'Travado: '+BoolToStr(C.Locked,'sim','nao')+#10+
-    Format('Pads: %d  (%d SMD, %d passantes)',[C.PadCount,SMD,C.PadCount-SMD])+#10+
-    Format('Trilhas ligadas: %d',[Tracks])+#10+
-    'Laser: '+Laser+'. Pads passantes precisam de furacao.',
+  begin Face:=SuiteTr('Bottom (lado da solda)');Laser:=SuiteTr('gravado espelhado, junto com a face Bottom');end
+  else begin Face:=SuiteTr('Top (lado dos componentes)');Laser:=SuiteTr('gravado na face Top');end;
+  MessageDlg(Format(SuiteTr('Propriedades de %s'),[C.Ref]),
+    SuiteTr('Referencia:')+' '+C.Ref+#10+
+    SuiteTr('Valor:')+' '+C.Value+#10+
+    SuiteTr('Footprint:')+' '+C.Footprint.Name+#10+
+    Format(SuiteTr('Posicao: X %.2f  Y %.2f mm'),[C.X,C.Y],InvariantFS)+#10+
+    Format(SuiteTr('Rotacao: %d graus'),[C.Rotation])+#10+
+    SuiteTr('Face:')+' '+Face+#10+
+    SuiteTr('Travado:')+' '+BoolToStr(C.Locked,SuiteTr('sim'),SuiteTr('nao'))+#10+
+    Format(SuiteTr('Pads: %d  (%d SMD, %d passantes)'),[C.PadCount,SMD,C.PadCount-SMD])+#10+
+    Format(SuiteTr('Trilhas ligadas: %d'),[Tracks])+#10+
+    SuiteTr('Laser:')+' '+Laser+SuiteTr('. Pads passantes precisam de furacao.'),
     mtInformation,[mbOK],0);
 end;
 
@@ -140,11 +140,11 @@ begin
          begin
            SetLength(Vals,2);
            Vals[0]:=FormatFloat('0.###',C.X,InvariantFS);Vals[1]:=FormatFloat('0.###',C.Y,InvariantFS);
-           if not InputQuery('Mover '+C.Ref,['X (mm)','Y (mm)'],Vals) then Exit;
+           if not InputQuery(Format(SuiteTr('Mover %s'),[C.Ref]),['X (mm)','Y (mm)'],Vals) then Exit;
            if not TryParseFloat(Vals[0],X) or not TryParseFloat(Vals[1],Y) or not FiniteNumber(X) or not FiniteNumber(Y) then
-             raise Exception.Create('Informe X e Y em mm.');
+             raise Exception.Create(SuiteTr('Informe X e Y em mm.'));
            if (X<0) or (Y<0) or (X>DesignDoc.BoardW) or (Y>DesignDoc.BoardH) then
-             raise Exception.Create(Format('A posicao deve ficar dentro da placa (0 a %.2f x 0 a %.2f mm).',
+             raise Exception.Create(Format(SuiteTr('A posicao deve ficar dentro da placa (0 a %.2f x 0 a %.2f mm).'),
                [DesignDoc.BoardW,DesignDoc.BoardH],InvariantFS));
            DesignEditor.Snapshot;C.X:=X;C.Y:=Y;DesignEditor.Changed;
          end;
@@ -160,17 +160,17 @@ begin
       7: if C<>nil then
          begin
            S:=C.Ref;
-           if not InputQuery('Nome do componente','Referencia (ex.: R1, U2)',S) then Exit;
+           if not InputQuery(SuiteTr('Nome do componente'),SuiteTr('Referencia (ex.: R1, U2)'),S) then Exit;
            S:=Trim(S);
-           if S='' then raise Exception.Create('A referencia nao pode ficar vazia.');
+           if S='' then raise Exception.Create(SuiteTr('A referencia nao pode ficar vazia.'));
            if (DesignDoc.FindComponent(S)<>nil) and (DesignDoc.FindComponent(S)<>C) then
-             raise Exception.Create('Ja existe um componente '+S+'.');
+             raise Exception.Create(Format(SuiteTr('Ja existe um componente %s.'),[S]));
            DesignEditor.Snapshot;C.Ref:=S;DesignEditor.Changed;
          end;
       8: if C<>nil then
          begin
            S:=C.Value;
-           if not InputQuery('Valor de '+C.Ref,'Valor (ex.: 10K, 100nF)',S) then Exit;
+           if not InputQuery(Format(SuiteTr('Valor de %s'),[C.Ref]),SuiteTr('Valor (ex.: 10K, 100nF)'),S) then Exit;
            DesignEditor.Snapshot;C.Value:=Trim(S);DesignEditor.Changed;
          end;
       9: DesignEditor.CopySelection;
@@ -187,8 +187,8 @@ begin
               if DesignEditor.Selection[I].Kind=ikComponent then
                 DesignDoc.Component(DesignEditor.Selection[I].Index).Locked:=L;
             C.Locked:=L;DesignEditor.Changed;
-            if L then Status.Caption:=C.Ref+' travado: nao pode ser movido, girado nem virado.'
-            else Status.Caption:=C.Ref+' destravado.';
+            if L then Status.Caption:=Format(SuiteTr('%s travado: nao pode ser movido, girado nem virado.'),[C.Ref])
+            else Status.Caption:=Format(SuiteTr('%s destravado.'),[C.Ref]);
           end;
     end;
   except on E:Exception do ShowError(E);end;

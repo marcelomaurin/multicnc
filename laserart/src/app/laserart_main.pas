@@ -60,6 +60,7 @@ type
     CbFont: TComboBox;
     ChkBold, ChkItalic: TCheckBox;
     CbDither: TComboBox;
+    LblDither: TLabel;
     TbBright, TbContrast: TTrackBar;
     ChkInvert: TCheckBox;
     LblImage: TLabel;
@@ -171,6 +172,7 @@ type
     procedure OutputParamChange(Sender: TObject);
     procedure PreviewClick(Sender: TObject);
     procedure SaveGCodeClick(Sender: TObject);
+    procedure SaveFilteredClick(Sender: TObject);
     procedure SendClick(Sender: TObject);
     procedure FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -188,7 +190,7 @@ type
 implementation
 
 const
-  RP_W = 384;          { largura do painel direito }
+  RP_W = 402;          { largura do painel direito }
   ACCENT_ART: array[0..2] of Byte = (219, 39, 119);
 
 function ArtAccent: TColor;
@@ -459,9 +461,19 @@ end;
 
 procedure TLaserArtForm.BuildObjectTab(AParent: TWinControl);
 var
+  D: TLADither;
   Y: Integer;
   Lb: TLabel;
+  Sc: TScrollBox;
 begin
+  { em janela baixa os paineis nao cabem: rolar em vez de cortar }
+  Sc := TScrollBox.Create(Self);
+  Sc.Parent := AParent;
+  Sc.Align := alClient;
+  Sc.BorderStyle := bsNone;
+  Sc.HorzScrollBar.Visible := False;
+  Sc.VertScrollBar.Tracking := True;
+  AParent := Sc;
   PnlNoSel := NewPanel(AParent, alClient, 0, clSuiteCard);
   with NewLabel(PnlNoSel, 'Selecione um objeto na area de trabalho para editar texto, imagem ou forma.', 12, 14, 340) do
   begin
@@ -508,30 +520,27 @@ begin
   Lb.Font.Size := 8;
 
   { imagem }
-  PnlImage := NewPanel(AParent, alTop, 330, clSuiteCard);
+  PnlImage := NewPanel(AParent, alTop, 384, clSuiteCard);
   with TSuiteSectionTitle.CreateTitle(Self, 'IMAGEM', sikImage, ArtAccent) do
   begin
     Parent := PnlImage; SetBounds(12, 8, 300, 22);
   end;
   LblImage := NewLabel(PnlImage, '', 12, 30, 344);
   Y := 50;
-  NewLabel(PnlImage, 'Conversao (dithering)', 12, Y);
+  NewLabel(PnlImage, 'Filtro da imagem', 12, Y);
   CbDither := TComboBox.Create(Self);
   CbDither.Parent := PnlImage;
   CbDither.Style := csDropDownList;
-  CbDither.Items.Add('Limiar (preto e branco)');
-  CbDither.Items.Add('Floyd-Steinberg');
-  CbDither.Items.Add('Jarvis');
-  CbDither.Items.Add('Tons de cinza (potencia variavel)');
-  CbDither.Items.Add('Reticula de jornal (bolinhas)');
-  CbDither.Items.Add('Gravura riscada (linhas)');
-  CbDither.Items.Add('Esboco (so contornos)');
+  for D in LA_DITHER_ORDER do CbDither.Items.Add(DitherName(D));
+  CbDither.DropDownCount := Length(LA_DITHER_ORDER);
   CbDither.SetBounds(12, Y + 18, 344, 26);
   CbDither.OnChange := @ObjectParamChange;
-  Y := Y + 52;
+  LblDither := NewLabel(PnlImage, '', 12, Y + 48, 344);
+  LblDither.Font.Size := 8;
+  Y := Y + 70;
   NewLabel(PnlImage, 'Celula / passo (mm)', 12, Y, 168);
   EdEffSize := NewFloat(PnlImage, 12, Y + 18, 168, 0.2, 10, 2, @ObjectParamChange);
-  EdEffSize.Hint := 'Tamanho da bolinha da reticula ou distancia entre as linhas';
+  EdEffSize.Hint := 'Tamanho da bolinha do meio-tom ou distancia entre as linhas e hachuras';
   EdEffSize.ShowHint := True;
   NewLabel(PnlImage, 'Angulo (graus)', 188, Y, 168);
   EdEffAngle := NewFloat(PnlImage, 188, Y + 18, 168, -180, 180, 0, @ObjectParamChange);
@@ -558,6 +567,8 @@ begin
     sbsSoft, ArtAccent, sikWand, @TraceClick);
   NewButton(PnlImage, 'Foto recorte (estencil)', 'Corta as areas claras: a sombra fica no material e a luz projeta a imagem',
     12, Y + 62, 344, 30, sbsSoft, ArtAccent, sikFlame, @StencilClick);
+  NewButton(PnlImage, 'Salvar imagem com filtro...', 'Salva em PNG ou BMP a imagem como o laser vai gravar: um pixel por linha',
+    12, Y + 96, 344, 30, sbsSoft, ArtAccent, sikSave, @SaveFilteredClick);
 
   { forma }
   PnlShape := NewPanel(AParent, alTop, 180, clSuiteCard);
@@ -917,13 +928,14 @@ begin
     if S.Kind = skImage then
     begin
       LblImage.Caption := ExtractFileName(S.ImageFile);
-      CbDither.ItemIndex := Ord(S.Dither);
+      CbDither.ItemIndex := DitherOrderIndex(S.Dither);
+      LblDither.Caption := DitherHint(S.Dither);
       TbBright.Position := S.Brightness;
       TbContrast.Position := S.Contrast;
       ChkInvert.Checked := S.Invert;
       EdEffSize.Value := S.EffectSize;
       EdEffAngle.Value := S.EffectAngle;
-      EdEffSize.Enabled := S.Dither in [ldHalftone, ldLines];
+      EdEffSize.Enabled := S.Dither in LA_CELL_DITHERS;
       EdEffAngle.Enabled := EdEffSize.Enabled;
     end;
     EdStarInner.Enabled := S.Kind = skStar;
@@ -1282,6 +1294,7 @@ begin
       S.X := 10; S.Y := Doc.BedH - 10 - S.H;
       Doc.Add(S);
       Added.Add(S);
+      Pages.ActivePageIndex := 1;   { filtro da imagem a vista }
       SetStatus(Format('Imagem importada: %d x %d px na camada C%.2d (%s)', [G.W, G.H, L, LayerModeName(Doc.Layers[L].Mode)]));
     end
     else if Ext = LA_FILE_EXT then
@@ -1873,9 +1886,10 @@ begin
   begin
     S.EffectSize := EdEffSize.Value;
     S.EffectAngle := EdEffAngle.Value;
-    EdEffSize.Enabled := TLADither(Max(0, CbDither.ItemIndex)) in [ldHalftone, ldLines];
+    S.Dither := LA_DITHER_ORDER[Max(0, CbDither.ItemIndex)];
+    LblDither.Caption := DitherHint(S.Dither);
+    EdEffSize.Enabled := S.Dither in LA_CELL_DITHERS;
     EdEffAngle.Enabled := EdEffSize.Enabled;
-    S.Dither := TLADither(Max(0, CbDither.ItemIndex));
     S.Brightness := TbBright.Position;
     S.Contrast := TbContrast.Position;
     S.Invert := ChkInvert.Checked;
@@ -2052,6 +2066,44 @@ begin
     G.Free;
   end;
   Result := True;
+end;
+
+procedure TLaserArtForm.SaveFilteredClick(Sender: TObject);
+var
+  D: TSaveDialog;
+  S: TLAShape;
+  Iv: Double;
+  W, H: Integer;
+begin
+  if (Editor.Selection.Count <> 1) or (TLAShape(Editor.Selection[0]).Kind <> skImage) then Exit;
+  S := TLAShape(Editor.Selection[0]);
+  Iv := Doc.Layers[S.Layer].Interval;
+  if Iv <= 0 then Iv := 0.1;
+  D := TSaveDialog.Create(Self);
+  try
+    D.Title := 'Salvar imagem com filtro';
+    D.Filter := 'PNG (*.png)|*.png|BMP (*.bmp)|*.bmp';
+    D.DefaultExt := 'png';
+    D.FileName := ChangeFileExt(ExtractFileName(S.ImageFile), '') + '_filtro.png';
+    D.Options := [ofOverwritePrompt, ofPathMustExist, ofEnableSizing];
+    if not D.Execute then Exit;
+    if SameText(ExpandFileName(D.FileName), ExpandFileName(S.ImageFile)) then
+    begin
+      MessageDlg('Imagem', 'Escolha outro nome: este arquivo e a imagem original do projeto.', mtWarning, [mbOK], 0);
+      Exit;
+    end;
+    try
+      if SaveFilteredImage(S, Iv, D.FileName, W, H) then
+        SetStatus(Format('Imagem com filtro salva: %s (%d x %d px)', [D.FileName, W, H]))
+      else
+        MessageDlg('Imagem', 'Nao foi possivel ler a imagem original: ' + S.ImageFile, mtError, [mbOK], 0);
+    except
+      on E: Exception do
+        MessageDlg('Imagem', 'Nao foi possivel salvar: ' + E.Message, mtError, [mbOK], 0);
+    end;
+  finally
+    D.Free;
+  end;
 end;
 
 procedure TLaserArtForm.SaveGCodeClick(Sender: TObject);
