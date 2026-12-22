@@ -1,10 +1,10 @@
-# Instalador Windows MultiSuite 020
+# Instalador Windows MultiSuite 024
 
 Windows 64 bits, Git, Python 3.9+, Lazarus/Free Pascal 64 bits e Inno Setup 6 ou 7.
 
 ## Gerar
 
-    installer\windows\build_release.bat -Version 0.20 -SetupSeq 020
+    installer\windows\build_release.bat -Version 0.24 -SetupSeq 024
 
 O script procura as ferramentas nas pastas usuais. Os caminhos podem ser definidos
 por LAZBUILD, FPC, PYTHON e ISCC. MULTICNC_CHATGPT_DIR aponta para as dependencias
@@ -13,15 +13,15 @@ AI/AISerial quando estiverem fora da pasta CHATGPT ao lado do repositorio.
 A publicacao exige arvore Git limpa. Para gerar e testar um setup local antes do
 commit, acrescente -AllowDirty; o manifesto registra source_dirty=true.
 
-O build compila os 14 executaveis, copia a biblioteca de componentes 3D do MultiAssembly
+O build compila os 15 executaveis, copia a biblioteca de componentes 3D do MultiAssembly
 (models\components\mec, instalada junto com o MultiAssembly), executa os testes de console, inclui relatorio de testes e
 documentacao, valida a arquitetura amd64 e gera manifesto, relatorio e SHA256SUMS.
-Os executaveis atualizados ficam em bin. setup_multcnc_020.exe fica em setup e bin; a copia de staging
+Os executaveis atualizados ficam em bin. setup_multcnc_024.exe fica em setup e bin; a copia de staging
 e os logs ficam em dist. Feche os aplicativos da suite antes de substituir bin.
 
 ## Gerar no Linux (compilacao cruzada)
 
-    ISCC=/caminho/ISCC.exe installer/windows/build_release_wine.sh 0.20 020
+    ISCC=/caminho/ISCC.exe installer/windows/build_release_wine.sh 0.24 024
 
 Mesmos passos do build_release.ps1: compila os executaveis win64 com o FPC/Lazarus do
 Linux (units x86_64-win64 da RTL e dos pacotes instaladas), roda os testes de console
@@ -31,7 +31,7 @@ mapeia Times New Roman para DejaVu Serif no Wine (teste de fontes do MultiCAD).
 
 ## Conteudo e inicializacao
 
-Inclui MultiSuite Bandeja, MultiProject, MultiCAD, MultiAssembly,
+Inclui MultiSuite Bandeja, MultiProject, MultiArm, MultiCAD, MultiAssembly,
 MultiPhysics, MultiCAM, MultiSlicer, MakePCB, MakeRouter, RouterPCB, LaserPCB,
 LaserArt, MultiCNC, SimuCNC.
 

@@ -1,11 +1,11 @@
 param(
   [string]$Version = $env:VERSION,
-  [ValidatePattern('^\d{3}$')][string]$SetupSeq = '020',
+  [ValidatePattern('^\d{3}$')][string]$SetupSeq = '024',
   [switch]$AllowDirty,
   [switch]$SkipBinUpdate
 )
 $ErrorActionPreference = 'Stop'
-if (-not $Version) { $Version = '0.20' }
+if (-not $Version) { $Version = '0.24' }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 Set-Location -LiteralPath $root
 $dist = Join-Path $root 'dist'
@@ -45,6 +45,7 @@ foreach ($folder in @('pacote\AI', 'pacote\AI Input\AISerial', 'pacote\AI Simula
 $targets = @(
  @('multiproject\src\app\multiproject','multiproject'),
  @('multiarm\src\app\multiarm','multiarm'),
+ @('multiarm\src\cli\multiarmc','multiarmc'),
  @('multicad\src\app\multicad','multicad'),
  @('multiassembly\src\app\multiassembly','multiassembly'),
  @('multiphysics\src\app\multiphysics','multiphysics'),
@@ -80,6 +81,12 @@ Copy-Item -LiteralPath $library -Destination $libraryDest -Recurse -Force
 $projectModels = Join-Path $root 'models\multiproject'
 if (-not (Test-Path -LiteralPath $projectModels)) { throw 'Modelos ausentes: models\multiproject.' }
 Copy-Item -LiteralPath $projectModels -Destination (Join-Path $app 'models') -Recurse -Force
+# Exemplos do MultiArm (.mpas) acompanham o aplicativo.
+$multiarmSamples = Join-Path $root 'multiarm\samples'
+if (-not (Test-Path -LiteralPath $multiarmSamples)) { throw 'Exemplos ausentes: multiarm\samples.' }
+$multiarmDest = Join-Path $app 'multiarm'
+New-Item -ItemType Directory -Force -Path $multiarmDest | Out-Null
+Copy-Item -LiteralPath $multiarmSamples -Destination $multiarmDest -Recurse -Force
 $strip = Join-Path (Split-Path $env:FPC) 'x86_64-win64-strip.exe'
 if (-not (Test-Path -LiteralPath $strip)) {
   $strip = Join-Path (Split-Path $env:FPC) 'strip.exe'

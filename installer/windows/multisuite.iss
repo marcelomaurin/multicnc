@@ -3,7 +3,7 @@
 #endif
 #include "..\..\dist\version.iss"
 #ifndef SetupSeq
-  #define SetupSeq "020"
+  #define SetupSeq "024"
 #endif
 #ifndef MyAppPublisher
   #define MyAppPublisher "Maurinsoft"
@@ -88,6 +88,8 @@ Source: "..\..\dist\app\multisuite_tray.exe"; DestDir: "{app}"; Components: tool
 Source: "..\..\dist\app\SimuCNC.exe"; DestDir: "{app}"; Components: tools\simucnc; Flags: ignoreversion
 Source: "..\..\dist\app\multiproject.exe"; DestDir: "{app}"; Components: tools\multiproject; Flags: ignoreversion
 Source: "..\..\dist\app\multiarm.exe"; DestDir: "{app}"; Components: tools\multiarm; Flags: ignoreversion
+Source: "..\..\dist\app\multiarmc.exe"; DestDir: "{app}"; Components: tools\multiarm; Flags: ignoreversion
+Source: "..\..\dist\app\multiarm\samples\*"; DestDir: "{app}\multiarm\samples"; Components: tools\multiarm; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\app\models\multiproject\*"; DestDir: "{app}\models\multiproject"; Components: tools\multiproject; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\app\multicad.exe"; DestDir: "{app}"; Components: tools\multicad; Flags: ignoreversion
 Source: "..\..\dist\app\mcad_occt.dll"; DestDir: "{app}"; Components: tools\multicad; Flags: ignoreversion
