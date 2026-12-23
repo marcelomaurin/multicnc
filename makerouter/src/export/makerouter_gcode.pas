@@ -45,7 +45,7 @@ type
 { gera (calculando o que estiver desatualizado) e confere os programas }
 function MRBuildPrograms(P: TMRProject; SingleFile: Boolean; const AOrigin: string = 'MakeRouter'): TMRPrograms;
 { grava em Folder; devolve os nomes completos na ordem de execucao }
-function MRSavePrograms(Progs: TMRPrograms; const Folder, Base: string): TStringList;
+function MRSavePrograms(Progs: TMRPrograms; const Folder, Base: string; const Ext: string = '.gcode'): TStringList;
 function MRSafeFileName(const S: string): string;
 function MRFormatTime(Seconds: Double): string;
 
@@ -266,9 +266,12 @@ begin
   Errors.Free;
 end;
 
-function MRSavePrograms(Progs: TMRPrograms; const Folder, Base: string): TStringList;
-var I: Integer; FN: string;
+function MRSavePrograms(Progs: TMRPrograms; const Folder, Base: string; const Ext: string): TStringList;
+var I: Integer; FN, UseExt: string;
 begin
+  UseExt := Ext;
+  if UseExt = '' then UseExt := '.gcode';
+  if UseExt[1] <> '.' then UseExt := '.' + UseExt;
   Result := TStringList.Create;
   try
     if not DirectoryExists(Folder) and not ForceDirectories(Folder) then
@@ -276,7 +279,7 @@ begin
     for I := 0 to Progs.Count - 1 do
     begin
       FN := IncludeTrailingPathDelimiter(Folder) + MRSafeFileName(Base) + '_' +
-        Progs.Item(I).Suffix + '.gcode';
+        Progs.Item(I).Suffix + UseExt;
       Progs.Item(I).Lines.SaveToFile(FN);
       Result.Add(FN);
     end;

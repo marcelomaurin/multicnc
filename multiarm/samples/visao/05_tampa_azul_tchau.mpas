@@ -1,0 +1,192 @@
+program TampaAzulTchau;
+{ Pega a tampa azul, da tchau segurando ela, anda 10 cm com a esteira e solta a
+  tampa do mesmo lado do trilho em que estava. Se o lugar da frente estiver
+  ocupado ou fora do alcance, anda 10 cm para o outro lado.
+
+  Script de referencia. Provado SO EM SIMULACAO (mesa virtual, 22/12/2026,
+  test_multiarm_vision), com o Doctor do catalogo e com o braco curto da bancada
+  (samples/perfis/doctor_bancada.json). Ainda nao foi rodado no braco de verdade.
+
+  Antes de rodar com o braco de verdade (etapa Visao): camera "mesa" cadastrada
+  e calibrada, foto da mesa vazia guardada e a tampa ensinada com o nome
+  "tampa_azul". As medidas do braco e os mm por passo da esteira (etapa Robo) tem
+  de ser os reais. Confira as constantes. }
+const
+  OBJETO = 'tampa_azul';
+  ANDAR = 100;            { mm: 10 cm }
+  CURSO_ESTEIRA = 450;    { mm }
+  ALTURA_MAX = 80;        { o script baixa se o braco nao alcancar tao alto }
+  VAO = 25;               { mm livres acima do objeto, no minimo }
+  BASE_FORA = 0;          { angulo da base que tira o braco da frente da camera }
+  DEGRAU = 10;
+  ACENOS = 3;
+  FOLGA = 15;             { mm de erro aceito ao conferir o lugar final }
+var
+  Lista: TObjetos;
+  Tampa: TObjeto;
+  ZPega, Anda, AlturaSegura: Double;
+  Motivo: string;
+  I: Integer;
+
+{ O braco pode mover um servo por vez: em degraus pequenos a garra desce quase
+  na vertical, sem encostar na mesa nem empurrar o objeto }
+procedure Descer(X, Y, Z: Double);
+var
+  Altura: Double;
+begin
+  Altura := AlturaSegura;
+  while Altura - DEGRAU > Z do
+  begin
+    Altura := Altura - DEGRAU;
+    Robo.MoverPara(X, Y, Altura);
+  end;
+  Robo.MoverPara(X, Y, Z);
+end;
+
+procedure Subir(X, Y, Z: Double);
+begin
+  while Z + DEGRAU < AlturaSegura do
+  begin
+    Z := Z + DEGRAU;
+    Robo.MoverPara(X, Y, Z);
+  end;
+  Robo.MoverPara(X, Y, AlturaSegura);
+end;
+
+{ chega por cima: antebraco levantado, gira a base e so entao abaixa. Um braco
+  curto nao consegue atravessar a mesa na altura do tchau }
+procedure IrAte(X, Y: Double);
+begin
+  Robo.MoverJunta(3, 60);
+  Robo.MoverPara(X, Y, AlturaSegura);
+end;
+
+{ braco levantado, base de um lado para o outro; 90 = centro da junta }
+procedure DarTchau;
+var
+  N: Integer;
+begin
+  Robo.MoverJunta(2, 150);
+  Robo.MoverJunta(3, 60);
+  for N := 1 to ACENOS do
+  begin
+    Robo.MoverJunta(1, 65);
+    Robo.MoverJunta(1, 115);
+  end;
+  Robo.MoverJunta(1, 90);
+end;
+
+{ quadrado em volta do lugar onde a tampa vai ficar }
+procedure DefinirDestino(Passo: Double);
+var
+  X, Y, L: Double;
+begin
+  X := Tampa.X;
+  Y := Tampa.Y + Passo;
+  L := Tampa.Comprimento / 2 + FOLGA;
+  Areas.Definir('destino', [X - L, Y - L, X + L, Y - L, X + L, Y + L, X - L, Y + L]);
+end;
+
+{ a foto da mesa vazia deve ser tirada com o braco nesta mesma posicao }
+procedure SairDaFrente;
+begin
+  Robo.Inicio;
+  Robo.MoverJunta(1, BASE_FORA);
+end;
+
+function Alcanca(X, Y, Altura: Double): Boolean;
+var
+  T: TTrajetoria;
+begin
+  T := Robo.Calcular(X, Y, ZPega, Altura);
+  Result := T.Valida;
+  if not Result then
+    Motivo := T.Motivo;
+end;
+
+function NoTrilho(Mm: Double): Double;
+begin
+  Result := Mm;
+  if Result > CURSO_ESTEIRA then
+    Result := CURSO_ESTEIRA;
+  if Result < 0 then
+    Result := 0;
+end;
+
+{ o braco alcanca e nao ha nada no lugar (usa a foto ja tirada). A esteira leva a
+  base junto; o que faltar no fim do trilho sobra para o braco completar }
+function PodeIr(Passo: Double): Boolean;
+var
+  Falta: Double;
+begin
+  Result := False;
+  Falta := Passo - (NoTrilho(Esteira.Posicao + Passo) - Esteira.Posicao);
+  if not Alcanca(Tampa.X, Tampa.Y + Falta, AlturaSegura) then
+    Exit;
+  DefinirDestino(Passo);
+  Result := GetArrayLength(Visao.DetectarTodos('destino', Tampa.Altura)) = 0;
+end;
+
+begin
+  Areas.Definir('procura', [55, -110, 230, -110, 230, 110, 55, 110]);
+  Robo.Velocidade(30);
+  Camera.Usar('mesa');
+  SairDaFrente;
+  if not Camera.Capturar then
+    Falhar('Camera sem imagem');
+  Lista := Visao.Detectar(OBJETO, 'procura');
+  if GetArrayLength(Lista) = 0 then
+    Falhar('Nao achei a tampa azul');
+  Tampa := Lista[0];
+  Registrar(Format('Tampa em X=%.0f Y=%.0f', [Tampa.X, Tampa.Y]));
+  ZPega := Tampa.Z - Tampa.Altura / 2; { Z e o topo: fecha no meio da altura }
+
+  { a base para de frente para a tampa: no inicio ela esta em Y = 0 }
+  Esteira.MoverPara(NoTrilho(Esteira.Posicao + Tampa.Y));
+
+  { a maior altura em que o braco ainda alcanca a tampa de cima }
+  AlturaSegura := ALTURA_MAX;
+  while (AlturaSegura >= Tampa.Altura + VAO) and not Alcanca(Tampa.X, Tampa.Y, AlturaSegura) do
+    AlturaSegura := AlturaSegura - 5;
+  if AlturaSegura < Tampa.Altura + VAO then
+    Falhar(Format('O braco nao alcanca a tampa em X=%.0f Y=%.0f: ', [Tampa.X, Tampa.Y]) + Motivo);
+
+  { a esteira anda em Y; o mesmo X deixa a tampa do mesmo lado do trilho }
+  Anda := ANDAR;
+  if not PodeIr(Anda) then
+  begin
+    Anda := -ANDAR;
+    if not PodeIr(Anda) then
+      Falhar('Nao ha lugar livre a 10 cm da tampa');
+  end;
+
+  Garra.Abrir;
+  IrAte(Tampa.X, Tampa.Y);
+  Descer(Tampa.X, Tampa.Y, ZPega);
+  Garra.Fechar;
+  Subir(Tampa.X, Tampa.Y, ZPega);
+
+  Registrar('Tchau!');
+  DarTchau;
+
+  Esteira.MoverPara(NoTrilho(Esteira.Posicao + Anda));
+
+  IrAte(Tampa.X, Tampa.Y + Anda);
+  Descer(Tampa.X, Tampa.Y + Anda, ZPega);
+  Garra.Abrir;
+  Subir(Tampa.X, Tampa.Y + Anda, ZPega);
+  SairDaFrente;
+
+  { a foto nova diz se a tampa ficou onde devia }
+  DefinirDestino(Anda);
+  if not Camera.Capturar then
+    Falhar('Camera sem imagem para conferir');
+  Lista := Visao.Detectar(OBJETO, 'destino');
+  for I := 0 to GetArrayLength(Lista) - 1 do
+    if (Abs(Lista[I].X - Tampa.X) <= FOLGA) and (Abs(Lista[I].Y - Tampa.Y - Anda) <= FOLGA) then
+    begin
+      Registrar(Format('Pronto: tampa em X=%.0f Y=%.0f', [Lista[I].X, Lista[I].Y]));
+      Exit;
+    end;
+  Falhar('A tampa nao ficou no lugar esperado');
+end.

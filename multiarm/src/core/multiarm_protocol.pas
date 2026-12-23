@@ -138,8 +138,17 @@ type
     Channel: string;     // canal/letra do eixo no equipamento; vazio = sem eixo
     Scale: Double;       // unidades do equipamento por grau
     Offset: Double;      // valor do equipamento com a junta no centro
+    Limited: Boolean;    // a correcao de servo nao pode passar da faixa do servo
+    MinOut, MaxOut: Double;
   end;
   TMADialectAxes = array of TMADialectAxis;
+
+  { servo calibrado: angulo real = Scale * angulo pedido + Offset (graus da junta) }
+  TMAServoCorrection = record
+    Active: Boolean;
+    Scale, Offset: Double;
+  end;
+  TMAServoCorrections = array of TMAServoCorrection;
 
   TMAReplyKind = (rkNone, rkOk, rkError);
 
@@ -715,7 +724,7 @@ var
 
   { valor do equipamento para o eixo AAxis (1..n) com angulo do padrao }
   function AxisVars(AAxis: Integer; AAngle: Double; out V: TVars): Boolean;
-  var A: TMADialectAxis;
+  var A: TMADialectAxis; Value: Double;
   begin
     V := nil;
     if (AAxis < 1) or (AAxis > Length(ADialect.Axes)) or (Trim(ADialect.Axes[AAxis - 1].Channel) = '') then
@@ -728,7 +737,9 @@ var
     V.Values['eixo'] := IntToStr(AAxis);
     V.Values['ch'] := A.Channel;
     V.Values['angulo'] := FormatStdNum(AAngle);
-    V.Values['v'] := NumText(StdAngleToJoint(AAngle) * A.Scale + A.Offset, ADialect.Decimals);
+    Value := StdAngleToJoint(AAngle) * A.Scale + A.Offset;
+    if A.Limited then Value := EnsureRange(Value, A.MinOut, A.MaxOut);
+    V.Values['v'] := NumText(Value, ADialect.Decimals);
     Result := True;
   end;
 
@@ -795,12 +806,13 @@ var
       else
       begin
         if IsNan(AMm) then begin Err('informe os mm por passo do Doctor para converter a esteira'); Exit; end;
-        if EffUnit <= 0 then
+        { o inicio do trilho e 0 em qualquer escala }
+        if (EffUnit <= 0) and (Abs(AMm) > 1e-6) then
         begin
           Err('informe os mm por passo da esteira (etapa Robo) ou do dialeto "' + ADialect.Name + '"');
           Exit;
         end;
-        Units := AMm / EffUnit;
+        if EffUnit > 0 then Units := AMm / EffUnit else Units := 0;
       end;
       if not IsNan(AMm) then V.Values['mm'] := FormatStdNum(AMm)
       else V.Values['mm'] := '';

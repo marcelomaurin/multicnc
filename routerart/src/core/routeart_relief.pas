@@ -34,6 +34,7 @@ type
     HeightMm: Double;
     BaseMm: Double;
     AngleDeg: Double;
+    Uid: Integer;                { objeto do desenho que ele acompanha; 0 = solto }
     Paths: TLAPaths;
   end;
   TRAReliefComponents = array of TRAReliefComponent;
@@ -76,6 +77,12 @@ type
     procedure BuildFromImage(const FileName: string;
       AOriginX, AOriginY, AWidthMm, AHeightMm, AMaterialThickness: Double;
       const AParams: TRAReliefParams);
+    { usa posicao, tamanho, espelhamento e rotacao do objeto imagem; com rotacao
+      o mapa cobre a caixa girada e o que sobra fica no topo do material }
+    procedure BuildFromShape(Sh: TLAShape; AMaterialThickness: Double;
+      const AParams: TRAReliefParams);
+    procedure BuildFromShapeGray(Sh: TLAShape; G: TLAGray; Alpha: TBytes;
+      AMaterialThickness: Double; const AParams: TRAReliefParams);
     procedure InitBlank(AOriginX, AOriginY, AWidthMm, AHeightMm, ACellSizeMm: Double);
     procedure ApplyComponents(const Comps: TRAReliefComponents;
       AMaterialThickness, AMinBaseMm: Double);
@@ -226,6 +233,37 @@ begin
   Result := OriginX + (ACol + 0.5) * CellSize;
 end;
 
+{ tres medias moveis equivalem a uma gaussiana larga, com custo fixo por celula }
+procedure WideBlurGrid(var Grid: array of Single; Cols, Rows: Integer; SigmaCells: Double);
+var
+  Line: array of Double;
+  Half, Pass, X, Y, I: Integer;
+  Acc: Double;
+
+  procedure BlurLine(Start, Stride, N: Integer);
+  var K: Integer;
+  begin
+    for K := 0 to N - 1 do Line[K] := Grid[Start + K * Stride];
+    Acc := 0;
+    for K := -Half to Half do Acc := Acc + Line[EnsureRange(K, 0, N - 1)];
+    for K := 0 to N - 1 do
+    begin
+      Grid[Start + K * Stride] := Acc / (2 * Half + 1);
+      Acc := Acc + Line[Min(N - 1, K + Half + 1)] - Line[Max(0, K - Half)];
+    end;
+  end;
+
+begin
+  I := Max(Cols, Rows);
+  SetLength(Line, I);
+  Half := Max(1, Round((Sqrt(4.0 * SigmaCells * SigmaCells + 1.0) - 1.0) / 2.0));
+  for Pass := 1 to 3 do
+  begin
+    for Y := 0 to Rows - 1 do BlurLine(Y * Cols, 1, Cols);
+    for X := 0 to Cols - 1 do BlurLine(X, Cols, Rows);
+  end;
+end;
+
 procedure GaussianBlurGrid(var Grid: array of Single; Cols, Rows: Integer;
   SigmaCells: Double);
 var
@@ -236,7 +274,11 @@ begin
   if (SigmaCells <= 0.1) or (Cols <= 1) or (Rows <= 1) then Exit;
   Radius := Ceil(SigmaCells * 2.5);
   if Radius < 1 then Radius := 1;
-  if Radius > 32 then Radius := 32;
+  if Radius > 32 then
+  begin
+    WideBlurGrid(Grid, Cols, Rows, SigmaCells);
+    Exit;
+  end;
   KLen := 2 * Radius + 1;
   SetLength(Kernel, KLen);
   SumK := 0;
@@ -509,6 +551,68 @@ begin
     raise Exception.Create('Nao foi possivel carregar a imagem: ' + FileName);
   BuildFromGray(G, Alpha, AOriginX, AOriginY, AWidthMm, AHeightMm,
     AMaterialThickness, AParams);
+end;
+
+procedure TRAHeightMap.BuildFromShape(Sh: TLAShape; AMaterialThickness: Double;
+  const AParams: TRAReliefParams);
+var
+  G: TLAGray;
+  Alpha: TBytes;
+begin
+  if not LoadGrayAndAlpha(Sh.ImageFile, G, Alpha) then
+    raise Exception.Create('Nao foi possivel carregar a imagem: ' + Sh.ImageFile);
+  BuildFromShapeGray(Sh, G, Alpha, AMaterialThickness, AParams);
+end;
+
+procedure TRAHeightMap.BuildFromShapeGray(Sh: TLAShape; G: TLAGray; Alpha: TBytes;
+  AMaterialThickness: Double; const AParams: TRAReliefParams);
+var
+  GM: TLAGray;
+  AM: TBytes;
+  Src: TRAHeightMap;
+  Box: TLABox;
+  Q: TLAPoint;
+  X, Y, SX, SY, C, R: Integer;
+begin
+  if Sh.MirrorX or Sh.MirrorY then
+  begin
+    GM := NewGray(G.W, G.H);
+    SetLength(AM, Length(Alpha));
+    for Y := 0 to G.H - 1 do
+      for X := 0 to G.W - 1 do
+      begin
+        if Sh.MirrorX then SX := G.W - 1 - X else SX := X;
+        if Sh.MirrorY then SY := G.H - 1 - Y else SY := Y;
+        GM.Data[Y * G.W + X] := G.Data[SY * G.W + SX];
+        if Length(Alpha) > 0 then AM[Y * G.W + X] := Alpha[SY * G.W + SX];
+      end;
+    G := GM;
+    Alpha := AM;
+  end;
+  if Abs(Sh.Angle - 360.0 * Round(Sh.Angle / 360.0)) < 1e-6 then
+  begin
+    BuildFromGray(G, Alpha, Sh.X, Sh.Y, Sh.W, Sh.H, AMaterialThickness, AParams);
+    Exit;
+  end;
+  Src := TRAHeightMap.Create;
+  try
+    Src.BuildFromGray(G, Alpha, Sh.X, Sh.Y, Sh.W, Sh.H, AMaterialThickness, AParams);
+    Box := ShapeBox(Sh);
+    InitBlank(Box.X1, Box.Y1, Box.X2 - Box.X1, Box.Y2 - Box.Y1, Src.CellSize);
+    DepthMm := Src.DepthMm;
+    Warning := Src.Warning;
+    for R := 0 to Rows - 1 do
+      for C := 0 to Cols - 1 do
+      begin
+        Q := RotatePoint(LAPoint(ColToX(C), RowToY(R)), ShapeCenter(Sh), -Sh.Angle);
+        if (Q.X < Sh.X) or (Q.X > Sh.X + Sh.W) or (Q.Y < Sh.Y) or (Q.Y > Sh.Y + Sh.H) then Continue;
+        Data[R * Cols + C] := Src.HeightAt(
+          EnsureRange(Floor((Q.X - Src.OriginX) / Src.CellSize), 0, Src.Cols - 1),
+          EnsureRange(Floor((Q.Y - Src.OriginY) / Src.CellSize), 0, Src.Rows - 1));
+      end;
+  finally
+    Src.Free;
+  end;
 end;
 
 procedure TRAHeightMap.InitBlank(AOriginX, AOriginY, AWidthMm, AHeightMm, ACellSizeMm: Double);

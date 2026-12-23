@@ -38,9 +38,13 @@ type
   private
     FTable: TSynTable;
   protected
+    function DoSendMoveJoints(const ACommand: TAIRobotCommandInfo;
+      out AError: string): Boolean; override;
     function DoSendGripper(const ACommand: TAIRobotCommandInfo;
       out AError: string): Boolean; override;
   public
+    { caminho feito com um objeto na garra }
+    HeldPoses: array of TAIRobotJointValues;
     property Table: TSynTable read FTable write FTable;
   end;
 
@@ -187,6 +191,17 @@ end;
 
 { TSynDriver }
 
+function TSynDriver.DoSendMoveJoints(const ACommand: TAIRobotCommandInfo;
+  out AError: string): Boolean;
+begin
+  if (FTable <> nil) and (FTable.HeldIdx >= 0) then
+  begin
+    SetLength(HeldPoses, Length(HeldPoses) + 1);
+    HeldPoses[High(HeldPoses)] := Copy(ACommand.Target);
+  end;
+  Result := inherited DoSendMoveJoints(ACommand, AError);
+end;
+
 function TSynDriver.DoSendGripper(const ACommand: TAIRobotCommandInfo;
   out AError: string): Boolean;
 var
@@ -298,7 +313,8 @@ var
   EmptyDepth, TeachDepth: TAIDepthMap;
   Det: TAIDetectedObjects;
   M: TAIRobotModel;
-  SampleDir, Err, SrcText: string;
+  SampleDir, Err, SrcText, BenchFile: string;
+  BenchJ: TAIRobotJointDef;
   SL: TStringList;
   X, Y, I, J, PX, PY, InSaida: Integer;
   D: Double;
@@ -341,6 +357,44 @@ var
   function RunCode(const ASrc: string): Boolean;
   begin
     Result := Pas.Run(ASrc);
+  end;
+
+  { 05: tampa azul entre outras; ADir = para que lado a esteira anda }
+  procedure CheckCap(const ASrc: string; AX, AY, ARedX, ARedY: Double; ADir: Integer);
+  var K, N, Waves, Side: Integer; B: Double; TenCm: Boolean;
+  begin
+    Table.Clear;
+    Table.AddObj('vermelha', ARedX, ARedY, 14, 30, 19, 210, 40, 40);
+    Table.AddObj('tampa_azul', AX, AY, 14, 30, 19, 30, 70, 220);
+    ResetDriver;
+    SetLength(Drv.HeldPoses, 0);
+    Drops := 0;
+    RunOk := RunCode(ASrc);
+    Check(RunOk, Format('05 rodou (%.0f, %.0f): %s', [AX, AY, Pas.Message]));
+    Check(LogLines.IndexOf('Tchau!') >= 0, '05 deu tchau');
+    Check((Table.HeldIdx < 0) and (Drops = 0), '05 soltou na altura da mesa');
+    Check(Hypot(Table.Objs[1].X - AX, Table.Objs[1].Y - AY - 100 * ADir) < 6,
+      Format('05 tampa andou 10 cm do mesmo lado: %.1f, %.1f', [Table.Objs[1].X, Table.Objs[1].Y]));
+    Check((Table.Objs[0].X = ARedX) and (Table.Objs[0].Y = ARedY), '05 nao mexeu na tampa vermelha');
+    { tchau: base de um lado para o outro, com a tampa na garra e o braco no alto }
+    Waves := 0; Side := 0; TenCm := False;
+    for K := 0 to High(Drv.HeldPoses) do
+    begin
+      if (K > 0) and (Abs(Drv.HeldPoses[K][0] - Drv.HeldPoses[K - 1][0] - 100 * ADir) < 0.01) then
+      begin
+        TenCm := True;
+        for N := 1 to 3 do
+          if Abs(Drv.HeldPoses[K][N] - Drv.HeldPoses[K - 1][N]) > 0.01 then TenCm := False;
+      end;
+      B := Drv.HeldPoses[K][1];
+      if (Drv.HeldPoses[K][2] = 60) and (Abs(B) = 25) and (Sign(B) <> Side) then
+      begin
+        Check(M.ForwardKinematics(Drv.HeldPoses[K]).P.Z > 120, '05 acena no alto');
+        Inc(Waves); Side := Sign(B);
+      end;
+    end;
+    Check(Waves = 6, Format('05 tres acenos: %d', [Waves]));
+    Check(TenCm, '05 esteira andou 10 cm com a tampa na garra');
   end;
 
 begin
@@ -525,6 +579,54 @@ begin
     Check(not RunOk, 'camera perdida no meio interrompe');
     Check(Pos('Camera sem imagem', Pas.Message) > 0,
       'camera perdida mensagem: ' + Pas.Message);
+
+    { 10. 05_tampa_azul_tchau.mpas }
+    TeachModel('tampa_vermelha', 30, 19, 210, 40, 40);
+    TeachModel('tampa_azul', 30, 19, 30, 70, 220);
+    SrcText := LoadSample('05_tampa_azul_tchau.mpas');
+    CheckCap(SrcText, 160, -60, 215, 60, 1);
+    CheckCap(SrcText, 190, -20, 140, 0, 1);
+    { o lugar da frente esta ocupado: vai para o outro }
+    CheckCap(SrcText, 180, 10, 185, 105, -1);
+    Table.Clear;
+    Table.AddObj('vermelha', 170, 90, 14, 30, 19, 210, 40, 40);
+    Table.AddObj('vermelha', 170, -100, 14, 30, 19, 210, 40, 40);
+    Table.AddObj('tampa_azul', 170, 0, 14, 30, 19, 30, 70, 220);
+    ResetDriver;
+    SetLength(Drv.HeldPoses, 0);
+    Check(not RunCode(SrcText) and (Pos('lugar livre', Pas.Message) > 0) and (Length(Drv.HeldPoses) = 0),
+      '05 sem lugar livre nem pega a tampa: ' + Pas.Message);
+    Table.Clear;
+    Table.AddObj('vermelha', 160, -60, 14, 30, 19, 210, 40, 40);
+    ResetDriver;
+    Check(not RunCode(SrcText) and (Pos('Nao achei a tampa azul', Pas.Message) > 0),
+      '05 sem tampa azul para e avisa: ' + Pas.Message);
+    Table.Clear;
+    Table.AddObj('tampa_azul', 160, -60, 14, 30, 19, 30, 70, 220, True);
+    ResetDriver;
+    Check(not RunCode(SrcText) and (Pos('nao ficou no lugar', Pas.Message) > 0),
+      '05 tampa que escapou da garra nao conta como sucesso: ' + Pas.Message);
+
+    { 11. a mesma tarefa com o braco curto da bancada (ombro a 85 mm da mesa, 70 e 92 mm) }
+    BenchFile := SampleDir + '..' + PathDelim + 'perfis' + PathDelim + 'doctor_bancada.json';
+    Drv.Disconnect;
+    Check(M.LoadFromFile(BenchFile, Err) and Drv.SetModel(M), 'perfil da bancada: ' + Err);
+    Check(SameValue(M.Joints[1].Offset.Z, 85) and SameValue(M.Joints[3].Offset.X, 70) and SameValue(M.TcpOffset.X, 92) and
+      (M.AllowedMode = ramPhysicalAllowed), 'perfil da bancada tem as medidas do usuario');
+    CheckCap(SrcText, 120, -40, 190, 60, 1);
+    CheckCap(SrcText, 122, 50, 122, 130, -1);
+    { base apoiada direto na mesa: ombro a 50 mm }
+    Drv.Disconnect;
+    BenchJ := M.Joints[1]; BenchJ.Offset.Z := 50; M.Joints[1] := BenchJ;
+    Check(Drv.SetModel(M), 'bancada com o ombro a 50 mm');
+    CheckCap(SrcText, 125, -40, 200, 60, 1);
+    CheckCap(SrcText, 145, 0, 145, 80, -1);
+    Table.Clear;
+    Table.AddObj('tampa_azul', 175, -40, 14, 30, 19, 30, 70, 220);
+    ResetDriver;
+    SetLength(Drv.HeldPoses, 0);
+    Check(not RunCode(SrcText) and (Pos('nao alcanca', Pas.Message) > 0) and (Length(Drv.HeldPoses) = 0),
+      '05 tampa longe demais: avisa e nao tenta: ' + Pas.Message);
   finally
     SL.Free;
     EmptyImg.Free;

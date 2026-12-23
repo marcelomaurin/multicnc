@@ -36,7 +36,7 @@ type
     FSettings: TMAJoystickSettings;
     FDeviceID, FStatus: string;
     FLastPulse: QWord;
-    FOwnMotion: Boolean;
+    FOwnMotion, FMoving: Boolean;
     FPrevGripOpen, FPrevGripClose, FPrevRecord: Boolean;
     FOnMoveJoints: TMAJoystickMoveEvent;
     FOnGripper: TMAJoystickGripEvent;
@@ -53,6 +53,8 @@ type
       ManualSpeedScale: Double; NowMS: QWord);
     property Settings: TMAJoystickSettings read FSettings write SetSettings;
     property OwnMotion: Boolean read FOwnMotion;
+    { o robo ainda executa o ultimo envio: nao manda outro, so vigia a parada }
+    property Moving: Boolean read FMoving write FMoving;
     property Status: string read FStatus;
     property OnMoveJoints: TMAJoystickMoveEvent read FOnMoveJoints write FOnMoveJoints;
     property OnGripper: TMAJoystickGripEvent read FOnGripper write FOnGripper;
@@ -363,6 +365,7 @@ begin
     Exit;
   end;
 
+  if FOwnMotion and FMoving then Exit;
   if (FLastPulse <> 0) and (NowMS - FLastPulse < 80) then Exit;
 
   MaxSpdRatio := EnsureRange(ManualSpeedScale, 0.05, 1.0);

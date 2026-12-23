@@ -65,6 +65,7 @@ type
     FStopHold: Boolean;       // PARAR sem comando de parada: o movimento ainda termina na placa
     FHoldUntil: QWord;
     FEstimatedPose: TAIRobotJointValues;
+    FTrackSteps, FTrackMaxSteps: Integer;
     FOnTraffic: TMATrafficEvent;
     FLastSent: string;
     FChunkTargets: array of TAIRobotJointValues;
@@ -73,10 +74,16 @@ type
     FHeldPose: TAIRobotJointValues;   // onde termina o trecho interrompido que ja saiu
     FMaxChunkDeg: Double;
     FOnGuardCheck: TMASerialGuardCheckEvent;
+    FCorrections: TMAServoCorrections;
+    FBaseAxes: TMADialectAxes;        // eixos do dialeto sem a correcao dos servos
+    FCorrectionsPending: Boolean;
+    procedure ApplyCorrections;
+    function ServoReaches(const ATarget: TAIRobotJointValues; out AError: string): Boolean;
     procedure ChunkReached(const APose: TAIRobotJointValues);
     function GuardRefuses(out AReason: string; out AWait: Boolean): Boolean;
     procedure LinkData(const AData: string);
     procedure HandleLine(const ALine: string);
+    function ServoToJoint(AAxis: Integer; AAngle: Double): Double;
     procedure ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
     procedure ClearQueue;
     procedure ResetDoctorPose;
@@ -102,6 +109,10 @@ type
     { a ligacao passa a ser do driver (so desconectado) }
     procedure SetLink(ALink: TMALink);
     procedure SetDialect(ADialect: TMADialect);
+    { correcao medida pela camera, um item por junta do braco (sem a esteira).
+      Vale a partir do proximo movimento; nao move nada }
+    procedure SetServoCorrections(const ACorr: TMAServoCorrections);
+    property ServoCorrections: TMAServoCorrections read FCorrections;
     property Dialect: TMADialect read FDialect;
     property Link: TMALink read FLink;
     procedure Poll;
@@ -232,6 +243,66 @@ procedure TMASerialRobotDriver.SetDialect(ADialect: TMADialect);
 begin
   if State <> rdsDisconnected then raise Exception.Create('Troque o protocolo com o robo desconectado');
   FDialect.Assign(ADialect);
+  FBaseAxes := nil;
+  FCorrectionsPending := Length(FCorrections) > 0;
+end;
+
+procedure TMASerialRobotDriver.SetServoCorrections(const ACorr: TMAServoCorrections);
+begin
+  FCorrections := Copy(ACorr);
+  FCorrectionsPending := True;
+  if not Busy then ApplyCorrections;
+end;
+
+procedure TMASerialRobotDriver.ApplyCorrections;
+var I, J, Off: Integer; A, B: Double;
+begin
+  FCorrectionsPending := False;
+  if FBaseAxes = nil then FBaseAxes := Copy(FDialect.Axes);
+  FDialect.Axes := Copy(FBaseAxes);
+  Off := 0;
+  if (Model.JointCount > 0) and (Model.Joints[0].Kind = jkPrismatic) then Off := 1;
+  for I := 0 to Min(High(FCorrections), High(FBaseAxes)) do
+  begin
+    J := I + Off;
+    if not FCorrections[I].Active or (Abs(FCorrections[I].Scale) < 0.5) or (J >= Model.JointCount) then Continue;
+    with FBaseAxes[I] do
+    begin
+      A := Model.Joints[J].MinValue * Scale + Offset;
+      B := Model.Joints[J].MaxValue * Scale + Offset;
+    end;
+    { real = S * pedido + O, entao pedido = (real - O) / S }
+    FDialect.Axes[I].Scale := FBaseAxes[I].Scale / FCorrections[I].Scale;
+    FDialect.Axes[I].Offset := FBaseAxes[I].Offset -
+      FBaseAxes[I].Scale * FCorrections[I].Offset / FCorrections[I].Scale;
+    FDialect.Axes[I].Limited := True;
+    FDialect.Axes[I].MinOut := Min(A, B);
+    FDialect.Axes[I].MaxOut := Max(A, B);
+  end;
+  FLastPose := nil;   // o mesmo angulo agora pede outro valor: reenvia todas as juntas
+end;
+
+{ com a correcao, parte do curso da junta pode ficar fora do servo: recusa em vez
+  de parar antes e dizer que chegou }
+function TMASerialRobotDriver.ServoReaches(const ATarget: TAIRobotJointValues; out AError: string): Boolean;
+var I, Off: Integer; V, A, B: Double;
+begin
+  Result := True;
+  AError := '';
+  Off := 0;
+  if (Model.JointCount > 0) and (Model.Joints[0].Kind = jkPrismatic) then Off := 1;
+  for I := 0 to High(FDialect.Axes) do
+    with FDialect.Axes[I] do
+    begin
+      if not Limited or (Scale = 0) or (I + Off > High(ATarget)) then Continue;
+      V := ATarget[I + Off] * Scale + Offset;
+      if (V >= MinOut - 2 * Abs(Scale)) and (V <= MaxOut + 2 * Abs(Scale)) then Continue;
+      A := (MinOut - Offset) / Scale; B := (MaxOut - Offset) / Scale;
+      AError := Format('A junta %s nao chega a %.0f graus: com a correcao, o servo vai de %.0f a %.0f.',
+        [Model.Joints[I + Off].Name, JointToStdAngle(ATarget[I + Off]),
+         JointToStdAngle(Min(A, B)), JointToStdAngle(Max(A, B))]);
+      Exit(False);
+    end;
 end;
 
 function TMASerialRobotDriver.DriverCapabilities: TAIRobotCapabilities;
@@ -284,12 +355,17 @@ end;
 
 { setup() do firmware Doctor chama Retorna_Servos: servos 1..3 em 1 grau (-89) e garra fechada (120) }
 procedure TMASerialRobotDriver.ResetDoctorPose;
-var I: Integer;
+var I, Arm: Integer;
 begin
+  Arm := 0;
   SetLength(FEstimatedPose, Model.JointCount);
   for I := 0 to Model.JointCount - 1 do
-    if Model.Joints[I].Kind = jkPrismatic then FEstimatedPose[I] := Model.Joints[I].HomeValue
-    else FEstimatedPose[I] := EnsureRange(1 - MA_SERVO_CENTER, Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
+    if Model.Joints[I].Kind = jkPrismatic then FEstimatedPose[I] := Model.Joints[I].MinValue
+    else
+    begin
+      Inc(Arm);
+      FEstimatedPose[I] := EnsureRange(ServoToJoint(Arm, 1), Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
+    end;
   ReportPositions(FEstimatedPose, rpsUnknown);
   if Model.Gripper.Present then ReportGripper(Model.Gripper.MinValue);
 end;
@@ -307,6 +383,8 @@ begin
   FPartial := '';
   FActiveCmd := 0;
   FLastPose := nil;
+  FTrackSteps := 0;
+  FTrackMaxSteps := 0;
   Result := FLink.Open(AError);
   if not Result then Exit;
   FReadyAt := GetTickCount64 + QWord(Max(0, BootWaitMs));
@@ -400,6 +478,8 @@ begin
     AError := 'Aguarde o movimento interrompido terminar antes de enviar novo comando.';
     Exit(False);
   end;
+  if FCorrectionsPending then ApplyCorrections;
+  if not ServoReaches(ACommand.Target, AError) then Exit(False);
   { se for so esperar, o comando entra na fila e o Poll segura o envio }
   if GuardRefuses(GuardErr, Wait) and not Wait then
   begin
@@ -531,6 +611,15 @@ begin
   if Length(FPartial) > 4096 then FPartial := '';
 end;
 
+{ angulo do servo informado pela placa -> angulo da junta, com a correcao }
+function TMASerialRobotDriver.ServoToJoint(AAxis: Integer; AAngle: Double): Double;
+begin
+  if (AAxis >= 1) and (AAxis <= Length(FDialect.Axes)) and (FDialect.Axes[AAxis - 1].Scale <> 0) then
+    Result := (AAngle - FDialect.Axes[AAxis - 1].Offset) / FDialect.Axes[AAxis - 1].Scale
+  else
+    Result := AAngle - MA_SERVO_CENTER;
+end;
+
 procedure TMASerialRobotDriver.ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
 var
   I, ArmIdx: Integer;
@@ -546,7 +635,7 @@ begin
       Inc(ArmIdx);
       if ArmIdx = AAxis then
       begin
-        FEstimatedPose[I] := EnsureRange(AAngle - MA_SERVO_CENTER,
+        FEstimatedPose[I] := EnsureRange(ServoToJoint(AAxis, AAngle),
           Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
         ReportPositions(FEstimatedPose, rpsUnknown);
         Break;
@@ -582,11 +671,39 @@ begin
       ResetDoctorPose;
       Exit;
     end;
-    if Pos('MAN para ajuda', ALine) > 0 then
+    if (Pos('MAN para ajuda', ALine) > 0) or (Pos('ATIVABRACO', ALine) > 0) then
     begin
       FBootReady := True;
       FBootTimedOut := False;
       FReadyAt := GetTickCount64;
+    end
+    else if Copy(ALine, 1, 12) = 'POSFIMSERVA=' then
+    begin
+      if TryStrToInt(Trim(Copy(ALine, 13, MaxInt)), P) and (P > 0) then
+        FTrackMaxSteps := P;
+    end
+    else if Copy(ALine, 1, 9) = 'POSSERVA=' then
+    begin
+      if TryStrToInt(Trim(Copy(ALine, 10, MaxInt)), P) then
+      begin
+        FTrackSteps := P;
+        if (Length(FEstimatedPose) = Model.JointCount) and (Model.JointCount > 0) and
+          (Model.Joints[0].Kind = jkPrismatic) then
+        begin
+          if FTrackSteps <= 0 then
+            FEstimatedPose[0] := Model.Joints[0].MinValue
+          { a mesma escala dos comandos enviados; a proporcao do curso so sem ela }
+          else if SourceMmPerStep > 0 then
+            FEstimatedPose[0] := EnsureRange(Model.Joints[0].MinValue + FTrackSteps * SourceMmPerStep,
+              Model.Joints[0].MinValue, Model.Joints[0].MaxValue)
+          else if FTrackMaxSteps > 0 then
+            FEstimatedPose[0] := EnsureRange(
+              Model.Joints[0].MinValue + (FTrackSteps / FTrackMaxSteps) *
+              (Model.Joints[0].MaxValue - Model.Joints[0].MinValue),
+              Model.Joints[0].MinValue, Model.Joints[0].MaxValue);
+          ReportPositions(FEstimatedPose, rpsUnknown);
+        end;
+      end;
     end
     else if Copy(ALine, 1, 6) = 'BRACO:' then
     begin

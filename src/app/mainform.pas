@@ -106,6 +106,11 @@ type
     FResinNetBusy: Boolean;
     FResinJob: TResinJob;
     FHasResinJob: Boolean;
+    FContractHeader: TSuiteGCodeHeader;
+    FContractBounds: TSuiteBounds;
+    FLastToolNumber: Integer;
+    FLastToolName: string;
+    FLastToolDiameter: Double;
     SpRouterX, SpRouterY, SpRouterZ: TFloatSpinEdit;
     SpConfigHotendTemp, SpConfigBedTemp: TSpinEdit;
     BtnApplyTemps, BtnCooldownTemps: TSuiteButton;
@@ -3438,6 +3443,7 @@ begin
     end;
     Log(Format('Programa do %s: maquina Impressora 3D.', [IfThen(H.Origin <> '', H.Origin, 'fatiador')]));
   end;
+  FContractBounds.Valid := False;
   if Origin = soPrinter then
   begin
     if (H.Printer <> '') or (H.Material <> '') then
@@ -3477,9 +3483,28 @@ begin
       end;
       if HasContract then
       begin
+        FContractHeader := H;
+        FContractBounds := HB;
         Log(Format('Programa do %s: maquina CNC Router. Zero XY=%s Z=%s (%s).',
           [H.Origin, H.DatumXY, H.DatumZ,
            IfThen(H.DatumZ = 'TABLE', 'Z na mesa', 'Z no topo do material')], InvariantFS));
+        if H.ZeroText <> '' then
+          Log('Zero da peca: ' + H.ZeroText);
+        if (H.StageIndex > 0) or (H.ToolName <> '') then
+          Log(Format('Etapa %d/%d (%s) | Ferramenta T%d "%s" (D=%.2f mm).',
+            [Max(1, H.StageIndex), Max(1, H.StageCount), IfThen(H.StageName <> '', H.StageName, '-'),
+             Max(1, H.ToolNumber), H.ToolName, H.ToolDiameter], InvariantFS));
+        if (FLastToolNumber > 0) and (H.ToolName <> '') and
+           ((H.ToolNumber <> FLastToolNumber) or (H.ToolName <> FLastToolName) or
+            (Abs(H.ToolDiameter - FLastToolDiameter) > 0.01)) then
+          Log(Format('ATENCAO: Troque a ferramenta para T%d "%s" (D=%.2f mm) antes de iniciar.',
+            [Max(1, H.ToolNumber), H.ToolName, H.ToolDiameter], InvariantFS));
+        if H.ToolName <> '' then
+        begin
+          FLastToolNumber := Max(1, H.ToolNumber);
+          FLastToolName := H.ToolName;
+          FLastToolDiameter := H.ToolDiameter;
+        end;
         if (H.StockW > 0) and (H.StockH > 0) then
           Log(Format('Material %.1f x %.1f x %.1f mm. Leve a fresa ao ponto de zero, use Zero Workpiece e confira com Frame (Test).',
             [H.StockW, H.StockH, H.StockT], InvariantFS));
@@ -3773,7 +3798,7 @@ begin
 end;
 
 procedure TMainForm.FramingClick(Sender: TObject);
-var FramingGCode: TStringList; PowerS: Integer;
+var FramingGCode: TStringList; PowerS: Integer; FrameBounds: TGCodeBounds;
 begin
   if not Session.Connected then
   begin
@@ -3785,7 +3810,18 @@ begin
     Log('No program loaded for framing.');
     Exit;
   end;
-  if not Session.Bounds.HasMotion then
+  FrameBounds := Session.Bounds;
+  if FContractBounds.Valid then
+  begin
+    FrameBounds.HasMotion := True;
+    FrameBounds.MinX := FContractBounds.X0;
+    FrameBounds.MaxX := FContractBounds.X1;
+    FrameBounds.MinY := FContractBounds.Y0;
+    FrameBounds.MaxY := FContractBounds.Y1;
+    FrameBounds.MinZ := FContractBounds.Z0;
+    FrameBounds.MaxZ := FContractBounds.Z1;
+  end;
+  if not FrameBounds.HasMotion then
   begin
     Log('Could not determine program bounds for framing.');
     Exit;
@@ -3796,11 +3832,11 @@ begin
   else
     PowerS := 0;
 
-  FramingGCode := TGCodeAnalyzer.BuildFramingGCode(Session.Bounds,
+  FramingGCode := TGCodeAnalyzer.BuildFramingGCode(FrameBounds,
     Session.LaserSettings.FramingFeed, Session.LaserSettings.FramingLaser, PowerS);
   try
     Log(Format('Framing: X(%.2f..%.2f) Y(%.2f..%.2f) at %.0f mm/min | Laser: %s',
-      [Session.Bounds.MinX, Session.Bounds.MaxX, Session.Bounds.MinY, Session.Bounds.MaxY,
+      [FrameBounds.MinX, FrameBounds.MaxX, FrameBounds.MinY, FrameBounds.MaxY,
        Session.LaserSettings.FramingFeed,
        IfThen(Session.LaserSettings.FramingLaser, Format('ON in test mode (%.0f%% = S%d)', [Session.LaserSettings.FramingPower, PowerS]), 'OFF')],
       InvariantFS));

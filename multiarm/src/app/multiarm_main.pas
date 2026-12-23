@@ -23,15 +23,15 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ComCtrls,
-  Dialogs, LCLType, Clipbrd, IniFiles,
+  Dialogs, LCLType, Clipbrd, IniFiles, Menus,
   multisuite_controls, multisuite_icons, multisuite_i18n,
   airobot_model, airobot_driver, airobot_fakedriver,
   multiarm_catalog, multiarm_program, multiarm_runner, multiarm_view, multiarm_camview, multiarm_doctor_track,
   multiarm_protocol, multiarm_script, multiarm_serialdriver, multiarm_seriallink, multiarm_cmdeditor,
   multiarm_vision, airobot_tablecal, airobot_objects, airobot_kinematics,
-  multiarm_pascal, multiarm_ide, multiarm_guard,
+  multiarm_pascal, multiarm_ide, multiarm_guard, multiarm_audit,
   aijoystick, multiarm_joystick,
-  multisuite_paths, multicnc_chatgpt_serial, multiarm_i18n;
+  multisuite_paths, multicnc_chatgpt_serial, multiarm_servocalform, multiarm_liveform, multiarm_i18n;
 
 const
   MA_APP_VERSION = '0.1.0.0';
@@ -76,6 +76,8 @@ type
     FDriverIds: array of string;
     FScriptFile: string;
     Timer: TTimer;
+    MainMenuBar: TMainMenu;
+    MenuFile, MenuDevice, MenuWebcam, MenuKinect, MenuSettings, MenuAbout: TMenuItem;
     Header: TSuiteHeader;
     Pages: TPageControl;
     Nav: array[0..MA_STEP_COUNT - 1] of TSuiteButton;
@@ -95,6 +97,8 @@ type
     FIdeServer: TMAIdeServer;
     FVisionStore: TMAVisionStore;
     FGuard: TMAMotionGuard;
+    FCalForm: TMAServoCalForm;
+    FLiveForm: TMALiveForm;
     FPascalRunner: TMAPascal;
     FIdeDialog: TForm;
     GuardSideLbl, GuardPageLbl: TLabel;
@@ -155,7 +159,9 @@ type
     ScriptLineLbl: TLabel;
     PascalCheckBtn, PascalRunBtn, PascalPauseBtn: TSuiteButton;
     { visao }
-    CamBox, CamKindBox, DetAreaBox: TComboBox;
+    CamBox, CamKindBox, CamDeviceBox, DetAreaBox: TComboBox;
+    CamSourceLbl: TLabel;
+    CamBrowseBtn: TSuiteButton;
     CamNameEdit, CamSourceEdit, CalXEdit, CalYEdit, AreaNameEdit, AreaLineEdit,
       ObjNameEdit, ObjHeightEdit, DetHeightEdit,
       TrajXEdit, TrajYEdit, TrajZEdit, TrajSafeZEdit: TEdit;
@@ -167,6 +173,7 @@ type
     function Field(AParent: TWinControl; const ACaption, AValue: string; Y: Integer): TEdit;
     function Combo(AParent: TWinControl; const ACaption: string; Y: Integer): TComboBox;
     procedure BuildSidebar(S: TPanel);
+    procedure BuildMainMenu;
     procedure BuildFooter;
     procedure BuildBar(B: TPanel);
     procedure BuildRobotPage(S: TScrollBox);
@@ -292,7 +299,22 @@ type
     procedure ScriptTransCopyClick(Sender: TObject);
     procedure CamViewToggleClick(Sender: TObject);
     procedure CamBoxChange(Sender: TObject);
+    procedure CamKindChange(Sender: TObject);
+    procedure CamDeviceChange(Sender: TObject);
     procedure CamBrowseClick(Sender: TObject);
+    procedure MenuSelectWebcamClick(Sender: TObject);
+    procedure MenuSelectKinectClick(Sender: TObject);
+    procedure MenuSelectFileCamClick(Sender: TObject);
+    procedure MenuRefreshDevicesClick(Sender: TObject);
+    procedure ExitMenuClick(Sender: TObject);
+    procedure SettingsMenuClick(Sender: TObject);
+    function CalDriver: TAIRobotDriver;
+    function CalModel: TAIRobotModel;
+    function CalMayStart(out AReason: string): Boolean;
+    procedure CalBusyChanged(Sender: TObject);
+    procedure AuditMenuClick(Sender: TObject);
+    procedure RefreshCamDeviceBox;
+    procedure SyncCamSourceControls;
     procedure VisionSaveCamClick(Sender: TObject);
     procedure VisionCaptureClick(Sender: TObject);
     procedure VisionCalModeClick(Sender: TObject);
@@ -327,6 +349,10 @@ type
     function OpenFile(const AFileName: string): Boolean;
     { usados pelos botoes e pelo teste de interface (tests/test_multiarm_ui) }
     procedure ShowStep(N: Integer);
+    procedure ServoCalClick(Sender: TObject);
+    procedure LiveClick(Sender: TObject);
+    property ServoCalForm: TMAServoCalForm read FCalForm;
+    property LiveForm: TMALiveForm read FLiveForm;
     procedure DemoClick(Sender: TObject);
     procedure EnableToggleClick(Sender: TObject);
     procedure StopClick(Sender: TObject);
@@ -377,9 +403,17 @@ type
     property VisionSaveBlocked: Boolean read FVisionSaveBlocked;
     property CameraView: TMACameraView read CamView;
     property PascalRunner: TMAPascal read FPascalRunner;
+    property MmStepEdit: TEdit read FwMmStepEdit;
     property VisionCamNameEdit: TEdit read CamNameEdit;
     property VisionCamKindBox: TComboBox read CamKindBox;
+    property VisionCamDeviceBox: TComboBox read CamDeviceBox;
     property VisionCamSourceEdit: TEdit read CamSourceEdit;
+    property MainMenu: TMainMenu read MainMenuBar;
+    property WebcamMenu: TMenuItem read MenuWebcam;
+    property KinectMenu: TMenuItem read MenuKinect;
+    procedure RefreshDeviceMenus;
+    function SelectCameraDevice(AKind: TMACameraSourceKind; AIndex: Integer;
+      const ALabel: string = ''): Boolean;
     property VisionCalXEdit: TEdit read CalXEdit;
     property VisionCalYEdit: TEdit read CalYEdit;
     property VisionAreaNameEdit: TEdit read AreaNameEdit;
@@ -401,6 +435,7 @@ type
     property Driver: TAIRobotDriver read FDriver;
     property Runner: TMARunner read FRunner;
     property BreakCheck: TCheckBox read StepBreakBox;
+    property SpeedField: TEdit read StepSpeedEdit;
     procedure UndoSequence;
     procedure RedoSequence;
     property JoyControl: TMAJoystickControl read FJoyControl;
@@ -439,6 +474,10 @@ var
   MACreateSerialLink: TMACreateSerialLinkFunc = nil;
 
 function MultiArmSamplesDir(const AAppDir: string): string;
+
+var
+  { testes: a janela do MultiArm esta na frente? }
+  AppJoyWindowActiveHook: function: Boolean = nil;
 
 implementation
 
@@ -566,6 +605,7 @@ begin
   AboutButton.SetLook(sbsSoft, clSuitePrimary, sikSearch);
   AboutButton.OnClick := @AboutClick;
 
+  BuildMainMenu;
   BuildFooter;
 
   Sidebar := TPanel.Create(Self);
@@ -654,6 +694,7 @@ begin
   FIdeServer.OnLog := @RunnerLog;
   RefreshVisionCombos;
   FUpdating := False;
+  MultiArmAudit.SetLogFile(SuiteConfigDir + 'auditarm.log');
   SelectCatalog(0);
   FProg.Modified := False;
   Log(Format('MultiArm %s. %s', [MA_APP_VERSION, SuiteTr('Robo desconectado e desabilitado. Equipamento na etapa 2 Conexao; ' +
@@ -661,11 +702,13 @@ begin
   ShowStep(PAGE_ROBOT);
   UpdateHeader;
   LoadSettings;
+  MultiArmAudit.Write(acSystem, 'INICIO', 'MultiArm ' + MA_APP_VERSION);
   Timer.Enabled := True;
 end;
 
 destructor TMultiArmForm.Destroy;
 begin
+  MultiArmAudit.Write(acSystem, 'ENCERRAMENTO', '');
   if Timer <> nil then Timer.Enabled := False;
   if FIdeServer <> nil then
   begin
@@ -677,6 +720,8 @@ begin
     end;
   end;
   if FPascalRunner <> nil then FPascalRunner.Stop;
+  FreeAndNil(FCalForm);
+  FreeAndNil(FLiveForm);
   FreeAndNil(FPascalRunner);
   FreeAndNil(FIdeServer);
   FreeAndNil(FJoyControl);
@@ -695,6 +740,44 @@ begin
   FTrackReader.Free;
   FLib.Free;
   inherited Destroy;
+end;
+
+procedure TMultiArmForm.BuildMainMenu;
+
+  function Item(AParent: TMenuItem; const ACaption: string; AClick: TNotifyEvent;
+    AShortCut: TShortCut = 0): TMenuItem;
+  begin
+    Result := TMenuItem.Create(MainMenuBar);
+    Result.Caption := ACaption;
+    Result.OnClick := AClick;
+    Result.ShortCut := AShortCut;
+    AParent.Add(Result);
+  end;
+
+begin
+  MainMenuBar := TMainMenu.Create(Self);
+  Menu := MainMenuBar;
+
+  MenuFile := Item(MainMenuBar.Items, SuiteTr('Arquivo'), nil);
+  Item(MenuFile, SuiteTr('Abrir...'), @OpenClick, ShortCut(VK_O, [ssCtrl]));
+  Item(MenuFile, SuiteTr('Salvar'), @SaveClick, ShortCut(VK_S, [ssCtrl]));
+  Item(MenuFile, SuiteTr('Salvar como...'), @SaveAsClick, ShortCut(VK_S, [ssCtrl, ssShift]));
+
+  MenuSettings := Item(MainMenuBar.Items, SuiteTr('Configuracoes'), nil);
+  Item(MenuSettings, SuiteTr('Parametros...'), @SettingsMenuClick);
+  Item(MenuSettings, SuiteTr('Calibrar servos pela camera...'), @ServoCalClick);
+  Item(MenuSettings, SuiteTr('Camera ao vivo e gravacao...'), @LiveClick);
+  MenuDevice := Item(MenuSettings, SuiteTr('Dispositivo'), nil);
+  MenuWebcam := Item(MenuDevice, SuiteTr('Webcam'), nil);
+  MenuKinect := Item(MenuDevice, SuiteTr('Kinect'), nil);
+  Item(MenuDevice, SuiteTr('Arquivo de imagem...'), @MenuSelectFileCamClick);
+  Item(MenuDevice, '-', nil);
+  Item(MenuDevice, SuiteTr('Atualizar dispositivos'), @MenuRefreshDevicesClick);
+  Item(MenuSettings, SuiteTr('Editor de comandos...'), @EditCommandsClick);
+  Item(MenuSettings, SuiteTr('Auditoria (auditarm.log)...'), @AuditMenuClick);
+
+  MenuAbout := Item(MainMenuBar.Items, SuiteTr('Sobre'), @AboutClick);
+  Item(MainMenuBar.Items, SuiteTr('Sair'), @ExitMenuClick, ShortCut(VK_F4, [ssAlt]));
 end;
 
 procedure TMultiArmForm.BuildSidebar(S: TPanel);
@@ -1037,8 +1120,18 @@ begin
   CamKindBox.Items.Add('Webcam');
   CamKindBox.Items.Add('Kinect');
   CamKindBox.ItemIndex := 0;
-  CamSourceEdit := Field(S, 'Arquivo de imagem ou indice (0, 1...)', '', 246);
-  Btn(S, 'Procurar...', 16, 302, 140, sikFolder, @CamBrowseClick);
+  CamKindBox.OnChange := @CamKindChange;
+  CamSourceLbl := Lbl(S, 'Arquivo de imagem ou indice (0, 1...)', 16, 246, 290, 18);
+  CamSourceEdit := TEdit.Create(Self);
+  CamSourceEdit.Parent := S;
+  CamSourceEdit.SetBounds(16, 266, 290, 28);
+  CamDeviceBox := TComboBox.Create(Self);
+  CamDeviceBox.Parent := S;
+  CamDeviceBox.SetBounds(16, 266, 290, 30);
+  CamDeviceBox.Style := csDropDownList;
+  CamDeviceBox.Visible := False;
+  CamDeviceBox.OnChange := @CamDeviceChange;
+  CamBrowseBtn := Btn(S, 'Procurar...', 16, 302, 140, sikFolder, @CamBrowseClick);
   Btn(S, 'Salvar', 166, 302, 140, sikSave, @VisionSaveCamClick);
   Btn(S, 'Capturar', 16, 342, 290, sikEye, @VisionCaptureClick)
     .SetLook(sbsSolid, clSuitePrimary, sikEye);
@@ -1643,6 +1736,8 @@ begin
     UpdateControls;
   end;
   FRunner.Poll;
+  if FCalForm <> nil then FCalForm.Poll;
+  if FLiveForm <> nil then FLiveForm.Poll;
   if FJoySettings.Enabled and (FJoystick <> nil) and (FJoyControl <> nil) then
   begin
     FJoystick.DeviceID := FJoySettings.DeviceID;
@@ -1732,6 +1827,7 @@ end;
 procedure TMultiArmForm.DriverFault(Sender: TObject; const AMessage: string);
 begin
   Log(Format(SuiteTr('FALHA: %s'), [AMessage]));
+  MultiArmAudit.Write(acConnection, 'FALHA', AMessage);
   SetStatus(Format(SuiteTr('Falha: %s. Reconheca a falha (etapa 2) e habilite de novo.'), [AMessage]), 3);
   UpdateControls;
 end;
@@ -1819,6 +1915,8 @@ begin
   UpdateGuardUI;
   UpdateControls;
   UpdateHeader;
+  SyncCamSourceControls;
+  RefreshDeviceMenus;
 end;
 
 procedure TMultiArmForm.FormShowUI(Sender: TObject);
@@ -1851,6 +1949,7 @@ begin
     if FIdeServer <> nil then FIdeServer.StopServer;
     if FPascalRunner <> nil then FPascalRunner.Stop;
     if FRunner <> nil then FRunner.Stop;
+    if FCalForm <> nil then FCalForm.Cancel(SuiteTr('Ensaio cancelado.'));
     if (FDriver <> nil) and (FDriver.State <> rdsDisconnected) then FDriver.Disconnect;
   end;
 end;
@@ -1872,6 +1971,7 @@ begin
   LoadStepEditor;
   FProg.Modified := False;
   UpdateHeader;
+  MultiArmAudit.Write(acFile, 'NOVO', FProg.Profile.ModelName);
   SetStatus(Format(SuiteTr('Nova sequencia para %s. Use a etapa 3 para ensinar as posicoes.'), [FProg.Profile.ModelName]));
 end;
 
@@ -1904,6 +2004,7 @@ begin
   FProg.Modified := False;
   UpdateHeader;
   Log(Format(SuiteTr('Aberto: %s'), [AFileName]));
+  MultiArmAudit.Write(acFile, 'ABRIR', AFileName);
   SetStatus(Format(SuiteTr('"%s": %d passo(s) para %s.'), [FProg.Name, FProg.Count, FProg.Profile.ModelName]), 1);
   Result := True;
 end;
@@ -1949,6 +2050,7 @@ begin
   end;
   UpdateHeader;
   Log(Format(SuiteTr('Salvo: %s'), [FFileName]));
+  MultiArmAudit.Write(acFile, 'SALVAR', FFileName);
   SetStatus(Format(SuiteTr('Sequencia salva em %s.'), [ExtractFileName(FFileName)]), 1);
 end;
 
@@ -2191,6 +2293,8 @@ begin
       if Ini.ReadString('arm', 'driver', MA_DRIVER_DOCTOR) = MA_DRIVER_TRANSLATED then
         CreateDriver(MA_DRIVER_TRANSLATED);
       FMNote2Exe := Trim(Ini.ReadString('ide', 'mnote2', ''));
+      MultiArmAudit.LoadFromIni(Ini);
+      MultiArmAudit.SetLogFile(SuiteConfigDir + 'auditarm.log');
     finally Ini.Free; end;
     ApplyJoystickSettings(LoadMAJoystickSettings(JoySettingsFile));
   except
@@ -2212,6 +2316,7 @@ begin
         Ini.WriteString('arm', 'driver', FDriverIds[DriverBox.ItemIndex]);
       if Trim(FMNote2Exe) <> '' then
         Ini.WriteString('ide', 'mnote2', FMNote2Exe);
+      MultiArmAudit.SaveToIni(Ini);
     finally Ini.Free; end;
     SaveMAJoystickSettings(JoySettingsFile, FJoySettings);
   except on E: Exception do Log(Format(SuiteTr('Nao foi possivel gravar as preferencias: %s'), [E.Message])); end;
@@ -2612,6 +2717,7 @@ begin
     if not SetupRealDriver then Exit;
   end;
   FDriver.SetModel(FProg.Profile);
+  ApplySavedServoCal(FDriver, FProg.Profile);
   if FDriver.Connect then
   begin
     FBootTimeoutWarned := False;
@@ -2637,6 +2743,7 @@ begin
   FDriver.Disconnect;
   FTarget := CurrentPose;
   Log('Desconectado.');
+  MultiArmAudit.Write(acConnection, 'DESCONECTAR', '');
   SetStatus('Desconectado.');
   UpdateControls;
 end;
@@ -2677,6 +2784,7 @@ begin
   FRunner.Stop;
   FDriver.Disable;
   Log('Robo desabilitado.');
+  MultiArmAudit.Write(acConnection, 'DESABILITAR', '');
   SetStatus('Robo desabilitado.');
   UpdateControls;
 end;
@@ -2727,9 +2835,11 @@ begin
   if (FIdeServer <> nil) and (FIdeServer.PascalRunner <> nil) then FIdeServer.PascalRunner.Stop;
   if FPascalRunner <> nil then FPascalRunner.Stop;
   if FRunner <> nil then FRunner.Stop;
+  if FCalForm <> nil then FCalForm.Cancel(SuiteTr('Parado pelo operador.'));
   if FDriver <> nil then FDriver.Stop;
   FTargetDirty := False;
   Log('PARAR acionado pelo operador.');
+  MultiArmAudit.Write(acSafety, 'PARAR', 'Acionado pelo operador');
   if (FDriver is TMASerialRobotDriver) and (not FDriver.Simulated) and
     (not TMASerialRobotDriver(FDriver).SupportsStopCommand) then
     SetStatus('Envio parado. O movimento atual termina no equipamento; emergencia e na parada fisica.', 2)
@@ -2795,7 +2905,10 @@ begin
   if FDriver.CommandInfo(Id, Info) and (Info.Status = rcsRejected) then
     SetStatus(Format(SuiteTr('Movimento recusado: %s'), [Info.Message]), 3)
   else
+  begin
+    MultiArmAudit.Write(acMotion, 'MOVER_ALVO', StepSummary(MoveStep('', FTarget, 1)));
     SetStatus('Movendo para o alvo...');
+  end;
 end;
 
 procedure TMultiArmForm.HomeClick(Sender: TObject);
@@ -2875,7 +2988,6 @@ var I: Integer; S: TMAStep; V: Double; Msg: string;
 begin
   I := SelectedStep;
   if I < 0 then begin SetStatus('Selecione um passo na lista SEQUENCIA.', 2); Exit; end;
-  FProg.PushUndo;
   S := FProg[I];
   S.Name := Trim(StepNameEdit.Text);
   case S.Kind of
@@ -2912,6 +3024,7 @@ begin
     SetStatus(Format(SuiteTr('Atencao: %s'), [Msg]), 2)
   else
     SetStatus(Format(SuiteTr('Passo %d atualizado.'), [I + 1]), 1);
+  FProg.PushUndo;   { so depois de conferir: valor recusado nao gasta o desfazer }
   FProg[I] := S;
   RefreshStepList;
   LoadStepEditor;
@@ -3471,6 +3584,7 @@ procedure TMultiArmForm.IdeStopRequested(Sender: TObject);
 begin
   if FIdeDialog <> nil then FIdeDialog.ModalResult := mrNo;
   if FRunner <> nil then FRunner.Stop;
+  if FCalForm <> nil then FCalForm.Cancel(SuiteTr('Parado pelo operador.'));
   if FDriver <> nil then FDriver.Stop;
   FTargetDirty := False;
   UpdateControls;
@@ -3500,6 +3614,7 @@ function TMultiArmForm.MotionBusy: Boolean;
 begin
   Result := ((FRunner <> nil) and FRunner.Busy) or
             ((FIdeServer <> nil) and FIdeServer.Busy) or
+            ((FCalForm <> nil) and FCalForm.Busy) or
             ((FPascalRunner <> nil) and FPascalRunner.Busy);
 end;
 
@@ -3521,6 +3636,7 @@ var GuardErr: string;
 begin
   Result := FVisionCapturing or ((FRunner <> nil) and FRunner.Busy) or
             ((FPascalRunner <> nil) and FPascalRunner.Busy) or
+            ((FCalForm <> nil) and FCalForm.Busy) or
             ((FGuard <> nil) and FGuard.Enabled and (FGuard.MotionReady(GuardErr) = mrStop));
 end;
 
@@ -3662,8 +3778,16 @@ end;
 
 procedure TMultiArmForm.DriverTraffic(Sender: TObject; AOutgoing: Boolean; const ALine: string);
 begin
-  if AOutgoing then Log('> ' + ALine)
-  else if Copy(ALine, 1, 6) <> 'BRACO:' then Log('< ' + ALine);
+  if AOutgoing then
+  begin
+    Log('> ' + ALine);
+    MultiArmAudit.Write(acSerial, 'TX', ALine);
+  end
+  else if Copy(ALine, 1, 6) <> 'BRACO:' then
+  begin
+    Log('< ' + ALine);
+    MultiArmAudit.Write(acSerial, 'RX', ALine);
+  end;
 end;
 
 function TMultiArmForm.ConfirmPhysicalProfile: Boolean;
@@ -4169,6 +4293,479 @@ begin
     else
       GuardAreaBox.ItemIndex := -1;   // quem escolhe a zona e o operador
   end;
+  SyncCamSourceControls;
+  RefreshDeviceMenus;
+end;
+
+procedure TMultiArmForm.SyncCamSourceControls;
+var
+  IsFile: Boolean;
+begin
+  if (CamKindBox = nil) or (CamSourceEdit = nil) then Exit;
+  IsFile := CamKindBox.ItemIndex = 0;
+  CamSourceEdit.Visible := IsFile;
+  if CamDeviceBox <> nil then CamDeviceBox.Visible := not IsFile;
+  if CamSourceLbl <> nil then
+  begin
+    if IsFile then CamSourceLbl.Caption := SuiteTr('Arquivo de imagem')
+    else CamSourceLbl.Caption := SuiteTr('Dispositivo (webcam / Kinect)');
+  end;
+  if CamBrowseBtn <> nil then
+  begin
+    if IsFile then CamBrowseBtn.Caption := SuiteTr('Procurar...')
+    else CamBrowseBtn.Caption := SuiteTr('Atualizar');
+  end;
+  if not IsFile then RefreshCamDeviceBox;
+end;
+
+procedure TMultiArmForm.RefreshCamDeviceBox;
+var
+  K: TMACameraSourceKind;
+  Devs: TStringList;
+  I, TargetIdx, MatchRow: Integer;
+begin
+  if (CamDeviceBox = nil) or (CamKindBox = nil) then Exit;
+  if CamKindBox.ItemIndex = 2 then K := mckKinectV1
+  else if CamKindBox.ItemIndex = 1 then K := mckWebcam
+  else Exit;
+  TargetIdx := StrToIntDef(Trim(CamSourceEdit.Text), 0);
+  Devs := TStringList.Create;
+  try
+    ListAppCameraDevices(K, Devs);
+    CamDeviceBox.Items.BeginUpdate;
+    try
+      CamDeviceBox.Items.Clear;
+      MatchRow := -1;
+      for I := 0 to Devs.Count - 1 do
+      begin
+        CamDeviceBox.Items.Add(Devs[I]);
+        if ParseCameraDeviceIndex(Devs[I], -1) = TargetIdx then
+          MatchRow := I;
+      end;
+      if CamDeviceBox.Items.Count = 0 then
+      begin
+        CamDeviceBox.Items.Add(Format(SuiteTr('%d - Padrao (nenhum detectado)'), [TargetIdx]));
+        MatchRow := 0;
+      end
+      else if MatchRow < 0 then
+      begin
+        MatchRow := 0;
+        CamSourceEdit.Text := IntToStr(ParseCameraDeviceIndex(CamDeviceBox.Items[0], 0));
+      end;
+      CamDeviceBox.ItemIndex := MatchRow;
+    finally
+      CamDeviceBox.Items.EndUpdate;
+    end;
+  finally
+    Devs.Free;
+  end;
+end;
+
+procedure TMultiArmForm.CamKindChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  if (CamKindBox <> nil) and (CamKindBox.ItemIndex in [1, 2]) then
+    if StrToIntDef(Trim(CamSourceEdit.Text), -1) < 0 then
+      CamSourceEdit.Text := '0';
+  SyncCamSourceControls;
+end;
+
+procedure TMultiArmForm.CamDeviceChange(Sender: TObject);
+var
+  Idx: Integer;
+begin
+  if FUpdating or (CamDeviceBox = nil) or (CamDeviceBox.ItemIndex < 0) then Exit;
+  Idx := ParseCameraDeviceIndex(CamDeviceBox.Text, 0);
+  if CamSourceEdit <> nil then CamSourceEdit.Text := IntToStr(Idx);
+end;
+
+procedure TMultiArmForm.RefreshDeviceMenus;
+var
+  Devs: TStringList;
+  ActiveCam: TMACameraEntry;
+  ActiveKind: TMACameraSourceKind;
+  ActiveIdx, I, DevIdx: Integer;
+  HasActive: Boolean;
+
+  procedure FillSub(AParent: TMenuItem; AKind: TMACameraSourceKind;
+    const AEmptyText: string; AHandler: TNotifyEvent);
+  var
+    MI: TMenuItem;
+    J: Integer;
+  begin
+    if AParent = nil then Exit;
+    AParent.Clear;
+    Devs.Clear;
+    ListAppCameraDevices(AKind, Devs);
+    if Devs.Count = 0 then
+    begin
+      MI := TMenuItem.Create(AParent);
+      MI.Caption := SuiteTr(AEmptyText);
+      MI.Enabled := False;
+      AParent.Add(MI);
+      Exit;
+    end;
+    for J := 0 to Devs.Count - 1 do
+    begin
+      DevIdx := ParseCameraDeviceIndex(Devs[J], J);
+      MI := TMenuItem.Create(AParent);
+      MI.Caption := Devs[J];
+      MI.Tag := DevIdx;
+      MI.RadioItem := True;
+      MI.Checked := HasActive and (ActiveKind = AKind) and (ActiveIdx = DevIdx);
+      MI.OnClick := AHandler;
+      AParent.Add(MI);
+    end;
+  end;
+
+begin
+  if (MenuWebcam = nil) and (MenuKinect = nil) then Exit;
+  HasActive := False;
+  ActiveKind := mckFile;
+  ActiveIdx := 0;
+  if (FVisionStore <> nil) and (CamBox <> nil) and (CamBox.Text <> '') then
+  begin
+    ActiveCam := FVisionStore.FindCamera(CamBox.Text);
+    if ActiveCam <> nil then
+    begin
+      HasActive := True;
+      ActiveKind := ActiveCam.Kind;
+      ActiveIdx := ActiveCam.CameraIndex;
+    end;
+  end;
+  if not HasActive and (CamKindBox <> nil) then
+  begin
+    if CamKindBox.ItemIndex = 1 then
+    begin
+      HasActive := True;
+      ActiveKind := mckWebcam;
+      ActiveIdx := StrToIntDef(Trim(CamSourceEdit.Text), 0);
+    end
+    else if CamKindBox.ItemIndex = 2 then
+    begin
+      HasActive := True;
+      ActiveKind := mckKinectV1;
+      ActiveIdx := StrToIntDef(Trim(CamSourceEdit.Text), 0);
+    end;
+  end;
+  Devs := TStringList.Create;
+  try
+    FillSub(MenuWebcam, mckWebcam, '(nenhuma webcam detectada)', @MenuSelectWebcamClick);
+    FillSub(MenuKinect, mckKinectV1, '(nenhum Kinect detectado)', @MenuSelectKinectClick);
+  finally
+    Devs.Free;
+  end;
+  if MenuWebcam <> nil then
+    MenuWebcam.Checked := HasActive and (ActiveKind = mckWebcam);
+  if MenuKinect <> nil then
+    MenuKinect.Checked := HasActive and (ActiveKind = mckKinectV1);
+  I := 0;
+  if I < 0 then Exit;
+end;
+
+function TMultiArmForm.SelectCameraDevice(AKind: TMACameraSourceKind;
+  AIndex: Integer; const ALabel: string): Boolean;
+var
+  CamName, Desc: string;
+begin
+  Result := False;
+  if VisionLocked then Exit;
+  if CamNameEdit <> nil then CamName := Trim(CamNameEdit.Text)
+  else CamName := '';
+  if (CamName = '') and (CamBox <> nil) then CamName := Trim(CamBox.Text);
+  if CamName = '' then CamName := 'cam_mesa';
+  if ALabel <> '' then Desc := ALabel
+  else if AKind = mckKinectV1 then Desc := Format('Kinect %d', [AIndex])
+  else Desc := Format('Webcam %d', [AIndex]);
+  if VisionSaveCamera(CamName, AKind, AIndex, '') then
+  begin
+    SetStatus(Format(SuiteTr('Dispositivo selecionado: %s'), [Desc]), 1);
+    Log(Format(SuiteTr('Dispositivo de camera "%s": %s'), [CamName, Desc]));
+    MultiArmAudit.Write(acVision, 'DISPOSITIVO_CAMERA', CamName + ' -> ' + Desc);
+    Result := True;
+  end;
+end;
+
+procedure TMultiArmForm.MenuSelectWebcamClick(Sender: TObject);
+var
+  MI: TMenuItem;
+begin
+  if not (Sender is TMenuItem) then Exit;
+  MI := TMenuItem(Sender);
+  SelectCameraDevice(mckWebcam, MI.Tag, MI.Caption);
+end;
+
+procedure TMultiArmForm.MenuSelectKinectClick(Sender: TObject);
+var
+  MI: TMenuItem;
+begin
+  if not (Sender is TMenuItem) then Exit;
+  MI := TMenuItem(Sender);
+  SelectCameraDevice(mckKinectV1, MI.Tag, MI.Caption);
+end;
+
+procedure TMultiArmForm.MenuSelectFileCamClick(Sender: TObject);
+begin
+  if VisionLocked then Exit;
+  if CamKindBox <> nil then
+  begin
+    CamKindBox.ItemIndex := 0;
+    SyncCamSourceControls;
+  end;
+  CamBrowseClick(Sender);
+end;
+
+procedure TMultiArmForm.MenuRefreshDevicesClick(Sender: TObject);
+begin
+  RefreshCamDeviceBox;
+  RefreshDeviceMenus;
+  SetStatus(SuiteTr('Lista de dispositivos de camera atualizada.'), 1);
+end;
+
+procedure TMultiArmForm.ExitMenuClick(Sender: TObject);
+begin
+  Close;
+end;
+
+{ ---------------- calibracao dos servos pela camera ---------------- }
+
+function TMultiArmForm.CalDriver: TAIRobotDriver;
+begin
+  Result := FDriver;
+end;
+
+function TMultiArmForm.CalModel: TAIRobotModel;
+begin
+  Result := FProg.Profile;
+end;
+
+function TMultiArmForm.CalMayStart(out AReason: string): Boolean;
+begin
+  AReason := '';
+  Result := not MotionBusy and not FVisionCapturing and not FSerialBusy;
+  if not Result then AReason := SuiteTr('Pare a execucao antes de usar as ferramentas da camera.')
+  else Result := GuardAllowsMotion(AReason);
+end;
+
+procedure TMultiArmForm.CalBusyChanged(Sender: TObject);
+begin
+  UpdateControls;
+end;
+
+procedure TMultiArmForm.ServoCalClick(Sender: TObject);
+var H: TMAServoCalHost;
+begin
+  if (FCalForm <> nil) and (FCalForm.Visible or FCalForm.Busy) then
+  begin
+    FCalForm.Show;
+    Exit;
+  end;
+  FreeAndNil(FCalForm);   // perfil, cameras e idioma podem ter mudado
+  H := Default(TMAServoCalHost);
+  H.Driver := @CalDriver; H.Model := @CalModel;
+  H.Vision := FVisionStore;
+  H.MayStart := @CalMayStart; H.MayMove := @GuardAllowsMotion;
+  H.Confirm := @ConfirmConnect; H.Log := @Log;
+  H.StopClick := @StopClick; H.BusyChanged := @CalBusyChanged; H.ShowLive := @LiveClick;
+  FCalForm := TMAServoCalForm.CreateFor(nil, H);
+  FCalForm.Show;
+end;
+
+{ abre ja ligada: o clique do operador e o pedido para mostrar a camera }
+procedure TMultiArmForm.LiveClick(Sender: TObject);
+var H: TMAServoCalHost; Cam: string;
+begin
+  if (FLiveForm <> nil) and FLiveForm.Live then
+  begin
+    FLiveForm.Show;
+    Exit;
+  end;
+  FreeAndNil(FLiveForm);   // cameras e idioma podem ter mudado
+  H := Default(TMAServoCalHost);
+  H.Driver := @CalDriver; H.Model := @CalModel;
+  H.Vision := FVisionStore; H.Log := @Log; H.StopClick := @StopClick;
+  FLiveForm := TMALiveForm.CreateFor(nil, H);
+  FLiveForm.Show;
+  Cam := '';
+  if (FCalForm <> nil) and FCalForm.Visible then Cam := FCalForm.CameraField.Text;
+  FLiveForm.TurnOn(Cam);
+end;
+
+procedure TMultiArmForm.SettingsMenuClick(Sender: TObject);
+var
+  Dlg: TForm;
+  PortEd: TComboBox;
+  MmEd, MNoteEd: TEdit;
+  SimChk: TCheckBox;
+  SaveBtn, CancelBtn: TButton;
+begin
+  Dlg := TForm.CreateNew(Self, 1);
+  try
+    Dlg.Caption := SuiteTr('Parametros');
+    Dlg.Width := 480; Dlg.Height := 300;
+    Dlg.Position := poOwnerFormCenter;
+    Dlg.BorderStyle := bsDialog;
+    Dlg.Color := clSuiteCard;
+    Dlg.Font.Name := SUITE_FONT;
+    Dlg.Font.Size := 10;
+
+    Lbl(Dlg, SuiteTr('Porta serial padrao'), 20, 18, 200, 18);
+    PortEd := TComboBox.Create(Dlg);
+    PortEd.Parent := Dlg;
+    PortEd.SetBounds(20, 40, 210, 28);
+    if PortBox <> nil then
+    begin
+      PortEd.Items.Assign(PortBox.Items);
+      PortEd.Text := PortBox.Text;
+    end;
+
+    Lbl(Dlg, SuiteTr('Passo da esteira (mm/passo)'), 250, 18, 210, 18);
+    MmEd := TEdit.Create(Dlg);
+    MmEd.Parent := Dlg;
+    MmEd.SetBounds(250, 40, 210, 28);
+    if FwMmStepEdit <> nil then MmEd.Text := FwMmStepEdit.Text;
+
+    SimChk := TCheckBox.Create(Dlg);
+    SimChk.Parent := Dlg;
+    SimChk.SetBounds(20, 86, 440, 24);
+    SimChk.Caption := SuiteTr('Simulacao (sem equipamento)');
+    if SimBox <> nil then SimChk.Checked := SimBox.Checked;
+
+    Lbl(Dlg, SuiteTr('Executavel do MNote2 (IDE)'), 20, 124, 440, 18);
+    MNoteEd := TEdit.Create(Dlg);
+    MNoteEd.Parent := Dlg;
+    MNoteEd.SetBounds(20, 146, 440, 28);
+    MNoteEd.Text := FMNote2Exe;
+
+    SaveBtn := TButton.Create(Dlg);
+    SaveBtn.Parent := Dlg;
+    SaveBtn.SetBounds(250, 232, 100, 34);
+    SaveBtn.Caption := SuiteTr('Salvar');
+    SaveBtn.ModalResult := mrOk;
+    SaveBtn.Default := True;
+
+    CancelBtn := TButton.Create(Dlg);
+    CancelBtn.Parent := Dlg;
+    CancelBtn.SetBounds(360, 232, 100, 34);
+    CancelBtn.Caption := SuiteTr('Cancelar');
+    CancelBtn.ModalResult := mrCancel;
+    CancelBtn.Cancel := True;
+
+    if Dlg.ShowModal = mrOk then
+    begin
+      if PortBox <> nil then PortBox.Text := Trim(PortEd.Text);
+      if FwPortBox <> nil then FwPortBox.Text := Trim(PortEd.Text);
+      if FwMmStepEdit <> nil then FwMmStepEdit.Text := Trim(MmEd.Text);
+      FMNote2Exe := Trim(MNoteEd.Text);
+      if (SimBox <> nil) and (SimBox.Checked <> SimChk.Checked) and not MotionBusy then
+        SimBox.Checked := SimChk.Checked;
+      SaveSettings;
+      MultiArmAudit.Write(acSettings, 'PARAMETROS', 'Porta=' + Trim(PortEd.Text) + ' Sim=' + BoolToStr(SimChk.Checked, True));
+      SetStatus(SuiteTr('Parametros salvos.'), 1);
+    end;
+  finally
+    Dlg.Free;
+  end;
+end;
+
+procedure TMultiArmForm.AuditMenuClick(Sender: TObject);
+var
+  Dlg: TForm;
+  EnChk: TCheckBox;
+  CatChks: array[TMAAuditCategory] of TCheckBox;
+  C: TMAAuditCategory;
+  Y, Col: Integer;
+  PathLbl: TLabel;
+  LogView: TMemo;
+  ClearBtn, SaveBtn, CloseBtn: TButton;
+  Cfg: TMAAuditConfig;
+begin
+  Cfg := MultiArmAudit.Config;
+  Dlg := TForm.CreateNew(Self, 1);
+  try
+    Dlg.Caption := SuiteTr('Auditoria (auditarm.log)');
+    Dlg.Width := 680; Dlg.Height := 520;
+    Dlg.Position := poOwnerFormCenter;
+    Dlg.BorderStyle := bsDialog;
+    Dlg.Color := clSuiteCard;
+    Dlg.Font.Name := SUITE_FONT;
+    Dlg.Font.Size := 10;
+
+    EnChk := TCheckBox.Create(Dlg);
+    EnChk.Parent := Dlg;
+    EnChk.SetBounds(18, 16, 420, 24);
+    EnChk.Caption := SuiteTr('Ativar registro de auditoria (auditarm.log)');
+    EnChk.Checked := Cfg.Enabled;
+
+    PathLbl := Lbl(Dlg, Cfg.LogFile, 18, 44, 644, 18);
+    PathLbl.Font.Color := clSuiteMuted;
+
+    Col := 0;
+    Y := 72;
+    for C := Low(TMAAuditCategory) to High(TMAAuditCategory) do
+    begin
+      CatChks[C] := TCheckBox.Create(Dlg);
+      CatChks[C].Parent := Dlg;
+      CatChks[C].SetBounds(18 + Col * 324, Y, 314, 24);
+      CatChks[C].Caption := SuiteTr(AuditCategoryTitle(C));
+      CatChks[C].Checked := C in Cfg.Categories;
+      if Col = 0 then Col := 1
+      else begin Col := 0; Inc(Y, 26); end;
+    end;
+    if Col = 1 then Inc(Y, 26);
+
+    Lbl(Dlg, SuiteTr('Ultimos registros'), 18, Y + 6, 300, 18);
+    LogView := TMemo.Create(Dlg);
+    LogView.Parent := Dlg;
+    LogView.SetBounds(18, Y + 28, 644, 464 - (Y + 28) - 12);
+    LogView.ReadOnly := True;
+    LogView.ScrollBars := ssBoth;
+    LogView.WordWrap := False;
+    LogView.Font.Name := 'Consolas';
+    LogView.Font.Size := 9;
+    LogView.Lines.Text := MultiArmAudit.ReadTail(200);
+
+    ClearBtn := TButton.Create(Dlg);
+    ClearBtn.Parent := Dlg;
+    ClearBtn.SetBounds(18, 472, 120, 34);
+    ClearBtn.Caption := SuiteTr('Limpar log');
+    ClearBtn.ModalResult := mrRetry;
+
+    SaveBtn := TButton.Create(Dlg);
+    SaveBtn.Parent := Dlg;
+    SaveBtn.SetBounds(452, 472, 100, 34);
+    SaveBtn.Caption := SuiteTr('Salvar');
+    SaveBtn.ModalResult := mrOk;
+    SaveBtn.Default := True;
+
+    CloseBtn := TButton.Create(Dlg);
+    CloseBtn.Parent := Dlg;
+    CloseBtn.SetBounds(562, 472, 100, 34);
+    CloseBtn.Caption := SuiteTr('Fechar');
+    CloseBtn.ModalResult := mrCancel;
+    CloseBtn.Cancel := True;
+
+    case Dlg.ShowModal of
+      mrRetry:
+        begin
+          MultiArmAudit.Clear;
+          SetStatus(SuiteTr('Log de auditoria limpo.'), 1);
+        end;
+      mrOk:
+        begin
+          Cfg.Enabled := EnChk.Checked;
+          Cfg.Categories := [];
+          for C := Low(TMAAuditCategory) to High(TMAAuditCategory) do
+            if CatChks[C].Checked then Include(Cfg.Categories, C);
+          MultiArmAudit.Configure(Cfg);
+          SaveSettings;
+          MultiArmAudit.Write(acSettings, 'AUDITORIA', 'Opcoes atualizadas');
+          SetStatus(SuiteTr('Opcoes de auditoria salvas.'), 1);
+        end;
+    end;
+  finally
+    Dlg.Free;
+  end;
 end;
 
 { a camera salva ou capturada passa a ser a escolhida; sem isso a tela voltava para
@@ -4192,6 +4789,13 @@ procedure TMultiArmForm.CamBrowseClick(Sender: TObject);
 var
   D: TOpenDialog;
 begin
+  if (CamKindBox <> nil) and (CamKindBox.ItemIndex in [1, 2]) then
+  begin
+    RefreshCamDeviceBox;
+    RefreshDeviceMenus;
+    SetStatus(SuiteTr('Lista de dispositivos de camera atualizada.'), 1);
+    Exit;
+  end;
   D := TOpenDialog.Create(Self);
   try
     D.Filter := SuiteTr('Imagens') + ' (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|*|*';
@@ -4199,6 +4803,7 @@ begin
     begin
       CamKindBox.ItemIndex := 0;
       CamSourceEdit.Text := D.FileName;
+      SyncCamSourceControls;
     end;
   finally
     D.Free;
@@ -5143,7 +5748,8 @@ end;
 
 procedure TMultiArmForm.JoyStop;
 begin
-  if (FDriver <> nil) and (FDriver.State = rdsEnabled) then
+  { rdsMoving incluido: soltar o botao no meio do movimento tem de parar o braco }
+  if (FDriver <> nil) and (FDriver.State in [rdsEnabled, rdsMoving]) then
     FDriver.Stop;
 end;
 
@@ -5152,8 +5758,13 @@ var
   ActivePageOk, RobotEn: Boolean;
 begin
   if FJoyControl = nil then Exit;
-  ActivePageOk := (FStep = PAGE_MANUAL) and (Visible or Application.Active);
-  RobotEn := (FDriver <> nil) and (FDriver.State = rdsEnabled);
+  { com outra janela ou um dialogo na frente o joystick nao move }
+  if Assigned(AppJoyWindowActiveHook) then ActivePageOk := AppJoyWindowActiveHook()
+  else ActivePageOk := Visible and Application.Active and (Screen.ActiveCustomForm = Self);
+  ActivePageOk := ActivePageOk and (FStep = PAGE_MANUAL);
+  FJoyControl.Moving := (FDriver <> nil) and (FDriver.State = rdsMoving);
+  RobotEn := (FDriver <> nil) and ((FDriver.State = rdsEnabled) or
+    (FJoyControl.Moving and FJoyControl.OwnMotion));
   FJoyControl.Update(Input, ActivePageOk, RobotEn, MotionBusy, FProg.Profile,
     CurrentPose, SpeedBar.Position / 100.0, NowMS);
   if (JoyStatusLbl <> nil) and (JoyStatusLbl.Caption <> SuiteTr(FJoyControl.Status)) then

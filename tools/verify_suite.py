@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [".", "multisuite", "multiphysics", "multicam",
-           "laserpcb", "multislicer", "multiassembly", "multicad", "laserart", "routeart", "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm"]
+           "laserpcb", "multislicer", "multiassembly", "multicad", "laserart", "routerart", "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm"]
 
 
 # testes de console mais demorados (segundos)

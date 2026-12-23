@@ -34,7 +34,15 @@
    **Para a sequência**, abrir e salvar `.mas`, **Traduzir** para o protocolo de outro braço e
    **Editor de comandos...** (protocolos dos braços e comandos do usuário). Abaixo, a sequência convertida
    em programa `.mpas` ([docs/LINGUAGEM.md](docs/LINGUAGEM.md)).
-6. **Visão**: cadastro de câmeras (arquivo, webcam ou Kinect), calibração da mesa (4+ pontos), mesa vazia e áreas (`Areas.Definir`), ensino de objetos por retângulo, teste de detecção e prévia de trajetória no braço. Os exemplos prontos ficam em `samples/visao/` (`01_testar_deteccao.mpas` a `04_separar_por_tipo.mpas`) e são copiados junto com o aplicativo no instalador.
+6. **Visão**: cadastro de câmeras (arquivo, webcam ou Kinect), calibração da mesa (4+ pontos), mesa vazia e áreas (`Areas.Definir`), ensino de objetos por retângulo, teste de detecção e prévia de trajetória no braço. Os exemplos prontos ficam em `samples/visao/` (`01_testar_deteccao.mpas` a `05_tampa_azul_tchau.mpas`) e são copiados junto com o aplicativo no instalador.
+
+**Menu**: Arquivo (Abrir, Salvar, Salvar como), Configurações (Parâmetros, calibração dos servos, dispositivo,
+editor de comandos e auditoria), Sobre e Sair.
+
+**Calibrar servos pela câmera** (Configurações): move uma junta por vez em algumas posições, manda as fotos à API
+do Google com a chave do operador, compara o ângulo da foto com o pedido e mostra o erro. A correção (escala e
+ajuste por junta) só vale depois de **Aplicar correção** e fica no driver: serve para manual, sequência e script.
+Ombro e cotovelo pedem câmera de lado; a base, câmera de cima com o braço esticado.
 
 **PARAR (Esc)** interrompe a sequência e o envio de comandos (no Doctor não há comando de parada:
 o movimento em andamento termina na placa). Ele não substitui a parada de emergência física do

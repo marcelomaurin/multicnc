@@ -417,7 +417,7 @@ end;
 
 procedure TestSerialDriver;
 var
-  M: TAIRobotModel; D: TMASerialRobotDriver; L: TTestLink; Q: TAIRobotJointValues; Id: Int64;
+  M: TAIRobotModel; D: TMASerialRobotDriver; L: TTestLink; Q: TAIRobotJointValues; Id: Int64; MmBefore: Double;
   St: TAIRobotCommandStatus; Lib: TMAProtocolLibrary;
 begin
   M := TAIRobotModel.Create;
@@ -513,6 +513,20 @@ begin
     L.OnData('MAN para ajuda'#10);
     Check(D.BootReady and (not D.BootTimedOut), 'T9: MAN para ajuda libera partida');
     Check(D.Enable, 'T9: habilita depois de MAN para ajuda');
+    { sem mm por passo: proporcao do curso; com ele: a escala dos comandos }
+    MmBefore := D.SourceMmPerStep;
+    D.SourceMmPerStep := 0;
+    L.OnData('POSFIMSERVA=1000'#10'POSSERVA=500'#10);
+    Q := Copy(D.JointPositions);
+    Check(SameValue(Q[0], 225, 0.1), 'T9: POSSERVA/POSFIMSERVA sincroniza esteira no desenho');
+    D.SourceMmPerStep := 0.2;
+    L.OnData('POSSERVA=500'#10);
+    Q := Copy(D.JointPositions);
+    Check(SameValue(Q[0], 100, 0.1), Format('T9: com mm por passo a esteira usa a escala dos comandos: %.1f', [Q[0]]));
+    D.SourceMmPerStep := MmBefore;
+    L.OnData('POSSERVA=0'#10);
+    Q := Copy(D.JointPositions);
+    Check(SameValue(Q[0], 0, 0.1), 'T9: POSSERVA=0 volta esteira para origem');
     D.Disconnect;
     D.BootWaitMs := 20;
     Check(D.Connect, 'T9: conecta para teste de prazo');

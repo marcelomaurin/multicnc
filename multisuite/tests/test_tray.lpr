@@ -43,7 +43,7 @@ begin
           end;
         Check(Count = 1, 'tool listed once: ' + R.Tool(I).Name);
         Check(FileExists(ToolExecutable(R.Tool(I),
-          GetCurrentDir, ExtractFilePath(ParamStr(0)))), 'executable available: ' + R.Tool(I).Name);
+          SuiteRootForExecutable(ParamStr(0)), ExtractFilePath(ParamStr(0)))), 'executable available: ' + R.Tool(I).Name);
       end;
       F.ShowPanel;
       Application.ProcessMessages;

@@ -12,8 +12,8 @@ program test_multiarm_ui;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Math, Forms, Graphics,
-  airobot_model, airobot_driver, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, aijoystick, multiarm_joystick, multisuite_i18n, StdCtrls, Controls;
+  Menus, airobot_model, airobot_driver, airobot_objects, airobot_fakedriver,
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, multiarm_vision, multiarm_camview, multiarm_audit, multiarm_protocol, multiarm_gemini, multiarm_servocal, multiarm_servocalform, multiarm_liveform, multiarm_movecheck, aijoystick, multiarm_joystick, multisuite_i18n, multisuite_controls, StdCtrls, Controls, FileUtil;
 
 var
   Checks, Failures: Integer;
@@ -48,6 +48,16 @@ type
 
 var
   LastUILink: TUIFakeLink = nil;
+
+function JoyWindowOn: Boolean;
+begin
+  Result := True;
+end;
+
+function JoyWindowOff: Boolean;
+begin
+  Result := False;
+end;
 
 constructor TUIFakeLink.Create;
 begin
@@ -174,6 +184,395 @@ begin
   Result := not F.Runner.Busy;
 end;
 
+procedure FakeListCamDevices(AKind: TMACameraSourceKind; AList: TStrings);
+begin
+  if AList = nil then Exit;
+  if AKind = mckWebcam then
+  begin
+    AList.Add('0 - Logitech C270');
+    AList.Add('1 - Integrated Camera');
+  end
+  else if AKind = mckKinectV1 then
+    AList.Add('0: Microsoft Kinect (Xbox 360)');
+end;
+
+type
+  { sem isto, um erro dentro do temporizador fechava o teste com codigo 0 }
+  TCatcher = class
+    procedure Caught(Sender: TObject; E: Exception);
+  end;
+
+procedure TCatcher.Caught(Sender: TObject; E: Exception);
+begin
+  Writeln('FALHA: excecao na tela: ', E.ClassName, ': ', E.Message);
+  DumpExceptionBackTrace(Output);
+  Flush(Output);
+  Halt(1);
+end;
+
+var
+  Catcher: TCatcher;
+
+function MenuNames(AItem: TMenuItem): string;
+var K: Integer;
+begin
+  Result := '';
+  for K := 0 to AItem.Count - 1 do
+    Result := Result + BoolToStr(K > 0, '|', '') + AItem.Items[K].Caption;
+end;
+
+{ ---- calibracao dos servos: Doctor, camera e Google de mentira ---- }
+
+type
+  TCalLink = class(TUIFakeLink)
+  public
+    Pending: Integer;
+    function Send(const AData: string; out AError: string): Boolean; override;
+    procedure Poll; override;
+  end;
+
+  { fotografa o braco simulado, de lado }
+  TCalCamera = class(TMAFakeCameraSource)
+  public
+    function Grab: Boolean; override;
+  end;
+
+var
+  CalSimCam: Boolean = False;
+  CalFrozen: Boolean = False;
+  CalCalls: Integer = 0;
+
+function TCalLink.Send(const AData: string; out AError: string): Boolean;
+begin
+  Result := inherited Send(AData, AError);
+  Inc(Pending);
+end;
+
+procedure TCalLink.Poll;
+begin
+  if Pending > 0 then begin Dec(Pending); Push('flgComando=false'#10); end;
+end;
+
+function CalLinkFactory(const APort: string; ABaud: Integer): TMALink;
+begin
+  LastUILink := TCalLink.Create;
+  Result := LastUILink;
+end;
+
+{ cotovelo com erro conhecido: real = 0,95 * pedido - 8 }
+procedure CalArm(out X, Y, X2, Y2: Double);
+var A1, A2: Double;
+
+  function Sent(AAxis: Integer): Integer;
+  var K: Integer; P: string;
+  begin
+    Result := 90;
+    if LastUILink = nil then Exit;
+    P := Format('MOVESERVO=%d,', [AAxis]);
+    for K := 0 to LastUILink.Sent.Count - 1 do
+      if Pos(P, LastUILink.Sent[K]) = 1 then Result := StrToInt(Copy(LastUILink.Sent[K], Length(P) + 1, 9));
+  end;
+
+begin
+  A1 := DegToRad(Sent(2) - 90);
+  A2 := A1 + DegToRad(0.95 * (Sent(3) - 90) - 8);
+  X := 250 + 130 * Cos(A1); Y := 300 - 130 * Sin(A1);
+  X2 := X + 150 * Cos(A2); Y2 := Y - 150 * Sin(A2);
+end;
+
+function TCalCamera.Grab: Boolean;
+var Img: TAIVisionImage; X, Y, X2, Y2: Double; D: TAIDepthMap;
+
+  procedure Bar(XA, YA, XB, YB: Double; R, G, B: Byte);
+  var K, U, V: Integer; T: Double;
+  begin
+    for K := 0 to 300 do
+    begin
+      T := K / 300;
+      for V := -9 to 9 do for U := -9 to 9 do
+        if InRange(XA + (XB - XA) * T, 10, 629) and InRange(YA + (YB - YA) * T, 10, 469) then
+        Img.SetPixel(Round(XA + (XB - XA) * T) + U, Round(YA + (YB - YA) * T) + V, R, G, B);
+    end;
+  end;
+
+begin
+  SetLength(D, 0);
+  Img := TAIVisionImage.Create(640, 480);
+  try
+    FillChar(Img.Data[0], Length(Img.Data), 215);
+    if CalFrozen then begin X := 250; Y := 170; X2 := 400; Y2 := 170; end
+    else CalArm(X, Y, X2, Y2);
+    Bar(120, 420, 520, 420, 120, 90, 60);
+    Bar(250, 410, 250, 300, 60, 60, 70);
+    Bar(250, 300, X, Y, 240, 140, 30);
+    Bar(X, Y, X2, Y2, 40, 90, 200);
+    PushFrame(Img, D, CalSimCam);
+  finally Img.Free; end;
+  Result := inherited Grab;
+end;
+
+function CalCameraFactory(AEntry: TMACameraEntry; out AError: string): TMACameraSource;
+begin
+  AError := '';
+  Result := TCalCamera.Create(CalSimCam);
+end;
+
+function CalGoogle(const AURL, AKey: string; const ABody: RawByteString;
+  out AResponse: RawByteString; out AStatus: Integer; out AError: string): Boolean;
+var X, Y, X2, Y2: Double;
+
+  function P(const AName: string; PX, PY: Double): string;
+  begin
+    Result := Format('{\"point\": [%d, %d], \"label\": \"%s\"}', [Round(PY / 480 * 1000), Round(PX / 640 * 1000), AName]);
+  end;
+
+begin
+  AError := ''; AStatus := 200; Result := True;
+  Inc(CalCalls);
+  CalArm(X, Y, X2, Y2);
+  AResponse := '{"candidates":[{"content":{"parts":[{"text":"[' + P('proximal', 250, 300) + ',' + P('pivot', X, Y) + ',' +
+    P('distal', X2, Y2) + ']"}]}}]}';
+end;
+
+procedure TestServoCal;
+var
+  C: TMAServoCalForm; OldFactory: TMACameraFactoryFunc; V: TMALiveForm; PicName: string; N, K: Integer; T0: QWord; Err: string; L: TStringList;
+
+  function ActiveCorrections: Integer;
+  var V: TMAServoCorrections; J: Integer;
+  begin
+    Result := 0;
+    V := TMASerialRobotDriver(F.Driver).ServoCorrections;
+    for J := 0 to High(V) do if V[J].Active then Inc(Result);
+  end;
+
+  procedure WaitCal;
+  begin
+    T0 := GetTickCount64;
+    while C.Busy and (GetTickCount64 - T0 < 45000) do Pump(20);
+  end;
+
+  procedure CalShot(const AName: string);
+  var Pic: TPortableNetworkGraphic; B: TBitmap;
+  begin
+    if ShotDir = '' then Exit;
+    Pump(100);
+    B := C.GetFormImage; Pic := TPortableNetworkGraphic.Create;
+    try
+      Pic.Assign(B);
+      Pic.SaveToFile(IncludeTrailingPathDelimiter(ShotDir) + AName + '.png');
+    finally Pic.Free; B.Free; end;
+  end;
+
+  procedure LiveShot(const AName: string);
+  var Pic: TPortableNetworkGraphic; B: TBitmap;
+  begin
+    if ShotDir = '' then Exit;
+    B := V.GetFormImage; Pic := TPortableNetworkGraphic.Create;
+    try
+      Pic.Assign(B);
+      Pic.SaveToFile(IncludeTrailingPathDelimiter(ShotDir) + AName + '.png');
+    finally Pic.Free; B.Free; end;
+  end;
+
+begin
+  OldFactory := MACameraFactory;
+  MACameraFactory := @CalCameraFactory;
+  MAGeminiPost := @CalGoogle;
+  MAConfirmConnect := @FakeConfirmDetect;
+  MACreateSerialLink := @CalLinkFactory;
+  try
+    F.StopClick(nil);
+    F.Driver.Disconnect;
+    Pump(50);
+    F.SetSimulation(False);
+    Check(not F.Driver.Simulated, 'calibracao: equipamento real (de mentira)');
+    Check(F.VisionStore.FindCamera('cam_teste') <> nil, 'calibracao: camera cadastrada');
+    F.ServoCalClick(nil);
+    C := F.ServoCalForm;
+    Check((C <> nil) and C.Visible, 'calibracao: tela abre pelo menu');
+    K := C.CameraField.Items.IndexOf('cam_teste');
+    C.CameraField.ItemIndex := K;
+    Check((K >= 0) and (C.JointField.Items.Count = 3), Format('calibracao: base, ombro e cotovelo: %d', [C.JointField.Items.Count]));
+    ConfirmAnswer := True;
+    ConfirmCalls := 0;
+    C.ProbeButton.OnClick(nil);
+    Check(not C.Busy and (CalCalls = 0) and (ConfirmCalls = 0), 'calibracao: sem chave nada sai: ' + C.StatusLabel.Caption);
+    C.LocalButton.OnClick(nil);
+    WaitCal;
+    Check((C.Calibrator.Outcome = coDone) and (CalCalls = 0) and (C.Calibrator.Image.Width = 640), 'calibracao: tirar foto nao envia nada: ' + C.StatusLabel.Caption);
+    C.SendArea := Rect(200, 90, 560, 440);
+    CalShot('9a_tirar_foto');
+    C.SendArea := Rect(0, 0, 0, 0);
+    C.KeyField.Text := 'CHAVE-DE-TESTE';
+    C.RememberField.Checked := True;
+
+    ConfirmAnswer := False;
+    C.ProbeButton.OnClick(nil);
+    Check(not C.Busy and (ConfirmCalls = 1) and (CalCalls = 0), 'calibracao: Nao na pergunta nao manda foto');
+    ConfirmAnswer := True;
+    C.ProbeButton.OnClick(nil);
+    WaitCal;
+    Check((C.Calibrator.Outcome = coDone) and (CalCalls = 1) and (F.Driver.State = rdsDisconnected) and
+      not C.ApplyButton.Enabled, 'calibracao: testar foto funciona sem conectar o robo: ' + C.StatusLabel.Caption);
+    CalShot('9_calibrar_foto');
+    C.StartButton.OnClick(nil);
+    Check(not C.Busy, 'calibracao: ensaio recusado com o robo desconectado');
+
+    F.PortCombo.Text := 'COM7';
+    F.MmStepEdit.Text := '0.1';
+    F.ConnectClick(nil);
+    Check((F.Driver.State = rdsConnected) and (LastUILink <> nil), 'calibracao: conecta ao Doctor: ' + F.StatusText);
+    if LastUILink = nil then Exit;
+    LastUILink.Push('BRACO:1=90'#10'BRACO:2=130'#10'BRACO:3=70'#10'MAN para ajuda'#10);
+    Pump(50);
+    F.Driver.AuthorizePhysicalMotion('teste');
+    F.EnableClick(nil);
+    Pump(300);
+    Check(F.Driver.State = rdsEnabled, 'calibracao: robo habilitado: ' + F.StatusText);
+
+    N := LastUILink.Sent.Count;
+    C.ProbeButton.OnClick(nil);
+    WaitCal;
+    Check((C.Calibrator.Outcome = coDone) and (LastUILink.Sent.Count = N) and (Pos('(', C.ResultText.Text) > 0),
+      'calibracao: compara o angulo da foto com o do programa: ' + C.ResultText.Text);
+    CalShot('9a2_foto_e_programa');
+    CalSimCam := True;
+    N := LastUILink.Sent.Count;
+    C.StartButton.OnClick(nil);
+    Pump(100);
+    Check(not C.Busy and (LastUILink.Sent.Count = N), 'calibracao: camera simulada recusada com o braco real');
+    CalSimCam := False;
+
+    ConfirmAnswer := False;
+    C.StartButton.OnClick(nil);
+    Pump(100);
+    Check(not C.Busy and (LastUILink.Sent.Count = N), 'calibracao: Nao na pergunta nao move o braco');
+    ConfirmAnswer := True;
+    C.StartButton.OnClick(nil);
+    Pump(200);
+    F.RunClick(nil);
+    Check(C.Busy and not F.Runner.Busy and not C.StartButton.Enabled, 'calibracao: ensaio ocupa o robo');
+    F.StopClick(nil);
+    N := LastUILink.Sent.Count;
+    Pump(300);
+    Check(not C.Busy and (C.Calibrator.Outcome = coCancelled) and (LastUILink.Sent.Count = N) and not C.ApplyButton.Enabled,
+      'calibracao: PARAR interrompe o ensaio e nada mais e enviado');
+
+    if F.Driver.State <> rdsEnabled then F.EnableClick(nil);
+    Pump(200);
+    Check(F.Driver.State = rdsEnabled, 'calibracao: robo habilitado de novo: ' + F.StatusText);
+
+    { camera ao vivo, gravacao e teste de movimento }
+    MALiveFolder := GetTempDir + 'multiarm_ao_vivo_teste';
+    F.LiveClick(nil);
+    V := F.LiveForm;
+    V.PowerButton.OnClick(nil);
+    Check(not V.Live, 'ao vivo: Desligar solta a camera');
+    V.TurnOn('cam_teste');
+    Pump(500);
+    Check(V.Live and V.RecordButton.Enabled, 'ao vivo: imagem na tela: ' + V.StatusLabel.Caption);
+    V.PhotoButton.OnClick(nil);
+    PicName := Copy(V.StatusLabel.Caption, Pos(MALiveFolder, V.StatusLabel.Caption), 500);
+    Check(FileExists(PicName), 'ao vivo: foto salva: ' + V.StatusLabel.Caption);
+    SysUtils.DeleteFile(PicName);
+    V.RecordButton.OnClick(nil);
+    Check(V.Recording, 'ao vivo: gravando');
+    ConfirmAnswer := False;
+    N := LastUILink.Sent.Count;
+    C.MoveButton.OnClick(nil);
+    Pump(100);
+    Check(not C.Busy and (LastUILink.Sent.Count = N), 'movimento: Nao na pergunta nao move');
+    ConfirmAnswer := True;
+    K := CalCalls;
+    C.MoveButton.OnClick(nil);
+    Check(C.Busy and not C.StartButton.Enabled and not C.MoveButton.Enabled, 'movimento: ocupa o robo: ' + C.StatusLabel.Caption);
+    T0 := GetTickCount64;
+    while (C.MoveCheck.State <> msMoved) and C.Busy and (GetTickCount64 - T0 < 20000) do Pump(20);
+    LiveShot('9c_ao_vivo');
+    WaitCal;
+    Check((C.MoveCheck.Outcome = coDone) and (C.MoveCheck.Verdict = mvMoved) and (CalCalls = K) and
+      not C.ApplyButton.Enabled, 'movimento: camera viu a junta andar e voltar, sem Google: ' + C.StatusLabel.Caption);
+    CalShot('9d_testar_movimento');
+    CalFrozen := True;
+    C.MoveButton.OnClick(nil);
+    WaitCal;
+    CalFrozen := False;
+    Check((C.MoveCheck.Outcome = coFailed) and (C.MoveCheck.Verdict = mvStill), 'movimento: braco parado e avisado: ' + C.StatusLabel.Caption);
+    C.MoveButton.OnClick(nil);
+    Pump(700);
+    F.StopClick(nil);
+    N := LastUILink.Sent.Count;
+    Pump(300);
+    Check(not C.Busy and (C.MoveCheck.Outcome = coCancelled) and (LastUILink.Sent.Count = N), 'movimento: PARAR interrompe');
+    V.RecordButton.OnClick(nil);
+    PicName := Copy(V.StatusLabel.Caption, Pos(MALiveFolder, V.StatusLabel.Caption), 500);
+    Check(not V.Recording and FileExists(PicName), 'ao vivo: video salvo: ' + V.StatusLabel.Caption);
+    if ShotDir <> '' then CopyFile(PicName, IncludeTrailingPathDelimiter(ShotDir) + '9e_video.avi');
+    SysUtils.DeleteFile(PicName);
+    RemoveDir(MALiveFolder);
+    V.Close;
+    Check(not V.Live, 'ao vivo: fechar a janela solta a camera');
+    if F.Driver.State <> rdsEnabled then F.EnableClick(nil);
+    Pump(200);
+    C.StartButton.OnClick(nil);
+    WaitCal;
+    Check((C.Calibrator.Outcome = coDone) and C.Calibrator.Fit.Ok and SameValue(C.Calibrator.Fit.Scale, 0.95, 0.04) and
+      SameValue(C.Calibrator.Fit.Offset, -8, 1.5), 'calibracao: mede o erro do cotovelo: ' + C.StatusLabel.Caption);
+    Check(ActiveCorrections = 0, 'calibracao: medir nao aplica nada');
+    CalShot('9b_calibrar_resultado');
+    N := LastUILink.Sent.Count;
+    C.ApplyButton.OnClick(nil);
+    Pump(200);
+    Check((Length(TMASerialRobotDriver(F.Driver).ServoCorrections) = 3) and
+      TMASerialRobotDriver(F.Driver).ServoCorrections[2].Active and (LastUILink.Sent.Count = N),
+      'calibracao: Aplicar liga a correcao sem mover');
+
+    C.VerifyField.Checked := True;
+    C.StartButton.OnClick(nil);
+    WaitCal;
+    Check((C.Calibrator.Outcome = coDone) and (C.Calibrator.Fit.MeanBefore < 1.5) and not C.ApplyButton.Enabled,
+      'calibracao: conferir com a correcao mostra erro pequeno: ' + C.StatusLabel.Caption);
+
+    F.Driver.Disconnect;
+    F.ConnectClick(nil);
+    Check((F.Driver.State = rdsConnected) and (Length(TMASerialRobotDriver(F.Driver).ServoCorrections) = 3) and
+      TMASerialRobotDriver(F.Driver).ServoCorrections[2].Active, 'calibracao: correcao salva volta ao conectar');
+    C.RemoveButton.OnClick(nil);
+    Check(not TMASerialRobotDriver(F.Driver).ServoCorrections[2].Active, 'calibracao: remover desliga a correcao');
+
+    L := TStringList.Create;
+    try
+      L.LoadFromFile(ServoCalFile);
+      Check((Pos('chave_dpapi=', L.Text) > 0) and (Pos('CHAVE-DE-TESTE', L.Text) = 0), 'calibracao: chave guardada so cifrada');
+    finally L.Free; end;
+    Check(Pos('CHAVE-DE-TESTE', MultiArmAudit.ReadTail(5000)) = 0, 'calibracao: chave fora da auditoria');
+    C.Close;
+    F.ServoCalClick(nil);
+    C := F.ServoCalForm;
+    Check(C.KeyField.Text = 'CHAVE-DE-TESTE', 'calibracao: chave lembrada ao reabrir');
+    C.RememberField.Checked := False;
+    C.ProbeButton.OnClick(nil);
+    WaitCal;
+    L := TStringList.Create;
+    try
+      L.LoadFromFile(ServoCalFile);
+      Check(Pos('chave_dpapi=', L.Text) = 0, 'calibracao: desmarcar apaga a chave guardada');
+    finally L.Free; end;
+    C.Close;
+    F.Driver.Disconnect;
+    Pump;
+  finally
+    MACameraFactory := OldFactory;
+    MAGeminiPost := nil;
+    MAConfirmConnect := nil;
+    MACreateSerialLink := nil;
+  end;
+end;
+
+var
+  CamEntry: TMACameraEntry;
+
 begin
   ShotDir := '';
   for I := 1 to ParamCount - 1 do
@@ -181,6 +580,8 @@ begin
   if ShotDir <> '' then ForceDirectories(ShotDir);
   RequireDerivedFormResource := False;
   Application.Initialize;
+  Catcher := TCatcher.Create;
+  Application.OnException := @Catcher.Caught;
   SuiteSetLang(slPtBR, False);
   Application.CreateForm(TMultiArmForm, F);
   F.Show;
@@ -392,6 +793,7 @@ begin
   if F.Driver.State = rdsConnected then F.Driver.Enable;
   F.ShowStep(PAGE_MANUAL);
   Pump;
+  AppJoyWindowActiveHook := @JoyWindowOn;   { o teste roda em segundo plano }
   JoyS := DefaultMAJoystickSettings;
   JoyS.Enabled := True;
   JoyS.DeviceID := 'fake-ui-joy';
@@ -424,10 +826,39 @@ begin
   F.StepJoystick(InSt, 300);
   Check(F.JoyControl.OwnMotion, 'T5 UI: envia movimento com seguranca ativa');
   Check(F.Prog.Count = InitCount + 1, 'T5 UI: botao Gravar posicao registra passo');
+  Check(F.Driver.State = rdsMoving, 'T5 UI: robo em movimento pelo joystick');
+  { ainda segurando: o movimento segue, sem parar a cada leitura }
+  InSt.Controls[ajY] := False;
+  F.StepJoystick(InSt, 340);
+  F.StepJoystick(InSt, 400);
+  Check((F.Driver.State = rdsMoving) and F.JoyControl.OwnMotion, 'T5 UI: segurando o botao o movimento continua');
 
   InSt.Controls[ajLB] := False;
-  F.StepJoystick(InSt, 400);
+  F.StepJoystick(InSt, 420);
   Check(not F.JoyControl.OwnMotion, 'T5 UI: soltar seguranca para envio');
+  Check(F.Driver.State = rdsEnabled, 'T5 UI: soltar a seguranca PARA o robo no meio do movimento');
+  Pose := Copy(F.Driver.JointPositions);
+  Sleep(150); Pump;
+  Check(SameValue(F.Driver.JointPositions[0], Pose[0], 1e-6), 'T5 UI: robo fica parado depois de soltar');
+
+  { soltar so a alavanca, desconectar e perder a janela tambem param }
+  for I := 1 to 3 do
+  begin
+    InSt.Connected := True; InSt.Axes[0] := -1.0; InSt.Controls[ajLB] := True;
+    F.StepJoystick(InSt, 1000 * I);
+    Check(F.Driver.State = rdsMoving, 'T5 UI: volta a mover ' + IntToStr(I));
+    case I of
+      1: InSt.Axes[0] := 0;
+      2: InSt.Connected := False;
+      3: AppJoyWindowActiveHook := @JoyWindowOff;
+    end;
+    F.StepJoystick(InSt, 1000 * I + 40);
+    Check(F.Driver.State = rdsEnabled, 'T5 UI: parou no meio do movimento, caso ' + IntToStr(I));
+  end;
+  InSt.Connected := True; InSt.Axes[0] := -1.0; InSt.Controls[ajLB] := True;
+  F.StepJoystick(InSt, 5000);
+  Check((F.Driver.State = rdsEnabled) and not F.JoyControl.OwnMotion, 'T5 UI: janela em segundo plano nao move');
+  AppJoyWindowActiveHook := @JoyWindowOn;
 
   { T6: ponto de parada e desfazer/refazer na sequencia }
   F.ShowStep(PAGE_SEQ);
@@ -442,7 +873,97 @@ begin
   F.RedoSequence;
   Pump;
   Check(F.Prog[F.Prog.Count - 1].Breakpoint, 'T6 UI: refazer restaura ponto de parada');
+  { valor recusado nao gasta o desfazer nem apaga o refazer }
+  F.UndoSequence;
+  Pump;
+  Check(F.Prog.CanRedo and (F.Prog[F.Prog.Count - 1].Kind = mskMove), 'T6 UI: ha o que refazer');
+  F.SpeedField.Text := '500';
+  N := 0;
+  for I := 0 to F.ComponentCount - 1 do
+    if (F.Components[I] is TSuiteButton) and (TSuiteButton(F.Components[I]).Caption = SuiteTr('Aplicar')) then
+    begin
+      Inc(N);
+      TSuiteButton(F.Components[I]).OnClick(F.Components[I]);
+    end;
+  Check(N = 1, 'T6 UI: botao de aplicar o passo');
+  Check(F.Prog.CanRedo, 'T6 UI: velocidade recusada mantem o refazer');
+  F.RedoSequence;
+  Pump;
+  Check(F.Prog[F.Prog.Count - 1].Breakpoint, 'T6 UI: refazer depois de valor recusado');
 
+  { T10: menu suspenso e selecao de dispositivo webcam / Kinect }
+  Check(MenuNames(F.MainMenu.Items) = 'Arquivo|Configuracoes|Sobre|Sair',
+    'T10 UI: menu Arquivo, Configuracoes, Sobre e Sair: ' + MenuNames(F.MainMenu.Items));
+  Check(MenuNames(F.MainMenu.Items[0]) = 'Abrir...|Salvar|Salvar como...',
+    'T10 UI: menu Arquivo: ' + MenuNames(F.MainMenu.Items[0]));
+  Check((F.MainMenu.Items[1].Items[0].Caption = SuiteTr('Parametros...')) and
+    Assigned(F.MainMenu.Items[1].Items[0].OnClick), 'T10 UI: Configuracoes comeca por Parametros');
+  Check(Assigned(F.MainMenu.Items[2].OnClick) and Assigned(F.MainMenu.Items[3].OnClick),
+    'T10 UI: Sobre e Sair abrem direto');
+  Check((F.WebcamMenu <> nil) and (F.KinectMenu <> nil),
+    'T10 UI: menu Dispositivo tem submenus Webcam e Kinect');
+
+  AppListCameraDevicesHook := @FakeListCamDevices;
+  try
+    F.RefreshDeviceMenus;
+    Check((F.WebcamMenu.Count = 2) and (F.KinectMenu.Count = 1),
+      'T10 UI: submenus listam webcams e Kinects detectados');
+
+    F.ShowStep(PAGE_VISION);
+    F.VisionCamNameEdit.Text := 'cam_teste';
+    F.VisionCamKindBox.ItemIndex := 1;
+    if Assigned(F.VisionCamKindBox.OnChange) then
+      F.VisionCamKindBox.OnChange(F.VisionCamKindBox);
+    Pump;
+    Check(F.VisionCamDeviceBox.Visible and (F.VisionCamDeviceBox.Items.Count = 2),
+      'T10 UI: tipo Webcam exibe combo de dispositivos preenchido');
+    F.VisionCamDeviceBox.ItemIndex := 1;
+    if Assigned(F.VisionCamDeviceBox.OnChange) then
+      F.VisionCamDeviceBox.OnChange(F.VisionCamDeviceBox);
+    Check(F.VisionCamSourceEdit.Text = '1',
+      'T10 UI: selecionar webcam no combo atualiza indice');
+
+    Check(F.SelectCameraDevice(mckKinectV1, 0, '0: Microsoft Kinect (Xbox 360)'),
+      'T10 UI: seleciona Kinect pelo menu');
+    CamEntry := F.VisionStore.FindCamera('cam_teste');
+    Check((CamEntry <> nil) and (CamEntry.Kind = mckKinectV1) and (CamEntry.CameraIndex = 0),
+      'T10 UI: Kinect salvo na camera ativa');
+    Check(F.KinectMenu.Items[0].Checked and (F.VisionCamKindBox.ItemIndex = 2),
+      'T10 UI: menu e pagina Visao sincronizados com Kinect');
+
+    Check(F.SelectCameraDevice(mckWebcam, 1, '1 - Integrated Camera'),
+      'T10 UI: seleciona webcam 1 pelo menu');
+    CamEntry := F.VisionStore.FindCamera('cam_teste');
+    Check((CamEntry <> nil) and (CamEntry.Kind = mckWebcam) and (CamEntry.CameraIndex = 1),
+      'T10 UI: webcam 1 salva na camera ativa');
+    Check(F.WebcamMenu.Items[1].Checked and (not F.WebcamMenu.Items[0].Checked),
+      'T10 UI: item da webcam selecionada fica marcado no menu');
+  finally
+    AppListCameraDevicesHook := nil;
+  end;
+
+  { T11: auditarm.log e opcoes de auditoria }
+  Check((MultiArmAudit.Config.LogFile <> '') and FileExists(MultiArmAudit.Config.LogFile),
+    'T11 UI: auditarm.log criado na pasta de configuracao');
+  Check(Pos('INICIO', MultiArmAudit.ReadTail(50)) > 0,
+    'T11 UI: auditarm.log registra INICIO');
+  Check(Pos('DISPOSITIVO_CAMERA', MultiArmAudit.ReadTail(50)) > 0,
+    'T11 UI: auditarm.log registra selecao de camera');
+  MultiArmAudit.SetCategoryEnabled(acSerial, False);
+  MultiArmAudit.Write(acSerial, 'TX', 'IGNORADO');
+  Check(Pos('IGNORADO', MultiArmAudit.ReadTail(20)) = 0,
+    'T11 UI: filtro de categoria desativada bloqueia registro');
+  MultiArmAudit.SetCategoryEnabled(acSerial, True);
+
+  try
+    TestServoCal;
+  except
+    on E: Exception do
+    begin
+      Check(False, 'calibracao: ' + E.ClassName + ': ' + E.Message);
+      DumpExceptionBackTrace(Output);
+    end;
+  end;
   F.Prog.Modified := False;
   F.Free;
   if Failures = 0 then

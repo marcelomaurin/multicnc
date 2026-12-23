@@ -17,6 +17,7 @@ type
     FBackend      : TAIKinectBackendKind;
     FActive       : Boolean;
     FTiltAngle    : Integer;
+    FTiltWanted   : Boolean; { so mexe no motor se alguem pediu um angulo }
     FLedColor     : TAIKinectLed;
     FOnConnect    : TNotifyEvent;
     FOnDisconnect : TNotifyEvent;
@@ -119,7 +120,7 @@ begin
     if FBackendObj.Open then
     begin
       FActive := True;
-      FBackendObj.SetTiltAngle(FTiltAngle);
+      if FTiltWanted then FBackendObj.SetTiltAngle(FTiltAngle);
       FBackendObj.SetLedColor(FLedColor);
       if Assigned(FOnConnect) then
         FOnConnect(Self);
@@ -171,6 +172,7 @@ begin
   if AValue < -27 then AValue := -27;
   if AValue > 27 then AValue := 27;
   FTiltAngle := AValue;
+  FTiltWanted := True;
   if FActive and Assigned(FBackendObj) then
     FBackendObj.SetTiltAngle(FTiltAngle);
 end;

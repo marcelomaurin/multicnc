@@ -1,0 +1,129 @@
+{
+  "format" : "CHATGPT.RobotProfile",
+  "schema_version" : 1,
+  "units" : {
+    "length" : "mm",
+    "angle" : "deg"
+  },
+  "id" : "doctor.robo01",
+  "manufacturer" : "Maurinsoft / Doctor",
+  "model" : "Robo01 - bancada (85/70/92)",
+  "description" : "Doctor da bancada com as medidas do usuario em 22/12/2026: ombro a 85 mm da mesa (50 da base + 35 da placa do carro), ombro-cotovelo 70 mm, cotovelo-ponta da garra 92 mm (conferido na foto do Kinect). Esteira de 450 mm.",
+  "kind" : "articulated",
+  "collaborative" : false,
+  "base_offset" : [
+    0.0000000000000000E+000,
+    0.0000000000000000E+000,
+    0.0000000000000000E+000
+  ],
+  "base_yaw_deg" : 0.0000000000000000E+000,
+  "tcp_offset" : [
+    9.2000000000000000E+001,
+    0.0000000000000000E+000,
+    0.0000000000000000E+000
+  ],
+  "allowed_mode" : "physical",
+  "capabilities" : [
+    "joint_move",
+    "gripper",
+    "speed_control",
+    "pause",
+    "stop",
+    "telemetry",
+    "teach_mode"
+  ],
+  "communication" : {
+    "protocol" : "doctor",
+    "transport" : "serial",
+    "host" : "",
+    "port" : 0,
+    "serial_port" : "",
+    "baud_rate" : 9600,
+    "controller_firmware" : "",
+    "protocol_version" : "Transporte_firmware 0.10 (MOVESERVO=eixo,angulo)"
+  },
+  "gripper" : {
+    "present" : true,
+    "kind" : "pinca",
+    "min" : 0.0000000000000000E+000,
+    "max" : 3.0000000000000000E+001
+  },
+  "joints" : [
+    {
+      "name" : "Esteira",
+      "type" : "prismatic",
+      "axis" : [
+        0.0000000000000000E+000,
+        1.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "offset" : [
+        0.0000000000000000E+000,
+        -2.2500000000000000E+002,
+        0.0000000000000000E+000
+      ],
+      "min" : 0.0000000000000000E+000,
+      "max" : 4.5000000000000000E+002,
+      "home" : 2.2500000000000000E+002,
+      "max_velocity" : 1.0000000000000000E+002,
+      "max_acceleration" : 0.0000000000000000E+000
+    },
+    {
+      "name" : "Base",
+      "type" : "revolute",
+      "axis" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        1.0000000000000000E+000
+      ],
+      "offset" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        8.5000000000000000E+001
+      ],
+      "min" : -9.0000000000000000E+001,
+      "max" : 9.0000000000000000E+001,
+      "home" : 0.0000000000000000E+000,
+      "max_velocity" : 6.0000000000000000E+001,
+      "max_acceleration" : 0.0000000000000000E+000
+    },
+    {
+      "name" : "Ombro",
+      "type" : "revolute",
+      "axis" : [
+        0.0000000000000000E+000,
+        -1.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "offset" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "min" : -9.0000000000000000E+001,
+      "max" : 9.0000000000000000E+001,
+      "home" : 6.0000000000000000E+001,
+      "max_velocity" : 6.0000000000000000E+001,
+      "max_acceleration" : 0.0000000000000000E+000
+    },
+    {
+      "name" : "Cotovelo",
+      "type" : "revolute",
+      "axis" : [
+        0.0000000000000000E+000,
+        -1.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "offset" : [
+        7.0000000000000000E+001,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "min" : -9.0000000000000000E+001,
+      "max" : 9.0000000000000000E+001,
+      "home" : -9.0000000000000000E+001,
+      "max_velocity" : 6.0000000000000000E+001,
+      "max_acceleration" : 0.0000000000000000E+000
+    }
+  ]
+}

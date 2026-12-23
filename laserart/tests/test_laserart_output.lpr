@@ -5,7 +5,7 @@ program test_laserart_output;
 {$mode objfpc}{$H+}
 
 uses
-  Interfaces, Forms, Classes, SysUtils, Math, Graphics, StrUtils,
+  {$IFDEF WINDOWS}Windows,{$ENDIF} Interfaces, Forms, Classes, SysUtils, Math, Graphics, StrUtils,
   laserart_model, laserart_geom, laserart_imaging, laserart_svgimport,
   laserart_output;
 
@@ -379,6 +379,98 @@ begin
   end;
 end;
 
+{$IFDEF WINDOWS}
+{ contorno verdadeiro, pedido ao Windows em outra resolucao }
+function TrueOutline(const Txt, FontName: string): TLAPaths;
+const EM = 6000;
+var DC: HDC; F, Old: HFONT; N, I, C: Integer; P: array of Windows.TPoint; T: array of Byte; U: UnicodeString;
+begin
+  Result := nil;
+  DC := CreateCompatibleDC(0);
+  F := CreateFontW(-EM, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_ONLY_PRECIS,
+    CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, PWideChar(UnicodeString(FontName)));
+  Old := SelectObject(DC, F);
+  SetBkMode(DC, TRANSPARENT);
+  U := UnicodeString(Txt);
+  BeginPath(DC); TextOutW(DC, 0, 0, PWideChar(U), Length(U)); EndPath(DC); FlattenPath(DC);
+  N := GetPath(DC, nil, nil, 0);
+  P := nil; T := nil;
+  SetLength(P, N); SetLength(T, N);
+  if N > 0 then GetPath(DC, P[0], T[0], N);
+  C := -1;
+  for I := 0 to N - 1 do
+  begin
+    if (T[I] and PT_MOVETO) = PT_MOVETO then
+    begin Inc(C); SetLength(Result, C + 1); Result[C].Closed := True; Result[C].Pts := nil; end;
+    SetLength(Result[C].Pts, Length(Result[C].Pts) + 1);
+    Result[C].Pts[High(Result[C].Pts)] := LAPoint(P[I].X, -P[I].Y);
+  end;
+  SelectObject(DC, Old); DeleteObject(F); DeleteDC(DC);
+end;
+
+{ mesma caixa: canto em 0,0 e altura H mm }
+procedure Fit(var P: TLAPaths; H: Double);
+var X0, Y0, Y1, K: Double; I, J: Integer;
+begin
+  X0 := 1e9; Y0 := 1e9; Y1 := -1e9;
+  for I := 0 to High(P) do for J := 0 to High(P[I].Pts) do
+  begin X0 := Min(X0, P[I].Pts[J].X); Y0 := Min(Y0, P[I].Pts[J].Y); Y1 := Max(Y1, P[I].Pts[J].Y); end;
+  K := H / (Y1 - Y0);
+  for I := 0 to High(P) do for J := 0 to High(P[I].Pts) do
+  begin P[I].Pts[J].X := (P[I].Pts[J].X - X0) * K; P[I].Pts[J].Y := (P[I].Pts[J].Y - Y0) * K; end;
+end;
+
+function SegD(X, Y: Double; const A, B: TLAPoint): Double;
+var T, L: Double;
+begin
+  L := Sqr(B.X - A.X) + Sqr(B.Y - A.Y); T := 0;
+  if L > 0 then T := EnsureRange(((X - A.X) * (B.X - A.X) + (Y - A.Y) * (B.Y - A.Y)) / L, 0, 1);
+  Result := Hypot(X - A.X - T * (B.X - A.X), Y - A.Y - T * (B.Y - A.Y));
+end;
+
+procedure Dist(const A, R: TLAPaths; out Mx, Avg: Double);
+var I, J, K, M, Q, N: Integer; P1, P2: TLAPoint; X, Y, D: Double;
+begin
+  Mx := 0; Avg := 0; N := 0;
+  for I := 0 to High(A) do for J := 0 to High(A[I].Pts) do
+  begin
+    P1 := A[I].Pts[J]; P2 := A[I].Pts[(J + 1) mod Length(A[I].Pts)];
+    for Q := 0 to 7 do
+    begin
+      X := P1.X + (P2.X - P1.X) * Q / 8; Y := P1.Y + (P2.Y - P1.Y) * Q / 8; D := 1e9;
+      for K := 0 to High(R) do for M := 0 to High(R[K].Pts) do
+        D := Min(D, SegD(X, Y, R[K].Pts[M], R[K].Pts[(M + 1) mod Length(R[K].Pts)]));
+      Mx := Max(Mx, D); Avg := Avg + D; Inc(N);
+    end;
+  end;
+  if N > 0 then Avg := Avg / N;
+end;
+
+procedure TestFontOutline;
+const
+  Fonts: array[0..2] of string = ('Arial', 'Times New Roman', 'Segoe UI');
+  Txts: array[0..2] of string = ('O', 'S', 'M');
+var
+  I, J: Integer;
+  A, R: TLAPaths;
+  W, H, M1, M2, Av: Double;
+begin
+  for I := 0 to High(Fonts) do
+    for J := 0 to High(Txts) do
+    begin
+      A := TextToPaths(Txts[J], Fonts[I], False, False, W, H);
+      R := TrueOutline(Txts[J], Fonts[I]);
+      Check((Length(A) > 0) and (Length(A) = Length(R)), 'texto: mesmos contornos da fonte ' + Fonts[I]);
+      if (Length(A) = 0) or (Length(R) = 0) then Continue;
+      Fit(A, 60); Fit(R, 60);
+      Dist(A, R, M1, Av); Dist(R, A, M2, Av);
+      Check(Max(M1, M2) <= 0.05, Format('texto: "%s" %s de 60 mm com erro de %.3f mm', [Txts[J], Fonts[I], Max(M1, M2)]));
+    end;
+  A := TextToPaths('Ab' + LineEnding + 'Cd', 'Arial', False, False, W, H);
+  Check((Length(A) = 7) and (H > 250), 'texto: duas linhas');
+end;
+{$ENDIF}
+
 procedure TestTextAndSvg;
 var
   D, D2: TLADocument;
@@ -391,6 +483,7 @@ const
     '<path d="M60 10 C70 0 90 0 95 20 S80 45 60 40 Z" style="stroke:#0000ff;fill:none"/></svg>';
 begin
   Writeln('Texto, SVG e arquivo .lart');
+  {$IFDEF WINDOWS}TestFontOutline;{$ENDIF}
   P := TextToPaths('LA', 'Arial', True, False, W, H);
   Check((Length(P) >= 2) and (W > 0) and (H > 0), Format('texto vira contornos (%d)', [Length(P)]));
   D := NewDoc;

@@ -22,6 +22,7 @@ type
   TMACamPointEvent = procedure(Sender: TObject; AU, AV: Double) of object;
   TMACamAreaEvent = procedure(Sender: TObject; const APoly: TAIPolygon2D) of object;
   TMACamObjectEvent = procedure(Sender: TObject; const AObj: TAIDetectedObject) of object;
+  TMAListCamDevicesHook = procedure(AKind: TMACameraSourceKind; AList: TStrings);
 
   { Fonte de camera real (webcam ou Kinect v1) via airobot_camera }
   TMARealCameraSource = class(TMACameraSource)
@@ -43,6 +44,8 @@ type
     function LastError: string; override;
     function ReadFrame(var AImage: TAIVisionImage;
       out ADepth: TAIDepthMap): Boolean; override;
+    function ReadDepthOnColor(out ADepth: TAIDepthMap): Boolean; override;
+    function SensorName: string; override;
   end;
 
   { Painel interativo da imagem da camera, calibracao, areas e deteccao }
@@ -107,10 +110,115 @@ type
     property OnToolError: TGetStrProc read FOnToolError write FOnToolError;
   end;
 
+var
+  AppListCameraDevicesHook: TMAListCamDevicesHook = nil;
+
 function AppCameraFactory(AEntry: TMACameraEntry; out AError: string): TMACameraSource;
+procedure ListAppCameraDevices(AKind: TMACameraSourceKind; AList: TStrings);
+function ParseCameraDeviceIndex(const AText: string; ADefault: Integer = 0): Integer;
 procedure BitmapToVisionImage(ABmp: Graphics.TBitmap; AOut: TAIVisionImage);
+procedure VisionImageToBitmap(AImage: TAIVisionImage; ABmp: Graphics.TBitmap);
 
 implementation
+
+uses
+  aicapturesource, aikinectsensor;
+
+procedure VisionImageToBitmap(AImage: TAIVisionImage; ABmp: Graphics.TBitmap);
+var X, Y, P, BPP, RO, GO, BO: Integer; L: PByte;
+begin
+  if (AImage.Width <= 0) or (AImage.Height <= 0) then Exit;
+  ABmp.PixelFormat := pf24bit;
+  ABmp.SetSize(AImage.Width, AImage.Height);
+  ABmp.BeginUpdate;
+  try
+    BPP := ABmp.RawImage.Description.BitsPerPixel div 8;
+    RO := ABmp.RawImage.Description.RedShift div 8;
+    GO := ABmp.RawImage.Description.GreenShift div 8;
+    BO := ABmp.RawImage.Description.BlueShift div 8;
+    P := 0;
+    for Y := 0 to AImage.Height - 1 do
+    begin
+      L := ABmp.ScanLine[Y];
+      for X := 0 to AImage.Width - 1 do
+      begin
+        L[RO] := AImage.Data[P]; L[GO] := AImage.Data[P + 1]; L[BO] := AImage.Data[P + 2];
+        Inc(L, BPP); Inc(P, 3);
+      end;
+    end;
+  finally ABmp.EndUpdate; end;
+end;
+
+function ParseCameraDeviceIndex(const AText: string; ADefault: Integer = 0): Integer;
+var
+  S, Num: string;
+  I: Integer;
+begin
+  Result := ADefault;
+  S := Trim(AText);
+  if S = '' then Exit;
+  Num := '';
+  for I := 1 to Length(S) do
+  begin
+    if S[I] in ['0'..'9'] then
+      Num := Num + S[I]
+    else
+      Break;
+  end;
+  if Num <> '' then
+    Result := StrToIntDef(Num, ADefault);
+end;
+
+procedure ListAppCameraDevices(AKind: TMACameraSourceKind; AList: TStrings);
+var
+  Cap: TAICaptureSource;
+  Kin: TAIKinectSensor;
+  Raw: TStringList;
+  I: Integer;
+  Item: string;
+begin
+  if AList = nil then Exit;
+  AList.Clear;
+  if Assigned(AppListCameraDevicesHook) then
+  begin
+    AppListCameraDevicesHook(AKind, AList);
+    Exit;
+  end;
+  Raw := nil;
+  try
+    case AKind of
+      mckWebcam:
+      begin
+        Cap := TAICaptureSource.Create(nil);
+        try
+          Raw := Cap.ListAvailableCameras;
+        finally
+          Cap.Free;
+        end;
+      end;
+      mckKinectV1:
+      begin
+        Kin := TAIKinectSensor.Create(nil);
+        try
+          Raw := Kin.ListDevices;
+        finally
+          Kin.Free;
+        end;
+      end;
+    end;
+    if Raw <> nil then
+    begin
+      for I := 0 to Raw.Count - 1 do
+      begin
+        Item := Trim(Raw[I]);
+        if (Item <> '') and (Item[1] in ['0'..'9']) then
+          AList.Add(Item);
+      end;
+    end;
+  finally
+    Raw.Free;
+  end;
+end;
 
 procedure BitmapToVisionImage(ABmp: Graphics.TBitmap; AOut: TAIVisionImage);
 var
@@ -283,6 +391,20 @@ begin
     end;
   end;
   Result := True;
+end;
+
+function TMARealCameraSource.ReadDepthOnColor(out ADepth: TAIDepthMap): Boolean;
+begin
+  ADepth := nil;
+  if (FSrc = nil) or (FSrc.Width <> 640) or (FSrc.Height <> 480) then Exit(False);
+  SetLength(ADepth, 640 * 480);
+  Result := FSrc.CopyDepthOnColor(ADepth);
+  if not Result then ADepth := nil;
+end;
+
+function TMARealCameraSource.SensorName: string;
+begin
+  if FSrc = nil then Result := '' else Result := FSrc.SensorName;
 end;
 
 { TMACameraView }

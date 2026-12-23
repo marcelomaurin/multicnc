@@ -35,8 +35,11 @@ type
     FCancelCalc: Boolean;
     FCalculating: Boolean;
     FExportedFile: string;
-    FRoughId, FFinishId: Integer;
-    FReliefImageFile: string;
+    FReliefStale: Boolean;       { o mapa de alturas nao vale mais: refazer antes de calcular }
+    FReliefKey: string;          { imagem e posicao com que o mapa foi feito }
+    FBusyOff: TFPList;           { controles desligados durante o calculo }
+    FProgFrom, FProgTo: Integer;
+    FLastPump: QWord;
     FCurrentStep: Integer;
 
     { cabecalho e estrutura }
@@ -61,6 +64,11 @@ type
 
     { 2. Desenho }
     DrawToolBtns: array[0..7] of TSuiteButton;
+    StripToolBtns: array[0..7] of TSuiteButton;
+    EdBarX, EdBarY, EdBarW, EdBarH, EdBarRot: TFloatSpinEdit;
+    LblBarW, LblBarH, LblBarRot, LblBarLayers, LblBarSel: TLabel;
+    LayerSwatches: array[0..11] of TPanel;
+    AlignBtns: array[0..3] of TSuiteButton;
     BtnImportArt, BtnDeleteObj, BtnCenterObj: TSuiteButton;
     CbObjLayer: TComboBox;
     PnlLayerSwatch: TPanel;
@@ -108,6 +116,8 @@ type
 
     procedure BuildHeader;
     procedure BuildToolbar;
+    procedure BuildPropBar;
+    procedure BuildDrawToolStrip;
     procedure BuildLeftNav;
     procedure BuildCenter;
     procedure BuildRightPanel;
@@ -127,6 +137,7 @@ type
     function NewFloat(AParent: TWinControl; X, Y, W: Integer; AMin, AMax: Double; ADec: Integer;
       AHandler: TNotifyEvent): TFloatSpinEdit;
 
+    procedure ReliefViewResize(Sender: TObject);
     procedure HeaderResize(Sender: TObject);
     procedure LangChanged(Sender: TObject);
     procedure NavClick(Sender: TObject);
@@ -140,13 +151,17 @@ type
     procedure ZoomFitClick(Sender: TObject);
     procedure ApplyMaterialClick(Sender: TObject);
     procedure DrawToolClick(Sender: TObject);
+    procedure BarPropChange(Sender: TObject);
+    procedure LayerSwatchClick(Sender: TObject);
     procedure ImportArtClick(Sender: TObject);
     procedure DeleteObjClick(Sender: TObject);
     procedure CenterObjClick(Sender: TObject);
     procedure ObjLayerChange(Sender: TObject);
     procedure ObjPropChange(Sender: TObject);
     procedure ObjTextChange(Sender: TObject);
+    procedure AlignClick(Sender: TObject);
     procedure ReliefPresetChange(Sender: TObject);
+    procedure ReliefParamChange(Sender: TObject);
     procedure AddRelCompClick(Sender: TObject);
     procedure DelRelCompClick(Sender: TObject);
     procedure MakeReliefClick(Sender: TObject);
@@ -165,6 +180,7 @@ type
     procedure EditorChange(Sender: TObject);
     procedure EditorSelection(Sender: TObject);
     procedure EditorCursor(Sender: TObject; X, Y: Double);
+    procedure FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 
     procedure PushUndo;
@@ -177,7 +193,17 @@ type
     procedure RefreshToolCombos;
     procedure RefreshToolpathsUI;
     procedure RefreshRelCompsUI;
+    procedure RefreshReliefUI;
+    procedure ReadReliefControls;
+    procedure RebuildRelief;
+    procedure ReliefChanged;
+    procedure DrawingChanged;
+    function ReliefKey: string;
+    function ReliefStatusText: string;
+    procedure SetBusy(ABusy: Boolean);
+    procedure CalcProgress(APercent: Integer; var ACancel: Boolean);
     procedure MarkReliefDirty;
+    procedure MarkAllPathsDirty;
     procedure RenderReliefPreview;
     procedure RenderStockPreview;
     function SelectedOrFirstImage: TLAShape;
@@ -197,6 +223,10 @@ type
     property HeightMap: TRAHeightMap read FHeightMap;
     property Stock: TMRStock read FStock;
     property DrawEditor: TLAEditor read Editor;
+    property SimImage: TImage read ImgSim;
+    property ReliefImageView: TImage read ImgRelief;
+    property ReliefDepthEdit: TFloatSpinEdit read EdRelDepth;
+    property ObjWidthEdit: TFloatSpinEdit read EdObjW;
   end;
 
 var
@@ -295,20 +325,24 @@ begin
   FStock := TMRStock.Create;
   FUndo := TStringList.Create;
   FRedo := TStringList.Create;
-  FRoughId := 0;
-  FFinishId := 0;
+  FBusyOff := TFPList.Create;
 
   Caption := 'RouterArt';
   SetBounds(60, 40, 1280, 820);
   Color := clSuiteSurface;
   OnCloseQuery := @FormCloseQuery;
 
+  FUpdating := True;   { os campos avisam mudanca antes de a tela estar pronta }
   BuildHeader;
   BuildToolbar;
+  BuildPropBar;
   BuildBottom;
-  BuildLeftNav;
+  BuildDrawToolStrip;
   BuildRightPanel;
   BuildCenter;
+  KeyPreview := True;
+  OnKeyDown := @FormKey;
+  FUpdating := False;
 
   RefreshLanguage;
   RefreshAll;
@@ -317,6 +351,7 @@ end;
 
 destructor TRouterArtForm.Destroy;
 begin
+  FBusyOff.Free;
   FRedo.Free;
   FUndo.Free;
   FStock.Free;
@@ -423,30 +458,83 @@ begin
   BtnZoomFit := NewButton(P, '', 'Ajustar na tela', X, 7, 34, 32, sbsOutline, clSuiteMuted, sikFit, @ZoomFitClick);
 end;
 
-procedure TRouterArtForm.BuildBottom;
+procedure TRouterArtForm.BuildPropBar;
 var
   P: TPanel;
 begin
-  P := NewPanel(Self, alBottom, 28, RGBToColor(248, 250, 252));
-  StatusLbl := NewLabel(P, 'Pronto.', 12, 6, 800);
-  CoordsLbl := NewLabel(P, 'X 0.00  Y 0.00 mm', 840, 6, 300);
+  P := NewPanel(Self, alTop, 42, RGBToColor(248, 250, 252));
+  P.Top := Header.Top + Header.Height + 48 + 1;
+  NewLabel(P, 'X', 14, 12);
+  EdBarX := NewFloat(P, 30, 8, 88, -5000, 5000, 2, @BarPropChange);
+  NewLabel(P, 'Y', 128, 12);
+  EdBarY := NewFloat(P, 144, 8, 88, -5000, 5000, 2, @BarPropChange);
+  LblBarW := NewLabel(P, 'Largura', 246, 12);
+  EdBarW := NewFloat(P, 300, 8, 88, 0.1, 5000, 2, @BarPropChange);
+  LblBarH := NewLabel(P, 'Altura', 402, 12);
+  EdBarH := NewFloat(P, 446, 8, 88, 0.1, 5000, 2, @BarPropChange);
+  LblBarRot := NewLabel(P, 'Rotacao (graus)', 548, 12);
+  EdBarRot := NewFloat(P, 650, 8, 76, -360, 360, 1, @BarPropChange);
+  LblBarSel := NewLabel(P, '', 740, 12, 360);
+end;
+
+procedure TRouterArtForm.BuildDrawToolStrip;
+var
+  P: TPanel;
+  I, Y: Integer;
+const
+  ToolIcons: array[0..7] of TSuiteIconKind = (sikPointer, sikRect, sikCircle, sikPolygon, sikStar, sikLine, sikPen, sikText);
+begin
+  P := NewPanel(Self, alLeft, 54, clSuiteCard);
+  P.Left := 184;
+  Y := 10;
+  for I := 0 to 7 do
+  begin
+    StripToolBtns[I] := NewButton(P, '', '', 8, Y, 38, 38, sbsOutline, RA_ACCENT, ToolIcons[I], @DrawToolClick);
+    StripToolBtns[I].Tag := I;
+    Inc(Y, 44);
+  end;
+  Inc(Y, 6);
+  NewButton(P, '', 'Importar SVG / DXF / Imagem...', 8, Y, 38, 38, sbsOutline, RA_ACCENT, sikImage, @ImportArtClick);
+  Inc(Y, 48);
+  NewButton(P, '', 'Aproximar', 8, Y, 38, 34, sbsOutline, clSuiteMuted, sikZoomIn, @ZoomInClick);
+  Inc(Y, 40);
+  NewButton(P, '', 'Afastar', 8, Y, 38, 34, sbsOutline, clSuiteMuted, sikZoomOut, @ZoomOutClick);
+  Inc(Y, 40);
+  NewButton(P, '', 'Ajustar na tela', 8, Y, 38, 34, sbsOutline, clSuiteMuted, sikFit, @ZoomFitClick);
+end;
+
+procedure TRouterArtForm.BuildBottom;
+var
+  P, Pal: TPanel;
+  I: Integer;
+begin
+  Pal := NewPanel(Self, alBottom, 26, clSuiteCard);
+  LblBarLayers := NewLabel(Pal, 'Camada', 12, 5, 68);
+  for I := 0 to 11 do
+  begin
+    LayerSwatches[I] := TPanel.Create(Self);
+    LayerSwatches[I].Parent := Pal;
+    LayerSwatches[I].SetBounds(84 + I * 26, 4, 22, 18);
+    LayerSwatches[I].BevelOuter := bvNone;
+    LayerSwatches[I].BorderStyle := bsSingle;
+    LayerSwatches[I].Color := LayerColor(I);
+    LayerSwatches[I].Tag := I;
+    LayerSwatches[I].Hint := Format('Camada C%.2d', [I]);
+    LayerSwatches[I].ShowHint := False;
+    LayerSwatches[I].Cursor := crHandPoint;
+    LayerSwatches[I].OnClick := @LayerSwatchClick;
+  end;
+  P := NewPanel(Self, alBottom, 26, RGBToColor(248, 250, 252));
+  P.Top := Pal.Top + Pal.Height;
+  StatusLbl := NewLabel(P, 'Pronto.', 12, 5, 800);
+  CoordsLbl := NewLabel(P, 'X 0.00  Y 0.00 mm', 840, 5, 300);
   CoordsLbl.Alignment := taRightJustify;
   CoordsLbl.Anchors := [akTop, akRight];
 end;
 
 procedure TRouterArtForm.BuildLeftNav;
-var
-  P: TPanel;
-  I: Integer;
-const
-  NavIcons: array[0..5] of TSuiteIconKind = (sikLayers, sikPen, sikImage, sikGear, sikEye, sikExport);
 begin
-  P := NewPanel(Self, alLeft, 184, clSuiteCard);
-  for I := 0 to 5 do
-  begin
-    NavBtns[I] := NewButton(P, '', '', 10, 12 + I * 44, 164, 36, sbsOutline, RA_ACCENT, NavIcons[I], @NavClick);
-    NavBtns[I].Tag := I;
-  end;
+  { Navegacao movida para o topo do painel direito (estilo LaserArt) }
 end;
 
 procedure TRouterArtForm.BuildCenter;
@@ -467,13 +555,16 @@ begin
   { Vista de relevo (original ao lado da previa sombreada) }
   ReliefViewPanel := NewPanel(CenterPanel, alClient, 0, clSuiteSurface);
   ReliefViewPanel.Visible := False;
+  ReliefViewPanel.OnResize := @ReliefViewResize;
   Split := NewPanel(ReliefViewPanel, alLeft, 400, clSuiteCard);
   Split.BorderSpacing.Around := 8;
   LblReliefViewOrig := NewLabel(Split, 'Imagem original', 10, 8, 360);
   LblReliefViewOrig.Font.Style := [fsBold];
   ImgOriginal := TImage.Create(Self);
   ImgOriginal.Parent := Split;
-  ImgOriginal.SetBounds(10, 32, 360, 360);
+  ImgOriginal.Align := alClient;
+  ImgOriginal.BorderSpacing.Around := 10; ImgOriginal.BorderSpacing.Top := 24;
+  ImgOriginal.Stretch := True;
   ImgOriginal.Proportional := True;
   ImgOriginal.Center := True;
 
@@ -483,7 +574,9 @@ begin
   LblReliefViewRes.Font.Style := [fsBold];
   ImgRelief := TImage.Create(Self);
   ImgRelief.Parent := Split;
-  ImgRelief.SetBounds(10, 32, 360, 360);
+  ImgRelief.Align := alClient;
+  ImgRelief.BorderSpacing.Around := 10; ImgRelief.BorderSpacing.Top := 24;
+  ImgRelief.Stretch := True;
   ImgRelief.Proportional := True;
   ImgRelief.Center := True;
 
@@ -495,19 +588,35 @@ begin
   LblSimWarn.Font.Color := clSuiteDanger;
   ImgSim := TImage.Create(Self);
   ImgSim.Parent := SimViewPanel;
-  ImgSim.SetBounds(12, 36, 680, 520);
-  ImgSim.Anchors := [akLeft, akTop, akRight, akBottom];
+  ImgSim.Align := alClient;
+  ImgSim.BorderSpacing.Around := 12; ImgSim.BorderSpacing.Top := 24;
+  ImgSim.Stretch := True;
   ImgSim.Proportional := True;
   ImgSim.Center := True;
 end;
 
+{ original e previa sempre com a mesma largura }
+procedure TRouterArtForm.ReliefViewResize(Sender: TObject);
+begin
+  ImgOriginal.Parent.Width := Max(120, (ReliefViewPanel.ClientWidth - 32) div 2);
+end;
+
 procedure TRouterArtForm.BuildRightPanel;
 var
-  R, Sc: TPanel;
+  R, TopNav, Sc: TPanel;
   T: TTabSheet;
   I: Integer;
+const
+  NavIcons: array[0..5] of TSuiteIconKind = (sikLayers, sikPen, sikImage, sikGear, sikEye, sikExport);
 begin
-  R := NewPanel(Self, alRight, 380, clSuiteCard);
+  R := NewPanel(Self, alRight, 400, clSuiteCard);
+  TopNav := NewPanel(R, alTop, 74, RGBToColor(248, 250, 252));
+  for I := 0 to 5 do
+  begin
+    NavBtns[I] := NewButton(TopNav, '', '', 8 + (I mod 3) * 128, 6 + (I div 3) * 33, 124, 29,
+      sbsOutline, RA_ACCENT, NavIcons[I], @NavClick);
+    NavBtns[I].Tag := I;
+  end;
   Pages := TPageControl.Create(Self);
   Pages.Parent := R;
   Pages.Align := alClient;
@@ -570,7 +679,7 @@ procedure TRouterArtForm.BuildDesignPage(AParent: TWinControl);
 var
   Y, I: Integer;
 const
-  ToolIcons: array[0..7] of TSuiteIconKind = (sikPointer, sikRect, sikCircle, sikPolygon, sikStar, sikNew, sikPen, sikText);
+  ToolIcons: array[0..7] of TSuiteIconKind = (sikPointer, sikRect, sikCircle, sikPolygon, sikStar, sikLine, sikPen, sikText);
 begin
   with TSuiteSectionTitle.CreateTitle(Self, 'DESENHO', sikPen, RA_ACCENT) do
   begin
@@ -588,7 +697,13 @@ begin
   Inc(Y, 36);
   BtnCenterObj := NewButton(AParent, 'Centralizar', '', 12, Y, 170, 28, sbsOutline, clSuitePrimary, sikFit, @CenterObjClick);
   BtnDeleteObj := NewButton(AParent, 'Excluir', '', 192, Y, 170, 28, sbsOutline, clSuiteDanger, sikTrash, @DeleteObjClick);
-  Inc(Y, 36);
+  Inc(Y, 34);
+  for I := 0 to 3 do
+  begin
+    AlignBtns[I] := NewButton(AParent, '', '', 12 + I * 88, Y, 84, 26, sbsOutline, RA_ACCENT, sikFit, @AlignClick, False);
+    AlignBtns[I].Tag := I;
+  end;
+  Inc(Y, 34);
   LblDesignSel := NewLabel(AParent, 'Nada selecionado', 12, Y, 350);
   Inc(Y, 22);
   NewLabel(AParent, 'Camada', 12, Y, 100);
@@ -694,6 +809,13 @@ begin
   ChkRelInvert := TCheckBox.Create(Self); ChkRelInvert.Parent := AParent;
   ChkRelInvert.Caption := 'Inverter relevo'; ChkRelInvert.SetBounds(192, Y, 170, 24);
   Inc(Y, 32);
+  CbRelBg.OnChange := @ReliefParamChange;
+  EdRelDepth.OnChange := @ReliefParamChange; EdRelBase.OnChange := @ReliefParamChange;
+  EdRelCell.OnChange := @ReliefParamChange; EdRelSmooth.OnChange := @ReliefParamChange;
+  EdRelBorder.OnChange := @ReliefParamChange; EdRelGamma.OnChange := @ReliefParamChange;
+  EdRelBright.OnChange := @ReliefParamChange; EdRelContrast.OnChange := @ReliefParamChange;
+  EdRelThresh.OnChange := @ReliefParamChange;
+  ChkRelAuto.OnChange := @ReliefParamChange; ChkRelInvert.OnChange := @ReliefParamChange;
 
   BtnMakeRelief := NewButton(AParent, 'Transformar em relevo', '', 12, Y, 350, 34, sbsSolid, RA_ACCENT, sikWand, @MakeReliefClick);
   Inc(Y, 40);
@@ -761,7 +883,7 @@ begin
   CbFinishTool.SetBounds(192, Y + 18, 170, 26); CbFinishTool.OnChange := @ToolChoiceChange;
   Inc(Y, 48);
 
-  NewLabel(AParent, 'Sobremetal desb. (mm)', 12, Y, 110);
+  NewLabel(AParent, 'Sobra desb. (mm)', 12, Y, 110);
   EdRoughAllow := NewFloat(AParent, 12, Y + 18, 110, 0, 5, 2, @ToolChoiceChange); EdRoughAllow.Value := 0.5;
   NewLabel(AParent, 'Passo desb. (%)', 132, Y, 110);
   EdRoughStep := NewFloat(AParent, 132, Y + 18, 110, 5, 95, 0, @ToolChoiceChange); EdRoughStep.Value := 40;
@@ -824,6 +946,9 @@ procedure TRouterArtForm.RefreshLanguage;
 var
   OldWood, OldDZ, OldDXY, OldPreset, OldBg, OldScan, OldOpKind, OldProf, OldComb: Integer;
   I: Integer;
+const
+  DrawHints: array[0..7] of string = ('Selecionar', 'Retangulo', 'Elipse', 'Poligono',
+    'Estrela', 'Linha', 'Caneta', 'Texto');
 begin
   FUpdating := True;
   try
@@ -845,9 +970,40 @@ begin
     NavBtns[5].Caption := SuiteTr('6. Saida');
 
     BtnApplyMat.Caption := SuiteTr('Aplicar material');
+    for I := 0 to 7 do
+    begin
+      DrawToolBtns[I].Hint := SuiteTr(DrawHints[I]);
+      DrawToolBtns[I].ShowHint := True;
+      if Assigned(StripToolBtns[I]) then
+      begin
+        StripToolBtns[I].Hint := SuiteTr(DrawHints[I]);
+        StripToolBtns[I].ShowHint := True;
+      end;
+    end;
+    if Assigned(LblBarW) then LblBarW.Caption := SuiteTr('Largura');
+    if Assigned(LblBarH) then LblBarH.Caption := SuiteTr('Altura');
+    if Assigned(LblBarRot) then LblBarRot.Caption := SuiteTr('Rotacao (graus)');
+    if Assigned(LblBarLayers) then LblBarLayers.Caption := SuiteTr('Camada');
+    for I := 0 to 11 do
+      if Assigned(LayerSwatches[I]) then
+      begin
+        LayerSwatches[I].Hint := Format('%s C%.2d', [SuiteTr('Camada'), I]);
+        LayerSwatches[I].ShowHint := True;
+      end;
+    EdCompH.Hint := SuiteTr('Altura do componente (mm)'); EdCompH.ShowHint := True;
+    EdCompBase.Hint := SuiteTr('Base do componente (mm)'); EdCompBase.ShowHint := True;
     BtnImportArt.Caption := SuiteTr('Importar SVG / DXF / Imagem...');
     BtnCenterObj.Caption := SuiteTr('Centralizar');
     BtnDeleteObj.Caption := SuiteTr('Excluir');
+    AlignBtns[0].Caption := SuiteTr('Esquerda');
+    AlignBtns[1].Caption := SuiteTr('Direita');
+    AlignBtns[2].Caption := SuiteTr('Em cima');
+    AlignBtns[3].Caption := SuiteTr('Embaixo');
+    for I := 0 to 3 do
+    begin
+      AlignBtns[I].Hint := SuiteTr('Alinha na borda do material; com varios objetos, alinha entre eles');
+      AlignBtns[I].ShowHint := True;
+    end;
     ChkBold.Caption := SuiteTr('Negrito');
     ChkItalic.Caption := SuiteTr('Italico');
     LblTextHint.Caption := SuiteTr('Texto');
@@ -941,7 +1097,14 @@ begin
     FUpdating := False;
   end;
   UpdateTitle;
+  RefreshToolCombos;
   RefreshToolpathsUI;
+  RefreshRelCompsUI;
+  { textos montados com numeros: refeitos na proxima conta }
+  LblCalcInfo.Caption := '';
+  LblSimSummary.Caption := '';
+  LblSimWarn.Caption := '';
+  LblReliefStatus.Caption := ReliefStatusText;
 end;
 
 procedure TRouterArtForm.LangChanged(Sender: TObject);
@@ -961,6 +1124,8 @@ begin
   Editor.Visible := not (FCurrentStep in [2, 4]);
   ReliefViewPanel.Visible := FCurrentStep = 2;
   SimViewPanel.Visible := FCurrentStep = 4;
+  { esconder o desenho nao pode levar o foco para a lista de idiomas }
+  if Editor.Visible then ActiveControl := Editor else ActiveControl := Pages;
   if FCurrentStep = 2 then RenderReliefPreview;
   if FCurrentStep = 3 then RefreshToolpathsUI;
   if FCurrentStep = 4 then RenderStockPreview;
@@ -990,6 +1155,12 @@ end;
 procedure TRouterArtForm.SetModified(V: Boolean);
 begin
   FModified := V;
+  if V then
+  begin
+    { o programa ja salvo nao corresponde mais ao projeto }
+    FExportedFile := '';
+    BtnSendMultiCNC.Enabled := False;
+  end;
   UpdateTitle;
 end;
 
@@ -1012,6 +1183,7 @@ begin
   finally
     FInternal := False;
   end;
+  FReliefStale := True;
   RefreshAll;
 end;
 
@@ -1080,8 +1252,16 @@ begin
     for I := 0 to 7 do
     begin
       T := MapTools[I];
-      if Editor.Tool = T then DrawToolBtns[I].SetLook(sbsSolid, RA_ACCENT)
-      else DrawToolBtns[I].SetLook(sbsOutline, RA_ACCENT);
+      if Editor.Tool = T then
+      begin
+        DrawToolBtns[I].SetLook(sbsSolid, RA_ACCENT);
+        if Assigned(StripToolBtns[I]) then StripToolBtns[I].SetLook(sbsSolid, RA_ACCENT);
+      end
+      else
+      begin
+        DrawToolBtns[I].SetLook(sbsOutline, RA_ACCENT);
+        if Assigned(StripToolBtns[I]) then StripToolBtns[I].SetLook(sbsOutline, RA_ACCENT);
+      end;
     end;
     CbObjLayer.Items.BeginUpdate;
     try
@@ -1099,6 +1279,12 @@ begin
       PnlLayerSwatch.Color := clSuiteCard;
       EdObjX.Enabled := False; EdObjY.Enabled := False;
       EdObjW.Enabled := False; EdObjH.Enabled := False; EdObjRot.Enabled := False;
+      if Assigned(EdBarX) then
+      begin
+        EdBarX.Enabled := False; EdBarY.Enabled := False;
+        EdBarW.Enabled := False; EdBarH.Enabled := False; EdBarRot.Enabled := False;
+        LblBarSel.Caption := '';
+      end;
       PnlTextBox.Visible := False;
       Exit;
     end;
@@ -1111,13 +1297,25 @@ begin
     EdObjW.Enabled := True; EdObjH.Enabled := True; EdObjRot.Enabled := Sel.Count = 1;
     EdObjX.Value := B.X1; EdObjY.Value := B.Y1;
     EdObjW.Value := Max(0.1, B.X2 - B.X1); EdObjH.Value := Max(0.1, B.Y2 - B.Y1);
+    if Assigned(EdBarX) then
+    begin
+      EdBarX.Enabled := True; EdBarY.Enabled := True;
+      EdBarW.Enabled := True; EdBarH.Enabled := True; EdBarRot.Enabled := Sel.Count = 1;
+      EdBarX.Value := B.X1; EdBarY.Value := B.Y1;
+      EdBarW.Value := Max(0.1, B.X2 - B.X1); EdBarH.Value := Max(0.1, B.Y2 - B.Y1);
+    end;
     if Sel.Count = 1 then
     begin
       EdObjRot.Value := S.Angle;
+      if Assigned(EdBarRot) then EdBarRot.Value := S.Angle;
       LblDesignSel.Caption := Format('%s (C%.2d)', [SuiteTr(S.KindName), S.Layer]);
+      if Assigned(LblBarSel) then LblBarSel.Caption := LblDesignSel.Caption;
     end
     else
+    begin
       LblDesignSel.Caption := Format('%d ' + SuiteTr('objetos'), [Sel.Count]);
+      if Assigned(LblBarSel) then LblBarSel.Caption := LblDesignSel.Caption;
+    end;
     PnlTextBox.Visible := (Sel.Count = 1) and (S.Kind = laserart_model.skText);
     if PnlTextBox.Visible then
     begin
@@ -1145,9 +1343,9 @@ begin
     CbOpTool.Items.Clear;
     for I := 0 to High(FProj.Cam.Tools) do
     begin
-      CbRoughTool.Items.Add(FProj.Cam.Tools[I].Name);
-      CbFinishTool.Items.Add(FProj.Cam.Tools[I].Name);
-      CbOpTool.Items.Add(FProj.Cam.Tools[I].Name);
+      CbRoughTool.Items.Add(SuiteTr(FProj.Cam.Tools[I].Name));
+      CbFinishTool.Items.Add(SuiteTr(FProj.Cam.Tools[I].Name));
+      CbOpTool.Items.Add(SuiteTr(FProj.Cam.Tools[I].Name));
     end;
     if (RIdx < 0) or (RIdx >= CbRoughTool.Items.Count) then
       RIdx := Max(0, FProj.Cam.ToolIndexByKind(tkEndMill));
@@ -1165,18 +1363,19 @@ end;
 
 procedure TRouterArtForm.RefreshToolpathsUI;
 var
-  I: Integer;
+  I, OldIdx: Integer;
   T: TMRToolpath;
   TN, TagStr: string;
 begin
   FUpdating := True;
   try
+    OldIdx := LbToolpaths.ItemIndex;
     LbToolpaths.Items.Clear;
     for I := 0 to FProj.Cam.ToolpathCount - 1 do
     begin
       T := FProj.Cam.Toolpaths[I];
       if (T.Tool >= 0) and (T.Tool <= High(FProj.Cam.Tools)) then
-        TN := FProj.Cam.Tools[T.Tool].Name
+        TN := SuiteTr(FProj.Cam.Tools[T.Tool].Name)
       else
         TN := SuiteTr('Sem ferramenta');
       if T.Dirty or (Length(T.Moves) = 0) then
@@ -1186,6 +1385,7 @@ begin
       LbToolpaths.Items.Add(Format('%s - %s%s', [T.Name, TN, TagStr]));
       LbToolpaths.Checked[I] := T.Enabled;
     end;
+    if OldIdx < LbToolpaths.Items.Count then LbToolpaths.ItemIndex := OldIdx;
   finally
     FUpdating := False;
   end;
@@ -1198,7 +1398,9 @@ begin
   if LbRelComps = nil then Exit;
   LbRelComps.Items.Clear;
   for I := 0 to High(FProj.ReliefComps) do
-    LbRelComps.Items.Add(Format('%s (%.1f mm)', [FProj.ReliefComps[I].Name, FProj.ReliefComps[I].HeightMm], InvariantFS));
+    LbRelComps.Items.Add(Format('%s (%s, %s, %.1f mm)', [FProj.ReliefComps[I].Name,
+      CbCompProfile.Items[Ord(FProj.ReliefComps[I].Profile)],
+      CbCompCombine.Items[Ord(FProj.ReliefComps[I].Combine)], FProj.ReliefComps[I].HeightMm], InvariantFS));
 end;
 
 procedure TRouterArtForm.RefreshAll;
@@ -1208,8 +1410,10 @@ begin
   RefreshMaterialUI;
   RefreshDesignUI;
   RefreshToolCombos;
+  RefreshReliefUI;
   RefreshToolpathsUI;
   RefreshRelCompsUI;
+  if FCurrentStep = 2 then RenderReliefPreview;
   UpdateTitle;
   Editor.Invalidate;
 end;
@@ -1228,8 +1432,262 @@ begin
   RefreshToolpathsUI;
 end;
 
-procedure TRouterArtForm.ApplyMaterialClick(Sender: TObject);
+procedure TRouterArtForm.MarkAllPathsDirty;
 begin
+  FProj.Cam.MarkAllDirty;
+  RefreshToolpathsUI;
+end;
+
+function TRouterArtForm.ReliefKey: string;
+var
+  S: TLAShape;
+  I: Integer;
+begin
+  S := FProj.ReliefImage;
+  if S = nil then Result := FProj.Relief.ImageFile
+  else Result := Format('%s|%.4f|%.4f|%.4f|%.4f|%.4f|%d%d', [S.ImageFile, S.X, S.Y, S.W, S.H,
+    S.Angle, Ord(S.MirrorX), Ord(S.MirrorY)], InvariantFS);
+  { figuras e textos do relevo acompanham o desenho }
+  for I := 0 to High(FProj.ReliefComps) do
+  begin
+    S := FProj.ShapeByUid(FProj.ReliefComps[I].Uid);
+    if S <> nil then
+      Result := Result + Format('|%d:%.4f,%.4f,%.4f,%.4f,%.4f,%d%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%s,%s,%d%d', [S.Uid,
+        S.X, S.Y, S.W, S.H, S.Angle, Ord(S.MirrorX), Ord(S.MirrorY), S.Sides, S.CornerRadius, S.StarInner,
+        S.StrokeWidth, S.TextSlant, S.TextArc, S.Text, S.FontName, Ord(S.Bold), Ord(S.Italic)], InvariantFS);
+  end;
+end;
+
+function TRouterArtForm.ReliefStatusText: string;
+begin
+  Result := '';
+  if not FProj.Relief.Active then Exit;
+  if FReliefStale then
+    Exit(SuiteTr('Relevo desatualizado: sera refeito ao calcular os percursos.'));
+  if FHeightMap.Warning <> '' then Result := FHeightMap.Warning
+  else
+    Result := Format(SuiteTr('Relevo gerado: %d x %d celulas (%.2f mm).'),
+      [FHeightMap.Cols, FHeightMap.Rows, FHeightMap.CellSize], InvariantFS);
+  if (FHeightMap.OriginX < -0.01) or (FHeightMap.OriginY < -0.01) or
+     (FHeightMap.OriginX + FHeightMap.WidthMm > FProj.Cam.Material.Width + 0.01) or
+     (FHeightMap.OriginY + FHeightMap.HeightMm > FProj.Cam.Material.Height + 0.01) then
+    Result := Result + ' ' + SuiteTr('Atencao: o relevo passa da borda do material.');
+end;
+
+{ o mapa atual nao serve mais (imagem, ajustes, componentes ou material) }
+procedure TRouterArtForm.ReliefChanged;
+begin
+  FReliefStale := True;
+  LblReliefStatus.Caption := ReliefStatusText;
+  MarkReliefDirty;
+end;
+
+{ qualquer mudanca no desenho: as operacoes ficam velhas; o relevo, so se a
+  imagem dele mudou }
+procedure TRouterArtForm.DrawingChanged;
+var
+  I: Integer;
+begin
+  for I := 0 to FProj.Cam.ToolpathCount - 1 do
+    if FProj.Cam.Toolpaths[I].Kind <> tpRelief then FProj.Cam.Toolpaths[I].Dirty := True;
+  if FProj.Relief.Active and (ReliefKey <> FReliefKey) then ReliefChanged
+  else RefreshToolpathsUI;
+  SetModified(True);
+end;
+
+procedure TRouterArtForm.ReadReliefControls;
+begin
+  with FProj.Relief do
+  begin
+    Params.DepthMm := EdRelDepth.Value;
+    Params.MinBaseMm := EdRelBase.Value;
+    Params.CellSizeMm := EdRelCell.Value;
+    Params.SmoothMm := EdRelSmooth.Value;
+    Params.BorderFadeMm := EdRelBorder.Value;
+    Params.Gamma := EdRelGamma.Value;
+    Params.Brightness := EdRelBright.Value;
+    Params.Contrast := EdRelContrast.Value;
+    Params.AutoLevels := ChkRelAuto.Checked;
+    Params.Invert := ChkRelInvert.Checked;
+    Params.BackgroundMode := TRABackgroundMode(EnsureRange(CbRelBg.ItemIndex, 0, 2));
+    Params.BackgroundThreshold := EdRelThresh.Value;
+    RoughAllowMm := EdRoughAllow.Value;
+    RoughStepPct := EdRoughStep.Value;
+    FinishStepPct := EdFinStep.Value;
+    ScanY := CbScanDir.ItemIndex = 1;
+  end;
+end;
+
+procedure TRouterArtForm.RefreshReliefUI;
+var
+  T: TMRToolpath;
+begin
+  FUpdating := True;
+  try
+    with FProj.Relief do
+    begin
+      EdRelDepth.Value := Params.DepthMm;
+      EdRelBase.Value := Params.MinBaseMm;
+      EdRelCell.Value := Params.CellSizeMm;
+      EdRelSmooth.Value := Params.SmoothMm;
+      EdRelBorder.Value := Params.BorderFadeMm;
+      EdRelGamma.Value := Params.Gamma;
+      EdRelBright.Value := Params.Brightness;
+      EdRelContrast.Value := Params.Contrast;
+      ChkRelAuto.Checked := Params.AutoLevels;
+      ChkRelInvert.Checked := Params.Invert;
+      CbRelBg.ItemIndex := Ord(Params.BackgroundMode);
+      EdRelThresh.Value := Params.BackgroundThreshold;
+      EdRoughAllow.Value := RoughAllowMm;
+      EdRoughStep.Value := RoughStepPct;
+      EdFinStep.Value := FinishStepPct;
+      CbScanDir.ItemIndex := Ord(ScanY);
+      T := FProj.Cam.ToolpathById(RoughId);
+      if (T <> nil) and (T.Tool < CbRoughTool.Items.Count) then CbRoughTool.ItemIndex := T.Tool;
+      T := FProj.Cam.ToolpathById(FinishId);
+      if (T <> nil) and (T.Tool < CbFinishTool.Items.Count) then CbFinishTool.ItemIndex := T.Tool;
+    end;
+    LblReliefStatus.Caption := ReliefStatusText;
+  finally
+    FUpdating := False;
+  end;
+end;
+
+procedure TRouterArtForm.ReliefParamChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  ReadReliefControls;
+  if FProj.Relief.Active then ReliefChanged;
+  SetModified(True);
+end;
+
+{ refaz o mapa de alturas com a imagem, os ajustes e o material atuais }
+procedure TRouterArtForm.RebuildRelief;
+var
+  Img: TLAShape;
+  T: TMRToolpath;
+begin
+  FReliefStale := True;
+  Screen.Cursor := crHourGlass;
+  try
+    if FProj.Relief.ImageFile <> '' then
+    begin
+      Img := FProj.ReliefImage;
+      if Img = nil then
+        raise Exception.Create(SuiteTr('A imagem do relevo saiu do desenho; transforme em relevo de novo.'));
+      FHeightMap.BuildFromShape(Img, FProj.Cam.Material.Thickness, FProj.Relief.Params);
+    end
+    else
+      FHeightMap.InitBlank(0, 0, FProj.Cam.Material.Width, FProj.Cam.Material.Height,
+        FProj.Relief.Params.CellSizeMm);
+    FProj.SyncReliefComps;
+    if Length(FProj.ReliefComps) > 0 then
+      FHeightMap.ApplyComponents(FProj.ReliefComps, FProj.Cam.Material.Thickness,
+        FProj.Relief.Params.MinBaseMm);
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  FReliefKey := ReliefKey;
+  FReliefStale := False;
+  T := FProj.Cam.ToolpathById(FProj.Relief.RoughId);
+  if T <> nil then begin T.Depth := Max(0.2, FHeightMap.DepthMm); T.Dirty := True; end;
+  T := FProj.Cam.ToolpathById(FProj.Relief.FinishId);
+  if T <> nil then begin T.Depth := Max(0.2, FHeightMap.DepthMm); T.Dirty := True; end;
+  LblReliefStatus.Caption := ReliefStatusText;
+end;
+
+{ durante o calculo so o Cancelar responde: nada pode mudar o projeto }
+procedure TRouterArtForm.SetBusy(ABusy: Boolean);
+
+  procedure Off(C: TControl);
+  begin
+    if not C.Enabled then Exit;
+    C.Enabled := False;
+    FBusyOff.Add(C);
+  end;
+
+var
+  I: Integer;
+  Page: TWinControl;
+begin
+  if ABusy then
+  begin
+    FBusyOff.Clear;
+    for I := 0 to ControlCount - 1 do
+      if Controls[I] <> Pages.Parent then Off(Controls[I]);
+    Page := BtnCancelCalc.Parent;
+    for I := 0 to Page.ControlCount - 1 do
+      if (Page.Controls[I] <> BtnCancelCalc) and (Page.Controls[I] <> PbCalc) and
+         (Page.Controls[I] <> LblCalcInfo) then Off(Page.Controls[I]);
+  end
+  else
+  begin
+    for I := 0 to FBusyOff.Count - 1 do TControl(FBusyOff[I]).Enabled := True;
+    FBusyOff.Clear;
+  end;
+  BtnCancelCalc.Enabled := ABusy;
+end;
+
+procedure TRouterArtForm.CalcProgress(APercent: Integer; var ACancel: Boolean);
+begin
+  if GetTickCount64 - FLastPump >= 50 then
+  begin
+    PbCalc.Position := FProgFrom + (FProgTo - FProgFrom) * APercent div 100;
+    Application.ProcessMessages;
+    FLastPump := GetTickCount64;
+  end;
+  ACancel := FCancelCalc;
+end;
+
+procedure TRouterArtForm.AlignClick(Sender: TObject);
+var
+  I: Integer;
+  S: TLAShape;
+  A, B: TLABox;
+begin
+  if Editor.Selection.Count = 0 then Exit;
+  if Editor.Selection.Count > 1 then A := Editor.SelectionBox
+  else
+  begin
+    A.X1 := 0; A.Y1 := 0;
+    A.X2 := FProj.Cam.Material.Width; A.Y2 := FProj.Cam.Material.Height;
+  end;
+  PushUndo;
+  for I := 0 to Editor.Selection.Count - 1 do
+  begin
+    S := TLAShape(Editor.Selection[I]);
+    if S.Locked then Continue;
+    B := ShapeBox(S);
+    case TControl(Sender).Tag of
+      0: S.X := S.X + A.X1 - B.X1;
+      1: S.X := S.X + A.X2 - B.X2;
+      2: S.Y := S.Y + A.Y2 - B.Y2;
+      3: S.Y := S.Y + A.Y1 - B.Y1;
+    end;
+  end;
+  DrawingChanged;
+  RefreshDesignUI;
+  Editor.Invalidate;
+end;
+
+procedure TRouterArtForm.ApplyMaterialClick(Sender: TObject);
+var
+  M: TMRMaterial;
+  Errs: TStringList;
+begin
+  M := FProj.Cam.Material;
+  M.Width := EdMatW.Value; M.Height := EdMatH.Value; M.Thickness := EdMatT.Value;
+  M.SafeZ := EdSafeZ.Value; M.TravelZ := EdTravelZ.Value;
+  Errs := TStringList.Create;
+  try
+    if not MRValidateMaterial(M, Errs) then
+    begin
+      MessageDlg(SuiteTr('Validacao'), SuiteTr(Errs[0]), mtError, [mbOK], 0);
+      Exit;
+    end;
+  finally
+    Errs.Free;
+  end;
   PushUndo;
   FProj.Cam.Material.Width := EdMatW.Value;
   FProj.Cam.Material.Height := EdMatH.Value;
@@ -1241,7 +1699,8 @@ begin
   FProj.Cam.Material.DatumZ := TMRDatumZ(EnsureRange(CbDatumZ.ItemIndex, 0, 1));
   FProj.Drawing.BedW := FProj.Cam.Material.Width;
   FProj.Drawing.BedH := FProj.Cam.Material.Height;
-  MarkReliefDirty;
+  MarkAllPathsDirty;
+  ReliefChanged;
   SetModified(True);
   Editor.ZoomFit;
   SetStatus(SuiteTr('Material atualizado; percursos marcados para recalculo.'));
@@ -1255,6 +1714,37 @@ begin
   RefreshDesignUI;
 end;
 
+procedure TRouterArtForm.BarPropChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  FUpdating := True;
+  try
+    EdObjX.Value := EdBarX.Value;
+    EdObjY.Value := EdBarY.Value;
+    EdObjW.Value := EdBarW.Value;
+    EdObjH.Value := EdBarH.Value;
+    EdObjRot.Value := EdBarRot.Value;
+  finally
+    FUpdating := False;
+  end;
+  ObjPropChange(Sender);
+end;
+
+procedure TRouterArtForm.LayerSwatchClick(Sender: TObject);
+var
+  L: Integer;
+begin
+  L := TControl(Sender).Tag;
+  Editor.CurrentLayer := L;
+  if Editor.Selection.Count > 0 then
+  begin
+    CbObjLayer.ItemIndex := EnsureRange(L, 0, LA_LAYER_COUNT - 1);
+    ObjLayerChange(CbObjLayer);
+  end
+  else
+    SetStatus(Format(SuiteTr('Camada ativa: C%.2d'), [L]));
+end;
+
 procedure TRouterArtForm.ImportFile(const FN: string);
 var
   Ext: string;
@@ -1262,15 +1752,30 @@ var
   Imp: TMRImportResult;
   I, J: Integer;
   Bmp: TPicture;
+  B: TLPRect;
+  Box: TLABox;
+  DX, DY: Double;
 begin
   if not FileExists(FN) then Exit;
   Ext := LowerCase(ExtractFileExt(FN));
   PushUndo;
+  try
   if Ext = '.svg' then
     ImportSVGFile(FProj.Drawing, FN, Editor.CurrentLayer)
   else if Ext = '.dxf' then
   begin
     Imp := MRImportFile(FN);
+    if Length(Imp.Paths) = 0 then
+      raise Exception.Create(SuiteTr('Nenhum traco encontrado no arquivo.'));
+    { fica onde esta se couber no material; senao vai inteiro para o centro }
+    B := LPPathsBounds(Imp.Paths);
+    DX := 0; DY := 0;
+    if (B.MinX < -1e-6) or (B.MinY < -1e-6) or (B.MaxX > FProj.Cam.Material.Width + 1e-6) or
+       (B.MaxY > FProj.Cam.Material.Height + 1e-6) then
+    begin
+      DX := (FProj.Cam.Material.Width - B.MinX - B.MaxX) / 2;
+      DY := (FProj.Cam.Material.Height - B.MinY - B.MaxY) / 2;
+    end;
     for I := 0 to High(Imp.Paths) do
     begin
       if Length(Imp.Paths[I]) < 2 then Continue;
@@ -1282,9 +1787,10 @@ begin
       SetLength(S.Local[0].Pts, Length(Imp.Paths[I]));
       for J := 0 to High(Imp.Paths[I]) do
         S.Local[0].Pts[J] := LAPoint(Imp.Paths[I][J].X, Imp.Paths[I][J].Y);
+      Box := PathsBox(S.Local);
       NormalizePaths(S.Local, S.LocalW, S.LocalH);
       S.LocalW := Max(0.01, S.LocalW); S.LocalH := Max(0.01, S.LocalH);
-      S.W := S.LocalW; S.H := S.LocalH; S.X := 10; S.Y := 10;
+      S.W := S.LocalW; S.H := S.LocalH; S.X := Box.X1 + DX; S.Y := Box.Y1 + DY;
       FProj.Drawing.Add(S);
     end;
   end
@@ -1293,10 +1799,13 @@ begin
     Bmp := TPicture.Create;
     try
       Bmp.LoadFromFile(FN);
+      if (Bmp.Width <= 0) or (Bmp.Height <= 0) then
+        raise Exception.Create(SuiteTr('Imagem vazia ou invalida.'));
       S := TLAShape.Create(laserart_model.skImage);
       S.Layer := Editor.CurrentLayer;
       S.Name := ExtractFileName(FN);
       S.ImageFile := FN;
+      S.Dither := ldGrayscale;   { tons de cinza: pontilhado e coisa de laser }
       S.W := Min(FProj.Cam.Material.Width * 0.8, Max(20, Bmp.Width * 0.25));
       S.H := S.W * Max(1, Bmp.Height) / Max(1, Bmp.Width);
       S.X := Max(0, (FProj.Cam.Material.Width - S.W) / 2);
@@ -1307,7 +1816,16 @@ begin
       Bmp.Free;
     end;
   end;
-  SetModified(True);
+  except
+    { nada importado pela metade }
+    if FUndo.Count > 0 then
+    begin
+      RestoreSnapshot(FUndo[FUndo.Count - 1]);
+      FUndo.Delete(FUndo.Count - 1);
+    end;
+    raise;
+  end;
+  DrawingChanged;
   RefreshDesignUI;
   Editor.Invalidate;
 end;
@@ -1320,7 +1838,12 @@ begin
   try
     D.Filter := SuiteTr('Arquivos compativeis') + '|*.svg;*.dxf;*.png;*.jpg;*.jpeg;*.bmp|' +
       SuiteTr('Todos os arquivos') + '|*.*';
-    if D.Execute then ImportFile(D.FileName);
+    if D.Execute then
+      try
+        ImportFile(D.FileName);
+      except
+        on E: Exception do MessageDlg(SuiteTr('Importar'), E.Message, mtError, [mbOK], 0);
+      end;
   finally
     D.Free;
   end;
@@ -1330,8 +1853,6 @@ procedure TRouterArtForm.DeleteObjClick(Sender: TObject);
 begin
   if Editor.Selection.Count = 0 then Exit;
   Editor.DeleteSelection;
-  MarkReliefDirty;
-  SetModified(True);
   RefreshDesignUI;
 end;
 
@@ -1359,12 +1880,11 @@ end;
 procedure TRouterArtForm.ObjPropChange(Sender: TObject);
 begin
   if FUpdating or (Editor.Selection.Count = 0) then Exit;
-  PushUndo;
+  { o editor ja guarda o desfazer e avisa a mudanca }
   if Sender = EdObjRot then
     Editor.SetSelectionAngle(EdObjRot.Value)
   else
     Editor.SetSelectionBounds(EdObjX.Value, EdObjY.Value, EdObjW.Value, EdObjH.Value);
-  MarkReliefDirty;
   RefreshDesignUI;
 end;
 
@@ -1381,7 +1901,7 @@ begin
   S.Bold := ChkBold.Checked;
   S.Italic := ChkItalic.Checked;
   RebuildTextShape(S);
-  SetModified(True);
+  DrawingChanged;
   Editor.Invalidate;
 end;
 
@@ -1401,6 +1921,7 @@ begin
   finally
     FUpdating := False;
   end;
+  ReliefParamChange(Sender);
 end;
 
 function TRouterArtForm.SelectedOrFirstImage: TLAShape;
@@ -1419,7 +1940,7 @@ function TRouterArtForm.FindReliefToolpath(AMode: TRAReliefCamMode): TMRToolpath
 var
   Id: Integer;
 begin
-  if AMode = rcmRoughing then Id := FRoughId else Id := FFinishId;
+  if AMode = rcmRoughing then Id := FProj.Relief.RoughId else Id := FProj.Relief.FinishId;
   Result := FProj.Cam.ToolpathById(Id);
   if (Result <> nil) and (Result.Kind = tpRelief) then Exit;
   Result := TMRToolpath.Create(tpRelief);
@@ -1435,14 +1956,17 @@ begin
   end;
   Result.Depth := Max(0.2, FHeightMap.DepthMm);
   FProj.Cam.AddToolpath(Result);
-  if AMode = rcmRoughing then FRoughId := Result.Id else FFinishId := Result.Id;
+  if AMode = rcmRoughing then FProj.Relief.RoughId := Result.Id
+  else FProj.Relief.FinishId := Result.Id;
 end;
 
 procedure TRouterArtForm.RenderReliefPreview;
 var
   Img: TLAShape;
 begin
-  Img := SelectedOrFirstImage;
+  Img := nil;
+  if FProj.Relief.Active then Img := FProj.ReliefImage;
+  if Img = nil then Img := SelectedOrFirstImage;
   if (Img <> nil) and FileExists(Img.ImageFile) then
   begin
     try
@@ -1461,26 +1985,34 @@ end;
 procedure TRouterArtForm.AddRelCompClick(Sender: TObject);
 var
   S: TLAShape;
-  N: Integer;
-  WP: TLAPaths;
+  C: TRAReliefComponent;
+  I, Added: Integer;
+  Before: string;
 begin
-  if (Editor.Selection.Count = 0) or (TLAShape(Editor.Selection[0]).Kind = laserart_model.skImage) then
+  Before := FProj.ToJSON;
+  Added := 0;
+  for I := 0 to Editor.Selection.Count - 1 do
+  begin
+    S := TLAShape(Editor.Selection[I]);
+    C := Default(TRAReliefComponent);
+    C.Name := IfThen(S.Name <> '', S.Name, S.KindName);
+    C.Profile := TRAReliefProfile(EnsureRange(CbCompProfile.ItemIndex, 0, 2));
+    C.Combine := TRAReliefCombine(EnsureRange(CbCompCombine.ItemIndex, 0, 3));
+    C.HeightMm := EdCompH.Value;
+    C.BaseMm := EdCompBase.Value;
+    C.AngleDeg := 45.0;
+    if FProj.AddReliefComp(S, C) then Inc(Added);
+  end;
+  if Added = 0 then
   begin
     MessageDlg(SuiteTr('Relevo'), SuiteTr('Selecione uma figura ou texto fechado no desenho.'), mtInformation, [mbOK], 0);
     Exit;
   end;
-  S := TLAShape(Editor.Selection[0]);
-  WP := ShapeWorldPaths(S);
-  N := Length(FProj.ReliefComps);
-  SetLength(FProj.ReliefComps, N + 1);
-  FProj.ReliefComps[N].Name := IfThen(S.Name <> '', S.Name, S.KindName);
-  FProj.ReliefComps[N].Profile := TRAReliefProfile(EnsureRange(CbCompProfile.ItemIndex, 0, 2));
-  FProj.ReliefComps[N].Combine := TRAReliefCombine(EnsureRange(CbCompCombine.ItemIndex, 0, 3));
-  FProj.ReliefComps[N].HeightMm := EdCompH.Value;
-  FProj.ReliefComps[N].BaseMm := EdCompBase.Value;
-  FProj.ReliefComps[N].AngleDeg := 45.0;
-  FProj.ReliefComps[N].Paths := WP;
-  LbRelComps.Items.Add(Format('%s (%s, %.1f mm)', [FProj.ReliefComps[N].Name, CbCompProfile.Text, EdCompH.Value], InvariantFS));
+  FUndo.Add(Before);
+  if FUndo.Count > 30 then FUndo.Delete(0);
+  FRedo.Clear;
+  RefreshRelCompsUI;
+  if FProj.Relief.Active then ReliefChanged;
   SetModified(True);
 end;
 
@@ -1490,18 +2022,19 @@ var
 begin
   Idx := LbRelComps.ItemIndex;
   if (Idx < 0) or (Idx >= Length(FProj.ReliefComps)) then Exit;
+  PushUndo;
   for I := Idx to High(FProj.ReliefComps) - 1 do
     FProj.ReliefComps[I] := FProj.ReliefComps[I + 1];
   SetLength(FProj.ReliefComps, Length(FProj.ReliefComps) - 1);
   LbRelComps.Items.Delete(Idx);
+  if FProj.Relief.Active then ReliefChanged;
   SetModified(True);
 end;
 
 procedure TRouterArtForm.MakeReliefClick(Sender: TObject);
 var
   Img: TLAShape;
-  Params: TRAReliefParams;
-  TR, TF: TMRToolpath;
+  Before: string;
 begin
   Img := SelectedOrFirstImage;
   if (Img = nil) and (Length(FProj.ReliefComps) = 0) then
@@ -1509,49 +2042,35 @@ begin
     MessageDlg(SuiteTr('Relevo'), SuiteTr('Importe ou selecione uma imagem primeiro.'), mtInformation, [mbOK], 0);
     Exit;
   end;
-  Params := RADefaultReliefParams(TRAReliefPreset(EnsureRange(CbReliefPreset.ItemIndex, 0, 1)));
-  Params.DepthMm := EdRelDepth.Value;
-  Params.MinBaseMm := EdRelBase.Value;
-  Params.CellSizeMm := EdRelCell.Value;
-  Params.SmoothMm := EdRelSmooth.Value;
-  Params.BorderFadeMm := EdRelBorder.Value;
-  Params.Gamma := EdRelGamma.Value;
-  Params.Brightness := EdRelBright.Value;
-  Params.Contrast := EdRelContrast.Value;
-  Params.AutoLevels := ChkRelAuto.Checked;
-  Params.Invert := ChkRelInvert.Checked;
-  Params.BackgroundMode := TRABackgroundMode(EnsureRange(CbRelBg.ItemIndex, 0, 2));
-  Params.BackgroundThreshold := EdRelThresh.Value;
-
+  Before := FProj.ToJSON;
+  ReadReliefControls;
+  if Img <> nil then
+  begin
+    FProj.Relief.ImageFile := Img.ImageFile;
+    FProj.Relief.ImageIndex := FProj.Drawing.IndexOf(Img);
+  end
+  else
+  begin
+    FProj.Relief.ImageFile := '';
+    FProj.Relief.ImageIndex := -1;
+  end;
   try
-    if Img <> nil then
-    begin
-      FHeightMap.BuildFromImage(Img.ImageFile, Img.X, Img.Y, Img.W, Img.H,
-        FProj.Cam.Material.Thickness, Params);
-      FReliefImageFile := Img.ImageFile;
-    end
-    else
-      FHeightMap.InitBlank(0, 0, FProj.Cam.Material.Width, FProj.Cam.Material.Height, Params.CellSizeMm);
-    if Length(FProj.ReliefComps) > 0 then
-      FHeightMap.ApplyComponents(FProj.ReliefComps, FProj.Cam.Material.Thickness, Params.MinBaseMm);
-    TR := FindReliefToolpath(rcmRoughing);
-    TR.Depth := Max(0.2, FHeightMap.DepthMm);
-    TR.Dirty := True;
-    TF := FindReliefToolpath(rcmFinishing);
-    TF.Depth := Max(0.2, FHeightMap.DepthMm);
-    TF.Dirty := True;
+    RebuildRelief;
+    FProj.Relief.Active := True;
+    FindReliefToolpath(rcmRoughing);
+    FindReliefToolpath(rcmFinishing);
+    MarkReliefDirty;
+    FUndo.Add(Before);
+    FRedo.Clear;
+    LblReliefStatus.Caption := ReliefStatusText;
     RenderReliefPreview;
-    RefreshToolpathsUI;
     SetModified(True);
-    if FHeightMap.Warning <> '' then
-      LblReliefStatus.Caption := FHeightMap.Warning
-    else
-      LblReliefStatus.Caption := Format(SuiteTr('Relevo gerado: %d x %d celulas (%.2f mm).'),
-        [FHeightMap.Cols, FHeightMap.Rows, FHeightMap.CellSize], InvariantFS);
     SetStatus(LblReliefStatus.Caption);
   except
     on E: Exception do
     begin
+      { sem relevo novo: os percursos antigos tambem nao valem }
+      ReliefChanged;
       LblReliefStatus.Caption := E.Message;
       MessageDlg(SuiteTr('Erro no relevo'), E.Message, mtError, [mbOK], 0);
     end;
@@ -1560,22 +2079,24 @@ end;
 
 procedure TRouterArtForm.ToolChoiceChange(Sender: TObject);
 var
-  TR, TF: TMRToolpath;
+  T: TMRToolpath;
 begin
   if FUpdating then Exit;
-  TR := FProj.Cam.ToolpathById(FRoughId);
-  if TR <> nil then
+  ReadReliefControls;
+  T := FProj.Cam.ToolpathById(FProj.Relief.RoughId);
+  if T <> nil then
   begin
-    TR.Tool := Max(0, CbRoughTool.ItemIndex);
-    TR.Dirty := True;
+    T.Tool := Max(0, CbRoughTool.ItemIndex);
+    T.Dirty := True;
   end;
-  TF := FProj.Cam.ToolpathById(FFinishId);
-  if TF <> nil then
+  T := FProj.Cam.ToolpathById(FProj.Relief.FinishId);
+  if T <> nil then
   begin
-    TF.Tool := Max(0, CbFinishTool.ItemIndex);
-    TF.Dirty := True;
+    T.Tool := Max(0, CbFinishTool.ItemIndex);
+    T.Dirty := True;
   end;
   RefreshToolpathsUI;
+  SetModified(True);
 end;
 
 procedure TRouterArtForm.PathCheckClick(Sender: TObject);
@@ -1599,11 +2120,31 @@ var
   T, ClearT: TMRToolpath;
   K: TMRToolpathKind;
   Side: TMRProfileSide;
+  Sel: TList;
+  I: Integer;
+  Where: string;
 begin
-  if Editor.Selection.Count > 0 then
-    LayerIdx := TLAShape(Editor.Selection[0]).Layer
+  { com objetos selecionados a operacao e so deles; sem selecao, da camada atual }
+  Sel := TList.Create;
+  try
+  for I := 0 to Editor.Selection.Count - 1 do
+    if TLAShape(Editor.Selection[I]).Kind <> laserart_model.skImage then Sel.Add(Editor.Selection[I]);
+  if (Editor.Selection.Count > 0) and (Sel.Count = 0) then
+  begin
+    MessageDlg(SuiteTr('Percursos'), SuiteTr('A imagem vira relevo na etapa 3. Selecione um desenho, uma figura ou um texto.'),
+      mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if Sel.Count > 0 then
+  begin
+    LayerIdx := TLAShape(Sel[0]).Layer;
+    Where := SuiteTr('selecao');
+  end
   else
+  begin
     LayerIdx := Editor.CurrentLayer;
+    Where := Format('C%.2d', [LayerIdx]);
+  end;
   ToolIdx := Max(0, CbOpTool.ItemIndex);
   Side := psOutside;
   case CbOpKind.ItemIndex of
@@ -1616,8 +2157,9 @@ begin
   else
     K := tpDrill;
   end;
+  PushUndo;
   T := TMRToolpath.Create(K);
-  T.Name := Format('%s (C%.2d)', [CbOpKind.Text, LayerIdx]);
+  T.Name := Format('%s (%s)', [CbOpKind.Text, Where]);
   T.Tool := ToolIdx;
   T.Depth := EdOpDepth.Value;
   T.Side := Side;
@@ -1628,16 +2170,19 @@ begin
     T.TabHeight := Min(2.0, T.Depth * 0.5);
   end;
   FProj.Cam.AddToolpath(T);
-  FProj.AddOp(LayerIdx, T.Id);
+  if Sel.Count > 0 then FProj.AddOpForShapes(Sel, T.Id) else FProj.AddOp(LayerIdx, T.Id);
   if (K = tpVCarve) and ChkVCarveClear.Checked then
   begin
     ClearT := TMRToolpath.Create(tpPocket);
-    ClearT.Name := Format('%s - %s (C%.2d)', [SuiteTr('Limpar fundo'), CbOpKind.Text, LayerIdx]);
+    ClearT.Name := Format('%s - %s (%s)', [SuiteTr('Limpar fundo'), CbOpKind.Text, Where]);
     ClearT.Tool := Max(0, FProj.Cam.ToolIndexByKind(tkEndMill));
     ClearT.Depth := T.Depth;
     ClearT.VCarveOf := T.Id;
     FProj.Cam.AddToolpath(ClearT);
-    FProj.AddOp(LayerIdx, ClearT.Id);
+    if Sel.Count > 0 then FProj.AddOpForShapes(Sel, ClearT.Id) else FProj.AddOp(LayerIdx, ClearT.Id);
+  end;
+  finally
+    Sel.Free;
   end;
   FProj.SortToolpathsForOutput;
   RefreshToolpathsUI;
@@ -1650,10 +2195,15 @@ var
 begin
   Idx := LbToolpaths.ItemIndex;
   if (Idx < 0) or (Idx >= FProj.Cam.ToolpathCount) then Exit;
+  PushUndo;
   Id := FProj.Cam.Toolpaths[Idx].Id;
   OpIdx := FProj.FindOpByToolpath(Id);
   if OpIdx >= 0 then FProj.RemoveOp(OpIdx);
   FProj.Cam.DeleteToolpath(Idx);
+  { sem desbaste nem acabamento o projeto deixa de ter relevo }
+  if (FProj.Cam.ToolpathById(FProj.Relief.RoughId) = nil) and
+     (FProj.Cam.ToolpathById(FProj.Relief.FinishId) = nil) then
+    FProj.Relief.Active := False;
   RefreshToolpathsUI;
   SetModified(True);
 end;
@@ -1662,13 +2212,12 @@ procedure TRouterArtForm.CalcPathsClick(Sender: TObject);
 var
   TR, TF: TMRToolpath;
   Opts: TRAReliefCamOptions;
-  EstR, EstF: TRAReliefEstimate;
   Errs: TStringList;
-  HasRelief: Boolean;
+  Progs: TMRPrograms;
+  I, Bytes: Integer;
 begin
   if FCalculating then Exit;
-  HasRelief := (FHeightMap.Cols > 0) and (FHeightMap.Rows > 0);
-  if (not HasRelief) and (FProj.OpCount = 0) then
+  if (not FProj.Relief.Active) and (FProj.OpCount = 0) then
   begin
     MessageDlg(SuiteTr('Percursos'), SuiteTr('Transforme uma imagem em relevo ou adicione uma operacao primeiro.'),
       mtInformation, [mbOK], 0);
@@ -1676,43 +2225,39 @@ begin
   end;
   FCalculating := True;
   FCancelCalc := False;
-  BtnCalcPaths.Enabled := False;
-  BtnCancelCalc.Enabled := True;
-  PbCalc.Position := 10;
+  FLastPump := 0;
+  SetBusy(True);
+  PbCalc.Position := 2;
   Application.ProcessMessages;
   try
     try
-      EstR := Default(TRAReliefEstimate);
-      EstF := Default(TRAReliefEstimate);
-      if HasRelief then
+      TR := nil; TF := nil;
+      if FProj.Relief.Active then
       begin
-        TR := FindReliefToolpath(rcmRoughing);
+        TR := FProj.Cam.ToolpathById(FProj.Relief.RoughId);
+        TF := FProj.Cam.ToolpathById(FProj.Relief.FinishId);
+        if (TR <> nil) and not TR.Enabled then TR := nil;
+        if (TF <> nil) and not TF.Enabled then TF := nil;
+        { imagem, ajustes ou material mudaram: nunca calcular sobre o mapa velho }
+        if ((TR <> nil) or (TF <> nil)) and (FReliefStale or (FHeightMap.Cols = 0)) then RebuildRelief;
+      end;
+      if TR <> nil then
+      begin
         TR.Tool := Max(0, CbRoughTool.ItemIndex);
-        if TR.Enabled then
-        begin
-          Opts := RADefaultReliefCamOptions(rcmRoughing);
-          Opts.AllowanceMm := EdRoughAllow.Value;
-          Opts.StepOverPct := EdRoughStep.Value;
-          EstR := RAGenerateReliefToolpath(FProj.Cam, FHeightMap, TR, Opts);
-        end;
-        PbCalc.Position := 40;
-        Application.ProcessMessages;
-        if FCancelCalc then
-        begin
-          MarkReliefDirty;
-          SetStatus(SuiteTr('Calculo cancelado.'));
-          Exit;
-        end;
-
-        TF := FindReliefToolpath(rcmFinishing);
+        Opts := RADefaultReliefCamOptions(rcmRoughing);
+        Opts.AllowanceMm := EdRoughAllow.Value;
+        Opts.StepOverPct := EdRoughStep.Value;
+        FProgFrom := 5; FProgTo := 25;
+        RAGenerateReliefToolpath(FProj.Cam, FHeightMap, TR, Opts, @CalcProgress);
+      end;
+      if TF <> nil then
+      begin
         TF.Tool := Max(0, CbFinishTool.ItemIndex);
-        if TF.Enabled then
-        begin
-          Opts := RADefaultReliefCamOptions(rcmFinishing);
-          Opts.StepOverPct := EdFinStep.Value;
-          if CbScanDir.ItemIndex = 1 then Opts.ScanDir := rsdY else Opts.ScanDir := rsdX;
-          EstF := RAGenerateReliefToolpath(FProj.Cam, FHeightMap, TF, Opts);
-        end;
+        Opts := RADefaultReliefCamOptions(rcmFinishing);
+        Opts.StepOverPct := EdFinStep.Value;
+        if CbScanDir.ItemIndex = 1 then Opts.ScanDir := rsdY else Opts.ScanDir := rsdX;
+        FProgFrom := 25; FProgTo := 75;
+        RAGenerateReliefToolpath(FProj.Cam, FHeightMap, TF, Opts, @CalcProgress);
       end;
 
       PbCalc.Position := 75;
@@ -1728,27 +2273,45 @@ begin
       end;
 
       PbCalc.Position := 100;
-      LblCalcInfo.Caption := Format(SuiteTr('Tempo estimado: %s  |  Tamanho aprox.: %d KB'),
-        [MRFormatTime(EstR.EstimatedSeconds + EstF.EstimatedSeconds),
-         (EstR.EstimatedBytes + EstF.EstimatedBytes) div 1024]);
+      { relevo e desenhos juntos, medidos no programa de verdade }
+      Progs := MRBuildPrograms(FProj.Cam, False, 'RouterArt');
+      try
+        Bytes := 0;
+        for I := 0 to Progs.Count - 1 do Inc(Bytes, Length(Progs.Item(I).Lines.Text));
+        LblCalcInfo.Caption := Format(SuiteTr('Tempo estimado: %s  |  Tamanho aprox.: %d KB'),
+          [MRFormatTime(Progs.TotalSeconds), (Bytes + 1023) div 1024]);
+      finally
+        Progs.Free;
+      end;
       RefreshToolpathsUI;
       SetModified(True);
       SetStatus(SuiteTr('Percursos calculados.'));
     except
+      on E: ERAReliefCancelled do
+      begin
+        MarkReliefDirty;
+        PbCalc.Position := 0;
+        LblCalcInfo.Caption := '';
+        SetStatus(SuiteTr('Calculo cancelado.'));
+      end;
       on E: Exception do
+      begin
+        PbCalc.Position := 0;
+        LblCalcInfo.Caption := '';
+        RefreshToolpathsUI;
         MessageDlg(SuiteTr('Erro ao calcular'), E.Message, mtError, [mbOK], 0);
+      end;
     end;
   finally
     FCalculating := False;
-    BtnCalcPaths.Enabled := True;
-    BtnCancelCalc.Enabled := False;
+    SetBusy(False);
   end;
 end;
 
 procedure TRouterArtForm.RenderStockPreview;
 var
   Pix: TMRPixels;
-  W, H: Integer;
+  W, H, I: Integer;
 begin
   if (FStock.Cols <= 0) or (FStock.Rows <= 0) then Exit;
   W := 640;
@@ -1759,21 +2322,31 @@ begin
     W := Max(80, Round(H * FProj.Cam.Material.Width / Max(1, FProj.Cam.Material.Height)));
   end;
   Pix := FStock.Render(W, H, FProj.Cam.Material.Visual);
+  { a simulacao devolve TColor ($00BBGGRR); PixelsToImage espera $00RRGGBB }
+  for I := 0 to High(Pix) do
+    Pix[I] := (Pix[I] and $00FF00) or ((Pix[I] and $FF) shl 16) or ((Pix[I] shr 16) and $FF);
   PixelsToImage(Pix, W, H, ImgSim);
 end;
 
 procedure TRouterArtForm.SimulateClick(Sender: TObject);
 var
-  I: Integer;
+  I, Old: Integer;
   T: TMRToolpath;
 begin
+  Old := 0;
+  Screen.Cursor := crHourGlass;
+  try
   FStock.Init(FProj.Cam.Material);
   for I := 0 to FProj.Cam.ToolpathCount - 1 do
   begin
     T := FProj.Cam.Toolpaths[I];
+    if T.Enabled and (T.Dirty or (Length(T.Moves) = 0)) then Inc(Old);
     if T.Enabled and not T.Dirty and (Length(T.Moves) > 0) and
        (T.Tool >= 0) and (T.Tool <= High(FProj.Cam.Tools)) then
       FStock.Apply(T.Moves, FProj.Cam.Tools[T.Tool]);
+  end;
+  finally
+    Screen.Cursor := crDefault;
   end;
   RenderStockPreview;
   if FStock.BelowBase > 0 then
@@ -1784,6 +2357,8 @@ begin
     LblSimSummary.Caption := LblSimWarn.Caption
   else
     LblSimWarn.Caption := '';
+  if (Old > 0) and (FStock.BelowBase = 0) then
+    LblSimWarn.Caption := SuiteTr('Ha percursos desatualizados fora da simulacao; calcule de novo.');
   SetStatus(SuiteTr('Simulacao concluida.'));
 end;
 
@@ -1892,8 +2467,11 @@ begin
     SaveClick(nil);
     if FProj.FileName = '' then Exit;
   end
-  else if FProj.Modified then
+  else if FModified then
+  begin
     FProj.SaveToFile(FProj.FileName);
+    SetModified(False);
+  end;
   TargetRart := ExpandFileName(FProj.FileName);
   Reg := TSuiteRegistry.Create;
   try
@@ -1976,6 +2554,12 @@ end;
 
 procedure TRouterArtForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
+  if FCalculating then
+  begin
+    FCancelCalc := True;
+    CanClose := False;
+    Exit;
+  end;
   CanClose := ConfirmDiscard;
 end;
 
@@ -1984,9 +2568,9 @@ begin
   if not ConfirmDiscard then Exit;
   FProj.Clear;
   FHeightMap.Clear;
-  FStock.Reset;
+  FReliefStale := True;
+  FStock.Init(FProj.Cam.Material);
   FUndo.Clear; FRedo.Clear;
-  FRoughId := 0; FFinishId := 0;
   FExportedFile := '';
   BtnSendMultiCNC.Enabled := False;
   Editor.DocumentReplaced;
@@ -2003,7 +2587,15 @@ begin
   if (Ext = RA_FILE_EXT) or (Ext = '.lart') then
   begin
     try
+      Editor.ClearSelection;
       FProj.LoadFromFile(FN);
+      { nada do projeto anterior pode sobrar }
+      FHeightMap.Clear;
+      FReliefStale := True;
+      FStock.Init(FProj.Cam.Material);
+      FUndo.Clear; FRedo.Clear;
+      FExportedFile := '';
+      BtnSendMultiCNC.Enabled := False;
       Editor.Document := FProj.Drawing;
       Editor.ZoomFit;
       SetModified(False);
@@ -2014,7 +2606,11 @@ begin
     end;
   end
   else
-    ImportFile(FN);
+    try
+      ImportFile(FN);
+    except
+      on E: Exception do MessageDlg(SuiteTr('Importar'), E.Message, mtError, [mbOK], 0);
+    end;
 end;
 
 procedure TRouterArtForm.OpenClick(Sender: TObject);
@@ -2059,13 +2655,73 @@ end;
 
 procedure TRouterArtForm.EditorChange(Sender: TObject);
 begin
-  SetModified(True);
-  MarkReliefDirty;
+  DrawingChanged;
 end;
 
 procedure TRouterArtForm.EditorSelection(Sender: TObject);
+var
+  Sel: TList;
 begin
+  Sel := Editor.Selection;
+  if (Sel.Count > 0) and (FCurrentStep <> 1) and Editor.Visible then
+    GoToStep(1);
+  if (Editor.Tool = ltText) and (Sel.Count = 1) and (TLAShape(Sel[0]).Kind = laserart_model.skText) then
+  begin
+    Editor.Tool := ltSelect;
+    if MemoText.CanFocus then
+    begin
+      MemoText.SetFocus;
+      MemoText.SelectAll;
+    end;
+  end;
   RefreshDesignUI;
+end;
+
+procedure TRouterArtForm.FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+var
+  InTextInput: Boolean;
+  Step: Double;
+begin
+  InTextInput := (ActiveControl is TCustomEdit) or (ActiveControl is TCustomComboBox) or
+                 (ActiveControl is TCustomSpinEdit);
+  if ssCtrl in Shift then
+  begin
+    case Key of
+      VK_Z: UndoClick(nil);
+      VK_Y: RedoClick(nil);
+      VK_S: SaveClick(nil);
+      VK_O: OpenClick(nil);
+      VK_N: NewClick(nil);
+      VK_A: if not InTextInput then Editor.SelectAll else Exit;
+    else
+      Exit;
+    end;
+    Key := 0;
+    Exit;
+  end;
+  if InTextInput then Exit;
+  if ssShift in Shift then Step := 10 else Step := 1;
+  case Key of
+    VK_DELETE, VK_BACK: DeleteObjClick(nil);
+    VK_ESCAPE: Editor.CancelTool;
+    VK_RETURN: Editor.FinishPolyline(False);
+    VK_LEFT: Editor.MoveSelection(-Step, 0);
+    VK_RIGHT: Editor.MoveSelection(Step, 0);
+    VK_UP: Editor.MoveSelection(0, Step);
+    VK_DOWN: Editor.MoveSelection(0, -Step);
+    VK_V: Editor.Tool := ltSelect;
+    VK_R: Editor.Tool := ltRect;
+    VK_E: Editor.Tool := ltEllipse;
+    VK_P: Editor.Tool := ltPolygon;
+    VK_S: Editor.Tool := ltStar;
+    VK_L: Editor.Tool := ltLine;
+    VK_K: Editor.Tool := ltPen;
+    VK_T: Editor.Tool := ltText;
+  else
+    Exit;
+  end;
+  RefreshDesignUI;
+  Key := 0;
 end;
 
 procedure TRouterArtForm.EditorCursor(Sender: TObject; X, Y: Double);

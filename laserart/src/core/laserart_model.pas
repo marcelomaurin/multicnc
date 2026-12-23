@@ -74,6 +74,7 @@ type
   public
     Kind: TLAShapeKind;
     Layer: Integer;
+    Uid: Integer;                { marca fixa dada pelo RouterArt; 0 = sem marca }
     Name: string;
     X, Y, W, H: Double;          { caixa (antes da rotacao), canto inferior esquerdo }
     Angle: Double;               { graus, anti-horario, em torno do centro }
@@ -323,6 +324,7 @@ var
 begin
   Kind := Src.Kind;
   Layer := Src.Layer;
+  Uid := Src.Uid;
   Name := Src.Name;
   X := Src.X; Y := Src.Y; W := Src.W; H := Src.H;
   Angle := Src.Angle;
@@ -692,6 +694,7 @@ begin
       O.Add('sides', S.Sides);
       O.Add('corner', S.CornerRadius);
       if S.StrokeWidth > 0 then O.Add('stroke_width', S.StrokeWidth);
+      if S.Uid > 0 then O.Add('uid', S.Uid);
       if S.Kind = skStar then O.Add('star_inner', S.StarInner);
       if S.Kind = skGear then
       begin
@@ -803,6 +806,7 @@ begin
         Sh.Sides := O.Get('sides', 6);
         Sh.CornerRadius := O.Get('corner', 0.0);
         Sh.StrokeWidth := Max(0.0, O.Get('stroke_width', 0.0));
+        Sh.Uid := Max(0, O.Get('uid', 0));
         Sh.StarInner := EnsureRange(O.Get('star_inner', 0.5), 0.05, 0.95);
         Sh.GearModule := O.Get('gear_module', 2.0);
         if not (Sh.GearModule > 0) then Sh.GearModule := 2;

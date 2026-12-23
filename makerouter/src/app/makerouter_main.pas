@@ -734,14 +734,27 @@ end;
 function TMakeRouterForm.ImportRouterArt(const FN: string): Integer;
 var
   RA: TRAProject;
-  I: Integer;
+  I, J, K, ImportedOps: Integer;
   Src, Dst: TMRShape;
+  OldIds, NewIds: array of Integer;
+  SrcTp, DstTp: TMRToolpath;
+  MappedIds: array of Integer;
+  MappedCount: Integer;
+  HasRelief: Boolean;
 begin
   Result := 0;
+  ImportedOps := 0;
   RA := TRAProject.Create;
   try
     RA.LoadFromFile(FN);
+    { Importa material e ferramentas do RouterArt }
+    P.Material := RA.Cam.Material;
+    if Length(RA.Cam.Tools) > 0 then
+      P.Tools := Copy(RA.Cam.Tools);
+
     View.ClearSelection;
+    SetLength(OldIds, RA.Cam.ShapeCount);
+    SetLength(NewIds, RA.Cam.ShapeCount);
     for I := 0 to RA.Cam.ShapeCount - 1 do
     begin
       Src := RA.Cam.Shapes[I];
@@ -753,17 +766,71 @@ begin
       Dst.W := Src.W;
       Dst.H := Src.H;
       Dst.Radius := Src.Radius;
+      Dst.Corner := Src.Corner;
       Dst.Sides := Src.Sides;
+      Dst.Inner := Src.Inner;
+      Dst.Rotation := Src.Rotation;
       Dst.Text := Src.Text;
       Dst.TextHeight := Src.TextHeight;
       Dst.Points := Copy(Src.Points);
       P.AddShape(Dst);
+      OldIds[I] := Src.Id;
+      NewIds[I] := Dst.Id;
       if Result = 0 then View.SelectOnly(Dst.Id) else View.AddToSelection(Dst.Id);
       Inc(Result);
     end;
+
+    { Importa percursos 2,5D (relevo 3D fica no RouterArt ate a fase 6) }
+    HasRelief := RA.Relief.Active;
+    for I := 0 to RA.Cam.ToolpathCount - 1 do
+    begin
+      SrcTp := RA.Cam.Toolpaths[I];
+      if SrcTp.Kind = tpRelief then
+      begin
+        HasRelief := True;
+        Continue;
+      end;
+      DstTp := TMRToolpath.Create(SrcTp.Kind);
+      DstTp.Name := SrcTp.Name;
+      DstTp.Enabled := SrcTp.Enabled;
+      DstTp.Tool := SrcTp.Tool;
+      DstTp.Depth := SrcTp.Depth;
+      DstTp.StartDepth := SrcTp.StartDepth;
+      DstTp.Side := SrcTp.Side;
+      DstTp.Direction := SrcTp.Direction;
+      DstTp.Tabs := SrcTp.Tabs;
+      DstTp.TabWidth := SrcTp.TabWidth;
+      DstTp.TabHeight := SrcTp.TabHeight;
+      DstTp.Ramp := SrcTp.Ramp;
+      DstTp.Allowance := SrcTp.Allowance;
+      DstTp.PeckDepth := SrcTp.PeckDepth;
+      SetLength(MappedIds, Length(SrcTp.ShapeIds));
+      MappedCount := 0;
+      for J := 0 to High(SrcTp.ShapeIds) do
+        for K := 0 to High(OldIds) do
+          if OldIds[K] = SrcTp.ShapeIds[J] then
+          begin
+            MappedIds[MappedCount] := NewIds[K];
+            Inc(MappedCount);
+            Break;
+          end;
+      SetLength(MappedIds, MappedCount);
+      DstTp.ShapeIds := MappedIds;
+      DstTp.Dirty := True;
+      P.AddToolpath(DstTp);
+      Inc(ImportedOps);
+    end;
+
+    LoadMaterialEditor;
+    RefreshToolBox;
     RefreshShapeList;
+    RefreshPathList;
+    LoadToolEditor;
     View.FitMaterial;
-    Changed(Format('Arte RouterArt importada (%d forma(s)). Escolha a madeira/fresas e calcule as rotas.', [Result]));
+    if HasRelief then
+      Changed(Format('RouterArt importado: %d forma(s), %d percurso(s) 2,5D e material/fresas (relevo 3D permanece no RouterArt).', [Result, ImportedOps]))
+    else
+      Changed(Format('RouterArt importado: %d forma(s), %d percurso(s) e material/fresas.', [Result, ImportedOps]));
   finally
     RA.Free;
   end;

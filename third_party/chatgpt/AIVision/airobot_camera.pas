@@ -110,6 +110,10 @@ type
     procedure SetFakeSignalLost(ALost: Boolean);
 
     function DepthAt(AX, AY: Integer): Word;
+    { Kinect: mm em cada ponto da foto colorida (0 = sem leitura) }
+    function CopyDepthOnColor(out AMap: array of Word): Boolean;
+    { modelo do Kinect ligado, dito pelo aparelho }
+    function SensorName: string;
     function CanMovePhysicalEquipment: Boolean;
 
     property Id: string read FId;
@@ -346,6 +350,8 @@ begin
           FKinectDepth.Sensor := FKinectSensor;
           FKinectDepth.DepthFormat := kdRawMM;
           FKinectDepth.StartStream;
+          { o robo trabalha perto: liga onde existe; o Kinect 360 recusa e segue no modo normal }
+          FKinectSensor.BackendObject.SetNearMode(True);
         end;
         FOpen := True;
         if FIsSimulated then FBaseState := rcsSimulated
@@ -653,6 +659,20 @@ begin
   if (not GetHasDepth) or (AX < 0) or (AY < 0) or (AX >= FDepthWidth) or (AY >= FDepthHeight) then
     Exit(0);
   Result := FDepthMap[AY * FDepthWidth + AX];
+end;
+
+function TAIRobotCameraSource.CopyDepthOnColor(out AMap: array of Word): Boolean;
+begin
+  if Length(AMap) > 0 then FillChar(AMap[0], Length(AMap) * SizeOf(Word), 0);
+  Result := GetHasDepth and (FKinectSensor <> nil) and (FKinectSensor.BackendObject <> nil) and
+    FKinectSensor.BackendObject.CopyDepthOnColor(AMap);
+end;
+
+function TAIRobotCameraSource.SensorName: string;
+begin
+  Result := '';
+  if (FKinectSensor <> nil) and (FKinectSensor.BackendObject <> nil) then
+    Result := FKinectSensor.BackendObject.SensorName;
 end;
 
 function TAIRobotCameraSource.CanMovePhysicalEquipment: Boolean;

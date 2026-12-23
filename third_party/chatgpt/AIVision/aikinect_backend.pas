@@ -50,6 +50,13 @@ type
     procedure StopDepthStream; virtual; abstract;
     function GetDepthAt(AX, AY: Integer): Word; virtual;
     function CopyDepthMap(out AMap: array of Word): Boolean; virtual;
+    { mm em cada ponto da foto colorida 640x480 (0 = sem leitura), com a leitura
+      estendida do SDK: traz tambem o que fica fora da faixa normal }
+    function CopyDepthOnColor(out AMap: array of Word): Boolean; virtual;
+    { modelo lido do aparelho; vazio se desconhecido }
+    function SensorName: string; virtual;
+    { so o Kinect for Windows tem; o 360 recusa }
+    function SetNearMode(AEnabled: Boolean): Boolean; virtual;
     function GetDepthPointCloud(out ACloud: TAIKinectPointCloud; AColored: Boolean = False; AStep: Integer = 4): Boolean; virtual;
     function GetLastDepthFrameInfo(out AInfo: TAIKinectFrameInfo): Boolean; virtual;
 
@@ -132,6 +139,22 @@ end;
 function TAIKinectNativeBackend.GetDepthAt(AX, AY: Integer): Word;
 begin
   Result := 0;
+end;
+
+function TAIKinectNativeBackend.CopyDepthOnColor(out AMap: array of Word): Boolean;
+begin
+  if Length(AMap) > 0 then FillChar(AMap[0], Length(AMap) * SizeOf(Word), 0);
+  Result := False;
+end;
+
+function TAIKinectNativeBackend.SensorName: string;
+begin
+  Result := '';
+end;
+
+function TAIKinectNativeBackend.SetNearMode(AEnabled: Boolean): Boolean;
+begin
+  Result := False;
 end;
 
 function TAIKinectNativeBackend.CopyDepthMap(out AMap: array of Word): Boolean;

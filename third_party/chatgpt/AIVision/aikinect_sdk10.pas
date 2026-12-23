@@ -15,6 +15,14 @@ type
     function _Release: Integer; stdcall;
   end;
 
+  { objeto do sensor: a API plana nao tem a leitura estendida nem o mapa cor/profundidade }
+  PNuiComVtbl = ^TNuiComVtbl;
+  TNuiComVtbl = array[0..33] of Pointer;
+  PNuiCom = ^TNuiCom;
+  TNuiCom = record
+    lpVtbl: PNuiComVtbl;
+  end;
+
   NUI_LOCKED_RECT = record
     Pitch: Integer;
     size: Integer;
@@ -79,6 +87,16 @@ type
   TNuiImageStreamReleaseFrame = function(hStream: THandle; pImageFrame: PNUI_IMAGE_FRAME): HRESULT; stdcall;
   TNuiCameraElevationSetAngle = function(lAngleDegrees: LongInt): HRESULT; stdcall;
   TNuiLedSetColor = function(dwColor: DWord): HRESULT; stdcall;
+  TNuiCreateSensorByIndex = function(AIndex: Integer; out ASensor: PNuiCom): HRESULT; stdcall;
+  TNuiComRelease = function(This: PNuiCom): Integer; stdcall;
+  TNuiSensorId = function(This: PNuiCom): PWideChar; stdcall;
+  TNuiSensorSetFlags = function(This: PNuiCom; hStream: THandle; dwFlags: DWord): HRESULT; stdcall;
+  TNuiSensorGetMapper = function(This: PNuiCom; out AMapper: PNuiCom): HRESULT; stdcall;
+  TNuiSensorDepthPixels = function(This: PNuiCom; hStream: THandle; pImageFrame: Pointer;
+    pNearMode: PLongBool; out ATexture: PNuiFrameTexture): HRESULT; stdcall;
+  TNuiMapDepthToColor = function(This: PNuiCom; eDepthResolution: Integer; cDepthPixels: DWord;
+    pDepthPixels: Pointer; eColorType, eColorResolution: Integer; cColorPoints: DWord;
+    pColorPoints: Pointer): HRESULT; stdcall;
 
   TNuiVector4 = record
     x, y, z, w: Single;
@@ -123,6 +141,14 @@ const
   NUI_IMAGE_TYPE_COLOR                  = 1;
   NUI_IMAGE_TYPE_DEPTH                  = 4;
   NUI_IMAGE_RESOLUTION_640x480          = 2;
+  NUI_IMAGE_STREAM_FLAG_ENABLE_NEAR_MODE = $00020000;
+  { posicoes na tabela do INuiSensor e do INuiCoordinateMapper (NuiSensor.h, SDK 1.6 ou mais novo) }
+  VT_RELEASE = 2;
+  VT_SENSOR_SET_FLAGS = 7;
+  VT_SENSOR_UNIQUE_ID = 24;
+  VT_SENSOR_MAPPER = 28;
+  VT_SENSOR_DEPTH_PIXELS = 29;
+  VT_MAPPER_DEPTH_TO_COLOR = 7;
   NUI_INITIALIZE_FLAG_USES_COLOR        = $00000002;
   NUI_INITIALIZE_FLAG_USES_DEPTH        = $00000020;
   NUI_INITIALIZE_FLAG_USES_SKELETON     = $00000008;
@@ -161,7 +187,14 @@ type
     FSkeletonSeated: Boolean;
     FSkeletonSmooth: Single;
     FSkeletonUnavailable: Boolean;
+    FSensor, FMapper: PNuiCom;
+    FDepthPixels: array of LongWord;   // mm nos 16 bits altos
+    FHasDepthPixels: Boolean;
+    FSensorName: string;
 
+    procedure OpenSensorObject;
+    procedure CloseSensorObject;
+    procedure ReadDepthPixels(AStream: THandle; AFrame: Pointer);
     function LoadFunctions: Boolean;
     procedure LogSDK(const AMsg: string);
   public
@@ -193,6 +226,9 @@ type
     procedure StopDepthStream; override;
     function GetDepthAt(AX, AY: Integer): Word; override;
     function CopyDepthMap(out AMap: array of Word): Boolean; override;
+    function CopyDepthOnColor(out AMap: array of Word): Boolean; override;
+    function SensorName: string; override;
+    function SetNearMode(AEnabled: Boolean): Boolean; override;
     function GetDepthPointCloud(out ACloud: TAIKinectPointCloud; AColored: Boolean = False; AStep: Integer = 4): Boolean; override;
     function GetLastDepthFrameInfo(out AInfo: TAIKinectFrameInfo): Boolean; override;
 
@@ -388,6 +424,7 @@ begin
   Locked := False;
   Tex := PNuiFrameTexture(FramePtr^.pFrameTexture);
   try
+    FBackend.ReadDepthPixels(StreamHandle, FramePtr);
     if Tex = nil then
       FBackend.LogSDK('Depth frame has nil texture pointer.')
     else
@@ -776,6 +813,106 @@ begin
   end;
 end;
 
+procedure TAIKinectSDK10Backend.OpenSensorObject;
+var Make: TNuiCreateSensorByIndex; Id: PWideChar; S: string;
+begin
+  FSensor := nil; FMapper := nil;
+  FHasDepthPixels := False;
+  FSensorName := '';
+  Make := TNuiCreateSensorByIndex(GetProcAddress(FLibHandle, 'NuiCreateSensorByIndex'));
+  { antes do SDK 1.6 a tabela do sensor e menor: sem o mapa, fica so a API plana }
+  if not Assigned(Make) or not Assigned(GetProcAddress(FLibHandle, 'NuiCreateCoordinateMapperFromParameters')) then Exit;
+  if (Make(FDeviceIndex, FSensor) < 0) or (FSensor = nil) then begin FSensor := nil; Exit; end;
+  Id := TNuiSensorId(FSensor^.lpVtbl^[VT_SENSOR_UNIQUE_ID])(FSensor);
+  S := '';
+  if Id <> nil then S := UpperCase(string(WideString(Id)));
+  if Pos('PID_02AE', S) > 0 then FSensorName := 'Kinect 360'
+  else if Pos('PID_02BF', S) > 0 then FSensorName := 'Kinect for Windows';
+  if TNuiSensorGetMapper(FSensor^.lpVtbl^[VT_SENSOR_MAPPER])(FSensor, FMapper) < 0 then FMapper := nil;
+end;
+
+procedure TAIKinectSDK10Backend.CloseSensorObject;
+begin
+  if FMapper <> nil then TNuiComRelease(FMapper^.lpVtbl^[VT_RELEASE])(FMapper);
+  if FSensor <> nil then TNuiComRelease(FSensor^.lpVtbl^[VT_RELEASE])(FSensor);
+  FMapper := nil; FSensor := nil;
+  FHasDepthPixels := False;
+end;
+
+{ chamado pela linha de leitura, com o quadro ainda aberto }
+procedure TAIKinectSDK10Backend.ReadDepthPixels(AStream: THandle; AFrame: Pointer);
+var Tex: PNuiFrameTexture; Near: LongBool; R: NUI_LOCKED_RECT;
+begin
+  if (FSensor = nil) or (FMapper = nil) then Exit;
+  Tex := nil; Near := False;
+  if (TNuiSensorDepthPixels(FSensor^.lpVtbl^[VT_SENSOR_DEPTH_PIXELS])(FSensor, AStream, AFrame, @Near, Tex) < 0) or
+    (Tex = nil) then Exit;
+  FillChar(R, SizeOf(R), 0);
+  if Tex^.lpVtbl^.LockRect(Tex, 0, R, nil, 0) >= 0 then
+  begin
+    if (R.pBits <> nil) and (R.Pitch = 640 * 4) then
+    begin
+      EnterCriticalSection(FLockDepth);
+      try
+        SetLength(FDepthPixels, 640 * 480);
+        Move(R.pBits^, FDepthPixels[0], 640 * 480 * 4);
+        FHasDepthPixels := True;
+      finally LeaveCriticalSection(FLockDepth); end;
+    end;
+    Tex^.lpVtbl^.UnlockRect(Tex, 0);
+  end;
+  Tex^.lpVtbl^.Release(Tex);
+end;
+
+function TAIKinectSDK10Backend.SensorName: string;
+begin
+  Result := FSensorName;
+end;
+
+function TAIKinectSDK10Backend.SetNearMode(AEnabled: Boolean): Boolean;
+var F: DWord;
+begin
+  Result := False;
+  if (FSensor = nil) or (FDepthStreamHandle = 0) then Exit;
+  if AEnabled then F := NUI_IMAGE_STREAM_FLAG_ENABLE_NEAR_MODE else F := 0;
+  Result := TNuiSensorSetFlags(FSensor^.lpVtbl^[VT_SENSOR_SET_FLAGS])(FSensor, FDepthStreamHandle, F) >= 0;
+  { modelo com outro codigo USB: o proprio aparelho diz se tem o modo proximo }
+  if AEnabled and (FSensorName = '') then
+    if Result then FSensorName := 'Kinect for Windows' else FSensorName := 'Kinect 360';
+end;
+
+function TAIKinectSDK10Backend.CopyDepthOnColor(out AMap: array of Word): Boolean;
+var Px: array of LongWord; Pts: array of LongInt; I, X, Y: Integer; D: Word; SavedMask: TFPUExceptionMask;
+begin
+  Result := False;
+  if Length(AMap) < 640 * 480 then Exit;
+  FillChar(AMap[0], Length(AMap) * SizeOf(Word), 0);
+  if FMapper = nil then Exit;
+  Px := nil; Pts := nil;
+  EnterCriticalSection(FLockDepth);
+  try
+    if not FHasDepthPixels then Exit;
+    Px := Copy(FDepthPixels);
+  finally LeaveCriticalSection(FLockDepth); end;
+  SetLength(Pts, 640 * 480 * 2);
+  SavedMask := GetExceptionMask;
+  SetExceptionMask(SavedMask + [exZeroDivide, exInvalidOp, exOverflow, exUnderflow]);
+  try
+    if TNuiMapDepthToColor(FMapper^.lpVtbl^[VT_MAPPER_DEPTH_TO_COLOR])(FMapper, NUI_IMAGE_RESOLUTION_640x480,
+      640 * 480, @Px[0], NUI_IMAGE_TYPE_COLOR, NUI_IMAGE_RESOLUTION_640x480, 640 * 480, @Pts[0]) < 0 then Exit;
+  finally SetExceptionMask(SavedMask); end;
+  for I := 0 to 640 * 480 - 1 do
+  begin
+    D := Px[I] shr 16;
+    if D = 0 then Continue;
+    X := Pts[I * 2]; Y := Pts[I * 2 + 1];
+    if (X < 0) or (Y < 0) or (X > 639) or (Y > 479) then Continue;
+    { dois pontos no mesmo lugar: vale o que esta na frente }
+    if (AMap[Y * 640 + X] = 0) or (AMap[Y * 640 + X] > D) then AMap[Y * 640 + X] := D;
+  end;
+  Result := True;
+end;
+
 function TAIKinectSDK10Backend.CopyDepthMap(out AMap: array of Word): Boolean;
 var
   Len: Integer;
@@ -957,6 +1094,7 @@ begin
       end;
 
       FConnected := True;
+      OpenSensorObject;
       FTimer := TSDK10FrameThread.Create(Self);
       FTimer.Start;
       Result := True;
@@ -1006,6 +1144,7 @@ begin
     FColorStreamHandle := 0;
     FDepthStreamHandle := 0;
 
+    CloseSensorObject;
     if Assigned(NuiShutdown) then
     begin
       try

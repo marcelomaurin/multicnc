@@ -6,8 +6,8 @@
     "format" : "laserart",
     "version" : 1,
     "name" : "Nova arte",
-    "bed_w" : 2.0000000000000000E+002,
-    "bed_h" : 1.4000000000000000E+002,
+    "bed_w" : 3.0000000000000000E+002,
+    "bed_h" : 2.0000000000000000E+002,
     "start_from" : 0,
     "job_origin" : 6,
     "user_origin_x" : 0.0000000000000000E+000,
@@ -24,7 +24,8 @@
     "material_thickness" : 3.0000000000000000E+000,
     "layer_order" : [
       0,
-      1
+      1,
+      2
     ],
     "layers" : [
       {
@@ -452,7 +453,7 @@
       {
         "kind" : 0,
         "layer" : 0,
-        "name" : "Borda",
+        "name" : "Contorno",
         "x" : 1.0000000000000000E+001,
         "y" : 1.0000000000000000E+001,
         "w" : 1.8000000000000000E+002,
@@ -462,11 +463,26 @@
         "mirror_y" : false,
         "locked" : false,
         "sides" : 6,
-        "corner" : 0.0000000000000000E+000
+        "corner" : 8.0000000000000000E+000
       },
       {
         "kind" : 1,
         "layer" : 1,
+        "name" : "Aro",
+        "x" : 5.4000000000000000E+001,
+        "y" : 2.4000000000000000E+001,
+        "w" : 9.2000000000000000E+001,
+        "h" : 9.2000000000000000E+001,
+        "angle" : 0.0000000000000000E+000,
+        "mirror_x" : false,
+        "mirror_y" : false,
+        "locked" : false,
+        "sides" : 6,
+        "corner" : 0.0000000000000000E+000
+      },
+      {
+        "kind" : 5,
+        "layer" : 2,
         "name" : "Medalhao",
         "x" : 6.0000000000000000E+001,
         "y" : 3.0000000000000000E+001,
@@ -477,7 +493,14 @@
         "mirror_y" : false,
         "locked" : false,
         "sides" : 6,
-        "corner" : 0.0000000000000000E+000
+        "corner" : 0.0000000000000000E+000,
+        "image" : "placa_brasao.bmp",
+        "dither" : 3,
+        "brightness" : 0,
+        "contrast" : 0,
+        "invert" : false,
+        "effect_size" : 8.0000000000000004E-001,
+        "effect_angle" : 4.5000000000000000E+001
       }
     ]
   },
@@ -567,14 +590,13 @@
     "toolpaths" : [
       {
         "id" : 1,
-        "name" : "Contorno placa",
-        "kind" : 0,
+        "name" : "Desbaste do relevo",
+        "kind" : 5,
         "enabled" : true,
         "tool" : 0,
         "shapes" : [
-          3
         ],
-        "depth" : 1.8000000000000000E+001,
+        "depth" : 5.0000000000000000E+000,
         "startDepth" : 0.0000000000000000E+000,
         "side" : 0,
         "direction" : 0,
@@ -587,18 +609,55 @@
       },
       {
         "id" : 2,
-        "name" : "Entalhe medalhao",
-        "kind" : 4,
+        "name" : "Acabamento do relevo",
+        "kind" : 5,
         "enabled" : true,
-        "tool" : 1,
+        "tool" : 2,
         "shapes" : [
-          4
         ],
         "depth" : 5.0000000000000000E+000,
         "startDepth" : 0.0000000000000000E+000,
         "side" : 0,
         "direction" : 0,
         "tabs" : 0,
+        "tabWidth" : 6.0000000000000000E+000,
+        "tabHeight" : 2.0000000000000000E+000,
+        "ramp" : true,
+        "allowance" : 0.0000000000000000E+000,
+        "peck" : 0.0000000000000000E+000
+      },
+      {
+        "id" : 3,
+        "name" : "Aro gravado",
+        "kind" : 3,
+        "enabled" : true,
+        "tool" : 5,
+        "shapes" : [
+        ],
+        "depth" : 1.0000000000000000E+000,
+        "startDepth" : 0.0000000000000000E+000,
+        "side" : 0,
+        "direction" : 0,
+        "tabs" : 0,
+        "tabWidth" : 6.0000000000000000E+000,
+        "tabHeight" : 2.0000000000000000E+000,
+        "ramp" : true,
+        "allowance" : 0.0000000000000000E+000,
+        "peck" : 0.0000000000000000E+000
+      },
+      {
+        "id" : 4,
+        "name" : "Contorno da placa",
+        "kind" : 0,
+        "enabled" : true,
+        "tool" : 0,
+        "shapes" : [
+        ],
+        "depth" : 1.8000000000000000E+001,
+        "startDepth" : 0.0000000000000000E+000,
+        "side" : 0,
+        "direction" : 0,
+        "tabs" : 4,
         "tabWidth" : 6.0000000000000000E+000,
         "tabHeight" : 2.0000000000000000E+000,
         "ramp" : true,
@@ -611,12 +670,35 @@
   },
   "ops" : [
     {
-      "layer" : 0,
-      "toolpathId" : 1
+      "layer" : 1,
+      "toolpathId" : 3
     },
     {
-      "layer" : 1,
-      "toolpathId" : 2
+      "layer" : 0,
+      "toolpathId" : 4
     }
-  ]
+  ],
+  "relief" : {
+    "active" : true,
+    "image" : 2,
+    "file" : "placa_brasao.bmp",
+    "roughId" : 1,
+    "finishId" : 2,
+    "roughAllow" : 5.0000000000000000E-001,
+    "roughStep" : 4.0000000000000000E+001,
+    "finishStep" : 1.0000000000000000E+001,
+    "scanY" : false,
+    "depth" : 5.0000000000000000E+000,
+    "minBase" : 3.0000000000000000E+000,
+    "cell" : 5.0000000000000000E-001,
+    "invert" : false,
+    "autoLevels" : false,
+    "brightness" : 0,
+    "contrast" : 0,
+    "gamma" : 1.0000000000000000E+000,
+    "smooth" : 0.0000000000000000E+000,
+    "background" : 1,
+    "threshold" : 12,
+    "border" : 0.0000000000000000E+000
+  }
 }

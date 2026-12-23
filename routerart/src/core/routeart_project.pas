@@ -23,15 +23,30 @@ const
   RA_FILE_EXT = '.rart';
 
 type
+  TRAIntArray = array of Integer;
+
   TRAOperation = record
     Layer: Integer;
     ToolpathId: Integer;
+    Uids: TRAIntArray;          { objetos escolhidos (TLAShape.Uid); vazio = camada toda }
+  end;
+
+  { como o relevo foi feito: basta para refaze-lo ao reabrir ou desfazer }
+  TRAReliefSetup = record
+    Active: Boolean;
+    Params: TRAReliefParams;
+    ImageIndex: Integer;        { objeto do desenho; -1 = so componentes }
+    ImageFile: string;
+    RoughId, FinishId: Integer; { percursos; 0 = nenhum }
+    RoughAllowMm, RoughStepPct, FinishStepPct: Double;
+    ScanY: Boolean;
   end;
 
   TRAProject = class
   private
     procedure ClearCamShapes;
     procedure AssignFrom(Src: TRAProject);
+    procedure FindImagesBeside(const Folder: string);
   public
     Name: string;
     FileName: string;
@@ -39,14 +54,25 @@ type
     Cam: TMRProject;
     Ops: array of TRAOperation;
     ReliefComps: TRAReliefComponents;
+    Relief: TRAReliefSetup;
     Modified: Boolean;
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
     function OpCount: Integer;
     function AddOp(ALayer, AToolpathId: Integer): Integer;
+    { operacao so nos objetos de AShapes (TLAShape), de qualquer camada }
+    function AddOpForShapes(AShapes: TList; AToolpathId: Integer): Integer;
+    function MarkShape(S: TLAShape): Integer;
+    function ShapeByUid(AUid: Integer): TLAShape;
+    { figura ou texto como componente do relevo; False = nao tem area fechada }
+    function AddReliefComp(S: TLAShape; const C: TRAReliefComponent): Boolean;
+    { leva para o relevo a posicao e a forma atuais dos objetos }
+    procedure SyncReliefComps;
     function FindOpByToolpath(AToolpathId: Integer): Integer;
     procedure RemoveOp(Index: Integer);
+    { objeto imagem usado no relevo; nil se saiu do desenho }
+    function ReliefImage: TLAShape;
     procedure SyncShapes;
     procedure SortToolpathsForOutput;
     function BuildPrograms(SingleFile: Boolean): TMRPrograms;
@@ -111,6 +137,69 @@ begin
   end;
 end;
 
+function DefaultReliefSetup: TRAReliefSetup;
+begin
+  Result := Default(TRAReliefSetup);
+  Result.Params := RADefaultReliefParams(rpHeightmap);
+  Result.ImageIndex := -1;
+  Result.RoughAllowMm := 0.5;
+  Result.RoughStepPct := 40;
+  Result.FinishStepPct := 10;
+end;
+
+function ReliefToJSON(const R: TRAReliefSetup): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.Add('active', R.Active);
+  Result.Add('image', R.ImageIndex);
+  Result.Add('file', R.ImageFile);
+  Result.Add('roughId', R.RoughId);
+  Result.Add('finishId', R.FinishId);
+  Result.Add('roughAllow', R.RoughAllowMm);
+  Result.Add('roughStep', R.RoughStepPct);
+  Result.Add('finishStep', R.FinishStepPct);
+  Result.Add('scanY', R.ScanY);
+  Result.Add('depth', R.Params.DepthMm);
+  Result.Add('minBase', R.Params.MinBaseMm);
+  Result.Add('cell', R.Params.CellSizeMm);
+  Result.Add('invert', R.Params.Invert);
+  Result.Add('autoLevels', R.Params.AutoLevels);
+  Result.Add('brightness', R.Params.Brightness);
+  Result.Add('contrast', R.Params.Contrast);
+  Result.Add('gamma', R.Params.Gamma);
+  Result.Add('smooth', R.Params.SmoothMm);
+  Result.Add('background', Ord(R.Params.BackgroundMode));
+  Result.Add('threshold', R.Params.BackgroundThreshold);
+  Result.Add('border', R.Params.BorderFadeMm);
+end;
+
+function ReliefFromJSON(O: TJSONObject): TRAReliefSetup;
+begin
+  Result := DefaultReliefSetup;
+  Result.Active := O.Get('active', False);
+  Result.ImageIndex := O.Get('image', -1);
+  Result.ImageFile := O.Get('file', '');
+  Result.RoughId := O.Get('roughId', 0);
+  Result.FinishId := O.Get('finishId', 0);
+  Result.RoughAllowMm := O.Get('roughAllow', Result.RoughAllowMm);
+  Result.RoughStepPct := O.Get('roughStep', Result.RoughStepPct);
+  Result.FinishStepPct := O.Get('finishStep', Result.FinishStepPct);
+  Result.ScanY := O.Get('scanY', False);
+  Result.Params.DepthMm := O.Get('depth', Result.Params.DepthMm);
+  Result.Params.MinBaseMm := O.Get('minBase', Result.Params.MinBaseMm);
+  Result.Params.CellSizeMm := O.Get('cell', Result.Params.CellSizeMm);
+  Result.Params.Invert := O.Get('invert', False);
+  Result.Params.AutoLevels := O.Get('autoLevels', False);
+  Result.Params.Brightness := O.Get('brightness', 0);
+  Result.Params.Contrast := O.Get('contrast', 0);
+  Result.Params.Gamma := O.Get('gamma', Result.Params.Gamma);
+  Result.Params.SmoothMm := O.Get('smooth', 0.0);
+  Result.Params.BackgroundMode := TRABackgroundMode(EnsureRange(O.Get('background', 0),
+    0, Ord(High(TRABackgroundMode))));
+  Result.Params.BackgroundThreshold := EnsureRange(O.Get('threshold', 12), 0, 255);
+  Result.Params.BorderFadeMm := O.Get('border', 0.0);
+end;
+
 { TRAProject }
 
 constructor TRAProject.Create;
@@ -138,6 +227,7 @@ begin
   Drawing.BedH := Cam.Material.Height;
   SetLength(Ops, 0);
   SetLength(ReliefComps, 0);
+  Relief := DefaultReliefSetup;
   Modified := False;
 end;
 
@@ -166,7 +256,31 @@ begin
     ReliefComps[I] := Src.ReliefComps[I];
     ReliefComps[I].Paths := Copy(Src.ReliefComps[I].Paths);
   end;
+  Relief := Src.Relief;
   Modified := Src.Modified;
+end;
+
+function TRAProject.ReliefImage: TLAShape;
+var
+  I: Integer;
+
+  function Matches(Idx: Integer): Boolean;
+  begin
+    Result := (Idx >= 0) and (Idx < Drawing.Count) and
+      (Drawing.Shape(Idx).Kind = laserart_model.skImage) and
+      (Drawing.Shape(Idx).ImageFile = Relief.ImageFile);
+  end;
+
+begin
+  Result := nil;
+  if Relief.ImageFile = '' then Exit;
+  if Matches(Relief.ImageIndex) then Exit(Drawing.Shape(Relief.ImageIndex));
+  for I := 0 to Drawing.Count - 1 do
+    if Matches(I) then
+    begin
+      Relief.ImageIndex := I;
+      Exit(Drawing.Shape(I));
+    end;
 end;
 
 function TRAProject.OpCount: Integer;
@@ -181,6 +295,119 @@ begin
   Ops[Result].Layer := EnsureRange(ALayer, 0, LA_LAYER_COUNT - 1);
   Ops[Result].ToolpathId := AToolpathId;
   Modified := True;
+end;
+
+{ marca fixa do objeto; a copia de um objeto traz a dele e aqui ganha a propria }
+function TRAProject.MarkShape(S: TLAShape): Integer;
+var
+  I, J, Next: Integer;
+  Repeated: Boolean;
+begin
+  Repeated := False;
+  Next := 0;
+  for I := 0 to Drawing.Count - 1 do
+  begin
+    Next := Max(Next, Drawing.Shape(I).Uid);
+    if (Drawing.Shape(I) <> S) and (Drawing.Shape(I).Uid = S.Uid) and
+       (I < Drawing.IndexOf(S)) then Repeated := True;
+  end;
+  if (S.Uid = 0) or Repeated then
+  begin
+    { marca de objeto ja excluido nao pode ser reaproveitada }
+    for I := 0 to High(Ops) do
+      for J := 0 to High(Ops[I].Uids) do Next := Max(Next, Ops[I].Uids[J]);
+    for I := 0 to High(ReliefComps) do Next := Max(Next, ReliefComps[I].Uid);
+    S.Uid := Next + 1;
+  end;
+  Result := S.Uid;
+end;
+
+{ a primeira com a marca: copias entram no fim do desenho }
+function TRAProject.ShapeByUid(AUid: Integer): TLAShape;
+var
+  I: Integer;
+begin
+  if AUid > 0 then
+    for I := 0 to Drawing.Count - 1 do
+      if Drawing.Shape(I).Uid = AUid then Exit(Drawing.Shape(I));
+  Result := nil;
+end;
+
+function TRAProject.AddOpForShapes(AShapes: TList; AToolpathId: Integer): Integer;
+var
+  I: Integer;
+  S: TLAShape;
+  U: TRAIntArray;
+begin
+  U := nil;
+  Result := -1;
+  for I := 0 to AShapes.Count - 1 do
+  begin
+    S := TLAShape(AShapes[I]);
+    if S.Kind = laserart_model.skImage then Continue;
+    SetLength(U, Length(U) + 1);
+    U[High(U)] := MarkShape(S);
+    if Result < 0 then Result := S.Layer;
+  end;
+  if Length(U) = 0 then Exit;
+  Result := AddOp(Result, AToolpathId);
+  Ops[Result].Uids := U;
+end;
+
+{ area fechada do objeto para o relevo; vazio = nao da para usar }
+function RAReliefPaths(S: TLAShape): TLAPaths;
+var
+  WP: TLAPaths;
+  I, N: Integer;
+begin
+  Result := nil;
+  if S.Kind = laserart_model.skImage then Exit;
+  if S.Kind <> laserart_model.skPen then
+  begin
+    WP := ShapeWorldPaths(S);
+    N := 0;
+    for I := 0 to High(WP) do
+      if WP[I].Closed and (Length(WP[I].Pts) >= 3) then
+      begin
+        Inc(N);
+        SetLength(Result, N);
+        Result[N - 1] := WP[I];
+      end;
+    if N > 0 then Exit;
+  end;
+  if HasStroke(S) then Result := StrokeRegion(S);
+end;
+
+function TRAProject.AddReliefComp(S: TLAShape; const C: TRAReliefComponent): Boolean;
+var
+  N: Integer;
+  P: TLAPaths;
+begin
+  P := RAReliefPaths(S);
+  Result := Length(P) > 0;
+  if not Result then Exit;
+  N := Length(ReliefComps);
+  SetLength(ReliefComps, N + 1);
+  ReliefComps[N] := C;
+  ReliefComps[N].Uid := MarkShape(S);
+  ReliefComps[N].Paths := P;
+  Modified := True;
+end;
+
+procedure TRAProject.SyncReliefComps;
+var
+  I: Integer;
+  S: TLAShape;
+  P: TLAPaths;
+begin
+  for I := 0 to High(ReliefComps) do
+  begin
+    { objeto excluido: o componente fica como estava }
+    S := ShapeByUid(ReliefComps[I].Uid);
+    if S = nil then Continue;
+    P := RAReliefPaths(S);
+    if Length(P) > 0 then ReliefComps[I].Paths := P;
+  end;
 end;
 
 function TRAProject.FindOpByToolpath(AToolpathId: Integer): Integer;
@@ -208,13 +435,23 @@ type
   TIntArr = array of Integer;
 var
   CenterIds, RegionIds: array[0..LA_LAYER_COUNT - 1] of TIntArr;
-  I, J, K, L, N: Integer;
+  ShCenter, ShRegion: array of TIntArr;   { por objeto do desenho }
+  I, J, K, L: Integer;
   Sh: TLAShape;
   WPaths, RPaths: TLAPaths;
   MRSh: TMRShape;
   T: TMRToolpath;
   UseRegion: Boolean;
   Added: TIntArr;
+
+  procedure Append(var Dest: TIntArr; const Src: TIntArr);
+  var
+    Q, B: Integer;
+  begin
+    B := Length(Dest);
+    SetLength(Dest, B + Length(Src));
+    for Q := 0 to High(Src) do Dest[B + Q] := Src[Q];
+  end;
 
   function AppendMRPaths(const Paths: TLAPaths; const ShName: string): TIntArr;
   var
@@ -251,6 +488,9 @@ begin
   end;
 
   ClearCamShapes;
+  ShCenter := nil; ShRegion := nil;
+  SetLength(ShCenter, Drawing.Count);
+  SetLength(ShRegion, Drawing.Count);
 
   for I := 0 to Drawing.Count - 1 do
   begin
@@ -259,23 +499,15 @@ begin
     L := EnsureRange(Sh.Layer, 0, LA_LAYER_COUNT - 1);
     WPaths := ShapeWorldPaths(Sh);
     Added := AppendMRPaths(WPaths, Sh.Name);
-    for K := 0 to High(Added) do
-    begin
-      N := Length(CenterIds[L]);
-      SetLength(CenterIds[L], N + 1);
-      CenterIds[L][N] := Added[K];
-    end;
+    ShCenter[I] := Added;
+    Append(CenterIds[L], Added);
     if HasStroke(Sh) then
     begin
       RPaths := StrokeRegion(Sh);
       Added := AppendMRPaths(RPaths, Sh.Name);
     end;
-    for K := 0 to High(Added) do
-    begin
-      N := Length(RegionIds[L]);
-      SetLength(RegionIds[L], N + 1);
-      RegionIds[L][N] := Added[K];
-    end;
+    ShRegion[I] := Added;
+    Append(RegionIds[L], Added);
   end;
 
   for I := 0 to High(Ops) do
@@ -285,7 +517,21 @@ begin
     if T.Kind = tpRelief then Continue;
     L := EnsureRange(Ops[I].Layer, 0, LA_LAYER_COUNT - 1);
     UseRegion := (T.Kind in [tpPocket, tpVCarve]) or ((T.Kind = tpProfile) and (T.Side <> psOn));
-    if UseRegion then
+    if Length(Ops[I].Uids) > 0 then
+    begin
+      Added := nil;
+      for J := 0 to High(Ops[I].Uids) do
+        { a primeira com a marca: copias entram no fim do desenho }
+        for K := 0 to Drawing.Count - 1 do
+          if Drawing.Shape(K).Uid = Ops[I].Uids[J] then
+          begin
+            if UseRegion then Append(Added, ShRegion[K]) else Append(Added, ShCenter[K]);
+            Break;
+          end;
+      SetLength(T.ShapeIds, Length(Added));
+      for J := 0 to High(Added) do T.ShapeIds[J] := Added[J];
+    end
+    else if UseRegion then
     begin
       SetLength(T.ShapeIds, Length(RegionIds[L]));
       for J := 0 to High(RegionIds[L]) do
@@ -302,17 +548,20 @@ begin
 end;
 
 procedure TRAProject.SortToolpathsForOutput;
-  function KindOrder(K: TMRToolpathKind): Integer;
+  function KindOrder(T: TMRToolpath): Integer;
   begin
-    case K of
+    case T.Kind of
       tpRelief:  Result := 0;
       tpPocket:  Result := 1;
       tpVCarve:  Result := 2;
       tpEngrave: Result := 3;
       tpDrill:   Result := 4;
-      tpProfile: Result := 5;
+      { o recorte por fora solta a peca: vem depois dos furos internos }
+      tpProfile: if T.Side = psInside then Result := 5
+                 else if T.Side = psOn then Result := 6
+                 else Result := 7;
     else
-      Result := 6;
+      Result := 8;
     end;
   end;
 var
@@ -321,7 +570,7 @@ begin
   for I := 1 to Cam.ToolpathCount - 1 do
   begin
     J := I;
-    while (J > 0) and (KindOrder(Cam.Toolpaths[J].Kind) < KindOrder(Cam.Toolpaths[J - 1].Kind)) do
+    while (J > 0) and (KindOrder(Cam.Toolpaths[J]) < KindOrder(Cam.Toolpaths[J - 1])) do
     begin
       Cam.MoveToolpath(J, -1);
       Dec(J);
@@ -415,8 +664,9 @@ function TRAProject.ToJSON: string;
 var
   Root, DrawObj, CamObj, OpObj: TJSONObject;
   OpsArr, EmptyShapes: TJSONArray;
+  UidArr: TJSONArray;
   Data: TJSONData;
-  I: Integer;
+  I, J: Integer;
 begin
   Root := TJSONObject.Create;
   try
@@ -445,10 +695,17 @@ begin
       OpObj := TJSONObject.Create;
       OpObj.Add('layer', Ops[I].Layer);
       OpObj.Add('toolpathId', Ops[I].ToolpathId);
+      if Length(Ops[I].Uids) > 0 then
+      begin
+        UidArr := TJSONArray.Create;
+        for J := 0 to High(Ops[I].Uids) do UidArr.Add(Ops[I].Uids[J]);
+        OpObj.Add('objects', UidArr);
+      end;
       OpsArr.Add(OpObj);
     end;
     Root.Add('ops', OpsArr);
 
+    Root.Add('relief', ReliefToJSON(Relief));
     if Length(ReliefComps) > 0 then
     begin
       OpsArr := TJSONArray.Create;
@@ -461,6 +718,7 @@ begin
         OpObj.Add('height', ReliefComps[I].HeightMm);
         OpObj.Add('base', ReliefComps[I].BaseMm);
         OpObj.Add('angle', ReliefComps[I].AngleDeg);
+        if ReliefComps[I].Uid > 0 then OpObj.Add('uid', ReliefComps[I].Uid);
         OpObj.Add('paths', CompPathsToJSON(ReliefComps[I].Paths));
         OpsArr.Add(OpObj);
       end;
@@ -477,9 +735,9 @@ procedure TRAProject.FromJSON(const S: string);
 var
   Data, D: TJSONData;
   Root, DrawObj, CamObj, OpObj: TJSONObject;
-  OpsArr: TJSONArray;
+  OpsArr, UidArr: TJSONArray;
   Temp: TRAProject;
-  I: Integer;
+  I, J, K: Integer;
 begin
   Data := GetJSON(S);
   Temp := TRAProject.Create;
@@ -515,11 +773,26 @@ begin
       begin
         if not (OpsArr.Items[I] is TJSONObject) then Continue;
         OpObj := OpsArr.Objects[I];
-        Temp.AddOp(
+        K := Temp.AddOp(
           OpObj.Get('layer', 0),
           OpObj.Get('toolpathId', 0));
+        UidArr := OpObj.Get('objects', TJSONArray(nil));
+        if UidArr <> nil then
+        begin
+          SetLength(Temp.Ops[K].Uids, UidArr.Count);
+          for J := 0 to UidArr.Count - 1 do Temp.Ops[K].Uids[J] := UidArr.Integers[J];
+        end;
       end;
     end;
+
+    D := Root.Find('relief');
+    if D is TJSONObject then Temp.Relief := ReliefFromJSON(TJSONObject(D))
+    else
+      { arquivo anterior: reaproveita os percursos de relevo que ja existem }
+      for I := 0 to Temp.Cam.ToolpathCount - 1 do
+        if Temp.Cam.Toolpaths[I].Kind = tpRelief then
+          if Temp.Relief.RoughId = 0 then Temp.Relief.RoughId := Temp.Cam.Toolpaths[I].Id
+          else if Temp.Relief.FinishId = 0 then Temp.Relief.FinishId := Temp.Cam.Toolpaths[I].Id;
 
     OpsArr := Root.Get('relief_components', TJSONArray(nil));
     if OpsArr <> nil then
@@ -535,6 +808,7 @@ begin
         Temp.ReliefComps[I].HeightMm := OpObj.Get('height', 2.0);
         Temp.ReliefComps[I].BaseMm := OpObj.Get('base', 0.0);
         Temp.ReliefComps[I].AngleDeg := OpObj.Get('angle', 45.0);
+        Temp.ReliefComps[I].Uid := OpObj.Get('uid', 0);
         Temp.ReliefComps[I].Paths := CompPathsFromJSON(OpObj.Get('paths', TJSONArray(nil)));
       end;
     end;
@@ -555,6 +829,28 @@ begin
   WriteTextFileAtomic(FN, ToJSON);
   FileName := FN;
   Modified := False;
+end;
+
+{ pasta do projeto copiada ou movida: a imagem ao lado do .rart serve }
+procedure TRAProject.FindImagesBeside(const Folder: string);
+
+  function Located(const F: string): string;
+  var
+    Beside: string;
+  begin
+    Result := F;
+    if F = '' then Exit;
+    Beside := Folder + ExtractFileName(StringReplace(F, '/', PathDelim, [rfReplaceAll]));
+    if ((ExtractFilePath(F) = '') or not FileExists(F)) and FileExists(Beside) then Result := Beside;
+  end;
+
+var
+  I: Integer;
+begin
+  for I := 0 to Drawing.Count - 1 do
+    if Drawing.Shape(I).Kind = laserart_model.skImage then
+      Drawing.Shape(I).ImageFile := Located(Drawing.Shape(I).ImageFile);
+  Relief.ImageFile := Located(Relief.ImageFile);
 end;
 
 procedure TRAProject.LoadFromFile(const FN: string);
@@ -589,6 +885,7 @@ begin
   else
   begin
     FromJSON(Content);
+    FindImagesBeside(ExtractFilePath(ExpandFileName(FN)));
     FileName := FN;
     Modified := False;
   end;

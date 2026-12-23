@@ -75,6 +75,7 @@ type
     procedure Traffic(Sender: TObject; const AText: string);
     procedure Motion(Sender: TObject; const A, B: TAIMarlinPosition; Material: Double);
     procedure Log(const S: string);
+    procedure InitRouterStock(Sim: TAIMarlinSimulator);
   public constructor Create(AOwner: TComponent); override; destructor Destroy; override;
   end;
 implementation
@@ -671,10 +672,36 @@ begin
   end;
 end;
 
+procedure TMainForm.InitRouterStock(Sim: TAIMarlinSimulator);
+var
+  OldResp: TAIMarlinResponseEvent;
+  OldMot: TAIMarlinMotionEvent;
+  STop: Double;
+begin
+  if (Sim = nil) or (MachineCombo.ItemIndex <> 1) or not Assigned(View) then Exit;
+  STop := Min(22.0, Max(5.0, View.VolumeZ * 0.5));
+  OldResp := Sim.OnResponse;
+  OldMot := Sim.OnMotion;
+  Sim.OnResponse := nil;
+  Sim.OnMotion := nil;
+  try
+    Sim.AllowZ := True;
+    Sim.Receive('G90' + #10 + Format('G0 Z%.2f F6000', [STop], InvariantFS) + #10);
+    Sim.Advance(10);
+    Sim.Receive('G92 Z0' + #10);
+    View.StockTop := STop;
+    View.SetPosition(Sim.State.Position);
+  finally
+    Sim.OnMotion := OldMot;
+    Sim.OnResponse := OldResp;
+  end;
+end;
+
 procedure TMainForm.ResetClick(Sender:TObject);
 begin
   LaserPower:=0; View.ClearPrint;
-  if TCP.Active then TCPMarlin.Reset else Device.Simulator.Reset;
+  if TCP.Active then begin TCPMarlin.Reset; InitRouterStock(TCPMarlin); end
+  else begin Device.Simulator.Reset; InitRouterStock(Device.Simulator); end;
   if Assigned(SpSimHotendTarget) then SpSimHotendTarget.Value := 0;
   if Assigned(SpSimBedTarget) then SpSimBedTarget.Value := 0;
   Log('Simulador reiniciado.');
@@ -704,6 +731,8 @@ begin
     if Assigned(Device) then Device.Simulator.AllowZ:=MachineCombo.ItemIndex<>2;
   end;
   ApplyMachineDefaults;
+  if Assigned(TCPMarlin) then InitRouterStock(TCPMarlin);
+  if Assigned(Device) then InitRouterStock(Device.Simulator);
   UpdateMachineButtons;
   UpdateViewTitle;
   Log('Equipamento selecionado: '+MachineCombo.Items[MachineCombo.ItemIndex]+' / protocolo '+ProtocolCombo.Items[ProtocolCombo.ItemIndex]);
@@ -731,6 +760,21 @@ var U,Token,Allowed:string; J,K,Code:Integer; C:Char; V:Double; FS:TFormatSettin
 begin
   Result:=Line;U:=UpperCase(Trim(Line));J:=Pos(';',U);if J>0 then Delete(U,J,MaxInt);
   if (U='') or (U[1]<>'M') then Exit;
+  { Router: converte RPM (ex.: M3 S18000) para escala 0..1000 aceita pelo simulador }
+  if (MachineCombo.ItemIndex = 1) and ((Copy(U, 1, 2) = 'M3') or (Copy(U, 1, 2) = 'M4')) then
+  begin
+    J := Pos('S', U);
+    if J > 0 then
+    begin
+      K := J + 1;
+      while (K <= Length(U)) and (U[K] in ['0'..'9', '.', ',']) do Inc(K);
+      FS := DefaultFormatSettings; FS.DecimalSeparator := '.';
+      Token := StringReplace(Copy(U, J + 1, K - J - 1), ',', '.', [rfReplaceAll]);
+      if TryStrToFloat(Token, V, FS) and (V > 1000) then
+        Result := Copy(U, 1, J) + IntToStr(EnsureRange(Round(V / 24), 1, 1000)) + Copy(U, K, MaxInt);
+    end;
+    Exit;
+  end;
   J:=2;K:=J;while (J<=Length(U)) and (U[J] in ['0'..'9']) do Inc(J);
   if not TryStrToInt(Copy(U,K,J-K),Code) then Exit;
   case Code of 73:Allowed:='PR';486:Allowed:='TS';200:Allowed:='D';else Exit;end;
@@ -800,6 +844,7 @@ procedure TMainForm.TCPConnected(Sender:TObject);
 begin
   LaserPower:=0; Log('Controladora TCP conectada');
   Status.SimpleText:=SuiteTr('TCP conectado');CommandBuffer:='';TCPInputBuffer:='';CodeList.Clear; View.ClearPrint; TCPMarlin.Reset;
+  InitRouterStock(TCPMarlin);
   UpdateStateBadge;
 end;
 procedure TMainForm.TCPDisconnected(Sender:TObject);

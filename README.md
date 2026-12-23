@@ -58,7 +58,7 @@ FABRICAÇÃO
 | **MultiCAD** | Projeto e preparação geométrica |
 | **MultiCAM** | Preparação de trajetórias e fabricação |
 | **MakeRouter** | Projeto e usinagem de madeira na CNC Router |
-| **RouterArt** | Peças em madeira, gravação, V-Carve e relevo 3D para CNC Router ([RouterArt](routeart/README.md)) |
+| **RouterArt** | Peças em madeira, gravação, V-Carve e relevo 3D para CNC Router ([RouterArt](routerart/README.md)) |
 | **MultiSlicer** | Preparação para impressão 3D |
 | **MakePCB / LaserPCB / RouterPCB** | Projeto e fabricação de placas eletrônicas (laser ou fresagem) |
 | **MultiAssembly** | Integração de mecânica e eletrônica em uma montagem |
@@ -104,7 +104,7 @@ O MultiCNC é **open source** e está em desenvolvimento contínuo. Os módulos 
 | **RouterPCB** | Fresagem de PCB na CNC Router | Isolar trilhas com fresa V, furar e recortar a placa a partir do Gerber + Excellon |
 | **Ferramentas Laser** | Preparação de desenhos, imagens, logos e trabalhos para laser | Criar ou preparar arte para corte e gravação a laser |
 | **MakeRouter** | Projeto e usinagem de madeira, no estilo do Aspire | Desenhar ou importar (DXF/SVG) a peça, gerar percursos (perfil, bolsão, furação, gravação, V-Carve), simular e mandar ao MultiCNC. Relevo 3D ainda não |
-| **RouterArt** | Peças em madeira e relevo 3D para CNC Router | Desenhar vetores, importar imagem em tons de cinza para relevo 3D, combinar formas paramétricas (domo, pirâmide, chanfro, onda), simular e gerar G-code GRBL para o MultiCNC |
+| **RouterArt** | Peças em madeira e relevo 3D para CNC Router | Desenhar vetores, importar imagem em tons de cinza para relevo 3D, somar figuras e textos em relevo (plano, arredondado, chanfrado), simular e gerar G-code GRBL para o MultiCNC |
 | **Ferramentas CNC Router/CAM** | Preparação de usinagem mecânica | Preparar operações, trajetórias e trabalhos para Router |
 | **Montagem eletromecânica** | Visualização conjunta de mecânica e eletrônica | Ver componentes mecânicos, placas, sensores, motores e conexões no mesmo projeto |
 
@@ -120,7 +120,7 @@ MultiCNC analisa G-code, controla o envio serial/TCP e oferece simulador local; 
 | LaserArt | Versão 0.02.1: desenhos, textos vetoriais, formas, imagens, dithering e camadas para laser; Mesa com equipamentos salvos no MultiCNC. |
 | MakePCB | Versão 0.1.0.0: projeto de circuito impresso do zero, esquema, conversão pad-a-pad, editor de componentes/footprints, 4 vistas, roteamento A*, DRC, BOM CSV, impressão 1:1 e exportação Gerber/Excellon para LaserPCB e RouterPCB. |
 | MakeRouter | Versão 0.1.0.0: CAM 2.5D para madeira, acrílico e metais não-ferrosos; bloco com 9 pontos de zero virtual, biblioteca de fresas, percursos de perfil com pontes, bolsão com ilhas, furação pica-pau, V-Carve com limpeza por fresa reta, importação DXF/SVG, simulação 3D sombreada e G-code GRBL com contrato MultiSuite. |
-| RouterArt | Versão 0.1.0.0: projeto artístico em madeira e relevo 3D para CNC Router; desenho vetorial, texto em contorno, mapa de alturas por imagem ou componentes paramétricos (domo, pirâmide, chanfro, onda), desbaste e acabamento 3D, V-Carve, bolsão, perfil e G-code GRBL com contrato MultiSuite. |
+| RouterArt | Versão 0.1.0.0: projeto artístico em madeira e relevo 3D para CNC Router; desenho vetorial, texto em contorno, mapa de alturas por imagem ou por figuras e textos (plano, arredondado, chanfrado), desbaste e acabamento 3D, V-Carve, bolsão, perfil e G-code GRBL com contrato MultiSuite. |
 | MultiSlicer | Versão 0.1.0.0: fatiador FDM/FFF integrado; perfis de impressoras do MultiCNC, gestão de filamentos e temperaturas, alturas fixas e adaptativas (Cusp Height), infill Gyroid, suportes automáticos e manuais, prévia 3D por camada em segundo plano, projeto .mslice e envio direto ao MultiCNC com conferência de volume. |
 | MultiCAD | Versão 0.0.8.4: modelador CAD 3D paramétrico com solver de restrições geométricas, esboço cotado, operações de extrusão/corte/revolução/varredura, Trim, texto vetorial, materiais e exportação STL/3MF direta para o MultiSlicer. |
 

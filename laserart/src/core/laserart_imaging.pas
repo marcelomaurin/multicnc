@@ -7,7 +7,7 @@ unit laserart_imaging;
   - Reamostragem para a grade do laser (intervalo entre linhas).
   - Filtros: limiar, Floyd-Steinberg, Jarvis, Stucki, Atkinson, tons de
     cinza (potencia proporcional), reticula, linhas e esbocos.
-  - Texto: renderiza qualquer fonte instalada em uma mascara.
+  - Texto: contorno da fonte (laserart_fontoutline) ou, sem ele, mascara.
   - Vetorizacao: segue as bordas da mascara e gera contornos fechados
     (usada para converter texto em vetor e para "vetorizar imagem").
 
@@ -47,7 +47,8 @@ function RenderTextMask(const Text, FontName: string; Bold, Italic: Boolean;
   LinePx: Integer): TLAGray;
 { mascara -> contornos fechados, em pixels, Y para cima. Ink >= 128 }
 function TraceMask(const M: TLAGray; Tolerance: Double; MinArea: Double): TLAPaths;
-{ texto -> contornos normalizados (0..W x 0..H, unidade = pixel) }
+{ texto -> contornos normalizados (0..W x 0..H). Usa o contorno da propria
+  fonte; so fonte sem contorno (de pixel) passa pela mascara }
 function TextToPaths(const Text, FontName: string; Bold, Italic: Boolean;
   out W, H: Double): TLAPaths;
 { reconstroi a geometria de um objeto texto (Local/LocalW/LocalH).
@@ -58,6 +59,12 @@ function ImageToPaths(const FileName: string; Brightness, Contrast: Integer;
   Invert: Boolean; out W, H: Double): TLAPaths;
 
 implementation
+
+uses
+  laserart_fontoutline;
+
+const
+  TEXT_PX = 160;           { unidade de Local: altura da fonte em pixels }
 
 function NewGray(W, H: Integer; Fill: Byte): TLAGray;
 begin
@@ -541,8 +548,12 @@ function TextToPaths(const Text, FontName: string; Bold, Italic: Boolean;
 var
   M: TLAGray;
 begin
-  M := RenderTextMask(Text, FontName, Bold, Italic, 160);
-  Result := TraceMask(M, 0.7, 2);
+  Result := FontOutline(Text, FontName, Bold, Italic, TEXT_PX);
+  if Length(Result) = 0 then
+  begin
+    M := RenderTextMask(Text, FontName, Bold, Italic, TEXT_PX);
+    Result := TraceMask(M, 0.7, 2);
+  end;
   if not NormalizePaths(Result, W, H) then
   begin
     W := 0; H := 0;

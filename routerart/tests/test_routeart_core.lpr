@@ -369,6 +369,114 @@ begin
   end;
 end;
 
+{ operacao nos objetos escolhidos, ilha no rebaixo, limpeza do V-Carve e furos }
+procedure TestR5Selection;
+var
+  P, P2: TRAProject;
+  Box, Island, Other: TLAShape;
+  Sel: TList;
+  TpPock, TpOut, TpIn, TpHoles, TpVC, TpClear: TMRToolpath;
+  Progs: TMRPrograms;
+  I, N: Integer;
+  Msg: string;
+
+  function NewRect(AKind: TLAShapeKind; X, Y, W, H: Double): TLAShape;
+  begin
+    Result := TLAShape.Create(AKind);
+    Result.X := X; Result.Y := Y; Result.W := W; Result.H := H;
+    P.Drawing.Add(Result);
+  end;
+
+  { cortes de T dentro do retangulo }
+  function Cuts(T: TMRToolpath; X0, Y0, X1, Y1: Double): Integer;
+  var K: Integer;
+  begin
+    Result := 0;
+    for K := 0 to High(T.Moves) do
+      if (T.Moves[K].Z < -0.01) and (T.Moves[K].X > X0) and (T.Moves[K].X < X1) and
+         (T.Moves[K].Y > Y0) and (T.Moves[K].Y < Y1) then Inc(Result);
+  end;
+
+begin
+  P := TRAProject.Create; P2 := TRAProject.Create; Sel := TList.Create;
+  try
+    P.Cam.Material.Width := 300; P.Cam.Material.Height := 200; P.Cam.Material.Thickness := 18;
+    SetLength(P.Cam.Tools, 3);
+    P.Cam.Tools[0] := MRDefaultTool(tkEndMill); P.Cam.Tools[0].Diameter := 4;
+    P.Cam.Tools[1] := MRDefaultTool(tkVBit); P.Cam.Tools[1].Angle := 90; P.Cam.Tools[1].Diameter := 12;
+    P.Cam.Tools[2] := MRDefaultTool(tkDrill); P.Cam.Tools[2].Diameter := 5;
+    { todos na mesma camada: so os escolhidos podem ser usinados }
+    Other := NewRect(laserart_model.skRect, 200, 20, 60, 60);
+    Box := NewRect(laserart_model.skRect, 20, 20, 100, 80);
+    Island := NewRect(laserart_model.skRect, 50, 45, 30, 30);
+
+    TpOut := TMRToolpath.Create(tpProfile); TpOut.Name := 'Fora'; TpOut.Tool := 0; TpOut.Depth := 6; TpOut.Side := psOutside;
+    P.Cam.AddToolpath(TpOut);
+    TpIn := TMRToolpath.Create(tpProfile); TpIn.Name := 'Dentro'; TpIn.Tool := 0; TpIn.Depth := 6; TpIn.Side := psInside;
+    P.Cam.AddToolpath(TpIn);
+    TpHoles := TMRToolpath.Create(tpDrill); TpHoles.Name := 'Furos'; TpHoles.Tool := 2; TpHoles.Depth := 6;
+    P.Cam.AddToolpath(TpHoles);
+    TpVC := TMRToolpath.Create(tpVCarve); TpVC.Name := 'V'; TpVC.Tool := 1; TpVC.Depth := 3;
+    P.Cam.AddToolpath(TpVC);
+    TpClear := TMRToolpath.Create(tpPocket); TpClear.Name := 'Limpar'; TpClear.Tool := 0; TpClear.Depth := 3;
+    P.Cam.AddToolpath(TpClear); TpClear.VCarveOf := TpVC.Id;
+    TpPock := TMRToolpath.Create(tpPocket); TpPock.Name := 'Rebaixo'; TpPock.Tool := 0; TpPock.Depth := 3;
+    P.Cam.AddToolpath(TpPock);
+
+    Sel.Add(Box); Sel.Add(Island);
+    P.AddOpForShapes(Sel, TpPock.Id);
+    Sel.Clear; Sel.Add(Box);
+    P.AddOpForShapes(Sel, TpOut.Id);
+    Sel.Clear; Sel.Add(Island);
+    P.AddOpForShapes(Sel, TpIn.Id); P.AddOpForShapes(Sel, TpHoles.Id);
+    Sel.Clear; Sel.Add(Other);
+    P.AddOpForShapes(Sel, TpVC.Id); P.AddOpForShapes(Sel, TpClear.Id);
+    Check((Box.Uid > 0) and (Island.Uid > 0) and (Box.Uid <> Island.Uid), 'R5: objetos marcados');
+    P.BuildPrograms(True).Free;
+
+    Check(Cuts(TpPock, 18, 18, 122, 102) > 10, 'R5: rebaixo corta a caixa escolhida');
+    { o centro da fresa (raio 2) fica a 2 mm da ilha 50..80 x 45..75, tambem nos cantos }
+    N := 0;
+    for I := 0 to High(TpPock.Moves) do
+      if (TpPock.Moves[I].Z < -0.01) and (Hypot(Max(0, Max(50 - TpPock.Moves[I].X, TpPock.Moves[I].X - 80)),
+         Max(0, Max(45 - TpPock.Moves[I].Y, TpPock.Moves[I].Y - 75))) < 1.97) then Inc(N);
+    Check(N = 0, 'R5: ilha preservada no rebaixo');
+    Check(Cuts(TpPock, 190, 0, 300, 200) = 0, 'R5: objeto da mesma camada fora da selecao nao e cortado');
+    Check((Cuts(TpHoles, 64, 59, 66, 61) > 0) and (Cuts(TpHoles, 0, 0, 40, 200) = 0), 'R5: furo so no centro do escolhido');
+    Check(Cuts(TpVC, 198, 18, 262, 82) = Cuts(TpVC, -1, -1, 301, 201), 'R5: V-Carve so no escolhido');
+    { V de 90 graus a 3 mm: o fundo plano comeca a 3 mm da borda, mais o raio da fresa }
+    Check(Cuts(TpClear, 204.8, 24.8, 255.2, 75.2) > 10, 'R5: fresa reta limpa o fundo do V-Carve');
+    Check(Cuts(TpClear, 204.8, 24.8, 255.2, 75.2) = Cuts(TpClear, -1, -1, 301, 201), 'R5: limpeza nao encosta na parede inclinada');
+
+    N := P.Cam.ToolpathCount;
+    Check((P.Cam.Toolpaths[N - 1] = TpOut) and (P.Cam.Toolpaths[N - 2] = TpIn) and (P.Cam.Toolpaths[N - 3] = TpHoles),
+      'R5: furos, recorte por dentro e so entao o recorte que solta a peca');
+
+    { reabrir, excluir outro objeto e acrescentar mais na camada nao muda o que foi escolhido }
+    Progs := P.BuildPrograms(True);
+    try Msg := AllText(Progs); finally Progs.Free; end;
+    P2.FromJSON(P.ToJSON);
+    Progs := P2.BuildPrograms(True);
+    try Check(Msg = AllText(Progs), 'R5: reabrir mantem os objetos escolhidos'); finally Progs.Free; end;
+    I := P.Cam.ToolpathCount;
+    NewRect(laserart_model.skRect, 150, 120, 20, 20);
+    P.BuildPrograms(True).Free;
+    Check(Cuts(TpPock, 140, 110, 180, 150) = 0, 'R5: objeto novo na camada fica fora da operacao');
+    { copia do escolhido tambem fica fora }
+    Other := Box.Clone; Other.X := 150; Other.Y := 100;
+    P.Drawing.Add(Other);
+    P.BuildPrograms(True).Free;
+    Check(Cuts(TpPock, 140, 105, 260, 200) = 0, 'R5: copia do objeto fica fora da operacao');
+    { excluir o escolhido: erro com o nome da operacao, nunca a camada inteira }
+    P.Drawing.Remove(Island);
+    Msg := '';
+    try P.BuildPrograms(True).Free; except on E: Exception do Msg := E.Message; end;
+    Check(Pos('Dentro', Msg) + Pos('Furos', Msg) > 0, 'R5: objeto excluido da erro com o nome da operacao: ' + Msg);
+  finally
+    Sel.Free; P.Free; P2.Free;
+  end;
+end;
+
 procedure TestR5VectorOpsAndTextAndOrder;
 var
   P: TRAProject;
@@ -480,6 +588,18 @@ begin
     Check(Abs((MaxX - MinX) - (Txt.W + 2 * R)) <= 0.15,
       'R5: "O" recortado por fora com o raio certo');
 
+    { por dentro: o furo do "O" tem 24 mm; a fresa de 4 mm deixa 20 mm entre centros }
+    MinX := 1e9; MaxX := -1e9; MinY := 1e9; MaxY := -1e9;
+    for I := 0 to High(TpIn.Moves) do
+      if not TpIn.Moves[I].Rapid and (TpIn.Moves[I].Z < 0) and
+         (Abs(TpIn.Moves[I].X - 60) < 12) and (Abs(TpIn.Moves[I].Y - 70) < 22) then
+      begin
+        MinX := Min(MinX, TpIn.Moves[I].X); MaxX := Max(MaxX, TpIn.Moves[I].X);
+        MinY := Min(MinY, TpIn.Moves[I].Y); MaxY := Max(MaxY, TpIn.Moves[I].Y);
+      end;
+    WriteLn(Format('R5 info: "O" por dentro X %.3f..%.3f Y %.3f..%.3f', [MinX, MaxX, MinY, MaxY]));
+    Check((Length(TpVC.Moves) > 10) and (Length(TpIn.Moves) > 10), 'R5: percursos do "O" gerados');
+
     for I := 0 to High(TpVC.Moves) do
       if not TpVC.Moves[I].Rapid and (TpVC.Moves[I].Z < 0) then
         Check(PointInPaths(WPaths, TpVC.Moves[I].X, TpVC.Moves[I].Y) or
@@ -516,5 +636,6 @@ begin
   TestRotatedAndMirrored;
   TestMakeRouterDefaultOrigin;
   TestR5VectorOpsAndTextAndOrder;
+  TestR5Selection;
   WriteLn('RouterArt core: OK checks=', Checks);
 end.

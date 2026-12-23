@@ -1191,6 +1191,7 @@ begin
   Editor.Tool := TLATool(TControl(Sender).Tag);
   RefreshTools;
   RefreshObjectPanel;
+  if Editor.Tool = ltPen then Pages.ActivePageIndex := 1;   { espessura a vista antes de riscar }
   case Editor.Tool of
     ltLine: SetStatus('Linha: clique os pontos. Clique no primeiro ponto para fechar; duplo clique ou Enter termina; Esc cancela.');
     ltPen: SetStatus('Caneta: desenhe livremente (suporta pressao de tablet; espessura ajustavel na aba Objeto).');

@@ -54,6 +54,7 @@ type
     OpenCount: Integer;
     ReaderCount: Integer;
     Detached: Boolean;
+    Seq: Int64;              // quadros recebidos da fonte
     Lock: TCriticalSection;
     constructor Create(const AName: string; ASource: TMACameraSource; AOwns: Boolean);
     destructor Destroy; override;
@@ -63,6 +64,7 @@ type
   private
     FSlot: TMASharedCameraSlot;
     FReaderOpen: Boolean;
+    FSeen: Int64;            // ultimo quadro que este leitor recebeu
   public
     constructor Create(ASlot: TMASharedCameraSlot);
     destructor Destroy; override;
@@ -78,6 +80,8 @@ type
     function HasDepth: Boolean; override;
     function LastError: string; override;
     function ReadFrame(var AImage: TAIVisionImage; out ADepth: TAIDepthMap): Boolean; override;
+    function ReadDepthOnColor(out ADepth: TAIDepthMap): Boolean; override;
+    function SensorName: string; override;
   end;
 
   TMASharedCameraHub = class
@@ -244,6 +248,7 @@ begin
     end;
     Inc(FSlot.OpenCount);
     FReaderOpen := True;
+    FSeen := FSlot.Seq;
     Result := True;
   finally
     FSlot.Lock.Release;
@@ -270,7 +275,11 @@ begin
   if (FSlot = nil) or (FSlot.Source = nil) then Exit(False);
   FSlot.Lock.Acquire;
   try
-    Result := FSlot.Source.Grab;
+    { um quadro pedido por outro leitor tambem e novo para este; sem isto, dois
+      leitores juntos tirariam quadros um do outro }
+    if FSlot.Source.Grab then Inc(FSlot.Seq);
+    Result := (FSeen <> FSlot.Seq) and (FSlot.Source.State <> mcsNoSignal);
+    FSeen := FSlot.Seq;
   finally
     FSlot.Lock.Release;
   end;
@@ -350,6 +359,24 @@ begin
   finally
     FSlot.Lock.Release;
   end;
+end;
+
+function TMASharedCameraReader.ReadDepthOnColor(out ADepth: TAIDepthMap): Boolean;
+begin
+  ADepth := nil;
+  if (FSlot = nil) or (FSlot.Source = nil) then Exit(False);
+  FSlot.Lock.Acquire;
+  try
+    Result := FSlot.Source.ReadDepthOnColor(ADepth);
+  finally
+    FSlot.Lock.Release;
+  end;
+end;
+
+function TMASharedCameraReader.SensorName: string;
+begin
+  if (FSlot = nil) or (FSlot.Source = nil) then Exit('');
+  Result := FSlot.Source.SensorName;
 end;
 
 { TMASharedCameraHub }

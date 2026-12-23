@@ -312,7 +312,7 @@ end;
 { ---------------- validacao ---------------- }
 
 function MRValidateToolpath(P: TMRProject; T: TMRToolpath; Errors: TStrings): Boolean;
-var N: Integer; Tool: TMRTool; Closed, All: TLPPaths; V: TMRToolpath;
+var N, K: Integer; Tool: TMRTool; Closed, All: TLPPaths; V: TMRToolpath;
 begin
   N := Errors.Count;
   if (T.Tool < 0) or (T.Tool > High(P.Tools)) then
@@ -333,7 +333,14 @@ begin
   if T.Kind = tpRelief then
   begin
     if T.Dirty or (Length(T.Moves) = 0) then
-      Errors.Add(T.Name + ': relevo desatualizado ou vazio; recalcule os percursos');
+      Errors.Add(T.Name + ': relevo desatualizado ou vazio; recalcule os percursos')
+    else
+      for K := 0 to High(T.Moves) do
+        if not (MRFinite(T.Moves[K].Z) and (T.Moves[K].Z >= -P.Material.Thickness - 0.01)) then
+        begin
+          Errors.Add(T.Name + ': o relevo corta abaixo da base do material; recalcule os percursos');
+          Break;
+        end;
     Exit(Errors.Count = N);
   end;
   if Length(T.ShapeIds) = 0 then Errors.Add(T.Name + ': nenhuma forma selecionada');
@@ -843,7 +850,8 @@ begin
   begin
     T := P.Toolpaths[I];
     if not T.Enabled then Continue;
-    if not T.Dirty and (Length(T.Moves) > 0) then Continue;
+    { o relevo chega calculado: confere sempre, mesmo sem recalcular }
+    if (T.Kind <> tpRelief) and not T.Dirty and (Length(T.Moves) > 0) then Continue;
     try
       MRGenerate(P, T);
     except

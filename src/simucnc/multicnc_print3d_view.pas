@@ -69,6 +69,9 @@ type
     FStockTopSet: Boolean;
     FToolDiameter: Double;
     FCrashCount: Integer;
+    FStockGrid: array of Single;
+    FStockCols, FStockRows: Integer;
+    FStockGridTop: Double;
     { camera calculada em cada quadro }
     FCZ, FSZ, FCX, FSX, FScale: Double;
     FOrigin: TPoint;
@@ -76,6 +79,8 @@ type
     FPrims: array of TPrim;
     FPrimCount: Integer;
     FUnder: Boolean;  { primitivas da base: sempre desenhadas primeiro }
+    procedure ResetStockGrid;
+    procedure CarveSegment(const A, B: TAIMarlinPosition);
     procedure SetShowFrame(Value: Boolean);
     function GetSegmentCount: Integer;
     function GetLaserMode: Boolean;
@@ -244,6 +249,8 @@ begin
 end;
 
 procedure TPrint3DView.SetStockTop(Value: Double);
+var
+  OldTop: Double;
 begin
   if Value <= 0 then
   begin
@@ -252,9 +259,71 @@ begin
   end;
   if FStockTopSet and SameValue(FStockTop, Value, 0.001) then
     Exit;
+  OldTop := FStockGridTop;
   FStockTop := Value;
   FStockTopSet := True;
+  if (FSegCount = 0) or (Abs(OldTop - Value) > 0.01) then
+    ResetStockGrid;
   Invalidate;
+end;
+
+procedure TPrint3DView.ResetStockGrid;
+var
+  I: Integer;
+  STop: Double;
+begin
+  FStockCols := 96;
+  FStockRows := 72;
+  STop := StockTop;
+  FStockGridTop := STop;
+  SetLength(FStockGrid, FStockCols * FStockRows);
+  for I := 0 to High(FStockGrid) do
+    FStockGrid[I] := STop;
+end;
+
+procedure TPrint3DView.CarveSegment(const A, B: TAIMarlinPosition);
+var
+  CW, CH, Rad, Rad2, Len, StepLen, T, X, Y, Z, DX, DY, D2: Double;
+  K, N, C, Rw, C0, C1, R0, R1, Idx: Integer;
+begin
+  if (FKind <> smkRouter) or (FVolumeX <= 1) or (FVolumeY <= 1) then Exit;
+  if (FStockCols <= 0) or (FStockRows <= 0) or (Length(FStockGrid) <> FStockCols * FStockRows) then
+    ResetStockGrid;
+  CW := (FVolumeX - 8) / FStockCols;
+  CH := (FVolumeY - 8) / FStockRows;
+  if (CW <= 0) or (CH <= 0) then Exit;
+  Rad := Max(Max(CW, CH) * 0.6, FToolDiameter * 0.5);
+  Rad2 := Rad * Rad;
+  Len := Hypot(B.X - A.X, B.Y - A.Y);
+  StepLen := Min(CW, CH) * 0.5;
+  N := Max(1, Ceil(Len / Max(0.2, StepLen)));
+  for K := 0 to N do
+  begin
+    T := K / N;
+    X := A.X + (B.X - A.X) * T;
+    Y := A.Y + (B.Y - A.Y) * T;
+    Z := Max(0.0, A.Z + (B.Z - A.Z) * T);
+    if Z >= FStockGridTop then Continue;
+    C0 := Max(0, Floor((X - Rad - 4) / CW));
+    C1 := Min(FStockCols - 1, Floor((X + Rad - 4) / CW));
+    R0 := Max(0, Floor((Y - Rad - 4) / CH));
+    R1 := Min(FStockRows - 1, Floor((Y + Rad - 4) / CH));
+    for Rw := R0 to R1 do
+    begin
+      DY := 4 + (Rw + 0.5) * CH - Y;
+      for C := C0 to C1 do
+      begin
+        DX := 4 + (C + 0.5) * CW - X;
+        D2 := DX * DX + DY * DY;
+        if D2 <= Rad2 then
+        begin
+          Idx := Rw * FStockCols + C;
+          if Z < FStockGrid[Idx] then
+            FStockGrid[Idx] := Z;
+        end;
+      end;
+    end;
+  end;
 end;
 
 procedure TPrint3DView.SetShowFrame(Value: Boolean);
@@ -269,6 +338,7 @@ begin
   FSegCount := 0;
   FCrashCount := 0;
   FillChar(FCurrent, SizeOf(FCurrent), 0);
+  ResetStockGrid;
   Invalidate;
 end;
 
@@ -306,7 +376,10 @@ procedure TPrint3DView.AddCutMotion(const A, B: TAIMarlinPosition; Power: Double
 begin
   FCurrent := B;
   if Power > 0 then
-    AppendSegment(A, B, Power, sgCut)
+  begin
+    AppendSegment(A, B, Power, sgCut);
+    CarveSegment(A, B);
+  end
   else if (Max(A.Z, B.Z) < StockTop - 0.01) and
           (Hypot(B.X - A.X, B.Y - A.Y) > 0.01) then
   begin
@@ -746,30 +819,81 @@ end;
 
 procedure TPrint3DView.DrawRouterWork(ACanvas: TCanvas);
 var
-  I, W: Integer;
-  STop, Depth: Double;
-  Wood: TColor;
+  I, W, C, Rw, CI, RI, CStart, CEnd, RStart, REnd, StepC, StepR: Integer;
+  STop, Depth, CW, CH, X0, X1, Y0, Y1, ZC, ZL, ZR, ZD, ZU, NX, NY, Lgt, TFrac: Double;
+  Wood, CellCol: TColor;
   Q: array[0..3] of TPoint;
+  XDesc, YDesc: Boolean;
 begin
   STop := StockTop;
   Wood := RGBToColor(222, 184, 135);
 
-  { bloco de madeira: faces visiveis desenhadas aqui para ficar sob os sulcos }
+  { laterais do bloco de madeira (sem tampa fixa: a superficie e a grade 3D rebaixada) }
   DrawBoxDirect(ACanvas, 4, 4, 0, FVolumeX - 4, FVolumeY - 4, STop, Wood);
 
-  { veios da madeira }
-  ACanvas.Pen.Width := 1;
-  ACanvas.Pen.Color := Shade(Wood, 0.9);
-  I := 0;
-  while I < Round(FVolumeY) do
+  { malha 3D da madeira rebaixada pelos cortes }
+  if (FStockCols > 0) and (FStockRows > 0) and (Length(FStockGrid) = FStockCols * FStockRows) then
   begin
-    ACanvas.Line(ProjectXYZ(4, I + 6, STop), ProjectXYZ(FVolumeX - 4, I + 9, STop));
-    Inc(I, 11);
+    CW := (FVolumeX - 8) / FStockCols;
+    CH := (FVolumeY - 8) / FStockRows;
+    XDesc := DepthXYZ(1, 0, 0) > DepthXYZ(0, 0, 0);
+    YDesc := DepthXYZ(0, 1, 0) > DepthXYZ(0, 0, 0);
+    if XDesc then begin CStart := FStockCols - 1; CEnd := 0; StepC := -1; end
+    else begin CStart := 0; CEnd := FStockCols - 1; StepC := 1; end;
+    if YDesc then begin RStart := FStockRows - 1; REnd := 0; StepR := -1; end
+    else begin RStart := 0; REnd := FStockRows - 1; StepR := 1; end;
+
+    Rw := RStart;
+    for RI := 0 to FStockRows - 1 do
+    begin
+      Y0 := 4 + Rw * CH;
+      Y1 := Y0 + CH;
+      C := CStart;
+      for CI := 0 to FStockCols - 1 do
+      begin
+        ZC := FStockGrid[Rw * FStockCols + C];
+        if ZC < STop - 0.02 then
+        begin
+          X0 := 4 + C * CW;
+          X1 := X0 + CW;
+          ZL := FStockGrid[Rw * FStockCols + Max(0, C - 1)];
+          ZR := FStockGrid[Rw * FStockCols + Min(FStockCols - 1, C + 1)];
+          ZD := FStockGrid[Max(0, Rw - 1) * FStockCols + C];
+          ZU := FStockGrid[Min(FStockRows - 1, Rw + 1) * FStockCols + C];
+          NX := (ZL - ZR) / Max(0.1, 2 * CW);
+          NY := (ZD - ZU) / Max(0.1, 2 * CH);
+          Lgt := EnsureRange(0.75 + 0.35 * (NX * 0.6 - NY * 0.5), 0.35, 1.12);
+          TFrac := EnsureRange((STop - ZC) / Max(1.0, STop), 0.0, 1.0);
+          CellCol := Shade(Mix(RGBToColor(86, 52, 24), Wood, TFrac), Lgt);
+          ACanvas.Pen.Color := CellCol;
+          ACanvas.Brush.Color := CellCol;
+          Q[0] := ProjectXYZ(X0, Y0, ZC);
+          Q[1] := ProjectXYZ(X1, Y0, ZC);
+          Q[2] := ProjectXYZ(X1, Y1, ZC);
+          Q[3] := ProjectXYZ(X0, Y1, ZC);
+          ACanvas.Polygon(Q);
+        end;
+        Inc(C, StepC);
+      end;
+      Inc(Rw, StepR);
+    end;
+  end
+  else
+  begin
+    { veios da madeira }
+    ACanvas.Pen.Width := 1;
+    ACanvas.Pen.Color := Shade(Wood, 0.9);
+    I := 0;
+    while I < Round(FVolumeY) do
+    begin
+      ACanvas.Line(ProjectXYZ(4, I + 6, STop), ProjectXYZ(FVolumeX - 4, I + 9, STop));
+      Inc(I, 11);
+    end;
   end;
   if FShowFrame then
     DrawBuildVolume(ACanvas, 0);
 
-  { sulcos: largura da fresa, mais escuros conforme a profundidade }
+  { sulcos e linhas vermelhas de colisao sobre a madeira rebaixada }
   W := Max(2, Round(FToolDiameter * FScale));
   for I := 0 to FSegCount - 1 do
     with FSegments[I] do
@@ -782,13 +906,14 @@ begin
         ACanvas.Pen.Width := W;
         ACanvas.Pen.Color := Mix(RGBToColor(92, 56, 24), Shade(Wood, 0.78),
           EnsureRange(Depth / Max(1, STop), 0.15, 1));
-        ACanvas.Line(ProjectXYZ(A.X, A.Y, STop), ProjectXYZ(B.X, B.Y, STop));
+        ACanvas.Line(ProjectXYZ(A.X, A.Y, Min(STop, A.Z)),
+                     ProjectXYZ(B.X, B.Y, Min(STop, B.Z)));
       end
       else if Kind = sgCrash then
       begin
         ACanvas.Pen.Width := Max(2, W div 2);
         ACanvas.Pen.Color := RGBToColor(239, 68, 68);
-        ACanvas.Line(ProjectXYZ(A.X, A.Y, STop), ProjectXYZ(B.X, B.Y, STop));
+        ACanvas.Line(ProjectXYZ(A.X, A.Y, A.Z), ProjectXYZ(B.X, B.Y, B.Z));
       end;
     end;
   ACanvas.Pen.Width := 1;

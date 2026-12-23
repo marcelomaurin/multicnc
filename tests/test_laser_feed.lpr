@@ -55,6 +55,12 @@ begin
     Src.Add('G1 X30 ; linha sem F (F123 no comentario)');
     Src.Add('(comentario com F500) G1 X40 F200');
     Src.Add('G1 X50');
+    Src.Add('X60 F700');
+    Src.Add('N10 G1 X70 F710');
+    Src.Add('G90 G1 X80 F 720');
+    Src.Add('F730');
+    Src.Add('G38.2 Z-5 F50');
+    Src.Add('$J=G91 X1 F740');
 
     S := DefaultLaserSettings;
     S.WorkMode := lwmCut;
@@ -74,7 +80,13 @@ begin
         'linha sem F com F no comentario nao muda');
       Check(Pos('(comentario com F500) G1 X40 F800', Joined) > 0,
         'comentario antes do comando nao e alterado e F do comando troca');
-      Check(Pos('G1 X50', Joined) > 0, 'linha sem F nao muda');
+      Check(OutLines.IndexOf('G1 X50') >= 0, 'linha sem F nao muda');
+      Check(OutLines.IndexOf('X60 F800') >= 0, 'linha modal sem G1 tambem troca');
+      Check(OutLines.IndexOf('N10 G1 X70 F800') >= 0, 'linha numerada troca');
+      Check(OutLines.IndexOf('G90 G1 X80 F800') >= 0, 'G90 antes do G1 e espaco depois do F');
+      Check(OutLines.IndexOf('F800') >= 0, 'F sozinho troca');
+      Check(OutLines.IndexOf('G38.2 Z-5 F50') >= 0, 'sondagem mantem a velocidade dela');
+      Check(OutLines.IndexOf('$J=G91 X1 F740') >= 0, 'comando do GRBL nao muda');
       for I := 0 to OutLines.Count - 1 do
         Check(CountFWords(OutLines[I]) <= 1, 'no maximo um F por linha: ' + OutLines[I]);
     finally

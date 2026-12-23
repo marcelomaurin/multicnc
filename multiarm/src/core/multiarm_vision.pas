@@ -40,6 +40,9 @@ type
     function LastError: string; virtual; abstract;
     function ReadFrame(var AImage: TAIVisionImage;
       out ADepth: TAIDepthMap): Boolean; virtual; abstract;
+    { distancia (mm) em cada ponto da foto; so o Kinect tem }
+    function ReadDepthOnColor(out ADepth: TAIDepthMap): Boolean; virtual;
+    function SensorName: string; virtual;
   end;
 
   { Fonte falsa para testes sem hardware }
@@ -337,6 +340,17 @@ begin
 end;
 
 { TMAFakeCameraSource }
+
+function TMACameraSource.ReadDepthOnColor(out ADepth: TAIDepthMap): Boolean;
+begin
+  ADepth := nil;
+  Result := False;
+end;
+
+function TMACameraSource.SensorName: string;
+begin
+  Result := '';
+end;
 
 constructor TMAFakeCameraSource.Create(ASimulated: Boolean);
 begin

@@ -115,10 +115,12 @@ begin
     [ModeName, Pwr, Feed, Settings.PassCount, AirStr], InvariantFS);
 end;
 
-function IsFeedMotionLine(const ACode: string): Boolean;
+{ F e modal: vale para as linhas seguintes. Troca em qualquer linha de programa,
+  menos comando do GRBL ($...) e sondagem (G38), que tem velocidade propria }
+function CanOverrideFeed(const ACode: string): Boolean;
 var
   S: string;
-  P, I: Integer;
+  I: Integer;
   InParen: Boolean;
 begin
   S := '';
@@ -127,19 +129,9 @@ begin
   begin
     if ACode[I] = '(' then InParen := True
     else if (ACode[I] = ')') and InParen then InParen := False
-    else if not InParen then S := S + ACode[I];
+    else if not InParen and (ACode[I] > ' ') then S := S + UpCase(ACode[I]);
   end;
-  S := UpperCase(TrimLeft(S));
-  Result := False;
-  if Length(S) < 2 then Exit;
-  if S[1] <> 'G' then Exit;
-  P := 2;
-  if (P <= Length(S)) and (S[P] = '0') then Inc(P);
-  if (P <= Length(S)) and (S[P] in ['1', '2', '3']) then
-  begin
-    Inc(P);
-    Result := (P > Length(S)) or not (S[P] in ['0'..'9']);
-  end;
+  Result := (S <> '') and (S[1] <> '$') and (Pos('G38', S) = 0);
 end;
 
 function ReplaceFeedWord(const ALine: string; AFeed: Double): string;
@@ -165,7 +157,7 @@ begin
     end;
   end;
   CodePart := Copy(ALine, 1, CodeEnd);
-  if not IsFeedMotionLine(CodePart) then Exit;
+  if not CanOverrideFeed(CodePart) then Exit;
 
   InParen := False;
   I := 1;
@@ -177,6 +169,7 @@ begin
     if not InParen and (UpCase(C) = 'F') then
     begin
       NumStart := I + 1;
+      while (NumStart <= CodeEnd) and (ALine[NumStart] = ' ') do Inc(NumStart);
       if (NumStart <= CodeEnd) and (ALine[NumStart] in ['0'..'9', '.']) then
       begin
         NumEnd := NumStart;

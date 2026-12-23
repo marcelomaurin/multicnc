@@ -40,6 +40,10 @@ type
     MaxProgramBytes: Int64;      { limite do MultiCNC (padrao MULTICNC_MAX_PROGRAM_BYTES) }
   end;
 
+  { andamento de 0 a 100; ACancel = True interrompe com ERAReliefCancelled }
+  TRAReliefProgress = procedure(APercent: Integer; var ACancel: Boolean) of object;
+  ERAReliefCancelled = class(Exception);
+
   TRAReliefEstimate = record
     MoveCount: Integer;
     CutLengthMm: Double;
@@ -54,7 +58,7 @@ function RADefaultReliefCamOptions(AMode: TRAReliefCamMode): TRAReliefCamOptions
 function RAReliefEstimate(P: TMRProject; Map: TRAHeightMap; const Tool: TMRTool;
   const Opts: TRAReliefCamOptions): TRAReliefEstimate;
 function RAGenerateReliefToolpath(P: TMRProject; Map: TRAHeightMap; T: TMRToolpath;
-  const Opts: TRAReliefCamOptions): TRAReliefEstimate;
+  const Opts: TRAReliefCamOptions; AProgress: TRAReliefProgress = nil): TRAReliefEstimate;
 
 implementation
 
@@ -64,6 +68,14 @@ type
     H: Double;
   end;
   TFootprint = array of TFootprintCell;
+
+  TTipTable = record
+    Valid: Boolean;
+    DX, DY: Double;
+    Cells: TFootprint;
+    Offs: array of Integer;     { deslocamento da celula em Map.Data }
+    Reach: Integer;             { alcance em celulas }
+  end;
 
   TMoveList = record
     Items: TMRMoves;
@@ -156,44 +168,84 @@ begin
   SetLength(Result, N);
 end;
 
-function TipZAt(Map: TRAHeightMap; const FP: TFootprint; const Tool: TMRTool;
-  X, Y: Double): Double;
+{ altura da fresa em cada celula para um deslocamento (DX, DY) dentro da celula.
+  Ao longo de uma linha o deslocamento quase nunca muda: a tabela e reaproveitada }
+procedure PrepareTable(var Tb: TTipTable; Map: TRAHeightMap; const FP: TFootprint;
+  const Tool: TMRTool; DX, DY: Double);
 var
-  Col, Row, C, R, I: Integer;
-  Best, SurfZ, DX, DY, RX, RY, Rad, Rad2, D2, H, TanH: Double;
+  I, N: Integer;
+  RX, RY, Rad, Rad2, D2, H, TanH: Double;
 begin
-  Col := Round((X - Map.OriginX) / Map.CellSize - 0.5);
-  Row := Round((Y - Map.OriginY) / Map.CellSize - 0.5);
-  DX := X - Map.ColToX(Col);
-  DY := Y - Map.RowToY(Row);
+  if Tb.Valid and (Abs(DX - Tb.DX) < 1e-9) and (Abs(DY - Tb.DY) < 1e-9) then Exit;
   Rad := Max(0.05, Tool.Diameter / 2.0);
   Rad2 := Rad * Rad;
   if Tool.Kind in [tkVBit, tkEngrave] then
     TanH := Tan(DegToRad(Max(5.0, Tool.Angle) / 2.0))
   else
-    TanH := 0.0;
-  Best := -1e9;
+    TanH := 1.0;
+  SetLength(Tb.Cells, Length(FP));
+  SetLength(Tb.Offs, Length(FP));
+  N := 0;
+  Tb.Reach := 0;
   for I := 0 to High(FP) do
   begin
     RX := FP[I].DCol * Map.CellSize - DX;
     RY := FP[I].DRow * Map.CellSize - DY;
     D2 := RX * RX + RY * RY;
-    if D2 > Rad2 + 1e-9 then Continue;
+    { a celula sob a ponta sempre conta, com distancia zero: sem isso uma fresa
+      mais fina que a celula nao acha nenhuma, e a fresa V desce demais }
+    if (FP[I].DCol = 0) and (FP[I].DRow = 0) then D2 := 0.0
+    else if D2 > Rad2 + 1e-9 then Continue;
     case Tool.Kind of
       tkBallNose: H := Rad - Sqrt(Max(0.0, Rad2 - D2));
       tkVBit, tkEngrave: H := Sqrt(D2) / TanH;
     else
       H := 0.0;
     end;
-    C := Col + FP[I].DCol;
-    R := Row + FP[I].DRow;
-    if (C < 0) or (C >= Map.Cols) or (R < 0) or (R >= Map.Rows) then
-      SurfZ := 0.0
-    else
-      SurfZ := Map.HeightAt(C, R);
-    if SurfZ - H > Best then
-      Best := SurfZ - H;
+    Tb.Cells[N].DCol := FP[I].DCol;
+    Tb.Cells[N].DRow := FP[I].DRow;
+    Tb.Cells[N].H := H;
+    Tb.Offs[N] := FP[I].DRow * Map.Cols + FP[I].DCol;
+    Tb.Reach := Max(Tb.Reach, Max(Abs(FP[I].DCol), Abs(FP[I].DRow)));
+    Inc(N);
   end;
+  SetLength(Tb.Cells, N);
+  SetLength(Tb.Offs, N);
+  Tb.DX := DX; Tb.DY := DY;
+  Tb.Valid := True;
+end;
+
+function TipZAt(Map: TRAHeightMap; const FP: TFootprint; const Tool: TMRTool;
+  X, Y: Double; var Tb: TTipTable): Double;
+var
+  Col, Row, C, R, I, Base: Integer;
+  Best, V: Double;
+begin
+  Col := Round((X - Map.OriginX) / Map.CellSize - 0.5);
+  Row := Round((Y - Map.OriginY) / Map.CellSize - 0.5);
+  PrepareTable(Tb, Map, FP, Tool, X - Map.ColToX(Col), Y - Map.RowToY(Row));
+  Best := -1e9;
+  if (Col >= Tb.Reach) and (Row >= Tb.Reach) and (Col < Map.Cols - Tb.Reach) and
+     (Row < Map.Rows - Tb.Reach) then
+  begin
+    { fresa inteira dentro do mapa: sem conferir a borda }
+    Base := Row * Map.Cols + Col;
+    for I := 0 to High(Tb.Cells) do
+    begin
+      V := Map.Data[Base + Tb.Offs[I]] - Tb.Cells[I].H;
+      if V > Best then Best := V;
+    end;
+  end
+  else
+    for I := 0 to High(Tb.Cells) do
+    begin
+      C := Col + Tb.Cells[I].DCol;
+      R := Row + Tb.Cells[I].DRow;
+      { fora da imagem a altura e o topo do material }
+      if (C < 0) or (C >= Map.Cols) or (R < 0) or (R >= Map.Rows) then V := -Tb.Cells[I].H
+      else V := Map.Data[R * Map.Cols + C] - Tb.Cells[I].H;
+      if V > Best then Best := V;
+    end;
   if Best > 0.0 then Best := 0.0;
   Result := Best;
 end;
@@ -277,17 +329,41 @@ begin
     end;
 end;
 
+function ReliefLineCount(Span, Diameter, StepPct: Double): Integer;
+begin
+  Result := Max(1, Ceil(Span / Max(0.05, Diameter * StepPct / 100.0)) + 1);
+end;
+
+{ menor passo lateral inteiro (%) com que as linhas cabem no limite; 100 = nenhum }
+function StepOverToFit(Span, Diameter, StepPct, BytesPerLine: Double; MaxBytes: Int64): Double;
+var
+  Pct: Integer;
+begin
+  for Pct := Floor(StepPct) + 1 to 95 do
+    if ReliefLineCount(Span, Diameter, Pct) * BytesPerLine <= MaxBytes then Exit(Pct);
+  Result := 100.0;
+end;
+
+function LimitMessage(const AName, AWhat: string; Bytes: Int64; StepPct: Double): string;
+begin
+  Result := Format('%s: percurso %s (%d KB) passa do limite do MultiCNC. ',
+    [AName, AWhat, Bytes div 1024]);
+  if StepPct <= 95.0 then
+    Result := Result + Format('Aumente o passo lateral para pelo menos %d%%.', [Ceil(StepPct)])
+  else
+    Result := Result + 'So aumentar o passo lateral nao basta: use fresa maior ou relevo menor.';
+end;
+
 function RAReliefEstimate(P: TMRProject; Map: TRAHeightMap; const Tool: TMRTool;
   const Opts: TRAReliefCamOptions): TRAReliefEstimate;
 var
-  StepPct, StepOver, StepAlong, LineSpan, ScanLen, DepthMm, StepDown: Double;
+  StepPct, StepAlong, LineSpan, ScanLen, DepthMm, StepDown: Double;
   NLines, NSamples, NLevels: Integer;
   MaxBytes: Int64;
 begin
   Result := Default(TRAReliefEstimate);
   if (Map = nil) or (Map.Cols <= 0) or (Map.Rows <= 0) or (Map.CellSize <= 0) then Exit;
   StepPct := EffectiveStepOverPct(Opts);
-  StepOver := Max(0.05, Tool.Diameter * StepPct / 100.0);
   StepAlong := Max(0.05, Map.CellSize);
   if Opts.ScanDir = rsdX then
   begin
@@ -299,14 +375,14 @@ begin
     LineSpan := Map.WidthMm;
     ScanLen := Map.HeightMm;
   end;
-  NLines := Max(1, Ceil(LineSpan / StepOver) + 1);
+  NLines := ReliefLineCount(LineSpan, Tool.Diameter, StepPct);
   NSamples := Max(2, Ceil(ScanLen / StepAlong) + 1);
   DepthMm := Max(0.1, Map.DepthMm);
   if Opts.Mode = rcmRoughing then
   begin
     StepDown := Max(0.1, Tool.StepDown);
     NLevels := Max(1, Ceil(DepthMm / StepDown));
-    Result.MoveCount := NLevels * NLines * Max(4, NSamples div 3);
+    Result.MoveCount := NLevels * NLines * 8;
     Result.CutLengthMm := NLevels * NLines * ScanLen * 0.65;
     Result.RapidLengthMm := NLevels * NLines * 10.0;
   end
@@ -323,18 +399,19 @@ begin
   if MaxBytes <= 0 then MaxBytes := MULTICNC_MAX_PROGRAM_BYTES;
   Result.ExceedsLimit := Result.EstimatedBytes > MaxBytes;
   if Result.ExceedsLimit then
-    Result.RecommendedStepOverPct := EnsureRange(
-      StepPct * (Result.EstimatedBytes / MaxBytes) * 1.15, StepPct, 95.0)
+    Result.RecommendedStepOverPct := StepOverToFit(LineSpan, Tool.Diameter, StepPct,
+      Result.EstimatedBytes / NLines, MaxBytes)
   else
     Result.RecommendedStepOverPct := StepPct;
 end;
 
 function RAGenerateReliefToolpath(P: TMRProject; Map: TRAHeightMap; T: TMRToolpath;
-  const Opts: TRAReliefCamOptions): TRAReliefEstimate;
+  const Opts: TRAReliefCamOptions; AProgress: TRAReliefProgress): TRAReliefEstimate;
 var
   Errors: TStringList;
   Tool: TMRTool;
   FP: TFootprint;
+  Tb: TTipTable;
   MList: TMoveList;
   StepOver, StepAlong, Tol, Allow, TravelZ, StepDown, ZLev, MinZ: Double;
   X0, Y0, X1, Y1, PrimaryPos, SecPos, ZVal: Double;
@@ -342,8 +419,17 @@ var
   Fwd, Cutting: Boolean;
   LinePts, SimpPts: TMRMoves;
   TipGrid: array of Double;
-  I: Integer;
+  I, RunCount: Integer;
   MaxBytes: Int64;
+
+  procedure Report(Line: Integer);
+  var Stop: Boolean;
+  begin
+    if not Assigned(AProgress) then Exit;
+    Stop := False;
+    AProgress(Line * 100 div NLines, Stop);
+    if Stop then raise ERAReliefCancelled.Create('Calculo cancelado.');
+  end;
 
   function SampleX(IdxLine, IdxSample: Integer): Double;
   begin
@@ -369,7 +455,11 @@ begin
   if (T.Tool < 0) or (T.Tool > High(P.Tools)) then
     raise Exception.Create(T.Name + ': ferramenta inexistente');
 
+  { so volta a valer se o calculo inteiro der certo }
+  T.Dirty := True;
   Tool := P.Tools[T.Tool];
+  if Tool.Kind = tkDrill then
+    raise Exception.Create(T.Name + ': broca nao faz relevo; escolha uma fresa');
   Errors := TStringList.Create;
   try
     if not MRValidateTool(Tool, Errors) then
@@ -382,9 +472,8 @@ begin
   MaxBytes := Opts.MaxProgramBytes;
   if MaxBytes <= 0 then MaxBytes := MULTICNC_MAX_PROGRAM_BYTES;
   if Result.ExceedsLimit then
-    raise Exception.Create(Format(
-      '%s: percurso estimado (%d KB) passa do limite do MultiCNC. Aumente o passo lateral para pelo menos %.0f%%.',
-      [T.Name, Result.EstimatedBytes div 1024, Ceil(Result.RecommendedStepOverPct)]));
+    raise Exception.Create(LimitMessage(T.Name, 'estimado', Result.EstimatedBytes,
+      Result.RecommendedStepOverPct));
 
   StepOver := Max(0.05, Tool.Diameter * EffectiveStepOverPct(Opts) / 100.0);
   StepAlong := Max(0.05, Min(0.25, Map.CellSize));
@@ -407,6 +496,7 @@ begin
   end;
 
   FP := BuildFootprint(Tool, Map.CellSize);
+  Tb := Default(TTipTable);
   InitMoves(MList, NLines * 16);
 
   if Opts.Mode = rcmRoughing then
@@ -416,12 +506,15 @@ begin
     SetLength(TipGrid, NLines * NSamples);
     MinZ := 0.0;
     for LI := 0 to NLines - 1 do
+    begin
+      Report(LI);
       for SI := 0 to NSamples - 1 do
       begin
-        ZVal := Min(0.0, TipZAt(Map, FP, Tool, SampleX(LI, SI), SampleY(LI, SI)) + Allow);
+        ZVal := Min(0.0, TipZAt(Map, FP, Tool, SampleX(LI, SI), SampleY(LI, SI), Tb) + Allow);
         TipGrid[LI * NSamples + SI] := ZVal;
         if ZVal < MinZ then MinZ := ZVal;
       end;
+    end;
 
     if MinZ < -1e-4 then
     begin
@@ -433,6 +526,7 @@ begin
         begin
           Fwd := not Odd(LI);
           Cutting := False;
+          RunCount := 0;
           for I := 0 to NSamples - 1 do
           begin
             if Fwd then SI := I else SI := NSamples - 1 - I;
@@ -446,9 +540,19 @@ begin
                 AddMove(MList, PrimaryPos, SecPos, TravelZ, True, 0);
                 AddMove(MList, PrimaryPos, SecPos, ZLev, False, Tool.Plunge);
                 Cutting := True;
+                RunCount := 0;
+              end
+              else if RunCount = 0 then
+              begin
+                AddMove(MList, PrimaryPos, SecPos, ZLev, False, Tool.Feed);
+                RunCount := 1;
               end
               else
-                AddMove(MList, PrimaryPos, SecPos, ZLev, False, Tool.Feed);
+              begin
+                { mesma linha e mesmo Z: so estica o ultimo trecho }
+                MList.Items[MList.Count - 1].X := PrimaryPos;
+                MList.Items[MList.Count - 1].Y := SecPos;
+              end;
             end
             else if Cutting then
             begin
@@ -470,6 +574,7 @@ begin
     SetLength(LinePts, NSamples);
     for LI := 0 to NLines - 1 do
     begin
+      Report(LI);
       Fwd := not Odd(LI);
       for I := 0 to NSamples - 1 do
       begin
@@ -478,7 +583,7 @@ begin
         SecPos := SampleY(LI, SI);
         LinePts[I].X := PrimaryPos;
         LinePts[I].Y := SecPos;
-        LinePts[I].Z := TipZAt(Map, FP, Tool, PrimaryPos, SecPos);
+        LinePts[I].Z := TipZAt(Map, FP, Tool, PrimaryPos, SecPos, Tb);
         LinePts[I].Rapid := False;
         LinePts[I].F := Tool.Feed;
       end;
@@ -499,22 +604,31 @@ begin
         TravelZ, True, 0);
   end;
 
-  SetLength(T.Moves, MList.Count);
-  for I := 0 to MList.Count - 1 do
-    T.Moves[I] := MList.Items[I];
-  T.Dirty := False;
-
-  { atualiza estimativa real a partir dos movimentos gerados }
+  { estimativa real a partir dos movimentos gerados, com o mergulho no avanco dele }
+  SetLength(MList.Items, MList.Count);
   Result.MoveCount := MList.Count;
-  MRMovesLength(T.Moves, Result.CutLengthMm, Result.RapidLengthMm);
-  if Tool.Feed > 0 then
-    Result.EstimatedSeconds := Result.CutLengthMm / Tool.Feed * 60.0 + Result.RapidLengthMm / 3000.0 * 60.0;
+  MRMovesLength(MList.Items, Result.CutLengthMm, Result.RapidLengthMm);
+  Result.EstimatedSeconds := Result.RapidLengthMm / 3000.0 * 60.0;
+  for I := 1 to MList.Count - 1 do
+    if not MList.Items[I].Rapid and (MList.Items[I].F > 0) then
+      Result.EstimatedSeconds := Result.EstimatedSeconds + 60.0 / MList.Items[I].F *
+        Sqrt(Sqr(MList.Items[I].X - MList.Items[I - 1].X) +
+             Sqr(MList.Items[I].Y - MList.Items[I - 1].Y) +
+             Sqr(MList.Items[I].Z - MList.Items[I - 1].Z));
   Result.EstimatedBytes := Int64(Result.MoveCount) * RA_RELIEF_BYTES_PER_MOVE;
   Result.ExceedsLimit := Result.EstimatedBytes > MaxBytes;
   if Result.ExceedsLimit then
-    raise Exception.Create(Format(
-      '%s: percurso gerado (%d KB) passa do limite do MultiCNC. Aumente o passo lateral para pelo menos %.0f%%.',
-      [T.Name, Result.EstimatedBytes div 1024, Ceil(Result.RecommendedStepOverPct)]));
+  begin
+    { 10% de folga: o tamanho de cada linha muda um pouco com o passo }
+    if Opts.ScanDir = rsdX then SecPos := Map.HeightMm else SecPos := Map.WidthMm;
+    Result.RecommendedStepOverPct := StepOverToFit(SecPos, Tool.Diameter,
+      EffectiveStepOverPct(Opts), Result.EstimatedBytes / NLines * 1.1, MaxBytes);
+    raise Exception.Create(LimitMessage(T.Name, 'gerado', Result.EstimatedBytes,
+      Result.RecommendedStepOverPct));
+  end;
+
+  T.Moves := MList.Items;
+  T.Dirty := False;
 end;
 
 end.
