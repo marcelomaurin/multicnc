@@ -34,7 +34,7 @@
    <Filename Value="test_document_ui" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../src/testing;../src/app;../src/core;../src/solver;../src/dynamics;../src/runtime;../src/instruments;../src/examples;../src/geometry;../src/mesh;../src/fem;../src/ccx;../src/ui;../../src/shared;../../multisuite/src/core;../../multiassembly/src/core" />
+   <OtherUnitFiles Value="../src/testing;../src/app;../src/core;../src/solver;../src/dynamics;../src/runtime;../src/instruments;../src/examples;../src/geometry;../src/mesh;../src/fem;../src/ccx;../src/ui;../../src/shared;../../multisuite/src/core;../../multiassembly/src/core;../../makepcb/src/core;../../makepcb/src/route;../../makepcb/src/export;../../makepcb/src/ui" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

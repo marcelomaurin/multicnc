@@ -57,7 +57,7 @@ begin
  Font.Name:=SUITE_FONT;Font.Size:=10;Color:=clSuiteSurface;Selected:=-1;FUpdating:=True;
  FProject:=Project;FLib:=MakePCBLibrary;FLibraryFile:=LibraryFile;
  if FLibraryFile='' then FLibraryFile:=LPSharedLibraryFile;
- FLib.LoadUserFile(FLibraryFile);
+ FLib.SyncUserFile(FLibraryFile);
  FDoc:=TMPDocument.Create;FDoc.BoardW:=Project.Width;FDoc.BoardH:=Project.Height;FDoc.DoubleSided:=True;
  if Project.ComponentSetJSON<>'' then LPLoadPCBDesign(FDoc,FLib,Project.ComponentSetJSON);
  Renderer:=TMPRenderer.Create;Renderer.Doc:=FDoc;Renderer.ShowRatsnest:=False;
@@ -169,7 +169,7 @@ begin if Selected<0 then Exit;FDoc.DeleteComponent(Selected);RefreshItems;Select
 procedure TLPComponentsForm.ImportLibraryClick(Sender:TObject);
 var D:TOpenDialog;N:Integer;
 begin D:=TOpenDialog.Create(Self);try D.Filter:=SuiteTr('Biblioteca MakePCB (*.json)|*.json');if not D.Execute then Exit;
- try FLib.LoadUserFile(FLibraryFile);N:=LPImportComponentLibrary(FLib,D.FileName);FLib.SaveUserFile(FLibraryFile);
+ try FLib.SyncUserFile(FLibraryFile);N:=LPImportComponentLibrary(FLib,D.FileName);FLib.SaveUserFile(FLibraryFile);
   Pending:=nil;RefreshGallery;Info.Caption:=Format(SuiteTr('%d componentes importados na biblioteca compartilhada.'),[N]);
  except on E:Exception do Info.Caption:=LPTrBackendMessage(E.Message);end;
  finally D.Free;end;end;
@@ -195,7 +195,7 @@ begin
  if (Sender<>nil)and(TComponent(Sender).Name='EditSharedComponent')and(Template=nil) then begin Info.Caption:=SuiteTr('Escolha um componente para editar.');Exit;end;
  Ed:=TMPFootprintEditor.CreateFor(Self,Template);FP:=nil;
  try FP:=Ed.Execute;finally Ed.Free;end;if FP=nil then Exit;
- try FLib.LoadUserFile(FLibraryFile);FLib.AddUser(FP);FP:=nil;FLib.SaveUserFile(FLibraryFile);Pending:=nil;RefreshGallery;
+ try FLib.StoreUser(FP,FLibraryFile);FP:=nil;Pending:=nil;RefreshGallery;
  Info.Caption:=SuiteTr('Componente salvo na biblioteca compartilhada com o MakePCB.');
  except on E:Exception do begin FP.Free;Info.Caption:=LPTrBackendMessage(E.Message);end;end;
 end;

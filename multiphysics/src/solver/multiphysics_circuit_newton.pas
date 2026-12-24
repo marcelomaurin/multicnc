@@ -52,6 +52,7 @@ type
     FMethod: TIntegrationMethod;
     FTransient: Boolean;
     FFirstStep: Boolean;
+    FLimited: Boolean;            // algum diodo ou NMOS ainda com a tensao limitada
     FGmin, FSourceScale: Double;
     FLastIterations: Integer;
     FError: string;
@@ -373,6 +374,7 @@ begin
         NVt := E.N * THERMAL_VOLTAGE;
         Vcrit := NVt * Ln(NVt / (Sqrt(2) * E.Value));
         Vd := PnjLim(NodeV(A) - NodeV(B), E.VLast, NVt, Vcrit);
+        if Abs(Vd - (NodeV(A) - NodeV(B))) > FRelTol * Abs(Vd) + FVnTol then FLimited := True;
         FEls[I].VLast := Vd;
         DiodeModel(Vd, E.Value, NVt, Id, Gd);
         Gd := Gd + FGmin;
@@ -387,7 +389,10 @@ begin
         if Swap then begin Br := D; D := S; S := Br; Vds := -Vds; end;
         Vgs := NodeV(C) - NodeV(S);
         // limitacao simples de Vgs entre iteracoes
-        if Abs(Vgs - E.VLast2) > 2 then Vgs := E.VLast2 + 2 * Sign(Vgs - E.VLast2);
+        if Abs(Vgs - E.VLast2) > 2 then begin
+          Vgs := E.VLast2 + 2 * Sign(Vgs - E.VLast2);
+          FLimited := True;
+        end;
         FEls[I].VLast2 := Vgs;
         NMOSModel(Vgs, Vds, E.Vth, E.K, E.Lambda, Id, Gm, Gds);
         Gds := Gds + FGmin;
@@ -445,9 +450,11 @@ begin
   for It := 1 to FMaxIter do begin
     FillChar(M[0], NS * NS * SizeOf(Double), 0);
     FillChar(RHS[0], NS * SizeOf(Double), 0);
+    FLimited := False;
     Stamp(M, RHS, NS);
     if not LUSolve(M, RHS, NS) then Exit;
-    Conv := True;
+    // com a juncao limitada, tensoes paradas ainda nao sao a solucao
+    Conv := not FLimited;
     for I := 0 to NS - 1 do begin
       if IsNan(RHS[I]) or IsInfinite(RHS[I]) then begin FError := 'Divergencia numerica'; Exit; end;
       if I < FNodes.Count then Tol := FRelTol * Max(Abs(RHS[I]), Abs(FX[I])) + FVnTol

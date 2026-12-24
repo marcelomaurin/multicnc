@@ -10,7 +10,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Process, makepcb_main, makepcb_render,
   makepcb_route, makepcb_model, makepcb_select, makepcb_library, makepcb_fpeditor, makepcb_schematic, makepcb_print,
-  Graphics, multicad_camera, makepcb_board3d, makepcb_view3d;
+  multisuite_types, makepcb_bom, makepcb_editor, Graphics, multicad_camera, makepcb_board3d, makepcb_view3d;
 
 var
   F: TMakePCBForm;
@@ -30,6 +30,8 @@ var
   Dc: TMPDocument;
   Fin: TMPBoardFinish;
   X, Y, Lit: Integer;
+  F2: TMakePCBForm;
+  Zoom: Double;
 
 procedure Check(Ok: Boolean; const Msg: string);
 begin
@@ -39,6 +41,17 @@ begin
     Writeln('FAIL: ', Msg);
     Halt(1);
   end;
+end;
+
+{ a placa cabe na tela e ocupa mais da metade de um dos lados }
+function Fits(E: TMPEditor): Boolean;
+var
+  W, H: Double;
+begin
+  W := E.Doc.BoardW * E.Viewport.Scale;
+  H := E.Doc.BoardH * E.Viewport.Scale;
+  Result := (W <= E.ClientWidth) and (H <= E.ClientHeight) and
+    ((W > E.ClientWidth / 2) or (H > E.ClientHeight / 2));
 end;
 
 procedure Pump;
@@ -70,6 +83,19 @@ begin
   F.Show;
   Pump;
   Shot('01-vazio');
+  { LaserPCB recebe o projeto salvo, sem exportar Gerber }
+  Dc := TMPDocument.Create;
+  try
+    MPAstableExample(Dc, MakePCBLibrary);
+    Dc.SaveToFile(GetTempDir + 'makepcb_ui_laser.mpcb');
+  finally
+    Dc.Free;
+  end;
+  F.OpenFile(GetTempDir + 'makepcb_ui_laser.mpcb');
+  Check(SameText(F.ArtifactFor(stiLaserPCB), ExpandFileName(GetTempDir + 'makepcb_ui_laser.mpcb')),
+    'LaserPCB recebe o projeto .mpcb');
+  Check(F.ExportDir = '', 'abrir no LaserPCB nao exporta Gerber');
+  DeleteFile(GetTempDir + 'makepcb_ui_laser.mpcb');
   F.LoadExample;
   Pump;
   Check(F.Document.ComponentCount = 11, 'exemplo com 11 componentes');
@@ -108,6 +134,8 @@ begin
     F.ExportTo(GetTempDir + 'makepcb_ui_test', Files);
     Check(Files.Count >= 5, 'exportacao com pelo menos 5 arquivos');
     for I := 0 to Files.Count - 1 do Check(FileExists(Files[I]), 'arquivo ' + Files[I]);
+    Check(F.ExportDir = GetTempDir + 'makepcb_ui_test', 'exportacao vale para a placa atual');
+    Check(F.ArtifactFor(stiRouterPCB) = F.ExportDir, 'RouterPCB recebe a pasta Gerber');
   finally
     Files.Free;
   end;
@@ -122,6 +150,7 @@ begin
   F.EditorControl.PasteClipboard;
   Pump;
   Check(F.Document.ComponentCount = 2 * N, 'colar duplica os componentes');
+  Check(F.ExportDir = '', 'editar a placa invalida a exportacao anterior');
   Check(F.EditorControl.Selection.CountOf(ikComponent) = N, 'selecao = colados');
   F.EditorControl.Undo;
   Pump;
@@ -223,6 +252,32 @@ begin
   finally
     Scn.Free;
     Dc.Free;
+  end;
+  { menu }
+  Outp := '';
+  for I := 0 to F.Menu.Items.Count - 1 do Outp := Outp + F.Menu.Items[I].Caption + '|';
+  Check(Outp = 'Arquivo|Exportar|Sobre|Sair|', 'barra de menu: ' + Outp);
+  Outp := '';
+  for I := 0 to F.Menu.Items[0].Count - 1 do Outp := Outp + F.Menu.Items[0].Items[I].Caption + '|';
+  Check(Outp = 'Novo|Abrir...|Salvar|Salvar como...|', 'menu Arquivo: ' + Outp);
+  Outp := '';
+  for I := 0 to F.Menu.Items[1].Count - 1 do Outp := Outp + F.Menu.Items[1].Items[I].Caption + '|';
+  Check(Outp = 'MultiPhysics|MakeRouter|MNote2|', 'menu Exportar: ' + Outp);
+  Check(F.Menu.Items[1].Items[0].Enabled and Assigned(F.Menu.Items[1].Items[0].OnClick) and not F.Menu.Items[1].Items[2].Enabled, 'MultiPhysics ligado, MNote2 desligado');
+  { aberto com --file (antes de mostrar a janela) a placa aparece enquadrada }
+  F2 := TMakePCBForm.Create(Application);
+  try
+    F2.OpenFile('models/makepcb/pisca_555_roteado.mpcb');
+    F2.Show;
+    Pump;
+    Check(Fits(F2.EditorControl), 'placa enquadrada ao abrir com --file');
+    F2.EditorControl.ZoomBy(1.25);
+    Zoom := F2.EditorControl.Viewport.Scale;
+    F2.Width := F2.Width - 60;
+    Pump;
+    Check(Abs(F2.EditorControl.Viewport.Scale - Zoom) < 1e-9, 'zoom do usuario fica ao mudar o tamanho');
+  finally
+    F2.Free;
   end;
   Writeln('PASS: ', Checks, ' checks (MakePCB UI)');
   F.Free;

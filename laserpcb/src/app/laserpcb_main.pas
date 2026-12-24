@@ -3,7 +3,7 @@ unit laserpcb_main;
 interface
 uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   Dialogs, Graphics, Menus, LCLType, laserpcb_project, laserpcb_preview, laserpcb_layout,
-  laserpcb_types, laserpcb_layertable, laserpcb_roles, laserpcb_powerest, laserpcb_setup, laserpcb_msgtr, makepcb_model, makepcb_library, makepcb_editor, makepcb_gallery, makepcb_render, makepcb_select, laserart_widgets, multisuite_controls, multisuite_icons;
+  laserpcb_types, laserpcb_layertable, laserpcb_roles, laserpcb_powerest, laserpcb_setup, laserpcb_msgtr, makepcb_model, makepcb_library, makepcb_editor, makepcb_gallery, makepcb_render, makepcb_select, laserart_widgets, multisuite_controls, multisuite_icons, multisuite_types;
 type
   TLaserPCBForm = class(TForm)
   private
@@ -35,6 +35,8 @@ type
     procedure RipupSelection;
     procedure ShowComponentProperties(C: TMPComponent);
     procedure SyncDesign;
+    function LaunchFile(AID: TSuiteToolID; const FileName: string): Boolean;
+    procedure AppActivated(Sender: TObject);
     procedure DesignChanged(Sender: TObject);
     procedure DesignStatus(Sender: TObject; const AText: string);
     procedure DesignPick(Sender: TObject; FP: TMPFootprint);
@@ -66,6 +68,8 @@ type
     procedure SaveProjectClick(Sender: TObject);
     procedure SaveProjectAsClick(Sender: TObject);
     procedure OpenProjectClick(Sender: TObject);
+    procedure PhysicsClick(Sender: TObject);
+    procedure ExportRouterClick(Sender: TObject);
     procedure AboutClick(Sender: TObject);
     procedure ExitClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -194,6 +198,8 @@ type
     procedure RefreshLanguage;
     function SaveProjectTo(const FileName: string): Boolean;
     function ProjectModified: Boolean;
+    { contorno e furos da placa em DXF (mm), para o MakeRouter }
+    function OutlineDXF: string;
     property ProjectFile: string read FProjectFile;
     property Project: TLaserPCBProject read P;
     property Preview: TLaserPCBPreview read View;
@@ -201,9 +207,9 @@ type
     property PCBEditor: TMPEditor read DesignEditor;
   end;
 implementation
-uses fileinfo, versiontypes, laserpcb_projectfile, laserpcb_setupform, laserpcb_twoface, laserpcb_job, laserpcb_gcode, laserpcb_profile, laserpcb_nesting, makepcb_board3d, makepcb_view3d, multisuite_i18n, laserpcb_i18n,
+uses fileinfo, versiontypes, makepcb_outlinedxf, laserpcb_projectfile, laserpcb_setupform, laserpcb_twoface, laserpcb_job, laserpcb_gcode, laserpcb_profile, laserpcb_nesting, makepcb_board3d, makepcb_view3d, multisuite_i18n, laserpcb_i18n,
   laserpcb_geom, laserpcb_alignment, laserpcb_drill, multisuite_numfmt, multisuite_registry,
-  multisuite_launcher, multisuite_types, multisuite_context, laserart_bedform, laserpcb_boardform, laserpcb_referenceform, laserpcb_powerform, laserpcb_testgrid, laserpcb_testgridform, laserpcb_componentsform, laserpcb_components, laserpcb_design, makepcb_route, makepcb_drc;
+  multisuite_launcher, multisuite_context, laserart_bedform, laserpcb_boardform, laserpcb_referenceform, laserpcb_powerform, laserpcb_testgrid, laserpcb_testgridform, laserpcb_componentsform, laserpcb_components, laserpcb_design, makepcb_route, makepcb_drc;
 
 function TLaserPCBForm.Button(ParentControl: TWinControl; const AText: string;
   X,Y,W: Integer; AIcon: TSuiteIconKind; Handler: TNotifyEvent): TSuiteButton;
@@ -243,7 +249,8 @@ begin
   Font.Name := SUITE_FONT; Font.Size := 10; Color := clSuiteSurface;
   P := TLaserPCBProject.Create; FUpdating := True; Setup := TLPSetup.Create;
   DesignDoc := TMPDocument.Create; DesignLib := MakePCBLibrary;
-  DesignLib.LoadUserFile(LPSharedLibraryFile);
+  try DesignLib.SyncUserFile(LPSharedLibraryFile); except { arquivo invalido nao impede abrir } end;
+  Application.AddOnActivateHandler(@AppActivated);
   FHeader := TSuiteHeader.Create(Self); FHeader.Parent := Self; FHeader.Align := alTop; FHeader.Height := 72;
   FHeader.Setup('LaserPCB','Preparacao de placas  /  MultiSuite',sikLaserPCB);
   FHeader.OnLangChange := @LangChanged;
@@ -603,8 +610,17 @@ begin
 end;
 procedure TLaserPCBForm.ShowUI(Sender: TObject);
 begin ResizeUI(Sender); View.FitBoards; end;
+{ ao voltar para o programa: componentes criados ou apagados no MakePCB }
+procedure TLaserPCBForm.AppActivated(Sender: TObject);
+begin
+  { com a janela Componentes aberta a galeria dela e que manda }
+  if (Screen.ActiveCustomForm<>nil) and (Screen.ActiveCustomForm<>Self) then Exit;
+  if not DesignLib.UserFileChanged(LPSharedLibraryFile) then Exit;
+  try DesignLib.SyncUserFile(LPSharedLibraryFile); except Exit; end;
+  RefreshDesignGroups; DesignGallery.Reload;
+end;
 destructor TLaserPCBForm.Destroy;
-begin DesignEditor.Doc:=nil; DesignDoc.Free; View.Project := nil; View.Layout := nil; P.Free; Setup.Free; inherited Destroy; end;
+begin Application.RemoveOnActivateHandler(@AppActivated); DesignEditor.Doc:=nil; DesignDoc.Free; View.Project := nil; View.Layout := nil; P.Free; Setup.Free; inherited Destroy; end;
 function TLaserPCBForm.Number(Edit: TEdit; const What: string): Double;
 begin
   if not TryParseFloat(Edit.Text,Result) or not FiniteNumber(Result) or (Abs(Result) > 1e9) then
@@ -1162,10 +1178,10 @@ begin
   except on E: Exception do ShowError(E); end;
   Both.Free;
 end;
-procedure TLaserPCBForm.SendClick(Sender: TObject);
+function TLaserPCBForm.LaunchFile(AID: TSuiteToolID; const FileName: string): Boolean;
 var Registry: TSuiteRegistry; Root,Err,Candidate: string; C: TSuiteContext; I: Integer;
 begin
-  if (FExportedFile = '') or not FileExists(FExportedFile) then Exit;
+  Result := False;
   Registry := TSuiteRegistry.Create;
   try
     C := ReadSuiteContext; Root := ExtractFilePath(ParamStr(0)); Candidate := Root;
@@ -1174,11 +1190,16 @@ begin
       if DirectoryExists(IncludeTrailingPathDelimiter(Candidate)+'multisuite') then begin Root := Candidate; Break; end;
       Candidate := ExtractFileDir(ExcludeTrailingPathDelimiter(Candidate));
     end;
-    if not TSuiteLauncher.LaunchArtifact(Registry.Tool(Registry.Find(stiMultiCNC)),Root,C.ProjectRoot,FExportedFile,Err) then
+    if not TSuiteLauncher.LaunchArtifact(Registry.Tool(Registry.Find(AID)),Root,C.ProjectRoot,FileName,Err) then
       raise Exception.Create(Err);
-    Status.Caption := SuiteTr('Programa aberto no MultiCNC.');
+    Result := True;
   except on E: Exception do ShowError(E); end;
   Registry.Free;
+end;
+procedure TLaserPCBForm.SendClick(Sender: TObject);
+begin
+  if (FExportedFile = '') or not FileExists(FExportedFile) then Exit;
+  if LaunchFile(stiMultiCNC,FExportedFile) then Status.Caption := SuiteTr('Programa aberto no MultiCNC.');
 end;
 procedure TLaserPCBForm.SaveProfileClick(Sender: TObject);
 var D: TSaveDialog;

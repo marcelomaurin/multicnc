@@ -352,6 +352,16 @@ begin
     D.DoubleSided := True;
     MPExportFabrication(D, O, Files);
     Check(FileWith('-F_Cu.gtl') <> '', 'dupla face com cobre superior');
+    Check(FileExists(Dir + 'fab/demo-F_Cu.gtl'), 'cobre superior gravado');
+    { exportar de novo sem cobre superior, mascara e serigrafia: nada antigo fica na pasta }
+    D.DoubleSided := False;
+    O.SolderMask := False; O.Silkscreen := False;
+    MPExportFabrication(D, O, Files);
+    Check(not FileExists(Dir + 'fab/demo-F_Cu.gtl'), 'cobre superior antigo removido');
+    Check(not FileExists(Dir + 'fab/demo-B_Mask.gbs'), 'mascara antiga removida');
+    Check(not FileExists(Dir + 'fab/demo-F_Mask.gts'), 'mascara superior antiga removida');
+    Check(not FileExists(Dir + 'fab/demo-F_Silkscreen.gto'), 'serigrafia antiga removida');
+    Check(FileExists(Dir + 'fab/demo-B_Cu.gbl') and FileExists(Dir + 'fab/demo-PTH.drl'), 'arquivos atuais mantidos');
     { placa invalida nao exporta }
     D.AddComponent(Lib.Find('Pad redondo'), 70, 10);
     try
@@ -1031,6 +1041,90 @@ begin
   Check(Length(MPTileCopies(210, 297, 300, 38.1, O)) = 0, 'placa maior que a folha');
 end;
 
+{ o JSON comum tem todos os componentes internos, iguais; e dois programas
+  abertos ao mesmo tempo nao apagam o componente um do outro }
+procedure TestSharedLibrary;
+var
+  A, B: TMPLibrary;
+  F, G: TMPFootprint;
+  I, K: Integer;
+  FN: string;
+
+  function NewPart(const AName: string): TMPFootprint;
+  begin
+    Result := TMPFootprint.Create;
+    Result.Name := AName;
+    Result.AddPad('1', 0, 0, psRound, 2, 2, 0.8);
+  end;
+
+begin
+  { o + da serigrafia fica do lado do anodo (pad 2) no LED e do pad 1 no capacitor }
+  F := MakePCBLibrary.Find('LED 5 mm');
+  Check((Length(F.Silk) = 3) and (F.Silk[1].X1 > F.Pads[1].X) and (F.Silk[2].X1 > F.Pads[1].X), 'LED: + no anodo');
+  F := MakePCBLibrary.Find('LED 3 mm'); Check(F.Silk[1].X1 > F.Pads[1].X, 'LED 3 mm: + no anodo');
+  F := MakePCBLibrary.Find('Eletrolitico 5 mm'); Check(F.Silk[1].X1 < F.Pads[0].X, 'eletrolitico: + no pad 1');
+  Check(MPSharedLibraryFile <> '', 'bin/componentes_pcb.json existe');
+  Check(MakePCBLibrary.SharedError = '', 'JSON comum lido: ' + MakePCBLibrary.SharedError);
+  A := TMPLibrary.Create;          { so a lista interna }
+  B := TMPLibrary.Create;
+  try
+    B.LoadSharedFile(MPSharedLibraryFile);
+    Check(B.Count >= A.Count, 'JSON comum completo');
+    for I := 0 to A.Count - 1 do
+    begin
+      F := A.Item(I); G := B.Item(I);
+      Check((F.Name = G.Name) and (F.Category = G.Category) and (F.Description = G.Description) and
+        (F.RefPrefix = G.RefPrefix) and (F.DefaultValue = G.DefaultValue) and (F.Body = G.Body) and
+        (Length(F.Pads) = Length(G.Pads)) and (Length(F.Silk) = Length(G.Silk)) and not G.UserDefined,
+        'JSON comum igual (rode tools/gen_component_library): ' + F.Name);
+      for K := 0 to High(F.Pads) do
+        Check((F.Pads[K].Name = G.Pads[K].Name) and (F.Pads[K].Shape = G.Pads[K].Shape) and
+          (Abs(F.Pads[K].X - G.Pads[K].X) + Abs(F.Pads[K].Y - G.Pads[K].Y) + Abs(F.Pads[K].W - G.Pads[K].W) +
+           Abs(F.Pads[K].H - G.Pads[K].H) + Abs(F.Pads[K].Drill - G.Pads[K].Drill) < 1e-5), 'pads iguais: ' + F.Name);
+    end;
+    { o arquivo gerado contem exatamente a lista, e componente a mais entra }
+    F := NewPart('Peca so do JSON'); F.Category := 'Diversos'; F.UserDefined := False;
+    A.LoadSharedFile(MPSharedLibraryFile);
+    A.AddUser(F); F.UserDefined := False;
+    A.SaveSharedFile(Dir + 'comum.json');
+    B.LoadSharedFile(Dir + 'comum.json');
+    Check((B.Find('Peca so do JSON') <> nil) and not B.Find('Peca so do JSON').UserDefined and (B.Count = A.Count),
+      'componente acrescentado no JSON aparece');
+    { arquivo estragado: erro, e a lista fica inteira }
+    with TStringList.Create do
+    try
+      Text := '{"format":"makepcb-library","footprints":[{"name":"X"}]}';
+      SaveToFile(Dir + 'ruim.json');
+    finally
+      Free;
+    end;
+    I := B.Count; K := 0;
+    try B.LoadSharedFile(Dir + 'ruim.json'); except K := 1; end;
+    Check((K = 1) and (B.Count = I), 'JSON invalido nao muda a lista');
+  finally
+    B.Free;
+    A.Free;
+  end;
+  FN := Dir + 'usuario.json';
+  A := TMPLibrary.Create;          { MakePCB }
+  B := TMPLibrary.Create;          { LaserPCB }
+  try
+    A.StoreUser(NewPart('Do MakePCB'), FN);
+    B.SyncUserFile(FN);
+    Check(B.Find('Do MakePCB') <> nil, 'LaserPCB ve o componente do MakePCB');
+    B.StoreUser(NewPart('Do LaserPCB'), FN);
+    Check(A.UserFileChanged(FN) and not B.UserFileChanged(FN), 'MakePCB percebe que o arquivo mudou');
+    A.StoreUser(NewPart('Outro do MakePCB'), FN);
+    Check((A.UserCount = 3) and (A.Find('Do LaserPCB') <> nil), 'gravar num programa nao apaga o componente do outro');
+    A.DeleteUser('Do LaserPCB', FN);
+    B.SyncUserFile(FN);
+    Check((B.UserCount = 2) and (B.Find('Do LaserPCB') = nil), 'apagado num programa some no outro');
+  finally
+    B.Free;
+    A.Free;
+  end;
+end;
+
 begin
   DefaultFormatSettings.DecimalSeparator := ',';
   DefaultFormatSettings.ThousandSeparator := '.';
@@ -1038,6 +1132,7 @@ begin
   ForceDirectories(Dir);
   Lib := MakePCBLibrary;
   TestLibrary;
+  TestSharedLibrary;
   TestModel;
   TestFont;
   TestExport;

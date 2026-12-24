@@ -1,0 +1,83 @@
+object frmToolsfalar: TfrmToolsfalar
+  Left = 350
+  Height = 160
+  Top = 250
+  Width = 460
+  BorderStyle = bsDialog
+  Caption = 'Sintetizador de Voz - ChatGPT'
+  ClientHeight = 160
+  ClientWidth = 460
+  OnCreate = FormCreate
+  Position = poMainFormCenter
+  LCLVersion = '4.0.0.4'
+  object Shape1: TShape
+    Left = 0
+    Height = 44
+    Top = 0
+    Width = 460
+    Align = alTop
+    Brush.Color = clGreen
+  end
+  object AdvLed1: TAdvLed
+    Left = 12
+    Height = 24
+    Top = 10
+    Width = 24
+    State = lsOn
+  end
+  object lbStatus: TLabel
+    Left = 44
+    Height = 15
+    Top = 14
+    Width = 260
+    Caption = 'Pronto para sintetizar voz (TAIVoiceSynthesizer)'
+    Font.Color = clWhite
+    Font.Style = [fsBold]
+    ParentColor = False
+    ParentFont = False
+  end
+  object btConfig: TButton
+    Left = 348
+    Height = 26
+    Top = 9
+    Width = 100
+    Caption = 'Configurar...'
+    TabOrder = 0
+    OnClick = btConfigClick
+  end
+  object Label3: TLabel
+    Left = 12
+    Height = 15
+    Top = 52
+    Width = 97
+    Caption = 'Texto para falar:'
+    ParentColor = False
+  end
+  object edFalar: TEdit
+    Left = 12
+    Height = 23
+    Top = 72
+    Width = 436
+    TabOrder = 1
+    Text = 'Olá! Sintetizador de voz ChatGPT ativo.'
+    OnKeyPress = edFalarKeyPress
+  end
+  object btFalar: TButton
+    Left = 236
+    Height = 32
+    Top = 112
+    Width = 100
+    Caption = 'Falar'
+    TabOrder = 2
+    OnClick = btFalarClick
+  end
+  object btParar: TButton
+    Left = 348
+    Height = 32
+    Top = 112
+    Width = 100
+    Caption = 'Parar'
+    TabOrder = 3
+    OnClick = btPararClick
+  end
+end

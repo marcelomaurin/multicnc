@@ -3,7 +3,7 @@ program test_launcher_delivery;
 uses Classes, SysUtils, {$IFDEF UNIX}BaseUnix,{$ENDIF}
   multisuite_types, multisuite_registry, multisuite_paths, multisuite_limits, multisuite_launcher;
 var Big: TFileStream; R: TSuiteRegistry; T: TSuiteToolInfo; S: TStringList; Base, Repo, Installed, Project,
-  Exe, Artifact, ErrorText: string; Start: QWord; I: Integer;
+  Exe, Artifact, ErrorText, PcbExe: string; PcbTool: TSuiteToolID; Start: QWord; I: Integer;
 procedure Check(OK: Boolean; const Msg: string);
 begin if not OK then raise Exception.Create(Msg); end;
 procedure CopySelf(const Target: string);
@@ -59,6 +59,27 @@ begin
       (Pos('200 MB', ErrorText) > 0), 'oversized G-code is reported: ' + ErrorText);
     Sleep(200); Check(not FileExists(Project + '/args.txt'), 'MultiCNC is not opened for an oversized file');
     DeleteFile(Project + '/grande.nc');
+    { MakePCB -> LaserPCB/RouterPCB: o artefato e a pasta Gerber/Excellon }
+    ForceDirectories(Project + '/placa um_gerber');
+    Check(not TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'placa um_gerber', ErrorText) and
+      (Pos('nao uma pasta', ErrorText) > 0), 'folder is rejected by file-only tools: ' + ErrorText);
+    for PcbTool in [stiLaserPCB, stiRouterPCB] do
+    begin
+      T := R.Tool(R.Find(PcbTool));
+      PcbExe := Repo + '/bin/' + ExtractFileName(ToolExecutable(T, Repo, Installed));
+      CopySelf(PcbExe);
+      Check(TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'placa um_gerber' + PathDelim, ErrorText),
+        'fabrication folder is accepted: ' + ErrorText);
+      Start := GetTickCount64;
+      while not FileExists(Project + '/args.txt') and (GetTickCount64 - Start < 5000) do Sleep(10);
+      Check(FileExists(Project + '/args.txt'), 'pcb tool receives the folder');
+      S.LoadFromFile(Project + '/args.txt');
+      Check((S.Count = 4) and (S[2] = '--file') and (S[3] = ExpandFileName(Project + '/placa um_gerber')),
+        'folder path survives launch: ' + S.Text);
+      Check(not TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'sem_pasta', ErrorText), 'missing folder is rejected');
+      Sleep(200); DeleteFile(Project + '/args.txt'); DeleteFile(PcbExe);
+    end;
+    RemoveDir(Project + '/placa um_gerber');
     S.Text := '{"format":"MultiProject.Task"}'; S.SaveToFile(Project + '/new.mcad.task.json');
     T := R.Tool(R.Find(stiMultiCAD));
     CopySelf(Repo + '/bin/multicad' + ExtractFileExt(Exe));

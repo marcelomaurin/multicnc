@@ -39,7 +39,7 @@ type
     FLib: TMPLibrary;
     FR: TMPRenderer;
     FView: TMPViewport;
-    FFitted: Boolean;
+    FFitted: Boolean;   { o usuario mudou a vista; ate la a placa e reenquadrada }
     FTool: TMPTool;
     FPlaceFP: TMPFootprint;
     FGhost: TMPComponent;
@@ -359,7 +359,8 @@ begin
   FView.Scale := Max(0.5, Min(W / FDoc.BoardW, H / FDoc.BoardH));
   FView.OX := RULER + (ClientWidth - RULER) / 2 - FDoc.BoardW * FView.Scale / 2;
   FView.OY := RULER + (ClientHeight - RULER) / 2 + FDoc.BoardH * FView.Scale / 2;
-  FFitted := True;
+  { aberto com --file, o tamanho final so vem depois de mostrar a janela }
+  FFitted := False;
   Invalidate;
 end;
 
@@ -371,6 +372,7 @@ begin
   CX := RULER + (ClientWidth - RULER) / 2; CY := RULER + (ClientHeight - RULER) / 2;
   C := MPToBoard(FView, Round(CX), Round(CY));
   FView.Scale := EnsureRange(FView.Scale * F, 0.5, 200);
+  FFitted := True;
   FView.OX := CX - C.X * FView.Scale;
   FView.OY := CY + C.Y * FView.Scale;
   Invalidate;
@@ -953,6 +955,7 @@ begin
   FMousePx := Point(X, Y);
   if FPanning then
   begin
+    FFitted := True;
     FView.OX := FPanOrigin.OX + (X - FPanStart.X);
     FView.OY := FPanOrigin.OY + (Y - FPanStart.Y);
     Invalidate;
@@ -1077,6 +1080,7 @@ begin
   P := MPToBoard(FView, MousePos.X, MousePos.Y);
   if WheelDelta > 0 then F := 1.2 else F := 1 / 1.2;
   FView.Scale := EnsureRange(FView.Scale * F, 0.5, 200);
+  FFitted := True;
   FView.OX := MousePos.X - P.X * FView.Scale;
   FView.OY := MousePos.Y + P.Y * FView.Scale;
   Invalidate;

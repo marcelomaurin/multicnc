@@ -36,6 +36,9 @@ begin
   end;
   if TaskFile <> '' then begin Result.Add('--task'); Result.Add(TaskFile); end;
 end;
+{ so estas ferramentas importam uma pasta de fabricacao (Gerber + Excellon) }
+function AcceptsFolder(const Tool: TSuiteToolInfo): Boolean;
+begin Result := Tool.Id in [stiLaserPCB, stiRouterPCB]; end;
 function RunTool(const Tool: TSuiteToolInfo; const SuiteRoot, ProjectRoot, ArtifactFile, TaskFile: string; IsNew: Boolean; out Err: string): Boolean;
 var P: TProcess; Exe, AF: string; Args: TStringList;
 begin
@@ -46,7 +49,12 @@ begin
   if AF <> '' then begin
     if (ProjectRoot <> '') and (ExtractFileDrive(AF) = '') and not (AF[1] in ['/', '\']) then
       AF := ExpandFileName(IncludeTrailingPathDelimiter(ProjectRoot) + AF);
-    if not IsNew and not FileExists(AF) then begin Err := 'Arquivo nao encontrado: ' + AF; Exit; end;
+    if not IsNew and DirectoryExists(AF) then begin
+      if not AcceptsFolder(Tool) then begin Err := 'Esta ferramenta abre um arquivo, nao uma pasta: ' + AF; Exit; end;
+      { barra no fim escaparia as aspas da linha de comando }
+      AF := ExcludeTrailingPathDelimiter(AF);
+    end
+    else if not IsNew and not FileExists(AF) then begin Err := 'Arquivo nao encontrado: ' + AF; Exit; end;
     if IsNew and FileExists(AF) then begin Err := 'Arquivo ja existe: ' + AF; Exit; end;
     if not IsNew and TooBigForMultiCNC(Tool, AF, Err) then Exit;
   end;

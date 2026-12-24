@@ -1,0 +1,10 @@
+Qtd;Valor;Componente;Referencias;Descricao
+1;"100nF";"Ceramico 0.1 pol";"C1";"Capacitor ceramico, 2,54 mm"
+1;"Branco";"LED 5 mm";"D1";"LED 5 mm, passo 2,54 mm (catodo quadrado)"
+1;"GL5528";"LDR";"LDR1";"Fotoresistor (ORP12), 5,08 mm"
+2;"10K";"Resistor 0.4 pol";"R1, R2";"Resistor 1/4 W, 10,2 mm"
+1;"470K";"Resistor 0.4 pol";"R3";"Resistor 1/4 W, 10,2 mm"
+1;"330R";"Resistor 0.4 pol";"R4";"Resistor 1/4 W, 10,2 mm"
+1;"5V";"Borne 2 vias";"TB1";"Borne de parafuso, passo 5,08 mm"
+1;"LM358";"LM358 (DIP-8)";"U1";"Amplificador operacional duplo"
+1;"10K";"Trimpot";"VR1";"Trimpot horizontal, 3 pinos"

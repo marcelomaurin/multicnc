@@ -221,6 +221,7 @@ Quando você necessita utilizar um conector, sensor ou circuito integrado que n�
 
 O MakePCB foi projetado com uma arquitetura de portabilidade total:
 - **Persistência Dupla:** Ao criar uma pegada personalizada, ela é salva localmente no arquivo `makepcb_componentes.json` (na pasta de dados de configuração do usuário) e também é **embutida integralmente dentro do arquivo de projeto `.mpcb`**.
+- **Mesma biblioteca no LaserPCB:** Os componentes que acompanham o programa ficam no arquivo `componentes_pcb.json`, ao lado dos executáveis, usado pelo MakePCB e pelo LaserPCB. O que você cria, altera ou apaga em "Meus componentes" num programa aparece no outro quando você volta para a janela dele.
 - **Abertura em Outras Máquinas:** Ao enviar o seu arquivo `.mpcb` para um colega ou levá-lo para a máquina da oficina, todas as suas pegadas personalizadas abrem perfeitamente.
 - **Independência de Versão:** Se você alterar a biblioteca local no futuro, os projetos existentes continuam preservando as especificações geométricas exatas com as quais foram criados.
 
@@ -366,9 +367,11 @@ Para os entusiastas e projetistas que confeccionam suas placas em bancada pelo m
 ## 23. Integração com o LaserPCB
 
 O MakePCB faz parte da MultiSuite e se conecta diretamente ao **LaserPCB**:
-1. Na etapa **5 Fabricar**, clique em **Exportar Gerber**.
-2. O botão **Abrir no LaserPCB** no rodapé ficará ativo. Clique nele.
-3. O LaserPCB importa todas as camadas automaticamente e define os percursos de queima de tinta e corte mecânico.
+> **Menu Exportar:** **MultiPhysics** salva a placa e a abre na etapa Circuito, para analisar as ligações e rodar o programa do microcontrolador. **MakeRouter** grava o contorno e os furos em DXF e abre o arquivo lá. **MNote2** ainda está desligado.
+
+1. Clique em **Abrir no LaserPCB**, no rodapé. Não é preciso exportar o Gerber.
+2. Se a placa ainda não foi salva, o MakePCB pede para salvar: o LaserPCB recebe o próprio projeto (`.mpcb`).
+3. O LaserPCB abre a placa com componentes, ligações e trilhas editáveis e define os percursos de queima de tinta e corte mecânico.
 4. O LaserPCB emite o código G-code pronto para execução na máquina CNC Laser via MultiCNC.
 
 ---
@@ -405,7 +408,7 @@ Os arquivos de cada fase estão em `models/makepcb` (na instalação, `documenta
 | DRC aponta erro de Folga (Clearance) | Trilhas traçadas muito próximas a pads ou a outras trilhas. | Aumente o espaçamento manualmente ou reduza a largura padrão da trilha. |
 | Fio no esquema não conecta ao terminal | O fio terminou fora do terminal do símbolo elétrico. | Apague o fio e refaça o traçado clicando exatamente sobre o círculo do terminal. |
 | Texto impresso saiu espelhado / invertido | Opção de espelhamento configurada incorretamente. | Na janela de impressão, marque ou desmarque 'Espelhar' conforme a face desejada. |
-| Botão 'Abrir no LaserPCB' desabilitado | Os arquivos Gerber ainda não foram gerados. | Clique no botão 'Exportar Gerber' primeiro; após a criação dos arquivos o botão será liberado. |
+| Botão 'Abrir no RouterPCB' desabilitado | Os arquivos Gerber ainda não foram gerados. | Clique no botão 'Exportar Gerber' primeiro; após a criação dos arquivos o botão será liberado. |
 
 ---
 

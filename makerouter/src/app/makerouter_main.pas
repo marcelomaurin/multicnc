@@ -1534,6 +1534,14 @@ begin
       ShowStep(0);
       Exit;
     end;
+    { contorno vindo do MakePCB, do LaserPCB ou de outro programa }
+    if SameText(ExtractFileExt(FN), '.dxf') or SameText(ExtractFileExt(FN), '.svg') then
+    begin
+      NewClick(nil);
+      P.Name := ChangeFileExt(ExtractFileName(FN), '');
+      if ImportVectors(FN) > 0 then ShowStep(1);
+      Exit;
+    end;
     P.LoadFromFile(FN);
     View.ClearSelection;
     LoadMaterialEditor;

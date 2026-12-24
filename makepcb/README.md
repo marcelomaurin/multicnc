@@ -3,11 +3,12 @@
 [Manual ilustrado em português (PDF)](../docs/Manuals/Manual_do_Usuario_MakePCB_0.1.0.0_PT-BR.pdf) · [Versão em texto](../docs/Manuals/Manual_do_Usuario_MakePCB_0.1.0.0_PT-BR.md)
 
 Projeto de placas de circuito impresso **do zero**, no estilo do PCB Wizard,
-gerando os arquivos que o **LaserPCB** consome (Gerber RS-274X/X2 + Excellon).
+que segue para o **LaserPCB** (projeto editavel) ou, em Gerber RS-274X/X2 + Excellon, para o
+**RouterPCB** e fabricas de placas.
 
 ```
-MakePCB  ──(Gerber + Excellon)──►  LaserPCB   ──(G-code)──►  MultiCNC (CNC Laser)
-                                 └─►  RouterPCB  ──(G-code)──►  MultiCNC (CNC Router)
+MakePCB  ──(projeto .mpcb)───────►  LaserPCB   ──(G-code)──►  MultiCNC (CNC Laser)
+        ──(Gerber + Excellon)────►  RouterPCB  ──(G-code)──►  MultiCNC (CNC Router)
  desenho da placa                   isolacao a laser          execucao
 ```
 
@@ -31,6 +32,10 @@ MakePCB  ──(Gerber + Excellon)──►  LaserPCB   ──(G-code)──► 
 
 Sem esquema, tambem da para ligar pad a pad direto na placa (etapa 2, "Ligacao pad a pad").
 
+## Menus
+
+**Arquivo** (Novo, Abrir, Salvar, Salvar como), **Exportar**, **Sobre** e **Sair**. Em **Exportar**: **MultiPhysics** salva a placa e a abre na etapa Circuito, para analisar as ligacoes e rodar o programa do microcontrolador; **MakeRouter** grava contorno e furos em DXF (mm) e abre o arquivo la; **MNote2** esta desligado ate o MNote2 da suite saber receber a placa.
+
 ## Edicao
 
 - Selecao por retangulo ou Shift+clique; arrastar move o grupo; setas movem um passo da grade.
@@ -45,6 +50,10 @@ Sem esquema, tambem da para ligar pad a pad direto na placa (etapa 2, "Ligacao p
 - Editor de componentes: pads em tabela (furo 0 = SMD), fileiras, contorno e corpo automaticos, previa ao vivo.
   Fica em "Meus componentes" (`makepcb_componentes.json` na pasta de configuracao do usuario) e vai
   embutido em cada `.mpcb` que o usar, para abrir em outra maquina.
+- Biblioteca comum com o LaserPCB: `componentes_pcb.json`, ao lado dos executaveis (em `bin/` nos fontes).
+  Se faltar ou estiver invalido, vale a lista interna. Depois de mudar a lista em `makepcb_library.pas`,
+  rode `tools/gen_component_library <arquivo>`; componente acrescentado direto no JSON e mantido.
+  "Meus componentes" tambem e comum: o que se cria ou apaga num programa aparece no outro ao voltar para ele.
 
 ## Vistas (como as abas do PCB Wizard)
 
@@ -82,8 +91,11 @@ Sem esquema, tambem da para ligar pad a pad direto na placa (etapa 2, "Ligacao p
 | `<nome>-Edge_Cuts.gm1` | contorno |
 | `<nome>-PTH.drl` / `-NPTH.drl` | furos metalizados / de fixacao |
 
-"Abrir no LaserPCB" chama `laserpcb --file <pasta>`; o LaserPCB importa a pasta
-inteira e, em face simples, ja abre pelo lado Bottom.
+"Abrir no RouterPCB" chama `routerpcb --file <pasta>`, exportando antes se a placa mudou.
+
+"Abrir no LaserPCB" salva a placa e chama `laserpcb --file <placa.mpcb>`: componentes, ligacoes e
+trilhas continuam editaveis la, e nao e preciso exportar o Gerber. A pasta Gerber tambem pode ser
+aberta no LaserPCB, mas so como arte pronta.
 
 ## Exportar o modelo 3D
 

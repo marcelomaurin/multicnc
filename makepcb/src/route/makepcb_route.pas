@@ -37,12 +37,17 @@ type
     Tracks, Vias: Integer;
   end;
 
+  TMPCellMap = array of array of Integer;
+
   TMPRouter = class
   private
     FDoc: TMPDocument;
     FRes, FWidth, FClr: Double;
     FNX, FNY, FLayers: Integer;
-    FOwner: array of array of Integer;   { [layer][cell] }
+    FOwner: TMPCellMap;   { [layer][cell] }
+    { o mesmo mapa com a largura da via, que costuma ser maior que a trilha }
+    FViaOwner: TMPCellMap;
+    FViaW: Double;
     FPseudo: Integer;
     function CellIndex(I, J: Integer): Integer; inline;
     function CellX(I: Integer): Double; inline;
@@ -53,6 +58,7 @@ type
     procedure MarkPad(C, P, Net: Integer);
     procedure MarkPolygon(L: Integer; const Poly: TMPPoints; Grow: Double; Net: Integer);
     function PadNetId(C, P: Integer): Integer;
+    procedure BuildOwner;
     procedure BuildGrid;
     function RouteOne(const Con: TMPConnection; out ViaCount: Integer): Boolean;
   public
@@ -420,6 +426,30 @@ end;
 
 procedure TMPRouter.BuildGrid;
 var
+  Width: Double;
+  L: Integer;
+  F: TMPFootprint;
+begin
+  FViaOwner := nil;
+  F := MakePCBLibrary.Find('Via');
+  if FDoc.DoubleSided and (F <> nil) and (Length(F.Pads) > 0) then
+  begin
+    FViaW := Max(F.Pads[0].W, F.Pads[0].H);
+    Width := FWidth;
+    try
+      FWidth := Max(Width, FViaW);
+      BuildOwner;
+      SetLength(FViaOwner, FLayers);
+      for L := 0 to FLayers - 1 do FViaOwner[L] := Copy(FOwner[L]);
+    finally
+      FWidth := Width;
+    end;
+  end;
+  BuildOwner;
+end;
+
+procedure TMPRouter.BuildOwner;
+var
   L, C, P, T, K, S, I, J: Integer;
   Trk: TMPTrack;
   Edge: Double;
@@ -586,6 +616,20 @@ const
     X := Find(X);
     Y := Find(Y);
     if X <> Y then Parent[X] := Y;
+  end;
+
+  { a via atravessa a placa: precisa de espaco nas duas faces }
+  function ViaFits(Cell: Integer): Boolean;
+  var
+    Q, V: Integer;
+  begin
+    Result := False;
+    for Q := 0 to High(FViaOwner) do
+    begin
+      V := FViaOwner[Q][Cell];
+      if (V <> FREE_CELL) and (V <> Net) then Exit;
+    end;
+    Result := True;
   end;
 
   function Heuristic(X, Y: Double): Double;
@@ -851,7 +895,7 @@ begin
         NL := 1 - L;
         NI := I;
         NJ := J;
-        if not Passable(NL, CellIndex(NI, NJ)) then Continue;
+        if not Passable(NL, CellIndex(NI, NJ)) or not ViaFits(CellIndex(NI, NJ)) then Continue;
         Cost := VIA_COST;
       end;
       Nb := NL * N + CellIndex(NI, NJ);
@@ -961,9 +1005,21 @@ var
     FDoc.Changed;
   end;
 
+  { cobre novo (trilha ou via) no mapa das trilhas e no das vias }
+  procedure MarkNew(L: Integer; const A, B: TMPPoint; HalfW: Double; Net: Integer);
+  var
+    Keep: TMPCellMap;
+  begin
+    MarkSegment(L, A, B, HalfW + FWidth / 2 + FClr, Net);
+    if FViaOwner = nil then Exit;
+    Keep := FOwner; FOwner := FViaOwner;
+    MarkSegment(L, A, B, HalfW + Max(FWidth, FViaW) / 2 + FClr, Net);
+    FViaOwner := FOwner; FOwner := Keep;
+  end;
+
   function RunPass(const AOrder: array of Integer): TMPRouteResult;
   var
-    J, K2, T1, S2, L2: Integer;
+    J, K2, T1, C1, S2, L2: Integer;
   begin
     Result.Routed := 0;
     Result.Failed := 0;
@@ -974,6 +1030,7 @@ var
     for J := 0 to High(AOrder) do
     begin
       T1 := FDoc.TrackCount;
+      C1 := FDoc.ComponentCount;
       Ok[AOrder[J]] := RouteOne(Cons[AOrder[J]], Vias);
       if Ok[AOrder[J]] then
       begin
@@ -987,8 +1044,11 @@ var
           if Trk.Layer = mlTopCopper then L2 := 1 else L2 := 0;
           if L2 < FLayers then
             for S2 := 1 to High(Trk.Points) do
-              MarkSegment(L2, Trk.Points[S2 - 1], Trk.Points[S2], Trk.Width / 2 + FWidth / 2 + FClr, Cons[AOrder[J]].Net);
+              MarkNew(L2, Trk.Points[S2 - 1], Trk.Points[S2], Trk.Width / 2, Cons[AOrder[J]].Net);
         end;
+        for K2 := C1 to FDoc.ComponentCount - 1 do
+          for L2 := 0 to FLayers - 1 do
+            MarkNew(L2, FDoc.Component(K2).PadPos(0), FDoc.Component(K2).PadPos(0), FViaW / 2, Cons[AOrder[J]].Net);
       end
       else Inc(Result.Failed);
     end;

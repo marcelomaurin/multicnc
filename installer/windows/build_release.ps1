@@ -72,6 +72,10 @@ foreach ($target in $targets) {
 $occt = Join-Path $root 'bin\mcad_occt.dll'
 if (-not (Test-Path -LiteralPath $occt)) { throw 'DLL obrigatoria ausente: bin\mcad_occt.dll. O setup nao pode ser gerado sem o nucleo do MultiCAD.' }
 Copy-Item -LiteralPath $occt -Destination (Join-Path $app 'mcad_occt.dll') -Force
+# biblioteca de componentes comum ao MakePCB e ao LaserPCB
+$pcbLibrary = Join-Path $root 'bin\componentes_pcb.json'
+if (-not (Test-Path -LiteralPath $pcbLibrary)) { throw 'Biblioteca ausente: bin\componentes_pcb.json.' }
+Copy-Item -LiteralPath $pcbLibrary -Destination (Join-Path $app 'componentes_pcb.json') -Force
 # biblioteca de componentes 3D do MultiAssembly (models\components\mec)
 $library = Join-Path $root 'models\components\mec'
 if (-not (Test-Path -LiteralPath $library)) { throw 'Biblioteca ausente: models\components\mec.' }

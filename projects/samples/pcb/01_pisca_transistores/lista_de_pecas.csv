@@ -1,0 +1,8 @@
+Qtd;Valor;Componente;Referencias;Descricao
+2;"10uF";"Eletrolitico 5 mm";"C1, C2";"Eletrolitico radial, D5 mm, passo 2,0 mm"
+1;"Vermelho";"LED 5 mm";"D1";"LED 5 mm, passo 2,54 mm (catodo quadrado)"
+1;"Verde";"LED 5 mm";"D2";"LED 5 mm, passo 2,54 mm (catodo quadrado)"
+2;"BC548";"TO-92";"Q1, Q2";"Transistor TO-92 (E B C), passo 2,54 mm"
+2;"330R";"Resistor 0.4 pol";"R1, R4";"Resistor 1/4 W, 10,2 mm"
+2;"47K";"Resistor 0.4 pol";"R2, R3";"Resistor 1/4 W, 10,2 mm"
+1;"5V";"Borne 2 vias";"TB1";"Borne de parafuso, passo 5,08 mm"

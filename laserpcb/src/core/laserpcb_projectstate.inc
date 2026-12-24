@@ -86,7 +86,7 @@ begin
       S := Source(I); Item := TJSONObject.Create; A.Add(Item);
       if S.ComponentGeometry then
       begin
-        for K := 0 to 3 do if FComponentSources[K] = S then Item.Add('component', K);
+        for K := 0 to High(FComponentSources) do if FComponentSources[K] = S then Item.Add('component', K);
         Continue;
       end;
       Item.Add('file', S.FileName); Item.Add('role', Ord(S.Role)); Item.Add('copper_index', S.CopperIndex);
@@ -160,7 +160,7 @@ begin
     if Item.IndexOfName('component') >= 0 then
     begin
       { preenchida pelo circuito; aqui so garante a mesma posicao na lista }
-      K := LPEnum(Item, 'component', 3);
+      K := LPEnum(Item, 'component', High(FComponentSources));
       if FComponentSources[K] <> nil then raise Exception.Create('Projeto: camada de componentes repetida');
       S.ComponentGeometry := True; FComponentSources[K] := S; Continue;
     end;

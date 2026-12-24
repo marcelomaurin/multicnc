@@ -1,0 +1,1 @@
+{"format":"multisuite-firmware","version":1,"family":"avr","mcu":"atmega328p","clock_hz":16000000,"image":"luz_automatica.hex","board":"luz_automatica.mpcb","ref":"U1"}

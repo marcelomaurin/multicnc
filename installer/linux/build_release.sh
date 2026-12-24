@@ -167,6 +167,8 @@ if [ "${MULTICNC_GUI_SMOKE:-0}" = 1 ]; then
 fi
 
 cp -r docs "$STAGE$APPDIR/docs"
+# biblioteca de componentes comum ao MakePCB e ao LaserPCB
+install -m 0644 bin/componentes_pcb.json "$STAGE$APPDIR/componentes_pcb.json"
 
 # Testes acompanham a instalacao e executam em diretorios temporarios gravaveis.
 if [ "$ARCH" = "$HOSTARCH" ]; then

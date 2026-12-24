@@ -2,7 +2,7 @@ program test_workflow;
 {$mode objfpc}{$H+}
 uses Interfaces,Forms,Controls,StdCtrls,ComCtrls,Classes,SysUtils,Graphics,Types,
   laserpcb_main,laserpcb_project,laserpcb_design,laserpcb_components,laserpcb_componentsform,
-  laserpcb_types,laserpcb_roles,laserpcb_job,makepcb_model,makepcb_library,
+  laserpcb_types,laserpcb_roles,laserpcb_projectfile,makepcb_gerber,laserpcb_job,makepcb_model,makepcb_library,
   makepcb_editor,makepcb_render,makepcb_route,multisuite_controls;
 
 type TEditorAccess=class(TMPEditor)
@@ -56,6 +56,50 @@ begin
   try PNG.Assign(B);PNG.SaveToFile(IncludeTrailingPathDelimiter(ParamStr(1))+Name+'.png');
   finally PNG.Free;B.Free;end;
 end;
+{ MakePCB -> LaserPCB: o projeto .mpcb tem de dar a mesma placa que o Gerber dele }
+procedure CompareHandoff;
+var G,D:TLaserPCBProject;Src,Back:TMPDocument;Files:TStringList;Dir,Proj:string;O:TMPFabOptions;Role:TLPLayerRole;K:Integer;
+  function Shapes(Q:TLaserPCBProject;ARole:TLPLayerRole;Component:Boolean):Integer;
+  var A:Integer;
+  begin
+    Result:=0;
+    for A:=0 to Q.SourceCount-1 do
+      if (Q.Source(A).Role=ARole) and (Q.Source(A).ComponentGeometry=Component) then Inc(Result,Q.Source(A).Layer.ShapeCount);
+  end;
+begin
+  Dir:=GetTempFileName(GetTempDir,'mpc');DeleteFile(Dir);ForceDirectories(Dir);Proj:=IncludeTrailingPathDelimiter(Dir)+'placa.mpcb';
+  G:=TLaserPCBProject.Create;D:=TLaserPCBProject.Create;Src:=TMPDocument.Create;Back:=TMPDocument.Create;Files:=TStringList.Create;
+  try
+    Src.LoadFromFile('models/makepcb/pisca_555_roteado.mpcb',@Lib.Resolve);
+    Src.AddText('LASER',5,3,2,mlTopSilk);Src.SaveToFile(Proj);
+    O:=MPDefaultFabOptions(Dir,'placa');MPExportFabrication(Src,O,Files);
+    G.ImportFolder(Dir);G.RebuildMasks(0.05);
+    LPOpenPCBDesign(Proj,Lib,D,Back);LPApplyComponents(Back,D);D.RebuildMasks(0.05);
+    Check((Back.ComponentCount=Src.ComponentCount) and (Back.TrackCount=Src.TrackCount) and (Back.WireCount=Src.WireCount) and
+      LPCanEditDesign(D) and not LPCanEditDesign(G),'Project handoff stays editable; Gerber does not');
+    Check((D.Side=G.Side) and (Abs(D.Width-G.Width)<0.02) and (Abs(D.Height-G.Height)<0.02),'Same face and board size');
+    Check((G.Drills.HoleCount=25) and (D.Drills.HoleCount=25),'Same 25 holes');
+    Check((G.CopperMask.CountSet>0) and (Abs(D.CopperMask.CountSet-G.CopperMask.CountSet)<G.CopperMask.CountSet*0.005),
+      Format('Same copper area: %d / %d',[D.CopperMask.CountSet,G.CopperMask.CountSet]));
+    for Role in [lrBottomMask,lrTopSilk] do
+      Check((Shapes(G,Role,False)>0) and (Shapes(G,Role,False)=Shapes(D,Role,True)),
+        Format('Same %s: %d / %d',[LayerRoleName(Role),Shapes(D,Role,True),Shapes(G,Role,False)]));
+    Check((Shapes(G,lrTopMask,False)=0) and (Shapes(D,lrTopMask,True)=0),'No top mask without top copper');
+    { .lpcb guarda posicao, nome e funcao das camadas do circuito }
+    LPSaveProject(Dir+'/placa.lpcb',Lib,D);G.Clear;LPOpenProject(Dir+'/placa.lpcb',Lib,G,Back);
+    Check((G.SourceCount=D.SourceCount) and (G.OperationCount=D.OperationCount),'Laser project keeps layers');
+    for K:=0 to D.SourceCount-1 do
+      Check((G.Source(K).FileName=D.Source(K).FileName) and (G.Source(K).Role=D.Source(K).Role),'Laser project keeps layer '+IntToStr(K));
+    { face simples com trilha em cima }
+    Src.AddTrack(mlTopCopper,1).AddPoint(5,5);Src.Track(Src.TrackCount-1).AddPoint(15,5);Src.SaveToFile(Proj);
+    LPOpenPCBDesign(Proj,Lib,D,Back);
+    Check((D.CopperLayerCount=2) and (Back.TrackCount=Src.TrackCount),'Top copper of a single-sided board is kept');
+  finally
+    for K:=0 to Files.Count-1 do DeleteFile(Files[K]);
+    DeleteFile(Proj);DeleteFile(Dir+'/placa.lpcb');RemoveDir(Dir);
+    Files.Free;Back.Free;Src.Free;D.Free;G.Free;
+  end;
+end;
 procedure BuildDesign(Top:Boolean);
 begin
   Doc.Clear;P.CreateBoard(80,60,1,not Top);Doc.BoardW:=80;Doc.BoardH:=60;Doc.DoubleSided:=Top;
@@ -69,6 +113,7 @@ begin
     P:=TLaserPCBProject.Create;Errors:=TStringList.Create;Main:=nil;Dialog:=nil;
     FileName:=GetTempFileName(GetTempDir,'pcb');DeleteFile(FileName);FileName:=ChangeFileExt(FileName,'.mpcb');
     try
+      CompareHandoff;
       for I:=0 to 1 do
       begin
         BuildDesign(I=1);Errors.Clear;
@@ -160,6 +205,14 @@ begin
       P.SelectCopperLayer(2);P.GenerateOperations;
       Check(OpBottom.Generated and not OpTop.Generated,'Generate only selected Bottom');
       Errors.Clear;Check(P.ValidateOperations(Errors,True),'Bottom CAM validation: '+Errors.Text);
+      { como no botao do MakePCB: --file abre o projeto antes de mostrar a janela }
+      FreeAndNil(Main);Main:=TLaserPCBForm.Create(nil);
+      Main.OpenFile('models/makepcb/pisca_555_roteado.mpcb');Main.Show;
+      for I:=1 to 30 do begin Application.ProcessMessages;Sleep(10);end;
+      with Main.PCBEditor do
+        Check(Visible and (Doc.BoardW*Viewport.Scale<=ClientWidth) and (Doc.BoardH*Viewport.Scale<=ClientHeight) and
+          ((Doc.BoardW*Viewport.Scale>ClientWidth/2) or (Doc.BoardH*Viewport.Scale>ClientHeight/2)),'MakePCB project opens fitted in the view');
+      Check((Pos('CONTORNO',Main.OutlineDXF)>0) and (Length(StringReplace(Main.OutlineDXF,'CIRCLE','',[rfReplaceAll]))=Length(Main.OutlineDXF)-6*Main.Project.Drills.HoleCount),'Outline DXF has every hole');
       WriteLn('PASS: five stages, theme, manual drawing, undo/redo, single Top/Bottom and double routing, DRC, roundtrip, components, CAM and per-face operations');
     finally Main.Free;Dialog.Free;Errors.Free;P.Free;Loaded.Free;Doc.Free;DeleteFile(FileName);end;
   except on E:Exception do begin WriteLn('FAIL: ',E.Message);Halt(1);end;end;

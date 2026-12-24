@@ -2,7 +2,7 @@ unit laserpcb_components;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
 uses Classes,SysUtils,Math,fpjson,jsonparser,makepcb_model,makepcb_library,
-  laserpcb_project,laserpcb_geom,laserpcb_gerber,laserpcb_excellon;
+  laserpcb_project,laserpcb_roles,laserpcb_geom,laserpcb_gerber,laserpcb_excellon;
 function LPSharedLibraryFile:string;
 function LPImportComponentLibrary(Lib:TMPLibrary;const FileName:string):Integer;
 procedure LPLoadComponentSet(Doc:TMPDocument;Lib:TMPLibrary;const Text:string);
@@ -70,7 +70,7 @@ begin
   finally Temp.Free;end;
 end;
 procedure LPApplyComponents(Doc:TMPDocument;Project:TLaserPCBProject);
-var Top,Bottom,SilkTop,SilkBottom,L:TLPGerberLayer;Holes,D:TLPDrillFile;
+var Top,Bottom,SilkTop,SilkBottom,MaskTop,MaskBottom,L:TLPGerberLayer;Holes,D:TLPDrillFile;
   I,J,Count:Integer;C:TMPComponent;B:TMPRect;Q:TMPPoint;P:TLPPath;
   Shape:TLPGShape;K:TMPSilk;
   procedure Stroke(const Local:TLPPath;Width:Double);
@@ -100,12 +100,24 @@ begin
   end;
   Top:=TLPGerberLayer.Create;Bottom:=TLPGerberLayer.Create;
   SilkTop:=TLPGerberLayer.Create;SilkBottom:=TLPGerberLayer.Create;
+  MaskTop:=TLPGerberLayer.Create;MaskBottom:=TLPGerberLayer.Create;
   Holes:=TLPDrillFile.Create;D:=TLPDrillFile.Create;
   try
     TLPGerberReader.LoadFromString(MPCopperGerber(Doc,mlTopCopper),Top);
     TLPGerberReader.LoadFromString(MPCopperGerber(Doc,mlBottomCopper),Bottom);
     Top.Transform(LPTranslate(Project.OriginX,Project.OriginY));
     Bottom.Transform(LPTranslate(Project.OriginX,Project.OriginY));
+    { mesma arte do Gerber: serigrafia de cima com referencias e textos, e mascaras }
+    TLPGerberReader.LoadFromString(MPSilkGerber(Doc),SilkTop);
+    { como no Gerber exportado: mascara so nas faces com cobre }
+    for I:=1 to Project.CopperLayerCount do
+      case Project.CopperSource(I).Role of
+        lrTopCopper:TLPGerberReader.LoadFromString(MPMaskGerber(Doc,True),MaskTop);
+        lrBottomCopper:TLPGerberReader.LoadFromString(MPMaskGerber(Doc,False),MaskBottom);
+      end;
+    SilkTop.Transform(LPTranslate(Project.OriginX,Project.OriginY));
+    MaskTop.Transform(LPTranslate(Project.OriginX,Project.OriginY));
+    MaskBottom.Transform(LPTranslate(Project.OriginX,Project.OriginY));
     for I:=0 to 1 do begin
       D.Clear;TLPExcellonReader.LoadFromString(MPDrillFile(Doc,I=0,Count),D);
       D.Plated:=I=0;for J:=0 to High(D.Tools) do D.Tools[J].Plated:=I=0;
@@ -113,7 +125,8 @@ begin
     end;
     Holes.Transform(LPTranslate(Project.OriginX,Project.OriginY));
     for I:=0 to Doc.ComponentCount-1 do begin
-      C:=Doc.Component(I);if C.Flipped then L:=SilkBottom else L:=SilkTop;
+      C:=Doc.Component(I);if not C.Flipped then Continue;
+      L:=SilkBottom;
       for J:=0 to High(C.Footprint.Silk) do begin
         K:=C.Footprint.Silk[J];P:=nil;
         case K.Kind of
@@ -124,7 +137,7 @@ begin
         Stroke(P,MP_SILK_WIDTH);
       end;
     end;
-    Project.SetComponentGeometry(Top,Bottom,SilkTop,SilkBottom,Holes,Doc.ToJSON);
-  finally D.Free;Holes.Free;SilkBottom.Free;SilkTop.Free;Bottom.Free;Top.Free;end;
+    Project.SetComponentGeometry(Top,Bottom,SilkTop,SilkBottom,MaskTop,MaskBottom,Holes,Doc.ToJSON);
+  finally D.Free;Holes.Free;MaskBottom.Free;MaskTop.Free;SilkBottom.Free;SilkTop.Free;Bottom.Free;Top.Free;end;
 end;
 end.

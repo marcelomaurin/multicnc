@@ -1,0 +1,11 @@
+Qtd;Valor;Componente;Referencias;Descricao
+1;"W04";"Ponte retificadora";"BR1";"Ponte DIL 4 pinos (W04)"
+2;"100nF";"Ceramico 0.1 pol";"C2, C3";"Capacitor ceramico, 2,54 mm"
+1;"1000uF 25V";"Eletrolitico 12.5 mm";"C1";"Eletrolitico radial, D12,5 mm, passo 5,0 mm"
+1;"10uF 16V";"Eletrolitico 5 mm";"C4";"Eletrolitico radial, D5 mm, passo 2,0 mm"
+1;"Verde";"LED 3 mm";"D1";"LED 3 mm, passo 2,54 mm (catodo quadrado)"
+1;"500mA";"Fusivel PTC";"F1";"Fusivel rearmavel (PTC) radial, passo 5,08 mm"
+1;"1K";"Resistor 0.4 pol";"R1";"Resistor 1/4 W, 10,2 mm"
+1;"ENTRADA";"Borne 2 vias";"TB1";"Borne de parafuso, passo 5,08 mm"
+1;"SAIDA 5V";"Borne 2 vias";"TB2";"Borne de parafuso, passo 5,08 mm"
+1;"7805";"TO-220";"U1";"TO-220 deitado/em pe, passo 2,54 mm (7805, TIP120)"

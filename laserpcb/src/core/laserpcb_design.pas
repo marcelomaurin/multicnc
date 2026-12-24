@@ -21,13 +21,27 @@ begin
   try S.LoadFromFile(FileName);Result:=S.Text;finally S.Free;end;
 end;
 
+{ face simples do MakePCB com cobre em cima (trilha, area, texto ou SMD): a
+  placa precisa das duas faces, senao esse cobre sumiria }
+function UsesTopCopper(Doc:TMPDocument):Boolean;
+var I:Integer;
+begin
+  Result:=True;
+  for I:=0 to Doc.TrackCount-1 do if Doc.Track(I).Layer=mlTopCopper then Exit;
+  for I:=0 to Doc.AreaCount-1 do if Doc.Area(I).Layer=mlTopCopper then Exit;
+  for I:=0 to Doc.TextCount-1 do if Doc.Text(I).Layer=mlTopCopper then Exit;
+  for I:=0 to Doc.ComponentCount-1 do
+    if Doc.Component(I).HasSMD and not Doc.Component(I).Flipped then Exit;
+  Result:=False;
+end;
+
 procedure LPOpenPCBDesign(const FileName:string;Lib:TMPLibrary;Project:TLaserPCBProject;Doc:TMPDocument);
 var Temp:TMPDocument;Data:TJSONData;Layers:Integer;SingleBottom:Boolean;Text:string;
 begin
   Text:=ReadDesignFile(FileName);Temp:=TMPDocument.Create;Data:=nil;
   try
     Temp.FromJSON(Text,@Lib.Resolve);Data:=GetJSON(Text);
-    Layers:=TJSONObject(Data).Get('laserpcb_layers',1+Ord(Temp.DoubleSided));
+    Layers:=TJSONObject(Data).Get('laserpcb_layers',1+Ord(Temp.DoubleSided or UsesTopCopper(Temp)));
     SingleBottom:=TJSONObject(Data).Get('laserpcb_single_bottom',True);
     if IsNan(Temp.BoardW) or IsInfinite(Temp.BoardW) or IsNan(Temp.BoardH) or IsInfinite(Temp.BoardH) or
       (Temp.BoardW<=0) or (Temp.BoardH<=0) or (Layers<1) or (Layers>64) or

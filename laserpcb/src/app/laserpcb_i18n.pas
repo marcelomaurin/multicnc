@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  LASERPCB_I18N_TR: array[0..734] of TTrEntry = (
+  LASERPCB_I18N_TR: array[0..745] of TTrEntry = (
     (S: (
       'Cancelar',
       'Cancel',
@@ -9568,6 +9568,149 @@ const
       'अमान्य बिंदु सूचकांक',
       '点のインデックスが無効です',
       'فهرس النقطة غير صالح'
+    )),
+    (S: (
+      'Exportar',
+      'Export',
+      'Exportar',
+      'Esporta',
+      'Exporter',
+      'Exportieren',
+      'Экспорт',
+      '导出',
+      'निर्यात करें',
+      'エクスポート',
+      'تصدير'
+    )),
+    (S: (
+      'Ferramentas',
+      'Tools',
+      'Herramientas',
+      'Strumenti',
+      'Outils',
+      'Werkzeuge',
+      'Инструменты',
+      '工具',
+      'उपकरण',
+      'ツール',
+      'أدوات'
+    )),
+    (S: (
+      'Sobre',
+      'About',
+      'Acerca de',
+      'Informazioni',
+      'À propos',
+      'Über',
+      'О программе',
+      '关于',
+      'परिचय',
+      'バージョン情報',
+      'حول'
+    )),
+    (S: (
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics',
+      'MultiPhysics'
+    )),
+    (S: (
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter',
+      'MakeRouter'
+    )),
+    (S: (
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2',
+      'MNote2'
+    )),
+    (S: (
+      'Contorno e furos (*.dxf)|*.dxf',
+      'Outline and holes (*.dxf)|*.dxf',
+      'Contorno y taladros (*.dxf)|*.dxf',
+      'Contorno e fori (*.dxf)|*.dxf',
+      'Contour et trous (*.dxf)|*.dxf',
+      'Umriss und Bohrungen (*.dxf)|*.dxf',
+      'Контур и отверстия (*.dxf)|*.dxf',
+      '轮廓和孔 (*.dxf)|*.dxf',
+      'रूपरेखा और छेद (*.dxf)|*.dxf',
+      '外形と穴 (*.dxf)|*.dxf',
+      'المحيط والثقوب (*.dxf)|*.dxf'
+    )),
+    (S: (
+      'Contorno e furos abertos no MakeRouter.',
+      'Outline and holes opened in MakeRouter.',
+      'Contorno y taladros abiertos en MakeRouter.',
+      'Contorno e fori aperti in MakeRouter.',
+      'Contour et trous ouverts dans MakeRouter.',
+      'Umriss und Bohrungen in MakeRouter geöffnet.',
+      'Контур и отверстия открыты в MakeRouter.',
+      '轮廓和孔已在 MakeRouter 中打开。',
+      'रूपरेखा और छेद MakeRouter में खोले गए।',
+      '外形と穴を MakeRouter で開きました。',
+      'فُتح المحيط والثقوب في MakeRouter.'
+    )),
+    (S: (
+      'Crie ou importe uma placa antes de exportar o contorno.',
+      'Create or import a board before exporting the outline.',
+      'Cree o importe una placa antes de exportar el contorno.',
+      'Crea o importa una scheda prima di esportare il contorno.',
+      'Créez ou importez une carte avant d''exporter le contour.',
+      'Erstellen oder importieren Sie vor dem Export des Umrisses eine Platine.',
+      'Создайте или импортируйте плату перед экспортом контура.',
+      '导出轮廓前请先创建或导入电路板。',
+      'रूपरेखा निर्यात करने से पहले बोर्ड बनाएं या आयात करें।',
+      '外形をエクスポートする前に基板を作成またはインポートしてください。',
+      'أنشئ لوحة أو استوردها قبل تصدير المحيط.'
+    )),
+    (S: (
+      'Placa aberta no MultiPhysics.',
+      'Board opened in MultiPhysics.',
+      'Placa abierta en MultiPhysics.',
+      'Scheda aperta in MultiPhysics.',
+      'Carte ouverte dans MultiPhysics.',
+      'Platine in MultiPhysics geöffnet.',
+      'Плата открыта в MultiPhysics.',
+      '电路板已在 MultiPhysics 中打开。',
+      'बोर्ड MultiPhysics में खोला गया।',
+      '基板を MultiPhysics で開きました。',
+      'فُتحت اللوحة في MultiPhysics.'
+    )),
+    (S: (
+      'Este projeto nao tem circuito: Gerber e SVG nao dizem quais sao os componentes. Abra a placa do MakePCB (.mpcb) ou desen' + 'he o circuito.',
+      'This project has no circuit: Gerber and SVG do not say which components there are. Open the MakePCB board (.mpcb) or dra' + 'w the circuit.',
+      'Este proyecto no tiene circuito: Gerber y SVG no indican cuáles son los componentes. Abra la placa de MakePCB (.mpcb) o ' + 'dibuje el circuito.',
+      'Questo progetto non ha un circuito: Gerber e SVG non indicano quali sono i componenti. Apri la scheda di MakePCB (.mpcb)' + ' o disegna il circuito.',
+      'Ce projet n''a pas de circuit : Gerber et SVG n''indiquent pas les composants. Ouvrez la carte MakePCB (.mpcb) ou dessin' + 'ez le circuit.',
+      'Dieses Projekt hat keine Schaltung: Gerber und SVG nennen die Bauteile nicht. Öffnen Sie die MakePCB-Platine (.mpcb) ode' + 'r zeichnen Sie die Schaltung.',
+      'В этом проекте нет схемы: Gerber и SVG не содержат сведений о компонентах. Откройте плату MakePCB (.mpcb) или нарисуйте ' + 'схему.',
+      '此项目没有电路：Gerber 和 SVG 不包含元件信息。请打开 MakePCB 电路板 (.mpcb) 或绘制电路。',
+      'इस प्रोजेक्ट में सर्किट नहीं है: Gerber और SVG घटकों की जानकारी नहीं देते। MakePCB बोर्ड (.mpcb) खोलें या सर्किट बनाएं।',
+      'このプロジェクトには回路がありません。Gerber と SVG には部品情報がありません。MakePCB の基板 (.mpcb) を開くか、回路を描いてください。',
+      'لا يحتوي هذا المشروع على دائرة: لا يحدد Gerber وSVG المكونات. افتح لوحة MakePCB (.mpcb) أو ارسم الدائرة.'
     ))
   );
 

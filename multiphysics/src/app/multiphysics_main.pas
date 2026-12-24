@@ -23,7 +23,7 @@ uses
   multiphysics_machine_faults, multiphysics_netlist, multiphysics_units,
   multiphysics_view3d, multiphysics_chart, multiphysics_assembly_import, multiphysics_coupling,
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
-  multiphysics_stl, multiphysics_ccx, multiphysics_cfd, Process;
+  multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, Process;
 
 const
   STEP_COUNT = 10;
@@ -153,6 +153,8 @@ type
     LbMachine: TLabel;
     { 9 circuito }
     MmNetlist: TMemo;
+    Station: TBoardStation;       { placa do MakePCB/LaserPCB com o programa rodando }
+    ShowNetlist: Boolean;         { centro mostra o grafico da netlist, nao a placa }
     { 10 ambiente }
     Scenario: TSimulationScenario;
     CbEnv: TComboBox;
@@ -248,6 +250,9 @@ type
     procedure MachineClearFaultsClick(Sender: TObject);
     procedure RuntimeToFEMClick(Sender: TObject);
     procedure CircuitSolveClick(Sender: TObject);
+    procedure BoardStatus(const S: string);
+    procedure OpenBoardFile(const FN: string);
+    procedure BoardShowClick(Sender: TObject);
     procedure EnvChange(Sender: TObject);
     procedure EstimateClick(Sender: TObject);
     procedure FloatTestClick(Sender: TObject);
@@ -259,6 +264,7 @@ type
     procedure SetBadge(const ACaption: string; AColor: TColor);
   public
     procedure ApplySuiteContext(const Ctx: TSuiteContext);
+    property BoardStation: TBoardStation read Station;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
   end;
@@ -450,7 +456,6 @@ begin
   Pages.Align := alRight;
   Pages.Width := 340;
   Pages.ShowTabs := False;
-  BuildPages;
 
   Work := TPanel.Create(Self);
   Work.Parent := Self;
@@ -492,6 +497,7 @@ begin
   Chart.Parent := Work;
   Chart.Align := alClient;
   Chart.Visible := False;
+  BuildPages;      { a etapa Circuito tambem monta a placa dentro de Work }
 
   Log.Lines.Add('MultiPhysics 0.2.2: FEM proprio (TET4/TET10) estatico, termico, termomecanico e modal;');
   Log.Lines.Add('escoamento externo 3D (Lattice Boltzmann), sistema eletromecanico, CNC virtual e circuitos (ESTIMATIVA).');
@@ -522,7 +528,7 @@ begin
   begin
     if SameText(ExtractFileExt(Ctx.FileName), MPHYS_EXT) then LoadProjectFile(Ctx.FileName)
     else if SameText(ExtractFileExt(Ctx.FileName), '.massembly') then ImportAssemblyFile(Ctx.FileName)
-    else if SameText(ExtractFileExt(Ctx.FileName), '.massembly') then ImportAssemblyFile(Ctx.FileName)
+    else if IsBoardFile(Ctx.FileName) or IsFirmwareFile(Ctx.FileName) then OpenBoardFile(Ctx.FileName)
     else if SameText(ExtractFileExt(Ctx.FileName), '.stl') then InspectSTLFile(Ctx.FileName)
     else SetStatus('Formato de arquivo nao suportado: ' + ExtractFileExt(Ctx.FileName));
   end
@@ -1135,17 +1141,52 @@ begin
 end;
 
 procedure TMultiPhysicsForm.BuildCircuitPage(S: TScrollBox);
+var
+  Y: Integer;
 begin
-  Lbl(S, 'Netlist (estilo SPICE): R, C, L, V (DC ou SIN), I, D, M (NMOS), .tran passo fim, .probe nos', 16, 44, 290, 36);
+  Station := TBoardStation.CreateStation(Self, S, Work, 44, Y);
+  Station.OnStatus := @BoardStatus;
+  Lbl(S, 'Circuito por netlist', 16, Y, 180, 20).Font.Style := [fsBold];
+  Btn(S, 'Ver placa', 206, Y - 6, 100, 28, sikEye, @BoardShowClick);
+  Dec(Y, 16);
+  Lbl(S, 'Netlist (estilo SPICE): R, C, L, V (DC ou SIN), I, D, M (NMOS), .tran passo fim, .probe nos', 16, Y + 44, 290, 36);
   MmNetlist := TMemo.Create(Self);
   MmNetlist.Parent := S;
-  MmNetlist.SetBounds(16, 84, 290, 260);
+  MmNetlist.SetBounds(16, Y + 84, 290, 260);
   MmNetlist.Font.Name := 'Consolas';
   MmNetlist.ScrollBars := ssAutoBoth;
   MmNetlist.Text := DEMO_NETLIST;
-  Btn(S, 'Resolver circuito', 16, 352, 290, 32, sikPlay, @CircuitSolveClick);
+  Btn(S, 'Resolver circuito', 16, Y + 352, 290, 32, sikPlay, @CircuitSolveClick);
   Lbl(S, 'MNA com Newton-Raphson (diodo, NMOS) e transitorio trapezoidal. O transitorio parte de capacitores descarregados.',
-    16, 394, 290, 60);
+    16, Y + 394, 290, 60);
+end;
+
+procedure TMultiPhysicsForm.BoardStatus(const S: string);
+begin
+  if (StatusLabel <> nil) and not FUpdating then SetStatus(S);
+end;
+
+procedure TMultiPhysicsForm.BoardShowClick(Sender: TObject);
+begin
+  ShowNetlist := False;
+  ShowStep(8);
+end;
+
+{ placa (.mpcb, .lpcb) ou programa (.hex, firmware.msfw.json) }
+procedure TMultiPhysicsForm.OpenBoardFile(const FN: string);
+begin
+  ShowNetlist := False;
+  ShowStep(8);
+  try
+    if IsBoardFile(FN) then Station.LoadBoard(FN) else Station.LoadProgram(FN);
+    Log.Lines.Add('Aberto na etapa Circuito: ' + FN);
+  except
+    on E: Exception do
+    begin
+      Log.Lines.Add('Erro ao abrir ' + FN + ': ' + E.Message);
+      SetStatus(E.Message);
+    end;
+  end;
 end;
 
 procedure TMultiPhysicsForm.BuildEnvironmentPage(S: TScrollBox);
@@ -1200,8 +1241,9 @@ begin
     if K = I then Nav[K].SetLook(sbsSolid, clSuitePrimary, StepIcon(K))
     else Nav[K].SetLook(sbsSoft, clSuitePrimary, StepIcon(K));
   Pages.ActivePageIndex := I;
-  Chart.Visible := I in [6, 7, 8];
-  View.Visible := not Chart.Visible;
+  Station.Center.Visible := (I = 8) and not ShowNetlist;
+  Chart.Visible := (I in [6, 7]) or ((I = 8) and ShowNetlist);
+  View.Visible := not (I in [6, 7, 8]);
   ViewBar.Visible := View.Visible;
   if I = 2 then ShowMarks;
   if I = 5 then ShowResultField;
@@ -1820,9 +1862,15 @@ begin
   if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
   D := TOpenDialog.Create(Self);
   try
-    D.Filter := 'Projeto MultiPhysics (*.mphys)|*.mphys|Todos os arquivos|*.*';
+    D.Filter := 'Projeto MultiPhysics (*.mphys)|*.mphys|Placa ou programa (*.mpcb;*.lpcb;*.hex;*.msfw.json)|*.mpcb;*.lpcb;*.hex;*.msfw.json|Todos os arquivos|*.*';
     if D.Execute then
     begin
+      { a placa nao faz parte do projeto: ele continua aberto }
+      if IsBoardFile(D.FileName) or IsFirmwareFile(D.FileName) then
+      begin
+        OpenBoardFile(D.FileName);
+        Exit;
+      end;
       if P.Modified and (MessageDlg('Abrir projeto', 'Descartar as alteracoes do projeto atual?',
         mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
       LoadProjectFile(D.FileName);
@@ -3199,6 +3247,8 @@ var
   R: TNetlistResult;
   I, K, Stride: Integer;
 begin
+  ShowNetlist := True;
+  ShowStep(8);
   R := RunNetlist(MmNetlist.Text);
   try
     Log.Lines.Add('--- Circuito ---');

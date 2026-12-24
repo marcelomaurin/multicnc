@@ -1,0 +1,12 @@
+Qtd;Valor;Componente;Referencias;Descricao
+1;"100nF";"Ceramico 0.1 pol";"C1";"Capacitor ceramico, 2,54 mm"
+1;"100uF";"Eletrolitico 6.3 mm";"C2";"Eletrolitico radial, D6,3 mm, passo 2,5 mm"
+2;"Branco";"LED 5 mm";"D1, D2";"LED 5 mm, passo 2,54 mm (catodo quadrado)"
+1;"GL5528";"LDR";"LDR1";"Fotoresistor (ORP12), 5,08 mm"
+1;"BC548";"TO-92";"Q1";"Transistor TO-92 (E B C), passo 2,54 mm"
+2;"10K";"Resistor 0.4 pol";"R1, R2";"Resistor 1/4 W, 10,2 mm"
+2;"100R";"Resistor 0.4 pol";"R4, R5";"Resistor 1/4 W, 10,2 mm"
+1;"2K2";"Resistor 0.4 pol";"R3";"Resistor 1/4 W, 10,2 mm"
+1;"5V";"Borne 2 vias";"TB1";"Borne de parafuso, passo 5,08 mm"
+1;"PIC12F675";"PIC12F675 (DIP-8)";"U1";"PIC 8 bits, 1,75 KB flash, ADC"
+1;"10K";"Trimpot";"VR1";"Trimpot horizontal, 3 pinos"

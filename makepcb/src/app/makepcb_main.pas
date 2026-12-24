@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Grids,
-  Dialogs, Graphics, LCLType, makepcb_model, makepcb_library, makepcb_render,
+  Dialogs, Graphics, Menus, LCLType, makepcb_model, makepcb_library, makepcb_render,
   makepcb_editor, makepcb_gallery, makepcb_select, makepcb_fpeditor, makepcb_schematic,
   makepcb_schedit, makepcb_print, multisuite_controls, multisuite_icons, multisuite_types;
 
@@ -91,7 +91,9 @@ type
     procedure RefreshSelection(Sender: TObject);
     procedure RefreshInfo;
     procedure RefreshBOM;
+    procedure AppActivated(Sender: TObject);
     procedure DocChanged(Sender: TObject);
+    procedure FabOptionChanged(Sender: TObject);
     procedure EditorStatus(Sender: TObject; const S: string);
     procedure GalleryPick(Sender: TObject; FP: TMPFootprint);
     procedure CategoryChanged(Sender: TObject);
@@ -128,6 +130,14 @@ type
     procedure OpenRouterClick(Sender: TObject);
     { exporta se preciso e abre a pasta Gerber na ferramenta da suite }
     procedure OpenInTool(AID: TSuiteToolID; const AName: string);
+    procedure LaunchFile(AID: TSuiteToolID; const AName, Artifact: string);
+    procedure BuildMenu;
+    procedure PhysicsClick(Sender: TObject);
+    procedure ExportRouterClick(Sender: TObject);
+    procedure AboutClick(Sender: TObject);
+    procedure ExitClick(Sender: TObject);
+    function EnsureSaved: Boolean;
+    function EnsureExported: Boolean;
     procedure SaveBOMClick(Sender: TObject);
     procedure SaveArtworkClick(Sender: TObject);
     procedure PrintClick(Sender: TObject);
@@ -145,6 +155,11 @@ type
     procedure SetNewTarget(const FN: string);
     { exporta para Folder; devolve a lista de arquivos }
     procedure ExportTo(const Folder: string; Files: TStrings);
+    { pasta da ultima exportacao; vazia quando a placa mudou depois dela }
+    property ExportDir: string read FExportDir;
+    { o que a ferramenta recebe: o LaserPCB, o projeto .mpcb (editavel); as
+      outras, a pasta Gerber/Excellon. Vazio = o usuario cancelou }
+    function ArtifactFor(AID: TSuiteToolID): string;
     { acoes usadas pelos testes e pela linha de comando }
     procedure LoadExample;
     procedure AutoRoute;
@@ -160,7 +175,7 @@ type
 
 implementation
 
-uses makepcb_gerber, makepcb_route, makepcb_drc, makepcb_bom, makepcb_board3d, makepcb_view3d, multisuite_numfmt,
+uses fileinfo, versiontypes, makepcb_outlinedxf, makepcb_gerber, makepcb_route, makepcb_drc, makepcb_bom, makepcb_board3d, makepcb_view3d, multisuite_numfmt,
   multisuite_registry, multisuite_launcher, multisuite_context;
 
 function FmtNum(V: Double; D: Integer): string;
@@ -255,7 +270,7 @@ begin
   KeyPreview := True;
   Lib := MakePCBLibrary;
   try
-    if Lib.UserCount = 0 then Lib.LoadUserFile(MPUserLibraryFile);
+    Lib.SyncUserFile(MPUserLibraryFile);
   except
     { biblioteca pessoal corrompida nao impede abrir o programa }
   end;
@@ -263,6 +278,7 @@ begin
   Sch := TMPSchematic.Create;
   FUpdating := True;
   BuildUI;
+  Application.AddOnActivateHandler(@AppActivated);
   Editor.Doc := Doc;
   FUpdating := False;
   RefreshAll;
@@ -271,13 +287,115 @@ begin
   OnCloseQuery := @FormCloseQuery;
 end;
 
+{ ao voltar para o programa: componentes criados ou apagados no LaserPCB }
+procedure TMakePCBForm.AppActivated(Sender: TObject);
+begin
+  if not Lib.UserFileChanged(MPUserLibraryFile) then Exit;
+  try
+    Lib.SyncUserFile(MPUserLibraryFile);
+  except
+    Exit;   { o outro programa pode estar gravando: tenta na proxima vez }
+  end;
+  RefreshCategories;
+  CategoryChanged(nil);
+  Gallery.Reload;
+end;
+
 destructor TMakePCBForm.Destroy;
 begin
+  Application.RemoveOnActivateHandler(@AppActivated);
   if Editor <> nil then Editor.Doc := nil;
   if SchEditor <> nil then SchEditor.SetSchematic(nil);
   Sch.Free;
   Doc.Free;
   inherited Destroy;
+end;
+
+{ barra: Arquivo, Exportar, Sobre e Sair }
+procedure TMakePCBForm.BuildMenu;
+var
+  Main: TMainMenu;
+  Root: TMenuItem;
+
+  function Item(AParent: TMenuItem; const ACaption: string; Handler: TNotifyEvent;
+    Key: TShortCut = 0): TMenuItem;
+  begin
+    Result := TMenuItem.Create(Main);
+    Result.Caption := ACaption;
+    Result.OnClick := Handler;
+    Result.ShortCut := Key;
+    if AParent = nil then Main.Items.Add(Result) else AParent.Add(Result);
+  end;
+
+begin
+  Main := TMainMenu.Create(Self);
+  Root := Item(nil, 'Arquivo', nil);
+  Item(Root, 'Novo', @NewClick, ShortCut(VK_N, [ssCtrl]));
+  Item(Root, 'Abrir...', @OpenClick, ShortCut(VK_O, [ssCtrl]));
+  Item(Root, 'Salvar', @SaveClick, ShortCut(VK_S, [ssCtrl]));
+  Item(Root, 'Salvar como...', @SaveAsClick, ShortCut(VK_S, [ssCtrl, ssShift]));
+  Root := Item(nil, 'Exportar', nil);
+  Item(Root, 'MultiPhysics', @PhysicsClick);
+  Item(Root, 'MakeRouter', @ExportRouterClick);
+  { desligado ate o MNote2 da suite saber receber a placa }
+  Item(Root, 'MNote2', nil).Enabled := False;
+  Item(nil, 'Sobre', @AboutClick);
+  Item(nil, 'Sair', @ExitClick);
+  Menu := Main;
+end;
+
+{ analise das ligacoes e programa rodando na placa }
+procedure TMakePCBForm.PhysicsClick(Sender: TObject);
+begin
+  OpenInTool(stiMultiPhysics, 'MultiPhysics');
+end;
+
+{ contorno e furos em DXF, abertos no MakeRouter }
+procedure TMakePCBForm.ExportRouterClick(Sender: TObject);
+var
+  D: TSaveDialog;
+  S: TStringList;
+begin
+  D := TSaveDialog.Create(Self);
+  S := TStringList.Create;
+  try
+    D.Filter := 'Contorno e furos (*.dxf)|*.dxf';
+    D.DefaultExt := 'dxf';
+    D.FileName := BaseName + '-contorno.dxf';
+    D.Options := D.Options + [ofOverwritePrompt];
+    if not D.Execute then Exit;
+    try
+      S.Text := MPDocumentDXF(Doc);
+      S.SaveToFile(D.FileName);
+      LaunchFile(stiMakeRouter, 'MakeRouter', ExpandFileName(D.FileName));
+    except
+      on E: Exception do ShowError(E);
+    end;
+  finally
+    S.Free;
+    D.Free;
+  end;
+end;
+
+procedure TMakePCBForm.AboutClick(Sender: TObject);
+var
+  V: TVersionQuad;
+  Version: string;
+begin
+  Version := '';
+  try
+    if GetProgramVersion(V) then Version := VersionQuadToStr(V);
+  except
+  end;
+  MessageDlg('Sobre o MakePCB', 'MakePCB - Maurinsoft / MultiSuite' + LineEnding +
+    'Projeto de placas de circuito impresso.' + LineEnding + LineEnding +
+    'Versao: ' + Version + LineEnding + 'Compilacao: ' + {$I %DATE%} + ' ' + {$I %TIME%} + LineEnding +
+    'Executavel: ' + ParamStr(0), mtInformation, [mbOK], 0);
+end;
+
+procedure TMakePCBForm.ExitClick(Sender: TObject);
+begin
+  Close;
 end;
 
 procedure TMakePCBForm.BuildUI;
@@ -295,6 +413,7 @@ begin
   Header := TSuiteHeader.Create(Self);
   Header.Parent := Self; Header.Align := alTop; Header.Height := 72;
   Header.Setup('MakePCB', 'Projeto de placas do zero  /  MultiSuite', sikMakePCB);
+  BuildMenu;
 
   { rodape }
   Footer := TPanel.Create(Self);
@@ -309,7 +428,7 @@ begin
   ExportButton := Button(Footer, 'Exportar Gerber', 0, 15, 180, sikExport, @ExportClick);
   ExportButton.SetLook(sbsSolid, clSuitePrimary, sikExport);
   OpenLaserButton := Button(Footer, 'Abrir no LaserPCB', 0, 15, 200, sikLaserPCB, @OpenLaserClick);
-  OpenLaserButton.Enabled := False;
+  OpenLaserButton.Hint := 'Envia o projeto da placa (.mpcb), que continua editavel no LaserPCB'; OpenLaserButton.ShowHint := True;
   OpenRouterButton := Button(Footer, 'Abrir no RouterPCB', 0, 15, 210, sikRouterPCB, @OpenRouterClick);
   OpenRouterButton.Enabled := False;
 
@@ -487,13 +606,15 @@ begin
           BOMGrid.Options := BOMGrid.Options - [goEditing, goRangeSelect] + [goRowSelect];
           BOMGrid.ScrollBars := ssAutoVertical;
           Button(Scroll, 'Salvar lista (CSV)', 16, 302, 290, sikSave, @SaveBOMClick);
-          LabelAt(Scroll, 'ARQUIVOS PARA LASERPCB / ROUTERPCB', 16, 352, 290, 18).Font.Style := [fsBold];
+          LabelAt(Scroll, 'ARQUIVOS PARA ROUTERPCB / FABRICA', 16, 352, 290, 18).Font.Style := [fsBold];
           OptSilk := TCheckBox.Create(Self); OptSilk.Parent := Scroll;
           OptSilk.SetBounds(16, 376, 290, 24); OptSilk.Caption := 'Serigrafia (F_Silkscreen)'; OptSilk.Checked := True;
           OptMask := TCheckBox.Create(Self); OptMask.Parent := Scroll;
           OptMask.SetBounds(16, 402, 290, 24); OptMask.Caption := 'Mascara de solda (F/B_Mask)'; OptMask.Checked := True;
           OptTop := TCheckBox.Create(Self); OptTop.Parent := Scroll;
           OptTop.SetBounds(16, 428, 290, 24); OptTop.Caption := 'Cobre superior mesmo em face simples';
+          OptSilk.OnChange := @FabOptionChanged; OptMask.OnChange := @FabOptionChanged;
+          OptTop.OnChange := @FabOptionChanged;
           LabelAt(Scroll, 'Gerber RS-274X (X2) + Excellon (PTH/NPTH), nomes no padrao KiCad: LaserPCB e RouterPCB reconhecem cada camada sozinhos.',
             16, 458, 290, 56);
           B := Button(Scroll, 'Exportar Gerber + Excellon', 16, 518, 290, sikExport, @ExportClick);
@@ -822,8 +943,16 @@ begin
     FabSummary.Caption := FabSummary.Caption + #10'Ultima exportacao:'#10 + FExportDir;
 end;
 
+procedure TMakePCBForm.FabOptionChanged(Sender: TObject);
+begin
+  FExportDir := '';
+  RefreshBOM;
+end;
+
 procedure TMakePCBForm.DocChanged(Sender: TObject);
 begin
+  { os Gerber exportados sao da versao anterior: OpenInTool exporta de novo }
+  FExportDir := '';
   Editor.SetIssues(nil);
   State.Caption := 'Nao verificado'; State.DotColor := clSuiteWarning;
   RefreshSelection(nil);
@@ -920,8 +1049,7 @@ begin
   if FP = nil then Exit;
   try
     Name_ := FP.Name;
-    Lib.AddUser(FP);   { substitui no lugar se ja existir }
-    Lib.SaveUserFile(MPUserLibraryFile);
+    Lib.StoreUser(FP, MPUserLibraryFile);   { substitui no lugar se ja existir }
     RefreshCategories;
     CategoryBox.ItemIndex := Max(0, CategoryBox.Items.IndexOf(MP_USER_CATEGORY));
     CategoryChanged(nil);
@@ -968,8 +1096,7 @@ begin
   if MessageDlg('MakePCB', 'Apagar "' + FP.Name + '" de Meus componentes?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
   Editor.SetPlaceFootprint(nil);
   Editor.Tool := etSelect;
-  Lib.RemoveUser(FP.Name);
-  Lib.SaveUserFile(MPUserLibraryFile);
+  Lib.DeleteUser(FP.Name, MPUserLibraryFile);
   Gallery.Reload;
   SyncTools;
 end;
@@ -1084,7 +1211,6 @@ begin
   if not ConfirmDiscard then Exit;
   Doc.Clear;
   FFileName := ''; FExportDir := '';
-  OpenLaserButton.Enabled := False;
   OpenRouterButton.Enabled := False;
   Editor.ClearHistory;
   Editor.Select(selNone, -1);
@@ -1103,7 +1229,6 @@ begin
   MPAstableSchematic(Sch);
   Doc.SchematicJSON := Sch.ToJSON;
   FFileName := ''; FExportDir := '';
-  OpenLaserButton.Enabled := False;
   OpenRouterButton.Enabled := False;
   Editor.ClearHistory;
   Editor.Select(selNone, -1);
@@ -1120,7 +1245,6 @@ begin
   try
     Doc.LoadFromFile(FN, @Lib.Resolve);
     FFileName := FN; FExportDir := '';
-    OpenLaserButton.Enabled := False;
     OpenRouterButton.Enabled := False;
     Editor.ClearHistory;
     Editor.Select(selNone, -1);
@@ -1308,6 +1432,7 @@ procedure TMakePCBForm.ExportTo(const Folder: string; Files: TStrings);
 var
   O: TMPFabOptions;
 begin
+  FExportDir := '';   { se a exportacao falhar no meio, a pasta nao vale }
   O := MPDefaultFabOptions(Folder, BaseName);
   O.Silkscreen := OptSilk.Checked;
   O.SolderMask := OptMask.Checked;
@@ -1345,7 +1470,6 @@ begin
     Files := TStringList.Create;
     try
       ExportTo(Folder, Files);
-      OpenLaserButton.Enabled := True;
       OpenRouterButton.Enabled := True;
       Status.Caption := Format('%d arquivos em %s', [Files.Count, Folder]);
       RefreshBOM;
@@ -1370,18 +1494,49 @@ begin
   OpenInTool(stiRouterPCB, 'RouterPCB');
 end;
 
+function TMakePCBForm.EnsureSaved: Boolean;
+begin
+  if (FFileName <> '') and FileExists(FFileName) then
+  begin
+    if not (Editor.Modified or SchEditor.Modified) then Exit(True);
+    if MessageDlg('MakePCB', 'A placa tem alteracoes. Salvar para continuar?',
+      mtConfirmation, [mbYes, mbCancel], 0) <> mrYes then Exit(False);
+  end;
+  SaveClick(nil);
+  Result := (FFileName <> '') and FileExists(FFileName) and not (Editor.Modified or SchEditor.Modified);
+end;
+
+function TMakePCBForm.EnsureExported: Boolean;
+begin
+  if (FExportDir = '') or not DirectoryExists(FExportDir) then ExportClick(nil);
+  Result := (FExportDir <> '') and DirectoryExists(FExportDir);
+end;
+
+function TMakePCBForm.ArtifactFor(AID: TSuiteToolID): string;
+begin
+  Result := '';
+  if AID in [stiLaserPCB, stiMultiPhysics] then
+  begin
+    if EnsureSaved then Result := ExpandFileName(FFileName);
+  end
+  else if EnsureExported then Result := FExportDir;
+end;
+
 procedure TMakePCBForm.OpenInTool(AID: TSuiteToolID; const AName: string);
+var
+  Artifact: string;
+begin
+  Artifact := ArtifactFor(AID);
+  if Artifact <> '' then LaunchFile(AID, AName, Artifact);
+end;
+
+procedure TMakePCBForm.LaunchFile(AID: TSuiteToolID; const AName, Artifact: string);
 var
   Registry: TSuiteRegistry;
   Root, Err, Candidate: string;
   C: TSuiteContext;
   I: Integer;
 begin
-  if (FExportDir = '') or not DirectoryExists(FExportDir) then
-  begin
-    ExportClick(nil);
-    if (FExportDir = '') or not DirectoryExists(FExportDir) then Exit;
-  end;
   Registry := TSuiteRegistry.Create;
   try
     try
@@ -1398,7 +1553,7 @@ begin
         Candidate := ExtractFileDir(ExcludeTrailingPathDelimiter(Candidate));
       end;
       if not TSuiteLauncher.LaunchArtifact(Registry.Tool(Registry.Find(AID)), Root,
-        C.ProjectRoot, FExportDir, Err) then
+        C.ProjectRoot, Artifact, Err) then
         raise Exception.Create(Err);
       Status.Caption := 'Placa aberta no ' + AName + '.';
     except
@@ -1724,9 +1879,6 @@ begin
     case Key of
       VK_Z: begin UndoClick(nil); Key := 0; end;
       VK_Y: begin RedoClick(nil); Key := 0; end;
-      VK_S: begin SaveClick(nil); Key := 0; end;
-      VK_O: begin OpenClick(nil); Key := 0; end;
-      VK_N: begin NewClick(nil); Key := 0; end;
     end;
 end;
 

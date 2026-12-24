@@ -23,6 +23,7 @@ type
     FItems: TList;
     FRemoved: TList;     { removidos da galeria, mas ainda podem estar na placa }
     FCategories: TStringList;
+    FUserStamp, FSharedError: string;
     function Add(const AName, ACategory, ADesc, APrefix, AValue: string): TMPFootprint;
     procedure Build;
     procedure Axial(const AName, ADesc: string; PitchIn: Double; Kind: TMPBodyKind;
@@ -79,10 +80,25 @@ type
     function UserCount: Integer;
     procedure LoadUserFile(const FileName: string);
     procedure SaveUserFile(const FileName: string);
+    { MakePCB e LaserPCB abertos juntos usam o mesmo arquivo: SyncUserFile traz o
+      que o outro gravou ou apagou; StoreUser e DeleteUser releem antes de gravar,
+      para um nao apagar o componente criado no outro }
+    procedure SyncUserFile(const FileName: string);
+    procedure StoreUser(FP: TMPFootprint; const FileName: string);
+    procedure DeleteUser(const AName, FileName: string);
+    function UserFileChanged(const FileName: string): Boolean;
+    { biblioteca completa num unico JSON, comum a todos os programas }
+    procedure LoadSharedFile(const FileName: string);
+    procedure SaveSharedFile(const FileName: string);
+    { copia de Other o que falta aqui (menos os componentes do usuario) }
+    procedure KeepExtras(Other: TMPLibrary);
+    { erro ao ler o JSON comum (fica a lista interna); vazio = sem erro }
+    property SharedError: string read FSharedError;
   end;
 
 const
   MP_USER_CATEGORY = 'Meus componentes';
+  MP_SHARED_FILE = 'componentes_pcb.json';
   MP_GROUP_ORDER: array[0..22] of string = ('Resistores', 'Capacitores', 'Protecao',
     'Diodos e LEDs', 'Transistores', 'Circuitos integrados', 'Microcontroladores',
     'Processadores e perifericos',
@@ -97,6 +113,8 @@ const
 function MakePCBLibrary: TMPLibrary;
 { arquivo padrao da biblioteca do usuario }
 function MPUserLibraryFile: string;
+{ JSON comum: ao lado do executavel ou, nos fontes, em bin/. Vazio = nao achou }
+function MPSharedLibraryFile: string;
 
 implementation
 
@@ -107,12 +125,49 @@ begin
   Result := IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'makepcb_componentes.json';
 end;
 
+function MPSharedLibraryFile: string;
+var
+  Dir, Parent: string;
+begin
+  Dir := ExtractFileDir(ExpandFileName(ParamStr(0)));
+  Result := IncludeTrailingPathDelimiter(Dir) + MP_SHARED_FILE;
+  if FileExists(Result) then Exit;
+  repeat
+    Result := IncludeTrailingPathDelimiter(Dir) + 'bin' + PathDelim + MP_SHARED_FILE;
+    if FileExists(Result) then Exit;
+    Parent := ExtractFileDir(Dir);
+    if Parent = Dir then Break;
+    Dir := Parent;
+  until Dir = '';
+  Result := '';
+end;
+
+function FileStamp(const FileName: string): string;
+var
+  SR: TSearchRec;
+begin
+  Result := '';
+  if FindFirst(FileName, faAnyFile, SR) = 0 then
+  begin
+    Result := IntToStr(SR.Time) + '/' + IntToStr(SR.Size);
+    FindClose(SR);
+  end;
+end;
+
 var
   GLibrary: TMPLibrary = nil;
 
 function MakePCBLibrary: TMPLibrary;
 begin
-  if GLibrary = nil then GLibrary := TMPLibrary.Create;
+  if GLibrary = nil then
+  begin
+    GLibrary := TMPLibrary.Create;
+    try
+      GLibrary.LoadSharedFile(MPSharedLibraryFile);
+    except
+      on E: Exception do GLibrary.FSharedError := E.Message;
+    end;
+  end;
   Result := GLibrary;
 end;
 
@@ -209,7 +264,7 @@ procedure TMPLibrary.Radial(const AName, ADesc: string; Pitch, BodyD: Double; Ki
   Color: LongWord; const Prefix, Value, Category: string; Polarized: Boolean);
 var
   F: TMPFootprint;
-  Pad: Double;
+  Pad, Side: Double;
 begin
   F := Add(AName, Category, ADesc, Prefix, Value);
   { passo curto: pad menor para manter 0,6 mm entre os pads (isolacao) }
@@ -222,9 +277,11 @@ begin
   F.AddCircle(0, 0, BodyD / 2);
   if Polarized then
   begin
-    { sinal + ao lado do pad 1 }
-    F.AddLine(-BodyD / 2 - 1.6, 1.2, -BodyD / 2 - 0.4, 1.2);
-    F.AddLine(-BodyD / 2 - 1.0, 0.6, -BodyD / 2 - 1.0, 1.8);
+    { sinal + ao lado do positivo: pad 1 no capacitor, pad 2 (anodo) no LED }
+    Side := -1;
+    if Kind = bkLED then Side := 1;
+    F.AddLine(Side * (BodyD / 2 + 1.6), 1.2, Side * (BodyD / 2 + 0.4), 1.2);
+    F.AddLine(Side * (BodyD / 2 + 1.0), 0.6, Side * (BodyD / 2 + 1.0), 1.8);
   end;
   F.SetBody(Kind, -BodyD / 2, -BodyD / 2, BodyD / 2, BodyD / 2, Color);
 end;
@@ -653,6 +710,177 @@ begin
   end;
 end;
 
+procedure TMPLibrary.SyncUserFile(const FileName: string);
+var
+  Disk: TMPLibrary;
+  I: Integer;
+begin
+  { sem arquivo (ainda nao criado ou pasta fora do ar) nada e descartado }
+  if not FileExists(FileName) then Exit;
+  Disk := TMPLibrary.Create;
+  try
+    Disk.LoadUserFile(FileName);   { arquivo invalido: excecao, e nada muda aqui }
+    for I := Count - 1 downto 0 do
+      if Item(I).UserDefined and (Disk.Find(Item(I).Name) = nil) then RemoveUser(Item(I).Name);
+  finally
+    Disk.Free;
+  end;
+  LoadUserFile(FileName);
+  FUserStamp := FileStamp(FileName);
+end;
+
+procedure TMPLibrary.StoreUser(FP: TMPFootprint; const FileName: string);
+begin
+  SyncUserFile(FileName);
+  AddUser(FP);
+  SaveUserFile(FileName);
+end;
+
+procedure TMPLibrary.DeleteUser(const AName, FileName: string);
+begin
+  SyncUserFile(FileName);
+  RemoveUser(AName);
+  SaveUserFile(FileName);
+end;
+
+function TMPLibrary.UserFileChanged(const FileName: string): Boolean;
+begin
+  Result := FileExists(FileName) and (FileStamp(FileName) <> FUserStamp);
+end;
+
+procedure TMPLibrary.LoadSharedFile(const FileName: string);
+var
+  D: TJSONData;
+  A: TJSONArray;
+  I, K: Integer;
+  FP, Old: TMPFootprint;
+  S: TStringList;
+  New: TList;
+begin
+  if (FileName = '') or not FileExists(FileName) then Exit;
+  S := TStringList.Create;
+  New := TList.Create;
+  D := nil;
+  try
+    S.LoadFromFile(FileName);
+    D := GetJSON(S.Text);
+    if not (D is TJSONObject) or (TJSONObject(D).Get('format', '') <> 'makepcb-library') then
+      raise Exception.Create('Biblioteca de componentes invalida: ' + FileName);
+    A := TJSONObject(D).Get('footprints', TJSONArray(nil));
+    if (A = nil) or (A.Count = 0) then raise Exception.Create('Biblioteca de componentes vazia: ' + FileName);
+    { le tudo antes de mudar a lista: um erro no meio nao deixa metade }
+    for I := 0 to A.Count - 1 do
+    begin
+      FP := TMPFootprint.Create;
+      New.Add(FP);
+      FP.LoadFromJSON(A.Objects[I]);
+      if (Trim(FP.Name) = '') or (Length(FP.Pads) = 0) then
+        raise Exception.Create('Componente sem nome ou sem pads na biblioteca, posicao ' + IntToStr(I + 1));
+      for K := 0 to High(FP.Pads) do
+        if (FP.Pads[K].W <= 0) or (FP.Pads[K].H <= 0) or (FP.Pads[K].Drill < 0) then
+          raise Exception.Create('Pad invalido na biblioteca: ' + FP.Name);
+    end;
+    for I := 0 to New.Count - 1 do
+    begin
+      FP := TMPFootprint(New[I]);
+      Old := Find(FP.Name);
+      if Old <> nil then Old.Assign(FP)
+      else
+      begin
+        New[I] := nil;
+        FItems.Add(FP);
+      end;
+      if FCategories.IndexOf(FP.Category) < 0 then FCategories.Add(FP.Category);
+    end;
+  finally
+    for I := 0 to New.Count - 1 do TObject(New[I]).Free;
+    New.Free;
+    D.Free;
+    S.Free;
+  end;
+end;
+
+procedure TMPLibrary.KeepExtras(Other: TMPLibrary);
+var
+  I: Integer;
+  F: TMPFootprint;
+begin
+  for I := 0 to Other.Count - 1 do
+    if not Other.Item(I).UserDefined and (Find(Other.Item(I).Name) = nil) then
+    begin
+      F := TMPFootprint.Create;
+      F.Assign(Other.Item(I));
+      FItems.Add(F);
+      if FCategories.IndexOf(F.Category) < 0 then FCategories.Add(F.Category);
+    end;
+end;
+
+{ numeros curtos (ate 6 casas), para o arquivo poder ser lido e editado }
+function CompactJSON(D: TJSONData): string;
+var
+  I: Integer;
+  FS: TFormatSettings;
+begin
+  Result := '';
+  if D is TJSONObject then
+  begin
+    for I := 0 to D.Count - 1 do
+    begin
+      if I > 0 then Result := Result + ',';
+      Result := Result + '"' + StringToJSONString(TJSONObject(D).Names[I]) + '":' + CompactJSON(D.Items[I]);
+    end;
+    Result := '{' + Result + '}';
+  end
+  else if D is TJSONArray then
+  begin
+    for I := 0 to D.Count - 1 do
+    begin
+      if I > 0 then Result := Result + ',';
+      Result := Result + CompactJSON(D.Items[I]);
+    end;
+    Result := '[' + Result + ']';
+  end
+  else if D is TJSONFloatNumber then
+  begin
+    FS := DefaultFormatSettings;
+    FS.DecimalSeparator := '.';
+    Result := FormatFloat('0.0#####', D.AsFloat, FS);
+    if Result = '-0.0' then Result := '0.0';
+  end
+  else Result := D.AsJSON;
+end;
+
+procedure TMPLibrary.SaveSharedFile(const FileName: string);
+var
+  O: TJSONObject;
+  S: TStringList;
+  I: Integer;
+  Line: string;
+begin
+  S := TStringList.Create;
+  try
+    S.LineBreak := #10;
+    S.Add('{"format":"makepcb-library","version":1,"footprints":[');
+    for I := 0 to Count - 1 do
+      if not Item(I).UserDefined then
+      begin
+        O := TJSONObject.Create;
+        try
+          Item(I).SaveToJSON(O);
+          Line := CompactJSON(O);
+        finally
+          O.Free;
+        end;
+        if S.Count > 1 then S[S.Count - 1] := S[S.Count - 1] + ',';
+        S.Add(Line);
+      end;
+    S.Add(']}');
+    S.SaveToFile(FileName);
+  finally
+    S.Free;
+  end;
+end;
+
 procedure TMPLibrary.SaveUserFile(const FileName: string);
 var
   Root, O: TJSONObject;
@@ -677,6 +905,7 @@ begin
     S.Text := Root.FormatJSON;
     ForceDirectories(ExtractFileDir(FileName));
     S.SaveToFile(FileName);
+    FUserStamp := FileStamp(FileName);
   finally
     S.Free;
     Root.Free;

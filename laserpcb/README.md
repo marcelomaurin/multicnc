@@ -77,7 +77,11 @@ Independente da LCL (`TGrayImage`): ajustes de brilho/contraste/gama, sete algor
 
 ## Componentes compartilhados com o MakePCB
 
-O botão **Componentes**, ao lado de Mesa, abre a mesma galeria de footprints e o mesmo editor de criação usados pelo MakePCB. A biblioteca do usuário é compartilhada em `%LOCALAPPDATA%\makepcb\makepcb_componentes.json` no Windows. **Importar biblioteca** lê conjuntos JSON no formato `makepcb-library`; os componentes criados pelo editor ficam disponíveis também no MakePCB ao reabrir o programa.
+O botão **Componentes**, ao lado de Mesa, abre a mesma galeria de footprints e o mesmo editor de criação usados pelo MakePCB. A biblioteca do usuário é compartilhada em `%LOCALAPPDATA%\makepcb\makepcb_componentes.json` no Windows. **Importar biblioteca** lê conjuntos JSON no formato `makepcb-library`; os componentes criados, alterados ou apagados num programa aparecem no outro ao voltar para a janela dele, mesmo com os dois abertos.
+
+Os componentes que acompanham os programas ficam num único arquivo, `componentes_pcb.json`, ao lado dos executáveis, lido pelo MakePCB e pelo LaserPCB. Se o arquivo faltar ou estiver inválido, os dois usam a mesma lista interna.
+
+O botão **Abrir no LaserPCB** do MakePCB envia o projeto `.mpcb`, que abre na etapa **Trilhas** com componentes, ligações e trilhas editáveis.
 
 Escolha um componente na galeria e clique na placa, ou use **Adicionar escolhido**. Arraste para posicionar, ajuste X/Y em mm, rotação de 90 em 90 graus e face Top/Bottom. **Aplicar na placa** transforma pads, contornos e furos em geometria de cobre, serigrafia e marcação para o laser. O CAM preserva os Gerbers e Excellons importados e aplica o espelho Bottom configurado para a placa. Pads passantes aparecem nas faces externas; pads SMD ficam na face escolhida, sem criar cobre nas camadas internas.
 
@@ -85,23 +89,31 @@ Escolha um componente na galeria e clique na placa, ou use **Adicionar escolhido
 
 ### Setup: potencia e velocidade por tipo
 
-**Arquivo > Setup...** guarda potencia (%), velocidade (mm/min) e passadas para cada tipo: trilha (frente/verso), texto (frente/verso), mascara, marcar furo, furo, corte da placa e vetores SVG. Na etapa 4, **Tipo da camada** aplica esses valores. Um tipo sem valores deixa a camada zerada, e o G-code nao e gerado ate haver potencia e velocidade. Nas trilhas, as passadas repetem cada anel. **Estimar pela potencia do laser** da um ponto de partida; teste em retalho. Os valores ficam no computador (`laserpcb_setup.json`, na pasta de configuracao da suite), nao no projeto.
+**Ferramentas > Setup...** guarda potencia (%), velocidade (mm/min) e passadas para cada tipo: trilha (frente/verso), texto (frente/verso), mascara, marcar furo, furo, corte da placa e vetores SVG. Na etapa 4, **Tipo da camada** aplica esses valores. Um tipo sem valores deixa a camada zerada, e o G-code nao e gerado ate haver potencia e velocidade. Nas trilhas, as passadas repetem cada anel. **Estimar pela potencia do laser** da um ponto de partida; teste em retalho. Os valores ficam no computador (`laserpcb_setup.json`, na pasta de configuracao da suite), nao no projeto.
 
 ### Cortar e furar
 
 Os furos dos componentes (ou do Excellon) ja saem no trabalho: a camada **Furos** nasce com Saida ligada, marca o contorno de cada furo no diametro real e usa a mesma potencia, velocidade e passadas da trilha, ate voce definir valores proprios. Isso marca a superficie; para atravessar a placa use **Furar a placa**, que troca essa camada para corte e pede os valores de **Furo (cortar)** do Setup. Ao gerar o G-code de um projeto com os furos desligados, o programa pergunta se deve inclui-los. Componentes SMD nao tem furos.
 
-Os botoes **Cortar a placa** e **Furar a placa** ficam no alto da etapa 4 e no menu Arquivo. Eles ligam (ou criam) a camada, com os valores do Setup, e deixam o corte por ultimo. Laser de diodo azul dificilmente corta ou fura placa cobreada: nesse caso use o RouterPCB.
+Os botoes **Cortar a placa** e **Furar a placa** ficam no alto da etapa 4 e no menu Ferramentas. Eles ligam (ou criam) a camada, com os valores do Setup, e deixam o corte por ultimo. Laser de diodo azul dificilmente corta ou fura placa cobreada: nesse caso use o RouterPCB.
 
 ### Frente e verso no mesmo programa
 
-Marque **Frente e verso no mesmo programa** na etapa 5 (ou **Arquivo > Gerar frente e verso...**). O G-code grava a frente, desliga o laser, volta a X0 Y0 e emite `M0 (MSG,TROCAR FACE: ...)`. O MultiCNC para, pede para virar a placa e so grava o verso depois da confirmacao. Furos e corte sem face definida saem no verso.
+Marque **Frente e verso no mesmo programa** na etapa 5 (ou **Ferramentas > Gerar frente e verso...**). O G-code grava a frente, desliga o laser, volta a X0 Y0 e emite `M0 (MSG,TROCAR FACE: ...)`. O MultiCNC para, pede para virar a placa e so grava o verso depois da confirmacao. Furos e corte sem face definida saem no verso.
 
 Vire a placa da esquerda para a direita e encoste no mesmo canto. O verso e espelhado em `X' = 2 x borda + largura - X`; se a chapa for maior que a placa, informe a borda esquerda e a largura reais, porque sao elas que alinham as faces. No MultiCNC use 1 passada: a repeticao do arquivo misturaria as faces e e bloqueada.
 
 ### Modelo 3D
 
-**Arquivo > Exportar modelo 3D...** (ou o botao na Vista 3D) usa os formatos descritos no README do MakePCB.
+**Exportar > Exportar modelo 3D...** (ou o botao na Vista 3D) usa os formatos descritos no README do MakePCB.
+
+### Menus
+
+**Arquivo** (novo, abrir, salvar, salvar como, importar), **Exportar**, **Ferramentas**, **Sobre** e **Sair**. Em **Exportar**:
+
+- **MultiPhysics** salva o projeto e abre a placa na etapa Circuito, para analisar as ligacoes e rodar o programa do microcontrolador. Precisa de circuito: um projeto so com Gerber ou SVG nao serve.
+- **MakeRouter** grava o contorno e os furos em DXF (mm) e abre esse arquivo no MakeRouter.
+- **MNote2** esta desligado ate o MNote2 da suite saber receber a placa.
 
 ### Projeto completo (menu Arquivo)
 

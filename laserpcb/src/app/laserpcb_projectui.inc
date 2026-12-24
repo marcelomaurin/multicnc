@@ -1,6 +1,8 @@
-{ Menu Arquivo: abrir, salvar e Sobre. }
+{ Barra de menu: Arquivo, Exportar, Ferramentas, Sobre e Sair. }
 procedure TLaserPCBForm.BuildMenu;
 var Main:TMainMenu;Root:TMenuItem;
+  procedure Top(const ACaption:string;Handler:TNotifyEvent=nil);
+  begin Root:=TMenuItem.Create(Main);Root.Caption:=ACaption;Root.OnClick:=Handler;Main.Items.Add(Root);end;
   procedure Add(const ACaption:string;Handler:TNotifyEvent;Key:TShortCut=0;ATag:Integer=0);
   var M:TMenuItem;
   begin
@@ -8,22 +10,27 @@ var Main:TMainMenu;Root:TMenuItem;
   end;
 begin
   Main:=TMainMenu.Create(Self);
-  Root:=TMenuItem.Create(Main);Root.Caption:='Arquivo';Main.Items.Add(Root);
+  Top('Arquivo');
   Add('Novo trabalho',@NewClick,ShortCut(VK_N,[ssCtrl]));
   Add('Abrir projeto...',@OpenProjectClick,ShortCut(VK_O,[ssCtrl]));
   Add('Salvar',@SaveProjectClick,ShortCut(VK_S,[ssCtrl]));
   Add('Salvar como...',@SaveProjectAsClick,ShortCut(VK_S,[ssCtrl,ssShift]));
   Add('-',nil);
   Add('Importar arquivos...',@OpenClick);
-  Add('Exportar modelo 3D...',@Export3DClick);
+  Top('Exportar');
+  Add('MultiPhysics',@PhysicsClick);
+  Add('MakeRouter',@ExportRouterClick);
+  { desligado ate o MNote2 da suite saber receber a placa }
+  Add('MNote2',nil);Root.Items[2].Enabled:=False;
   Add('-',nil);
+  Add('Exportar modelo 3D...',@Export3DClick);
+  Top('Ferramentas');
   Add('Setup...',@SetupClick);
   Add('Cortar a placa',@KindToolClick,0,Ord(lkBoardCut));
   Add('Furar a placa',@KindToolClick,0,Ord(lkHoleCut));
   Add('Gerar frente e verso...',@TwoFaceMenuClick);
-  Add('-',nil);
-  Add('Sobre o LaserPCB',@AboutClick);
-  Add('Sair',@ExitClick);
+  Top('Sobre',@AboutClick);
+  Top('Sair',@ExitClick);
   Menu:=Main;
 end;
 
@@ -128,6 +135,65 @@ begin
   View.Invalidate;
   State.Caption:=SuiteTr('Aguardando validacao');State.DotColor:=clSuiteWarning;
   Summary.Caption:=SuiteTr('Atualize as trajetorias para ver o resumo.');Estimate.Caption:='';
+end;
+
+{ Contorno e furos em DXF, com o canto da placa em 0,0 (vista de cima). }
+function TLaserPCBForm.OutlineDXF:string;
+var O:TMPOutlines;H:TMPDxfHoles;Contour:TLPPaths;I,J,N:Integer;
+begin
+  SyncDesign;
+  if (P.SourceCount=0) or (P.Width<=0) or (P.Height<=0) then
+    raise Exception.Create(SuiteTr('Crie ou importe uma placa antes de exportar o contorno.'));
+  O:=nil;H:=nil;Contour:=P.OutlinePaths;
+  for I:=0 to High(Contour) do if Length(Contour[I])>1 then
+  begin
+    N:=Length(O);SetLength(O,N+1);SetLength(O[N],Length(Contour[I]));
+    for J:=0 to High(Contour[I]) do O[N][J]:=MPPoint(Contour[I][J].X-P.OriginX,Contour[I][J].Y-P.OriginY);
+  end;
+  if O=nil then begin SetLength(O,1);O[0]:=MPRectOutline(P.Width,P.Height);end;
+  SetLength(H,P.Drills.HoleCount);
+  for I:=0 to High(H) do
+  begin
+    H[I].X:=P.Drills.Holes[I].X-P.OriginX;H[I].Y:=P.Drills.Holes[I].Y-P.OriginY;H[I].X2:=H[I].X;H[I].Y2:=H[I].Y;
+    if P.Drills.Holes[I].Slot then
+    begin H[I].X2:=P.Drills.Holes[I].X2-P.OriginX;H[I].Y2:=P.Drills.Holes[I].Y2-P.OriginY;end;
+    H[I].Diameter:=P.Drills.Tools[P.Drills.Holes[I].Tool].Diameter;
+  end;
+  Result:=MPOutlineDXF(O,H);
+end;
+
+{ Analise das ligacoes e programa rodando na placa, a partir do projeto salvo. }
+procedure TLaserPCBForm.PhysicsClick(Sender:TObject);
+begin
+  try
+    SyncDesign;
+    if P.ComponentSetJSON='' then
+      raise Exception.Create(SuiteTr('Este projeto nao tem circuito: Gerber e SVG nao dizem quais sao os componentes. Abra a placa do MakePCB (.mpcb) ou desenhe o circuito.'));
+    if (FProjectFile='') or ProjectModified then
+    begin
+      if (FProjectFile<>'') and (MessageDlg('LaserPCB',SuiteTr('Salvar as alteracoes do projeto?'),mtConfirmation,[mbYes,mbCancel],0)<>mrYes) then Exit;
+      if not SaveProject(False) then Exit;
+    end;
+    if LaunchFile(stiMultiPhysics,ExpandFileName(FProjectFile)) then
+      Status.Caption:=SuiteTr('Placa aberta no MultiPhysics.');
+  except on E:Exception do ShowError(E);end;
+end;
+
+procedure TLaserPCBForm.ExportRouterClick(Sender:TObject);
+var D:TSaveDialog;S:TStringList;
+begin
+  S:=TStringList.Create;D:=TSaveDialog.Create(Self);
+  try
+    try
+      S.Text:=OutlineDXF;
+      D.Filter:=SuiteTr('Contorno e furos (*.dxf)|*.dxf');D.DefaultExt:='dxf';D.Options:=D.Options+[ofOverwritePrompt];
+      if FProjectFile<>'' then D.FileName:=ChangeFileExt(FProjectFile,'')+'-contorno.dxf' else D.FileName:='placa-contorno.dxf';
+      if not D.Execute then Exit;
+      S.SaveToFile(D.FileName);
+      if LaunchFile(stiMakeRouter,ExpandFileName(D.FileName)) then
+        Status.Caption:=SuiteTr('Contorno e furos abertos no MakeRouter.');
+    except on E:Exception do ShowError(E);end;
+  finally D.Free;S.Free;end;
 end;
 
 procedure TLaserPCBForm.AboutClick(Sender:TObject);

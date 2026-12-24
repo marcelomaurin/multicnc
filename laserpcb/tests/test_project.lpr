@@ -37,9 +37,13 @@ begin
     try
       Main:=NewForm;
       { menu }
-      Check((Main.Menu<>nil) and (Main.Menu.Items.Count=1),'One drop-down menu');
+      S:='';for I:=0 to Main.Menu.Items.Count-1 do S:=S+Main.Menu.Items[I].Caption+'|';
+      Check(S='Arquivo|Exportar|Ferramentas|Sobre|Sair|','Menu bar: '+S);
       S:='';for I:=0 to Main.Menu.Items[0].Count-1 do S:=S+Main.Menu.Items[0].Items[I].Caption+'|';
-      Check((Pos('Abrir projeto...|Salvar|Salvar como...|',S)>0) and (Pos('Sobre o LaserPCB|',S)>0),'Menu entries: '+S);
+      Check((Pos('Abrir projeto...|Salvar|Salvar como...|',S)>0),'Menu entries: '+S);
+      S:='';for I:=0 to 2 do S:=S+Main.Menu.Items[1].Items[I].Caption+'|';
+      Check(S='MultiPhysics|MakeRouter|MNote2|','Export entries: '+S);
+      Check(Main.Menu.Items[1].Items[0].Enabled and Assigned(Main.Menu.Items[1].Items[0].OnClick) and not Main.Menu.Items[1].Items[2].Enabled,'MultiPhysics on, MNote2 off');
       Check(not Main.ProjectModified,'Empty work has nothing to lose');
       Check(not Main.SaveProjectTo(FN) and not FileExists(FN),'Empty work is not saved');
 

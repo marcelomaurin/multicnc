@@ -6,7 +6,7 @@
 > 11/10/2026 foram corrigidos o BUG-005 (3MF no MultiSlicer), o BUG-007
 > (transporte TCP no Linux) e o BUG-014 (diâmetro do filamento e limite de
 > vazão). BUG-002, BUG-004, BUG-006 e BUG-016 foram corrigidos em parte.
-> Seguem pendentes BUG-001, BUG-003, BUG-008, BUG-011 e BUG-015. O BUG-012
+> BUG-001 e BUG-003 foram corrigidos em 24/12/2026. Seguem pendentes BUG-008, BUG-011 e BUG-015. O BUG-012
 > depende de um simulador fora deste repositório e não pôde ser conferido.
 > As seções abaixo guardam a análise original; a linha **Estado em
 > 11/12/2026** no início de cada uma diz o que mudou.
@@ -15,9 +15,9 @@
 
 | Item | Estado em 11/12/2026 | Verificação nos fontes |
 |---|---|---|
-| BUG-001 — pasta de fabricação bloqueada pelo lançador | **ABERTO** | `RunTool` (`multisuite_launcher.pas`) ainda só aceita `FileExists(AF)`; o MakePCB entrega a pasta Gerber/Excellon. |
+| BUG-001 — pasta de fabricação bloqueada pelo lançador | **CORRIGIDO (24/12/2026)** | `RunTool` aceita pasta para LaserPCB e RouterPCB; as outras ferramentas recusam com mensagem própria. Teste: `test_launcher_delivery`. |
 | BUG-002 — arquivo recebido da suíte fica só no título | **PARCIAL** | MultiCAD (`.mcad`) e MultiAssembly já chamam `OpenFile`. MultiCAM e MultiPhysics continuam só no título. O fonte do MultiPCB não está no repositório (só `multipcb.exe`). |
-| BUG-003 — exportação antiga do MakePCB após edição | **ABERTO** | `DocChanged` não limpa `FExportDir`; `OpenInTool` reaproveita a pasta existente. |
+| BUG-003 — exportação antiga do MakePCB após edição | **CORRIGIDO (24/12/2026)** | Editar a placa ou mudar as opções invalida a exportação e `OpenInTool` exporta de novo; camadas e furos opcionais antigos são apagados da pasta. Testes: `test_makepcb` e `test_makepcb_ui`. |
 | BUG-004 — tipo de máquina por produtor de G-code | **PARCIAL** | MultiSlicer reconhecido (`MS-MACHINE: printer3d` ou `-> MultiCNC (Impressora 3D)`). O MultiCAM ainda escreve `; MultiCAM -> MultiCNC`, que não seleciona CNC Router. Arquivo incompatível com conexão ativa não é bloqueado. |
 | BUG-005 — 3MF na aplicação MultiSlicer | **CORRIGIDO** | Diálogo e lista aceitam `.3mf`; a abertura usa `T3MFImporter.Load` pela extensão. |
 | BUG-006 — conversões do núcleo fora do fluxo normal | **PARCIAL** | CAD → Slicer corrigido (MultiCAD: **Abrir no MultiSlicer**). PCB/Assembly → Physics continua: o Physics carrega `BuildDemoMachine`. |
@@ -31,6 +31,9 @@
 | BUG-014 — velocidade/vazão da impressão 3D | **CORRIGIDO** | Campo **Diâmetro do filamento** e **Vazão máxima do hotend (mm3/s)**; `Slice` limita a velocidade pela vazão (`multislicer_pipeline.pas`) e `multislicer_template_limits` limita o G-code de template. |
 | BUG-015 — override laser com F duplicado | **ABERTO** | Com `OverrideSpeeds`, linha com `F` ganha outro `F` no fim e linha sem `F` não recebe o feed. LaserArt/LaserPCB desligam o override; afeta G-code manual. |
 | BUG-016 — log das últimas 24 horas | **PARCIAL** | `Trace` grava log integral por sessão (data, hora com ms, TX/RX) e **Save Log** salva esse arquivo. Falta: pasta do usuário (hoje é a pasta temporária com nome GUID), retenção/rotação de 24 h entre reinícios e exportação do período. |
+| BUG-021 — corrente absurda em circuito com diodo no MultiPhysics | **CORRIGIDO (24/12/2026)** | O Newton aceitava a solução enquanto a tensão da junção ainda estava sendo limitada: um LED com resistor podia dar 15 A. Agora só converge sem limitação ativa. Teste: `test_board` (6 verificações falham sem a correção). |
+| BUG-022 — serigrafia do LED com **+** no catodo | **CORRIGIDO (24/12/2026)** | LED de 3 e de 5 mm: a marca saía ao lado do terminal quadrado, que é o catodo; quem montava pela serigrafia invertia o LED. As ligações estavam certas. Gerbers exportados antes têm a marca errada: exporte de novo. Teste: `test_makepcb`. |
+| BUG-023 — vias do roteador automático perto demais | **CORRIGIDO (24/12/2026)** | Em placa de duas faces a via era tratada com a largura da trilha, e as vias novas não ocupavam espaço na mesma passada. A verificação (DRC) acusava folga de 0,18 a 0,37 mm. Teste: `test_samples`. |
 
 ### Prioridade atual
 
@@ -52,7 +55,7 @@ rastreabilidade; a análise descreve o código do commit avaliado na época.
 
 ## BUG-001 — Pasta de fabricação bloqueada pelo lançador
 
-**Estado em 11/12/2026:** **ABERTO.** `RunTool` continua exigindo `FileExists(AF)` para o artefato.
+**Estado em 24/12/2026:** **CORRIGIDO.** O texto abaixo é a análise original.
 
 **Evidência:** confirmada nos fontes.
 
@@ -113,7 +116,7 @@ tratar a mudança de título como abertura do projeto.
 
 ## BUG-003 — Exportação antiga do MakePCB permanece disponível após edição
 
-**Estado em 11/12/2026:** **ABERTO.** `DocChanged` não limpa `FExportDir`.
+**Estado em 24/12/2026:** **CORRIGIDO.** O texto abaixo é a análise original.
 
 **Evidência:** confirmada nos fontes; o conteúdo obsoleto no destino ainda
 precisa de reprodução funcional.

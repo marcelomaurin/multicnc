@@ -67,6 +67,8 @@ for t in "${TARGETS[@]}"; do
 done
 [ -f "$BIN/mcad_occt.dll" ] || { echo "DLL obrigatoria ausente: bin/mcad_occt.dll"; exit 1; }
 cp "$BIN/mcad_occt.dll" "$APP/"
+[ -f "$BIN/componentes_pcb.json" ] || { echo "Biblioteca ausente: bin/componentes_pcb.json"; exit 1; }
+cp "$BIN/componentes_pcb.json" "$APP/"
 [ -d models/components/mec ] || { echo "Biblioteca ausente: models/components/mec"; exit 1; }
 mkdir -p "$APP/models/components"
 cp -r models/components/mec "$APP/models/components/"

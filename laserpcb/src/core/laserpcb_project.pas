@@ -76,7 +76,9 @@ type
     FSVGFile: string;
     FSVGData: RawByteString;
     FDrillData: TStringList; { conteudo de cada DrillFiles }
-    FComponentSources: array[0..3] of TLPSource;
+    { cobre Top/Bottom, contornos Top/Bottom, mascara Top/Bottom. Novas entradas
+      so no fim: o .lpcb guarda o indice das camadas }
+    FComponentSources: array[0..5] of TLPSource;
     FImportedDrills, FComponentDrills: TLPDrillFile;
     function ComponentCopper: TLPGerberLayer;
     procedure RefreshDrills;
@@ -89,7 +91,7 @@ type
     function DrillMarkPaths: TLPPaths;
   public
     ComponentSetJSON: string;
-    procedure SetComponentGeometry(Top, Bottom, TopSilk, BottomSilk: TLPGerberLayer;
+    procedure SetComponentGeometry(Top, Bottom, TopSilk, BottomSilk, TopMask, BottomMask: TLPGerberLayer;
       Holes: TLPDrillFile; const AssemblyJSON: string);
   public
     Layout: TLaserBedLayout;
@@ -272,7 +274,7 @@ begin
   FSources.Clear; FSVG.Clear; FSVGFile := ''; FSVGData := ''; FBounds := LPEmptyRect; Mode := cmIsolation;
   Layout.Clear; Drills.Clear; DrillFiles.Clear; FDrillData.Clear; Warnings.Clear; SelectedLayer := -1;
   ActiveCopperIndex := 0; ComponentSetJSON:='';
-  for I:=0 to 3 do FComponentSources[I]:=nil;
+  for I:=0 to High(FComponentSources) do FComponentSources[I]:=nil;
   FImportedDrills.Clear; FComponentDrills.Clear;
 end;
 procedure TLaserPCBProject.CreateBoard(AWidth, AHeight: Double; ALayers: Integer; SingleBottom: Boolean);
@@ -398,21 +400,23 @@ begin
   Drills.Clear; Drills.Merge(FImportedDrills); Drills.Merge(FComponentDrills);
   Drills.Warnings.Assign(FImportedDrills.Warnings);
 end;
-procedure TLaserPCBProject.SetComponentGeometry(Top, Bottom, TopSilk, BottomSilk: TLPGerberLayer;
+procedure TLaserPCBProject.SetComponentGeometry(Top, Bottom, TopSilk, BottomSilk, TopMask, BottomMask: TLPGerberLayer;
   Holes:TLPDrillFile; const AssemblyJSON:string);
-const Names:array[0..3]of string=('Componentes - cobre Top','Componentes - cobre Bottom',
-  'Componentes - contornos Top','Componentes - contornos Bottom');
-var L:array[0..3]of TLPGerberLayer; I,J:Integer; S:TLPSource;
+const Names:array[0..5]of string=('Componentes - cobre Top','Componentes - cobre Bottom',
+  'Componentes - contornos Top','Componentes - contornos Bottom',
+  'Componentes - mascara Top','Componentes - mascara Bottom');
+var L:array[0..5]of TLPGerberLayer; I,J:Integer; S:TLPSource;
 begin
   if HasSVG then raise Exception.Create('Use uma placa em mm para montar componentes.');
-  L[0]:=Top;L[1]:=Bottom;L[2]:=TopSilk;L[3]:=BottomSilk;
-  for I:=0 to 3 do
+  L[0]:=Top;L[1]:=Bottom;L[2]:=TopSilk;L[3]:=BottomSilk;L[4]:=TopMask;L[5]:=BottomMask;
+  for I:=0 to 5 do
   begin
     S:=FComponentSources[I];
     if S=nil then begin S:=TLPSource.Create;S.ComponentGeometry:=True;
-      S.FileName:=Names[I]; S.Role:=lrUnknown;
-      if I=2 then S.Role:=lrTopSilk else if I=3 then S.Role:=lrBottomSilk;
       FSources.Add(S);FComponentSources[I]:=S;end;
+    { tambem nas que vieram do .lpcb, que guarda so a posicao na lista }
+    S.FileName:=Names[I]; S.Role:=lrUnknown;
+    case I of 2:S.Role:=lrTopSilk;3:S.Role:=lrBottomSilk;4:S.Role:=lrTopMask;5:S.Role:=lrBottomMask;end;
     S.Layer.Clear;
     for J:=0 to L[I].ShapeCount-1 do S.Layer.AddShape(L[I].Shape(J));
     for J:=0 to L[I].TraceCount-1 do S.Layer.AddTrace(L[I].Trace(J).Path,L[I].Trace(J).Width);

@@ -63,7 +63,7 @@ begin
 
     F:=TLaserPCBForm.Create(nil);F.Position:=poDesigned;F.SetBounds(-2400,20,1240,850);F.Show;Application.ProcessMessages;
     P:=F.Project;
-    Txt:='';for I:=0 to F.Menu.Items[0].Count-1 do Txt:=Txt+F.Menu.Items[0].Items[I].Caption+'|';
+    Txt:='';for J:=0 to F.Menu.Items.Count-1 do for I:=0 to F.Menu.Items[J].Count-1 do Txt:=Txt+F.Menu.Items[J].Items[I].Caption+'|';
     Check((Pos('Setup...|',Txt)>0) and (Pos('Cortar a placa|',Txt)>0) and (Pos('Furar a placa|',Txt)>0) and
       (Pos('Exportar modelo 3D...|',Txt)>0) and (Pos('Gerar frente e verso...|',Txt)>0),'Menu: '+Txt);
 
@@ -121,7 +121,10 @@ begin
     TComboBox(Find('LayerKind')).ItemIndex:=Ord(lkTextTop);TComboBox(Find('LayerKind')).OnChange(F);
     Check((Op.Mode=cmLayerHatch) and (Op.Power=200) and (Op.Feed=1200),'Tipo Texto (frente)');
     TComboBox(Find('LayerKind')).ItemIndex:=Ord(lkMask);TComboBox(Find('LayerKind')).OnChange(F);
-    Check(Op.Power=200,'Tipo que a placa nao tem nao muda a camada');
+    Check((Op.Mode=cmLayerHatch) and (LPKindOf(P,Op)=lkMask) and (Op.Power=0),'Mascara dos pads vem do projeto; sem Setup fica em zero');
+    TComboBox(Find('LayerKind')).ItemIndex:=Ord(lkTextTop);TComboBox(Find('LayerKind')).OnChange(F);
+    TComboBox(Find('LayerKind')).ItemIndex:=Ord(lkVector);TComboBox(Find('LayerKind')).OnChange(F);
+    Check((Op.Power=200) and (LPKindOf(P,Op)=lkTextTop),'Tipo que a placa nao tem nao muda a camada');
     TComboBox(Find('LayerKind')).ItemIndex:=Ord(lkHoleMark);TComboBox(Find('LayerKind')).OnChange(F);
     Check(Op.FollowTrack and (Op.Power=355) and (Op.Feed=900) and (Op.MarkKind=mkCenter),'Marcar furo sem Setup usa os valores da trilha');
 

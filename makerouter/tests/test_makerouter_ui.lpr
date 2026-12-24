@@ -15,7 +15,7 @@ uses
 
 var
   Checks, Failures: Integer;
-  F: TMakeRouterForm;
+  F, F2: TMakeRouterForm;
   ShotDir, Dir: string;
   Files, L: TStringList;
   I: Integer;
@@ -129,6 +129,23 @@ begin
   Check(F.ImportVectors(SvgFile) = 2, 'SVG importado (2 contornos)');
   DeleteFile(SvgFile);
   Check(F.ViewControl.SelectedCount = 2, 'formas importadas ficam selecionadas');
+  { contorno exportado pelo MakePCB/LaserPCB, aberto com --file }
+  F2 := TMakeRouterForm.Create(Application);
+  SvgFile := ChangeFileExt(SvgFile, '.dxf');
+  L := TStringList.Create;
+  try
+    L.CommaText := '0,SECTION,2,HEADER,9,$INSUNITS,70,4,0,ENDSEC,0,SECTION,2,ENTITIES,0,POLYLINE,8,CONTORNO,66,1,70,1,' +
+      '0,VERTEX,8,CONTORNO,10,0.0,20,0.0,0,VERTEX,8,CONTORNO,10,50.8,20,0.0,0,VERTEX,8,CONTORNO,10,50.8,20,38.1,' +
+      '0,VERTEX,8,CONTORNO,10,0.0,20,38.1,0,SEQEND,0,CIRCLE,8,FUROS,10,5.0,20,5.0,40,1.6,0,ENDSEC,0,EOF';
+    L.SaveToFile(SvgFile);
+    F2.OpenFile(SvgFile);
+    Check(F2.Project.ShapeCount = 2, 'DXF da placa aberto como projeto novo');
+    Check(F2.Project.FileName = '', 'DXF nao vira o arquivo do projeto');
+  finally
+    L.Free;
+    F2.Free;
+    DeleteFile(SvgFile);
+  end;
   VC := TMRToolpath.Create(tpVCarve);
   VC.Name := 'V-Carve moldura'; VC.Tool := F.Project.ToolIndexByKind(tkVBit); VC.Depth := 3;
   VC.ShapeIds := F.ViewControl.SelectedIds;

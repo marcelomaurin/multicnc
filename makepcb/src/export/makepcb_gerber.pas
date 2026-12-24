@@ -43,6 +43,9 @@ procedure MPExportFabrication(Doc: TMPDocument; const O: TMPFabOptions; Files: T
 function MPDefaultFabOptions(const Folder, BaseName: string): TMPFabOptions;
 { conteudo de cada camada (usado pelos testes) }
 function MPCopperGerber(Doc: TMPDocument; Layer: TMPLayer): string;
+{ mascara de solda e serigrafia (contornos, referencias e textos) da face de cima }
+function MPMaskGerber(Doc: TMPDocument; Top: Boolean): string;
+function MPSilkGerber(Doc: TMPDocument): string;
 function MPDrillFile(Doc: TMPDocument; Plated: Boolean; out HoleCount: Integer): string;
 { ponto da referencia (texto) de um componente }
 function MPRefPosition(C: TMPComponent): TMPPoint;
@@ -302,7 +305,7 @@ begin
   end;
 end;
 
-function MaskGerber(Doc: TMPDocument; Top: Boolean): string;
+function MPMaskGerber(Doc: TMPDocument; Top: Boolean): string;
 var
   G: TGerber;
   I, J: Integer;
@@ -328,7 +331,7 @@ begin
   end;
 end;
 
-function SilkGerber(Doc: TMPDocument): string;
+function MPSilkGerber(Doc: TMPDocument): string;
 var
   G: TGerber;
   I, J, D: Integer;
@@ -498,6 +501,11 @@ begin
 end;
 
 procedure MPExportFabrication(Doc: TMPDocument; const O: TMPFabOptions; Files: TStrings);
+const
+  { opcionais: sem apagar os da exportacao anterior, quem importa a pasta
+    receberia camadas e furos que a placa nao tem mais }
+  OPTIONAL_FILES: array[0..5] of string = ('-F_Cu.gtl', '-B_Mask.gbs', '-F_Mask.gts',
+    '-F_Silkscreen.gto', '-PTH.drl', '-NPTH.drl');
 var
   Errors: TStringList;
   Base: string;
@@ -532,6 +540,9 @@ begin
   ForceDirectories(O.Folder);
   Base := IncludeTrailingPathDelimiter(O.Folder) + O.BaseName;
   Files.Clear;
+  for I := 0 to High(OPTIONAL_FILES) do
+    if FileExists(Base + OPTIONAL_FILES[I]) and not DeleteFile(Base + OPTIONAL_FILES[I]) then
+      raise Exception.Create('Nao foi possivel substituir o arquivo: ' + Base + OPTIONAL_FILES[I]);
   HasTop := Doc.DoubleSided or O.TopCopper;
   for I := 0 to Doc.TrackCount - 1 do if Doc.Track(I).Layer = mlTopCopper then HasTop := True;
   for I := 0 to Doc.AreaCount - 1 do if Doc.Area(I).Layer = mlTopCopper then HasTop := True;
@@ -542,10 +553,10 @@ begin
   if HasTop then Save('-F_Cu.gtl', MPCopperGerber(Doc, mlTopCopper));
   if O.SolderMask then
   begin
-    Save('-B_Mask.gbs', MaskGerber(Doc, False));
-    if HasTop then Save('-F_Mask.gts', MaskGerber(Doc, True));
+    Save('-B_Mask.gbs', MPMaskGerber(Doc, False));
+    if HasTop then Save('-F_Mask.gts', MPMaskGerber(Doc, True));
   end;
-  if O.Silkscreen then Save('-F_Silkscreen.gto', SilkGerber(Doc));
+  if O.Silkscreen then Save('-F_Silkscreen.gto', MPSilkGerber(Doc));
   Save('-Edge_Cuts.gm1', EdgeGerber(Doc));
   Txt := MPDrillFile(Doc, True, Holes);
   if Holes > 0 then Save('-PTH.drl', Txt);

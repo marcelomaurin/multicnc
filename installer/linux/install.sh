@@ -127,6 +127,14 @@ if [ -d "${SCRIPT_DIR}/docs" ]; then
     cp -r "${SCRIPT_DIR}/docs" "${INSTALL_DIR}/"
 fi
 
+# Biblioteca de componentes comum ao MakePCB e ao LaserPCB
+for lib in "${SCRIPT_DIR}/componentes_pcb.json" "${SCRIPT_DIR}/bin/componentes_pcb.json"; do
+    if [ -f "$lib" ]; then
+        install -m 0644 "$lib" "${INSTALL_DIR}/componentes_pcb.json"
+        break
+    fi
+done
+
 # Instala cada ferramenta
 for tool in "${SELECTED_TOOLS[@]}"; do
     src_bin=""

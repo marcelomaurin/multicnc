@@ -99,6 +99,7 @@ Source: "..\..\dist\app\models\components\mec\*"; DestDir: "{app}\models\compone
 Source: "..\..\dist\app\multiphysics.exe"; DestDir: "{app}"; Components: tools\multiphysics; Flags: ignoreversion
 Source: "..\..\dist\app\multicam.exe"; DestDir: "{app}"; Components: tools\multicam; Flags: ignoreversion
 Source: "..\..\dist\app\multislicer.exe"; DestDir: "{app}"; Components: tools\multislicer; Flags: ignoreversion
+Source: "..\..\dist\app\componentes_pcb.json"; DestDir: "{app}"; Components: tools\makepcb or tools\laserpcb; Flags: ignoreversion
 Source: "..\..\dist\app\makepcb.exe"; DestDir: "{app}"; Components: tools\makepcb; Flags: ignoreversion
 Source: "..\..\dist\app\makerouter.exe"; DestDir: "{app}"; Components: tools\makerouter; Flags: ignoreversion
 Source: "..\..\dist\app\routeart.exe"; DestDir: "{app}"; Components: tools\routerart; Flags: ignoreversion
