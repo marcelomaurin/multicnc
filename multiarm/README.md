@@ -39,6 +39,10 @@
 **Menu**: Arquivo (Abrir, Salvar, Salvar como), Configurações (Parâmetros, calibração dos servos, dispositivo,
 editor de comandos e auditoria), Sobre e Sair.
 
+**Ajustar o braço pela foto** (Configurações > Calibrar servos pela câmera): com o braço parado, três fotos de lado dão o
+ângulo de todos os segmentos (ombro e cotovelo no Doctor). **Aplicar correção** desloca os ângulos do programa até
+baterem com a foto; nada se move. Uma pose só corrige o deslocamento: erro que cresce com o ângulo pede o ensaio abaixo.
+
 **Calibrar servos pela câmera** (Configurações): move uma junta por vez em algumas posições, manda as fotos à API
 do Google com a chave do operador, compara o ângulo da foto com o pedido e mostra o erro. A correção (escala e
 ajuste por junta) só vale depois de **Aplicar correção** e fica no driver: serve para manual, sequência e script.

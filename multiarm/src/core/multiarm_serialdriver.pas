@@ -24,7 +24,8 @@ unit multiarm_serialdriver;
 interface
 
 uses
-  Classes, SysUtils, Math, airobot_model, airobot_driver, multiarm_protocol, multiarm_script;
+  Classes, SysUtils, Math, airobot_model, airobot_driver, multiarm_protocol, multiarm_script,
+  multiarm_table;
 
 type
   TMALinkDataEvent = procedure(const AData: string) of object;
@@ -46,7 +47,7 @@ type
   TMASerialGuardCheckEvent = function(Sender: TObject; out AReason: string;
     out AWait: Boolean): Boolean of object;
 
-  TMASerialRobotDriver = class(TAIRobotDriver)
+  TMASerialRobotDriver = class(TMATableDriver)
   private
     FLink: TMALink;
     FDialect: TMADialect;
@@ -77,6 +78,8 @@ type
     FCorrections: TMAServoCorrections;
     FBaseAxes: TMADialectAxes;        // eixos do dialeto sem a correcao dos servos
     FCorrectionsPending: Boolean;
+    FAckTimeoutMs: Int64;             // prazo da linha que esta esperando confirmacao
+    FBootPose: TAIRobotJointValues;   // onde o firmware deixa o braco ao ligar, ate ele sair de la
     procedure ApplyCorrections;
     function ServoReaches(const ATarget: TAIRobotJointValues; out AError: string): Boolean;
     procedure ChunkReached(const APose: TAIRobotJointValues);
@@ -84,12 +87,15 @@ type
     procedure LinkData(const AData: string);
     procedure HandleLine(const ALine: string);
     function ServoToJoint(AAxis: Integer; AAngle: Double): Double;
+    procedure ReportEstimated;
     procedure ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
     procedure ClearQueue;
     procedure ResetDoctorPose;
     function Enqueue(const AStdScript: string; out AError: string): Boolean;
     procedure SendRaw(const AText: string);
     procedure Fault(const AMsg: string);
+    procedure LeaveBootPose(const APose: TAIRobotJointValues);
+    function AckTimeoutFor(const AText: string): Int64;
   protected
     function DriverCapabilities: TAIRobotCapabilities; override;
     function IsSimulated: Boolean; override;
@@ -118,6 +124,12 @@ type
     procedure Poll;
     function Busy: Boolean;
     function SupportsStopCommand: Boolean;
+    { este protocolo move uma junta de cada vez }
+    function SequentialJoints: Boolean; override;
+    { confere se o movimento passaria abaixo da mesa (Z = 0), na ordem em que as
+      juntas andam neste protocolo. Ao sair da posicao de partida do Doctor, que
+      fica rente a mesa, so o destino e conferido }
+    function TableClear(const ATarget: TAIRobotJointValues; out AError: string): Boolean; override;
     property BootReady: Boolean read FBootReady;
     property BootTimedOut: Boolean read FBootTimedOut;
     property LastSent: string read FLastSent;
@@ -143,6 +155,10 @@ function SplitJointMoveChunks(AModel: TAIRobotModel;
   ASequential: Boolean = False): specialize TArray<TAIRobotJointValues>;
 
 implementation
+
+const
+  { MAXSPEED 64 rpm x 128 passos por volta, no Transporte_firmware }
+  DOCTOR_STEPS_PER_SECOND = 64 * 128 / 60;
 
 function SplitJointMoveChunks(AModel: TAIRobotModel;
   const AFrom, ATarget: TAIRobotJointValues;
@@ -255,10 +271,23 @@ begin
 end;
 
 procedure TMASerialRobotDriver.ApplyCorrections;
-var I, J, Off: Integer; A, B: Double;
+var I, J, Off: Integer; A, B: Double; Old: array of TMADialectAxis;
+
+  { o servo esta onde estava: muda so o angulo que o programa le nele }
+  procedure Reread(var APose: TAIRobotJointValues);
+  var K: Integer;
+  begin
+    if Length(APose) <> Model.JointCount then Exit;
+    for K := 0 to Min(High(Old), Model.JointCount - 1 - Off) do
+      if (Model.Joints[K + Off].Kind = jkRevolute) and (FDialect.Axes[K].Scale <> 0) then
+        APose[K + Off] := (APose[K + Off] * Old[K].Scale + Old[K].Offset - FDialect.Axes[K].Offset) / FDialect.Axes[K].Scale;
+  end;
+
 begin
   FCorrectionsPending := False;
   if FBaseAxes = nil then FBaseAxes := Copy(FDialect.Axes);
+  SetLength(Old, Length(FDialect.Axes));
+  for I := 0 to High(Old) do Old[I] := FDialect.Axes[I];
   FDialect.Axes := Copy(FBaseAxes);
   Off := 0;
   if (Model.JointCount > 0) and (Model.Joints[0].Kind = jkPrismatic) then Off := 1;
@@ -280,6 +309,18 @@ begin
     FDialect.Axes[I].MaxOut := Max(A, B);
   end;
   FLastPose := nil;   // o mesmo angulo agora pede outro valor: reenvia todas as juntas
+  Reread(FEstimatedPose);
+  Reread(FBootPose);
+  if (State <> rdsDisconnected) and (Length(FEstimatedPose) = Model.JointCount) then ReportEstimated;
+end;
+
+{ a posicao mostrada fica no curso do perfil; a guardada nao perde o que passou dele }
+procedure TMASerialRobotDriver.ReportEstimated;
+var P: TAIRobotJointValues; I: Integer;
+begin
+  P := Copy(FEstimatedPose);
+  for I := 0 to High(P) do P[I] := EnsureRange(P[I], Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
+  ReportPositions(P, rpsUnknown);
 end;
 
 { com a correcao, parte do curso da junta pode ficar fora do servo: recusa em vez
@@ -303,6 +344,50 @@ begin
          JointToStdAngle(Min(A, B)), JointToStdAngle(Max(A, B))]);
       Exit(False);
     end;
+end;
+
+function TMASerialRobotDriver.SequentialJoints: Boolean;
+begin
+  Result := FDialect.Template(ckMoveJoints) = '';
+end;
+
+function TMASerialRobotDriver.TableClear(const ATarget: TAIRobotJointValues; out AError: string): Boolean;
+var From: TAIRobotJointValues;
+begin
+  AError := '';
+  if Length(ATarget) <> Model.JointCount then Exit(True);
+  { pelo desenho, nenhuma saida da posicao de partida fica toda acima da mesa }
+  if Length(FBootPose) = Model.JointCount then
+    Exit(PoseAboveFloors(Model, ATarget, TableFloors(Model, FBootPose), AError));
+  if Length(FLastPose) = Model.JointCount then From := FLastPose
+  else From := JointPositions;
+  Result := JointPathAboveTable(Model, From, ATarget, SequentialJoints, AError);
+end;
+
+{ girar a base ou andar com a esteira nao tira o braco da posicao de partida }
+procedure TMASerialRobotDriver.LeaveBootPose(const APose: TAIRobotJointValues);
+var A, B: TAIRobotJointValues; I: Integer;
+begin
+  if Length(FBootPose) <> Model.JointCount then Exit;
+  A := PoseHeights(Model, FBootPose);
+  B := PoseHeights(Model, APose);
+  for I := 0 to High(A) do
+    if Abs(A[I] - B[I]) > TABLE_TOLERANCE then begin FBootPose := nil; Exit; end;
+end;
+
+{ a placa so confirma quando a esteira chega: um curso longo passa dos 30 s }
+function TMASerialRobotDriver.AckTimeoutFor(const AText: string): Int64;
+var P: Integer; N, Steps: Int64;
+begin
+  Result := CommandTimeoutMs;
+  if not (Self is TMADoctorDriver) then Exit;
+  P := Pos('=', AText);
+  if (P = 0) or not TryStrToInt64(Trim(Copy(AText, P + 1, MaxInt)), N) then Exit;
+  Steps := 0;
+  { posicao absoluta: a distancia sai da ultima POSSERVA= informada pela placa }
+  if Copy(AText, 1, P) = 'MOVEPASSO=' then Steps := Abs(N - FTrackSteps)
+  else if (Copy(AText, 1, P) = 'MOVEDIR=') or (Copy(AText, 1, P) = 'MOVEESQ=') then Steps := Abs(N);
+  Result := Result + Ceil(Steps / DOCTOR_STEPS_PER_SECOND * 1.2 * 1000);
 end;
 
 function TMASerialRobotDriver.DriverCapabilities: TAIRobotCapabilities;
@@ -366,6 +451,8 @@ begin
       Inc(Arm);
       FEstimatedPose[I] := EnsureRange(ServoToJoint(Arm, 1), Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
     end;
+  FBootPose := Copy(FEstimatedPose);
+  FTrackSteps := 0;
   ReportPositions(FEstimatedPose, rpsUnknown);
   if Model.Gripper.Present then ReportGripper(Model.Gripper.MinValue);
 end;
@@ -385,6 +472,7 @@ begin
   FLastPose := nil;
   FTrackSteps := 0;
   FTrackMaxSteps := 0;
+  FBootPose := nil;
   Result := FLink.Open(AError);
   if not Result then Exit;
   FReadyAt := GetTickCount64 + QWord(Max(0, BootWaitMs));
@@ -480,6 +568,7 @@ begin
   end;
   if FCorrectionsPending then ApplyCorrections;
   if not ServoReaches(ACommand.Target, AError) then Exit(False);
+  if not TableClear(ACommand.Target, AError) then Exit(False);
   { se for so esperar, o comando entra na fila e o Poll segura o envio }
   if GuardRefuses(GuardErr, Wait) and not Wait then
   begin
@@ -559,7 +648,7 @@ begin
   { so o que ja saiu pela porta: comando ainda na fila simplesmente some }
   WasInFlight := FAwaitAck or ((Trim(FDialect.ReplyOk) = '') and (FActiveCmd <> 0) and (GetTickCount64 < FWaitUntil));
   Until0 := FWaitUntil;
-  if Trim(FDialect.ReplyOk) <> '' then Until0 := FSentAt + QWord(CommandTimeoutMs);
+  if Trim(FDialect.ReplyOk) <> '' then Until0 := FSentAt + QWord(FAckTimeoutMs);
   FHeldPose := nil;
   if WasInFlight and (Length(FChunkTargets) > 0) and (Length(FQueue) = 0) then
     FHeldPose := Copy(FLastPose);
@@ -637,7 +726,7 @@ begin
       begin
         FEstimatedPose[I] := EnsureRange(ServoToJoint(AAxis, AAngle),
           Model.Joints[I].MinValue, Model.Joints[I].MaxValue);
-        ReportPositions(FEstimatedPose, rpsUnknown);
+        ReportEstimated;
         Break;
       end;
     end;
@@ -701,7 +790,7 @@ begin
               Model.Joints[0].MinValue + (FTrackSteps / FTrackMaxSteps) *
               (Model.Joints[0].MaxValue - Model.Joints[0].MinValue),
               Model.Joints[0].MinValue, Model.Joints[0].MaxValue);
-          ReportPositions(FEstimatedPose, rpsUnknown);
+          ReportEstimated;
         end;
       end;
     end
@@ -773,8 +862,8 @@ begin
   end;
   if FAwaitAck then
   begin
-    if Now - FSentAt > QWord(CommandTimeoutMs) then
-      Fault(Format('Sem confirmacao do equipamento em %d s para "%s"', [CommandTimeoutMs div 1000, FLastSent]));
+    if Now - FSentAt > QWord(FAckTimeoutMs) then
+      Fault(Format('Sem confirmacao do equipamento em %d s para "%s"', [FAckTimeoutMs div 1000, FLastSent]));
     Exit;
   end;
   if (Now < FReadyAt) or (Now < FWaitUntil) then Exit;
@@ -804,6 +893,7 @@ begin
     SendRaw(Item.Text);
     if State = rdsFault then Exit;
     FSentAt := Now;
+    FAckTimeoutMs := AckTimeoutFor(Item.Text);
     if Trim(FDialect.ReplyOk) <> '' then FAwaitAck := True
     else FWaitUntil := Now + QWord(Max(0, FNoAckDelayMs));
     Exit;
@@ -832,6 +922,7 @@ begin
     if FActiveIsGripper then ReportGripper(FGripTarget)
     else
     begin
+      LeaveBootPose(FTarget);
       FLastPose := Copy(FTarget);
       FEstimatedPose := Copy(FTarget);  { base das proximas linhas BRACO: (elas nao trazem a esteira) }
       ReportPositions(FTarget, rpsCommanded);

@@ -53,7 +53,7 @@ No Doctor o servo 4 é a pinça (`GARRAABERTA` = 50, `GARRAFECHADA` = 120).
 O Doctor termina cada comando com `flgComando=false` e recusa com `Cmd nao reconhecido`.
 Um firmware novo no padrão deve responder `OK` a cada linha e `ERRO=motivo` quando recusa.
 O driver envia uma linha por vez e só manda a próxima depois da confirmação; sem confirmação
-no tempo limite (30 s), o robô entra em falha e a sequência para.
+no tempo limite (30 s, mais o tempo do percurso quando a esteira do Doctor anda), o robô entra em falha e a sequência para.
 
 ## Protocolos (dialetos)
 

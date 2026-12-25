@@ -44,6 +44,25 @@ type
     DistalLen, ProximalLen: Double;   // mm no perfil; 0 = desconhecido
   end;
 
+  { todos os segmentos numa foto so, com o braco parado }
+  TMAPoseJoint = record
+    Plan: TMAMeasurePlan;
+    Points: array[0..2] of Integer;   // pivot, distal e proximal em Labels; -1 = nao usa
+  end;
+
+  TMAPosePlan = record
+    Joints: array of TMAPoseJoint;    // da base para a garra; vazio = nao da
+    Labels: TMALabelTexts;            // a ultima junta vem primeiro
+  end;
+
+  TMAPoseReading = record
+    JointIndex, ArmIndex: Integer;
+    Found: Boolean;
+    Real, Expected, Diff: Double;     // graus no perfil: foto, programa e foto - programa
+    Spread: Double;                   // maior diferenca entre as fotos
+  end;
+  TMAPoseReadings = array of TMAPoseReading;
+
   TMAServoFit = record
     Ok: Boolean;
     Scale, Offset: Double;
@@ -68,6 +87,7 @@ type
     Key, Model: string;
     ProbeOnly: Boolean;            // so uma foto, sem mover
     LocalOnly: Boolean;            // so fotografa, nada vai para o Google
+    Pose: TMAPosePlan;             // com juntas: mede todas em Photos fotos, sem mover
     Crop: TRect;                   // pedaco enviado, em pixels; vazio = foto inteira
   end;
 
@@ -98,6 +118,12 @@ type
     FOnDepth: TMACalDepth;
     FSent: TRect;
     FFit: TMAServoFit;
+    FPoseA, FPoseS, FPose3: array of TMADoubleArray;   // por junta: angulo e lado na foto; angulo em 3D
+    FReadings: TMAPoseReadings;
+    FPoseLeft: Boolean;
+    procedure AddPosePhoto;
+    procedure FinishPose;
+  private
     FOnMove: TMACalMove;
     FOnMoveStatus: TMACalMoveStatus;
     FOnGrab: TMACalGrab;
@@ -133,6 +159,9 @@ type
     property OnDepth: TMACalDepth read FOnDepth write FOnDepth;
     property Misses: Integer read FMisses;
     property Fit: TMAServoFit read FFit;
+    property Readings: TMAPoseReadings read FReadings;
+    { na foto o braco aponta para a esquerda }
+    property PoseLeft: Boolean read FPoseLeft;
     property OnMove: TMACalMove read FOnMove write FOnMove;
     property OnMoveStatus: TMACalMoveStatus read FOnMoveStatus write FOnMoveStatus;
     property OnGrab: TMACalGrab read FOnGrab write FOnGrab;
@@ -141,6 +170,10 @@ type
   end;
 
 function BuildMeasurePlan(AModel: TAIRobotModel; AJoint: Integer): TMAMeasurePlan;
+{ as juntas que aparecem com a camera de lado, medidas juntas }
+function BuildPosePlan(AModel: TAIRobotModel): TMAPosePlan;
+{ a correcao que faz o programa mostrar o angulo da foto: so desloca, a escala fica }
+function ShiftCorrection(const AOld: TMAServoCorrection; ADiff: Double): TMAServoCorrection;
 { angulo na foto (graus, anti-horario); False se faltou ponto ou estao juntos demais.
   ASide: para que lado o braco aponta na foto, de 1 (direita) a -1 (esquerda) }
 function ImageAngle(const APlan: TMAMeasurePlan; const P: TMAImagePoints; AReferenceDeg: Double;
@@ -173,6 +206,7 @@ const
   PHOTO_TIMEOUT_MS = 8000;
   SKIP_FRAMES = 3;           // quadros guardados pela camera antes de o braco parar
   MAX_RETRIES = 2;
+  MAX_POSE_SPREAD = 6;       // fotos da mesma pose, em graus
   MIN_SIDE = 0.12;           // braco a menos de 7 graus da vertical: lado incerto
   CROP_TARGET = 1200;        // lado maior da foto ampliada
   KINECT_FOCAL = 531.15 / 640;   // da camera colorida, em larguras de foto (SDK)
@@ -283,6 +317,51 @@ begin
   Add('distal', Distal);
   if Result.Relative then Add('proximal', PivotText(AJoint - 1));
   Result.Supported := True;
+end;
+
+function BuildPosePlan(AModel: TAIRobotModel): TMAPosePlan;
+var I, J, K, N: Integer; P: TMAMeasurePlan; Pose: TMAPosePlan;
+
+  function LabelOf(const L: TMALabelText): Integer;
+  var Q: Integer;
+  begin
+    for Q := 0 to High(Pose.Labels) do
+      if Pose.Labels[Q].Text = L.Text then Exit(Q);
+    Result := Length(Pose.Labels);
+    SetLength(Pose.Labels, Length(Pose.Labels) + 1);
+    Pose.Labels[High(Pose.Labels)] := L;
+    if High(Pose.Labels) > 2 then
+      Pose.Labels[High(Pose.Labels)].Name := Format('point%d', [Length(Pose.Labels)]);
+  end;
+
+begin
+  Pose := Default(TMAPosePlan);
+  for I := 0 to AModel.JointCount - 1 do
+  begin
+    P := BuildMeasurePlan(AModel, I);
+    if not P.Supported or P.FromAbove then Continue;
+    { cada elo parte do anterior: uma junta sem medida quebra a corrente }
+    if P.Relative <> (Length(Pose.Joints) > 0) then Break;
+    if P.Relative and (Pose.Joints[High(Pose.Joints)].Plan.JointIndex <> I - 1) then Break;
+    N := Length(Pose.Joints);
+    SetLength(Pose.Joints, N + 1);
+    Pose.Joints[N].Plan := P;
+  end;
+  for J := High(Pose.Joints) downto 0 do
+    for K := 0 to 2 do
+      if K <= High(Pose.Joints[J].Plan.Labels) then
+        Pose.Joints[J].Points[K] := LabelOf(Pose.Joints[J].Plan.Labels[K])
+      else
+        Pose.Joints[J].Points[K] := -1;
+  Result := Pose;
+end;
+
+function ShiftCorrection(const AOld: TMAServoCorrection; ADiff: Double): TMAServoCorrection;
+begin
+  Result := AOld;
+  if not Result.Active then begin Result.Scale := 1; Result.Offset := 0; end;
+  Result.Active := True;
+  Result.Offset := Result.Offset + ADiff;
 end;
 
 function ImageAngle(const APlan: TMAMeasurePlan; const P: TMAImagePoints; AReferenceDeg: Double;
@@ -667,6 +746,7 @@ end;
 function TMAServoCalibrator.Progress: Integer;
 begin
   if FOutcome = coDone then Exit(100);
+  if Length(FCfg.Pose.Joints) > 0 then Exit(EnsureRange(100 * FPhoto div Max(1, FCfg.Photos), 0, 99));
   if FCfg.ProbeOnly or (Length(FTargets) = 0) then Exit(0);
   Result := EnsureRange(Round(100 * (FPos * FCfg.Photos + FPhoto) / (Length(FTargets) * FCfg.Photos)), 0, 99);
 end;
@@ -704,6 +784,18 @@ begin
   end;
   FCfg := ACfg;
   if FCfg.LocalOnly then FCfg.ProbeOnly := True;
+  if not FCfg.ProbeOnly or FCfg.LocalOnly then FCfg.Pose := Default(TMAPosePlan);
+  FReadings := nil; FPoseLeft := False;
+  FPoseA := nil; FPoseS := nil; FPose3 := nil;
+  if Length(FCfg.Pose.Joints) > 0 then
+  begin
+    FCfg.Photos := Max(1, FCfg.Photos);
+    FCfg.Plan := FCfg.Pose.Joints[High(FCfg.Pose.Joints)].Plan;
+    FCfg.Plan.Labels := FCfg.Pose.Labels;
+    SetLength(FPoseA, Length(FCfg.Pose.Joints));
+    SetLength(FPoseS, Length(FCfg.Pose.Joints));
+    SetLength(FPose3, Length(FCfg.Pose.Joints));
+  end;
   FOutcome := coNone; FMessage := '';
   FPos := 0; FPhoto := 0; FFrames := 0; FRetries := 0; FMisses := 0; FAsked := 0;
   FCommanded := nil; FMeasured := nil; FSides := nil; FPoints := nil;
@@ -773,6 +865,103 @@ begin
   end;
 end;
 
+procedure TMAServoCalibrator.AddPosePhoto;
+var I, K: Integer; Q: TMAImagePoints; A, Side, A3, S3, D: Double;
+
+  procedure Push(var V: TMADoubleArray; X: Double);
+  begin
+    SetLength(V, Length(V) + 1);
+    V[High(V)] := X;
+  end;
+
+begin
+  for I := 0 to High(FCfg.Pose.Joints) do
+  begin
+    SetLength(Q, 3);
+    for K := 0 to 2 do
+    begin
+      Q[K] := Default(TMAImagePoint);
+      if (FCfg.Pose.Joints[I].Points[K] >= 0) and (FCfg.Pose.Joints[I].Points[K] <= High(FPoints)) then
+        Q[K] := FPoints[FCfg.Pose.Joints[I].Points[K]];
+    end;
+    if not ImageAngle(FCfg.Pose.Joints[I].Plan, Q, FCfg.ReferenceDeg, A, Side) then Continue;
+    Push(FPoseA[I], A); Push(FPoseS[I], Side);
+    if Angle3D(FCfg.Pose.Joints[I].Plan, Q, FDepth, FImage.Width, FImage.Height, FCfg.ReferenceDeg, A3, S3, D) then
+    begin
+      Push(FPose3[I], A3);
+      FArmDistance := D;
+    end;
+  end;
+end;
+
+procedure TMAServoCalibrator.FinishPose;
+var I, K, N3, Seen: Integer; Side, CostL, CostR: Double; Use3: Boolean; V, Dif: TMADoubleArray; Msg: string;
+
+  function Expected(J: Integer): Double;
+  begin
+    Result := 0;
+    if FCfg.Pose.Joints[J].Plan.JointIndex <= High(FCfg.StartPose) then
+      Result := FCfg.StartPose[FCfg.Pose.Joints[J].Plan.JointIndex];
+  end;
+
+  function Off(J: Integer; X: Double; ALeft: Boolean): Double;
+  begin
+    Result := Wrap180(SideToJoint(X, ALeft, FCfg.Pose.Joints[J].Plan.Relative) - Expected(J));
+  end;
+
+begin
+  Seen := 0; N3 := 0; Side := 0; CostL := 0; CostR := 0;
+  for I := 0 to High(FPoseA) do
+  begin
+    { metade das fotos ou mais }
+    if (Length(FPoseA[I]) = 0) or (Length(FPoseA[I]) * 2 < FCfg.Photos) then Continue;
+    if Seen = 0 then Side := Median(FPoseS[I]);
+    Inc(Seen);
+    if Length(FPose3[I]) = Length(FPoseA[I]) then Inc(N3);
+    CostL := CostL + Abs(Off(I, Median(FPoseA[I]), True));
+    CostR := CostR + Abs(Off(I, Median(FPoseA[I]), False));
+  end;
+  if Seen = 0 then
+  begin
+    Finish(coFailed, 'O braco nao foi reconhecido na foto. Ajuste a camera e a luz.');
+    Exit;
+  end;
+  Use3 := N3 = Seen;
+  FUsed3D := Use3;
+  { quase na vertical a foto nao mostra o lado: vale o que combina com o programa }
+  if Abs(Side) >= MIN_SIDE then FPoseLeft := Side < 0
+  else if Length(FCfg.StartPose) > 0 then FPoseLeft := CostL < CostR
+  else
+  begin
+    Finish(coFailed, 'O braco esta quase na vertical e a foto nao mostra o lado. Incline o ombro e repita.');
+    Exit;
+  end;
+  Msg := '';
+  SetLength(FReadings, Length(FPoseA));
+  for I := 0 to High(FReadings) do
+  begin
+    FReadings[I] := Default(TMAPoseReading);
+    FReadings[I].JointIndex := FCfg.Pose.Joints[I].Plan.JointIndex;
+    FReadings[I].ArmIndex := FCfg.Pose.Joints[I].Plan.ArmIndex;
+    FReadings[I].Expected := Expected(I);
+    if (Length(FPoseA[I]) = 0) or (Length(FPoseA[I]) * 2 < FCfg.Photos) then Continue;
+    FReadings[I].Found := True;
+    if Use3 then V := FPose3[I] else V := FPoseA[I];
+    SetLength(Dif, Length(V));
+    for K := 0 to High(V) do Dif[K] := Off(I, V[K], FPoseLeft);
+    { em volta da primeira foto: perto de 180 graus o sinal troca }
+    for K := 1 to High(Dif) do Dif[K] := Dif[0] + Wrap180(Dif[K] - Dif[0]);
+    FReadings[I].Diff := Wrap180(Median(Dif));
+    FReadings[I].Real := FReadings[I].Expected + FReadings[I].Diff;
+    FReadings[I].Spread := MaxValue(Dif) - MinValue(Dif);
+    if FReadings[I].Spread > MAX_POSE_SPREAD then
+      Msg := 'As fotos nao concordam entre si. Melhore a luz e o enquadramento e repita.'
+    else if (Msg = '') and (Length(FCfg.StartPose) > 0) and (Abs(FReadings[I].Diff) > MAX_OFFSET) then
+      Msg := 'A diferenca passa de 35 graus. Confira a camera, a linha de referencia e a montagem do servo.';
+  end;
+  if Msg <> '' then Finish(coFailed, Msg) else Finish(coDone, '');
+end;
+
 procedure TMAServoCalibrator.HandleAnswer(ANow: QWord);
 var A, Side, D: Double; Err: string; Kind: TMAGeminiFailure; I: Integer;
 begin
@@ -794,6 +983,14 @@ begin
     Inc(FRetries);
     if FRetries > MAX_RETRIES then Finish(coFailed, Err)
     else begin FFrames := 0; SetState(csSettle, ANow); end;
+    Exit;
+  end;
+  if Length(FCfg.Pose.Joints) > 0 then
+  begin
+    AddPosePhoto;
+    FRetries := 0; FFrames := 0;
+    Inc(FPhoto);
+    if FPhoto < FCfg.Photos then SetState(csPhoto, ANow) else FinishPose;
     Exit;
   end;
   if FCfg.ProbeOnly then

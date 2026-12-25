@@ -19,7 +19,7 @@ unit multiarm_runner;
 interface
 
 uses
-  Classes, SysUtils, Math, airobot_model, airobot_driver, multiarm_program;
+  Classes, SysUtils, Math, airobot_model, airobot_driver, multiarm_program, multiarm_table;
 
 type
   TMARunState = (mrsIdle, mrsRunning, mrsPaused, mrsFinished, mrsStopped, mrsFailed);
@@ -129,10 +129,18 @@ begin
 end;
 
 procedure TMARunner.Issue;
-var S: TMAStep; Info: TAIRobotCommandInfo;
+var S: TMAStep; Info: TAIRobotCommandInfo; Err: string;
 begin
   S := FProgram[FIndex];
   if Assigned(FOnChange) then FOnChange(Self);
+  if (S.Kind = mskMove) and (FDriver.State = rdsEnabled) and
+    not DriverPathAboveTable(FDriver, S.Joints, Pos('doctor.', FDriver.Model.Id) = 1, Err) then
+  begin
+    FCommand := 0;
+    SetState(mrsFailed, Format('Passo %d recusado: %s', [FIndex + 1, Err]));
+    Log(FMessage);
+    Exit;
+  end;
   case S.Kind of
     mskMove: FCommand := FDriver.MoveJoints(S.Joints, S.Speed);
     mskGripper: FCommand := FDriver.SetGripper(S.Gripper);

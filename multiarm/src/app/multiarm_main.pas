@@ -312,6 +312,7 @@ type
     function CalModel: TAIRobotModel;
     function CalMayStart(out AReason: string): Boolean;
     procedure CalBusyChanged(Sender: TObject);
+    procedure CalPoseChanged(Sender: TObject);
     procedure AuditMenuClick(Sender: TObject);
     procedure RefreshCamDeviceBox;
     procedure SyncCamSourceControls;
@@ -1774,7 +1775,7 @@ begin
     begin
       FTargetDirty := False;
       Id := FDriver.MoveJoints(FTarget, SpeedBar.Position / 100);
-      if FDriver.CommandStatus(Id) = rcsRejected then SetStatus(Format(SuiteTr('Movimento recusado: %s'), [FDriver.LastError]), 3);
+      if FDriver.CommandStatus(Id) in [rcsRejected, rcsFailed] then SetStatus(Format(SuiteTr('Movimento recusado: %s'), [FDriver.LastError]), 3);
     end;
   end;
   if FDriver.State <> rdsDisconnected then
@@ -2070,13 +2071,13 @@ begin
   FProg.Add(MoveStep('Esteira ate A', Q([120, 0, 60, -90]), 0.8));
   FProg.Add(MoveStep('Aproximar de A', Q([120, 35, 40, -70]), 0.6));
   FProg.Add(GripperStep('Abrir pinca', 25));
-  FProg.Add(MoveStep('Descer em A', Q([120, 35, 20, -45]), 0.3));
+  FProg.Add(MoveStep('Descer em A', Q([120, 35, 30, -70]), 0.3));
   FProg.Add(GripperStep('Fechar pinca', 6));
   FProg.Add(WaitStep('Assentar a pega', 300));
   FProg.Add(MoveStep('Subir de A', Q([120, 35, 45, -70]), 0.3));
   FProg.Add(MoveStep('Esteira ate B', Q([360, 35, 45, -70]), 0.8));
   FProg.Add(MoveStep('Girar para B', Q([360, -40, 45, -70]), 0.6));
-  FProg.Add(MoveStep('Descer em B', Q([360, -40, 20, -45]), 0.3));
+  FProg.Add(MoveStep('Descer em B', Q([360, -40, 30, -70]), 0.3));
   FProg.Add(GripperStep('Soltar', 25));
   FProg.Add(MoveStep('Subir de B', Q([360, -40, 45, -70]), 0.3));
   FProg.Add(MoveStep('Voltar ao inicio', Q([225, 0, 60, -90]), 0.6));
@@ -2902,7 +2903,7 @@ begin
   if not GuardAllowsMotion(Err) then begin SetStatus(Err, 3); Exit; end;
   Id := FDriver.MoveJoints(FTarget, SpeedBar.Position / 100);
   FTargetDirty := False;
-  if FDriver.CommandInfo(Id, Info) and (Info.Status = rcsRejected) then
+  if FDriver.CommandInfo(Id, Info) and (Info.Status in [rcsRejected, rcsFailed]) then
     SetStatus(Format(SuiteTr('Movimento recusado: %s'), [Info.Message]), 3)
   else
   begin
@@ -3160,7 +3161,13 @@ var N: Integer; From: Integer; Err: string;
 begin
   N := StrToIntDef(Trim(CyclesEdit.Text), 0);
   if (N < 1) or (N > 10000) then begin SetStatus('Repeticoes entre 1 e 10000.', 3); Exit; end;
-  if (FIdeServer <> nil) and FIdeServer.Busy then
+  { entre um movimento e outro da calibracao o robo parece livre }
+  if (FCalForm <> nil) and FCalForm.Busy then
+  begin
+    SetStatus('A calibracao ja esta em andamento.', 2);
+    Exit;
+  end;
+  if MotionBusy then
   begin
     SetStatus('A sequencia esta em execucao.', 2);
     Exit;
@@ -4547,6 +4554,13 @@ begin
   else Result := GuardAllowsMotion(AReason);
 end;
 
+{ o alvo antigo levaria o braco de volta para o angulo sem correcao }
+procedure TMultiArmForm.CalPoseChanged(Sender: TObject);
+begin
+  if FDriver.State = rdsDisconnected then Exit;
+  CopyPoseClick(nil);
+end;
+
 procedure TMultiArmForm.CalBusyChanged(Sender: TObject);
 begin
   UpdateControls;
@@ -4567,6 +4581,7 @@ begin
   H.MayStart := @CalMayStart; H.MayMove := @GuardAllowsMotion;
   H.Confirm := @ConfirmConnect; H.Log := @Log;
   H.StopClick := @StopClick; H.BusyChanged := @CalBusyChanged; H.ShowLive := @LiveClick;
+  H.PoseChanged := @CalPoseChanged;
   FCalForm := TMAServoCalForm.CreateFor(nil, H);
   FCalForm.Show;
 end;
@@ -5713,13 +5728,20 @@ var
   Err: string;
   Id: Int64;
   Info: TAIRobotCommandInfo;
+  Prev: TAIRobotJointValues;
 begin
   Result := False;
   if MotionBusy or (FDriver = nil) or (FDriver.State <> rdsEnabled) then Exit;
   if not GuardAllowsMotion(Err) then Exit;
+  Prev := FTarget;
   FTarget := Copy(Target);
   Id := FDriver.MoveJoints(FTarget, Speed);
-  Result := not (FDriver.CommandInfo(Id, Info) and (Info.Status = rcsRejected));
+  Result := not (FDriver.CommandInfo(Id, Info) and (Info.Status in [rcsRejected, rcsFailed]));
+  if not Result then
+  begin
+    FTarget := Prev;
+    SetStatus(Format(SuiteTr('Movimento recusado: %s'), [Info.Message]), 3);
+  end;
 end;
 
 function TMultiArmForm.JoyGripper(OpenDir: Boolean): Boolean;

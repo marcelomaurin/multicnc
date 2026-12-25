@@ -30,7 +30,8 @@ interface
 uses
   Classes, SysUtils, Math, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger,
   airobot_model, airobot_driver, airobot_kinematics, airobot_tablecal, airobot_objects,
-  multiarm_catalog, multiarm_program, multiarm_protocol, multiarm_script, multiarm_vision;
+  multiarm_catalog, multiarm_program, multiarm_protocol, multiarm_script, multiarm_vision,
+  multiarm_table;
 
 const
   MA_PASCAL_EXT = '.mpas';
@@ -155,6 +156,7 @@ type
     function Ready: Boolean;
     procedure Refused(E: Exception);
     procedure WaitCommand(AId: Int64);
+    function OneByOne: Boolean;
     procedure MoveTo(const ATarget: TAIRobotJointValues);
     procedure MoveXYZ(X, Y, Z: Double);
     function CalcTrajectory(X, Y, Z, SafeZ: Double): TMAPasTrajetoria;
@@ -922,9 +924,19 @@ begin
   HoldWhilePaused;
 end;
 
+{ no braco real vale a ordem do protocolo, e nao a do perfil escolhido }
+function TMAPascal.OneByOne: Boolean;
+begin
+  if FDriver is TMATableDriver then Result := TMATableDriver(FDriver).SequentialJoints
+  else Result := SequentialJoints;
+end;
+
 procedure TMAPascal.MoveTo(const ATarget: TAIRobotJointValues);
+var Err: string;
 begin
   if not Ready then Exit;
+  { antes de mandar: nada se moveu e o programa pode tratar a recusa }
+  if not DriverPathAboveTable(FDriver, ATarget, SequentialJoints, Err) then Refuse(Err);
   WaitCommand(FDriver.MoveJoints(ATarget, FSpeed));
 end;
 
@@ -965,7 +977,7 @@ begin
   { o caminho nao desce abaixo da mesa; partindo de baixo dela, so pode subir }
   Floor := Min(0, FDriver.Model.ForwardKinematics(From).P.Z);
   Q := Copy(From);
-  if SequentialJoints then
+  if OneByOne then
   begin
     for I := 0 to High(From) do
       for K := 1 to 20 do begin Q[I] := From[I] + (R.Joints[I] - From[I]) * K / 20; CheckHeight; end;
@@ -1039,8 +1051,10 @@ var
   begin
     AReason := '';
     if Length(AFrom) = 0 then Exit(False);
+    { o braco inteiro, e nao so a garra: a mesma conta que o movimento vai passar }
+    if not JointPathAboveTable(FDriver.Model, AFrom, ATo, OneByOne, AReason) then Exit(False);
     Q := Copy(AFrom);
-    if SequentialJoints then
+    if OneByOne then
     begin
       Steps := 20;
       for I := 0 to High(AFrom) do
@@ -1289,7 +1303,7 @@ begin
   for K := 0 to High(FTrajectories[Idx].Waypoints) do
   begin
     Q := Copy(PrevQ);
-    if SequentialJoints then
+    if OneByOne then
     begin
       Steps := 8;
       for J := 0 to High(PrevQ) do

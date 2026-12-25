@@ -136,6 +136,13 @@ O Claude executa estas tarefas, na ordem.
 - **T8:** o erro era do teste, que dependia da ordem dos grupos e da pasta atual.
 - Rode `test_multiarm_pascal` sem `MULTISUITE_CONFIG_DIR`: ele confere a pasta padrão.
 
+### MultiArm: correções para o braço real (24/12/2026)
+
+- Todo movimento do braço passa pela conferência da mesa (`multiarm_table.pas`), chamada pelo driver serial. Ao sair da posição de partida do Doctor só o destino é conferido: pelo desenho, nenhum caminho sai dela todo acima da mesa.
+- O prazo da esteira cresce com o percurso.
+- Calibração, decisão do usuário (24/12/2026): a câmera entende os ângulos dos segmentos e **o programa** se ajusta. É o botão **Ajustar o braço pela foto** (`BuildPosePlan`, `TMAServoCalibrator.Readings`): três fotos, braço parado, corrige ombro e cotovelo juntos. O ensaio com movimento ficou como opção. Falta provar com câmera, Google e braço reais.
+- Firmware corrigido em `multiarm/firmware/` (ver o README): falta gravar na placa e ensaiar com o usuário presente. Depois de gravar, desabilitar solta os servos e o braço cai.
+
 ### Conhecido e ainda não corrigido
 
 - O instalador 0.25 tem a versão do RouterArt anterior às correções de R2 a R7: não serve para cortar relevo.

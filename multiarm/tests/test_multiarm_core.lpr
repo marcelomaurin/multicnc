@@ -9,7 +9,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Classes, SysUtils, Math, airobot_model, airobot_driver, airobot_fakedriver,
   multiarm_catalog, multiarm_program, multiarm_runner, multiarm_doctor_track,
-  multiarm_protocol, multiarm_script, multiarm_serialdriver, multiarm_pascal,
+  multiarm_protocol, multiarm_script, multiarm_table, multiarm_serialdriver, multiarm_pascal,
   aijoystick, multiarm_joystick;
 
 var
@@ -418,7 +418,7 @@ end;
 procedure TestSerialDriver;
 var
   M: TAIRobotModel; D: TMASerialRobotDriver; L: TTestLink; Q: TAIRobotJointValues; Id: Int64; MmBefore: Double;
-  St: TAIRobotCommandStatus; Lib: TMAProtocolLibrary;
+  St: TAIRobotCommandStatus; Lib: TMAProtocolLibrary; Info: TAIRobotCommandInfo;
 begin
   M := TAIRobotModel.Create;
   D := TAIRobotDriver(CreateRobotDriver(MA_DRIVER_DOCTOR, nil)) as TMASerialRobotDriver;
@@ -465,13 +465,15 @@ begin
     Check((PollUntil(D, Id, 2000) = rcsCompleted) and (Trim(L.Sent.Text) = 'MOVESERVO=4,120'), 'pinca fechada no servo 4: ' + L.Sent.CommaText);
     { recusa do equipamento }
     L.Reply := 'Cmd nao reconhecido';
-    Q[2] := 20;
+    Q[2] := 75;
     Id := D.MoveJoints(Q, 0.5);
-    Check(PollUntil(D, Id, 2000) = rcsFailed, 'recusa do firmware falha o comando');
-    { sem resposta: falha por prazo }
+    Check((PollUntil(D, Id, 2000) = rcsFailed) and D.CommandInfo(Id, Info) and (Pos('recusou', Info.Message) > 0),
+      'recusa do firmware falha o comando: ' + Info.Message);
+    { sem resposta: falha por prazo. A esteira ja esta em 1000, como a placa informa }
+    L.OnData('POSSERVA=1000'#10);
     L.Reply := '';
     D.CommandTimeoutMs := 50;
-    Q[2] := 10;
+    Q[2] := 80;
     Id := D.MoveJoints(Q, 0.5);
     PollUntil(D, Id, 2000);
     Check((D.State = rdsFault) and (Pos('Sem confirmacao', D.FaultMessage) > 0), 'sem confirmacao leva a falha: ' + D.FaultMessage);
@@ -641,6 +643,110 @@ begin
   finally Lib.Free; D.Free; M.Free; end;
 end;
 
+{ nenhum movimento do braco real passa abaixo da mesa, venha de onde vier }
+procedure TestTableGuard;
+var
+  M: TAIRobotModel; D: TMASerialRobotDriver; L: TTestLink; Q: TAIRobotJointValues; Id: Int64;
+  Info: TAIRobotCommandInfo; P: TMAProgram; R: TMARunner; T0: QWord; Err: string;
+
+  procedure Go(ATrack, ABase, AShoulder, AElbow: Double);
+  begin
+    SetLength(Q, 4); Q[0] := ATrack; Q[1] := ABase; Q[2] := AShoulder; Q[3] := AElbow;
+    L.Sent.Clear;
+    Id := D.MoveJoints(Q, 0.5);
+    PollUntil(D, Id, 2000);
+    D.CommandInfo(Id, Info);
+  end;
+
+  procedure WaitSent(const ALine: string);
+  var T: QWord;
+  begin
+    T := GetTickCount64;
+    while (L.Sent.IndexOf(ALine) < 0) and (GetTickCount64 - T < 2000) do begin D.Poll; Sleep(1); end;
+    Check(L.Sent.IndexOf(ALine) >= 0, 'esteira: enviou ' + ALine + ' [' + L.Sent.CommaText + '] ' +
+      RobotCommandStatusToStr(D.CommandStatus(Id)) + ' ' + D.LastError);
+  end;
+
+begin
+  M := TAIRobotModel.Create; P := TMAProgram.Create;
+  D := TAIRobotDriver(CreateRobotDriver(MA_DRIVER_DOCTOR, nil)) as TMASerialRobotDriver;
+  R := TMARunner.Create(D, P);
+  L := TTestLink.Create;
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    D.EventMode := remDirect; D.SetModel(M); D.SetLink(L);
+    D.BootWaitMs := 0; D.SourceMmPerStep := 0.05;
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Connect, 'mesa: conecta');
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'mesa: habilita');
+    D.Poll;
+    { saida da posicao de partida }
+    Go(0, -89, -40, -60);
+    Check((Info.Status = rcsFailed) and (Pos('abaixo da mesa', Info.Message) > 0) and (L.Sent.Count = 0),
+      'mesa: destino abaixo dela recusado ja na saida: ' + Info.Message);
+    Go(0, 0, -89, -89);
+    Check(Info.Status = rcsCompleted, 'mesa: na partida a base gira: ' + Info.Message);
+    Go(0, 0, 60, -90);
+    Check(Info.Status = rcsCompleted, 'mesa: depois de girar a base ainda sai da partida: ' + Info.Message);
+    { daqui em diante vale o caminho inteiro }
+    Go(0, 0, -89, -90);
+    Check((Info.Status = rcsFailed) and (Pos('abaixo da mesa', Info.Message) > 0) and (L.Sent.Count = 0) and
+      (D.State = rdsEnabled), 'mesa: destino abaixo dela nao sai pela porta: ' + Info.Message);
+    Go(0, 0, 0, 0);
+    Check((Info.Status = rcsFailed) and (Pos('abaixo da mesa', Info.Message) > 0) and (L.Sent.Count = 0),
+      'mesa: destino bom com caminho por baixo tambem e recusado: ' + Info.Message);
+    Go(0, 0, 60, 0);
+    Check(Info.Status = rcsCompleted, 'mesa: cotovelo primeiro passa: ' + Info.Message);
+    Go(0, 0, 0, 0);
+    Check(Info.Status = rcsCompleted, 'mesa: e o ombro depois tambem: ' + Info.Message);
+    { ensaio da calibracao: conferido inteiro antes de comecar }
+    Check(SweepAboveTable(M, M.HomePosition, 3, -90, -30, Err), 'mesa: ensaio do cotovelo a partir do inicio: ' + Err);
+    Check(not SweepAboveTable(M, M.HomePosition, 2, 0, 60, Err) and (Pos('abaixo da mesa', Err) > 0),
+      'mesa: ensaio do ombro que desceria demais recusado: ' + Err);
+    Check(not SweepAboveTable(M, M.HomePosition, 2, 60, 0, Err), 'mesa: vale tambem quando so o fim do curso desce');
+    { sequencia gravada }
+    P.SetProfile(M);
+    SetLength(Q, 4); Q[0] := 0; Q[1] := 0; Q[2] := -60; Q[3] := 0;
+    P.Add(MoveStep('baixo', Q, 0.5));
+    L.Sent.Clear;
+    R.Start(0, 1, False);
+    Check((R.State = mrsFailed) and (Pos('abaixo da mesa', R.Message) > 0) and (L.Sent.Count = 0),
+      'mesa: passo gravado abaixo dela recusado: ' + R.Message);
+    { as juntas andam juntas ou uma por vez: caminhos diferentes }
+    Check(not JointPathAboveTable(M, M.HomePosition, Q, True, Err) and (Err <> ''), 'mesa: conferencia direta');
+    { prazo da esteira: 450 mm a 0,05 mm por passo sao 9000 passos, uns 66 s }
+    L.Reply := ''; D.CommandTimeoutMs := 50;
+    SetLength(Q, 4); Q[0] := 450; Q[1] := 0; Q[2] := 0; Q[3] := 0;
+    L.Sent.Clear;
+    Id := D.MoveJoints(Q, 0.5);
+    T0 := GetTickCount64;
+    while GetTickCount64 - T0 < 300 do begin D.Poll; Sleep(5); end;
+    Check((L.Sent.IndexOf('MOVEPASSO=9000') >= 0) and (D.State = rdsMoving),
+      'esteira: curso longo espera alem do prazo fixo: ' + D.FaultMessage);
+    L.OnData('POSSERVA=9000'#10'flgComando=false'#10);
+    Check(PollUntil(D, Id, 2000) = rcsCompleted, 'esteira: termina quando a placa confirma');
+    Q[0] := 300;
+    Id := D.MoveJoints(Q, 0.5);
+    WaitSent('MOVEPASSO=6000');
+    D.Stop;
+    Check(D.Busy, 'esteira: PARAR espera o movimento terminar');
+    T0 := GetTickCount64;
+    while GetTickCount64 - T0 < 300 do begin D.Poll; Sleep(5); end;
+    Check(D.Busy, 'esteira: PARAR usa o mesmo prazo');
+    L.OnData('Erro: fim de curso, a esteira parou em 8995'#10);
+    Check(not D.Busy, 'esteira: aviso de fim de curso encerra a espera');
+    L.Reply := '';
+    Q[0] := 0.5;
+    Id := D.MoveJoints(Q, 0.5);
+    WaitSent('MOVEPASSO=10');
+    L.OnData('Erro: fim de curso, a esteira parou em 0'#10'flgComando=false'#10);
+    D.CommandInfo(Id, Info);
+    Check((Info.Status = rcsFailed) and (Pos('fim de curso', Info.Message) > 0), 'esteira: fim de curso falha o movimento: ' + Info.Message);
+    D.Disconnect;
+  finally R.Free; P.Free; D.Free; M.Free; end;
+end;
+
 procedure RunUntilDone(R: TMARunner; ATimeoutMs: Integer);
 var T0: QWord;
 begin
@@ -668,7 +774,7 @@ begin
     BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
     RemoveTrack(M);   { braco sem esteira: 4 juntas }
     P.SetProfile(M);
-    P.Add(MoveStep('A', Q([20, 30, -60]), 1));
+    P.Add(MoveStep('A', Q([20, 50, -60]), 1));
     P.Add(GripperStep('Fechar', 5));
     P.Add(WaitStep('Espera', 20));
     P.Add(MoveStep('B', Q([-20, 45, -70]), 1));
@@ -1165,6 +1271,7 @@ begin
   TestDoctorTrack;
   TestProtocol;
   TestSerialDriver;
+  TestTableGuard;
   TestRunner;
   TestPersonGuard;
   TestGuardStopPose;

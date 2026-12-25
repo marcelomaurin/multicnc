@@ -249,8 +249,17 @@ begin
 end;
 
 procedure TCalLink.Poll;
+var S: string; P: Integer;
 begin
-  if Pending > 0 then begin Dec(Pending); Push('flgComando=false'#10); end;
+  if Pending = 0 then Exit;
+  { como a placa: informa o angulo do servo e so depois a conclusao. Sem isso, a
+    posicao depois de PARAR dependia do instante em que o comando saiu }
+  S := Sent[Sent.Count - Pending];
+  P := Pos(',', S);
+  if (Pos('MOVESERVO=', S) = 1) and (P > 0) then
+    Push('BRACO:' + Copy(S, 11, P - 11) + '=' + Copy(S, P + 1, 9) + #10);
+  Dec(Pending);
+  Push('flgComando=false'#10);
 end;
 
 function CalLinkFactory(const APort: string; ABaud: Integer): TMALink;
@@ -266,7 +275,8 @@ var A1, A2: Double;
   function Sent(AAxis: Integer): Integer;
   var K: Integer; P: string;
   begin
-    Result := 90;
+    { sem comando ainda: a posicao que o teste informou nas linhas BRACO: }
+    case AAxis of 2: Result := 130; 3: Result := 70; else Result := 90; end;
     if LastUILink = nil then Exit;
     P := Format('MOVESERVO=%d,', [AAxis]);
     for K := 0 to LastUILink.Sent.Count - 1 do
@@ -431,12 +441,53 @@ begin
     Pump(300);
     Check(F.Driver.State = rdsEnabled, 'calibracao: robo habilitado: ' + F.StatusText);
 
+    { ombro com o curso todo passaria abaixo da mesa: nem pergunta, nem move }
+    N := LastUILink.Sent.Count;
+    K := C.JointField.ItemIndex;
+    ConfirmCalls := 0;
+    C.JointField.ItemIndex := 1;
+    C.SpanField.Text := '180';
+    C.StartButton.OnClick(nil);
+    Check(not C.Busy and (ConfirmCalls = 0) and (LastUILink.Sent.Count = N) and (Pos('abaixo da mesa', C.StatusLabel.Caption) > 0),
+      'calibracao: ensaio que passaria abaixo da mesa recusado antes de mover: ' + C.StatusLabel.Caption);
+    CalShot('9c_mesa');
+    C.SpanField.Text := '60';
+    C.JointField.ItemIndex := K;
+
     N := LastUILink.Sent.Count;
     C.ProbeButton.OnClick(nil);
     WaitCal;
     Check((C.Calibrator.Outcome = coDone) and (LastUILink.Sent.Count = N) and (Pos('(', C.ResultText.Text) > 0),
       'calibracao: compara o angulo da foto com o do programa: ' + C.ResultText.Text);
     CalShot('9a2_foto_e_programa');
+    { todos os segmentos na mesma foto: o programa se ajusta e o braco nao se move }
+    N := LastUILink.Sent.Count; K := CalCalls;
+    C.PoseButton.OnClick(nil);
+    WaitCal;
+    Check((C.Calibrator.Outcome = coDone) and (CalCalls = K + 3) and (LastUILink.Sent.Count = N) and C.ApplyButton.Enabled and
+      (Pos('62', C.ResultText.Text) > 0), 'ajuste pela foto: mede ombro e cotovelo parado: ' + C.ResultText.Text + C.StatusLabel.Caption);
+    Check(ActiveCorrections = 0, 'ajuste pela foto: medir nao aplica nada');
+    CalShot('9f_ajuste_medido');
+    C.ApplyButton.OnClick(nil);
+    Pump(200);
+    Check((LastUILink.Sent.Count = N) and SameValue(F.Driver.JointPositions[3], -27, 1) and SameValue(F.Driver.JointPositions[2], 40, 1) and
+      not C.ApplyButton.Enabled, Format('ajuste pela foto: o programa mostra o angulo real sem mover: %.1f ', [F.Driver.JointPositions[3]]) + C.StatusLabel.Caption);
+    CalShot('9g_ajuste_aplicado');
+    K := C.JointField.ItemIndex;
+    C.RemoveButton.OnClick(nil);
+    C.JointField.ItemIndex := 1;
+    C.RemoveButton.OnClick(nil);
+    C.JointField.ItemIndex := K;
+    Check((ActiveCorrections = 0) and SameValue(F.Driver.JointPositions[3], -20, 0.1), 'ajuste pela foto: remover volta a leitura de antes');
+    { foto velha nao ajusta o braco que ja mudou de lugar }
+    C.PoseButton.OnClick(nil);
+    WaitCal;
+    LastUILink.Push('BRACO:3=80'#10);
+    Pump(50);
+    C.ApplyButton.OnClick(nil);
+    Check((ActiveCorrections = 0) and (Pos('mudou de posicao', C.StatusLabel.Caption) > 0), 'ajuste pela foto: braco andou depois da foto: ' + C.StatusLabel.Caption);
+    LastUILink.Push('BRACO:3=70'#10);
+    Pump(50);
     CalSimCam := True;
     N := LastUILink.Sent.Count;
     C.StartButton.OnClick(nil);
@@ -452,7 +503,13 @@ begin
     C.StartButton.OnClick(nil);
     Pump(200);
     F.RunClick(nil);
-    Check(C.Busy and not F.Runner.Busy and not C.StartButton.Enabled, 'calibracao: ensaio ocupa o robo');
+    Check(C.Busy and not F.Runner.Busy and not C.StartButton.Enabled, 'calibracao: ensaio ocupa o robo: ' + C.StatusLabel.Caption + ' / ' + F.StatusText);
+    { parado para fotografar, o robo esta livre no driver, mas o ensaio continua }
+    T0 := GetTickCount64;
+    while C.Busy and (F.Driver.State <> rdsEnabled) and (GetTickCount64 - T0 < 10000) do Pump(5);
+    F.RunClick(nil);
+    Check(C.Busy and not F.Runner.Busy and (F.Driver.State = rdsEnabled) and (Pos('calibracao', F.StatusText) > 0),
+      'calibracao: entre um movimento e outro a sequencia nao comeca: ' + F.StatusText);
     F.StopClick(nil);
     N := LastUILink.Sent.Count;
     Pump(300);

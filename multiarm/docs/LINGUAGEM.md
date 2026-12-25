@@ -88,7 +88,7 @@ Funções soltas: `Registrar(texto)`, `Esperar(ms)`, `Perguntar(texto): Boolean`
   com robô real, imagem simulada.
 - Limite de tempo do programa: configurável, 30 minutos por padrão.
 
-A trajetória respeita os limites das juntas e não desce abaixo da mesa. **Não desvia de obstáculos.**
+A trajetória respeita os limites das juntas e não desce abaixo da mesa. O mesmo vale para `MoverJunta`, `MoverJuntas` e `Comando`: as juntas e a ponta da garra são conferidas na ordem em que o braço anda. **Não desvia de obstáculos.**
 
 ## Ferramentas (etapas Script e Visão)
 

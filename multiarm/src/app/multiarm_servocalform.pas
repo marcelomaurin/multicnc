@@ -15,7 +15,7 @@ uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, StdCtrls, ExtCtrls, LCLType, IniFiles, base64,
   multisuite_controls, multisuite_icons, multisuite_i18n, multisuite_paths,
   airobot_model, airobot_driver, airobot_objects,
-  multiarm_vision, multiarm_catalog, multiarm_protocol, multiarm_serialdriver,
+  multiarm_vision, multiarm_catalog, multiarm_protocol, multiarm_serialdriver, multiarm_table,
   multiarm_gemini, multiarm_servocal, multiarm_movecheck, multiarm_camview;
 
 type
@@ -36,6 +36,7 @@ type
     StopClick: TNotifyEvent;
     BusyChanged: TNotifyEvent;
     ShowLive: TNotifyEvent;
+    PoseChanged: TNotifyEvent;   // o programa passou a ler outro angulo no mesmo lugar
   end;
 
   TMAServoCalForm = class(TForm)
@@ -63,7 +64,7 @@ type
     RememberBox, VerifyBox: TCheckBox;
     HintLbl, StatusLbl: TLabel;
     ResultMemo: TMemo;
-    MoveBtn, LiveBtn, LocalBtn, ProbeBtn, StartBtn, HaltBtn, ApplyBtn, RemoveBtn: TSuiteButton;
+    PoseBtn, MoveBtn, LiveBtn, LocalBtn, ProbeBtn, StartBtn, HaltBtn, ApplyBtn, RemoveBtn: TSuiteButton;
     function Lbl(const AText: string; X, Y, W, H: Integer): TLabel;
     function Edt(const ACaption, AValue: string; X, Y, W: Integer): TEdit;
     function Btn(const AText: string; X, Y, W: Integer; AIcon: TSuiteIconKind; AClick: TNotifyEvent): TSuiteButton;
@@ -97,6 +98,10 @@ type
     procedure JointChange(Sender: TObject);
     procedure ProbeClick(Sender: TObject);
     procedure StartClick(Sender: TObject);
+    procedure PoseClick(Sender: TObject);
+    function PoseMoved: Boolean;
+    procedure PoseInfo;
+    procedure ApplyPose;
     procedure ApplyClick(Sender: TObject);
     procedure RemoveClick(Sender: TObject);
     procedure KeyDownUI(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -119,6 +124,7 @@ type
     property StartButton: TSuiteButton read StartBtn;
     property ProbeButton: TSuiteButton read ProbeBtn;
     property LocalButton: TSuiteButton read LocalBtn;
+    property PoseButton: TSuiteButton read PoseBtn;
     property MoveButton: TSuiteButton read MoveBtn;
     property MoveCheck: TMAMoveCheck read FMove;
     property ResultText: TMemo read ResultMemo;
@@ -214,7 +220,7 @@ begin
   FLiveImg := TAIVisionImage.Create(0, 0);
   FBmp := Graphics.TBitmap.Create;
   Caption := SuiteTr('Calibrar servos pela camera');
-  SetBounds(0, 0, 920, 640);
+  SetBounds(0, 0, 920, 680);
   Position := poOwnerFormCenter;
   BorderStyle := bsDialog;
   Color := clSuiteCard; Font.Name := SUITE_FONT; Font.Size := 10; Font.Color := clSuiteText;
@@ -228,10 +234,10 @@ begin
   Photo.OnMouseMove := @PhotoMove; Photo.OnMouseUp := @PhotoUp;
   HintLbl := Lbl('', 16, 418, 528, 38);
   ResultMemo := TMemo.Create(Self);
-  ResultMemo.Parent := Self; ResultMemo.SetBounds(16, 460, 528, 120);
+  ResultMemo.Parent := Self; ResultMemo.SetBounds(16, 460, 528, 148);
   ResultMemo.ReadOnly := True; ResultMemo.ScrollBars := ssAutoVertical;
   ResultMemo.Color := clSuiteCard; ResultMemo.Font.Color := clSuiteText;
-  StatusLbl := Lbl('', 16, 590, 888, 38);
+  StatusLbl := Lbl('', 16, 626, 888, 38);
   StatusLbl.Font.Style := [fsBold];
 
   Lbl(SuiteTr('Junta'), PANEL_X, 14, 160, 18);
@@ -273,15 +279,17 @@ begin
   VerifyBox.Parent := Self; VerifyBox.SetBounds(PANEL_X, 380, 344, 22);
   VerifyBox.Caption := SuiteTr('So conferir, com a correcao atual ligada');
 
-  LocalBtn := Btn(SuiteTr('Tirar foto'), PANEL_X, 414, 168, sikEye, @LocalClick);
-  ProbeBtn := Btn(SuiteTr('Testar foto'), PANEL_X + 176, 414, 168, sikEye, @ProbeClick);
-  StartBtn := Btn(SuiteTr('Iniciar ensaio'), PANEL_X, 454, 168, sikPlay, @StartClick);
-  HaltBtn := Btn(SuiteTr('PARAR'), PANEL_X + 176, 454, 168, sikStop, FHost.StopClick);
+  PoseBtn := Btn(SuiteTr('Ajustar o braco pela foto'), PANEL_X, 414, 344, sikTarget, @PoseClick);
+  PoseBtn.SetLook(sbsSolid, clSuitePrimary, sikTarget);
+  LocalBtn := Btn(SuiteTr('Tirar foto'), PANEL_X, 454, 168, sikEye, @LocalClick);
+  ProbeBtn := Btn(SuiteTr('Testar foto'), PANEL_X + 176, 454, 168, sikEye, @ProbeClick);
+  StartBtn := Btn(SuiteTr('Iniciar ensaio'), PANEL_X, 494, 168, sikPlay, @StartClick);
+  HaltBtn := Btn(SuiteTr('PARAR'), PANEL_X + 176, 494, 168, sikStop, FHost.StopClick);
   HaltBtn.SetLook(sbsSolid, clSuiteDanger, sikStop);
-  ApplyBtn := Btn(SuiteTr('Aplicar correcao'), PANEL_X, 494, 168, sikTarget, @ApplyClick);
-  RemoveBtn := Btn(SuiteTr('Remover correcao'), PANEL_X + 176, 494, 168, sikTrash, @RemoveClick);
-  MoveBtn := Btn(SuiteTr('Testar movimento'), PANEL_X, 534, 168, sikMove, @MoveClick);
-  LiveBtn := Btn(SuiteTr('Ver ao vivo'), PANEL_X + 176, 534, 168, sikEye, FHost.ShowLive);
+  ApplyBtn := Btn(SuiteTr('Aplicar correcao'), PANEL_X, 534, 168, sikTarget, @ApplyClick);
+  RemoveBtn := Btn(SuiteTr('Remover correcao'), PANEL_X + 176, 534, 168, sikTrash, @RemoveClick);
+  MoveBtn := Btn(SuiteTr('Testar movimento'), PANEL_X, 574, 168, sikMove, @MoveClick);
+  LiveBtn := Btn(SuiteTr('Ver ao vivo'), PANEL_X + 176, 574, 168, sikEye, FHost.ShowLive);
   LoadKey;
   JointChange(nil);
   SetInfo(SuiteTr('Comece por Tirar foto: nada se move e nada e enviado.'));
@@ -432,6 +440,116 @@ begin
   if Result then AValue := P[I];
 end;
 
+{ a camera mede todos os segmentos com o braco parado; o programa e que se ajusta }
+procedure TMAServoCalForm.PoseClick(Sender: TObject);
+var C: TMACalConfig; Err: string; D: TAIRobotDriver; Real: Boolean;
+begin
+  if Busy then Exit;
+  if not FHost.MayStart(Err) then begin SetInfo(Err, 2); Exit; end;
+  C := Default(TMACalConfig);
+  C.Pose := BuildPosePlan(FHost.Model());
+  if Length(C.Pose.Joints) = 0 then begin SetInfo(SuiteTr('Este braco nao pode ser medido pela foto.'), 2); Exit; end;
+  C.Plan := C.Pose.Joints[High(C.Pose.Joints)].Plan;
+  C.ProbeOnly := True; C.Photos := 3; C.Crop := FCrop; C.SettleMs := 1000;
+  C.Key := Trim(KeyEdit.Text); C.Model := Trim(ModelBox.Text);
+  if not Num(RefEdit, -180, 180, C.ReferenceDeg) then Exit;
+  if C.Key = '' then begin SetInfo(SuiteTr('Digite a sua chave da API do Google.'), 2); Exit; end;
+  if not FHost.Confirm(SuiteTr('Ajustar o braco pela foto'),
+    SuiteTr('O braco fica parado. Camera de lado, com o ombro, o cotovelo e a garra aparecendo.') + LineEnding +
+    Format(SuiteTr('%d fotos da camera serao enviadas ao Google.'), [C.Photos]) + ' ' + SuiteTr('Continuar?')) then Exit;
+  SaveKey;
+  if not OpenCamera(Err) then begin SetInfo(Err, 2); Exit; end;
+  D := FHost.Driver();
+  { sem robo ligado a foto so informa os angulos }
+  if (D <> nil) and (D.State = rdsEnabled) then C.StartPose := D.JointPositions;
+  Real := (Length(C.StartPose) > 0) and not D.Simulated;
+  if Real and FSrc.IsSimulated then
+  begin
+    CloseCamera;
+    SetInfo(SuiteTr('A camera escolhida e simulada: use uma camera ao vivo com o braco real.'), 2);
+    Exit;
+  end;
+  FSimulated := not Real;
+  FMoveShown := False; FVerify := False;
+  ResultMemo.Clear;
+  if not FCal.Start(C, GetTickCount64, Err) then
+  begin
+    CloseCamera;
+    SetInfo(SuiteTr(Err), 2);
+  end;
+  UpdateButtons;
+end;
+
+{ o robo andou, desligou ou trocou depois da foto: a medida nao vale mais }
+function TMAServoCalForm.PoseMoved: Boolean;
+var D: TAIRobotDriver; P: TAIRobotJointValues; I: Integer;
+begin
+  Result := True;
+  D := FHost.Driver();
+  if not (D is TMASerialRobotDriver) or (D.State <> rdsEnabled) then Exit;
+  P := D.JointPositions;
+  if (Length(P) = 0) or (Length(P) <> Length(FCal.Config.StartPose)) then Exit;
+  for I := 0 to High(P) do if Abs(P[I] - FCal.Config.StartPose[I]) > 0.01 then Exit;
+  Result := False;
+end;
+
+procedure TMAServoCalForm.PoseInfo;
+var I: Integer; M: TAIRobotModel; R: TMAPoseReading; JName: string;
+begin
+  M := FHost.Model();
+  if Length(FCal.Readings) > 0 then DistanceInfo;
+  for I := 0 to High(FCal.Readings) do
+  begin
+    R := FCal.Readings[I];
+    JName := SuiteTr(M.Joints[R.JointIndex].Name);
+    if not R.Found then
+      ResultMemo.Lines.Add(Format(SuiteTr('%s: nao apareceu na foto.'), [JName]))
+    else if Length(FCal.Config.StartPose) = 0 then
+      ResultMemo.Lines.Add(Format(SuiteTr('%s: %.1f graus na foto.'), [JName, JointToStdAngle(R.Real)]))
+    else
+      ResultMemo.Lines.Add(Format(SuiteTr('%s: na foto (verde) %.1f, no programa (amarelo) %.1f, diferenca %.1f graus.'),
+        [JName, JointToStdAngle(R.Real), JointToStdAngle(R.Expected), R.Diff]));
+  end;
+  if FCal.Outcome <> coDone then
+    SetInfo(SuiteTr(FCal.Message), 2 * Ord(FCal.Outcome = coFailed))
+  else if FSimulated then
+    SetInfo(SuiteTr('Angulos medidos. Para ajustar o programa, conecte e habilite o braco real.'), 1)
+  else
+    SetInfo(SuiteTr('Angulos medidos. Confira os pontos na foto e clique em Aplicar correcao: o programa se ajusta e o braco nao se move.'), 1);
+end;
+
+procedure TMAServoCalForm.ApplyPose;
+var C: TMAServoCorrections; I, N: Integer; D: TAIRobotDriver; M: TAIRobotModel; R: TMAPoseReading;
+begin
+  if PoseMoved then
+  begin
+    ApplyBtn.Enabled := False;
+    SetInfo(SuiteTr('O braco mudou de posicao depois da foto. Repita a medida.'), 2);
+    Exit;
+  end;
+  D := FHost.Driver(); M := FHost.Model();
+  C := LoadServoCorrections(ServoCalFile, ServoCalSection(D, M), ArmCount(M));
+  N := 0;
+  for I := 0 to High(FCal.Readings) do
+  begin
+    R := FCal.Readings[I];
+    { menos de meio grau e ruido da foto }
+    if not R.Found or (R.ArmIndex > High(C)) or (Abs(R.Diff) < 0.5) then Continue;
+    C[R.ArmIndex] := ShiftCorrection(C[R.ArmIndex], R.Diff);
+    Inc(N);
+    if Assigned(FHost.Log) then
+      FHost.Log(Format(SuiteTr('Correcao: escala %.3f, ajuste %.1f graus.'), [C[R.ArmIndex].Scale, C[R.ArmIndex].Offset]) +
+        ' (' + SuiteTr(M.Joints[R.JointIndex].Name) + ')');
+  end;
+  ApplyBtn.Enabled := False;
+  if N = 0 then begin SetInfo(SuiteTr('O programa ja mostra os angulos da foto: nada para ajustar.'), 1); Exit; end;
+  SaveServoCorrections(ServoCalFile, ServoCalSection(D, M), C);
+  TMASerialRobotDriver(D).SetServoCorrections(C);
+  if Assigned(FHost.PoseChanged) then FHost.PoseChanged(Self);
+  Photo.Invalidate;
+  SetInfo(SuiteTr('Programa ajustado aos angulos da foto. Leve o braco a outra posicao e repita para conferir.'), 1);
+end;
+
 procedure TMAServoCalForm.LocalClick(Sender: TObject);
 begin
   Launch(True, True);
@@ -469,6 +587,12 @@ begin
     C.MinValue := M.Joints[C.Plan.JointIndex].MinValue;
     C.MaxValue := M.Joints[C.Plan.JointIndex].MaxValue;
     T := CalTargets(C.StartPose[C.Plan.JointIndex], C.SpanDeg, C.MinValue, C.MaxValue, C.Positions);
+    { recusado no meio, o braco ficaria parado fora do lugar }
+    if not SweepAboveTable(M, C.StartPose, C.Plan.JointIndex, T[0], T[High(T)], Err) then
+    begin
+      SetInfo(SuiteTr('O ensaio passaria abaixo da mesa. Leve o braco a posicao inicial ou diminua o curso do ensaio.') + ' ' + Err, 2);
+      Exit;
+    end;
     if not FHost.Confirm(SuiteTr('Calibrar servos pela camera'),
       Format(SuiteTr('A junta %s vai se mover de %.0f a %.0f graus (servo) e voltar. As outras ficam paradas.'),
         [JointBox.Text, JointToStdAngle(T[0]), JointToStdAngle(T[High(T)])]) + LineEnding +
@@ -611,6 +735,11 @@ begin
   Pose := D.JointPositions;
   if Length(Pose) <> M.JointCount then begin SetInfo(SuiteTr('Posicao do braco desconhecida.'), 2); Exit; end;
   Target := MoveCheckTarget(Pose[P.JointIndex], M.Joints[P.JointIndex].MinValue, M.Joints[P.JointIndex].MaxValue, 20);
+  if not SweepAboveTable(M, Pose, P.JointIndex, Target, Target, Err) then
+  begin
+    SetInfo(SuiteTr('O ensaio passaria abaixo da mesa. Leve o braco a posicao inicial ou diminua o curso do ensaio.') + ' ' + Err, 2);
+    Exit;
+  end;
   if not FHost.Confirm(SuiteTr('Testar movimento'),
     Format(SuiteTr('A junta %s vai se mover de %.0f a %.0f graus (servo) e voltar. As outras ficam paradas.'),
       [JointBox.Text, JointToStdAngle(Pose[P.JointIndex]), JointToStdAngle(Target)]) + LineEnding +
@@ -663,6 +792,13 @@ var I: Integer; F: TMAServoFit; S: string; A, B, Side: Double; D: TAIRobotDriver
 begin
   CloseCamera;
   ShowPhoto(FCal.Image);
+  if Length(FCal.Config.Pose.Joints) > 0 then
+  begin
+    PoseInfo;
+    if Assigned(FHost.Log) then FHost.Log(SuiteTr('Ajustar o braco pela foto') + ': ' + StatusLbl.Caption);
+    UpdateButtons;
+    Exit;
+  end;
   if not FCal.Config.ProbeOnly then
   begin
     { com qualquer desfecho volta a correcao que estava valendo }
@@ -747,16 +883,17 @@ var B: Boolean;
 begin
   B := Busy;
   JointBox.Enabled := not B; CamBox.Enabled := not B; ModelBox.Enabled := not B; KeyEdit.Enabled := not B;
-  LocalBtn.Enabled := not B; ProbeBtn.Enabled := not B; StartBtn.Enabled := not B; RemoveBtn.Enabled := not B; MoveBtn.Enabled := not B;
+  PoseBtn.Enabled := not B; LocalBtn.Enabled := not B; ProbeBtn.Enabled := not B; StartBtn.Enabled := not B; RemoveBtn.Enabled := not B; MoveBtn.Enabled := not B;
   HaltBtn.Enabled := B;
-  ApplyBtn.Enabled := not B and not FMoveShown and not FSimulated and not FVerify and (FCal.Outcome = coDone) and FCal.Fit.Ok and
-    not FCal.Config.ProbeOnly;
+  ApplyBtn.Enabled := not B and not FMoveShown and not FSimulated and not FVerify and (FCal.Outcome = coDone) and
+    ((Length(FCal.Config.Pose.Joints) > 0) or (FCal.Fit.Ok and not FCal.Config.ProbeOnly));
 end;
 
 procedure TMAServoCalForm.ApplyClick(Sender: TObject);
 var C: TMAServoCorrections; I: Integer; D: TAIRobotDriver; M: TAIRobotModel;
 begin
   if not ApplyBtn.Enabled then Exit;
+  if Length(FCal.Config.Pose.Joints) > 0 then begin ApplyPose; Exit; end;
   D := FHost.Driver(); M := FHost.Model();
   if not (D is TMASerialRobotDriver) then begin SetInfo(SuiteTr('Conecte e habilite o robo antes do ensaio.'), 2); Exit; end;
   C := LoadServoCorrections(ServoCalFile, ServoCalSection(D, M), ArmCount(M));
@@ -765,6 +902,7 @@ begin
   C[I].Active := True; C[I].Scale := FCal.Fit.Scale; C[I].Offset := FCal.Fit.Offset;
   SaveServoCorrections(ServoCalFile, ServoCalSection(D, M), C);
   TMASerialRobotDriver(D).SetServoCorrections(C);
+  if Assigned(FHost.PoseChanged) then FHost.PoseChanged(Self);
   ApplyBtn.Enabled := False;
   SetInfo(SuiteTr('Correcao salva: vale a partir do proximo movimento. Repita o ensaio com "So conferir" para ver o erro que sobrou.'), 1);
   if Assigned(FHost.Log) then
@@ -787,6 +925,7 @@ begin
   C[I].Active := False;
   SaveServoCorrections(ServoCalFile, ServoCalSection(D, M), C);
   TMASerialRobotDriver(D).SetServoCorrections(C);
+  if Assigned(FHost.PoseChanged) then FHost.PoseChanged(Self);
   SetInfo(SuiteTr('Correcao removida desta junta.'), 1);
 end;
 
@@ -807,13 +946,14 @@ begin
   if not P.Supported then S := SuiteTr('Esta junta nao pode ser medida pela foto.')
   else if P.FromAbove then S := SuiteTr('Camera de cima, reta para baixo, com o braco esticado.')
   else S := SuiteTr('Camera de lado, na altura do braco e de frente para o plano em que ele dobra.');
-  if P.Supported and not P.Relative then
+  if P.Supported then
     S := S + ' ' + SuiteTr('Clique em dois pontos da mesa ou do trilho na foto para marcar a referencia.');
   HintLbl.Caption := S;
-  RefEdit.Enabled := P.Supported and not P.Relative;
+  { o ajuste pela foto usa a referencia com qualquer junta escolhida }
+  RefEdit.Enabled := P.Supported;
   FRefClicks := 0;
   { resultado de outra junta nao pode ser aplicado nesta }
-  ApplyBtn.Enabled := ApplyBtn.Enabled and (P.JointIndex = FCal.Config.Plan.JointIndex);
+  ApplyBtn.Enabled := ApplyBtn.Enabled and ((Length(FCal.Config.Pose.Joints) > 0) or (P.JointIndex = FCal.Config.Plan.JointIndex));
   if Sender = nil then UpdateButtons;
 end;
 
@@ -842,6 +982,29 @@ var R, Z: TRect; Pts: TMAImagePoints; I: Integer; Q: array of TPoint; S, A, V, S
     Photo.Canvas.Line(Q[A].X, Q[A].Y, Q[B].X, Q[B].Y);
   end;
 
+  { o braco inteiro como o programa acha que esta, a partir do ombro da foto }
+  procedure ProgramArm;
+  var K, N: Integer; D: TAIRobotDriver; P: TAIRobotJointValues; Sum, G, X, Y: Double; J: TMAPoseJoint;
+  begin
+    D := FHost.Driver();
+    if (D = nil) or (D.State <> rdsEnabled) or (Length(FCal.Readings) = 0) then Exit;
+    P := D.JointPositions;
+    Sum := 0; X := 0; Y := 0;
+    for K := 0 to High(FCal.Config.Pose.Joints) do
+    begin
+      J := FCal.Config.Pose.Joints[K];
+      if (J.Points[0] > High(Pts)) or (J.Points[1] > High(Pts)) or not Pts[J.Points[0]].Found or
+        not Pts[J.Points[1]].Found or (J.Plan.JointIndex > High(P)) then Exit;
+      if K = 0 then begin X := Q[J.Points[0]].X; Y := Q[J.Points[0]].Y; end;
+      Sum := Sum + P[J.Plan.JointIndex];
+      if FCal.PoseLeft then G := 180 - Sum else G := Sum;
+      G := DegToRad(G + FCal.Config.ReferenceDeg);
+      N := Round(Hypot(Q[J.Points[1]].X - Q[J.Points[0]].X, Q[J.Points[1]].Y - Q[J.Points[0]].Y));
+      Photo.Canvas.Line(Round(X), Round(Y), Round(X + N * Cos(G)), Round(Y - N * Sin(G)));
+      X := X + N * Cos(G); Y := Y - N * Sin(G);
+    end;
+  end;
+
 begin
   Photo.Canvas.Brush.Color := clSuiteSurface;
   Photo.Canvas.FillRect(Photo.ClientRect);
@@ -860,9 +1023,16 @@ begin
   for I := 0 to High(Pts) do
     Q[I] := Classes.Point(R.Left + Round(Pts[I].X * S), R.Top + Round(Pts[I].Y * S));
   Photo.Canvas.Pen.Color := clLime; Photo.Canvas.Pen.Width := 3;
-  Link(0, 1); Link(2, 0);
+  if Length(FCal.Config.Pose.Joints) = 0 then begin Link(0, 1); Link(2, 0); end
+  else if Length(Pts) > 0 then
+  begin
+    for I := 0 to High(FCal.Config.Pose.Joints) do
+      Link(FCal.Config.Pose.Joints[I].Points[0], FCal.Config.Pose.Joints[I].Points[1]);
+    Photo.Canvas.Pen.Color := clYellow;
+    ProgramArm;
+  end;
   { onde o programa acha que o elo esta, na mesma foto }
-  if (Length(Pts) > 0) and FCal.Config.ProbeOnly and not FCal.Config.Plan.FromAbove and ProgramAngle(V) and
+  if (Length(Pts) > 0) and FCal.Config.ProbeOnly and (Length(FCal.Config.Pose.Joints) = 0) and not FCal.Config.Plan.FromAbove and ProgramAngle(V) and
     ImageAngle(FCal.Config.Plan, Pts, FCal.Config.ReferenceDeg, A, Side) then
   begin
     V := SideToJoint(V, Side < 0, FCal.Config.Plan.Relative);

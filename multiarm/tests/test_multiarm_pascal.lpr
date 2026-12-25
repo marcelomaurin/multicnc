@@ -286,8 +286,20 @@ begin
   Check(not Run('program T;'#10'begin'#10'  Garra.Abrir;'#10'  Robo.MoverJunta(1, 500);'#10'  Garra.Fechar;'#10'end.') and
     (P.State = mpsFailed) and (P.ErrorLine = 4) and (D.Transmissions = N + 1), 'recusa sem tratamento para na linha 4');
   Check(not Run('program T; var a, b: Integer; begin a := 1; b := 0; a := a div b; end.') and (P.State = mpsFailed), 'divisao por zero');
-  { vai por baixo da mesa }
-  Check(Run(Prog('Robo.MoverJuntas([90, 90, 90]);')), 'braco esticado');
+  Check(Run(Prog('Robo.MoverJuntas([90, 90, 90]);')), 'braco esticado, juntas ao mesmo tempo');
+  { a mesa vale para movimento por junta, nao so para MoverPara. O Doctor move uma por vez }
+  UseModel(False);
+  P.SequentialJoints := True;
+  Check(Run(Prog('Robo.Inicio;')), 'inicio antes do braco esticado');
+  N := D.Transmissions;
+  Check(not Run(Prog('Robo.MoverJuntas([90, 90, 90]);')) and (Pos('abaixo da mesa', P.Message) > 0) and
+    (D.Transmissions = N), 'MoverJuntas por baixo da mesa recusado sem enviar: ' + P.Message);
+  Check(not Run(Prog('Robo.MoverJunta(2, 1);')) and (Pos('abaixo da mesa', P.Message) > 0) and
+    (D.Transmissions = N), 'MoverJunta por baixo da mesa recusado sem enviar: ' + P.Message);
+  Check(not Run(Prog('Robo.Comando(''MOVESERVO=2,1'');')) and (Pos('abaixo da mesa', P.Message) > 0) and
+    (D.Transmissions = N), 'comando padrao por baixo da mesa recusado sem enviar: ' + P.Message);
+  Check(Run(Prog('Robo.MoverJunta(3, 90); Robo.MoverJunta(2, 90);')), 'braco esticado, cotovelo primeiro');
+  P.SequentialJoints := False;
 end;
 
 procedure TestStop;

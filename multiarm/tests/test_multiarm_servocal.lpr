@@ -543,6 +543,83 @@ begin
   Result := Result and not C.Busy;
 end;
 
+procedure TestPose;
+var M: TAIRobotModel; PP: TMAPosePlan; C: TMAServoCalibrator; H: THost; Cfg: TMACalConfig; K: TMAServoCorrection;
+    E: string; Id: Int64; Pose, Before: TAIRobotJointValues; I, N, Calls: Integer; Corr: TMAServoCorrections;
+begin
+  M := TAIRobotModel.Create; H := THost.Create; C := TMAServoCalibrator.Create;
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    PP := BuildPosePlan(M);
+    Check((Length(PP.Joints) = 2) and (PP.Joints[0].Plan.JointIndex = 2) and (PP.Joints[1].Plan.JointIndex = 3), 'pose: ombro e cotovelo na mesma foto');
+    Check((Length(PP.Labels) = 3) and (PP.Labels[0].Name = 'pivot') and (PP.Labels[2].Name = 'proximal'), 'pose: tres pontos bastam');
+    Check((PP.Joints[0].Points[0] = 2) and (PP.Joints[0].Points[1] = 0) and (PP.Joints[0].Points[2] = -1) and
+      (PP.Joints[1].Points[1] = 1), 'pose: cada junta sabe os seus pontos');
+    K := Default(TMAServoCorrection);
+    K := ShiftCorrection(K, -5);
+    Check(K.Active and SameValue(K.Scale, 1) and SameValue(K.Offset, -5), 'pose: primeira correcao so desloca');
+    K.Scale := 0.9;
+    K := ShiftCorrection(K, 2);
+    Check(SameValue(K.Scale, 0.9) and SameValue(K.Offset, -3), 'pose: soma na correcao que ja existe');
+
+    H.D := TMADoctorDriver.Create(nil);
+    H.D.EventMode := remDirect; H.D.BootWaitMs := 0; H.D.SourceMmPerStep := 0.1;
+    H.D.SetModel(M);
+    Link := TAckLink.Create;
+    H.D.SetLink(Link);
+    Check(H.D.Connect, 'pose: conecta');
+    H.D.AuthorizePhysicalMotion('teste');
+    Check(H.D.Enable, 'pose: habilita');
+    for I := 1 to 10 do H.D.Poll;
+    Pose := M.HomePosition; Pose[2] := 40; Pose[3] := -20;
+    Id := H.D.MoveJoints(Pose, 0.5);
+    for I := 1 to 400 do H.D.Poll;
+    Check(H.D.CommandStatus(Id) = rcsCompleted, 'pose: braco na posicao');
+    C.OnMove := @H.Move; C.OnMoveStatus := @H.MoveStatus; C.OnGrab := @H.Grab; C.OnStopMotion := @H.StopMotion;
+    Cfg := Default(TMACalConfig);
+    Cfg.Pose := PP; Cfg.Plan := PP.Joints[1].Plan; Cfg.ProbeOnly := True; Cfg.Photos := 3; Cfg.SettleMs := 500;
+    Cfg.Key := 'CHAVE'; Cfg.Model := MA_GEMINI_MODELS[0];
+    Cfg.StartPose := Copy(H.D.JointPositions);
+    N := Link.Sent.Count; Calls := FakeCalls;
+    Check(RunCal(C, H, Cfg) and (C.Outcome = coDone) and (Link.Sent.Count = N) and (FakeCalls = Calls + 3), 'pose: tres fotos e nada se move: ' + C.Message);
+    Check((Length(C.Readings) = 2) and C.Readings[0].Found and SameValue(C.Readings[0].Real, 40, 0.7) and
+      C.Readings[1].Found and SameValue(C.Readings[1].Real, -27, 0.7) and SameValue(C.Readings[1].Diff, -7, 0.7),
+      Format('pose: angulo dos dois segmentos: %.1f %.1f', [C.Readings[0].Real, C.Readings[1].Real]));
+
+    { o programa se ajusta: mesma posicao do servo, outro angulo lido }
+    Before := Copy(H.D.JointPositions);
+    SetLength(Corr, 3);
+    Corr[2] := ShiftCorrection(Corr[2], C.Readings[1].Diff);
+    H.D.SetServoCorrections(Corr);
+    Check((Link.Sent.Count = N) and SameValue(H.D.JointPositions[3], C.Readings[1].Real, 0.01) and
+      SameValue(H.D.JointPositions[2], Before[2], 0.01), Format('pose: o programa passa a mostrar o angulo real: %.1f', [H.D.JointPositions[3]]));
+    Cfg.StartPose := Copy(H.D.JointPositions);
+    Check(RunCal(C, H, Cfg) and (C.Outcome = coDone) and (Abs(C.Readings[1].Diff) < 0.3), 'pose: segunda medida sem diferenca');
+    H.D.SetServoCorrections(nil);
+    Check(SameValue(H.D.JointPositions[3], -20, 0.01), 'pose: sem a correcao volta a leitura de antes');
+
+    { programa muito longe da foto: nao ajusta sozinho }
+    Cfg.StartPose := Copy(H.D.JointPositions); Cfg.StartPose[3] := 30;
+    Check(RunCal(C, H, Cfg) and (C.Outcome = coFailed) and (Pos('35 graus', C.Message) > 0), 'pose: diferenca grande demais e recusada');
+    { sem robo ligado: so informa }
+    Cfg.StartPose := nil;
+    Check(RunCal(C, H, Cfg) and (C.Outcome = coDone) and SameValue(C.Readings[1].Real, -27, 0.7), 'pose: mede sem robo ligado');
+    FakeHide := True;
+    Check(RunCal(C, H, Cfg) and (C.Outcome = coFailed) and (Length(C.Readings) = 0), 'pose: braco fora da foto');
+    FakeHide := False;
+    { ombro na vertical: o lado sai do que o programa espera }
+    Pose[2] := 89; Pose[3] := -60;
+    Id := H.D.MoveJoints(Pose, 0.5);
+    for I := 1 to 400 do H.D.Poll;
+    Cfg.StartPose := Copy(H.D.JointPositions);
+    Check((H.D.CommandStatus(Id) = rcsCompleted) and RunCal(C, H, Cfg) and (C.Outcome = coDone) and not C.PoseLeft and
+      SameValue(C.Readings[0].Real, 89, 0.7) and SameValue(C.Readings[1].Real, -65, 0.7), 'pose: ombro quase na vertical: ' + C.Message);
+    Cfg.StartPose := nil;
+    Check(RunCal(C, H, Cfg) and (C.Outcome = coFailed) and (Pos('vertical', C.Message) > 0), 'pose: na vertical e sem robo nao adivinha');
+    Check(not C.Start(Default(TMACalConfig), 1, E), 'pose: sem plano nao comeca');
+  finally C.Free; H.D.Free; H.Free; M.Free; end;
+end;
+
 procedure TestRun;
 var
   M: TAIRobotModel; H: THost; C: TMAServoCalibrator; Cfg: TMACalConfig; Corr: TMAServoCorrections;
@@ -697,5 +774,6 @@ begin
   TestShared;
   TestGemini;
   TestRun;
+  TestPose;
   Writeln('MultiArm servocal: OK checks=', Passed);
 end.

@@ -17,7 +17,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MA_TR: array[0..708] of TTrEntry = (
+  MA_TR: array[0..720] of TTrEntry = (
     (S: (
       '1  Robo',
       '1  Robot',
@@ -9234,6 +9234,162 @@ const
       'वीडियो अधिकतम आकार तक पहुँच गया।',
       '動画が最大サイズに達しました。',
       'بلغ الفيديو الحد الأقصى للحجم.'
+    )),
+    (S: (
+      'O ensaio passaria abaixo da mesa. Leve o braco a posicao inicial ou diminua o curso do ensaio.',
+      'The test would pass below the table. Take the arm to the home position or reduce the test range.',
+      'El ensayo pasaría por debajo de la mesa. Lleve el brazo a la posición inicial o reduzca el recorrido del ensayo.',
+      'La prova passerebbe sotto il tavolo. Porta il braccio nella posizione iniziale o riduci la corsa della prova.',
+      'L''essai passerait sous la table. Ramenez le bras en position initiale ou réduisez la course de l''essai.',
+      'Der Test würde unter die Tischfläche führen. Arm in die Grundstellung bringen oder den Testweg verkleinern.',
+      'Испытание прошло бы ниже стола. Верните руку в исходное положение или уменьшите ход испытания.',
+      '测试会经过工作台以下。请将机械臂移到初始位置或减小测试行程。',
+      'परीक्षण मेज़ के नीचे से गुज़रेगा। भुजा को आरंभिक स्थिति में ले जाएँ या परीक्षण की सीमा घटाएँ।',
+      '試験がテーブルより下を通ります。アームを初期位置に戻すか、試験範囲を小さくしてください。',
+      'سيمر الاختبار أسفل الطاولة. أعد الذراع إلى الوضع الابتدائي أو قلّل مدى الاختبار.'
+    )),
+    (S: (
+      'Ajustar o braco pela foto',
+      'Adjust the arm from the photo',
+      'Ajustar el brazo por la foto',
+      'Regola il braccio dalla foto',
+      'Ajuster le bras d''après la photo',
+      'Arm nach dem Foto anpassen',
+      'Настроить руку по фото',
+      '根据照片调整机械臂',
+      'फ़ोटो से भुजा समायोजित करें',
+      '写真からアームを調整',
+      'ضبط الذراع من الصورة'
+    )),
+    (S: (
+      'Este braco nao pode ser medido pela foto.',
+      'This arm cannot be measured from the photo.',
+      'Este brazo no se puede medir por la foto.',
+      'Questo braccio non può essere misurato dalla foto.',
+      'Ce bras ne peut pas être mesuré d''après la photo.',
+      'Dieser Arm kann nicht anhand des Fotos gemessen werden.',
+      'Эту руку нельзя измерить по фото.',
+      '无法根据照片测量此机械臂。',
+      'इस भुजा को फ़ोटो से नहीं मापा जा सकता।',
+      'このアームは写真から測定できません。',
+      'لا يمكن قياس هذه الذراع من الصورة.'
+    )),
+    (S: (
+      'O braco fica parado. Camera de lado, com o ombro, o cotovelo e a garra aparecendo.',
+      'The arm stays still. Camera from the side, with the shoulder, elbow and gripper visible.',
+      'El brazo queda quieto. Cámara de lado, con el hombro, el codo y la pinza visibles.',
+      'Il braccio resta fermo. Telecamera di lato, con spalla, gomito e pinza visibili.',
+      'Le bras reste immobile. Caméra de côté, avec l''épaule, le coude et la pince visibles.',
+      'Der Arm bleibt stehen. Kamera von der Seite, Schulter, Ellbogen und Greifer sichtbar.',
+      'Рука остаётся неподвижной. Камера сбоку, видны плечо, локоть и захват.',
+      '机械臂保持不动。相机从侧面拍摄，能看到肩部、肘部和夹爪。',
+      'भुजा स्थिर रहती है। कैमरा बगल से, कंधा, कोहनी और ग्रिपर दिखते हुए।',
+      'アームは動きません。カメラは横から、肩、肘、グリッパーが写るようにします。',
+      'تبقى الذراع ثابتة. الكاميرا من الجانب مع ظهور الكتف والمرفق والقابض.'
+    )),
+    (S: (
+      '%s: nao apareceu na foto.',
+      '%s: not visible in the photo.',
+      '%s: no apareció en la foto.',
+      '%s: non visibile nella foto.',
+      '%s : absent de la photo.',
+      '%s: auf dem Foto nicht zu sehen.',
+      '%s: не видно на фото.',
+      '%s：照片中未出现。',
+      '%s: फ़ोटो में नहीं दिखा।',
+      '%s: 写真に写っていません。',
+      '%s: لم يظهر في الصورة.'
+    )),
+    (S: (
+      '%s: %.1f graus na foto.',
+      '%s: %.1f degrees in the photo.',
+      '%s: %.1f grados en la foto.',
+      '%s: %.1f gradi nella foto.',
+      '%s : %.1f degrés sur la photo.',
+      '%s: %.1f Grad auf dem Foto.',
+      '%s: %.1f градуса на фото.',
+      '%s：照片中为 %.1f 度。',
+      '%s: फ़ोटो में %.1f डिग्री।',
+      '%s: 写真では %.1f 度。',
+      '%s: ‏%.1f درجة في الصورة.'
+    )),
+    (S: (
+      '%s: na foto (verde) %.1f, no programa (amarelo) %.1f, diferenca %.1f graus.',
+      '%s: photo (green) %.1f, program (yellow) %.1f, difference %.1f degrees.',
+      '%s: en la foto (verde) %.1f, en el programa (amarillo) %.1f, diferencia %.1f grados.',
+      '%s: nella foto (verde) %.1f, nel programma (giallo) %.1f, differenza %.1f gradi.',
+      '%s : photo (vert) %.1f, programme (jaune) %.1f, écart %.1f degrés.',
+      '%s: Foto (grün) %.1f, Programm (gelb) %.1f, Abweichung %.1f Grad.',
+      '%s: на фото (зелёный) %.1f, в программе (жёлтый) %.1f, разница %.1f градуса.',
+      '%s：照片（绿色）%.1f，程序（黄色）%.1f，相差 %.1f 度。',
+      '%s: फ़ोटो में (हरा) %.1f, प्रोग्राम में (पीला) %.1f, अंतर %.1f डिग्री।',
+      '%s: 写真（緑）%.1f、プログラム（黄）%.1f、差 %.1f 度。',
+      '%s: في الصورة (أخضر) %.1f، في البرنامج (أصفر) %.1f، الفرق %.1f درجة.'
+    )),
+    (S: (
+      'Angulos medidos. Para ajustar o programa, conecte e habilite o braco real.',
+      'Angles measured. To adjust the program, connect and enable the real arm.',
+      'Ángulos medidos. Para ajustar el programa, conecte y habilite el brazo real.',
+      'Angoli misurati. Per regolare il programma, collega e abilita il braccio reale.',
+      'Angles mesurés. Pour ajuster le programme, connectez et activez le bras réel.',
+      'Winkel gemessen. Zum Anpassen des Programms den echten Arm verbinden und freigeben.',
+      'Углы измерены. Чтобы настроить программу, подключите и включите реальную руку.',
+      '角度已测量。要调整程序，请连接并启用真实机械臂。',
+      'कोण मापे गए। प्रोग्राम समायोजित करने के लिए असली भुजा जोड़ें और सक्षम करें।',
+      '角度を測定しました。プログラムを調整するには、実機のアームを接続して有効にしてください。',
+      'تم قياس الزوايا. لضبط البرنامج، وصّل الذراع الحقيقية وفعّلها.'
+    )),
+    (S: (
+      'Angulos medidos. Confira os pontos na foto e clique em Aplicar correcao: o programa se ajusta e o braco nao se move.',
+      'Angles measured. Check the points in the photo and click Apply correction: the program adjusts and the arm does not move' + '.',
+      'Ángulos medidos. Revise los puntos en la foto y haga clic en Aplicar corrección: el programa se ajusta y el brazo no se ' + 'mueve.',
+      'Angoli misurati. Controlla i punti nella foto e fai clic su Applica correzione: il programma si regola e il braccio non ' + 'si muove.',
+      'Angles mesurés. Vérifiez les points sur la photo et cliquez sur Appliquer la correction : le programme s''ajuste et le b' + 'ras ne bouge pas.',
+      'Winkel gemessen. Punkte im Foto prüfen und auf Korrektur anwenden klicken: Das Programm passt sich an, der Arm bewegt si' + 'ch nicht.',
+      'Углы измерены. Проверьте точки на фото и нажмите «Применить поправку»: программа настроится, рука не сдвинется.',
+      '角度已测量。请检查照片中的点并点击“应用修正”：程序会调整，机械臂不会移动。',
+      'कोण मापे गए। फ़ोटो में बिंदु जाँचें और सुधार लागू करें पर क्लिक करें: प्रोग्राम समायोजित होगा, भुजा नहीं हिलेगी।',
+      '角度を測定しました。写真の点を確認して「補正を適用」をクリックしてください。プログラムが調整され、アームは動きません。',
+      'تم قياس الزوايا. راجع النقاط في الصورة ثم طبّق التصحيح: يُضبط البرنامج ولا تتحرك الذراع.'
+    )),
+    (S: (
+      'O braco mudou de posicao depois da foto. Repita a medida.',
+      'The arm changed position after the photo. Measure again.',
+      'El brazo cambió de posición después de la foto. Repita la medida.',
+      'Il braccio ha cambiato posizione dopo la foto. Ripeti la misura.',
+      'Le bras a changé de position après la photo. Refaites la mesure.',
+      'Der Arm hat nach dem Foto die Position geändert. Messung wiederholen.',
+      'После фото рука изменила положение. Повторите измерение.',
+      '拍照后机械臂位置已改变。请重新测量。',
+      'फ़ोटो के बाद भुजा की स्थिति बदल गई। माप दोहराएँ।',
+      '撮影後にアームの位置が変わりました。もう一度測定してください。',
+      'تغيّر وضع الذراع بعد الصورة. أعد القياس.'
+    )),
+    (S: (
+      'O programa ja mostra os angulos da foto: nada para ajustar.',
+      'The program already shows the angles in the photo: nothing to adjust.',
+      'El programa ya muestra los ángulos de la foto: nada que ajustar.',
+      'Il programma mostra già gli angoli della foto: niente da regolare.',
+      'Le programme affiche déjà les angles de la photo : rien à ajuster.',
+      'Das Programm zeigt bereits die Winkel des Fotos: nichts anzupassen.',
+      'Программа уже показывает углы с фото: настраивать нечего.',
+      '程序已显示照片中的角度：无需调整。',
+      'प्रोग्राम पहले से फ़ोटो के कोण दिखाता है: समायोजन की ज़रूरत नहीं।',
+      'プログラムはすでに写真の角度を示しています。調整は不要です。',
+      'يعرض البرنامج زوايا الصورة بالفعل: لا شيء لضبطه.'
+    )),
+    (S: (
+      'Programa ajustado aos angulos da foto. Leve o braco a outra posicao e repita para conferir.',
+      'Program adjusted to the angles in the photo. Take the arm to another position and repeat to check.',
+      'Programa ajustado a los ángulos de la foto. Lleve el brazo a otra posición y repita para comprobar.',
+      'Programma regolato sugli angoli della foto. Porta il braccio in un''altra posizione e ripeti per verificare.',
+      'Programme ajusté aux angles de la photo. Amenez le bras à une autre position et recommencez pour vérifier.',
+      'Programm an die Winkel des Fotos angepasst. Arm in eine andere Position bringen und zur Kontrolle wiederholen.',
+      'Программа настроена по углам с фото. Переведите руку в другое положение и повторите для проверки.',
+      '程序已按照片角度调整。请将机械臂移到另一位置并重复以核对。',
+      'प्रोग्राम फ़ोटो के कोणों के अनुसार समायोजित हुआ। भुजा को दूसरी स्थिति में ले जाएँ और जाँच के लिए दोहराएँ।',
+      'プログラムを写真の角度に合わせました。アームを別の位置に動かし、もう一度測定して確認してください。',
+      'تم ضبط البرنامج على زوايا الصورة. انقل الذراع إلى وضع آخر وكرر للتحقق.'
     ))
   );
 
