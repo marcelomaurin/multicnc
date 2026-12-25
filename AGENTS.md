@@ -152,6 +152,8 @@ O Claude executa estas tarefas, na ordem.
 
 ### Conhecido e ainda não corrigido
 
+- MultiCAD, **Exportar IGES**: a `bin/mcad_occt.dll` ainda não tem `mcad_iges_write`; o programa avisa. O código está em `multicad/occt/`, mas falta recompilar a DLL (`build_win64.sh`, no Linux com MinGW e OpenCascade). Importar IGES já funciona.
+- PascalScript no Win64: exceção dentro de uma função chamada pelo script fecha o programa. Trate o erro dentro da função, como em `multicad_rigscript.pas`.
 - O instalador 0.25 tem a versão do RouterArt anterior às correções de R2 a R7: não serve para cortar relevo.
 - As mensagens de erro do cálculo do RouterArt aparecem só em português.
 - P2 (vigia de pessoa do MultiArm): falta ensaiar com webcam ou Kinect e com o Doctor de verdade.
