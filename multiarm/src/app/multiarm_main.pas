@@ -238,7 +238,6 @@ type
     procedure ReadTrackFromFirmware(ACalibrate: Boolean);
     procedure DriverChange(Sender: TObject);
     procedure DisconnectClick(Sender: TObject);
-    procedure DisableClick(Sender: TObject);
     procedure JointBarChange(Sender: TObject);
     procedure SpeedBarChange(Sender: TObject);
     procedure GripBarChange(Sender: TObject);
@@ -430,6 +429,7 @@ type
     property PortCombo: TComboBox read PortBox;
     property FwPortCombo: TComboBox read FwPortBox;
     procedure RunClick(Sender: TObject);
+    procedure DisableClick(Sender: TObject);
     procedure HomeClick(Sender: TObject);
     procedure MoveClick(Sender: TObject);
     property Prog: TMAProgram read FProg;
@@ -2785,7 +2785,11 @@ begin
   FDriver.Disable;
   Log('Robo desabilitado.');
   MultiArmAudit.Write(acConnection, 'DESABILITAR', '');
-  SetStatus('Robo desabilitado.');
+  { a placa confirma BRACOOFF, mas nao solta os servos }
+  if FDriver is TMADoctorDriver then
+    SetStatus('Robo desabilitado no programa. Os servos do Doctor continuam com forca: para soltar o braco, corte a energia.', 2)
+  else
+    SetStatus('Robo desabilitado.');
   UpdateControls;
 end;
 

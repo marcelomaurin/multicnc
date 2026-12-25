@@ -617,6 +617,8 @@ begin
       Check(Pos('chave_dpapi=', L.Text) = 0, 'calibracao: desmarcar apaga a chave guardada');
     finally L.Free; end;
     C.Close;
+    F.DisableClick(nil);
+    Check(Pos('corte a energia', F.StatusText) > 0, 'desabilitar avisa que os servos continuam com forca: ' + F.StatusText);
     F.Driver.Disconnect;
     Pump;
   finally

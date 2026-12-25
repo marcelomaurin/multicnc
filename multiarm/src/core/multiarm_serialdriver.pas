@@ -78,6 +78,8 @@ type
     FCorrections: TMAServoCorrections;
     FBaseAxes: TMADialectAxes;        // eixos do dialeto sem a correcao dos servos
     FCorrectionsPending: Boolean;
+    FLimitEnd: Boolean;               // sensor do fim da esteira encostado (FLGFIMA2)
+    FBeltAsk: Boolean;                // falta perguntar a placa se o ultimo trecho encostou
     FAckTimeoutMs: Int64;             // prazo da linha que esta esperando confirmacao
     FBootPose: TAIRobotJointValues;   // onde o firmware deixa o braco ao ligar, ate ele sair de la
     procedure ApplyCorrections;
@@ -87,6 +89,8 @@ type
     procedure LinkData(const AData: string);
     procedure HandleLine(const ALine: string);
     function ServoToJoint(AAxis: Integer; AAngle: Double): Double;
+    function BeltStep: Boolean;
+    procedure SendLine(const AText: string);
     procedure ReportEstimated;
     procedure ApplyDoctorServoFeedback(AAxis, AAngle: Integer);
     procedure ClearQueue;
@@ -159,6 +163,10 @@ implementation
 const
   { MAXSPEED 64 rpm x 128 passos por volta, no Transporte_firmware }
   DOCTOR_STEPS_PER_SECOND = 64 * 128 / 60;
+  { a placa so le o fim de curso entre um comando e outro }
+  BELT_BLOCK = 100;
+  { o curso medido passa do sensor em ate um bloco de 50 passos do firmware }
+  BELT_SLACK = 50;
 
 function SplitJointMoveChunks(AModel: TAIRobotModel;
   const AFrom, ATarget: TAIRobotJointValues;
@@ -409,6 +417,7 @@ begin
   SetLength(FQueue, 0);
   FAwaitAck := False;
   FWaitUntil := 0;
+  FBeltAsk := False;
 end;
 
 { o trecho foi confirmado: passa a ser a posicao de partida do proximo movimento.
@@ -453,6 +462,7 @@ begin
     end;
   FBootPose := Copy(FEstimatedPose);
   FTrackSteps := 0;
+  FLimitEnd := False;
   ReportPositions(FEstimatedPose, rpsUnknown);
   if Model.Gripper.Present then ReportGripper(Model.Gripper.MinValue);
 end;
@@ -771,6 +781,8 @@ begin
       if TryStrToInt(Trim(Copy(ALine, 13, MaxInt)), P) and (P > 0) then
         FTrackMaxSteps := P;
     end
+    else if UpperCase(Copy(ALine, 1, 9)) = 'FLGFIMA2=' then
+      FLimitEnd := UpperCase(Trim(Copy(ALine, 10, MaxInt))) = 'ON'
     else if Copy(ALine, 1, 9) = 'POSSERVA=' then
     begin
       if TryStrToInt(Trim(Copy(ALine, 10, MaxInt)), P) then
@@ -809,6 +821,8 @@ begin
   end;
   if not (FAwaitAck or FStopHold) then Exit;
   K := FDialect.ClassifyReply(ALine);
+  { a unica resposta desta consulta: a placa nao manda flgComando=false depois dela }
+  if (Self is TMADoctorDriver) and (Trim(FLastSent) = 'POSFIMSERVA') and (Copy(ALine, 1, 12) = 'POSFIMSERVA=') then K := rkOk;
   if K = rkOk then
   begin
     FAwaitAck := False;
@@ -830,6 +844,59 @@ end;
 function TMASerialRobotDriver.Busy: Boolean;
 begin
   Result := FStopHold or FAwaitAck or (Length(FQueue) > 0) or (FActiveCmd <> 0);
+end;
+
+procedure TMASerialRobotDriver.SendLine(const AText: string);
+begin
+  if FActiveCmd <> 0 then ReportAccepted(FActiveCmd);
+  SendRaw(AText);
+  if State = rdsFault then Exit;
+  FSentAt := GetTickCount64;
+  FAckTimeoutMs := AckTimeoutFor(AText);
+  if Trim(FDialect.ReplyOk) <> '' then FAwaitAck := True
+  else FWaitUntil := FSentAt + QWord(Max(0, FNoAckDelayMs));
+end;
+
+{ O firmware do Doctor anda o MOVEPASSO inteiro sem olhar o fim de curso. Aqui o
+  percurso sai em trechos, e entre eles um MOVEDIR=0, que nao move nada: a placa le
+  os sensores antes de responder (POSFIMSERVA nao serve, ela nao confirma), entao o aviso FLGFIMA2 chega antes do proximo
+  trecho. No inicio do trilho a propria placa zera a posicao e o percurso continua
+  dali. True = ja cuidou da vez; False = o comando pode sair como esta }
+function TMASerialRobotDriver.BeltStep: Boolean;
+var T: string; N, D: Int64; Id: Int64;
+begin
+  Result := False;
+  if not (Self is TMADoctorDriver) or (Length(FQueue) = 0) then Exit;
+  T := Trim(FQueue[0].Text);
+  if (Copy(T, 1, 10) <> 'MOVEPASSO=') or not TryStrToInt64(Copy(T, 11, MaxInt), N) then Exit;
+  if FBeltAsk then
+  begin
+    FBeltAsk := False;
+    SendLine('MOVEDIR=0');
+    Exit(True);
+  end;
+  D := N - FTrackSteps;
+  if FLimitEnd and (D > 0) then
+  begin
+    Result := True;
+    if D <= BELT_SLACK then begin Delete(FQueue, 0, 1); Exit; end;
+    Id := FActiveCmd;
+    ClearQueue;
+    SetLength(FChunkTargets, 0);
+    FChunkIndex := 0;
+    FActiveCmd := 0;
+    FLastPose := nil;
+    if Id <> 0 then
+      ReportFailed(Id, Format('A esteira encostou no fim de curso em %d passos, antes do destino (%d). Confira os mm por passo com Calibrar e ler.',
+        [FTrackSteps, N]));
+    Exit;
+  end;
+  if Abs(D) <= BELT_BLOCK then Exit;
+  N := FTrackSteps + Sign(D) * BELT_BLOCK;
+  SendLine('MOVEPASSO=' + IntToStr(N));
+  FTrackSteps := N;   // a placa confirma com POSSERVA=
+  FBeltAsk := True;
+  Result := True;
 end;
 
 procedure TMASerialRobotDriver.Poll;
@@ -882,6 +949,7 @@ begin
       Exit;
     end;
     if Length(FQueue) = 0 then Exit;
+    if BeltStep then Exit;
     Item := FQueue[0];
     Delete(FQueue, 0, 1);
     if Item.Text = '' then
@@ -889,13 +957,9 @@ begin
       if Item.HostWaitMs > 0 then FWaitUntil := Now + QWord(Item.HostWaitMs);
       Exit;
     end;
-    if FActiveCmd <> 0 then ReportAccepted(FActiveCmd);
-    SendRaw(Item.Text);
-    if State = rdsFault then Exit;
-    FSentAt := Now;
-    FAckTimeoutMs := AckTimeoutFor(Item.Text);
-    if Trim(FDialect.ReplyOk) <> '' then FAwaitAck := True
-    else FWaitUntil := Now + QWord(Max(0, FNoAckDelayMs));
+    SendLine(Item.Text);
+    if (Self is TMADoctorDriver) and (Copy(Item.Text, 1, 10) = 'MOVEPASSO=') then
+      FTrackSteps := StrToInt64Def(Trim(Copy(Item.Text, 11, MaxInt)), FTrackSteps);
     Exit;
   end;
   if FActiveCmd <> 0 then

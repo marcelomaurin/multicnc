@@ -55,6 +55,9 @@ Um firmware novo no padrão deve responder `OK` a cada linha e `ERRO=motivo` qua
 O driver envia uma linha por vez e só manda a próxima depois da confirmação; sem confirmação
 no tempo limite (30 s, mais o tempo do percurso quando a esteira do Doctor anda), o robô entra em falha e a sequência para.
 
+No Doctor, o percurso da esteira sai em trechos de até 100 passos, com um `MOVEDIR=0` (não move nada) entre eles: a placa
+lê o fim de curso só entre comandos. Se o sensor do fim encostar antes do destino, o movimento falha e nada mais é enviado.
+
 ## Protocolos (dialetos)
 
 Cada protocolo descreve como o braço recebe cada comando:

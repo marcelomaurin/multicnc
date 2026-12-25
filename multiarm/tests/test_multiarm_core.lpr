@@ -747,13 +747,16 @@ begin
     Id := D.MoveJoints(Q, 0.5);
     T0 := GetTickCount64;
     while GetTickCount64 - T0 < 300 do begin D.Poll; Sleep(5); end;
-    Check((L.Sent.IndexOf('MOVEPASSO=9000') >= 0) and (D.State = rdsMoving),
+    Check((L.Sent.IndexOf('MOVEPASSO=100') >= 0) and (D.State = rdsMoving),
       'esteira: curso longo espera alem do prazo fixo: ' + D.FaultMessage);
-    L.OnData('POSSERVA=9000'#10'flgComando=false'#10);
-    Check(PollUntil(D, Id, 2000) = rcsCompleted, 'esteira: termina quando a placa confirma');
+    L.Reply := 'flgComando=false';
+    L.OnData('POSSERVA=100'#10'flgComando=false'#10);
+    Check((PollUntil(D, Id, 20000) = rcsCompleted) and (L.Sent.IndexOf('MOVEPASSO=9000') > 0), 'esteira: termina quando a placa confirma');
+    L.Reply := '';
     Q[0] := 300;
+    L.Sent.Clear;
     Id := D.MoveJoints(Q, 0.5);
-    WaitSent('MOVEPASSO=6000');
+    WaitSent('MOVEPASSO=8900');
     D.Stop;
     Check(D.Busy, 'esteira: PARAR espera o movimento terminar');
     T0 := GetTickCount64;
@@ -762,6 +765,7 @@ begin
     L.OnData('Erro: fim de curso, a esteira parou em 8995'#10);
     Check(not D.Busy, 'esteira: aviso de fim de curso encerra a espera');
     L.Reply := '';
+    L.OnData('POSSERVA=0'#10);
     Q[0] := 0.5;
     Id := D.MoveJoints(Q, 0.5);
     WaitSent('MOVEPASSO=10');
@@ -770,6 +774,96 @@ begin
     Check((Info.Status = rcsFailed) and (Pos('fim de curso', Info.Message) > 0), 'esteira: fim de curso falha o movimento: ' + Info.Message);
     D.Disconnect;
   finally R.Free; P.Free; D.Free; M.Free; end;
+end;
+
+{ a esteira como o firmware da placa faz: le os sensores antes de cada comando e
+  anda o percurso inteiro sem olhar para eles }
+type
+  TBeltLink = class(TTestLink)
+  public
+    Pos0, Phys, SensorEnd, MaxPhys, MaxStep: Integer;   // posicao contada e a real do carro
+    A1, A2: Boolean;
+    function Send(const AData: string; out AError: string): Boolean; override;
+  end;
+
+function TBeltLink.Send(const AData: string; out AError: string): Boolean;
+var T, R: string; N: Integer; B: Boolean;
+begin
+  Reply := '';
+  Result := inherited Send(AData, AError);
+  T := Trim(AData); R := '';
+  B := Phys <= 0;
+  if B <> A1 then
+  begin
+    A1 := B;
+    R := R + 'flgFIMA1=' + BoolToStr(B, 'ON', 'OFF') + #10;
+    if B and (Pos0 > 50) then begin Pos0 := 0; R := R + 'posSERVA RESETADO!'#10; end;
+    R := R + 'POSSERVA=' + IntToStr(Pos0) + #10;
+  end;
+  B := Phys >= SensorEnd;
+  if B <> A2 then
+  begin
+    A2 := B;
+    R := R + 'FLGFIMA2=' + BoolToStr(B, 'ON', 'OFF') + #10'POSFIMSERVA=' + IntToStr(Pos0) + #10;
+  end;
+  if T = 'POSFIMSERVA' then begin Pending := Pending + R + 'POSFIMSERVA=0'#10'Comando processado'#10; Exit; end;
+  N := 0;
+  if Copy(T, 1, 10) = 'MOVEPASSO=' then N := StrToInt(Copy(T, 11, 9)) - Pos0
+  else if Copy(T, 1, 8) = 'MOVEDIR=' then N := StrToInt(Copy(T, 9, 9));
+  MaxStep := Max(MaxStep, Abs(N));
+  Inc(Pos0, N); Inc(Phys, N);
+  MaxPhys := Max(MaxPhys, Phys);
+  Pending := Pending + R + 'POSSERVA=' + IntToStr(Pos0) + #10'flgComando=false'#10;
+end;
+
+procedure TestBelt;
+var M: TAIRobotModel; D: TMADoctorDriver; L: TBeltLink; Q: TAIRobotJointValues; Id: Int64; Info: TAIRobotCommandInfo; N, I: Integer;
+
+  function Go(AMm: Double): TAIRobotCommandStatus;
+  begin
+    Q[0] := AMm;
+    Id := D.MoveJoints(Q, 0.5);
+    Result := PollUntil(D, Id, 20000);
+    D.CommandInfo(Id, Info);
+  end;
+
+begin
+  M := TAIRobotModel.Create; D := TMADoctorDriver.Create(nil);
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    D.EventMode := remDirect; D.BootWaitMs := 0; D.SourceMmPerStep := 0.05;
+    D.SetModel(M);
+    L := TBeltLink.Create; L.SensorEnd := 9010; L.A1 := True;
+    D.SetLink(L);
+    Check(D.Connect, 'esteira simulada: conecta');
+    D.AuthorizePhysicalMotion('teste');
+    Check(D.Enable, 'esteira simulada: habilita');
+    Q := M.HomePosition;
+    Check((Go(450) = rcsCompleted) and (L.Phys = 9000) and (L.MaxStep <= 100), Format('esteira: curso inteiro em trechos curtos: %d, trecho %d', [L.Phys, L.MaxStep]));
+    L.SensorEnd := 8960;
+    Check((Go(400) = rcsCompleted) and (Go(450) = rcsCompleted) and (L.Phys >= 8960), 'esteira: encostar no fim do curso medido nao e erro: ' + Info.Message);
+    { mm por passo errado: o fim chega muito antes do destino }
+    Check(Go(100) = rcsCompleted, 'esteira: volta');
+    L.SensorEnd := 3020; L.MaxPhys := 0;
+    Check((Go(300) = rcsFailed) and (Pos('fim de curso', Info.Message) > 0) and (L.MaxPhys < 3120),
+      Format('esteira: para no fim de curso: %d ', [L.MaxPhys]) + Info.Message);
+    N := L.Sent.Count;
+    for I := 1 to 20 do D.Poll;
+    Check((L.Sent.Count = N) and (D.State = rdsEnabled), 'esteira: depois do fim de curso nada mais sai');
+    Check((Go(50) = rcsCompleted) and (L.Phys = 1000), 'esteira: do fim de curso ainda da para voltar');
+    { contagem perdida: o carro chega ao inicio antes da conta e a placa zera }
+    L.Phys := 400;
+    Check((Go(10) = rcsCompleted) and (L.Phys >= -100) and (L.Pos0 = 200), Format('esteira: inicio encontrado antes da conta: %d %d', [L.Phys, L.Pos0]));
+    { PARAR no meio do percurso }
+    Q[0] := 140;
+    Id := D.MoveJoints(Q, 0.5);
+    I := L.Pos0;
+    while L.Pos0 = I do D.Poll;
+    D.Stop;
+    I := L.Pos0;
+    for N := 1 to 50 do D.Poll;
+    Check((L.Pos0 = I) and (I < 2800) and not D.Busy, 'esteira: PARAR vale no meio do percurso');
+  finally D.Free; M.Free; end;
 end;
 
 procedure RunUntilDone(R: TMARunner; ATimeoutMs: Integer);
@@ -1294,6 +1388,7 @@ begin
   TestProgram;
   TestTrack;
   TestDoctorTrack;
+  TestBelt;
   TestProtocol;
   TestSerialDriver;
   TestTableGuard;

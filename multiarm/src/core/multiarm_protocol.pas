@@ -102,7 +102,7 @@ const
     (Name: 'ATIVABRACO'; MinArgs: 0; MaxArgs: 0; Doctor: True; Cls: ccInfo;
      Syntax: 'ATIVABRACO'; Help: 'Liga (energiza) os servos do braco.'),
     (Name: 'BRACOOFF'; MinArgs: 0; MaxArgs: 0; Doctor: True; Cls: ccInfo;
-     Syntax: 'BRACOOFF'; Help: 'Desliga os servos do braco.'),
+     Syntax: 'BRACOOFF'; Help: 'Desliga os servos do braco. No Doctor atual a placa confirma, mas os servos continuam com forca.'),
     (Name: 'RESET'; MinArgs: 0; MaxArgs: 0; Doctor: True; Cls: ccMotion;
      Syntax: 'RESET'; Help: 'Reinicia o estado; no Doctor leva o carro ao inicio.'),
     (Name: 'INICIO'; MinArgs: 0; MaxArgs: 0; Doctor: True; Cls: ccMotion;

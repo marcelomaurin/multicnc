@@ -17,7 +17,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MA_TR: array[0..721] of TTrEntry = (
+  MA_TR: array[0..722] of TTrEntry = (
     (S: (
       '1  Robo',
       '1  Robot',
@@ -9403,6 +9403,19 @@ const
       'फ़र्मवेयर 50-50 चरणों में गिनता है: यही माप की सहनशीलता है।',
       'ファームウェアは 50 ステップ単位で数えます。これが測定の誤差です。',
       'يعدّ البرنامج الثابت كل 50 خطوة: هذا هو هامش القياس.'
+    )),
+    (S: (
+      'Robo desabilitado no programa. Os servos do Doctor continuam com forca: para soltar o braco, corte a energia.',
+      'Robot disabled in the program. The Doctor servos still hold force: to release the arm, cut the power.',
+      'Robot deshabilitado en el programa. Los servos del Doctor siguen con fuerza: para soltar el brazo, corte la energía.',
+      'Robot disabilitato nel programma. I servo del Doctor restano in forza: per rilasciare il braccio, togli l''alimentazione' + '.',
+      'Robot désactivé dans le programme. Les servos du Doctor restent sous tension : pour libérer le bras, coupez l''alimentat' + 'ion.',
+      'Roboter im Programm gesperrt. Die Doctor-Servos halten weiter Kraft: Zum Lösen des Arms den Strom abschalten.',
+      'Робот отключён в программе. Сервоприводы Doctor остаются под нагрузкой: чтобы освободить руку, отключите питание.',
+      '机器人已在程序中禁用。Doctor 的舵机仍保持力矩：要松开机械臂，请切断电源。',
+      'रोबोट प्रोग्राम में अक्षम है। Doctor के सर्वो में बल बना रहता है: भुजा छोड़ने के लिए बिजली काटें।',
+      'プログラム上でロボットを無効にしました。Doctor のサーボは力を保持したままです。アームを解放するには電源を切ってください。',
+      'تم تعطيل الروبوت في البرنامج. تبقى محركات Doctor مشدودة: لتحرير الذراع افصل الطاقة.'
     ))
   );
 
