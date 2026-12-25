@@ -92,5 +92,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MultiSuite-Linux-armhf
-          path: dist/linux-armhf/*
+          path: multicnc/dist/linux-armhf/*
           if-no-files-found: error

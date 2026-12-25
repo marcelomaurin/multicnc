@@ -10,6 +10,6 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_equipment_app"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/app;../src/core;../src/protocols;../src/transports;../src/shared;../multisuite/src/core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../../CHATGPT/pacote/AI Input/AISerial;../../CHATGPT/pacote/AI;../src/app;../src/core;../src/protocols;../src/transports;../src/shared;../multisuite/src/core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/></SearchPaths>
  </CompilerOptions>
 </CONFIG>
