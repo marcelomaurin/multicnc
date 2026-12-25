@@ -16,7 +16,8 @@ uses
 
 type
   TBoardPartKind = (pkUnknown, pkIgnored, pkConnector, pkResistor, pkCapacitor, pkInductor,
-    pkDiode, pkLED, pkSwitch, pkPot, pkLDR, pkBuzzer, pkMCU, pkOtherMCU);
+    pkDiode, pkLED, pkSwitch, pkPot, pkLDR, pkBuzzer, pkMCU, pkOtherMCU,
+    pkBJT, pkNMOS, pkCrystal, pkBridge, pkRegulator);
 
   TFindingLevel = (flInfo, flWarning, flError);
   TBoardFinding = record
@@ -62,6 +63,10 @@ type
     function NetPads(Net: Integer): Integer;
     { "U1.7, C1.1, R3.2..." }
     function NetText(Net: Integer): string;
+    { pads de um pkBJT (base, coletor, emissor) ou pkNMOS (porta, dreno, fonte) }
+    procedure TransistorPads(C: Integer; out B, Co, E: Integer; out PNP: Boolean);
+    { segue a partir do pad por resistores em serie; devolve a rede em que para e a soma em ohm }
+    function FollowSeries(C, Pad: Integer; out Ohms: Double): Integer;
     { sinal do pino do ATmega328P (SIG_...) }
     function MCUSignal(Pad: Integer): Integer;
     { pad do sinal; -1 = o encapsulamento nao tem }
@@ -72,6 +77,8 @@ type
 
 { "10K", "4K7", "470R", "2,2k", "1M" -> ohm }
 function BoardOhms(const S: string; out V: Double): Boolean;
+{ tensao de um regulador da familia 78xx pelo valor; 0 = nao e }
+function RegulatorVolts(const Value: string): Double;
 function SignalName(Signal: Integer): string;
 function FindingLevelName(L: TFindingLevel): string;
 
@@ -229,6 +236,72 @@ begin
   DetectSupply;
 end;
 
+{ 1 NPN, 2 PNP, 3 MOSFET N, 0 desconhecido }
+function RegulatorVolts(const Value: string): Double;
+var
+  S: string;
+  P, N: Integer;
+begin
+  Result := 0;
+  S := StringReplace(UpperCase(Value), 'L', '', []);
+  P := Pos('78', S);
+  if (P = 0) or (Pos('MCP', S) > 0) then Exit;
+  if TryStrToInt(Copy(S, P + 2, 2), N) and (N in [5, 6, 8, 9, 10, 12, 15, 18, 24]) then Result := N;
+end;
+
+function TransistorType(const S: string): Integer;
+const
+  NPN: array[0..13] of string = ('BC54', 'BC33', 'BC84', '2N2222', '2N3904', '2N5551', 'BD135', 'BD137', 'BD139', 'TIP31', 'TIP41', 'TIP120', 'TIP122', 'S8050');
+  PNP: array[0..12] of string = ('BC55', 'BC32', 'BC85', '2N2907', '2N3906', '2N5401', 'BD136', 'BD138', 'BD140', 'TIP32', 'TIP42', 'TIP125', 'S8550');
+  FET: array[0..4] of string = ('IRF540', 'IRFZ44', 'IRLZ44', '2N7000', 'BS170');
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to High(NPN) do if Pos(NPN[I], S) > 0 then Exit(1);
+  for I := 0 to High(PNP) do if Pos(PNP[I], S) > 0 then Exit(2);
+  for I := 0 to High(FET) do if Pos(FET[I], S) > 0 then Exit(3);
+end;
+
+procedure TSimBoard.TransistorPads(C: Integer; out B, Co, E: Integer; out PNP: Boolean);
+var
+  S, F: string;
+begin
+  F := UpperCase(Doc.Component(C).Footprint.Name);
+  S := UpperCase(Doc.Component(C).Value) + ' ' + F;
+  PNP := TransistorType(S) = 2;
+  { ordem dos pads na biblioteca de componentes }
+  if PartKind(C) = pkNMOS then
+    if Pos('TO-220', F) > 0 then begin B := 0; Co := 1; E := 2; end       { G D S }
+    else if Pos('SOT-23', F) > 0 then begin B := 0; E := 1; Co := 2; end   { G S D }
+    else begin E := 0; B := 1; Co := 2; end                                { S G D }
+  else if Pos('TO-220', F) > 0 then begin B := 0; Co := 1; E := 2; end     { B C E }
+  else if Pos('SOT-23', F) > 0 then begin B := 0; E := 1; Co := 2; end     { B E C }
+  else if Pos('TO-126', F) > 0 then begin E := 0; Co := 1; B := 2; end     { E C B }
+  else begin E := 0; B := 1; Co := 2; end;                                 { E B C }
+end;
+
+function TSimBoard.FollowSeries(C, Pad: Integer; out Ohms: Double): Integer;
+var
+  Step, I, J, NC, NP: Integer;
+  V: Double;
+begin
+  Ohms := 0;
+  Result := Doc.PadNet(C, Pad);
+  for Step := 1 to 8 do
+  begin
+    if (Result < 0) or (Result = NetPlus) or (Result = NetMinus) or (NetPads(Result) <> 2) then Exit;
+    NC := -1; NP := -1;
+    for I := 0 to Doc.ComponentCount - 1 do
+      for J := 0 to Doc.Component(I).PadCount - 1 do
+        if (I <> C) and (Doc.PadNet(I, J) = Result) then begin NC := I; NP := J; end;
+    if (NC < 0) or (FKinds[NC] <> pkResistor) or not PartValue(NC, V) then Exit;
+    Ohms := Ohms + V;
+    C := NC;
+    Result := Doc.PadNet(NC, 1 - NP);
+  end;
+end;
+
 procedure TSimBoard.Classify;
 var
   I, J, N, Max: Integer;
@@ -264,7 +337,9 @@ begin
       bkPot: if (C.PadCount = 3) and (Pre = 'VR') then K := pkPot;
       bkLDR: if C.PadCount = 2 then K := pkLDR;
       bkBuzzer: if C.PadCount = 2 then K := pkBuzzer;
-      bkCrystal: K := pkIgnored;
+      bkCrystal: K := pkCrystal;
+      bkTransistor: if (C.PadCount = 3) and (TransistorType(UpperCase(C.Value + ' ' + C.Footprint.Name)) <> 0) then
+        if TransistorType(UpperCase(C.Value + ' ' + C.Footprint.Name)) = 3 then K := pkNMOS else K := pkBJT;
       bkPad: K := pkIgnored;
       bkHeader, bkTerminal: K := pkConnector;
     end;
@@ -274,6 +349,10 @@ begin
       else if Pre = 'C' then K := pkCapacitor
       else if Pre = 'L' then K := pkInductor;
     if C.IsPadOnly then K := pkIgnored;
+    { ponte: +, ~, -, ~; regulador 78xx: IN, GND, OUT (78Lxx: OUT, GND, IN) }
+    if (C.PadCount = 4) and (Pos('PONTE', Name) > 0) then K := pkBridge;
+    if (C.PadCount = 3) and (RegulatorVolts(C.Value) > 0) then K := pkRegulator;
+    if (C.PadCount = 2) and (Pos('FUSIVEL', Name) > 0) then K := pkInductor;
     { zener, TVS e afins conduzem ao contrario: o modelo de diodo nao serve }
     if (K = pkDiode) and ((Pos('ZENER', Name) > 0) or (Pos('TVS', Name) > 0) or (Pre = 'DZ')) then K := pkUnknown;
     if ((Pos('ATMEGA328P', Name) = 1) and (Pos('328PB', Name) = 0) and ((C.PadCount = 28) or (C.PadCount = 32))) or
@@ -426,7 +505,8 @@ var
   C: TMPComponent;
   V: Double;
   S: string;
-  HasPlus, HasMinus: Boolean;
+  HasPlus, HasMinus, PNP: Boolean;
+  Ohm1, Ohm2: Double;
   Sch: TMPSchematic;
   Nets: TMPSchNets;
   Owner: array of Integer;
@@ -444,6 +524,8 @@ var
 begin
   R := nil;
   { 1. alimentacao }
+  if (Doc.ComponentCount > 0) and ((NetPlus < 0) or (NetMinus < 0)) then
+    Add(R, flInfo, 'Alimentacao nao definida: escolha a rede do positivo e a do GND para calcular tensoes e correntes.');
   if (NetPlus >= 0) and (NetPlus = NetMinus) then
   begin
     CA := -1; PA := -1;
@@ -469,6 +551,9 @@ begin
       else if (J = SIG_GND) and (Net <> NetMinus) then
         Add(R, flError, Format('%s (GND) nao esta na mesma rede dos outros pinos de GND.', [PadName(MCU, I)]), MCU, I);
     end;
+  if (MCU >= 0) and (MCUPad(SIG_RESET) >= 0) and (NetMinus >= 0) and (Doc.PadNet(MCU, MCUPad(SIG_RESET)) = NetMinus) then
+    Add(R, flError, Format('%s (RESET) esta ligado ao GND: o microcontrolador nunca sai do reset.', [PadName(MCU, MCUPad(SIG_RESET))]),
+      MCU, MCUPad(SIG_RESET));
   { 2. curtos, folgas, trilhas que faltam e itens fora da placa }
   Drc := MPCheckDesign(Doc);
   for I := 0 to High(Drc) do
@@ -493,13 +578,87 @@ begin
               Add(R, flWarning, Format('%s esta solto: o componente nao faz nada.', [PadName(I, J)]), I, J);
           if (Doc.PadNet(I, 0) = Doc.PadNet(I, 1)) and (Doc.PadNet(I, 0) >= 0) then
             Add(R, flError, Format('%s esta em curto: os dois terminais estao na mesma rede.', [C.Ref]), I);
+          { pad 1 = catodo. Um LED so acende com o anodo mais positivo: catodo preso
+            no positivo ou anodo preso no GND nunca acende }
+          if FKinds[I] = pkLED then
+          begin
+            CA := FollowSeries(I, 0, Ohm1);
+            CB := FollowSeries(I, 1, Ohm2);
+            if (CA <> CB) and (NetPlus <> NetMinus) and (((CA >= 0) and (CA = NetPlus)) or ((CB >= 0) and (CB = NetMinus))) then
+              Add(R, flError, Format('%s esta invertido: o catodo (pino 1) vai para o positivo ou o anodo (pino 2) para o GND, e ele nunca acende.', [C.Ref]), I)
+            else if (CA >= 0) and (CB >= 0) and (Ohm1 + Ohm2 > 20000) then
+              Add(R, flWarning, Format('%s tem %.0f kohm em serie: a 5 V passa menos de 0,2 mA e ele quase nao acende. Confira o valor do resistor.',
+                [C.Ref, (Ohm1 + Ohm2) / 1000]), I);
+          end;
+        end;
+      pkBJT, pkNMOS:
+        begin
+          TransistorPads(I, PA, CA, PB, PNP);
+          for J := 0 to 2 do
+            if NetPads(Doc.PadNet(I, J)) < 2 then
+              Add(R, flWarning, Format('%s esta solto.', [PadName(I, J)]), I, J);
+          if (Doc.PadNet(I, CA) >= 0) and (Doc.PadNet(I, CA) = Doc.PadNet(I, PB)) then
+            Add(R, flWarning, Format('%s: os dois terminais da carga (%s e %s) estao na mesma rede.', [C.Ref, PadName(I, CA), PadName(I, PB)]), I);
+          if FKinds[I] = pkBJT then
+          begin
+            Net := Doc.PadNet(I, PA);
+            if (Net >= 0) and (((Net = NetPlus) and not PNP) or ((Net = NetMinus) and PNP)) then
+              Add(R, flError, Format('%s: a base esta ligada direto na alimentacao, sem resistor; o transistor queima.', [C.Ref]), I, PA);
+          end;
+        end;
+      pkRegulator:
+        begin
+          for J := 0 to 2 do
+            if NetPads(Doc.PadNet(I, J)) < 2 then
+              Add(R, flError, Format('%s do regulador esta solto.', [PadName(I, J)]), I, J);
+          for J := 0 to 2 do
+            if (Doc.PadNet(I, J) >= 0) and (Doc.PadNet(I, J) = Doc.PadNet(I, (J + 1) mod 3)) then
+              Add(R, flError, Format('%s: %s e %s do regulador estao em curto.', [C.Ref, PadName(I, J), PadName(I, (J + 1) mod 3)]), I, J);
+        end;
+      pkCrystal:
+        begin
+          for J := 0 to C.PadCount - 1 do
+            if ((J = 0) or (J = C.PadCount - 1)) and (NetPads(Doc.PadNet(I, J)) < 2) then
+              Add(R, flWarning, Format('%s do cristal esta solto.', [PadName(I, J)]), I, J);
+          if (MCU >= 0) and (Doc.Component(MCU).PadCount in [28, 32]) then
+          begin
+            { XTAL1 e XTAL2 = PB6 e PB7 }
+            HasPlus := False; HasMinus := False;
+            for J := 0 to C.PadCount - 1 do
+            begin
+              Net := Doc.PadNet(I, J);
+              if Net < 0 then Continue;
+              if Net = Doc.PadNet(MCU, MCUPad(6)) then HasPlus := True;
+              if Net = Doc.PadNet(MCU, MCUPad(7)) then HasMinus := True;
+            end;
+            if not (HasPlus and HasMinus) and (Pos('32.768', C.Value) = 0) then
+              Add(R, flError, Format('%s nao chega aos pinos do cristal (XTAL1 e XTAL2) do microcontrolador: com o ajuste de fabrica do Arduino o programa nao roda.', [C.Ref]), I);
+          end;
+        end;
+      pkConnector:
+        if (C.Footprint.Body = bkTerminal) and (C.PadCount = 2) and (NetPlus >= 0) and (NetMinus >= 0) then
+        begin
+          CA := Doc.PadNet(I, 0); CB := Doc.PadNet(I, 1);
+          if (CA = NetPlus) and (CB = NetMinus) then
+            Add(R, flInfo, Format('%s recebe a alimentacao: pino 1 no positivo e pino 2 no GND.', [C.Ref]), I)
+          else if (CA = NetMinus) and (CB = NetPlus) then
+            Add(R, flWarning, Format('%s esta com o pino 1 no GND e o pino 2 no positivo; o costume e o contrario. Confira antes de ligar a fonte.', [C.Ref]), I)
+          else if (NetPads(CA) < 2) or (NetPads(CB) < 2) then
+            Add(R, flWarning, Format('%s tem um pino solto: a corrente nao tem por onde voltar.', [C.Ref]), I);
         end;
       pkPot:
         begin
           if NetPads(Doc.PadNet(I, 1)) < 2 then
             Add(R, flWarning, Format('%s: o cursor do potenciometro esta solto.', [PadName(I, 1)]), I, 1);
           if (NetPads(Doc.PadNet(I, 0)) < 2) and (NetPads(Doc.PadNet(I, 2)) < 2) then
-            Add(R, flWarning, Format('%s: as duas pontas do potenciometro estao soltas.', [C.Ref]), I);
+            Add(R, flWarning, Format('%s: as duas pontas do potenciometro estao soltas.', [C.Ref]), I)
+          else if ((NetPads(Doc.PadNet(I, 0)) < 2) or (NetPads(Doc.PadNet(I, 2)) < 2)) and (MCU >= 0) then
+          begin
+            { ligado a uma entrada analogica precisa das duas pontas }
+            for J := 0 to Doc.Component(MCU).PadCount - 1 do
+              if (MCUSignal(J) in [8..13, SIG_ADC6, SIG_ADC7]) and (Doc.PadNet(MCU, J) >= 0) and (Doc.PadNet(MCU, J) = Doc.PadNet(I, 1)) then
+                Add(R, flWarning, Format('%s: uma das pontas esta solta; a entrada analogica le sempre quase o mesmo valor.', [C.Ref]), I);
+          end;
         end;
       pkSwitch:
         if C.PadCount = 4 then

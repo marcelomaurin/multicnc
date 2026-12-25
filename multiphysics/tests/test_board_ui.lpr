@@ -4,7 +4,7 @@ program test_board_ui;
 {$mode objfpc}{$H+}
 uses Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, ComCtrls, Types,
   multisuite_controls, multisuite_context, makepcb_model, makepcb_library, makepcb_route, multiphysics_board,
-  multiphysics_boardsim, multiphysics_boardstation, multiphysics_main, multiphysics_check;
+  multiphysics_boardsim, multiphysics_boardstation, multiphysics_tests, multiphysics_main, multiphysics_check;
 type
   TViewAccess = class(TBoardView);
 var
@@ -114,13 +114,11 @@ begin
     TEdit(Ctl('BoardSerialEdit')).Text := 'Q'; Click('BoardSendButton'); Live(500);
     Check(Pos('eco Q', TMemo(Ctl('BoardSerialMemo')).Text) > 0, 'envia pela serial');
     Click('BoardPauseButton'); Check(not St.Running, 'pausa');
-    { trocar para a netlist e voltar }
+    { a placa e um tipo de teste, com as suas etapas; a netlist e outro }
+    Check((F.TestKind = tkBoard) and (Length(F.Steps) = 4), 'abre como teste de placa, com as etapas dele');
     for I := 0 to F.ComponentCount - 1 do
-      if (F.Components[I] is TSuiteButton) and (TSuiteButton(F.Components[I]).Caption = 'Resolver circuito') then TSuiteButton(F.Components[I]).Click;
-    Check(not St.Center.Visible, 'netlist mostra o grafico');
-    for I := 0 to F.ComponentCount - 1 do
-      if (F.Components[I] is TSuiteButton) and (TSuiteButton(F.Components[I]).Caption = 'Ver placa') then TSuiteButton(F.Components[I]).Click;
-    Check(St.Center.Visible, 'Ver placa volta');
+      if (F.Components[I] is TSuiteButton) and (TSuiteButton(F.Components[I]).Caption = 'Resolver circuito') then
+        Check(not TSuiteButton(F.Components[I]).IsVisible, 'a netlist nao aparece no teste de placa');
     L.Text := '{"sources":[]}'; L.SaveToFile(Dir + '/s.lpcb');
     F.ApplySuiteContext(ParseSuiteContext(['--file', Dir + '/s.lpcb']));
     Check(St.HasBoard, 'arquivo sem circuito nao fecha a placa aberta');

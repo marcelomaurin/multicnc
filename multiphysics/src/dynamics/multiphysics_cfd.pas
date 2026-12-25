@@ -102,7 +102,10 @@ type
     ReFisico, ReGrid: Double;
     TauEff0: Double;
     Drag: TVector3;              { forca media do fluido no corpo (N) }
-    DragCoefficient: Double;     { Cd = F.d / (1/2 rho U2 A) }
+    DragCoefficient: Double;     { Cd = F.d / (1/2 rho U2 A), medido na caixa }
+    { Cd ao ar livre: correcao de bloqueio de tunel de vento (Maskell),
+      Cd = Cdm / (1 + 2,5 Cdm A / C), para corpos rombudos }
+    FreeDragCoefficient: Double;
     MaxSpeed, MinPress, MaxPress: Double;
     InletFlux, OutletFlux: Double;  { m3/s pelas faces de entrada e de saida }
     Message: string;
@@ -779,6 +782,7 @@ begin
     DragCoefficient := VDot(Drag, S.FlowDir) / (0.5 * S.Density * Sqr(S.Speed) * FrontalArea)
   else
     DragCoefficient := 0;
+  FreeDragCoefficient := DragCoefficient / (1 + 2.5 * Max(0.0, DragCoefficient) * Blockage);
   FAvgCount := 1;
   { extremos e fluxos }
   MaxSpeed := 0; MinPress := MaxDouble; MaxPress := -MaxDouble;
@@ -1137,17 +1141,17 @@ begin
     'Passos: %d de %d (%s)'#13#10 +
     'Reynolds fisico %.4g; Reynolds resolvido pela grade %.4g'#13#10 +
     'Forca do fluido no corpo: (%.4g, %.4g, %.4g) N'#13#10 +
-    'Cd na direcao do escoamento: %.3f (area frontal %.4g m2, bloqueio da caixa %.0f%%)'#13#10 +
+    'Cd ao ar livre: %.3f (corrigido do bloqueio); medido no tunel: %.3f (area frontal %.4g m2, bloqueio da caixa %.0f%%)'#13#10 +
     'Velocidade maxima %.3g m/s; pressao %.4g a %.4g Pa',
     [NX, NY, NZ, N, SolidCells, DX * 1000, Steps, MaxSteps,
      IfThen(Converged, 'estacionario', 'media dos ultimos passos'),
-     ReFisico, ReGrid, Drag.X, Drag.Y, Drag.Z, DragCoefficient, FrontalArea, 100 * Blockage,
+     ReFisico, ReGrid, Drag.X, Drag.Y, Drag.Z, FreeDragCoefficient, DragCoefficient, FrontalArea, 100 * Blockage,
      MaxSpeed, MinPress, MaxPress]);
   if ReGrid < 0.5 * ReFisico then
     Result := Result + #13#10'A grade resolve um Reynolds menor que o fisico: o padrao do escoamento ' +
       'e qualitativo e o Cd e indicativo.';
   if Blockage > 0.1 then
-    Result := Result + #13#10'Bloqueio acima de 10%: a caixa estreita eleva pressao e arrasto; aumente as folgas.';
+    Result := Result + #13#10'Bloqueio acima de 10%: a caixa estreita eleva a pressao e a forca lidas; use um tunel mais largo.';
 end;
 
 end.

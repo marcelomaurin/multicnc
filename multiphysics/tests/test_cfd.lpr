@@ -97,6 +97,9 @@ begin
   Check(Sol.Drag.X > 0, 'arrasto no sentido do escoamento');
   Check((Sol.DragCoefficient > 0.6) and (Sol.DragCoefficient < 2.5),
     Format('Cd do cubo na faixa de referencia 0,6..2,5 (Re baixo): %.2f', [Sol.DragCoefficient]));
+  { ar livre: Hoerner da 1,05 para o cubo; a grade grossa fica acima }
+  Check((Sol.FreeDragCoefficient > 0.9) and (Sol.FreeDragCoefficient < 1.35) and (Sol.FreeDragCoefficient < Sol.DragCoefficient),
+    Format('Cd do cubo sem o bloqueio perto de 1,05: %.2f', [Sol.FreeDragCoefficient]));
   Check(Abs(Sol.Drag.Y) < 0.2 * Sol.Drag.X, 'forca lateral pequena (cubo simetrico)');
 
   Section('Linhas de corrente, corte e superficie');

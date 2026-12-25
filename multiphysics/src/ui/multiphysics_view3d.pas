@@ -616,16 +616,17 @@ begin
   C := Canvas;
   C.Brush.Color := clSuiteSurface;
   C.FillRect(ClientRect);
-  if (FMesh = nil) or (FMesh.FaceCount = 0) then
+  if ((FMesh = nil) or (FMesh.FaceCount = 0)) and (Length(FLines) = 0) then
   begin
     C.Font.Color := clSuiteMuted;
     C.Font.Size := 11;
     if FMessage <> '' then C.TextOut(24, 24, FMessage)
-    else C.TextOut(24, 24, 'Sem malha. Adicione pecas e gere a malha (etapa Malha).');
+    else C.TextOut(24, 24, 'Sem malha. Adicione pecas e gere a malha.');
     Exit;
   end;
-  N := FMesh.FaceCount;
-  HasDisp := (Length(FDisp) = 3 * FMesh.NodeCount) and (FDispScale <> 0);
+  { so linhas (trajetoria da CNC): nao ha malha }
+  if FMesh = nil then N := 0 else N := FMesh.FaceCount;
+  HasDisp := (N > 0) and (Length(FDisp) = 3 * FMesh.NodeCount) and (FDispScale <> 0);
   SetLength(FaceDepth, N); SetLength(FProj, 3 * N); SetLength(FVisible, N);
   Light := VNormalize(V3(-0.3, -0.6, 0.75));
   NP := 0;
@@ -668,7 +669,7 @@ begin
   { caixa do dominio, atras de tudo }
   if FHasBox then
   begin
-    C.Pen.Color := SuiteMix(clSuiteBorder, clSuiteSurface, 0.2);
+    C.Pen.Color := clSuiteFaint;
     C.Pen.Style := psDash;
     Lo := FBoxLo; Hi := FBoxHi;
     BoxEdge(V3(Lo.X, Lo.Y, Lo.Z), V3(Hi.X, Lo.Y, Lo.Z)); BoxEdge(V3(Lo.X, Hi.Y, Lo.Z), V3(Hi.X, Hi.Y, Lo.Z));

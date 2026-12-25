@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Types, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls, ComCtrls, Spin,
-  LCLType, fpjson, jsonparser, multisuite_controls, multisuite_icons, makepcb_model, makepcb_render,
+  LCLType, StrUtils, fpjson, jsonparser, multisuite_controls, multisuite_icons, makepcb_model, makepcb_render,
   multiphysics_board, multiphysics_boardsim;
 
 const
@@ -54,7 +54,7 @@ type
     FProgram: string;
     FNets: array of Integer;
     FOnStatus: TBoardStatusEvent;
-    LbFiles, LbRun, LbInput: TLabel;
+    LbFiles, LbRun, LbInput, LbFinding: TLabel;
     EdSupply: TFloatSpinEdit;
     CbPlus, CbMinus: TComboBox;
     LsFindings, LsInputs, LsOutputs: TListBox;
@@ -95,8 +95,8 @@ type
     Sim: TBoardSim;
     Center: TPanel;               { vai no lugar do grafico }
     View: TBoardView;
-    { monta os controles em Page a partir de Y; devolve o fim }
-    constructor CreateStation(AOwner: TComponent; Page, Work: TWinControl; Y: Integer; out Bottom: Integer);
+    { cada etapa do teste de placa tem a sua pagina: arquivos e alimentacao, ligacoes e programa rodando }
+    constructor CreateStation(AOwner: TComponent; FilePage, CheckPage, RunPage, Work: TWinControl; Y: Integer);
     destructor Destroy; override;
     { levantam excecao com a explicacao e mantem o que estava aberto }
     procedure LoadBoard(const FN: string);
@@ -108,6 +108,13 @@ type
     { um passo de Dt segundos, como o temporizador faz }
     procedure Advance(Dt: Double; MaxMs: Integer);
     function HasBoard: Boolean;
+    { problemas e saidas, para o relatorio }
+    function ReportText: string;
+    { fecha a placa e o programa (teste novo) }
+    procedure CloseAll;
+    { reaplica tensao e redes escolhidas nos campos }
+    procedure ApplySupply;
+    property ProgramFile: string read FProgram;
     property Running: Boolean read GetRunning;
     property Findings: TBoardFindings read FFindings;
     property OnStatus: TBoardStatusEvent read FOnStatus write FOnStatus;
@@ -340,7 +347,7 @@ begin
   Result.ShowHint := True;
 end;
 
-constructor TBoardStation.CreateStation(AOwner: TComponent; Page, Work: TWinControl; Y: Integer; out Bottom: Integer);
+constructor TBoardStation.CreateStation(AOwner: TComponent; FilePage, CheckPage, RunPage, Work: TWinControl; Y: Integer);
 var
   Strip, Left, Right, Send: TPanel;
   Split: TSplitter;
@@ -350,63 +357,63 @@ begin
   Board := TSimBoard.Create;
   Sim := TBoardSim.Create(Board);
 
-  Btn(Page, 'BoardOpenButton', 'Abrir placa...', 16, Y, 140, sikFolder, @OpenBoardClick);
-  Btn(Page, 'BoardProgramButton', 'Abrir programa...', 166, Y, 140, sikFolder, @OpenProgramClick);
-  LbFiles := Lbl(Page, '', 16, Y + 36, 290, 36);
-  BtRun := Btn(Page, 'BoardRunButton', 'Rodar', 16, Y + 76, 90, sikPlay, @RunClick);
-  BtPause := Btn(Page, 'BoardPauseButton', 'Pausar', 112, Y + 76, 90, sikPause, @PauseClick);
-  Btn(Page, 'BoardRestartButton', 'Reiniciar', 208, Y + 76, 98, sikUndo, @RestartClick);
-  LbRun := Lbl(Page, '', 16, Y + 112, 290, 50);
+  Btn(FilePage, 'BoardOpenButton', 'Abrir placa...', 16, Y, 140, sikFolder, @OpenBoardClick);
+  Btn(FilePage, 'BoardProgramButton', 'Abrir programa...', 166, Y, 140, sikFolder, @OpenProgramClick);
+  LbFiles := Lbl(FilePage, '', 16, Y + 40, 290, 40);
+  BtRun := Btn(RunPage, 'BoardRunButton', 'Rodar', 16, Y, 90, sikPlay, @RunClick);
+  BtPause := Btn(RunPage, 'BoardPauseButton', 'Pausar', 112, Y, 90, sikPause, @PauseClick);
+  Btn(RunPage, 'BoardRestartButton', 'Reiniciar', 208, Y, 98, sikUndo, @RestartClick);
+  LbRun := Lbl(RunPage, '', 16, Y + 38, 290, 50);
 
-  Lbl(Page, 'Entradas', 16, Y + 166, 290, 18, True);
-  LsInputs := List(Page, 'BoardInputs', 16, Y + 186, 290, 110);
+  Lbl(RunPage, 'Entradas', 16, Y + 94, 290, 18, True);
+  LsInputs := List(RunPage, 'BoardInputs', 16, Y + 114, 290, 200);
   LsInputs.OnClick := @InputClick;
   CkInput := TCheckBox.Create(Self);
   CkInput.Name := 'BoardInputCheck';
-  CkInput.Parent := Page;
-  CkInput.SetBounds(16, Y + 302, 190, 22);
+  CkInput.Parent := RunPage;
+  CkInput.SetBounds(16, Y + 322, 190, 22);
   CkInput.OnChange := @InputChange;
-  LbInput := Lbl(Page, '', 206, Y + 304, 100, 18);
+  LbInput := Lbl(RunPage, '', 206, Y + 324, 100, 18);
   LbInput.Alignment := taRightJustify;
   TrInput := TTrackBar.Create(Self);
   TrInput.Name := 'BoardInputTrack';
-  TrInput.Parent := Page;
-  TrInput.SetBounds(10, Y + 324, 302, 32);
+  TrInput.Parent := RunPage;
+  TrInput.SetBounds(10, Y + 346, 302, 32);
   TrInput.Max := 100;
   TrInput.TickStyle := tsNone;
   TrInput.OnChange := @InputChange;
 
-  Lbl(Page, 'Analise das ligacoes', 16, Y + 364, 170, 18, True);
-  Btn(Page, 'BoardAnalyzeButton', 'Analisar', 206, Y + 358, 100, sikTarget, @AnalyzeClick);
-  LsFindings := List(Page, 'BoardFindings', 16, Y + 394, 290, 150);
+  Lbl(CheckPage, 'Problemas encontrados', 16, Y + 6, 180, 18, True);
+  Btn(CheckPage, 'BoardAnalyzeButton', 'Analisar', 206, Y, 100, sikTarget, @AnalyzeClick);
+  LsFindings := List(CheckPage, 'BoardFindings', 16, Y + 38, 290, 300);
+  LbFinding := Lbl(CheckPage, 'Escolha um problema para ver o texto inteiro e o lugar na placa.', 16, Y + 346, 290, 150);
   LsFindings.OnClick := @FindingClick;
 
-  Lbl(Page, 'Alimentacao (V)', 16, Y + 554, 100, 18);
+  Lbl(FilePage, 'Alimentacao (V)', 16, Y + 96, 100, 18);
   EdSupply := TFloatSpinEdit.Create(Self);
   EdSupply.Name := 'BoardSupply';
-  EdSupply.Parent := Page;
-  EdSupply.SetBounds(16, Y + 573, 90, 26);
+  EdSupply.Parent := FilePage;
+  EdSupply.SetBounds(16, Y + 115, 90, 26);
   EdSupply.MinValue := 1.8;
-  EdSupply.MaxValue := 5.5;
+  EdSupply.MaxValue := 24;
   EdSupply.Increment := 0.1;
   EdSupply.DecimalPlaces := 2;
   EdSupply.Value := 5;
   EdSupply.OnChange := @SupplyChange;
-  Lbl(Page, 'Rede do positivo', 116, Y + 554, 190, 18);
+  Lbl(FilePage, 'Rede do positivo', 116, Y + 96, 190, 18);
   CbPlus := TComboBox.Create(Self);
   CbPlus.Name := 'BoardPlus';
-  CbPlus.Parent := Page;
+  CbPlus.Parent := FilePage;
   CbPlus.Style := csDropDownList;
-  CbPlus.SetBounds(116, Y + 573, 190, 26);
+  CbPlus.SetBounds(116, Y + 115, 190, 26);
   CbPlus.OnChange := @SupplyChange;
-  Lbl(Page, 'Rede do GND', 116, Y + 604, 190, 18);
+  Lbl(FilePage, 'Rede do GND', 116, Y + 148, 190, 18);
   CbMinus := TComboBox.Create(Self);
   CbMinus.Name := 'BoardMinus';
-  CbMinus.Parent := Page;
+  CbMinus.Parent := FilePage;
   CbMinus.Style := csDropDownList;
-  CbMinus.SetBounds(116, Y + 623, 190, 26);
+  CbMinus.SetBounds(116, Y + 167, 190, 26);
   CbMinus.OnChange := @SupplyChange;
-  Bottom := Y + 660;
 
   Center := TPanel.Create(Self);
   Center.Parent := Work;
@@ -491,6 +498,48 @@ end;
 function TBoardStation.HasBoard: Boolean;
 begin
   Result := Board.Doc.ComponentCount > 0;
+end;
+
+procedure TBoardStation.ApplySupply;
+begin
+  SupplyChange(nil);
+end;
+
+procedure TBoardStation.CloseAll;
+var
+  Empty: TMPDocument;
+begin
+  Pause;
+  Empty := TMPDocument.Create;
+  try
+    Board.Assign(Empty);
+  finally
+    Empty.Free;
+  end;
+  Board.FileName := '';
+  FProgram := '';
+  Sim.MCU.Unload;
+  FFindings := nil;
+  View.MarkOn := False;
+  View.Selected := -1;
+  MmSerial.Clear;
+  FillNets;
+  Sim.Rebuild;
+  FillInputs;
+  LsFindings.Items.Clear;
+  LsOutputs.Items.Clear;
+  ShowFiles;
+  UpdateButtons;
+  View.Invalidate;
+end;
+
+function TBoardStation.ReportText: string;
+begin
+  Result := LbFiles.Caption + LineEnding + Format('Alimentacao: %.2f V, positivo em %s, GND em %s',
+    [EdSupply.Value, CbPlus.Text, CbMinus.Text]) + LineEnding + LineEnding + 'Ligacoes:' + LineEnding + LsFindings.Items.Text;
+  if Sim.MCU.Cycles > 0 then
+    Result := Result + LineEnding + Format('Programa: %.2f s rodados', [Sim.MCU.Seconds]) + LineEnding + LsOutputs.Items.Text +
+      IfThen(MmSerial.Text <> '', LineEnding + 'Serial:' + LineEnding + MmSerial.Text, '');
 end;
 
 function TBoardStation.GetRunning: Boolean;
@@ -740,6 +789,7 @@ begin
   begin
     { a lista corta textos longos: o texto inteiro vai para a barra e a dica }
     LsFindings.Hint := FFindings[I].Text;
+    LbFinding.Caption := FFindings[I].Text;
     Status(FFindings[I].Text);
   end;
   View.Invalidate;
@@ -853,6 +903,7 @@ end;
 procedure TBoardStation.Pause;
 begin
   FTimer.Enabled := False;
+  if HasBoard then FillOutputs;
   UpdateButtons;
 end;
 

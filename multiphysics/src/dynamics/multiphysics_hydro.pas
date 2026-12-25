@@ -35,6 +35,11 @@ type
     GM: Double;                      { altura metacentrica (m); > 0 = estavel }
   end;
 
+  THeelPoint = record
+    Angle, GZ, Draft: Double;        { graus; braco de endireitamento e calado em m }
+  end;
+  THeelCurve = array of THeelPoint;
+
 function ISAAtmosphere(Altitude: Double): TAtmosphere;
 function MachNumber(Speed, SoundSpeed: Double): Double;
 function CompressibilityWarning(Mach: Double): string;   { '' se incompressivel vale }
@@ -44,6 +49,11 @@ function SubmergedVolumeRotated(M: TFEMMesh; WaterZ, HeelDeg: Double; const Pivo
 { equilibrio em fluido de densidade Rho para massa total Mass e centro de
   gravidade G; GM pela inclinacao HeelDeg em torno do eixo X }
 function SolveFlotation(M: TFEMMesh; Mass, Rho: Double; const G: TVector3; HeelDeg: Double = 2): TFlotation;
+{ curva de estabilidade: GZ de 0 a MaxAngle graus com o deslocamento constante.
+  GZ > 0 endireita; onde cruza para baixo o corpo vira }
+function RightingCurve(M: TFEMMesh; Mass, Rho: Double; const G: TVector3; MaxAngle: Double = 90; Step: Double = 5): THeelCurve;
+{ angulo em que a curva cruza de positivo para negativo; -1 = nao cruza }
+function VanishingAngle(const C: THeelCurve): Double;
 
 implementation
 
@@ -238,9 +248,55 @@ begin
   { braco de endireitamento: distancia horizontal de B' a G (positivo = endireita) }
   GZ := GRot.Y - Heeled.Center.Y;
   Result.GM := GZ / S;
+  { neutro (cilindro e esfera com o peso no centro): sobra so o erro da malha }
+  if Abs(Result.GM) < 1e-3 * (ZMax - ZMin) then
+  begin
+    Result.Ok := True;
+    Result.Message := Format('Flutua com calado %.4f m; GM = 0: equilibrio indiferente, gira livremente', [Result.Draft]);
+    Exit;
+  end;
   Result.Ok := True;
   Result.Message := Format('Flutua com calado %.4f m; GM = %.4f m (%s)',
     [Result.Draft, Result.GM, IfThen(Result.GM > 0, 'estavel', 'instavel')]);
+end;
+
+function RightingCurve(M: TFEMMesh; Mass, Rho: Double; const G: TVector3; MaxAngle, Step: Double): THeelCurve;
+var
+  I, K, N: Integer;
+  R, A, Zw, Low, S, C: Double;
+  Sub: TSubmerged;
+begin
+  Result := nil;
+  if (M.NodeCount = 0) or (Rho <= 0) or (Mass <= 0) or (Step <= 0) then Exit;
+  if SubmergedVolume(M, 1e9).Volume < Mass / Rho then Exit;
+  R := 0;
+  for I := 0 to M.NodeCount - 1 do R := Max(R, Hypot(M.Nodes[I].Y - G.Y, M.Nodes[I].Z - G.Z));
+  N := Floor(MaxAngle / Step + 1e-9);
+  SetLength(Result, N + 1);
+  for I := 0 to N do
+  begin
+    A := I * Step;
+    Zw := WaterlineFor(M, Mass / Rho, A, G, G.Z - R, G.Z + R);
+    Sub := SubmergedVolumeRotated(M, Zw, A, G);
+    Result[I].Angle := A;
+    Result[I].GZ := G.Y - Sub.Center.Y;
+    { ponto mais baixo na posicao inclinada }
+    SinCos(DegToRad(A), S, C);
+    Low := MaxDouble;
+    for K := 0 to M.NodeCount - 1 do
+      Low := Min(Low, G.Z + S * (M.Nodes[K].Y - G.Y) + C * (M.Nodes[K].Z - G.Z));
+    Result[I].Draft := Zw - Low;
+  end;
+end;
+
+function VanishingAngle(const C: THeelCurve): Double;
+var
+  I: Integer;
+begin
+  Result := -1;
+  for I := 1 to High(C) do
+    if (C[I - 1].GZ > 0) and (C[I].GZ <= 0) then
+      Exit(C[I - 1].Angle + (C[I].Angle - C[I - 1].Angle) * C[I - 1].GZ / (C[I - 1].GZ - C[I].GZ));
 end;
 
 end.

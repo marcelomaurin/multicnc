@@ -1,0 +1,198 @@
+program test_wizard_ui;
+{ Tela inicial, assistente Novo teste e as etapas de todos os tipos, pelos
+  botoes da janela. --shots <pasta> grava capturas. }
+{$mode objfpc}{$H+}
+uses Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn,
+  multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
+  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_check;
+var
+  F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
+  P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
+
+function C(const N: string): TComponent;
+begin
+  Result := F.FindComponent(N);
+  if Result = nil then raise Exception.Create('controle ausente: ' + N);
+end;
+
+procedure Click(const N: string);
+begin
+  Check(TSuiteButton(C(N)).Enabled and TSuiteButton(C(N)).IsVisible, N + ' visivel e habilitado');
+  TSuiteButton(C(N)).Click;
+end;
+
+procedure ClickText(const S: string);
+var X: Integer;
+begin
+  for X := 0 to F.ComponentCount - 1 do
+    if (F.Components[X] is TSuiteButton) and (TSuiteButton(F.Components[X]).Caption = S) and TSuiteButton(F.Components[X]).IsVisible then
+    begin TSuiteButton(F.Components[X]).Click; Exit; end;
+  raise Exception.Create('Botao ausente: ' + S);
+end;
+
+procedure Shot(const N: string);
+var Bm: TBitmap; Pn: TPortableNetworkGraphic;
+begin
+  if Shots = '' then Exit;
+  Application.ProcessMessages; F.Repaint; Application.ProcessMessages;
+  Bm := F.GetFormImage; Pn := TPortableNetworkGraphic.Create;
+  try Pn.Assign(Bm); Pn.SaveToFile(Shots + '/' + N + '.png'); finally Pn.Free; Bm.Free; end;
+end;
+
+{ ha entrada nas tabelas da suite }
+function TrOk(const S: string): Boolean;
+var Old: TSuiteLang;
+begin
+  Old := SuiteCurrentLang; SuiteSetLang(slRuRU, False); Result := (SuiteTr(S) <> S) or (S = 'Netlist'); SuiteSetLang(Old, False);
+end;
+
+function VisibleSteps: Integer;
+begin
+  Result := 0;
+  while (Result < 9) and TSuiteButton(C('TestStep' + IntToStr(Result))).IsVisible do Inc(Result);
+end;
+
+procedure Open(AKind: TTestKind; Example: Boolean);
+begin
+  if F.TestKind = tkNone then Click('WizNew') else ClickText('Novo teste');
+  TKindCard(C('WizKind_' + TEST_INFO[AKind].Code)).Click;
+  TDateEdit(C('WizDate')).Date := EncodeDate(2026, 12, 20);
+  TMemo(C('WizDesc')).Text := 'Ensaio de ' + TEST_INFO[AKind].Title;
+  if Example then
+  begin
+    if TCheckBox(C('WizExample')).IsVisible then TCheckBox(C('WizExample')).Checked := True;
+    if AKind = tkBoard then
+    begin
+      W.Files.Add(ExpandFileName(ExtractFilePath(ParamStr(0)) + '../../projects/samples/arduino/01_semaforo/semaforo.mpcb'));
+      W.Files.Add(ChangeFileExt(W.Files[0], '.hex'));
+      W.RefreshFiles;
+    end;
+  end;
+end;
+
+procedure WaitSolve;
+begin
+  T0 := GetTickCount64;
+  while (F.Solving <> nil) and (GetTickCount64 - T0 < 90000) do begin Application.ProcessMessages; Sleep(5); end;
+end;
+
+begin
+  Application.Initialize;
+  if ParamStr(1) = '--shots' then Shots := ParamStr(2);
+  Dir := IncludeTrailingPathDelimiter(GetTempDir) + 'mpwiz' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  F := TMultiPhysicsForm.Create(nil); P := TPhysicsProject.Create; Q := TPhysicsProject.Create; L := TStringList.Create;
+  try
+    F.SetBounds(20, 20, 1366, 860); F.Show; Application.ProcessMessages;
+    for I := 0 to F.ComponentCount - 1 do if F.Components[I] is TTestWizard then W := TTestWizard(F.Components[I]);
+
+    Section('Abre sem opcoes');
+    N := 0;
+    for I := 0 to F.ComponentCount - 1 do
+      if (F.Components[I] is TSuiteButton) and TSuiteButton(F.Components[I]).IsVisible then Inc(N);
+    Check((N = 2) and TSuiteButton(C('WizNew')).IsVisible and TSuiteButton(C('WizOpen')).IsVisible, 'so Novo teste e Abrir teste');
+    Check(VisibleSteps = 0, 'nenhuma etapa antes de escolher o teste');
+    Shot('00_inicio');
+    Click('WizNew');
+    N := 0; for K := Succ(tkNone) to High(TTestKind) do if TKindCard(C('WizKind_' + TEST_INFO[K].Code)).IsVisible then Inc(N);
+    Check(N = Ord(High(TTestKind)), Format('%d tipos de teste', [N]));
+    Shot('01_tipos');
+
+    Section('Dados do teste');
+    TKindCard(C('WizKind_static')).Click;
+    Click('WizStart');
+    Check((F.TestKind = tkNone) and (TLabel(C('WizError')).Caption <> ''), 'sem descricao nao comeca');
+    Shot('02_dados');
+    Click('WizBack'); Check(W.Page = wpKinds, 'Voltar mostra os tipos');
+    TKindCard(C('WizKind_board')).Click; TMemo(C('WizDesc')).Text := 'x'; Click('WizStart');
+    Check((F.TestKind = tkNone) and (Pos('placa', TLabel(C('WizError')).Caption) > 0), 'teste de placa pede a placa');
+    Click('WizBack'); Click('WizKindBack'); Check(W.Page = wpHome, 'volta ao inicio');
+
+    Section('Traducao');
+    for K := Succ(tkNone) to High(TTestKind) do
+    begin
+      Check(TrOk(TEST_INFO[K].Title), 'titulo traduzido: ' + TEST_INFO[K].Title);
+      for I := 0 to High(StepsOf(K, True)) do Check(TrOk(StepTitle(K, StepsOf(K, True)[I])), 'etapa traduzida: ' + StepTitle(K, StepsOf(K, True)[I]));
+    end;
+
+    Section('Etapa incompleta segura o avanco');
+    Open(tkStatic, False); Click('WizStart');
+    Check((F.TestKind = tkStatic) and (VisibleSteps = Length(StepsOf(tkStatic))), 'mostra so as etapas do teste');
+    Check(F.Step = tsParts, 'comeca pelas pecas');
+    Click('TestNext'); Check(F.Step = tsParts, 'sem peca nao avanca');
+    Click('TestStep6'); Check(F.Step = tsParts, 'nem pula para Resultados');
+    TEdit(C('PartIDEdit')).Text := 'A'; ClickText('Adicionar peca');
+    Click('TestNext'); Check(F.Step = tsMaterial, 'com peca avanca para Materiais');
+    Click('TestNext'); Click('TestNext'); Check(F.Step = tsLoads, 'sem fixacao fica em Fixacoes e cargas');
+    F.Project.AddBC(NewBC('f', 'A', 'xmin', bkFixed)); Click('TestNext'); Check(F.Step = tsLoads, 'sem carga tambem');
+    B := NewBC('c', 'A', 'xmax', bkForce); B.Z := -10; F.Project.AddBC(B);
+    Click('TestNext'); Check(F.Step = tsMesh, 'fixada e carregada: segue');
+    TEdit(C('PartIDEdit')).Text := 'B'; Click('TestStep1'); ClickText('Adicionar peca');
+    Check((VisibleSteps = Length(StepsOf(tkStatic)) + 1) and (F.Steps[2] = tsContacts), 'segunda peca faz aparecer Contatos');
+    F.SaveTo(Dir + '/meio.mphys');
+
+    for K := Succ(tkNone) to High(TTestKind) do
+    begin
+      Section(TEST_INFO[K].Title);
+      Open(K, True); Click('WizStart');
+      Check((F.TestKind = K) and (F.Step = F.Steps[1]) and (F.Steps[0] = tsData), 'abre na primeira etapa de trabalho');
+      if K = tkCNC then Check(Pos('G1', TMemo(C('GCodeMemo')).Text) > 0, 'exemplo carregado');
+      if K = tkCFD then TSpinEdit(C('CFDResolution')).Value := 32;
+      Guard := 0;
+      while (F.Step <> F.Steps[High(F.Steps)]) and (Guard < 12) do
+      begin
+        if (Shots <> '') and (K in [tkStatic, tkContact, tkThermoMech, tkCFD, tkLife, tkMotor, tkCNC, tkBoard, tkNetlist, tkFloat, tkDrag]) then
+          Shot(Format('%.2d_%s_%d', [10 + Ord(K), TEST_INFO[K].Code, Guard]));
+        Click('TestNext'); WaitSolve; Inc(Guard);
+      end;
+      Check(F.Step = F.Steps[High(F.Steps)], Format('Avancar chega ao fim em %d passos', [Guard]));
+      if K = tkMotor then
+      begin
+        ClickText('Ligar'); T0 := GetTickCount64;
+        while GetTickCount64 - T0 < 1500 do begin Application.ProcessMessages; Sleep(5); end;
+        ClickText('Pausar');
+      end;
+      if K = tkBoard then
+      begin
+        Check(F.BoardStation.Start, 'o programa do exemplo roda'); F.BoardStation.Advance(0.5, 5000); F.BoardStation.Pause;
+        Check(Pos('D1 (LED): aceso', F.BoardStation.ReportText) > 0, 'ao pausar, a lista de saidas e o relatorio mostram o LED aceso');
+      end;
+      Shot(Format('%.2d_%s_fim', [10 + Ord(K), TEST_INFO[K].Code]));
+      Check(TSuiteButton(C('TestNext')).Caption = 'Relatorio', 'na ultima etapa o botao vira Relatorio');
+      FN := Dir + '/r.html'; F.SaveReport(FN); L.LoadFromFile(FN); Txt := L.Text;
+      Check((Pos('Ensaio de ' + TEST_INFO[K].Title, Txt) > 0) and (Pos('20/12/2026', Txt) > 0) and FileExists(Dir + '/r.png'), 'relatorio com data, descricao e imagem');
+      I := Pos('<h2>Resultado</h2><pre>', Txt); Txt := Copy(Txt, I + 23, 4000); Txt := Copy(Txt, 1, Pos('</pre>', Txt) - 1);
+      Check(Length(Txt) > 40, 'resultado no relatorio: ' + Copy(StringReplace(Trim(Txt), LineEnding, ' | ', [rfReplaceAll]), 1, 110));
+      { salvar e abrir de novo }
+      FN := Dir + '/' + TEST_INFO[K].Code + '.mphys'; F.SaveTo(FN); P.LoadFromFile(FN); Before := P.ToJSON;
+      F.ApplySuiteContext(ParseSuiteContext(['--file', FN]));
+      Check((F.TestKind = K) and (F.Step = tsData), 'reabre no mesmo tipo de teste');
+      F.SaveTo(FN); Q.LoadFromFile(FN);
+      Check(Q.ToJSON = Before, 'abrir e salvar nao muda nada');
+      Check((K in [tkDrag, tkLife, tkMotor, tkStatic, tkContact, tkThermal, tkThermoMech, tkModal, tkCFD, tkFloat]) or (P.Inputs.Count > 0), 'campos das etapas salvos');
+    end;
+
+    Section('Do motor para a termica');
+    Open(tkMotor, True); Click('WizStart'); Click('TestNext'); ClickText('Ligar'); T0 := GetTickCount64;
+    while GetTickCount64 - T0 < 600 do begin Application.ProcessMessages; Sleep(5); end;
+    ClickText('Perdas -> termica');
+    Check((W.Kind = tkThermal) and W.Visible and (Pos('Calor do motor', W.Description) = 1), 'abre o assistente da termica');
+    F.SaveTo(Dir + '/m.mphys');
+    TCheckBox(C('WizExample')).Checked := True; Click('WizStart');
+    N := 0; for I := 0 to F.Project.BCCount - 1 do if (F.Project.BC(I).Kind = bkHeatPower) and (F.Project.BC(I).Value > 0) then Inc(N);
+    Check((F.TestKind = tkThermal) and (N = 1), 'a peca recebe o calor do motor');
+
+    Section('Abrir pela suite');
+    L.Text := '{}'; L.SaveToFile(Dir + '/x.massembly');
+    F.SaveTo(Dir + '/t.mphys');
+    F.ApplySuiteContext(ParseSuiteContext(['--file', Dir + '/x.massembly']));
+    Check(W.Visible and (W.Page = wpKinds) and TKindCard(C('WizKind_static')).IsVisible and not TKindCard(C('WizKind_cnc')).IsVisible, 'montagem: pergunta qual teste, so com os que servem');
+    Click('WizKindBack'); Check(not W.Visible and (F.TestKind = tkThermal), 'Voltar retorna ao teste aberto');
+  finally
+    F.Free; P.Free; Q.Free; L.Free;
+    for K := Low(TTestKind) to High(TTestKind) do DeleteFile(Dir + '/' + TEST_INFO[K].Code + '.mphys');
+    for I := 0 to 5 do DeleteFile(Dir + '/' + StringReplace('r.html r.png m.mphys t.mphys x.massembly meio.mphys', ' ', #10, [rfReplaceAll]).Split([#10])[I]);
+    RemoveDir(Dir);
+  end;
+  Finish('assistente Novo teste e etapas');
+end.

@@ -26,7 +26,9 @@ type
     FSeries: array of TChartSeries;
     FCount: Integer;
     FCursorX: Integer;
-    FTitle: string;
+    FTitle, FXName, FXUnit: string;
+    FLogX: Boolean;
+    function XPos(T: Double): Double;
     function PlotRect: TRect;
     procedure Range(S: Integer; out Lo, Hi: Double);
   protected
@@ -44,6 +46,8 @@ type
     function Value(S, I: Integer): Double;
     procedure SaveCSV(const FN: string);
     property Title: string read FTitle write FTitle;
+    { eixo X: tempo em segundos, a nao ser que SetX diga outra coisa; Clear volta ao tempo }
+    procedure SetX(const AName, AUnit: string; ALog: Boolean = False);
   end;
 
 implementation
@@ -57,10 +61,22 @@ begin
   DoubleBuffered := True;
   Color := clSuiteCard;
   FCursorX := -1;
+  SetX('t', 's');
+end;
+
+procedure TPhysicsChart.SetX(const AName, AUnit: string; ALog: Boolean);
+begin
+  FXName := AName; FXUnit := AUnit; FLogX := ALog;
+end;
+
+function TPhysicsChart.XPos(T: Double): Double;
+begin
+  if FLogX then Result := Ln(Max(T, 1e-300)) else Result := T;
 end;
 
 procedure TPhysicsChart.Clear;
 begin
+  SetX('t', 's');
   FT := nil;
   FSeries := nil;
   FCount := 0;
@@ -143,14 +159,14 @@ begin
   if FCount < 2 then
   begin
     C.Font.Color := clSuiteMuted;
-    C.TextOut(R.Left + 12, R.Top + 12, 'Sem dados. Ligue a simulacao.');
+    C.TextOut(R.Left + 12, R.Top + 12, 'Sem dados ainda.');
     Exit;
   end;
-  T0 := FT[0]; T1 := FT[FCount - 1];
+  T0 := XPos(FT[0]); T1 := XPos(FT[FCount - 1]);
   if T1 <= T0 then T1 := T0 + 1;
   C.Font.Color := clSuiteMuted;
-  C.TextOut(R.Left, R.Bottom + 4, FormatFloat('0.###', T0) + ' s');
-  Txt := FormatFloat('0.###', T1) + ' s';
+  C.TextOut(R.Left, R.Bottom + 4, FXName + ' = ' + FormatFloat('0.###', FT[0]) + ' ' + FXUnit);
+  Txt := FormatFloat('0.###', FT[FCount - 1]) + ' ' + FXUnit;
   C.TextOut(R.Right - C.TextWidth(Txt), R.Bottom + 4, Txt);
   for S := 0 to High(FSeries) do
   begin
@@ -159,7 +175,7 @@ begin
     C.Pen.Width := 2;
     for I := 0 to FCount - 1 do
     begin
-      X := R.Left + Round((FT[I] - T0) / (T1 - T0) * (R.Right - R.Left));
+      X := R.Left + Round((XPos(FT[I]) - T0) / (T1 - T0) * (R.Right - R.Left));
       Y := R.Bottom - Round((FSeries[S].V[I] - Lo) / (Hi - Lo) * (R.Bottom - R.Top));
       if I = 0 then C.MoveTo(X, Y) else C.LineTo(X, Y);
     end;
@@ -182,8 +198,9 @@ begin
     C.Pen.Style := psDot;
     C.Line(FCursorX, R.Top, FCursorX, R.Bottom);
     C.Pen.Style := psSolid;
-    Idx := EnsureRange(Round((FCursorX - R.Left) / (R.Right - R.Left) * (FCount - 1)), 0, FCount - 1);
-    Txt := 't=' + FormatFloat('0.###', FT[Idx]) + ' s';
+    Idx := 0;
+    while (Idx < FCount - 1) and (XPos(FT[Idx]) < T0 + (FCursorX - R.Left) / (R.Right - R.Left) * (T1 - T0)) do Inc(Idx);
+    Txt := FXName + '=' + FormatFloat('0.###', FT[Idx]) + ' ' + FXUnit;
     for S := 0 to High(FSeries) do
       Txt := Txt + '  ' + FSeries[S].Name + '=' + FormatFloat('0.###', FSeries[S].V[Idx]);
     C.Font.Color := clSuiteText;
@@ -213,7 +230,7 @@ var
 begin
   L := TStringList.Create;
   try
-    Line := 't [s]';
+    Line := FXName + ' [' + FXUnit + ']';
     for S := 0 to High(FSeries) do Line := Line + ';' + FSeries[S].Name + ' [' + FSeries[S].AUnit + ']';
     L.Add(Line);
     for I := 0 to FCount - 1 do

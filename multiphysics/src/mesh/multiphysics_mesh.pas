@@ -181,7 +181,7 @@ procedure RingSection(const P: TGeoPrimitive; H: Double; out S: TSection);
 var
   NR, NOut, K, J, IA, IB, SegA, SegB: Integer;
   Full: Boolean;
-  Th0, Span, Rho: Double;
+  Th0, Span, Rho, RhoJ, Raised, Step, NQ: Double;
   Start, Cnt: array of Integer;   { inicio e numero de nos de cada anel }
   Segs: array of Integer;          { segmentos de cada anel }
 
@@ -197,7 +197,7 @@ begin
   Th0 := DegToRad(P.Arc0 + P.Rot);
   if Full then Span := 2 * Pi else Span := DegToRad(P.Arc1 - P.Arc0);
   NR := Max(1, Ceil((P.R - P.RI) / H - 1e-9));
-  if Full then NOut := Max(12, Round(Span * P.R / H))
+  if Full then NOut := Max(12, 4 * Round(Span * P.R / H / 4))
   else NOut := Max(Max(2, Ceil(Span / (Pi / 6))), Round(Span * P.R / H));
   SetLength(Start, NR + 1); SetLength(Cnt, NR + 1); SetLength(Segs, NR + 1);
   for K := 0 to NR do
@@ -210,11 +210,28 @@ begin
       SecAddPt(S, 0, 0);
       Continue;
     end;
-    if Full then Segs[K] := Max(6, Round(NOut * Rho / P.R))
+    { circulos de contorno: multiplo de 4, para ter um no em cada extremo }
+    if Full and ((K = 0) or (K = NR)) then Segs[K] := Max(8, 4 * Round(NOut * Rho / P.R / 4))
+    else if Full then Segs[K] := Max(6, Round(NOut * Rho / P.R))
     else Segs[K] := Max(1, Round(NOut * Rho / P.R));
     if Full then Cnt[K] := Segs[K] else Cnt[K] := Segs[K] + 1;
+    { o poligono inscrito tem menos area (e bem menos inercia) que o circulo:
+      afasta os vertices ate a area ficar igual. Os quatro extremos ficam no
+      lugar: a peca continua com o diametro certo e encosta nas vizinhas.
+      Por quadrante com NQ lados: (NQ-2) r^2 + 2 r = NQ t / sen t (r = raio/R) }
+    Raised := Rho;
+    if Full and (Segs[K] mod 4 = 0) and ((K = 0) or (K = NR)) then
+    begin
+      Step := Span / Segs[K];
+      NQ := Segs[K] / 4;
+      if NQ > 2.5 then Raised := Rho * (Sqrt(1 + (NQ - 2) * NQ * Step / Sin(Step)) - 1) / (NQ - 2)
+      else Raised := Rho * Step / Sin(Step);
+    end;
     for J := 0 to Cnt[K] - 1 do
-      SecAddPt(S, Rho * Cos(Th0 + Span * J / Segs[K]), Rho * Sin(Th0 + Span * J / Segs[K]));
+    begin
+      if Full and (Segs[K] mod 4 = 0) and (J mod (Segs[K] div 4) = 0) then RhoJ := Rho else RhoJ := Raised;
+      SecAddPt(S, RhoJ * Cos(Th0 + Span * J / Segs[K]), RhoJ * Sin(Th0 + Span * J / Segs[K]));
+    end;
   end;
   for K := 0 to NR - 1 do
   begin

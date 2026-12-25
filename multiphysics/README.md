@@ -13,19 +13,23 @@ Exemplos: [models/multiphysics](../models/multiphysics/README.md).
 | Contato | colado (sem atrito/separacao) entre pecas e entre primitivas | idem a analise |
 | CalculiX (opcional) | mesmo modelo em .inp, executa o ccx, le o .frd | ENGENHARIA (externo) |
 | Sistema eletromecanico | fonte, PWM, motor DC com indutancia, carga, sensor, PI | ESTIMATIVA |
-| CNC virtual | rampa, torque x velocidade, estol, homing, falhas | ESTIMATIVA |
+| CNC virtual | G-code conferido no curso, velocidade e torque; rampa, estol, homing, falhas | ESTIMATIVA |
 | Circuitos | netlist SPICE sobre MNA Newton-Raphson, transitorio | ENGENHARIA nos casos conferidos (RC) |
 | Escoamento externo 3D (CFD) | Lattice Boltzmann D3Q19 + Smagorinsky em grade em volta da malha: trajetorias, cortes, pressao na superficie, forca e Cd | ESTIMATIVA |
-| Fluido, atmosfera, flutuacao | arrasto/empuxo reduzidos, ISA, calado e GM pela malha | ESTIMATIVA |
+| Fadiga e corrosao | curva S-N, Goodman, Miner e perda de espessura | ESTIMATIVA |
+| Fluido, atmosfera, flutuacao | arrasto/empuxo reduzidos, ISA, calado, GM e curva de estabilidade pela malha | ESTIMATIVA |
 
-## Placa com programa (etapa 9 Circuito)
+## Novo teste
+O programa abre sem opcoes. **Novo teste** mostra os 13 tipos; depois de data, descricao e arquivos, aparecem so as etapas daquele tipo (tabela no [manual](docs/MANUAL.md)).
+
+## Placa com programa (teste Placa eletronica)
 
 Abre a placa do MakePCB (`.mpcb`) ou do LaserPCB (`.lpcb` com circuito), por **Abrir placa...**, `--file` ou pelo menu **Exportar > MultiPhysics** daqueles programas.
 
 - **Analise das ligacoes:** curto na alimentacao, VCC ou GND solto, trilha que falta, folga, terminal solto, componente em curto, diferenca entre o esquema e a placa e eletrolitico invertido. Rodando, tambem avisa pino acima de 40 mA, LED acima de 30 mA, resistor de 1/4 W sobrecarregado e botao que fecha curto. Escolher um item mostra o lugar na placa.
 - **Programa:** abre o `.hex` do ATmega328P (chip DIP ou TQFP, Arduino Nano e Pro Mini) ou o `firmware.msfw.json` do MNote2, e executa as instrucoes contando os ciclos. Timers, PWM, A/D, interrupcoes, serial e EEPROM funcionam.
 - **Entradas:** botao (clique no desenho), potenciometro, LDR e tensao aplicada em qualquer pino. **Saidas:** LEDs, buzzer, tensao dos pinos e serial.
-- **Limites:** o circuito e resolvido em regime permanente, entao capacitor conta como aberto (sem filtro RC nem debounce) e indutor como fio. Transistor, regulador e outros CIs nao tem modelo e aparecem como nota. SPI e I2C rodam sem nenhum dispositivo respondendo. ESP32, ARM e PIC ainda nao rodam. Uma ligacao sem trilha conta como feita na simulacao, mas sai como erro na analise. Nada e gravado em placa e nenhuma porta serial e aberta.
+- **Limites:** o circuito e resolvido em regime permanente, entao capacitor conta como aberto (sem filtro RC nem debounce) e indutor como fio. CIs fora da lista nao tem modelo e aparecem como nota. SPI e I2C rodam sem nenhum dispositivo respondendo. ESP32, ARM e PIC ainda nao rodam. Uma ligacao sem trilha conta como feita na simulacao, mas sai como erro na analise. Nada e gravado em placa e nenhuma porta serial e aberta.
 
 ## Arquitetura
 `src/geometry` (primitivas, importacao do MultiAssembly) -> `src/mesh` (malha tetraedrica, contato) ->

@@ -22,6 +22,7 @@ const
   PIN_COUNT = 32;             { 0..23 portas B, C e D; 30 e 31 = A6 e A7 }
   PIN_LIMIT_A = 0.040;        { limite do ATmega328P por pino }
   LED_LIMIT_A = 0.030;
+  MCU_MAX_V = 5.5;            { acima disso o ATmega328P queima (limite do fabricante: 6 V) }
 
 type
   TBoardInput = record
@@ -69,6 +70,7 @@ type
     procedure Solve(Key: QWord; var S: TSolution);
     procedure Inspect(const S: TSolution);
     procedure Apply;
+    function TouchesUnknown(C: Integer): Boolean;
     function PinSignalState(Signal: Integer): Integer;
     function NodeOf(C, Pad: Integer): string;
     function NetNode(Net: Integer): string;
@@ -208,6 +210,9 @@ begin
     Exit('O microcontrolador esta sem alimentacao: ligue os pinos de VCC e de GND na placa.');
   if (FBoard.NetPlus < 0) or (FBoard.NetMinus < 0) then
     Exit('Escolha as redes da alimentacao (positivo e GND).');
+  { Nano e Pro Mini tem regulador, mas ele entra por VIN/RAW, nao pelo 5V }
+  if (FBoard.MCU >= 0) and (Supply > MCU_MAX_V) then
+    Exit(Format('Com %.1f V no VCC o microcontrolador queima; o maximo e 5,5 V. Use um regulador (7805) ou baixe a alimentacao.', [Supply]));
   if FBoard.NetPlus = FBoard.NetMinus then
     Exit('A alimentacao esta em curto: o positivo e o GND estao na mesma rede. Corrija a placa antes de rodar.');
   if FBoard.MCU < 0 then Exit('Esta placa nao tem um ATmega328P (chip, Arduino Nano ou Pro Mini) para rodar o programa.');
@@ -277,6 +282,10 @@ var
   PinEl: array[0..PIN_COUNT - 1] of Integer;
   Doc: TMPDocument;
   Name: string;
+  PB, PC, PE: Integer;
+  PNP: Boolean;
+  Regs: array of record Comp, PIn, PGnd, POut, Src, Sink: Integer; Nominal: Double; end;
+  Changed: Boolean;
 
   procedure Main(El: Integer);
   begin
@@ -292,6 +301,7 @@ begin
   SetLength(S.Amps, Doc.ComponentCount);
   SetLength(Elements, Doc.ComponentCount);
   FCircuit.Clear;
+  Regs := nil;
   Plus := NetNode(FBoard.NetPlus);
   Src := FCircuit.AddVSource(Plus, '0', Supply);
   { fuga minima: rede solta fica com tensao definida }
@@ -327,6 +337,42 @@ begin
           Main(AddLED(FCircuit, B, A, Vf));
         end;
       pkBuzzer: Main(FCircuit.AddResistor(A, B, 200));
+      pkBridge:
+        begin
+          FCircuit.AddDiode(NodeOf(I, 1), A, 1e-9, 1.8);
+          FCircuit.AddDiode(NodeOf(I, 3), A, 1e-9, 1.8);
+          FCircuit.AddDiode(NodeOf(I, 2), NodeOf(I, 1), 1e-9, 1.8);
+          FCircuit.AddDiode(NodeOf(I, 2), NodeOf(I, 3), 1e-9, 1.8);
+        end;
+      { fonte na saida e a mesma corrente puxada da entrada; o valor e acertado depois }
+      pkRegulator:
+        begin
+          J := Length(Regs);
+          SetLength(Regs, J + 1);
+          Regs[J].Comp := I;
+          Regs[J].PGnd := 1;
+          if Pos('78L', UpperCase(Doc.Component(I).Value)) > 0 then begin Regs[J].POut := 0; Regs[J].PIn := 2; end
+          else begin Regs[J].PIn := 0; Regs[J].POut := 2; end;
+          Regs[J].Nominal := RegulatorVolts(Doc.Component(I).Value);
+          Regs[J].Src := FCircuit.AddVSource(Format('reg%d', [I]), NodeOf(I, 1), Regs[J].Nominal);
+          FCircuit.AddResistor(Format('reg%d', [I]), NodeOf(I, Regs[J].POut), 0.05);
+          Regs[J].Sink := FCircuit.AddISource(NodeOf(I, Regs[J].PIn), NodeOf(I, 1), 0.005);
+        end;
+      pkBJT:
+        begin
+          FBoard.TransistorPads(I, PB, PC, PE, PNP);
+          if Pos('TIP12', UpperCase(Doc.Component(I).Value)) > 0 then V := 1000 else V := 200;
+          Main(FCircuit.AddBJT(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 2e-14, V, 5, PNP));
+        end;
+      pkNMOS:
+        begin
+          FBoard.TransistorPads(I, PB, PC, PE, PNP);
+          Name := UpperCase(Doc.Component(I).Value + ' ' + Doc.Component(I).Footprint.Name);
+          { limiar tipico: nivel logico 1,5 V, comum 3 V, sinal 2 V }
+          if Pos('IRLZ', Name) > 0 then Main(FCircuit.AddNMOS(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 1.5, 20))
+          else if (Pos('2N7000', Name) > 0) or (Pos('BS170', Name) > 0) then Main(FCircuit.AddNMOS(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 2, 0.2))
+          else Main(FCircuit.AddNMOS(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 3, 20));
+        end;
     end;
   end;
   for J := 0 to High(Inputs) do
@@ -379,6 +425,24 @@ begin
       FCircuit.AddResistor(B, NodeOf(FBoard.MCU, FBoard.MCUPad(Inputs[J].Signal)), 100);
     end;
   S.Ok := FCircuit.SolveDC;
+  { regulador: precisa de 2 V a mais na entrada; sem isso a saida cai junto }
+  if Length(Regs) > 0 then
+    for J := 1 to 30 do
+    begin
+      if not S.Ok then Break;
+      Changed := False;
+      for I := 0 to High(Regs) do
+      begin
+        V := FCircuit.NodeVoltage(NodeOf(Regs[I].Comp, Regs[I].PIn)) - FCircuit.NodeVoltage(NodeOf(Regs[I].Comp, 1));
+        V := EnsureRange(V - 2, 0, Regs[I].Nominal);
+        R := Max(0, -FCircuit.ElementCurrent(Regs[I].Src)) + 0.005 * Ord(V > 0);
+        if (Abs(V - FCircuit.SourceValueOf(Regs[I].Src)) > 1e-3) or (Abs(R - FCircuit.SourceValueOf(Regs[I].Sink)) > 1e-5) then Changed := True;
+        FCircuit.SetSourceValue(Regs[I].Src, (V + FCircuit.SourceValueOf(Regs[I].Src)) / 2);
+        FCircuit.SetSourceValue(Regs[I].Sink, (R + FCircuit.SourceValueOf(Regs[I].Sink)) / 2);
+      end;
+      if not Changed then Break;
+      S.Ok := FCircuit.SolveDC;
+    end;
   for I := 0 to High(S.Amps) do
     if S.Ok and (Elements[I].El >= 0) then S.Amps[I] := FCircuit.ElementCurrent(Elements[I].El) else S.Amps[I] := 0;
   S.Supply := 0;
@@ -422,13 +486,32 @@ begin
   FWarnings[N].Y := P.Y;
 end;
 
+{ rede ligada a componente sem modelo: a tensao calculada ali nao serve para acusar }
+function TBoardSim.TouchesUnknown(C: Integer): Boolean;
+var
+  I, J, K: Integer;
+begin
+  Result := False;
+  for I := 0 to FBoard.Doc.ComponentCount - 1 do
+    if FBoard.PartKind(I) in [pkUnknown, pkOtherMCU] then
+      for J := 0 to FBoard.Doc.Component(I).PadCount - 1 do
+        for K := 0 to 1 do
+          if (FBoard.Doc.PadNet(I, J) >= 0) and (FBoard.Doc.PadNet(I, J) = FBoard.Doc.PadNet(C, K)) and
+            (FBoard.Doc.PadNet(I, J) <> FBoard.NetPlus) and (FBoard.Doc.PadNet(I, J) <> FBoard.NetMinus) then Exit(True);
+end;
+
 { correntes e tensoes fora do limite; chamado logo depois de resolver }
 procedure TBoardSim.Inspect(const S: TSolution);
 var
   I: Integer;
   V, W: Double;
   C: TMPComponent;
+  B, Co, E: Integer;
+  PNP: Boolean;
 begin
+  if (FBoard.MCU >= 0) and (Supply > MCU_MAX_V) then
+    Warn('vcc', Format('A alimentacao de %.1f V chega direto no VCC do microcontrolador, que aguenta no maximo 5,5 V.', [Supply]),
+      FBoard.MCU, FBoard.MCUPad(SIG_VCC));
   for I := 0 to 23 do
     if S.PinAmps[I] > PIN_LIMIT_A then
       Warn('pin' + IntToStr(I), Format('O pino %s do microcontrolador passa %.0f mA; o limite e 40 mA. Ha curto ou falta resistor.',
@@ -443,6 +526,9 @@ begin
             Warn('led' + IntToStr(I), Format('%s recebe %.0f mA; um LED comum aguenta uns 20 mA. Falta resistor em serie ou ele e baixo demais.',
               [C.Ref, S.Amps[I] * 1000]), I, -1);
           V := FCircuit.NodeVoltage(NodeOf(I, 0)) - FCircuit.NodeVoltage(NodeOf(I, 1));
+          { com o microcontrolador, um LED entre dois pinos recebe tensao ao contrario de proposito }
+          if (V > 1.2) and (FBoard.MCU < 0) and not TouchesUnknown(I) then
+            Warn('inv' + IntToStr(I), Format('%s esta invertido: recebe %.1f V ao contrario e nao acende.', [C.Ref, V]), I, -1);
           if V > 5.5 then Warn('rev' + IntToStr(I), Format('%s recebe %.1f V ao contrario; o LED queima acima de uns 5 V.', [C.Ref, V]), I, -1);
         end;
       pkResistor:
@@ -459,9 +545,24 @@ begin
         if C.Footprint.Body = bkCapElectrolytic then
         begin
           V := FCircuit.NodeVoltage(NodeOf(I, 1)) - FCircuit.NodeVoltage(NodeOf(I, 0));
-          if V > 0.5 then
+          { ate 1 V ao contrario o eletrolitico aguenta: e o que acontece num pisca de transistores }
+          if (V > 1) and not TouchesUnknown(I) then
             Warn('cap' + IntToStr(I), Format('%s esta invertido: recebe %.1f V ao contrario.', [C.Ref, V]), I, -1);
         end;
+      pkBJT:
+        begin
+          FBoard.TransistorPads(I, B, Co, E, PNP);
+          V := FCircuit.NodeVoltage(NodeOf(I, B)) - FCircuit.NodeVoltage(NodeOf(I, E));
+          if PNP then V := -V;
+          { acima disso a base ja recebe dezenas de mA }
+          if V > 0.9 then
+            Warn('base' + IntToStr(I), Format('%s: a base recebe %.1f V sem resistor que limite a corrente; o transistor queima.', [C.Ref, V]), I, B);
+        end;
+      pkRegulator:
+        if FCircuit.NodeVoltage(NodeOf(I, 2 * Ord(Pos('78L', UpperCase(C.Value)) > 0))) - FCircuit.NodeVoltage(NodeOf(I, 1)) <
+          RegulatorVolts(C.Value) + 1.99 then
+          Warn('reg' + IntToStr(I), Format('%s recebe pouca tensao na entrada: precisa de pelo menos %.0f V para manter %.0f V na saida.',
+            [C.Ref, RegulatorVolts(C.Value) + 2, RegulatorVolts(C.Value)]), I, -1);
       pkSwitch:
         if S.Amps[I] > 0.5 then
           Warn('sw' + IntToStr(I), Format('%s fecha um curto ao ser apertado (%.0f A).', [C.Ref, S.Amps[I]]), I, -1);

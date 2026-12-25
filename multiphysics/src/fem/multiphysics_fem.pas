@@ -62,6 +62,8 @@ type
     MaxDisp, MaxVonMises, MinSafety: Double;
     MaxDispNode, MaxVonMisesNode: Integer;
     Reaction: TVector3;         { soma das reacoes nas fixacoes }
+    Applied: TVector3;          { soma das cargas aplicadas (equilibrio: Applied + Reaction = 0) }
+    NodeSafety: TDoubleArray;   { fator de seguranca por no, com o escoamento da peca do no }
     Solve: TSolveInfo;
     Dofs: Integer;
   end;
@@ -96,6 +98,7 @@ type
     procedure AssembleMass(M: TCSRMatrix);
     procedure FixedDofs(out Fixed: TBoolArrayHelper; out Values: TDoubleArray);
     procedure ElasticLoads(var F: TDoubleArray);
+    function SolveLimit: Double;
     function Factorize(K: TCSRMatrix; Block: Integer; Ch: TDirectCholesky; out Direct: Boolean;
       MaxFlops: Double): Boolean;
     function TieGroups: TIntGroups;
@@ -113,7 +116,7 @@ type
     MaxEnvelope: Int64;        { limite de valores do fator de Cholesky (memoria) }
     Ties: TMeshTies;           { contatos colados (penalidade) }
     TiePenalty: Double;        { fator sobre a rigidez local }
-    MaxFlopsSolve, MaxFlopsModal: Double;  { direto so abaixo desses custos; senao PCG }
+    MaxFlopsSolve, MaxFlopsTied, MaxFlopsModal: Double;  { direto so abaixo desses custos; senao PCG }
     constructor Create(AMesh: TFEMMesh);
     procedure AddLoad(const L: TFEMLoad);
     procedure ClearLoads;
@@ -416,6 +419,9 @@ begin
   MaxEnvelope := 80000000;
   TiePenalty := 1e3;
   MaxFlopsSolve := 4e9;
+  { a penalidade dos contatos torna a matriz mal condicionada: o PCG emperra,
+    entao o direto vale a pena bem alem do limite de uma peca so }
+  MaxFlopsTied := 4e11;
   MaxFlopsModal := 4e10;
 end;
 
@@ -710,6 +716,11 @@ begin
   end;
 end;
 
+function TFEMModel.SolveLimit: Double;
+begin
+  if Length(Ties) > 0 then Result := MaxFlopsTied else Result := MaxFlopsSolve;
+end;
+
 function TFEMModel.SolveStatic(out R: TStaticResult): Boolean;
 var
   K, K0: TCSRMatrix;
@@ -751,7 +762,7 @@ begin
     ElasticLoads(F);
     F0 := Copy(F);
     K.ApplyDirichlet(Fixed, Values, F);
-    if not Factorize(K, 3, Ch, Direct, MaxFlopsSolve) then
+    if not Factorize(K, 3, Ch, Direct, SolveLimit) then
     begin
       R.Message := Ch.LastError;
       Exit(False);
@@ -765,6 +776,12 @@ begin
     else
     begin
       R.Solve := SolvePCG(K, F, R.U, Tolerance, MaxIterations);
+      if not R.Solve.Converged and not ForceIterative and Factorize(K, 3, Ch, Direct, 0) and Direct then
+      begin
+        Ch.Solve(F, R.U);
+        R.Solve.Method := FLastMethod;
+        R.Solve.Converged := True;
+      end;
       if not R.Solve.Converged then
       begin
         R.Message := Format('PCG nao convergiu (%d iteracoes, residuo %.2e)', [R.Solve.Iterations, R.Solve.Residual]);
@@ -774,14 +791,18 @@ begin
     { reacoes = K0 u - f nas fixacoes }
     K0.MulVec(R.U, KU);
     R.Reaction := V3(0, 0, 0);
+    R.Applied := V3(0, 0, 0);
     for I := 0 to NN - 1 do
     begin
+      R.Applied := VAdd(R.Applied, V3(F0[3 * I], F0[3 * I + 1], F0[3 * I + 2]));
       if Fixed[3 * I] then R.Reaction.X := R.Reaction.X + KU[3 * I] - F0[3 * I];
       if Fixed[3 * I + 1] then R.Reaction.Y := R.Reaction.Y + KU[3 * I + 1] - F0[3 * I + 1];
       if Fixed[3 * I + 2] then R.Reaction.Z := R.Reaction.Z + KU[3 * I + 2] - F0[3 * I + 2];
     end;
     { tensoes nos nos de cada elemento, media nodal }
     SetLength(R.VonMises, NN);
+    SetLength(R.NodeSafety, NN);
+    for I := 0 to NN - 1 do R.NodeSafety[I] := MaxDouble;
     SetLength(Cnt, NN);
     for E := 0 to Mesh.ElemCount - 1 do
     begin
@@ -819,6 +840,7 @@ begin
         begin
           Sf := M.Yield / Max(VonMisesOf(Sig), 1e-30);
           if Sf < R.MinSafety then R.MinSafety := Sf;
+          if Sf < R.NodeSafety[I] then R.NodeSafety[I] := Sf;
         end;
       end;
     end;
@@ -925,7 +947,7 @@ begin
     K0.Val := Copy(K.Val);
     F0 := Copy(F);
     K.ApplyDirichlet(Fixed, Values, F);
-    if not Factorize(K, 1, Ch, Direct, MaxFlopsSolve) then
+    if not Factorize(K, 1, Ch, Direct, SolveLimit) then
     begin
       R.Message := Ch.LastError;
       Exit(False);
@@ -939,6 +961,12 @@ begin
     else
     begin
       R.Solve := SolvePCG(K, F, R.T, Tolerance, MaxIterations);
+      if not R.Solve.Converged and not ForceIterative and Factorize(K, 1, Ch, Direct, 0) and Direct then
+      begin
+        Ch.Solve(F, R.T);
+        R.Solve.Method := FLastMethod;
+        R.Solve.Converged := True;
+      end;
       if not R.Solve.Converged then
       begin
         R.Message := Format('PCG nao convergiu (%d iteracoes)', [R.Solve.Iterations]);
@@ -1119,7 +1147,7 @@ begin
     end;
     KS.CopyPatternFrom(K);
     for I := 0 to High(KS.Val) do KS.Val[I] := K.Val[I] + Sigma * M.Val[I];
-    if not Factorize(KS, 3, Ch, Direct, MaxFlopsModal) then
+    if not Factorize(KS, 3, Ch, Direct, Max(MaxFlopsModal, SolveLimit)) then
     begin
       R.Message := Ch.LastError;
       Exit(False);

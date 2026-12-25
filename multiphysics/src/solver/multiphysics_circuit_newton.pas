@@ -24,11 +24,20 @@ uses Classes, SysUtils, Math;
 type
   TIntegrationMethod = (imTrapezoidal, imBackwardEuler);
 
-  TCktElementKind = (ekResistor, ekVSource, ekISource, ekCapacitor, ekInductor, ekDiode, ekNMOS);
+  TCktElementKind = (ekResistor, ekVSource, ekISource, ekCapacitor, ekInductor, ekDiode, ekNMOS,
+    ekBJT, ekVCVS, ekSwitch);
 
   TCktElement = record
     Kind: TCktElementKind;
-    A, B, C: Integer;        // nos (para NMOS: A=dreno, B=porta, C=fonte)
+    A, B, C: Integer;        // nos (NMOS: A=dreno, B=porta, C=fonte; BJT: A=coletor, B=base, C=emissor)
+    D: Integer;              // VCVS e chave: controle entre C (+) e D (-)
+    Polarity: Integer;       // 1 = NMOS/NPN, -1 = PMOS/PNP
+    BV, IBV: Double;         // diodo: tensao (0 = sem ruptura) e corrente de ruptura (zener)
+    BF, BR: Double;          // BJT: ganho direto e reverso
+    ROn, ROff, VT, VH: Double; // chave: resistencias, limiar e meia faixa de transicao
+    Pulse: Boolean;          // V = PULSE(Value V2 TD TR TF PW PER)
+    V2, TD, TR, TF, PW, PER: Double;
+    ACMag: Double;           // amplitude na analise AC
     Value: Double;           // R, V(DC), I, C, L, Is
     Amplitude, Frequency, Phase: Double; // fonte senoidal: V = Value + Amp*sin(2*pi*f*t + Phase)
     N: Double;               // fator de idealidade do diodo
@@ -65,6 +74,7 @@ type
     function LUSolve(var M: array of Double; var RHS: array of Double; NS: Integer): Boolean;
     function AddElement(const E: TCktElement): Integer;
     procedure AcceptStep;
+    function SourceValue(const E: TCktElement): Double;
   public
     constructor Create;
     destructor Destroy; override;
@@ -76,11 +86,24 @@ type
     function AddISource(const FromN, ToN: string; I: Double): Integer;
     function AddCapacitor(const A, B: string; C: Double): Integer;
     function AddInductor(const A, B: string; L: Double): Integer;
-    function AddDiode(const Anode, Cathode: string; ISat: Double = 1e-14; N: Double = 1): Integer;
+    function AddDiode(const Anode, Cathode: string; ISat: Double = 1e-14; N: Double = 1;
+      BV: Double = 0; IBV: Double = 1e-3): Integer;
+    function AddPulseSource(const Plus, Minus: string; V1, V2, TD, TR, TF, PW, PER: Double): Integer;
+    { Ebers-Moll de transporte; PNP com IsPNP }
+    function AddBJT(const Collector, Base, Emitter: string; ISat, BF: Double; BR: Double = 1; IsPNP: Boolean = False): Integer;
+    function AddPMOS(const Drain, Gate, Source: string; Vth, K: Double; Lambda: Double = 0): Integer;
+    function AddVCVS(const Plus, Minus, CtlPlus, CtlMinus: string; Gain: Double): Integer;
+    { ROn com o controle acima de VT + VH, ROff abaixo de VT - VH, transicao suave }
+    function AddSwitch(const A, B, CtlPlus, CtlMinus: string; ROn, ROff, VT: Double; VH: Double = 0.05): Integer;
+    procedure SetACMagnitude(Element: Integer; Mag: Double);
+    { pequenos sinais em torno do ultimo ponto DC: tensao complexa de cada no }
+    function SolveAC(Freq: Double; out Re, Im: array of Double): Boolean;
+    function NodeIndex(const Name: string): Integer;   { posicao em Re/Im; -1 = terra ou inexistente }
     function AddNMOS(const Drain, Gate, Source: string; Vth, K: Double; Lambda: Double = 0): Integer;
     procedure SetInitialVoltage(Element: Integer; V: Double); // capacitor (UIC)
     procedure SetInitialCurrent(Element: Integer; I: Double); // indutor (UIC)
     procedure SetSourceValue(Element: Integer; V: Double);
+    function SourceValueOf(Element: Integer): Double;
     function SolveDC: Boolean;
     { Inicia transitorio. UseIC=True usa as condicoes iniciais definidas
       (capacitores sem IC comecam em 0); caso contrario parte do ponto DC. }
@@ -164,6 +187,25 @@ begin
   Result.Kind := K;
   Result.Branch := -1;
   Result.N := 1;
+  Result.Polarity := 1;
+end;
+
+function TNewtonCircuit.SourceValue(const E: TCktElement): Double;
+var
+  T: Double;
+begin
+  Result := E.Value;
+  if E.Pulse then
+  begin
+    if not FTransient or (FTime < E.TD) then Exit;
+    T := FTime - E.TD;
+    if E.PER > 0 then T := T - E.PER * Floor(T / E.PER);
+    if T < E.TR then Result := E.Value + (E.V2 - E.Value) * T / E.TR
+    else if T < E.TR + E.PW then Result := E.V2
+    else if T < E.TR + E.PW + E.TF then Result := E.V2 + (E.Value - E.V2) * (T - E.TR - E.PW) / E.TF;
+  end
+  else if E.Frequency > 0 then
+    Result := E.Value + E.Amplitude * Sin(2 * Pi * E.Frequency * FTime + E.Phase);
 end;
 
 function TNewtonCircuit.AddResistor(const A, B: string; R: Double): Integer;
@@ -214,12 +256,60 @@ begin
   Result := AddElement(E);
 end;
 
-function TNewtonCircuit.AddDiode(const Anode, Cathode: string; ISat, N: Double): Integer;
+function TNewtonCircuit.AddDiode(const Anode, Cathode: string; ISat, N, BV, IBV: Double): Integer;
 var E: TCktElement;
 begin
   E := Blank(ekDiode); E.A := Node(Anode); E.B := Node(Cathode);
   E.Value := Max(ISat, 1e-30); E.N := Max(N, 0.1);
+  E.BV := Max(0.0, BV); E.IBV := Max(IBV, 1e-12);
   Result := AddElement(E);
+end;
+
+function TNewtonCircuit.AddPulseSource(const Plus, Minus: string; V1, V2, TD, TR, TF, PW, PER: Double): Integer;
+begin
+  Result := AddVSource(Plus, Minus, V1);
+  FEls[Result].Pulse := True;
+  FEls[Result].V2 := V2; FEls[Result].TD := Max(0.0, TD);
+  FEls[Result].TR := Max(0.0, TR); FEls[Result].TF := Max(0.0, TF);
+  FEls[Result].PW := Max(0.0, PW); FEls[Result].PER := Max(0.0, PER);
+end;
+
+function TNewtonCircuit.AddBJT(const Collector, Base, Emitter: string; ISat, BF, BR: Double; IsPNP: Boolean): Integer;
+var E: TCktElement;
+begin
+  if (ISat <= 0) or (BF <= 0) or (BR <= 0) then raise Exception.Create('Transistor: IS, BF e BR devem ser positivos');
+  E := Blank(ekBJT); E.A := Node(Collector); E.B := Node(Base); E.C := Node(Emitter);
+  E.Value := ISat; E.BF := BF; E.BR := BR;
+  if IsPNP then E.Polarity := -1;
+  Result := AddElement(E);
+end;
+
+function TNewtonCircuit.AddPMOS(const Drain, Gate, Source: string; Vth, K, Lambda: Double): Integer;
+begin
+  Result := AddNMOS(Drain, Gate, Source, Abs(Vth), K, Lambda);
+  FEls[Result].Polarity := -1;
+end;
+
+function TNewtonCircuit.AddVCVS(const Plus, Minus, CtlPlus, CtlMinus: string; Gain: Double): Integer;
+var E: TCktElement;
+begin
+  E := Blank(ekVCVS); E.A := Node(Plus); E.B := Node(Minus); E.C := Node(CtlPlus); E.D := Node(CtlMinus);
+  E.Value := Gain; E.Branch := FBranches; Inc(FBranches);
+  Result := AddElement(E);
+end;
+
+function TNewtonCircuit.AddSwitch(const A, B, CtlPlus, CtlMinus: string; ROn, ROff, VT, VH: Double): Integer;
+var E: TCktElement;
+begin
+  if (ROn <= 0) or (ROff <= 0) then raise Exception.Create('Chave: RON e ROFF devem ser positivos');
+  E := Blank(ekSwitch); E.A := Node(A); E.B := Node(B); E.C := Node(CtlPlus); E.D := Node(CtlMinus);
+  E.ROn := ROn; E.ROff := ROff; E.VT := VT; E.VH := Max(Abs(VH), 0.01);
+  Result := AddElement(E);
+end;
+
+procedure TNewtonCircuit.SetACMagnitude(Element: Integer; Mag: Double);
+begin
+  FEls[Element].ACMag := Mag;
 end;
 
 function TNewtonCircuit.AddNMOS(const Drain, Gate, Source: string; Vth, K, Lambda: Double): Integer;
@@ -245,6 +335,11 @@ end;
 procedure TNewtonCircuit.SetSourceValue(Element: Integer; V: Double);
 begin
   FEls[Element].Value := V;
+end;
+
+function TNewtonCircuit.SourceValueOf(Element: Integer): Double;
+begin
+  Result := FEls[Element].Value;
 end;
 
 { Limitacao de tensao de juncao do SPICE: impede passos exponenciais que
@@ -280,6 +375,32 @@ begin
   end;
 end;
 
+{ diodo com ruptura: abaixo de -BV conduz ao contrario, tambem em exponencial }
+procedure ZenerModel(Vd, ISat, NVt, BV, IBV: Double; out Id, Gd: Double);
+var Ir, Gr: Double;
+begin
+  DiodeModel(Vd, ISat, NVt, Id, Gd);
+  if BV <= 0 then Exit;
+  DiodeModel(-(Vd + BV), IBV, NVt, Ir, Gr);
+  { +IBV: a corrente reversa e IBV exatamente em -BV e some antes dela }
+  Id := Id - (Ir + IBV);
+  Gd := Gd + Gr;
+end;
+
+procedure SwitchModel(V, ROn, ROff, VT, VH: Double; out G, DG: Double);
+var X, LOn, LOff, S: Double;
+begin
+  LOn := Ln(1 / ROn); LOff := Ln(1 / ROff);
+  X := (V - VT) / VH;
+  if X >= 1 then begin G := 1 / ROn; DG := 0; end
+  else if X <= -1 then begin G := 1 / ROff; DG := 0; end
+  else begin
+    S := (X + 1) / 2;
+    G := Exp(LOff + (LOn - LOff) * S * S * (3 - 2 * S));
+    DG := G * (LOn - LOff) * 6 * S * (1 - S) / (2 * VH);
+  end;
+end;
+
 procedure NMOSModel(Vgs, Vds, Vth, K, Lambda: Double; out Id, Gm, Gds: Double);
 var Vov: Double;
 begin
@@ -301,7 +422,8 @@ procedure TNewtonCircuit.Stamp(var M: array of Double; var RHS: array of Double;
 var
   I, NN, Br, A, B, C, D, S: Integer;
   E: TCktElement;
-  G, Ieq, Vd, Id, Gd, NVt, Vcrit, Vgs, Vds, Gm, Gds, SrcV: Double;
+  G, Ieq, Vd, Id, Gd, NVt, Vcrit, Vgs, Vds, Gm, Gds: Double;
+  Pol, Vbe, Vbc, IF_, GF, IR, GR, Ic, Ib: Double;
   Swap: Boolean;
 
   procedure AddG(P, Q: Integer; Val: Double);
@@ -338,9 +460,7 @@ begin
         Br := NN + E.Branch;
         if A > 0 then begin SetM(A - 1, Br, 1); SetM(Br, A - 1, 1); end;
         if B > 0 then begin SetM(B - 1, Br, -1); SetM(Br, B - 1, -1); end;
-        SrcV := E.Value;
-        if E.Frequency > 0 then SrcV := SrcV + E.Amplitude * Sin(2 * Pi * E.Frequency * FTime + E.Phase);
-        RHS[Br] := SrcV * FSourceScale;
+        RHS[Br] := SourceValue(E) * FSourceScale;
       end;
       ekCapacitor:
         if FTransient then begin
@@ -373,10 +493,15 @@ begin
       ekDiode: begin
         NVt := E.N * THERMAL_VOLTAGE;
         Vcrit := NVt * Ln(NVt / (Sqrt(2) * E.Value));
-        Vd := PnjLim(NodeV(A) - NodeV(B), E.VLast, NVt, Vcrit);
+        Vd := NodeV(A) - NodeV(B);
+        if (E.BV > 0) and (Vd < -E.BV + 10 * NVt) then
+          { a ruptura e outra juncao, virada: limita a tensao alem de BV }
+          Vd := -(PnjLim(-(Vd + E.BV), -(E.VLast + E.BV), NVt, Max(NVt, NVt * Ln(NVt / (Sqrt(2) * E.IBV)))) + E.BV)
+        else
+          Vd := PnjLim(Vd, E.VLast, NVt, Vcrit);
         if Abs(Vd - (NodeV(A) - NodeV(B))) > FRelTol * Abs(Vd) + FVnTol then FLimited := True;
         FEls[I].VLast := Vd;
-        DiodeModel(Vd, E.Value, NVt, Id, Gd);
+        ZenerModel(Vd, E.Value, NVt, E.BV, E.IBV, Id, Gd);
         Gd := Gd + FGmin;
         Ieq := Id - Gd * Vd;
         Conductance(A, B, Gd);
@@ -384,10 +509,11 @@ begin
       end;
       ekNMOS: begin
         D := E.A; C := E.B; S := E.C;   // dreno, porta, fonte
-        Vds := NodeV(D) - NodeV(S);
+        Pol := E.Polarity;
+        Vds := Pol * (NodeV(D) - NodeV(S));
         Swap := Vds < 0;                // simetria dreno/fonte
         if Swap then begin Br := D; D := S; S := Br; Vds := -Vds; end;
-        Vgs := NodeV(C) - NodeV(S);
+        Vgs := Pol * (NodeV(C) - NodeV(S));
         // limitacao simples de Vgs entre iteracoes
         if Abs(Vgs - E.VLast2) > 2 then begin
           Vgs := E.VLast2 + 2 * Sign(Vgs - E.VLast2);
@@ -399,7 +525,63 @@ begin
         Ieq := Id - Gm * Vgs - Gds * Vds;
         AddG(D, D, Gds); AddG(D, S, -Gds - Gm); AddG(D, C, Gm);
         AddG(S, D, -Gds); AddG(S, S, Gds + Gm); AddG(S, C, -Gm);
-        Current(D, S, Ieq);
+        Current(D, S, Pol * Ieq);
+      end;
+      ekBJT: begin
+        D := E.A; C := E.B; S := E.C;   // coletor, base, emissor
+        Pol := E.Polarity;
+        NVt := THERMAL_VOLTAGE;
+        Vcrit := NVt * Ln(NVt / (Sqrt(2) * E.Value));
+        Vgs := Pol * (NodeV(C) - NodeV(S));
+        Vbe := PnjLim(Vgs, E.VLast, NVt, Vcrit);
+        if Abs(Vbe - Vgs) > FRelTol * Abs(Vbe) + FVnTol then FLimited := True;
+        Vds := Pol * (NodeV(C) - NodeV(D));
+        Vbc := PnjLim(Vds, E.VLast2, NVt, Vcrit);
+        if Abs(Vbc - Vds) > FRelTol * Abs(Vbc) + FVnTol then FLimited := True;
+        FEls[I].VLast := Vbe;
+        FEls[I].VLast2 := Vbc;
+        DiodeModel(Vbe, E.Value, NVt, IF_, GF);
+        DiodeModel(Vbc, E.Value, NVt, IR, GR);
+        GF := GF + FGmin; GR := GR + FGmin;
+        Ic := IF_ - IR - IR / E.BR;
+        Ib := IF_ / E.BF + IR / E.BR;
+        { dIc/dVbe = GF; dIc/dVbc = -GR (1 + 1/BR); dIb/dVbe = GF/BF; dIb/dVbc = GR/BR }
+        Gm := GF; Gds := -GR * (1 + 1 / E.BR);
+        AddG(D, C, Gm + Gds); AddG(D, S, -Gm); AddG(D, D, -Gds);
+        Current(D, 0, Pol * (Ic - Gm * Vbe - Gds * Vbc));
+        AddG(C, C, GF / E.BF + GR / E.BR); AddG(C, S, -GF / E.BF); AddG(C, D, -GR / E.BR);
+        Current(C, 0, Pol * (Ib - GF / E.BF * Vbe - GR / E.BR * Vbc));
+        AddG(S, C, -(Gm + Gds) - GF / E.BF - GR / E.BR);
+        AddG(S, S, Gm + GF / E.BF);
+        AddG(S, D, Gds + GR / E.BR);
+        Current(S, 0, -Pol * (Ic + Ib - (Gm + GF / E.BF) * Vbe - (Gds + GR / E.BR) * Vbc));
+      end;
+      ekVCVS: begin
+        Br := NN + E.Branch;
+        if A > 0 then begin SetM(A - 1, Br, 1); SetM(Br, A - 1, 1); end;
+        if B > 0 then begin SetM(B - 1, Br, -1); SetM(Br, B - 1, -1); end;
+        if E.C > 0 then SetM(Br, E.C - 1, -E.Value);
+        if E.D > 0 then SetM(Br, E.D - 1, E.Value);
+      end;
+      ekSwitch: begin
+        Vgs := NodeV(E.C) - NodeV(E.D);
+        if Abs(Vgs - E.VLast2) > 2 * E.VH then begin
+          { atravessa a transicao aos poucos; longe dela o valor nao muda nada }
+          if (Abs(Vgs - E.VT) < 2 * E.VH) or (Abs(E.VLast2 - E.VT) < 2 * E.VH) or ((Vgs > E.VT) <> (E.VLast2 > E.VT)) then begin
+            if Abs(E.VLast2 - E.VT) > 1.5 * E.VH then E.VLast2 := E.VT + 1.5 * E.VH * Sign(E.VLast2 - E.VT);
+            if Abs(Vgs - E.VLast2) > 2 * E.VH then begin
+              Vgs := E.VLast2 + 2 * E.VH * Sign(Vgs - E.VLast2);
+              FLimited := True;
+            end;
+          end;
+        end;
+        FEls[I].VLast2 := Vgs;
+        SwitchModel(Vgs, E.ROn, E.ROff, E.VT, E.VH, G, Gd);
+        Vds := NodeV(A) - NodeV(B);
+        Gm := Gd * Vds;
+        Conductance(A, B, G);
+        AddG(A, E.C, Gm); AddG(A, E.D, -Gm); AddG(B, E.C, -Gm); AddG(B, E.D, Gm);
+        Current(A, B, -Gm * Vgs);
       end;
     end;
   end;
@@ -503,6 +685,68 @@ begin
   if not Result then FError := 'Ponto de operacao DC nao encontrado: ' + FError;
 end;
 
+function TNewtonCircuit.NodeIndex(const Name: string): Integer;
+begin
+  Result := FNodes.IndexOf(LowerCase(Trim(Name)));
+end;
+
+{ (G + j w B) x = b resolvido como sistema real de ordem 2N }
+function TNewtonCircuit.SolveAC(Freq: Double; out Re, Im: array of Double): Boolean;
+var
+  NS, I, J, Br, NN: Integer;
+  M, RHS, Big, B2: array of Double;
+  W: Double;
+
+  procedure AddB(P, Q: Integer; Val: Double);   { parte imaginaria de A[P,Q] }
+  begin
+    if (P < 0) or (Q < 0) then Exit;
+    Big[P * 2 * NS + Q + NS] := Big[P * 2 * NS + Q + NS] - Val;
+    Big[(P + NS) * 2 * NS + Q] := Big[(P + NS) * 2 * NS + Q] + Val;
+  end;
+
+begin
+  Result := False;
+  NS := Size; NN := FNodes.Count;
+  if (NS = 0) or (Length(FX) <> NS) then begin FError := 'AC exige o ponto DC antes'; Exit; end;
+  SetLength(M, NS * NS); SetLength(RHS, NS);
+  FillChar(M[0], NS * NS * SizeOf(Double), 0);
+  FillChar(RHS[0], NS * SizeOf(Double), 0);
+  FTransient := False;
+  Stamp(M, RHS, NS);
+  SetLength(Big, 4 * NS * NS); SetLength(B2, 2 * NS);
+  FillChar(Big[0], Length(Big) * SizeOf(Double), 0);
+  FillChar(B2[0], Length(B2) * SizeOf(Double), 0);
+  for I := 0 to NS - 1 do
+    for J := 0 to NS - 1 do begin
+      Big[I * 2 * NS + J] := M[I * NS + J];
+      Big[(I + NS) * 2 * NS + J + NS] := M[I * NS + J];
+    end;
+  W := 2 * Pi * Freq;
+  for I := 0 to High(FEls) do
+    case FEls[I].Kind of
+      ekCapacitor: begin
+        AddB(FEls[I].A - 1, FEls[I].A - 1, W * FEls[I].Value);
+        AddB(FEls[I].B - 1, FEls[I].B - 1, W * FEls[I].Value);
+        if (FEls[I].A > 0) and (FEls[I].B > 0) then begin
+          AddB(FEls[I].A - 1, FEls[I].B - 1, -W * FEls[I].Value);
+          AddB(FEls[I].B - 1, FEls[I].A - 1, -W * FEls[I].Value);
+        end;
+      end;
+      ekInductor: begin
+        Br := NN + FEls[I].Branch;
+        AddB(Br, Br, -W * FEls[I].Value);
+      end;
+      ekVSource: B2[NN + FEls[I].Branch] := FEls[I].ACMag;
+      ekISource: begin
+        if FEls[I].A > 0 then B2[FEls[I].A - 1] := B2[FEls[I].A - 1] - FEls[I].ACMag;
+        if FEls[I].B > 0 then B2[FEls[I].B - 1] := B2[FEls[I].B - 1] + FEls[I].ACMag;
+      end;
+    end;
+  if not LUSolve(Big, B2, 2 * NS) then Exit;
+  for I := 0 to Min(NN - 1, High(Re)) do begin Re[I] := B2[I]; Im[I] := B2[I + NS]; end;
+  Result := True;
+end;
+
 procedure TNewtonCircuit.AcceptStep;
 var I, NN: Integer; VE: Double;
 begin
@@ -596,23 +840,32 @@ begin
   E := FEls[Element];
   case E.Kind of
     ekResistor: Result := (NodeV(E.A) - NodeV(E.B)) / E.Value;
-    ekVSource, ekInductor: Result := FX[FNodes.Count + E.Branch];
+    ekVSource, ekInductor, ekVCVS: Result := FX[FNodes.Count + E.Branch];
     ekISource: Result := E.Value;
     ekCapacitor: Result := E.IPrev;
     ekDiode: begin
-      DiodeModel(NodeV(E.A) - NodeV(E.B), E.Value, E.N * THERMAL_VOLTAGE, Id, Gd);
+      ZenerModel(NodeV(E.A) - NodeV(E.B), E.Value, E.N * THERMAL_VOLTAGE, E.BV, E.IBV, Id, Gd);
       Result := Id;
     end;
+    ekBJT: begin   { corrente que entra no coletor }
+      DiodeModel(E.Polarity * (NodeV(E.B) - NodeV(E.C)), E.Value, THERMAL_VOLTAGE, Id, Gd);
+      DiodeModel(E.Polarity * (NodeV(E.B) - NodeV(E.A)), E.Value, THERMAL_VOLTAGE, Vds, Gd);
+      Result := E.Polarity * (Id - Vds * (1 + 1 / E.BR));
+    end;
+    ekSwitch: begin
+      SwitchModel(NodeV(E.C) - NodeV(E.D), E.ROn, E.ROff, E.VT, E.VH, Id, Gd);
+      Result := Id * (NodeV(E.A) - NodeV(E.B));
+    end;
     ekNMOS: begin
-      Vds := NodeV(E.A) - NodeV(E.C);
+      Vds := E.Polarity * (NodeV(E.A) - NodeV(E.C));
       if Vds >= 0 then begin
-        Vgs := NodeV(E.B) - NodeV(E.C);
+        Vgs := E.Polarity * (NodeV(E.B) - NodeV(E.C));
         NMOSModel(Vgs, Vds, E.Vth, E.K, E.Lambda, Id, Gm, Gds);
-        Result := Id;
+        Result := E.Polarity * Id;
       end else begin
-        Vgs := NodeV(E.B) - NodeV(E.A);
+        Vgs := E.Polarity * (NodeV(E.B) - NodeV(E.A));
         NMOSModel(Vgs, -Vds, E.Vth, E.K, E.Lambda, Id, Gm, Gds);
-        Result := -Id;
+        Result := -E.Polarity * Id;
       end;
     end;
   else

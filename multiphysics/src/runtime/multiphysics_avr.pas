@@ -84,6 +84,8 @@ type
     { troca o programa; levanta excecao com a linha errada e mantem o anterior }
     procedure LoadHex(const Text: string);
     procedure LoadHexFile(const FN: string);
+    { sem programa }
+    procedure Unload;
     { roda ate Target ciclos, ate uma saida mudar ou ate um erro }
     procedure RunUntil(Target: QWord);
     procedure Step;
@@ -248,6 +250,13 @@ begin
   end;
   for I := 0 to AVR_FLASH_WORDS - 1 do FFlash[I] := Image[2 * I] or (Word(Image[2 * I + 1]) shl 8);
   FLoaded := True;
+  Reset;
+end;
+
+procedure TAVR.Unload;
+begin
+  FillChar(FFlash, SizeOf(FFlash), $FF);
+  FLoaded := False;
   Reset;
 end;
 

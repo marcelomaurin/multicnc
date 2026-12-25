@@ -267,7 +267,8 @@ begin
     F.Materials[I] := ToFEMMaterial(FProject.Part(I).Material);
   F.ClearLoads;
   F.Gravity := V3(0, 0, 0);
-  F.RefTemperature := FProject.Environment.AmbientTemperature;
+  if IsNan(FProject.StressFreeTemp) then F.RefTemperature := FProject.Environment.AmbientTemperature
+  else F.RefTemperature := FProject.StressFreeTemp;
   for I := 0 to FProject.BCCount - 1 do
   begin
     B := FProject.BC(I);
@@ -490,6 +491,9 @@ begin
   Log.Add(Format('Malha: %d nos, %d elementos TET%d, forma minima %.2f, %d ruins',
     [Mesh.NodeCount, Mesh.ElemCount, Mesh.NodesPerElement, Q.MinShape, Q.Poor]));
   Log.Add(Message);
+  if (AKind in [akStatic, akThermoMechanical]) and StaticRes.Ok then
+    Log.Add(Format('Equilibrio: cargas (%.4g, %.4g, %.4g) N; reacoes (%.4g, %.4g, %.4g) N',
+      [StaticRes.Applied.X, StaticRes.Applied.Y, StaticRes.Applied.Z, StaticRes.Reaction.X, StaticRes.Reaction.Y, StaticRes.Reaction.Z]));
   if Q.Inverted > 0 then
     FidelityReason := 'malha com elementos invertidos'
   else if not FProject.Settings.CheckConvergence then

@@ -143,6 +143,13 @@ O Claude executa estas tarefas, na ordem.
 - Calibração, decisão do usuário (24/12/2026): a câmera entende os ângulos dos segmentos e **o programa** se ajusta. É o botão **Ajustar o braço pela foto** (`BuildPosePlan`, `TMAServoCalibrator.Readings`): três fotos, braço parado, corrige ombro e cotovelo juntos. O ensaio com movimento ficou como opção. Falta provar com câmera, Google e braço reais.
 - **Não mudar o firmware** (decisão do usuário, 24/12/2026): a cópia em `multiarm/firmware/` é idêntica à do Doctor e tudo se resolve no programa. Limites da placa que ficam: `BRACOOFF` não solta os servos (o programa avisa). `MOVEPASSO` não lê o fim de curso no caminho: o driver anda em trechos de 100 passos com `MOVEDIR=0` entre eles e para quando chega `FLGFIMA2=ON` (`BeltStep`). `POSFIMSERVA` não manda `flgComando=false`.
 
+### MultiPhysics: decisão do usuário (24/12/2026)
+
+- O programa abre **sem opções**. **Novo teste** mostra os tipos de teste; depois vêm data, descrição e arquivos, e só então as etapas **daquele** tipo, como no LaserArt. Não volte a colocar na lateral um botão por análise.
+- Tipos e etapas ficam em `multiphysics/src/core/multiphysics_tests.pas`. Campo novo de etapa entra com `Reg(...)`, para ser salvo no `.mphys`.
+- Cada tipo de análise segue o método de dois programas comerciais como referência, sem copiar marca, ícone nem arte.
+- Falta: traduzir os textos de dentro das etapas (tela inicial e nomes das etapas já estão nos 11 idiomas) e comparar com o CalculiX, que não está instalado.
+
 ### Conhecido e ainda não corrigido
 
 - O instalador 0.25 tem a versão do RouterArt anterior às correções de R2 a R7: não serve para cortar relevo.

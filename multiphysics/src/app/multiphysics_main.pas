@@ -1,12 +1,11 @@
 unit multiphysics_main;
 
-{ MultiPhysics - simulacao fisica da montagem, no padrao visual da suite
-  (MultiAssembly / MakeRouter): cabecalho, etapas a esquerda, painel de
-  propriedades a direita, vista 3D ou grafico no centro e log embaixo.
+{ MultiPhysics - simulacao fisica, no padrao visual da suite.
 
-  Etapas: Montagem, Materiais, Cargas e fixacoes, Malha, Resolver,
-  Resultados (FEM proprio, ver multiphysics_analysis) e Sistema, Maquina
-  CNC, Circuito, Ambiente (modelos reduzidos, sempre ESTIMATIVA). }
+  Abre sem opcoes: so Novo teste e Abrir teste. Cada tipo de teste tem a sua
+  lista de etapas (multiphysics_tests), mostrada a esquerda e percorrida com
+  Avancar ate a analise e o resultado. A pagina da etapa fica a direita; no
+  centro fica a vista 3D, o grafico ou a placa, conforme o teste. }
 
 {$mode objfpc}{$H+}
 
@@ -23,10 +22,12 @@ uses
   multiphysics_machine_faults, multiphysics_netlist, multiphysics_units,
   multiphysics_view3d, multiphysics_chart, multiphysics_assembly_import, multiphysics_coupling,
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
-  multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, Process;
+  multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, multiphysics_tests,
+  multiphysics_wizard, multiphysics_fatigue, multiphysics_degradation, multiphysics_components,
+  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process;
 
 const
-  STEP_COUNT = 10;
+  MAX_STEPS = 9;
 
 type
   { resolve em segundo plano: a janela continua respondendo e pode cancelar }
@@ -49,8 +50,94 @@ type
     SolveTimer: TTimer;
     SolveKind: TAnalysisKind;
     SolveStart: TDateTime;
-    FooterSolveBtn, PageSolveBtn: TSuiteButton;
+    NextBtn, BackBtn, PageSolveBtn, PageCFDBtn: TSuiteButton;
     P: TPhysicsProject;
+    { teste aberto }
+      FKind: TTestKind;
+    LbCut, LbCutPos: TLabel;
+    FSteps: TTestSteps;
+    Wizard: TTestWizard;
+    Toolbar: TPanel;
+    FBusy: Boolean;
+    NewDestination: string;       { --new: onde salvar o teste que o assistente criar }
+    PendingHeat: Double;          { W do motor, para a primeira peca do teste termico }
+    FResultText: string;          { resultado dos testes que nao sao de pecas }
+    FCNC: TCNCProgramResult;
+    { campos das etapas que nao sao de pecas, gravados em "inputs" }
+    FInputs: array of record Key: string; Control: TControl; Step: TTestStep; end;
+    DefaultInputs: TStringList;
+    Titles: array[TTestStep] of TLabel;
+    LbTest, LbTestDate: TLabel;
+    EdTestDate: TDateEdit;
+    MmTestDesc: TMemo;
+    LsTestFiles: TListBox;
+    LbKind, LbReady, LbModes, LbStressFree, LbFluid, LbTunnel, LbBody, LbFloat, LbLife, LbCheck, LbNet: TLabel;
+    EdStressFree, EdTunnelSide: TFloatSpinEdit;
+    FBCKinds: array of TBoundaryKind;
+    { fadiga }
+    CbLifeMat, CbLifeMode: TComboBox;
+    EdSu, EdSe, EdLifeYield, EdThick, EdTempC, EdHumid, EdChloride, EdAcid, EdCorrBase, EdHorizon: TFloatSpinEdit;
+    CkLimit: TCheckBox;
+    EdLoad: array[0..2, 0..2] of TFloatSpinEdit;
+    { motor }
+    EdM: array[0..14] of TFloatSpinEdit;
+    CbMotorFault: TComboBox;
+    MotorTime: Double;
+    { CNC }
+    EdAxis: array[0..2, 0..7] of TFloatSpinEdit;
+    MmGCode: TMemo;
+    LsIssues: TListBox;
+    procedure Reg(Step: TTestStep; const Key: string; C: TControl);
+    procedure CollectInputs(L: TStrings);
+    procedure ApplyInputs(L: TStrings);
+    function IsModified: Boolean;
+    function DiscardOk: Boolean;
+    procedure MarkSaved;
+    procedure ReplaceModel(const State: string);
+    procedure EnterTest(Kind: TTestKind);
+    procedure ShowWizard(AShow: Boolean);
+    procedure UpdateNav;
+    function StepIndex: Integer;
+    function StepProblem(S: TTestStep): string;
+    procedure GoStep(S: TTestStep);
+    procedure NextClick(Sender: TObject);
+    procedure BackClick(Sender: TObject);
+    procedure WizardStart(Sender: TObject);
+    procedure WizardOpen(Sender: TObject);
+    procedure WizardCancel(Sender: TObject);
+    procedure LangChange(Sender: TObject);
+    procedure TestDataChange(Sender: TObject);
+    procedure FluidChange(Sender: TObject);
+    procedure StressFreeChange(Sender: TObject);
+    procedure LoadExample(Kind: TTestKind);
+    function BoardExampleFile: string;
+    procedure AddTestFile(const FN: string);
+    procedure LoadTestFile(const FN: string);
+    procedure ApplyPendingHeat;
+    procedure FillBCKinds;
+    function FEMKind: TAnalysisKind;
+    function CenterControl: TWinControl;
+    function CNCSetup: TCNCSetup;
+    procedure MotorSetup;
+    procedure SetTestResult(const S: string);
+    procedure LifeMaterialChange(Sender: TObject);
+    procedure LifeCalc;
+    procedure CheckProgramClick(Sender: TObject);
+    procedure IssueClick(Sender: TObject);
+    procedure OpenTextClick(Sender: TObject);
+    procedure MotorFaultClick(Sender: TObject);
+    procedure MotorPreset(Sender: TObject);
+    procedure BuildDataPage(S: TScrollBox);
+    procedure BuildContactsPage(S: TScrollBox);
+    procedure BuildFluidPage(S: TScrollBox);
+    procedure BuildTunnelPage(S: TScrollBox);
+    procedure BuildBodyPage(S: TScrollBox);
+    procedure BuildFloatPage(S: TScrollBox);
+    procedure BuildLifePages;
+    procedure BuildMotorPages;
+    procedure BuildCNCPages;
+    procedure BuildNetPages;
+  private
     History: TPhysicsHistory;
     HistoryLoading: Boolean;
     SavedState: string;
@@ -74,7 +161,6 @@ type
     procedure FinishCFD(Ok: Boolean);
     procedure ShowCFDField;
     procedure CFDClick(Sender: TObject);
-    procedure CFDDemoClick(Sender: TObject);
     function StudyName: string;
     function SelectField(const Prefix: string): Boolean;
     procedure RecordHistory;
@@ -92,13 +178,14 @@ type
     Run: TAnalysisRun;
     HasResult: Boolean;
     FUpdating: Boolean;
-    FStep: Integer;
+    FStep: TTestStep;
+    Boxes: array[TTestStep] of TScrollBox;
     { estrutura }
     Header: TSuiteHeader;
     Badge: TSuiteBadge;
     Footer, Sidebar, Work, ViewBar: TPanel;
     StatusLabel, InfoLabel: TLabel;
-    Nav: array[0..STEP_COUNT - 1] of TSuiteButton;
+    Nav: array[0..MAX_STEPS - 1] of TSuiteButton;
     Tree: TTreeView;
     Pages: TPageControl;
     View: TPhysicsView3D;
@@ -131,7 +218,7 @@ type
     CkQuadratic, CkConvergence: TCheckBox;
     LbMeshInfo: TLabel;
     { 5 resolver }
-    CbAnalysis, CbSolver: TComboBox;
+    CbSolver: TComboBox;
     EdModes: TSpinEdit;
     EdCCX: TEdit;
     { 6 resultados }
@@ -140,8 +227,6 @@ type
     CkAnimate, CkDeformed: TCheckBox;
     LbSummary: TLabel;
     { 7 sistema }
-    Graph: TSimulationGraph;
-    GraphRuntime: TGraphRuntime;
     Runtime: TSimulationRuntime;
     RuntimeTimer: TTimer;
     LbRuntime: TLabel;
@@ -154,7 +239,6 @@ type
     { 9 circuito }
     MmNetlist: TMemo;
     Station: TBoardStation;       { placa do MakePCB/LaserPCB com o programa rodando }
-    ShowNetlist: Boolean;         { centro mostra o grafico da netlist, nao a placa }
     { 10 ambiente }
     Scenario: TSimulationScenario;
     CbEnv: TComboBox;
@@ -174,11 +258,8 @@ type
     procedure BuildMeshPage(S: TScrollBox);
     procedure BuildSolvePage(S: TScrollBox);
     procedure BuildResultsPage(S: TScrollBox);
-    procedure BuildSystemPage(S: TScrollBox);
     procedure BuildMachinePage(S: TScrollBox);
-    procedure BuildCircuitPage(S: TScrollBox);
-    procedure BuildEnvironmentPage(S: TScrollBox);
-    procedure ShowStep(I: Integer);
+    procedure ShowStep(S: TTestStep);
     procedure SetStatus(const S: string);
     procedure RefreshAll;
     procedure RefreshTree;
@@ -198,8 +279,6 @@ type
     procedure NewClick(Sender: TObject);
     procedure OpenClick(Sender: TObject);
     procedure SaveClick(Sender: TObject);
-    procedure DemoClick(Sender: TObject);
-    procedure ProjectNameChange(Sender: TObject);
     procedure PrimKindChange(Sender: TObject);
     procedure AddPartClick(Sender: TObject);
     procedure PartListClick(Sender: TObject);
@@ -237,7 +316,6 @@ type
     procedure ExportVTKClick(Sender: TObject);
     procedure ViewFitClick(Sender: TObject);
     procedure ViewDirClick(Sender: TObject);
-    procedure LoadMachineClick(Sender: TObject);
     procedure RuntimeStartClick(Sender: TObject);
     procedure RuntimePauseClick(Sender: TObject);
     procedure RuntimeStopClick(Sender: TObject);
@@ -252,11 +330,8 @@ type
     procedure CircuitSolveClick(Sender: TObject);
     procedure BoardStatus(const S: string);
     procedure OpenBoardFile(const FN: string);
-    procedure BoardShowClick(Sender: TObject);
     procedure EnvChange(Sender: TObject);
     procedure EstimateClick(Sender: TObject);
-    procedure FloatTestClick(Sender: TObject);
-    procedure ISAClick(Sender: TObject);
     procedure AssemblyFlotationClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure CaptureTick(Sender: TObject);
@@ -264,7 +339,17 @@ type
     procedure SetBadge(const ACaption: string; AColor: TColor);
   public
     procedure ApplySuiteContext(const Ctx: TSuiteContext);
+    { abre um teste novo, como o botao Iniciar do assistente }
+    procedure StartTest(Kind: TTestKind; ADate: TDateTime; const Desc: string; Files: TStrings; Example: Boolean);
+    procedure SaveReport(const FN: string);
+    procedure SaveTo(const FN: string);
     property BoardStation: TBoardStation read Station;
+    property TestKind: TTestKind read FKind;
+    property Step: TTestStep read FStep;
+    property Steps: TTestSteps read FSteps;
+    property ResultText: string read FResultText;
+    property Solving: TSolveThread read SolveThread;
+    property Project: TPhysicsProject read P;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
   end;
@@ -272,11 +357,6 @@ type
 implementation
 
 const
-  STEP_NAMES: array[0..STEP_COUNT - 1] of string = (
-    '1  Montagem', '2  Materiais', '3  Cargas e fixacoes', '4  Malha', '5  Resolver',
-    '6  Resultados', '7  Sistema', '8  Maquina CNC', '9  Circuito', '10 Ambiente');
-  BC_KINDS: array[0..8] of TBoundaryKind = (bkFixed, bkDisplacement, bkForce, bkPressure,
-    bkGravity, bkTemperature, bkHeatFlux, bkConvection, bkHeatPower);
   DEMO_NETLIST =
     '* Filtro RC com degrau de 10 V'#13#10 +
     'V1 in 0 10'#13#10 +
@@ -284,30 +364,33 @@ const
     'C1 out 0 1u'#13#10 +
     '.tran 10u 5m'#13#10 +
     '.probe in out'#13#10;
+  DEMO_GCODE =
+    '; Bolsao de 60 x 40 mm, 2 mm de fundo'#13#10 +
+    'G21 G90'#13#10'M3 S10000'#13#10'G0 X10 Y10 Z5'#13#10'G1 Z-2 F300'#13#10'G1 X70 F900'#13#10'G1 Y50'#13#10'G1 X10'#13#10'G1 Y10'#13#10 +
+    'G0 Z5'#13#10'G0 X40 Y20'#13#10'G1 Z-2 F300'#13#10'G2 X40 Y40 I0 J10 F900'#13#10'G2 X40 Y20 I0 J-10'#13#10'G0 Z5'#13#10'G0 X0 Y0'#13#10'M5'#13#10;
 
-function StepIcon(I: Integer): TSuiteIconKind;
+function StepIcon(S: TTestStep): TSuiteIconKind;
 begin
-  case I of
-    0: Result := sikAssembly;
-    1: Result := sikLayers;
-    2: Result := sikTarget;
-    3: Result := sikPolygon;
-    4: Result := sikPlay;
-    5: Result := sikEye;
-    6: Result := sikPulse;
-    7: Result := sikCNC;
-    8: Result := sikPlug;
-    else Result := sikThermo;
+  case S of
+    tsData: Result := sikFile;
+    tsParts: Result := sikAssembly;
+    tsContacts: Result := sikCopy;
+    tsMaterial, tsLifeMaterial: Result := sikLayers;
+    tsLoads, tsLifeLoads: Result := sikTarget;
+    tsMesh: Result := sikPolygon;
+    tsSolve, tsTunnel, tsMotorRun, tsBoardRun: Result := sikPlay;
+    tsResults, tsNetResult: Result := sikEye;
+    tsLifeResult: Result := sikGauge;
+    tsFluid: Result := sikThermo;
+    tsBody, tsFloat: Result := sikPulse;
+    tsMotor: Result := sikPower;
+    tsAxes: Result := sikCNC;
+    tsProgram, tsNetlist: Result := sikTerminal;
+    tsProgramCheck, tsBoardCheck: Result := sikSearch;
+    tsMachine: Result := sikFlame;
+    tsBoardFile: Result := sikPCB;
+    else Result := sikChevron;
   end;
-end;
-
-function BCKindIndex(K: TBoundaryKind): Integer;
-var
-  I: Integer;
-begin
-  for I := 0 to High(BC_KINDS) do
-    if BC_KINDS[I] = K then Exit(I);
-  Result := 0;
 end;
 
 { ---------------- construcao ---------------- }
@@ -398,7 +481,7 @@ begin
   Header.Parent := Self;
   Header.Align := alTop;
   Header.Height := 72;
-  Header.Setup('MultiPhysics', 'Simulacao fisica da montagem: estrutural, termica, modal, escoamento, sistema e circuitos', sikPhysics);
+  Header.Setup('MultiPhysics', 'Testes por simulacao: pecas, ar e agua, maquinas e eletronica', sikPhysics);
   Badge := TSuiteBadge.Create(Self);
   Badge.Parent := Header;
   Badge.SetBounds(Header.ClientWidth - 330, 22, 300, 28);
@@ -414,39 +497,59 @@ begin
   StatusLabel := Lbl(Footer, 'Pronto.', 18, 8, 760, 22);
   StatusLabel.Font.Color := clSuiteText;
   StatusLabel.Font.Style := [fsBold];
-  InfoLabel := Lbl(Footer, 'Projeto novo. Adicione pecas ou abra a demonstracao.', 18, 30, 760, 22);
-  B := Btn(Footer, 'Resolver', 0, 11, 140, 36, sikPlay, @SolveClick);
-  B.Anchors := [akTop, akRight];
-  B.Left := Footer.ClientWidth - 156;
-  B.SetLook(sbsSolid, clSuitePrimary, sikPlay);
-  FooterSolveBtn := B;
+  InfoLabel := Lbl(Footer, '', 18, 30, 760, 22);
+  NextBtn := Btn(Footer, 'Avancar', 0, 11, 150, 36, sikArrowRight, @NextClick);
+  NextBtn.Name := 'TestNext';
+  NextBtn.Caption := 'Avancar';
+  NextBtn.Anchors := [akTop, akRight];
+  NextBtn.Left := Footer.ClientWidth - 166;
+  NextBtn.SetLook(sbsSolid, clSuitePrimary, sikArrowRight);
+  BackBtn := Btn(Footer, 'Voltar', 0, 11, 110, 36, sikArrowLeft, @BackClick);
+  BackBtn.Name := 'TestBack';
+  BackBtn.Caption := 'Voltar';
+  BackBtn.Anchors := [akTop, akRight];
+  BackBtn.Left := Footer.ClientWidth - 284;
   SolveTimer := TTimer.Create(Self);
   SolveTimer.Enabled := False;
   SolveTimer.Interval := 200;
   SolveTimer.OnTimer := @SolveTimerTick;
 
+  Toolbar := TPanel.Create(Self);
+  Toolbar.Parent := Self;
+  Toolbar.Align := alTop;
+  Toolbar.Top := 100;
+  Toolbar.Height := 46;
+  Toolbar.BevelOuter := bvNone;
+  Toolbar.Color := clSuiteCard;
+  Btn(Toolbar, 'Novo teste', 12, 7, 116, 32, sikNew, @NewClick);
+  Btn(Toolbar, 'Abrir', 134, 7, 84, 32, sikFolder, @OpenClick);
+  Btn(Toolbar, 'Salvar', 224, 7, 88, 32, sikSave, @SaveClick);
+  UndoButton := Btn(Toolbar, 'Desfazer', 326, 7, 100, 32, sikUndo, @UndoClick);
+  RedoButton := Btn(Toolbar, 'Refazer', 432, 7, 96, 32, sikRedo, @RedoClick);
+  Btn(Toolbar, 'Relatorio', 542, 7, 104, 32, sikFile, @ReportClick);
+
   Sidebar := TPanel.Create(Self);
   Sidebar.Parent := Self;
   Sidebar.Align := alLeft;
-  Sidebar.Width := 214;
+  Sidebar.Width := 236;
   Sidebar.BevelOuter := bvNone;
   Sidebar.Color := clSuiteCard;
-  for I := 0 to STEP_COUNT - 1 do
+  LbTest := Lbl(Sidebar, '', 14, 10, 210, 22);
+  LbTest.Font.Style := [fsBold];
+  LbTest.Font.Size := 12;
+  LbTest.Font.Color := clSuiteText;
+  LbTestDate := Lbl(Sidebar, '', 14, 34, 210, 18);
+  for I := 0 to MAX_STEPS - 1 do
   begin
-    Nav[I] := Btn(Sidebar, STEP_NAMES[I], 12, 12 + I * 37, 190, 32, StepIcon(I), @NavClick);
+    Nav[I] := Btn(Sidebar, '', 12, 60 + I * 37, 212, 32, sikChevron, @NavClick);
     Nav[I].Tag := I;
+    Nav[I].Name := 'TestStep' + IntToStr(I);
+    Nav[I].Caption := '';
   end;
-  Btn(Sidebar, 'Novo', 12, 390, 92, 30, sikNew, @NewClick);
-  Btn(Sidebar, 'Abrir', 110, 390, 92, 30, sikFolder, @OpenClick);
-  Btn(Sidebar, 'Salvar', 12, 424, 92, 30, sikSave, @SaveClick);
-  Btn(Sidebar, 'Demo', 110, 424, 92, 30, sikWand, @DemoClick);
-  UndoButton := Btn(Sidebar, 'Desfazer', 12, 458, 92, 30, sikUndo, @UndoClick);
-  RedoButton := Btn(Sidebar, 'Refazer', 110, 458, 92, 30, sikRedo, @RedoClick);
-  Lbl(Sidebar, 'PROJETO', 16, 496, 180, 18).Font.Style := [fsBold];
   Tree := TTreeView.Create(Self);
   Tree.Parent := Sidebar;
-  Tree.SetBounds(12, 516, 190, 168);
-  Tree.Anchors := [akLeft, akTop, akRight, akBottom];
+  Tree.SetBounds(12, 360, 212, 200);
+  Tree.Anchors := [akLeft, akTop, akRight];
   Tree.ReadOnly := True;
   Tree.BorderStyle := bsNone;
   Tree.Color := SuiteRGB(248, 250, 252);
@@ -473,7 +576,7 @@ begin
   B := Btn(ViewBar, 'Frente', 174, 7, 76, 32, sikRect, @ViewDirClick); B.Tag := 1;
   B := Btn(ViewBar, 'Topo', 254, 7, 70, 32, sikLayers, @ViewDirClick); B.Tag := 2;
   B := Btn(ViewBar, 'Lado', 328, 7, 70, 32, sikRect, @ViewDirClick); B.Tag := 3;
-  Lbl(ViewBar, 'Arraste para girar, botao direito desloca, roda aproxima, clique seleciona a face.', 410, 14, 520, 20);
+  Lbl(ViewBar, 'Arraste gira; botao direito desloca; roda aproxima.', 410, 14, 520, 20);
 
   Log := TMemo.Create(Self);
   Log.Parent := Work;
@@ -497,17 +600,26 @@ begin
   Chart.Parent := Work;
   Chart.Align := alClient;
   Chart.Visible := False;
-  BuildPages;      { a etapa Circuito tambem monta a placa dentro de Work }
+  BuildPages;      { o teste de placa monta o desenho dentro de Work }
 
-  Log.Lines.Add('MultiPhysics 0.2.2: FEM proprio (TET4/TET10) estatico, termico, termomecanico e modal;');
-  Log.Lines.Add('escoamento externo 3D (Lattice Boltzmann), sistema eletromecanico, CNC virtual e circuitos (ESTIMATIVA).');
+  Wizard := TTestWizard.Create(Self);
+  Wizard.Parent := Self;
+  Wizard.Align := alClient;
+  Wizard.BoardExample := BoardExampleFile <> '';
+  Wizard.OnStart := @WizardStart;
+  Wizard.OnOpen := @WizardOpen;
+  Wizard.OnCancel := @WizardCancel;
+  Header.OnLangChange := @LangChange;
+  DefaultInputs := TStringList.Create;
   FUpdating := False;
+  CollectInputs(DefaultInputs);
+  FillBCKinds;
   LoadConfig;
   RefreshAll;
-  ShowStep(0);
+  ShowWizard(True);
 
-  { multiphysics.exe --capture=static|thermal|modal|system arquivo.png:
-    carrega a demonstracao, resolve, salva a imagem da janela e sai }
+  { multiphysics.exe --capture=<tipo de teste> arquivo.png: abre o exemplo do
+    tipo, vai ate o resultado, salva a imagem da janela e sai }
   if Application.HasOption('capture') then
     with TTimer.Create(Self) do
     begin
@@ -522,42 +634,59 @@ begin
 end;
 
 procedure TMultiPhysicsForm.ApplySuiteContext(const Ctx: TSuiteContext);
-var Inputs: TStringList;
+var
+  L: TStringList;
+  Ext: string;
 begin
-  if (Ctx.FileName <> '') and FileExists(Ctx.FileName) then
-  begin
-    if SameText(ExtractFileExt(Ctx.FileName), MPHYS_EXT) then LoadProjectFile(Ctx.FileName)
-    else if SameText(ExtractFileExt(Ctx.FileName), '.massembly') then ImportAssemblyFile(Ctx.FileName)
-    else if IsBoardFile(Ctx.FileName) or IsFirmwareFile(Ctx.FileName) then OpenBoardFile(Ctx.FileName)
-    else if SameText(ExtractFileExt(Ctx.FileName), '.stl') then InspectSTLFile(Ctx.FileName)
-    else SetStatus('Formato de arquivo nao suportado: ' + ExtractFileExt(Ctx.FileName));
-  end
-  else if Ctx.NewFileName <> '' then
-  begin
-    if FileExists(Ctx.NewFileName) then
-      SetStatus('O destino ja existe. Abra o arquivo para evitar sobrescrever.')
-    else if SameText(ExtractFileExt(Ctx.NewFileName), MPHYS_EXT) then
+  L := TStringList.Create;
+  try
+    if (Ctx.FileName <> '') and FileExists(Ctx.FileName) then
     begin
-      Inputs:=TStringList.Create;
-      try
-        try
-          SuiteTaskInputs(Ctx.TaskFile,['.massembly'],Inputs);
-          if Inputs.Count=1 then ImportAssemblyFile(Inputs[0])
-          else if Inputs.Count>1 then Log.Lines.Add('Mais de uma montagem de entrada; selecione a correta manualmente.');
-        except on E:Exception do Log.Lines.Add('Contexto: '+E.Message); end;
-      finally Inputs.Free; end;
-      P.FileName := Ctx.NewFileName;
-      P.Name := ChangeFileExt(ExtractFileName(Ctx.NewFileName), '');
-      P.Modified := True;
-      RefreshAll;
-      ResetHistory;
-      P.Modified := True; SavedState := '';
-      RefreshTree;
-      SetStatus('Projeto novo: ' + Ctx.NewFileName + '. Salve para criar o arquivo.');
+      Ext := LowerCase(ExtractFileExt(Ctx.FileName));
+      if Ext = MPHYS_EXT then LoadProjectFile(Ctx.FileName)
+      else if IsBoardFile(Ctx.FileName) or IsFirmwareFile(Ctx.FileName) then OpenBoardFile(Ctx.FileName)
+      else if Ext = '.stl' then InspectSTLFile(Ctx.FileName)
+      else if Ext = '.massembly' then
+      begin
+        { a montagem serve a varios testes: falta escolher qual }
+        L.Add(Ctx.FileName);
+        ShowWizard(True);
+        Wizard.ShowKinds(L);
+      end
+      else SetStatus('Formato de arquivo nao suportado: ' + Ext);
     end
-    else SetStatus('Projeto novo exige extensao .mphys');
-  end
-  else if Ctx.FileName <> '' then SetStatus('Arquivo nao encontrado: ' + Ctx.FileName);
+    else if Ctx.NewFileName <> '' then
+    begin
+      if FileExists(Ctx.NewFileName) then
+        SetStatus('O destino ja existe. Abra o arquivo para evitar sobrescrever.')
+      else if SameText(ExtractFileExt(Ctx.NewFileName), MPHYS_EXT) then
+      begin
+        try
+          SuiteTaskInputs(Ctx.TaskFile, ['.massembly'], L);
+          if L.Count > 1 then
+          begin
+            Log.Lines.Add('Mais de uma montagem de entrada; escolha a correta no assistente.');
+            L.Clear;
+          end;
+        except
+          on E: Exception do Log.Lines.Add('Contexto: ' + E.Message);
+        end;
+        NewDestination := Ctx.NewFileName;
+        P.FileName := NewDestination;
+        P.Name := ChangeFileExt(ExtractFileName(NewDestination), '');
+        RefreshAll;
+        ResetHistory;
+        SavedState := '';
+        ShowWizard(True);
+        if L.Count = 1 then Wizard.ShowKinds(L) else Wizard.ShowKinds;
+        SetStatus('Teste novo: ' + NewDestination + '. Salve para criar o arquivo.');
+      end
+      else SetStatus('Teste novo exige extensao .mphys');
+    end
+    else if Ctx.FileName <> '' then SetStatus('Arquivo nao encontrado: ' + Ctx.FileName);
+  finally
+    L.Free;
+  end;
   if Ctx.ProjectRoot <> '' then Log.Lines.Add('Projeto da suite: ' + Ctx.ProjectRoot);
   if Ctx.TaskFile <> '' then Log.Lines.Add('Tarefa da suite: ' + Ctx.TaskFile);
 end;
@@ -579,8 +708,7 @@ begin
   View.SetMesh(nil);
   STLPreview.Free;
   History.Free;
-  GraphRuntime.Free;
-  Graph.Free;
+  DefaultInputs.Free;
   Machine.Free;
   Runtime.Free;
   Run.Free;
@@ -590,12 +718,11 @@ end;
 
 procedure TMultiPhysicsForm.BuildPages;
 var
-  I: Integer;
+  St: TTestStep;
   Page: TTabSheet;
   S: TScrollBox;
-  T: TLabel;
 begin
-  for I := 0 to STEP_COUNT - 1 do
+  for St := Low(TTestStep) to High(TTestStep) do
   begin
     Page := TTabSheet.Create(Self);
     Page.PageControl := Pages;
@@ -605,39 +732,49 @@ begin
     S.BorderStyle := bsNone;
     S.Color := clSuiteCard;
     S.HorzScrollBar.Visible := False;
-    T := Lbl(S, Copy(STEP_NAMES[I], 4, MaxInt), 16, 12, 290, 26);
-    T.Font.Style := [fsBold];
-    T.Font.Color := clSuiteText;
-    T.Font.Size := 12;
-    case I of
-      0: BuildAssemblyPage(S);
-      1: BuildMaterialsPage(S);
-      2: BuildLoadsPage(S);
-      3: BuildMeshPage(S);
-      4: BuildSolvePage(S);
-      5: BuildResultsPage(S);
-      6: BuildSystemPage(S);
-      7: BuildMachinePage(S);
-      8: BuildCircuitPage(S);
-      9: BuildEnvironmentPage(S);
-    end;
+    Boxes[St] := S;
+    Titles[St] := Lbl(S, StepTitle(tkStatic, St), 16, 12, 290, 26);
+    Titles[St].Font.Style := [fsBold];
+    Titles[St].Font.Color := clSuiteText;
+    Titles[St].Font.Size := 12;
   end;
+  BuildDataPage(Boxes[tsData]);
+  BuildAssemblyPage(Boxes[tsParts]);
+  BuildContactsPage(Boxes[tsContacts]);
+  BuildMaterialsPage(Boxes[tsMaterial]);
+  BuildLoadsPage(Boxes[tsLoads]);
+  BuildMeshPage(Boxes[tsMesh]);
+  BuildSolvePage(Boxes[tsSolve]);
+  BuildResultsPage(Boxes[tsResults]);
+  BuildLifePages;
+  BuildFluidPage(Boxes[tsFluid]);
+  BuildTunnelPage(Boxes[tsTunnel]);
+  BuildBodyPage(Boxes[tsBody]);
+  BuildFloatPage(Boxes[tsFloat]);
+  BuildMotorPages;
+  BuildCNCPages;
+  BuildMachinePage(Boxes[tsMachine]);
+  Station := TBoardStation.CreateStation(Self, Boxes[tsBoardFile], Boxes[tsBoardCheck], Boxes[tsBoardRun], Work, 44);
+  Station.OnStatus := @BoardStatus;
+  Reg(tsBoardFile, 'board_supply_v', TControl(Station.FindComponent('BoardSupply')));
+  Reg(tsBoardFile, 'board_net_plus', TControl(Station.FindComponent('BoardPlus')));
+  Reg(tsBoardFile, 'board_net_minus', TControl(Station.FindComponent('BoardMinus')));
+  BuildNetPages;
 end;
 
 procedure TMultiPhysicsForm.ResetHistory;
 begin
-  History.Reset(P.ToJSON);
-  SavedState := P.ToJSON;
-  P.Modified := False;
+  History.Reset(P.ToJSON(False));
   UndoButton.Enabled := False;
   RedoButton.Enabled := False;
+  MarkSaved;
   RefreshTree;
 end;
 
 procedure TMultiPhysicsForm.RecordHistory;
 begin
   if HistoryLoading or FUpdating or (History = nil) then Exit;
-  if History.Push(P.ToJSON) then
+  if History.Push(P.ToJSON(False)) then
   begin
     HasResult := False;
     HasCFD := False;
@@ -650,7 +787,6 @@ begin
   end;
   UndoButton.Enabled := History.CanUndo;
   RedoButton.Enabled := History.CanRedo;
-  if SavedState <> '' then P.Modified := P.ToJSON <> SavedState;
 end;
 
 procedure TMultiPhysicsForm.SettingsChange(Sender: TObject);
@@ -662,22 +798,17 @@ begin
 end;
 
 procedure TMultiPhysicsForm.RestoreHistory(const State: string);
-var
-  FN: string;
 begin
   if State = '' then Exit;
-  FN := P.FileName;
   HistoryLoading := True;
   try
     View.SetMesh(nil);
-    P.FromJSON(State);
-    P.FileName := FN;
+    ReplaceModel(State);
     Run.Mesh.Clear;
     HasResult := False;
     HasCFD := False;
     SetBadge('Sem resultado', clSuiteFaint);
     RefreshAll;
-    P.Modified := (SavedState = '') or (P.ToJSON <> SavedState);
   finally
     HistoryLoading := False;
   end;
@@ -732,6 +863,15 @@ var
   DensityText, Summary: string;
   Density: Double;
 begin
+  { inspecao avulsa: mostra so a vista, sem etapas }
+  if FKind = tkNone then
+  begin
+    ShowWizard(False);
+    Sidebar.Visible := False; Pages.Visible := False;
+    NextBtn.Visible := False; BackBtn.Visible := False;
+    Station.Center.Visible := False;
+    ViewBar.Visible := True;
+  end;
   HasResult := False;
   View.SetMesh(nil);
   try
@@ -842,7 +982,7 @@ begin
     ManagerTimer.Enabled := True;
     Sidebar.Enabled := False;
     Pages.Enabled := False;
-    FooterSolveBtn.Enabled := False;
+    NextBtn.Enabled := False;
     SetStatus('Gerenciando CalculiX. Download e benchmark em segundo plano...');
   except
     on E: Exception do
@@ -870,7 +1010,7 @@ begin
   Code := ManagerProcess.ExitStatus;
   ManagerTimer.Enabled := False;
   FreeAndNil(ManagerProcess);
-  Sidebar.Enabled := True; Pages.Enabled := True; FooterSolveBtn.Enabled := True;
+  Sidebar.Enabled := True; Pages.Enabled := True; NextBtn.Enabled := True;
   Log.Lines.Add(ManagerOutput);
   if Code = 0 then
   begin
@@ -882,61 +1022,91 @@ begin
   else SetStatus('Falha ao gerenciar CalculiX. Veja o log; a versao ativa foi preservada.');
 end;
 
+procedure TMultiPhysicsForm.BuildDataPage(S: TScrollBox);
+begin
+  Lbl(S, 'Nome', 16, 44, 290, 18);
+  EdProjectName := TEdit.Create(Self);
+  EdProjectName.Parent := S;
+  EdProjectName.SetBounds(16, 63, 290, 26);
+  EdProjectName.OnChange := @TestDataChange;
+  Lbl(S, 'Tipo de teste', 16, 98, 290, 18);
+  LbKind := Lbl(S, '', 16, 117, 290, 56);
+  LbKind.Font.Color := clSuiteText;
+  Lbl(S, 'Data do teste', 16, 178, 290, 18);
+  EdTestDate := TDateEdit.Create(Self);
+  EdTestDate.Name := 'TestDateEdit';
+  EdTestDate.Parent := S;
+  EdTestDate.SetBounds(16, 197, 140, 26);
+  EdTestDate.OnChange := @TestDataChange;
+  Lbl(S, 'Descricao', 16, 232, 290, 18);
+  MmTestDesc := TMemo.Create(Self);
+  MmTestDesc.Name := 'TestDescEdit';
+  MmTestDesc.Clear;
+  MmTestDesc.Parent := S;
+  MmTestDesc.SetBounds(16, 251, 290, 110);
+  MmTestDesc.ScrollBars := ssAutoVertical;
+  MmTestDesc.OnChange := @TestDataChange;
+  Lbl(S, 'Arquivos usados', 16, 370, 290, 18);
+  LsTestFiles := TListBox.Create(Self);
+  LsTestFiles.Name := 'TestFilesList';
+  LsTestFiles.Parent := S;
+  LsTestFiles.SetBounds(16, 389, 290, 90);
+end;
+
 procedure TMultiPhysicsForm.BuildAssemblyPage(S: TScrollBox);
 var
   I: Integer;
 begin
-  Lbl(S, 'Nome do projeto', 16, 44, 290, 18);
-  EdProjectName := TEdit.Create(Self);
-  EdProjectName.Parent := S;
-  EdProjectName.SetBounds(16, 63, 290, 26);
-  EdProjectName.OnChange := @ProjectNameChange;
-  Lbl(S, 'NOVA PECA', 16, 100, 290, 18).Font.Style := [fsBold];
-  CbPrimKind := Combo(S, 'Forma', 16, 120, 180);
+  Btn(S, 'Importar montagem (.massembly)', 16, 44, 290, 32, sikImport, @ImportAssemblyClick);
+  Lbl(S, 'NOVA PECA', 16, 90, 290, 18).Font.Style := [fsBold];
+  CbPrimKind := Combo(S, 'Forma', 16, 110, 180);
   CbPrimKind.Items.CommaText := '"Caixa","Cilindro","Tubo","Perfil L"';
   CbPrimKind.ItemIndex := 0;
   CbPrimKind.OnChange := @PrimKindChange;
-  CbAxis := Combo(S, 'Eixo', 206, 120, 100);
+  CbAxis := Combo(S, 'Eixo', 206, 110, 100);
   CbAxis.Items.CommaText := 'x,y,z';
   CbAxis.ItemIndex := 2;
   for I := 0 to 3 do
   begin
-    EdDim[I] := Num(S, '', 16 + (I mod 2) * 150, 186 + (I div 2) * 50, 140, 0.01, 100000, 10, 2);
-    LbDim[I] := Lbl(S, '', 16 + (I mod 2) * 150, 167 + (I div 2) * 50, 140, 18);
+    LbDim[I] := Lbl(S, '', 16 + (I mod 2) * 150, 162 + (I div 2) * 50, 140, 18);
+    EdDim[I] := Num(S, '', 16 + (I mod 2) * 150, 162 + (I div 2) * 50, 140, 0.01, 100000, 10, 2);
   end;
-  Lbl(S, 'ID da peca', 16, 270, 140, 18);
+  Lbl(S, 'ID da peca', 16, 264, 140, 18);
   EdPartID := TEdit.Create(Self);
   EdPartID.Name := 'PartIDEdit';
+  EdPartID.Text := '';
   EdPartID.Parent := S;
-  EdPartID.SetBounds(16, 289, 140, 26);
-  Btn(S, 'Adicionar peca', 166, 286, 140, 32, sikNew, @AddPartClick);
-  Lbl(S, 'PECAS', 16, 330, 290, 18).Font.Style := [fsBold];
+  EdPartID.SetBounds(16, 283, 140, 26);
+  Btn(S, 'Adicionar peca', 166, 280, 140, 32, sikNew, @AddPartClick);
+  Lbl(S, 'PECAS', 16, 326, 290, 18).Font.Style := [fsBold];
   LbParts := TListBox.Create(Self);
   LbParts.Parent := S;
-  LbParts.SetBounds(16, 350, 290, 110);
+  LbParts.SetBounds(16, 346, 290, 100);
   LbParts.OnClick := @PartListClick;
   for I := 0 to 2 do
   begin
-    EdPos[I] := Num(S, 'Posicao ' + Chr(Ord('X') + I) + ' (mm)', 16 + I * 98, 468, 90, -1e6, 1e6, 0, 2);
-    EdRot[I] := Num(S, 'Rot. ' + Chr(Ord('X') + I) + ' (graus)', 16 + I * 98, 518, 90, -360, 360, 0, 1);
+    EdPos[I] := Num(S, 'Pos. ' + Chr(Ord('X') + I) + ' (mm)', 16 + I * 98, 454, 90, -1e6, 1e6, 0, 2);
+    EdRot[I] := Num(S, 'Giro ' + Chr(Ord('X') + I) + ' (graus)', 16 + I * 98, 504, 90, -360, 360, 0, 1);
   end;
   CkSuppressed := TCheckBox.Create(Self);
   CkSuppressed.Parent := S;
-  CkSuppressed.SetBounds(16, 572, 290, 22);
+  CkSuppressed.SetBounds(16, 558, 290, 22);
   CkSuppressed.Caption := 'Suprimida (fora da analise)';
-  Btn(S, 'Aplicar', 16, 600, 140, 32, sikSave, @ApplyPartClick);
-  Btn(S, 'Excluir peca', 166, 600, 140, 32, sikTrash, @DeletePartClick);
-  Lbl(S, 'MONTAGEM E CONTATOS', 16, 646, 290, 18).Font.Style := [fsBold];
-  Btn(S, 'Importar montagem (.massembly)', 16, 668, 290, 32, sikImport, @ImportAssemblyClick);
+  Btn(S, 'Aplicar', 16, 586, 140, 32, sikSave, @ApplyPartClick);
+  Btn(S, 'Excluir peca', 166, 586, 140, 32, sikTrash, @DeletePartClick);
+  Btn(S, 'Inspecionar STL (sem FEM)', 16, 632, 290, 32, sikSearch, @InspectSTLClick);
+  UpdatePrimLabels;
+end;
+
+procedure TMultiPhysicsForm.BuildContactsPage(S: TScrollBox);
+begin
+  Btn(S, 'Detectar contatos', 16, 44, 140, 32, sikSearch, @DetectContactsClick);
+  Btn(S, 'Excluir contato', 166, 44, 140, 32, sikTrash, @DeleteContactClick);
   LbContacts := TListBox.Create(Self);
   LbContacts.Parent := S;
-  LbContacts.SetBounds(16, 708, 290, 90);
-  Btn(S, 'Detectar contatos', 16, 806, 140, 32, sikSearch, @DetectContactsClick);
-  Btn(S, 'Excluir contato', 166, 806, 140, 32, sikTrash, @DeleteContactClick);
+  LbContacts.SetBounds(16, 84, 290, 200);
   Lbl(S, 'Contato colado: as faces encostadas (ou volumes sobrepostos) das duas pecas se movem juntas, ' +
-    'sem atrito nem separacao. Primitivas da mesma peca sao sempre coladas.', 16, 846, 290, 60);
-  Btn(S, 'Inspecionar STL (sem FEM)', 16, 916, 290, 32, sikImport, @InspectSTLClick);
-  UpdatePrimLabels;
+    'sem atrito nem separacao. Peca sem contato e sem fixacao fica solta e a analise e recusada.', 16, 294, 290, 80);
 end;
 
 procedure TMultiPhysicsForm.BuildMaterialsPage(S: TScrollBox);
@@ -976,8 +1146,6 @@ begin
   EdBCName.Parent := S;
   EdBCName.SetBounds(16, 191, 290, 26);
   CbBCKind := Combo(S, 'Tipo', 16, 222, 290);
-  for I := 0 to High(BC_KINDS) do CbBCKind.Items.Add(BoundaryKindName(BC_KINDS[I]));
-  CbBCKind.ItemIndex := 0;
   CbBCKind.OnChange := @BCKindChange;
   CbBCPart := Combo(S, 'Peca', 16, 272, 140);
   CbBCPart.OnChange := @BCPartChange;
@@ -1007,7 +1175,9 @@ begin
   Lbl(S, 'Forca: total em N, repartida pela area da face. Pressao em MPa (positiva empurra para dentro). ' +
     'Deslocamento em mm. Temperatura em C, fluxo em W/m2, conveccao h em W/m2K e ambiente em C, potencia em W na peca inteira.',
     16, 512, 290, 96);
-  UpdateBCUnits;
+  LbStressFree := Lbl(S, 'Temperatura de montagem, sem tensao (C)', 16, 616, 290, 18);
+  EdStressFree := Num(S, '', 16, 616, 140, -270, 2000, 20, 1);
+  EdStressFree.OnChange := @StressFreeChange;
 end;
 
 procedure TMultiPhysicsForm.BuildMeshPage(S: TScrollBox);
@@ -1036,23 +1206,22 @@ procedure TMultiPhysicsForm.BuildSolvePage(S: TScrollBox);
 var
   B: TSuiteButton;
 begin
-  CbAnalysis := Combo(S, 'Analise', 16, 44, 290);
-  CbAnalysis.Items.CommaText := '"Estatica linear","Termica permanente","Termomecanica","Modal (frequencias naturais)","Escoamento externo (CFD)"';
-  CbAnalysis.ItemIndex := 0;
-  Lbl(S, 'Modos (modal)', 16, 96, 140, 18);
-  EdModes := TSpinEdit.Create(Self);
-  EdModes.Parent := S;
-  EdModes.SetBounds(16, 115, 140, 26);
-  EdModes.MinValue := 1; EdModes.MaxValue := 30; EdModes.Value := 6;
-  CbSolver := Combo(S, 'Solver', 166, 96, 140);
+  LbReady := Lbl(S, '', 16, 44, 290, 50);
+  LbReady.Font.Color := clSuiteText;
+  CbSolver := Combo(S, 'Solver', 16, 96, 140);
   CbSolver.Items.CommaText := '"FEM proprio","CalculiX (ccx)"';
   CbSolver.ItemIndex := 0;
+  LbModes := Lbl(S, 'Modos', 166, 96, 140, 18);
+  EdModes := TSpinEdit.Create(Self);
+  EdModes.Parent := S;
+  EdModes.SetBounds(166, 115, 140, 26);
+  EdModes.MinValue := 1; EdModes.MaxValue := 30; EdModes.Value := 6;
   Lbl(S, 'Executavel do CalculiX (ccx)', 16, 146, 290, 18);
   EdCCX := TEdit.Create(Self);
   EdCCX.Parent := S;
   EdCCX.SetBounds(16, 165, 220, 26);
   Btn(S, '...', 242, 162, 64, 30, sikFolder, @BrowseCCXClick);
-  B := Btn(S, 'Resolver', 16, 204, 290, 36, sikPlay, @SolveClick);
+  B := Btn(S, 'Analisar', 16, 204, 290, 36, sikPlay, @SolveClick);
   B.SetLook(sbsSolid, clSuitePrimary, sikPlay);
   PageSolveBtn := B;
   Lbl(S, 'FEM proprio: Cholesky esparso ou em perfil (o de menor custo), ou gradiente conjugado em modelos ' +
@@ -1062,7 +1231,7 @@ begin
   B := Btn(S, 'Detectar CalculiX', 16, 380, 290, 32, sikSearch, @ManageCCXClick); B.Tag := 0;
   B := Btn(S, 'Instalar / atualizar CalculiX', 16, 420, 290, 32, sikImport, @ManageCCXClick); B.Tag := 1;
   B := Btn(S, 'Restaurar CalculiX anterior', 16, 460, 290, 32, sikUndo, @ManageCCXClick); B.Tag := 2;
-  CbAnalysis.OnChange := @SettingsChange; CbSolver.OnChange := @SettingsChange;
+  CbSolver.OnChange := @SettingsChange;
   EdModes.OnChange := @SettingsChange;
   EdMeshSize.OnChange := @SettingsChange;
   CkQuadratic.OnChange := @SettingsChange; CkConvergence.OnChange := @SettingsChange;
@@ -1087,46 +1256,33 @@ begin
   CkAnimate := Check('Animar', 166, 96, False);
   CkUndeformed := Check('Contorno original', 16, 120, True);
   CkLoads := Check('Fixacoes e cargas', 166, 120, True);
-  EdScale := Num(S, 'Escala da deformada (0 = automatica)', 16, 146, 140, 0, 1e9, 0, 1);
+  EdScale := Num(S, 'Escala (0 = automatica)', 16, 146, 140, 0, 1e9, 0, 1);
   EdScale.OnChange := @FieldChange;
-  CbCutAxis := Combo(S, 'Corte (CFD): plano', 16, 198, 140);
+  LbCut := Lbl(S, 'Plano do corte', 16, 198, 140, 18);
+  CbCutAxis := Combo(S, '', 16, 198, 140);
   CbCutAxis.Items.CommaText := '"Normal a X","Normal a Y","Normal a Z"';
   CbCutAxis.ItemIndex := 2;
   CbCutAxis.OnChange := @FieldChange;
-  EdCutPos := Num(S, 'Posicao do corte (%)', 166, 198, 140, 0, 100, 50, 0);
+  LbCutPos := Lbl(S, 'Posicao do corte (%)', 166, 198, 140, 18);
+  EdCutPos := Num(S, '', 166, 198, 140, 0, 100, 50, 0);
   EdCutPos.OnChange := @FieldChange;
   LbSummary := Lbl(S, 'Resolva uma analise para ver os resultados.', 16, 252, 290, 300);
   LbSummary.Font.Color := clSuiteText;
   Btn(S, 'Exportar CSV', 16, 560, 140, 32, sikExport, @ExportCSVClick);
-  Btn(S, 'Relatorio HTML', 166, 560, 140, 32, sikFile, @ReportClick);
-  Btn(S, 'VTK (ParaView)', 16, 600, 140, 32, sikExport, @ExportVTKClick);
+  Btn(S, 'VTK (ParaView)', 166, 560, 140, 32, sikExport, @ExportVTKClick);
 end;
 
-procedure TMultiPhysicsForm.BuildSystemPage(S: TScrollBox);
-begin
-  Btn(S, 'Carregar maquina demonstracao', 16, 44, 290, 32, sikWand, @LoadMachineClick);
-  Btn(S, 'Ligar', 16, 84, 92, 32, sikPlay, @RuntimeStartClick);
-  Btn(S, 'Pausar', 115, 84, 92, 32, sikPause, @RuntimePauseClick);
-  Btn(S, 'Desligar', 214, 84, 92, 32, sikStop, @RuntimeStopClick);
-  Btn(S, 'Exportar CSV', 16, 124, 140, 32, sikExport, @ChartCSVClick);
-  Btn(S, 'Perdas -> termica', 166, 124, 140, 32, sikFlame, @RuntimeToFEMClick);
-  LbRuntime := Lbl(S, '', 16, 168, 290, 120);
-  LbRuntime.Font.Color := clSuiteText;
-  Lbl(S, 'Fonte -> driver PWM -> motor DC (com indutancia) -> carga -> sensor -> controlador PI, em passos de tempo. ' +
-    'Modelo reduzido e deterministico: ESTIMATIVA (ver docs/RUNTIME.md). "Perdas -> termica" leva a potencia I2R ' +
-    'do instante atual para a peca selecionada na etapa Montagem, como potencia dissipada.', 16, 296, 290, 110);
-end;
 
 procedure TMultiPhysicsForm.BuildMachinePage(S: TScrollBox);
 var
   I: Integer;
 begin
-  Btn(S, 'Criar CNC XYZ + spindle', 16, 44, 290, 32, sikCNC, @MachineCreateClick);
+  Btn(S, 'Religar com os dados da maquina', 16, 44, 290, 32, sikCNC, @MachineCreateClick);
   for I := 0 to 2 do
     EdTarget[I] := Num(S, 'Alvo ' + Chr(Ord('X') + I) + ' (mm)', 16 + I * 98, 86, 90, -1000, 10000, 0, 2);
-  EdTarget[0].Value := 100; EdTarget[1].Value := 50; EdTarget[2].Value := 20;
+  EdTarget[0].Value := 100; EdTarget[1].Value := 50; EdTarget[2].Value := -20;
   EdFeed := Num(S, 'Velocidade (mm/s)', 16, 136, 140, 0.1, 1000, 40, 1);
-  Btn(S, 'Executar movimento', 166, 152, 140, 32, sikPlay, @MachineMoveClick);
+  Btn(S, 'Mover', 166, 152, 140, 32, sikPlay, @MachineMoveClick);
   CbFaultAxis := Combo(S, 'Eixo', 16, 196, 90);
   CbFaultAxis.Items.CommaText := 'X,Y,Z';
   CbFaultAxis.ItemIndex := 0;
@@ -1140,89 +1296,299 @@ begin
   LbMachine.Font.Color := clSuiteText;
 end;
 
-procedure TMultiPhysicsForm.BuildCircuitPage(S: TScrollBox);
-var
-  Y: Integer;
-begin
-  Station := TBoardStation.CreateStation(Self, S, Work, 44, Y);
-  Station.OnStatus := @BoardStatus;
-  Lbl(S, 'Circuito por netlist', 16, Y, 180, 20).Font.Style := [fsBold];
-  Btn(S, 'Ver placa', 206, Y - 6, 100, 28, sikEye, @BoardShowClick);
-  Dec(Y, 16);
-  Lbl(S, 'Netlist (estilo SPICE): R, C, L, V (DC ou SIN), I, D, M (NMOS), .tran passo fim, .probe nos', 16, Y + 44, 290, 36);
-  MmNetlist := TMemo.Create(Self);
-  MmNetlist.Parent := S;
-  MmNetlist.SetBounds(16, Y + 84, 290, 260);
-  MmNetlist.Font.Name := 'Consolas';
-  MmNetlist.ScrollBars := ssAutoBoth;
-  MmNetlist.Text := DEMO_NETLIST;
-  Btn(S, 'Resolver circuito', 16, Y + 352, 290, 32, sikPlay, @CircuitSolveClick);
-  Lbl(S, 'MNA com Newton-Raphson (diodo, NMOS) e transitorio trapezoidal. O transitorio parte de capacitores descarregados.',
-    16, Y + 394, 290, 60);
-end;
 
 procedure TMultiPhysicsForm.BoardStatus(const S: string);
 begin
   if (StatusLabel <> nil) and not FUpdating then SetStatus(S);
 end;
 
-procedure TMultiPhysicsForm.BoardShowClick(Sender: TObject);
-begin
-  ShowNetlist := False;
-  ShowStep(8);
-end;
 
 { placa (.mpcb, .lpcb) ou programa (.hex, firmware.msfw.json) }
 procedure TMultiPhysicsForm.OpenBoardFile(const FN: string);
+var
+  L: TStringList;
 begin
-  ShowNetlist := False;
-  ShowStep(8);
-  try
-    if IsBoardFile(FN) then Station.LoadBoard(FN) else Station.LoadProgram(FN);
-    Log.Lines.Add('Aberto na etapa Circuito: ' + FN);
-  except
-    on E: Exception do
-    begin
-      Log.Lines.Add('Erro ao abrir ' + FN + ': ' + E.Message);
-      SetStatus(E.Message);
-    end;
+  { com o teste de placa aberto, o arquivo entra nele }
+  if (FKind = tkBoard) and not Wizard.Visible then
+  begin
+    LoadTestFile(FN);
+    ShowStep(tsBoardCheck);
+    Exit;
   end;
+  L := TStringList.Create;
+  try
+    L.Add(FN);
+    StartTest(tkBoard, Date, ExtractFileName(FN), L, False);
+  finally
+    L.Free;
+  end;
+  if Station.HasBoard then ShowStep(tsBoardCheck);
 end;
 
-procedure TMultiPhysicsForm.BuildEnvironmentPage(S: TScrollBox);
+{ ---------------- fluido, tunel, corpo e casco ---------------- }
+
+procedure TMultiPhysicsForm.BuildFluidPage(S: TScrollBox);
 begin
-  CbEnv := Combo(S, 'Ambiente', 16, 44, 290);
+  CbEnv := Combo(S, 'Fluido', 16, 44, 140);
   CbEnv.Items.CommaText := 'Ar,Agua,Vacuo';
-  CbEnv.ItemIndex := 1;
-  CbEnv.OnChange := @EnvChange;
-  EdFlow := Num(S, 'Velocidade do fluido (m/s)', 16, 96, 140, -1e4, 1e4, 2, 3);
-  EdArea := Num(S, 'Area de referencia (m2)', 166, 96, 140, 0, 1e6, 1, 4);
-  EdVolume := Num(S, 'Volume deslocado (m3)', 16, 146, 140, 0, 1e6, 0.1, 4);
-  EdCd := Num(S, 'Coeficiente de arrasto', 166, 146, 140, 0, 10, 0.8, 3);
-  EdMass := Num(S, 'Massa do corpo (kg)', 16, 196, 140, 0, 1e9, 100, 2);
-  EdAltitude := Num(S, 'Altitude (m, atmosfera ISA)', 166, 196, 140, 0, 20000, 0, 0);
-  Btn(S, 'Atmosfera ISA na altitude', 16, 252, 290, 32, sikThermo, @ISAClick);
-  Btn(S, 'Estimar arrasto e empuxo', 16, 292, 290, 32, sikPulse, @EstimateClick);
-  Btn(S, 'Teste de flutuacao (volume informado)', 16, 332, 290, 32, sikTarget, @FloatTestClick);
-  Btn(S, 'Flutuacao da montagem (calado e GM)', 16, 372, 290, 32, sikAssembly, @AssemblyFlotationClick);
-  Lbl(S, 'Formulas reduzidas (pressao dinamica, arrasto Cd, empuxo hidrostatico): ESTIMATIVA, nao e CFD. ' +
-    'Acima de Mach 0,3 a hipotese incompressivel nao vale. A flutuacao da montagem usa a malha e as massas ' +
-    'das pecas: calado de equilibrio, centro de empuxo e altura metacentrica (inclinacao em torno de X).', 16, 414, 290, 120);
-  Lbl(S, 'Escoamento 3D (tunel de vento virtual)', 16, 540, 290, 20).Font.Style := [fsBold];
-  CbFlowDir := Combo(S, 'Direcao do escoamento', 16, 562, 140);
+  CbEnv.ItemIndex := 0;
+  CbEnv.OnChange := @FluidChange;
+  Reg(tsFluid, 'fluid', CbEnv);
+  EdAltitude := Num(S, 'Altitude (m, so ar)', 166, 44, 140, 0, 20000, 0, 0);
+  EdAltitude.OnChange := @FluidChange;
+  Reg(tsFluid, 'altitude_m', EdAltitude);
+  EdFlow := Num(S, 'Velocidade (m/s)', 16, 96, 140, -1e4, 1e4, 2, 3);
+  EdFlow.OnChange := @FluidChange;
+  Reg(tsFluid, 'speed_m_s', EdFlow);
+  LbFluid := Lbl(S, '', 16, 156, 290, 130);
+  LbFluid.Font.Color := clSuiteText;
+  Lbl(S, 'Altitude 0: ar a 20 C ao nivel do mar. Acima disso vale a atmosfera padrao (ISA). ' +
+    'Acima de Mach 0,3 o ar comprime e estas contas deixam de valer.', 16, 296, 290, 80);
+end;
+
+procedure TMultiPhysicsForm.BuildTunnelPage(S: TScrollBox);
+begin
+  CbFlowDir := Combo(S, 'Direcao do escoamento', 16, 44, 140);
   CbFlowDir.Items.CommaText := '+X,-X,+Y,-Y,+Z,-Z';
   CbFlowDir.ItemIndex := 0;
-  Lbl(S, 'Resolucao (celulas)', 166, 562, 140, 18);
+  CbFlowDir.OnChange := @FluidChange;
+  Reg(tsTunnel, 'flow_direction', CbFlowDir);
+  Lbl(S, 'Resolucao (celulas)', 166, 44, 140, 18);
   EdCFDRes := TSpinEdit.Create(Self);
+  EdCFDRes.Name := 'CFDResolution';
   EdCFDRes.Parent := S;
-  EdCFDRes.SetBounds(166, 581, 140, 26);
+  EdCFDRes.SetBounds(166, 63, 140, 26);
   EdCFDRes.MinValue := 24; EdCFDRes.MaxValue := 160; EdCFDRes.Value := 64;
-  Btn(S, 'Simular escoamento (CFD)', 16, 618, 290, 32, sikPlay, @CFDClick).SetLook(sbsSolid, clSuitePrimary, sikPlay);
-  Btn(S, 'Demonstracao: cilindro no vento', 16, 658, 290, 32, sikWand, @CFDDemoClick);
-  Lbl(S, 'Lattice Boltzmann D3Q19 com turbulencia de Smagorinsky numa grade em volta da malha. Usa o fluido e a ' +
-    'velocidade acima. Mostra trajetorias, cortes e pressao na superficie; calcula forca e Cd. Sempre ESTIMATIVA: ' +
-    'a grade nao resolve a camada limite e, com ar ou agua reais, simula um Reynolds menor que o fisico (o resumo ' +
-    'mostra os dois). Mais celulas = mais fiel e mais lento.', 16, 698, 290, 150);
+  EdCFDRes.OnChange := @FluidChange;
+  Reg(tsTunnel, 'cells', EdCFDRes);
+  EdTunnelSide := Num(S, 'Folga dos lados (x)', 16, 98, 140, 0.5, 3, 0.8, 1);
+  EdTunnelSide.OnChange := @FluidChange;
+  Reg(tsTunnel, 'side_margin', EdTunnelSide);
+  PageCFDBtn := Btn(S, 'Simular escoamento', 16, 158, 290, 36, sikPlay, @CFDClick);
+  PageCFDBtn.SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  LbTunnel := Lbl(S, 'Folga em tamanhos da peca. A caixa em volta aperta o escoamento e aumenta a forca. O resumo mostra o Cd medido e o ' +
+    'corrigido para ar livre. Folga maior aperta menos, mas pede mais celulas.', 16, 206, 290, 96);
+  Lbl(S, 'Lattice Boltzmann com turbulencia de Smagorinsky. Sempre ESTIMATIVA: a grade nao resolve a camada limite e ' +
+    'simula um Reynolds menor que o real (o resumo mostra os dois). Mais celulas = mais fiel e mais lento.', 16, 308, 290, 110);
+end;
+
+procedure TMultiPhysicsForm.BuildBodyPage(S: TScrollBox);
+begin
+  EdArea := Num(S, 'Area de frente (m2)', 16, 44, 140, 0, 1e6, 1, 4);
+  Reg(tsBody, 'area_m2', EdArea);
+  EdCd := Num(S, 'Coeficiente de arrasto', 166, 44, 140, 0, 10, 0.8, 3);
+  Reg(tsBody, 'cd', EdCd);
+  EdVolume := Num(S, 'Volume (m3)', 16, 94, 140, 0, 1e6, 0.1, 4);
+  Reg(tsBody, 'volume_m3', EdVolume);
+  EdMass := Num(S, 'Massa do corpo (kg)', 166, 94, 140, 0, 1e9, 100, 2);
+  Reg(tsBody, 'mass_kg', EdMass);
+  Btn(S, 'Calcular', 16, 152, 290, 34, sikPulse, @EstimateClick).SetLook(sbsSolid, clSuitePrimary, sikPulse);
+  LbBody := Lbl(S, '', 16, 198, 290, 170);
+  LbBody.Font.Color := clSuiteText;
+  Lbl(S, 'Cd tipicos: esfera 0,47; cubo 1,05; disco de frente 1,17; perfil fino 0,05. ' +
+    'Conta de formula: ESTIMATIVA. Para medir o Cd de uma peca use o teste Escoamento 3D.', 16, 376, 290, 90);
+end;
+
+procedure TMultiPhysicsForm.BuildFloatPage(S: TScrollBox);
+begin
+  Btn(S, 'Calcular de novo', 16, 44, 290, 34, sikPulse, @AssemblyFlotationClick).SetLook(sbsSolid, clSuitePrimary, sikPulse);
+  LbFloat := Lbl(S, '', 16, 90, 290, 250);
+  LbFloat.Font.Color := clSuiteText;
+  Lbl(S, 'Usa a malha e a massa das pecas. O casco inclina em torno do eixo X com o peso constante. Braco positivo ' +
+    'endireita; onde a curva cruza o zero o casco vira. Casco fechado e agua parada: ESTIMATIVA.', 16, 350, 290, 100);
+end;
+
+{ ---------------- fadiga e corrosao ---------------- }
+
+procedure TMultiPhysicsForm.BuildLifePages;
+var
+  S: TScrollBox;
+  I: Integer;
+begin
+  S := Boxes[tsLifeMaterial];
+  CbLifeMat := Combo(S, 'Material', 16, 44, 290);
+  for I := 0 to MaterialCount - 1 do CbLifeMat.Items.Add(MaterialByIndex(I).Name);
+  CbLifeMat.ItemIndex := FindMaterial('Aco carbono');
+  CbLifeMat.OnChange := @LifeMaterialChange;
+  Reg(tsLifeMaterial, 'material', CbLifeMat);
+  EdSu := Num(S, 'Ruptura (MPa)', 16, 96, 140, 1, 10000, 400, 1); Reg(tsLifeMaterial, 'su_mpa', EdSu);
+  EdLifeYield := Num(S, 'Escoamento (MPa)', 166, 96, 140, 1, 10000, 250, 1); Reg(tsLifeMaterial, 'yield_mpa', EdLifeYield);
+  EdSe := Num(S, 'Fadiga 1e6 cic (MPa)', 16, 146, 140, 0.1, 10000, 150, 1); Reg(tsLifeMaterial, 'se_mpa', EdSe);
+  EdThick := Num(S, 'Espessura (mm)', 166, 146, 140, 0.01, 10000, 10, 2); Reg(tsLifeMaterial, 'thickness_mm', EdThick);
+  CkLimit := TCheckBox.Create(Self);
+  CkLimit.Parent := S;
+  CkLimit.SetBounds(16, 200, 290, 22);
+  CkLimit.Caption := 'Tem limite de fadiga (acos e titanio)';
+  CkLimit.Checked := True;
+  Reg(tsLifeMaterial, 'has_limit', CkLimit);
+  Lbl(S, 'AMBIENTE', 16, 232, 290, 18).Font.Style := [fsBold];
+  EdTempC := Num(S, 'Temperatura (C)', 16, 252, 140, -50, 200, 25, 1); Reg(tsLifeMaterial, 'temperature_c', EdTempC);
+  EdHumid := Num(S, 'Umidade do ar (%)', 166, 252, 140, 0, 100, 40, 0); Reg(tsLifeMaterial, 'humidity_pct', EdHumid);
+  EdChloride := Num(S, 'Sal (0 = sem, 1 = mar)', 16, 302, 140, 0, 10, 0, 2); Reg(tsLifeMaterial, 'chloride', EdChloride);
+  EdAcid := Num(S, 'Acidez (0 = neutro)', 166, 302, 140, 0, 10, 0, 2); Reg(tsLifeMaterial, 'acidity', EdAcid);
+  EdCorrBase := Num(S, 'Corrosao (mm/ano)', 16, 352, 140, 0, 50, 0.1, 3); Reg(tsLifeMaterial, 'corrosion_mm_year', EdCorrBase);
+  Lbl(S, 'Ruptura e fadiga saem como sugestao pelo escoamento do material: confira na ficha do fornecedor. O limite de fadiga ' +
+    'deve ja considerar acabamento, tamanho e entalhe da peca.', 16, 410, 290, 90);
+
+  S := Boxes[tsLifeLoads];
+  Lbl(S, 'Tensao maxima e minima em cada ciclo e quantos ciclos por dia. Linha com zero ciclos e carga parada; ' +
+    'linha toda em zero nao conta.', 16, 44, 290, 56);
+  for I := 0 to 2 do
+  begin
+    EdLoad[I, 0] := Num(S, Format('%d: max (MPa)', [I + 1]), 16, 106 + I * 52, 90, -10000, 10000, IfThen(I = 0, 120, 0), 1);
+    EdLoad[I, 1] := Num(S, 'Min (MPa)', 114, 106 + I * 52, 90, -10000, 10000, 0, 1);
+    EdLoad[I, 2] := Num(S, 'Ciclos por dia', 212, 106 + I * 52, 94, 0, 1e9, IfThen(I = 0, 1000, 0), 0);
+    Reg(tsLifeLoads, Format('load%d_max', [I + 1]), EdLoad[I, 0]);
+    Reg(tsLifeLoads, Format('load%d_min', [I + 1]), EdLoad[I, 1]);
+    Reg(tsLifeLoads, Format('load%d_cycles_day', [I + 1]), EdLoad[I, 2]);
+  end;
+  CbLifeMode := Combo(S, 'Esforco', 16, 270, 180);
+  CbLifeMode.Items.CommaText := '"Tracao","Flexao de chapa"';
+  CbLifeMode.ItemIndex := 0;
+  Reg(tsLifeLoads, 'mode', CbLifeMode);
+  EdHorizon := Num(S, 'Prazo (anos)', 206, 270, 100, 1, 200, 20, 0);
+  Reg(tsLifeLoads, 'horizon_years', EdHorizon);
+  Lbl(S, 'A corrosao afina a peca e a tensao sobe: na tracao na mesma proporcao, na flexao com o quadrado. ' +
+    'A tensao maxima de uma peca sai do teste Resistencia de peca.', 16, 330, 290, 80);
+
+  S := Boxes[tsLifeResult];
+  LbLife := Lbl(S, '', 16, 44, 290, 330);
+  LbLife.Font.Color := clSuiteText;
+  Lbl(S, 'Curva S-N de Basquin, media corrigida por Goodman e dano somado por Miner. Sem ensaio do material: ESTIMATIVA.',
+    16, 384, 290, 60);
+  Btn(S, 'Exportar CSV', 16, 450, 140, 32, sikExport, @ChartCSVClick);
+end;
+
+{ ---------------- motor ---------------- }
+
+procedure TMultiPhysicsForm.BuildMotorPages;
+const
+  CAP: array[0..14] of string = ('Tensao da fonte (V)', 'Corrente maxima (A)', 'Resist. da fonte (ohm)',
+    'Resist. do motor (ohm)', 'Indutancia (mH)', 'Constante Kt = Ke', 'Inercia motor (kg m2)', 'Atrito (N m s)',
+    'Calor do motor (C/W)', 'Massa termica (J/C)', 'Inercia da carga (kg m2)', 'Torque da carga (N m)',
+    'Velocidade (rad/s)', 'Ganho P', 'Ganho I');
+  KEYS: array[0..14] of string = ('supply_v', 'max_current_a', 'supply_ohm', 'motor_ohm', 'inductance_mh', 'kt',
+    'motor_inertia', 'viscous_friction', 'rth', 'cth', 'load_inertia', 'load_torque', 'setpoint', 'kp', 'ki');
+  DEF: array[0..14] of Double = (24, 10, 0.05, 2, 0, 0.08, 0.002, 0.001, 2, 100, 0.01, 0, 100, 0.02, 0.01);
+var
+  S: TScrollBox;
+  I: Integer;
+begin
+  S := Boxes[tsMotor];
+  for I := 0 to 14 do
+  begin
+    EdM[I] := Num(S, CAP[I], 16 + (I mod 2) * 150, 44 + (I div 2) * 50, 140, IfThen(I in [2, 4, 7, 11, 13, 14], 0, 0.00001), 1e6,
+      DEF[I], IfThen(I in [0, 1, 9, 12], 2, 5));
+    if I = 11 then EdM[I].MinValue := -1e6;
+    Reg(tsMotor, KEYS[I], EdM[I]);
+  end;
+  Lbl(S, 'Fonte, ponte PWM, motor DC, carga e controlador PI. Os dados do motor estao na ficha dele; ' +
+    'indutancia zero despreza o atraso da corrente.', 16, 452, 290, 70);
+
+  S := Boxes[tsMotorRun];
+  Btn(S, 'Ligar', 16, 44, 92, 32, sikPlay, @RuntimeStartClick);
+  Btn(S, 'Pausar', 115, 44, 92, 32, sikPause, @RuntimePauseClick);
+  Btn(S, 'Zerar', 214, 44, 92, 32, sikUndo, @RuntimeStopClick);
+  LbRuntime := Lbl(S, '', 16, 88, 290, 130);
+  LbRuntime.Font.Color := clSuiteText;
+  CbMotorFault := Combo(S, 'Falha', 16, 226, 180);
+  CbMotorFault.Items.CommaText := '"Fonte cai para a metade","Eixo pesado (carga x10)","Sensor de velocidade solto","PWM preso em 100%"';
+  CbMotorFault.ItemIndex := 0;
+  Btn(S, 'Causar', 206, 242, 100, 32, sikFlame, @MotorFaultClick);
+  Btn(S, 'Desfazer falhas', 16, 282, 290, 32, sikClose, @MotorPreset);
+  Btn(S, 'Exportar CSV', 16, 324, 140, 32, sikExport, @ChartCSVClick);
+  Btn(S, 'Perdas -> termica', 166, 324, 140, 32, sikThermo, @RuntimeToFEMClick);
+  Lbl(S, 'As falhas entram com o motor rodando. "Perdas -> termica" abre um teste termico com o calor do motor neste instante. ' +
+    'Modelo reduzido: ESTIMATIVA.', 16, 366, 290, 80);
+end;
+
+{ ---------------- maquina CNC ---------------- }
+
+procedure TMultiPhysicsForm.BuildCNCPages;
+const
+  CAP: array[0..7] of string = ('Inicio do curso (mm)', 'Fim do curso (mm)', 'Zero da peca (mm)', 'Velocidade maxima (mm/min)',
+    'Aceleracao (mm/s2)', 'Torque do motor (N m)', 'Velocidade sem torque (mm/min)', 'Torque da carga (N m)');
+  KEYS: array[0..7] of string = ('min', 'max', 'zero', 'max_speed', 'accel', 'torque', 'no_load_speed', 'load_torque');
+var
+  S: TScrollBox;
+  I, K: Integer;
+  D: TCNCSetup;
+  V: Double;
+begin
+  D := DefaultCNCSetup;
+  S := Boxes[tsAxes];
+  for K := 0 to 2 do Lbl(S, CNC_AXIS[K], 16 + K * 98, 44, 90, 18).Font.Style := [fsBold];
+  for I := 0 to 7 do
+  begin
+    Lbl(S, CAP[I], 16, 64 + I * 50, 290, 18);
+    for K := 0 to 2 do
+    begin
+      case I of
+        0: V := D.Axes[K].MinMM;
+        1: V := D.Axes[K].MaxMM;
+        2: V := D.Offset[K];
+        3: V := D.Axes[K].MaxSpeed;
+        4: V := D.Axes[K].Accel;
+        5: V := D.Axes[K].Torque;
+        6: V := D.Axes[K].NoLoadSpeed;
+        else V := D.Axes[K].LoadTorque;
+      end;
+      EdAxis[K, I] := Num(S, '', 16 + K * 98, 64 + I * 50, 90, IfThen(I <= 2, -1e5, 0), 1e6, V, IfThen(I in [5, 7], 3, 1));
+      Reg(tsAxes, LowerCase(CNC_AXIS[K]) + '_' + KEYS[I], EdAxis[K, I]);
+    end;
+  end;
+  Lbl(S, 'Zero da peca: onde fica, na maquina, o ponto X0 Y0 Z0 do programa.', 16, 470, 290, 40);
+
+  S := Boxes[tsProgram];
+  Btn(S, 'Abrir G-code...', 16, 44, 290, 32, sikFolder, @OpenTextClick);
+  MmGCode := TMemo.Create(Self);
+  MmGCode.Name := 'GCodeMemo';
+  MmGCode.Clear;
+  MmGCode.Parent := S;
+  MmGCode.SetBounds(16, 86, 290, 460);
+  MmGCode.Font.Name := 'Consolas';
+  MmGCode.ScrollBars := ssAutoBoth;
+  MmGCode.WordWrap := False;
+  Reg(tsProgram, 'gcode', MmGCode);
+
+  S := Boxes[tsProgramCheck];
+  LbCheck := Lbl(S, '', 16, 44, 290, 170);
+  LbCheck.Font.Color := clSuiteText;
+  LsIssues := TListBox.Create(Self);
+  LsIssues.Name := 'CNCIssues';
+  LsIssues.Parent := S;
+  LsIssues.SetBounds(16, 220, 290, 220);
+  LsIssues.OnClick := @IssueClick;
+  Btn(S, 'Verificar de novo', 16, 450, 290, 32, sikSearch, @CheckProgramClick);
+  Lbl(S, 'Azul: corte. Verde: movimento rapido. Vermelho: linha com erro. A caixa e o curso da maquina. ' +
+    'E so calculo: nada e enviado para a maquina.', 16, 492, 290, 70);
+end;
+
+{ ---------------- netlist ---------------- }
+
+procedure TMultiPhysicsForm.BuildNetPages;
+var
+  S: TScrollBox;
+begin
+  S := Boxes[tsNetlist];
+  Btn(S, 'Abrir netlist...', 16, 44, 290, 32, sikFolder, @OpenTextClick);
+  MmNetlist := TMemo.Create(Self);
+  MmNetlist.Name := 'NetlistMemo';
+  MmNetlist.Clear;
+  MmNetlist.Parent := S;
+  MmNetlist.SetBounds(16, 86, 290, 300);
+  MmNetlist.Font.Name := 'Consolas';
+  MmNetlist.ScrollBars := ssAutoBoth;
+  MmNetlist.WordWrap := False;
+  Reg(tsNetlist, 'netlist', MmNetlist);
+  Lbl(S, 'R, C, L, V, I (DC, SIN, PULSE, AC), D, Q, M, E, S e .model. Uma analise por vez: ' +
+    '.tran passo fim, .dc fonte inicio fim passo ou .ac dec pontos inicio fim. .probe escolhe os nos do grafico.', 16, 394, 290, 90);
+
+  S := Boxes[tsNetResult];
+  Btn(S, 'Resolver circuito', 16, 44, 290, 34, sikPlay, @CircuitSolveClick).SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  LbNet := Lbl(S, '', 16, 90, 290, 380);
+  LbNet.Font.Color := clSuiteText;
+  Btn(S, 'Exportar CSV', 16, 480, 140, 32, sikExport, @ChartCSVClick);
 end;
 
 { ---------------- utilidades ---------------- }
@@ -1232,26 +1598,630 @@ begin
   StatusLabel.Caption := S;
 end;
 
-procedure TMultiPhysicsForm.ShowStep(I: Integer);
+{ ---------------- teste aberto e suas etapas ---------------- }
+
+procedure TMultiPhysicsForm.Reg(Step: TTestStep; const Key: string; C: TControl);
 var
-  K: Integer;
+  I: Integer;
 begin
-  FStep := I;
-  for K := 0 to STEP_COUNT - 1 do
-    if K = I then Nav[K].SetLook(sbsSolid, clSuitePrimary, StepIcon(K))
-    else Nav[K].SetLook(sbsSoft, clSuitePrimary, StepIcon(K));
-  Pages.ActivePageIndex := I;
-  Station.Center.Visible := (I = 8) and not ShowNetlist;
-  Chart.Visible := (I in [6, 7]) or ((I = 8) and ShowNetlist);
-  View.Visible := not (I in [6, 7, 8]);
+  { chave repetida faria um teste ler o campo de outro }
+  for I := 0 to High(FInputs) do if FInputs[I].Key = Key then raise Exception.Create('campo repetido: ' + Key);
+  SetLength(FInputs, Length(FInputs) + 1);
+  FInputs[High(FInputs)].Key := Key;
+  FInputs[High(FInputs)].Control := C;
+  FInputs[High(FInputs)].Step := Step;
+end;
+
+procedure TMultiPhysicsForm.CollectInputs(L: TStrings);
+var
+  I: Integer;
+  C: TControl;
+  V: string;
+begin
+  L.Clear;
+  for I := 0 to High(FInputs) do
+  begin
+    if (L = P.Inputs) and not HasStep(FSteps, FInputs[I].Step) then Continue;
+    C := FInputs[I].Control;
+    if C is TFloatSpinEdit then V := FloatToStr(TFloatSpinEdit(C).Value, InvariantFS)
+    else if C is TSpinEdit then V := IntToStr(TSpinEdit(C).Value)
+    else if C is TComboBox then V := TComboBox(C).Text
+    else if C is TCheckBox then V := IfThen(TCheckBox(C).Checked, '1', '0')
+    else if C is TMemo then
+      V := StringReplace(StringReplace(TrimRight(TMemo(C).Lines.Text), #13#10, #10, [rfReplaceAll]), #10, '\n', [rfReplaceAll])
+    else Continue;
+    L.Add(FInputs[I].Key + '=' + V);
+  end;
+  { placa ou programa trocados pelos botoes da etapa }
+  if (L = P.Inputs) and (FKind = tkBoard) and Station.HasBoard and (Station.Board.FileName <> '') and
+    (P.TestFiles.IndexOf(Station.Board.FileName) < 0) then
+  begin
+    for I := P.TestFiles.Count - 1 downto 0 do if not IsFirmwareFile(P.TestFiles[I]) then P.TestFiles.Delete(I);
+    P.TestFiles.Insert(0, Station.Board.FileName);
+  end;
+  if (L = P.Inputs) and (FKind = tkBoard) and (Station.ProgramFile <> '') and (P.TestFiles.IndexOf(Station.ProgramFile) < 0) then
+  begin
+    { firmware.msfw.json aponta para o .hex: fica o .json }
+    for I := P.TestFiles.Count - 1 downto 0 do
+      if SameText(ExtractFileExt(P.TestFiles[I]), '.hex') then P.TestFiles.Delete(I);
+    if P.TestFiles.Count = 1 then P.TestFiles.Add(Station.ProgramFile);
+  end;
+end;
+
+procedure TMultiPhysicsForm.ApplyInputs(L: TStrings);
+var
+  I, K: Integer;
+  C: TControl;
+  V: string;
+  D: Double;
+  Old: Boolean;
+begin
+  Old := FUpdating;
+  FUpdating := True;
+  try
+    for I := 0 to High(FInputs) do
+    begin
+      K := L.IndexOfName(FInputs[I].Key);
+      if K < 0 then Continue;
+      V := L.ValueFromIndex[K];
+      C := FInputs[I].Control;
+      if C is TFloatSpinEdit then begin if TryStrToFloat(V, D, InvariantFS) then TFloatSpinEdit(C).Value := D; end
+      else if C is TSpinEdit then TSpinEdit(C).Value := StrToIntDef(V, TSpinEdit(C).Value)
+      else if C is TComboBox then begin if TComboBox(C).Items.IndexOf(V) >= 0 then TComboBox(C).ItemIndex := TComboBox(C).Items.IndexOf(V); end
+      else if C is TCheckBox then TCheckBox(C).Checked := V = '1'
+      else if C is TMemo then TMemo(C).Text := StringReplace(V, '\n', LineEnding, [rfReplaceAll]);
+    end;
+  finally
+    FUpdating := Old;
+  end;
+  EnvChange(nil);
+end;
+
+procedure TMultiPhysicsForm.MarkSaved;
+begin
+  CollectInputs(P.Inputs);
+  SavedState := P.ToJSON;
+  P.Modified := False;
+end;
+
+function TMultiPhysicsForm.IsModified: Boolean;
+begin
+  CollectInputs(P.Inputs);
+  Result := P.ToJSON <> SavedState;
+end;
+
+function TMultiPhysicsForm.DiscardOk: Boolean;
+begin
+  Result := (FKind = tkNone) or not IsModified or
+    (MessageDlg('MultiPhysics', 'Descartar as alteracoes do teste atual?', mtConfirmation, [mbYes, mbNo], 0) = mrYes);
+end;
+
+{ troca pecas e condicoes sem perder a identificacao do teste }
+procedure TMultiPhysicsForm.ReplaceModel(const State: string);
+var
+  Kind, Desc, Nm, FN, Fs, Ins: string;
+  D: TDateTime;
+begin
+  Kind := P.TestKind; Desc := P.TestDescription; Nm := P.Name; FN := P.FileName; D := P.TestDate;
+  Fs := P.TestFiles.Text; Ins := P.Inputs.Text;
+  P.FromJSON(State);
+  P.TestKind := Kind; P.TestDescription := Desc; P.Name := Nm; P.FileName := FN; P.TestDate := D;
+  P.TestFiles.Text := Fs; P.Inputs.Text := Ins;
+end;
+
+procedure TMultiPhysicsForm.AddTestFile(const FN: string);
+begin
+  if P.TestFiles.IndexOf(FN) < 0 then P.TestFiles.Add(FN);
+end;
+
+procedure TMultiPhysicsForm.ShowWizard(AShow: Boolean);
+begin
+  if AShow then Wizard.CanCancel := FKind <> tkNone;
+  Wizard.Visible := AShow;
+  Toolbar.Visible := not AShow;
+  Toolbar.Top := Header.Height;
+  Footer.Visible := not AShow;
+  Sidebar.Visible := not AShow;
+  Pages.Visible := not AShow;
+  Work.Visible := not AShow;
+  Badge.Visible := not AShow;
+  NextBtn.Visible := not AShow;
+  BackBtn.Visible := not AShow;
+end;
+
+{ mostra as etapas do tipo escolhido }
+procedure TMultiPhysicsForm.EnterTest(Kind: TTestKind);
+var
+  S: TTestStep;
+  Mech: Boolean;
+begin
+  FKind := Kind;
+  P.TestKind := TEST_INFO[Kind].Code;
+  FSteps := StepsOf(Kind, P.PartCount > 1);
+  for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(Kind, S));
+  LbKind.Caption := SuiteTr(TEST_INFO[Kind].Title) + LineEnding + SuiteTr(TEST_INFO[Kind].Description);
+  Mech := Kind = tkThermoMech;
+  EdStressFree.Visible := Mech; LbStressFree.Visible := Mech;
+  EdModes.Visible := Kind = tkModal; LbModes.Visible := Kind = tkModal;
+  CbCutAxis.Visible := Kind = tkCFD; EdCutPos.Visible := Kind = tkCFD;
+  LbCut.Visible := Kind = tkCFD; LbCutPos.Visible := Kind = tkCFD;
+  Tree.Visible := IsPartsKind(Kind);
+  Chart.Clear;
+  Chart.Title := '';
+  FResultText := '';
+  FillBCKinds;
+  ShowWizard(False);
+end;
+
+procedure TMultiPhysicsForm.StartTest(Kind: TTestKind; ADate: TDateTime; const Desc: string; Files: TStrings; Example: Boolean);
+var
+  I, Pass: Integer;
+begin
+  RuntimeTimer.Enabled := False;
+  HistoryLoading := True;
+  try
+    View.SetMesh(nil);
+    View.Message := '';
+    P.Clear;
+    Run.Mesh.Clear;
+    HasResult := False;
+    HasCFD := False;
+    SetBadge('Sem resultado', clSuiteFaint);
+    Log.Clear;
+    SetStatus('');
+    Station.CloseAll;
+    Machine.Clear;
+    EdPartID.Text := '';
+    ApplyInputs(DefaultInputs);
+    P.TestKind := TEST_INFO[Kind].Code;
+    P.TestDate := ADate;
+    P.TestDescription := Desc;
+    P.Name := TEST_INFO[Kind].Title + ' ' + FormatDateTime('yyyy-mm-dd', ADate);
+    if NewDestination <> '' then
+    begin
+      P.FileName := NewDestination;
+      P.Name := ChangeFileExt(ExtractFileName(NewDestination), '');
+    end;
+    if Kind in [tkCFD, tkDrag] then CbEnv.ItemIndex := 0;
+    if Kind = tkFloat then CbEnv.ItemIndex := 1;
+    EnvChange(nil);
+    EnterTest(Kind);
+    if Example then LoadExample(Kind);
+    if Files <> nil then
+      { a placa antes do programa }
+      for Pass := 0 to 1 do
+        for I := 0 to Files.Count - 1 do
+          if SameText(ExtractFileExt(Files[I]), '.hex') = (Pass = 1) then LoadTestFile(Files[I]);
+  finally
+    HistoryLoading := False;
+  end;
+  RefreshAll;
+  if P.PartCount > 0 then MeshClick(nil);
+  ApplyPendingHeat;
+  ResetHistory;
+  if NewDestination <> '' then SavedState := '';
+  NewDestination := '';
+  RefreshTree;
+  ShowStep(FSteps[1]);
+end;
+
+procedure TMultiPhysicsForm.WizardStart(Sender: TObject);
+begin
+  if not DiscardOk then Exit;
+  StartTest(Wizard.Kind, Wizard.TestDate, Wizard.Description, Wizard.Files, Wizard.UseExample);
+end;
+
+procedure TMultiPhysicsForm.WizardOpen(Sender: TObject);
+begin
+  OpenClick(nil);
+end;
+
+procedure TMultiPhysicsForm.WizardCancel(Sender: TObject);
+begin
+  PendingHeat := 0;
+  ShowWizard(False);
+  ShowStep(FStep);
+end;
+
+procedure TMultiPhysicsForm.LangChange(Sender: TObject);
+var
+  S: TTestStep;
+begin
+  if FKind = tkNone then Exit;
+  for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(FKind, S));
+  LbKind.Caption := SuiteTr(TEST_INFO[FKind].Title) + LineEnding + SuiteTr(TEST_INFO[FKind].Description);
+  UpdateNav;
+end;
+
+procedure TMultiPhysicsForm.TestDataChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  P.Name := EdProjectName.Text;
+  P.TestDate := EdTestDate.Date;
+  P.TestDescription := Trim(MmTestDesc.Text);
+  UpdateNav;
+end;
+
+procedure TMultiPhysicsForm.StressFreeChange(Sender: TObject);
+begin
+  if FUpdating or HistoryLoading then Exit;
+  P.StressFreeTemp := EdStressFree.Value;
+  RefreshTree;
+end;
+
+procedure TMultiPhysicsForm.LoadTestFile(const FN: string);
+var
+  Ext: string;
+  Draft: TPhysicsProject;
+begin
+  Ext := LowerCase(ExtractFileExt(FN));
+  try
+    if Ext = '.massembly' then ImportAssemblyFile(FN)
+    else if Ext = MPHYS_EXT then
+    begin
+      Draft := TPhysicsProject.Create;
+      try
+        Draft.LoadFromFile(FN);
+        ReplaceModel(Draft.ToJSON(False));
+      finally
+        Draft.Free;
+      end;
+      AddTestFile(FN);
+      RefreshAll;
+    end
+    else if FKind = tkBoard then
+    begin
+      if IsBoardFile(FN) then Station.LoadBoard(FN) else Station.LoadProgram(FN);
+      AddTestFile(FN);
+    end
+    else if FKind = tkCNC then begin MmGCode.Lines.LoadFromFile(FN); AddTestFile(FN); end
+    else if FKind = tkNetlist then begin MmNetlist.Lines.LoadFromFile(FN); AddTestFile(FN); end;
+    Log.Lines.Add('Arquivo do teste: ' + FN);
+  except
+    on E: Exception do
+    begin
+      Log.Lines.Add('Erro ao abrir ' + FN + ': ' + E.Message);
+      SetStatus(E.Message);
+    end;
+  end;
+  LsTestFiles.Items.Assign(P.TestFiles);
+end;
+
+{ placa de exemplo: ao lado do programa instalado ou na arvore do projeto }
+function TMultiPhysicsForm.BoardExampleFile: string;
+const
+  REL = 'projects/samples/arduino/01_semaforo/semaforo.mpcb';
+var
+  Base: string;
+  I: Integer;
+begin
+  Base := ExtractFilePath(ParamStr(0));
+  for I := 0 to 4 do
+  begin
+    Result := IncludeTrailingPathDelimiter(Base) + SetDirSeparators(REL);
+    if FileExists(Result) then Exit;
+    Base := ExtractFileDir(ExcludeTrailingPathDelimiter(Base));
+    if Base = '' then Break;
+  end;
+  Result := '';
+end;
+
+procedure TMultiPhysicsForm.LoadExample(Kind: TTestKind);
+var
+  Part: TPhysicsPart;
+  B: TBoundaryCondition;
+
+  procedure Add(const ID, Nm, Mat: string; const Prim: TGeoPrimitive);
+  begin
+    Part := TPhysicsPart.Create;
+    Part.ID := ID; Part.Name := Nm;
+    Part.Material := MaterialByIndex(FindMaterial(Mat));
+    Part.AddPrimitive(Prim);
+    P.AddPart(Part);
+  end;
+
+begin
+  P.Settings.MeshSize := 0.005;
+  case Kind of
+    tkStatic, tkThermal, tkThermoMech, tkModal:
+      begin
+        Add('VIGA', 'Viga de aco 200 x 10 x 20 mm', 'Aco carbono', BoxPrim('b', V3(0, 0, 0), V3(0.2, 0.01, 0.02)));
+        if Kind <> tkThermal then P.AddBC(NewBC('Engaste', 'VIGA', 'xmin', bkFixed));
+        if Kind in [tkStatic, tkThermoMech] then
+        begin
+          B := NewBC('Carga na ponta', 'VIGA', 'xmax', bkForce); B.Z := -100; P.AddBC(B);
+        end;
+        if Kind in [tkThermal, tkThermoMech] then
+        begin
+          B := NewBC('Base quente', 'VIGA', 'xmin', bkTemperature); B.Value := 80; P.AddBC(B);
+          B := NewBC('Ar ambiente', 'VIGA', '', bkConvection); B.Value := 15; B.Value2 := 20; P.AddBC(B);
+        end;
+      end;
+    tkContact:
+      begin
+        Add('BASE', 'Base de aco 120 x 80 x 10 mm', 'Aco carbono', BoxPrim('b', V3(0, 0, 0), V3(0.12, 0.08, 0.01)));
+        Add('COLUNA', 'Coluna de aluminio 20 x 20 x 100 mm', 'Aluminio', BoxPrim('c', V3(0.05, 0.03, 0.01), V3(0.02, 0.02, 0.1)));
+        P.AddBC(NewBC('Base presa', 'BASE', 'zmin', bkFixed));
+        B := NewBC('Empurrao no topo', 'COLUNA', 'zmax', bkForce); B.X := 100; P.AddBC(B);
+        DetectContacts(P, 0.0002, nil);
+        P.Settings.MeshSize := 0.008;
+      end;
+    tkCFD:
+      begin
+        Add('CILINDRO', 'Cilindro D 100 x 120 mm', 'Aco carbono', CylPrim('c', 'Z', V3(0, 0, 0), 0.05, 0.12));
+        P.Settings.MeshSize := 0.01;
+      end;
+    tkFloat:
+      begin
+        Add('CASCO', 'Bloco de madeira 1000 x 400 x 200 mm', 'Madeira generica', BoxPrim('b', V3(0, -0.2, 0), V3(1, 0.4, 0.2)));
+        P.Settings.MeshSize := 0.05;
+      end;
+    tkCNC: MmGCode.Text := DEMO_GCODE;
+    tkNetlist: MmNetlist.Text := DEMO_NETLIST;
+    tkBoard:
+      if BoardExampleFile <> '' then
+      begin
+        LoadTestFile(BoardExampleFile);
+        LoadTestFile(ChangeFileExt(BoardExampleFile, '.hex'));
+      end;
+  end;
+end;
+
+{ calor do motor levado para a primeira peca do teste termico }
+procedure TMultiPhysicsForm.ApplyPendingHeat;
+var
+  B: TBoundaryCondition;
+begin
+  if (PendingHeat <= 0) or not (FKind in [tkThermal, tkThermoMech]) or (P.PartCount = 0) then Exit;
+  B := NewBC('Perdas do motor', P.Part(0).ID, '', bkHeatPower);
+  B.Value := PendingHeat;
+  P.AddBC(B);
+  Log.Lines.Add(Format('Perdas do motor: %.3f W em %s', [PendingHeat, P.Part(0).ID]));
+  PendingHeat := 0;
+  RefreshBCList;
+  RefreshTree;
+end;
+
+function TMultiPhysicsForm.FEMKind: TAnalysisKind;
+begin
+  case FKind of
+    tkThermal: Result := akThermal;
+    tkThermoMech: Result := akThermoMechanical;
+    tkModal: Result := akModal;
+    else Result := akStatic;
+  end;
+end;
+
+{ so as condicoes que o tipo de teste usa; e as que o arquivo ja tiver }
+procedure TMultiPhysicsForm.FillBCKinds;
+var
+  K: TBoundaryKind;
+  Kinds: TBoundaryKinds;
+  I: Integer;
+  Old: string;
+const
+  ORDER: array[0..8] of TBoundaryKind = (bkFixed, bkDisplacement, bkForce, bkPressure, bkGravity, bkTemperature,
+    bkHeatFlux, bkConvection, bkHeatPower);
+begin
+  Kinds := AllowedBC(FKind);
+  for I := 0 to P.BCCount - 1 do Include(Kinds, P.BC(I).Kind);
+  Old := CbBCKind.Text;
+  CbBCKind.Items.Clear;
+  FBCKinds := nil;
+  for K in ORDER do
+    if K in Kinds then
+    begin
+      SetLength(FBCKinds, Length(FBCKinds) + 1);
+      FBCKinds[High(FBCKinds)] := K;
+      CbBCKind.Items.Add(BoundaryKindName(K));
+    end;
+  CbBCKind.ItemIndex := Max(0, CbBCKind.Items.IndexOf(Old));
+  UpdateBCUnits;
+end;
+
+function TMultiPhysicsForm.StepIndex: Integer;
+begin
+  for Result := 0 to High(FSteps) do if FSteps[Result] = FStep then Exit;
+  Result := 0;
+end;
+
+{ o que falta para a etapa valer; '' = pronta }
+function TMultiPhysicsForm.StepProblem(S: TTestStep): string;
+var
+  I: Integer;
+  L: TStringList;
+  Loads: Boolean;
+begin
+  Result := '';
+  case S of
+    tsParts:
+      begin
+        Result := 'adicione ou importe ao menos uma peca';
+        for I := 0 to P.PartCount - 1 do if not P.Part(I).Suppressed then Exit('');
+      end;
+    tsContacts:
+      if (FKind = tkContact) and (P.ContactCount = 0) then Result := 'detecte os contatos entre as pecas';
+    tsLoads:
+      begin
+        ApplySettingsFromUI;
+        L := TStringList.Create;
+        try
+          if not P.Validate(L) then Exit(L[0]);
+        finally
+          L.Free;
+        end;
+        if FKind = tkModal then
+        begin
+          for I := 0 to P.BCCount - 1 do if P.BC(I).Kind in [bkFixed, bkDisplacement] then Exit;
+          Exit('fixe ao menos uma face');
+        end;
+        if FKind in [tkStatic, tkContact] then
+        begin
+          Loads := False;
+          for I := 0 to P.BCCount - 1 do
+            Loads := Loads or (P.BC(I).Kind in [bkForce, bkPressure, bkGravity]) or
+              ((P.BC(I).Kind = bkDisplacement) and (Abs(P.BC(I).X) + Abs(P.BC(I).Y) + Abs(P.BC(I).Z) > 0));
+          if not Loads then Result := 'inclua uma forca, pressao, gravidade ou deslocamento';
+        end;
+      end;
+    tsMesh: if Run.Mesh.ElemCount = 0 then Result := 'gere a malha';
+    tsSolve: if not HasResult then Result := 'clique em Analisar';
+    tsFluid:
+      if (FKind = tkFloat) and (Scenario.Environment.Density <= 0) then Result := 'escolha um fluido com densidade'
+      else if FKind = tkCFD then
+      begin
+        if Scenario.Environment.Density <= 0 then Result := 'vacuo nao tem escoamento: escolha ar ou agua'
+        else if EdFlow.Value = 0 then Result := 'informe a velocidade do fluido';
+      end;
+    tsTunnel: if not HasCFD then Result := 'clique em Simular';
+    tsAxes:
+      for I := 0 to 2 do
+        if EdAxis[I, 1].Value <= EdAxis[I, 0].Value then Result := 'o fim do curso deve ser maior que o inicio no eixo ' + CNC_AXIS[I];
+    tsProgram: if Trim(MmGCode.Text) = '' then Result := 'abra ou digite o G-code';
+    tsBoardFile: if not Station.HasBoard then Result := 'abra a placa';
+    tsNetlist: if Trim(MmNetlist.Text) = '' then Result := 'abra ou digite a netlist';
+  end;
+end;
+
+procedure TMultiPhysicsForm.UpdateNav;
+var
+  I, Bad: Integer;
+begin
+  if (Wizard = nil) or (FKind = tkNone) then Exit;
+  Bad := Length(FSteps);
+  for I := High(FSteps) downto 0 do if StepProblem(FSteps[I]) <> '' then Bad := I;
+  for I := 0 to MAX_STEPS - 1 do
+  begin
+    Nav[I].Visible := I <= High(FSteps);
+    if not Nav[I].Visible then Continue;
+    Nav[I].Caption := Format('%d  %s', [I + 1, SuiteTr(StepTitle(FKind, FSteps[I]))]);
+    if FSteps[I] = FStep then Nav[I].SetLook(sbsSolid, clSuitePrimary, StepIcon(FSteps[I]))
+    else if I > Bad then Nav[I].SetLook(sbsOutline, clSuiteNeutral, StepIcon(FSteps[I]))
+    else if I < StepIndex then Nav[I].SetLook(sbsSoft, clSuiteSuccess, StepIcon(FSteps[I]))
+    else Nav[I].SetLook(sbsSoft, clSuitePrimary, StepIcon(FSteps[I]));
+  end;
+  Tree.Top := 60 + 37 * Length(FSteps) + 12;
+  Tree.Height := Max(80, Sidebar.ClientHeight - Tree.Top - 12);
+  LbTest.Caption := SuiteTr(TEST_INFO[FKind].Title);
+  LbTestDate.Caption := FormatDateTime('dd/mm/yyyy', P.TestDate);
+  BackBtn.Enabled := (StepIndex > 0) and not FBusy;
+  if FBusy then
+  begin
+    NextBtn.Caption := SuiteTr('Cancelar');
+    NextBtn.SetLook(sbsSolid, clSuiteDanger, sikStop);
+  end
+  else if (FStep = tsSolve) and not HasResult then
+  begin
+    NextBtn.Caption := SuiteTr('Analisar');
+    NextBtn.SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  end
+  else if (FStep = tsTunnel) and not HasCFD then
+  begin
+    NextBtn.Caption := SuiteTr('Simular');
+    NextBtn.SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  end
+  else if StepIndex = High(FSteps) then
+  begin
+    NextBtn.Caption := SuiteTr('Relatorio');
+    NextBtn.SetLook(sbsSolid, clSuiteSuccess, sikFile);
+  end
+  else
+  begin
+    NextBtn.Caption := SuiteTr('Avancar');
+    NextBtn.SetLook(sbsSolid, clSuitePrimary, sikArrowRight);
+  end;
+  if FStep = tsSolve then
+    LbReady.Caption := Format('%s: %d peca(s), %d condicao(oes), malha de %d nos.', [SuiteTr(TEST_INFO[FKind].Title),
+      P.PartCount, P.BCCount, Run.Mesh.NodeCount]);
+end;
+
+{ clique do usuario: nao pula etapa incompleta }
+procedure TMultiPhysicsForm.GoStep(S: TTestStep);
+var
+  I: Integer;
+  Msg: string;
+begin
+  if FBusy then Exit;
+  for I := 0 to High(FSteps) do
+  begin
+    if FSteps[I] = S then Break;
+    Msg := StepProblem(FSteps[I]);
+    if Msg = '' then Continue;
+    { malha some ao desfazer: refaz sem incomodar }
+    if FSteps[I] = tsMesh then
+    begin
+      MeshClick(nil);
+      if StepProblem(tsMesh) = '' then Continue;
+    end;
+    if FSteps[I] <> FStep then ShowStep(FSteps[I]);
+    SetStatus(SuiteTr(StepTitle(FKind, FSteps[I])) + ': ' + SuiteTr(Msg) + '.');
+    Exit;
+  end;
+  ShowStep(S);
+end;
+
+procedure TMultiPhysicsForm.NextClick(Sender: TObject);
+begin
+  if FBusy or ((FStep = tsSolve) and not HasResult) then
+  begin
+    if not FBusy and (StepProblem(tsLoads) <> '') then GoStep(tsSolve) else SolveClick(nil);
+  end
+  else if (FStep = tsTunnel) and not HasCFD then StartCFD(False)
+  else if StepIndex = High(FSteps) then ReportClick(nil)
+  else GoStep(FSteps[StepIndex + 1]);
+end;
+
+procedure TMultiPhysicsForm.BackClick(Sender: TObject);
+begin
+  if StepIndex > 0 then ShowStep(FSteps[StepIndex - 1]);
+end;
+
+function TMultiPhysicsForm.CenterControl: TWinControl;
+begin
+  if Station.Center.Visible then Result := Station.View
+  else if View.Visible then Result := View
+  else Result := Chart;
+end;
+
+procedure TMultiPhysicsForm.SetTestResult(const S: string);
+begin
+  FResultText := S;
+  SetBadge(TEST_INFO[FKind].Title + ': ESTIMATIVA', clSuiteWarning);
+end;
+
+procedure TMultiPhysicsForm.ShowStep(S: TTestStep);
+begin
+  if FKind = tkNone then Exit;
+  if not HasStep(FSteps, S) then S := FSteps[0];
+  FStep := S;
+  Sidebar.Visible := True; Pages.Visible := True;
+  Pages.ActivePageIndex := Ord(S);
+  Station.Center.Visible := FKind = tkBoard;
+  View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
+  Chart.Visible := not View.Visible and not Station.Center.Visible;
   ViewBar.Visible := View.Visible;
-  if I = 2 then ShowMarks;
-  if I = 5 then ShowResultField;
+  if S <> tsMotorRun then RuntimeTimer.Enabled := False;
+  if S <> tsBoardRun then Station.Pause;
+  if IsPartsKind(FKind) and (P.PartCount > 0) and (Run.Mesh.ElemCount = 0) and not FBusy then MeshClick(nil);
+  case S of
+    tsLoads: ShowMarks;
+    tsResults: ShowResultField;
+    tsLifeResult: LifeCalc;
+    tsBody: EstimateClick(nil);
+    tsFloat: AssemblyFlotationClick(nil);
+    tsProgramCheck: CheckProgramClick(nil);
+    tsMachine: if Machine.AxisCount = 0 then MachineCreateClick(nil);
+    tsNetResult: CircuitSolveClick(nil);
+    tsBoardCheck: if Station.HasBoard then begin Station.Analyze; SetBadge(TEST_INFO[FKind].Title + ': ESTIMATIVA', clSuiteWarning); end;
+    tsMotorRun: if MotorTime = 0 then RuntimeStopClick(nil);
+    tsMotor: MotorTime := 0;
+  end;
+  UpdateNav;
 end;
 
 procedure TMultiPhysicsForm.NavClick(Sender: TObject);
 begin
-  ShowStep(TComponent(Sender).Tag);
+  if TComponent(Sender).Tag <= High(FSteps) then GoStep(FSteps[TComponent(Sender).Tag]);
 end;
 
 function TMultiPhysicsForm.SelectedPart: TPhysicsPart;
@@ -1269,15 +2239,16 @@ begin
     CkQuadratic.Checked := P.Settings.Quadratic;
     CkConvergence.Checked := P.Settings.CheckConvergence;
     EdModes.Value := Max(1.0, P.Settings.Modes);
-    if pkFluidDrag in P.Settings.Physics then CbAnalysis.ItemIndex := 4
-    else if pkModal in P.Settings.Physics then CbAnalysis.ItemIndex := 3
-    else if (pkStructural in P.Settings.Physics) and (pkThermal in P.Settings.Physics) then CbAnalysis.ItemIndex := 2
-    else if pkThermal in P.Settings.Physics then CbAnalysis.ItemIndex := 1
-    else CbAnalysis.ItemIndex := 0;
+    EdTestDate.Date := P.TestDate;
+    MmTestDesc.Text := P.TestDescription;
+    LsTestFiles.Items.Assign(P.TestFiles);
+    if IsNan(P.StressFreeTemp) then EdStressFree.Value := P.Environment.AmbientTemperature
+    else EdStressFree.Value := P.StressFreeTemp;
     CbSolver.ItemIndex := EnsureRange(P.Settings.Solver, 0, 1);
   finally
     FUpdating := False;
   end;
+  FillBCKinds;
   RefreshPartLists;
   RefreshBCList;
   RefreshContacts;
@@ -1318,7 +2289,9 @@ begin
       finally
         Screen.Cursor := crDefault;
       end;
-      P.FromJSON(Draft.ToJSON);
+      ReplaceModel(Draft.ToJSON(False));
+      P.AssemblyFile := FN;
+      AddTestFile(FN);
       Log.Lines.Add('--- Importacao ---');
       for I := 0 to L.Count - 1 do Log.Lines.Add(L[I]);
       HasResult := False;
@@ -1326,7 +2299,8 @@ begin
       RefreshAll;
       MeshClick(nil);
       ResetHistory;
-      P.Modified := True; SavedState := '';
+      SavedState := '';
+      ApplyPendingHeat;
       RefreshTree;
       SetStatus(Format('Montagem importada: %d pecas, %d contatos. Confira materiais e fixacoes.', [P.PartCount, P.ContactCount]));
     except
@@ -1368,8 +2342,11 @@ begin
   finally
     Tree.Items.EndUpdate;
   end;
-  if P.FileName <> '' then InfoLabel.Caption := P.FileName + IfThen(P.Modified, ' (alterado)', '')
-  else InfoLabel.Caption := IfThen(P.Modified, 'Projeto nao salvo (alterado)', 'Projeto nao salvo');
+  if P.FileName <> '' then InfoLabel.Caption := P.FileName + IfThen(IsModified, ' (alterado)', '')
+  else InfoLabel.Caption := SuiteTr('Teste ainda nao salvo');
+  { pecas acrescentadas: a etapa Contatos aparece ou some }
+  if FKind <> tkNone then FSteps := StepsOf(FKind, P.PartCount > 1);
+  UpdateNav;
 end;
 
 procedure TMultiPhysicsForm.RefreshPartLists;
@@ -1480,7 +2457,7 @@ var
   K: TBoundaryKind;
   I: Integer;
 begin
-  K := BC_KINDS[Max(0, CbBCKind.ItemIndex)];
+  K := FBCKinds[EnsureRange(CbBCKind.ItemIndex, 0, High(FBCKinds))];
   for I := 0 to 2 do EdVec[I].Enabled := K in [bkDisplacement, bkForce, bkGravity];
   for I := 0 to 2 do CkDof[I].Enabled := K in [bkFixed, bkDisplacement];
   EdVal1.Enabled := K in [bkPressure, bkTemperature, bkHeatFlux, bkConvection, bkHeatPower];
@@ -1510,7 +2487,7 @@ var
   Face: string;
 begin
   Result := False;
-  K := BC_KINDS[Max(0, CbBCKind.ItemIndex)];
+  K := FBCKinds[EnsureRange(CbBCKind.ItemIndex, 0, High(FBCKinds))];
   if (K <> bkGravity) and (CbBCPart.ItemIndex < 0) then
   begin
     SetStatus('Escolha a peca da condicao.');
@@ -1599,12 +2576,12 @@ begin
   P.Settings.Modes := EdModes.Value;
   P.Settings.Solver := Max(0, CbSolver.ItemIndex);
   Run.CCXExe := Trim(EdCCX.Text);
-  case CbAnalysis.ItemIndex of
-    1: P.Settings.Physics := [pkThermal];
-    2: P.Settings.Physics := [pkStructural, pkThermal];
-    3: P.Settings.Physics := [pkModal];
-    4: P.Settings.Physics := [pkFluidDrag];
-    else P.Settings.Physics := [pkStructural];
+  case FKind of
+    tkStatic, tkContact: P.Settings.Physics := [pkStructural];
+    tkThermal: P.Settings.Physics := [pkThermal];
+    tkThermoMech: P.Settings.Physics := [pkStructural, pkThermal];
+    tkModal: P.Settings.Physics := [pkModal];
+    tkCFD: P.Settings.Physics := [pkFluidDrag];
   end;
 end;
 
@@ -1618,8 +2595,8 @@ begin
     SetStatus('Aguarde a conclusao da instalacao do CalculiX antes de sair.');
     Exit;
   end;
-  if P.Modified then
-    CanClose := MessageDlg('MultiPhysics', 'O projeto foi alterado e nao foi salvo. Sair mesmo assim?',
+  if IsModified then
+    CanClose := MessageDlg('MultiPhysics', 'O teste foi alterado e nao foi salvo. Sair mesmo assim?',
       mtConfirmation, [mbYes, mbNo], 0) = mrYes;
 end;
 
@@ -1629,100 +2606,61 @@ var
   Bmp: TBitmap;
   Png: TPortableNetworkGraphic;
   I: Integer;
+  K: TTestKind;
+  L: TStringList;
 begin
   TTimer(Sender).Enabled := False;
   Mode := LowerCase(Application.GetOptionValue('capture'));
   FN := ParamStr(ParamCount);
-  if Mode = 'environment' then
-  begin
-    { o casco veio por --file; flutuacao na etapa Ambiente }
-    ShowStep(9);
-    AssemblyFlotationClick(nil);
-  end
-  else if Mode = 'materials' then
-  begin
-    DemoClick(nil);
-    ShowStep(1);
-    LbMatParts.ItemIndex := 0;
-    MatPartListClick(nil);
-  end
-  else if Mode = 'mesh' then
-  begin
-    DemoClick(nil);
-    ShowStep(3);
-    MeshClick(Self);
-  end
-  else if Mode = 'cnc' then
-  begin
-    ShowStep(7);
-    MachineCreateClick(nil);
-    MachineMoveClick(nil);
-  end
-  else if Pos('cfd', Mode) = 1 then
-  begin
-    { cilindro no vento: trajetorias (cfd), corte (cfdcut) ou pressao (cfdpressure) }
-    CFDDemoClick(nil);
-    EdCFDRes.Value := 56;
-    CbAnalysis.ItemIndex := 4;
-    StartCFD(True);
-    if Mode = 'cfdcut' then SelectField('Corte: velocidade')
-    else if Mode = 'cfdpressure' then SelectField('Pressao na superficie');
-    ShowResultField;
-  end
-  else if Pos('assembly', Mode) = 1 then
-  begin
-    { a montagem veio por --file; resolve com a estrutura FRAME presa }
-    if Mode = 'assemblysolve' then
+  L := TStringList.Create;
+  try
+    { nomes antigos dos modos continuam valendo }
+    if (Mode = 'materials') or (Mode = 'loads') or (Mode = 'mesh') or (Mode = 'thread') then K := tkStatic
+    else if Pos('assembly', Mode) = 1 then K := tkContact
+    else if Pos('cfd', Mode) = 1 then K := tkCFD
+    else if Mode = 'system' then K := tkMotor
+    else if Mode = 'circuit' then K := tkNetlist
+    else if Mode = 'environment' then K := tkFloat
+    else K := KindFromCode(Mode);
+    if Mode = 'kinds' then Wizard.ShowKinds
+    else if (Mode <> 'home') and (K <> tkNone) then
     begin
-      if P.FindPart('FRAME') >= 0 then P.AddBC(NewBC('Base', 'FRAME', 'zmin', bkFixed));
-      EdMeshSize.Value := 6;
-      CkQuadratic.Checked := False;
-      CkConvergence.Checked := False;
-      CbAnalysis.ItemIndex := 0;
-      SolveSync;
-      CbField.ItemIndex := 0;
-      ShowResultField;
-    end
-    else
-      ShowStep(0);
-  end
-  else
-    DemoClick(nil);
-  if (Pos('assembly', Mode) = 1) or (Pos('cfd', Mode) = 1) or (Mode = 'environment') or (Mode = 'materials') or (Mode = 'mesh') or (Mode = 'cnc') then
-  else if Mode = 'system' then
-  begin
-    ShowStep(6);
-    LoadMachineClick(nil);
-    GraphRuntime.Start;
-    for I := 1 to 300 do RuntimeTick(nil);
-  end
-  else if Mode = 'circuit' then
-  begin
-    ShowStep(8);
-    CircuitSolveClick(nil);
-  end
-  else if Mode = 'loads' then
-    ShowStep(2)
-  else
-  begin
-    if Mode = 'thermal' then CbAnalysis.ItemIndex := 1
-    else if Mode = 'thermomech' then CbAnalysis.ItemIndex := 2
-    else if Mode = 'modal' then CbAnalysis.ItemIndex := 3
-    else CbAnalysis.ItemIndex := 0;
-    if Mode = 'thread' then
-    begin
-      { mesmo caminho do botao: thread + temporizador }
-      SolveClick(nil);
-      while (SolveThread <> nil) or SolveTimer.Enabled do
+      if Wizard.Files.Count > 0 then L.Assign(Wizard.Files);
+      StartTest(K, Date, 'Captura de tela', L, L.Count = 0);
+      if (K = tkContact) and (L.Count > 0) and (P.FindPart('FRAME') >= 0) then P.AddBC(NewBC('Base', 'FRAME', 'zmin', bkFixed));
+      if (K = tkContact) and (L.Count > 0) then CkConvergence.Checked := False;
+      if Mode = 'materials' then begin ShowStep(tsMaterial); LbMatParts.ItemIndex := 0; MatPartListClick(nil); end
+      else if Mode = 'loads' then ShowStep(tsLoads)
+      else if Mode = 'mesh' then ShowStep(tsMesh)
+      else if Mode = 'assembly' then ShowStep(tsParts)
+      else if IsFEMKind(K) then
       begin
-        Application.ProcessMessages;
-        Sleep(20);
+        SolveSync;
+        CkAnimate.Checked := False;
+        if K = tkStatic then begin SelectField('Tensao'); ShowResultField; end;
+      end
+      else if K = tkCFD then
+      begin
+        EdCFDRes.Value := 56;
+        StartCFD(True);
+        if Mode = 'cfdcut' then SelectField('Corte: velocidade')
+        else if Mode = 'cfdpressure' then SelectField('Pressao na superficie');
+        ShowResultField;
+      end
+      else
+      begin
+        ShowStep(FSteps[High(FSteps)]);
+        if K = tkMotor then
+        begin
+          RuntimeStartClick(nil);
+          for I := 1 to 300 do RuntimeTick(nil);
+          RuntimePauseClick(nil);
+        end;
+        if K = tkCNC then ShowStep(tsProgramCheck);
       end;
-    end
-    else
-      SolveSync;
-    if Mode = 'modal' then CkAnimate.Checked := False;
-    if Mode = 'static' then begin SelectField('Tensao'); ShowResultField; end;
+    end;
+  finally
+    L.Free;
   end;
   Application.ProcessMessages;
   Repaint;
@@ -1736,7 +2674,6 @@ begin
     Png.Free;
     Bmp.Free;
   end;
-  P.Modified := False;
   Application.Terminate;
 end;
 
@@ -1813,46 +2750,98 @@ end;
 procedure TMultiPhysicsForm.NewClick(Sender: TObject);
 begin
   if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
-  if P.Modified and (MessageDlg('Novo projeto', 'Descartar as alteracoes do projeto atual?',
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
-  P.Clear;
-  Run.Mesh.Clear;
-  HasResult := False;
-  View.SetMesh(nil);
-  SetBadge('Sem resultado', clSuiteFaint);
-  EdPartID.Text := '';
-  RefreshAll;
-  ResetHistory;
-  SetStatus('Projeto novo.');
-  ShowStep(0);
+  RuntimePauseClick(nil);
+  Station.Pause;
+  Wizard.Files.Clear;
+  Wizard.Description := '';
+  ShowWizard(True);
+  Wizard.ShowKinds;
 end;
 
 procedure TMultiPhysicsForm.LoadProjectFile(const FN: string);
 var
   Draft: TPhysicsProject;
+  K: TTestKind;
+  Ph: TPhysicsKind;
+  Used: array of TPhysicsKind;
+  Files: TStringList;
+  I: Integer;
 begin
   Draft := TPhysicsProject.Create;
+  Files := TStringList.Create;
   try
     try
-      { Valida em outro documento: arquivo invalido nao apaga o projeto aberto. }
+      { Valida em outro documento: arquivo invalido nao apaga o teste aberto. }
       Draft.LoadFromFile(FN);
-      P.FromJSON(Draft.ToJSON);
-      P.FileName := Draft.FileName;
-      HasResult := False;
-      Run.Mesh.Clear;
-      View.SetMesh(nil);
-      SetBadge('Sem resultado', clSuiteFaint);
+      K := KindFromCode(Draft.TestKind);
+      if K = tkNone then
+      begin
+        { arquivo anterior ao assistente: o tipo sai da analise que ele pedia }
+        Used := nil;
+        for Ph := Low(TPhysicsKind) to High(TPhysicsKind) do
+          if Ph in Draft.Settings.Physics then
+          begin
+            SetLength(Used, Length(Used) + 1);
+            Used[High(Used)] := Ph;
+          end;
+        K := InferKind(Used, Draft.ContactCount);
+      end;
+      if Draft.TestDate = 0 then Draft.TestDate := FileDateToDateTime(FileAge(FN));
+      RuntimeTimer.Enabled := False;
+      HistoryLoading := True;
+      try
+        View.SetMesh(nil);
+        View.Message := '';
+        Run.Mesh.Clear;
+        HasResult := False;
+        HasCFD := False;
+        SetBadge('Sem resultado', clSuiteFaint);
+        Log.Clear;
+        Station.CloseAll;
+        Machine.Clear;
+        P.FromJSON(Draft.ToJSON);
+        P.TestDate := Draft.TestDate;
+        P.FileName := Draft.FileName;
+        ApplyInputs(DefaultInputs);
+        ApplyInputs(Draft.Inputs);
+        EnterTest(K);
+        if K = tkBoard then
+        begin
+          Files.Assign(Draft.TestFiles);
+          for I := 0 to Files.Count - 1 do
+            if FileExists(Files[I]) then LoadTestFile(Files[I])
+            else Log.Lines.Add('Arquivo nao encontrado: ' + Files[I]);
+          ApplyInputs(Draft.Inputs);
+          Station.ApplySupply;
+        end;
+      finally
+        HistoryLoading := False;
+      end;
+      NewDestination := '';
       RefreshAll;
+      if P.PartCount > 0 then MeshClick(nil);
       ResetHistory;
-      SetStatus('Projeto aberto: ' + ExtractFileName(FN));
       Log.Lines.Add('Aberto ' + FN);
-      MeshClick(nil);
+      ShowStep(tsData);
+      SetStatus('Teste aberto: ' + ExtractFileName(FN));
     except
       on E: Exception do MessageDlg('Nao foi possivel abrir', E.Message, mtError, [mbOK], 0);
     end;
   finally
+    Files.Free;
     Draft.Free;
   end;
+end;
+
+procedure TMultiPhysicsForm.SaveTo(const FN: string);
+begin
+  ApplySettingsFromUI;
+  CollectInputs(P.Inputs);
+  P.SaveToFile(FN);
+  MarkSaved;
+  RecordHistory;
+  RefreshTree;
+  SetStatus('Salvo em ' + FN);
 end;
 
 procedure TMultiPhysicsForm.OpenClick(Sender: TObject);
@@ -1862,17 +2851,15 @@ begin
   if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
   D := TOpenDialog.Create(Self);
   try
-    D.Filter := 'Projeto MultiPhysics (*.mphys)|*.mphys|Placa ou programa (*.mpcb;*.lpcb;*.hex;*.msfw.json)|*.mpcb;*.lpcb;*.hex;*.msfw.json|Todos os arquivos|*.*';
+    D.Filter := 'Teste do MultiPhysics (*.mphys)|*.mphys|Placa ou programa (*.mpcb;*.lpcb;*.hex;*.msfw.json)|*.mpcb;*.lpcb;*.hex;*.msfw.json|Todos os arquivos|*.*';
     if D.Execute then
     begin
-      { a placa nao faz parte do projeto: ele continua aberto }
+      if not DiscardOk then Exit;
       if IsBoardFile(D.FileName) or IsFirmwareFile(D.FileName) then
       begin
         OpenBoardFile(D.FileName);
         Exit;
       end;
-      if P.Modified and (MessageDlg('Abrir projeto', 'Descartar as alteracoes do projeto atual?',
-        mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
       LoadProjectFile(D.FileName);
     end;
   finally
@@ -1886,13 +2873,12 @@ var
   FN: string;
 begin
   if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
-  ApplySettingsFromUI;
   FN := P.FileName;
   if FN = '' then
   begin
     D := TSaveDialog.Create(Self);
     try
-      D.Filter := 'Projeto MultiPhysics (*.mphys)|*.mphys';
+      D.Filter := 'Teste do MultiPhysics (*.mphys)|*.mphys';
       D.DefaultExt := 'mphys';
       D.FileName := P.Name + MPHYS_EXT;
       D.Options := D.Options + [ofOverwritePrompt];
@@ -1903,59 +2889,13 @@ begin
     end;
   end;
   try
-    P.SaveToFile(FN);
-    SavedState := P.ToJSON;
-    RecordHistory;
-    RefreshTree;
-    SetStatus('Salvo em ' + FN);
+    SaveTo(FN);
   except
     on E: Exception do MessageDlg('Nao foi possivel salvar', E.Message, mtError, [mbOK], 0);
   end;
 end;
 
-{ demonstracao: suporte em L engastado com carga na ponta }
-procedure TMultiPhysicsForm.DemoClick(Sender: TObject);
-var
-  Part: TPhysicsPart;
-  B: TBoundaryCondition;
-begin
-  if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
-  if P.Modified and (MessageDlg('Demonstracao', 'Descartar as alteracoes do projeto atual?',
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
-  P.Clear;
-  P.Name := 'Demo - viga em balanco';
-  Part := TPhysicsPart.Create;
-  Part.ID := 'VIGA'; Part.Name := 'Viga de aco 200 x 10 x 20 mm';
-  Part.Material := MaterialByIndex(FindMaterial('Aco carbono'));
-  Part.AddPrimitive(BoxPrim('b', V3(0, 0, 0), V3(0.2, 0.01, 0.02)));
-  P.AddPart(Part);
-  P.AddBC(NewBC('Engaste', 'VIGA', 'xmin', bkFixed));
-  B := NewBC('Carga na ponta', 'VIGA', 'xmax', bkForce);
-  B.Z := -100;
-  P.AddBC(B);
-  B := NewBC('Base quente', 'VIGA', 'xmin', bkTemperature);
-  B.Value := 80;
-  P.AddBC(B);
-  B := NewBC('Ar ambiente', 'VIGA', '', bkConvection);
-  B.Value := 15; B.Value2 := 20;
-  P.AddBC(B);
-  P.Settings.MeshSize := 0.005;
-  P.Modified := False;
-  HasResult := False;
-  RefreshAll;
-  MeshClick(nil);
-  ShowStep(2);
-  ResetHistory;
-  SetStatus('Demonstracao: viga engastada, 100 N na ponta. Va em Resolver.');
-end;
 
-procedure TMultiPhysicsForm.ProjectNameChange(Sender: TObject);
-begin
-  if FUpdating then Exit;
-  P.Name := EdProjectName.Text;
-  P.Modified := True;
-  RefreshTree;
-end;
 
 { ---------------- 1 montagem ---------------- }
 
@@ -2002,7 +2942,8 @@ begin
   PartListClick(nil);
   RefreshTree;
   MeshClick(nil);
-  SetStatus('Peca ' + ID + ' adicionada (aco carbono). Ajuste o material na etapa 2.');
+  ApplyPendingHeat;
+  SetStatus('Peca ' + ID + ' adicionada (aco carbono). Ajuste o material na etapa Materiais.');
 end;
 
 procedure TMultiPhysicsForm.PartListClick(Sender: TObject);
@@ -2042,7 +2983,7 @@ var
   D: TOpenDialog;
 begin
   if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
-  if P.Modified and (MessageDlg('Importar montagem', 'Substituir o projeto atual pela montagem?',
+  if (P.PartCount > 0) and (MessageDlg('Importar montagem', 'Substituir as pecas deste teste pela montagem?',
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
   D := TOpenDialog.Create(Self);
   try
@@ -2178,7 +3119,7 @@ begin
   if (LbBCs.ItemIndex < 0) or (LbBCs.ItemIndex >= P.BCCount) then Exit;
   B := P.BC(LbBCs.ItemIndex);
   EdBCName.Text := B.Name;
-  CbBCKind.ItemIndex := BCKindIndex(B.Kind);
+  CbBCKind.ItemIndex := CbBCKind.Items.IndexOf(BoundaryKindName(B.Kind));
   UpdateBCUnits;
   CbBCPart.ItemIndex := P.FindPart(B.TargetID);
   RefreshFaceCombo;
@@ -2237,7 +3178,7 @@ var
   I: Integer;
 begin
   SetStatus('Face: ' + TagName);
-  if FStep <> 2 then Exit;
+  if FStep <> tsLoads then Exit;
   Parts := TStringList.Create;
   try
     Parts.Delimiter := '/';
@@ -2309,17 +3250,12 @@ begin
   Result := False;
   if ManagerProcess <> nil then Exit;
   ApplySettingsFromUI;
-  case CbAnalysis.ItemIndex of
-    1: K := akThermal;
-    2: K := akThermoMechanical;
-    3: K := akModal;
-    else K := akStatic;
-  end;
+  K := FEMKind;
   if (P.Settings.Solver = 1) and not FileExists(Run.CCXExe) then
   begin
     MessageDlg('CalculiX', 'Informe o executavel do CalculiX (ccx) na etapa Resolver, ou use o FEM proprio.',
       mtWarning, [mbOK], 0);
-    ShowStep(4);
+    ShowStep(tsSolve);
     Exit;
   end;
   SaveConfig;
@@ -2331,19 +3267,11 @@ var
   I: Integer;
 begin
   Pages.Enabled := not Busy;
-  for I := 0 to STEP_COUNT - 1 do Nav[I].Enabled := not Busy;
-  if Busy then
-  begin
-    FooterSolveBtn.Caption := 'Cancelar';
-    FooterSolveBtn.SetLook(sbsSolid, clSuiteDanger, sikStop);
-    PageSolveBtn.Caption := 'Cancelar';
-  end
-  else
-  begin
-    FooterSolveBtn.Caption := 'Resolver';
-    FooterSolveBtn.SetLook(sbsSolid, clSuitePrimary, sikPlay);
-    PageSolveBtn.Caption := 'Resolver';
-  end;
+  Toolbar.Enabled := not Busy;
+  BackBtn.Enabled := not Busy;
+  FBusy := Busy;
+  for I := 0 to MAX_STEPS - 1 do Nav[I].Enabled := not Busy;
+  UpdateNav;
 end;
 
 { Resolver: em segundo plano; clicar de novo durante o calculo cancela }
@@ -2358,7 +3286,7 @@ begin
     SetStatus('Cancelando...');
     Exit;
   end;
-  if CbAnalysis.ItemIndex = 4 then
+  if FKind = tkCFD then
   begin
     StartCFD(False);
     Exit;
@@ -2409,7 +3337,7 @@ var
   K: TAnalysisKind;
   Ok: Boolean;
 begin
-  if CbAnalysis.ItemIndex = 4 then
+  if FKind = tkCFD then
   begin
     StartCFD(True);
     Exit;
@@ -2460,7 +3388,7 @@ begin
   CbField.ItemIndex := 0;
   CkAnimate.Checked := K = akModal;
   RefreshTree;
-  ShowStep(5);
+  ShowStep(tsResults);
 end;
 
 { ---------------- 6 resultados ---------------- }
@@ -2469,7 +3397,7 @@ procedure TMultiPhysicsForm.ShowResultField;
 var
   V: array of Double;
   I, NN, Mode: Integer;
-  S, Yield: Double;
+  S: Double;
   Txt: string;
 begin
   if HasCFD then
@@ -2524,9 +3452,9 @@ begin
     end
     else if Pos('Fator', Txt) = 1 then
     begin
-      Yield := 0;
-      if P.PartCount > 0 then Yield := P.Part(0).Material.YieldStrength;
-      for I := 0 to NN - 1 do V[I] := Min(10, Yield / Max(Run.StaticRes.VonMises[I], 1));
+      { cada no com o escoamento da propria peca }
+      for I := 0 to NN - 1 do
+        if I <= High(Run.StaticRes.NodeSafety) then V[I] := Min(10, Run.StaticRes.NodeSafety[I]) else V[I] := 10;
       View.SetScalar(V, 'Fator de seguranca (max 10)', '-');
     end
     else if (Length(Run.StaticRes.U) = 3 * NN) and (Pos('(U', Txt) > 0) and (Pos('(URES)', Txt) = 0) then
@@ -2595,7 +3523,7 @@ end;
 
 procedure TMultiPhysicsForm.FieldChange(Sender: TObject);
 begin
-  if FStep = 5 then ShowResultField;
+  if FStep = tsResults then ShowResultField;
 end;
 
 procedure TMultiPhysicsForm.ExportCSVClick(Sender: TObject);
@@ -2673,11 +3601,38 @@ end;
 procedure TMultiPhysicsForm.ReportClick(Sender: TObject);
 var
   D: TSaveDialog;
+begin
+  if FBusy then Exit;
+  if not (HasResult or HasCFD or (FResultText <> '') or ((FKind = tkBoard) and Station.HasBoard)) then
+  begin
+    SetStatus('Va ate o resultado do teste antes do relatorio.');
+    Exit;
+  end;
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := 'HTML (*.html)|*.html';
+    D.DefaultExt := 'html';
+    D.FileName := P.Name + '_relatorio.html';
+    D.Options := D.Options + [ofOverwritePrompt];
+    if not D.Execute then Exit;
+    try
+      SaveReport(D.FileName);
+    except
+      on E: Exception do MessageDlg('Relatorio', E.Message, mtError, [mbOK], 0);
+    end;
+  finally
+    D.Free;
+  end;
+end;
+
+procedure TMultiPhysicsForm.SaveReport(const FN: string);
+var
   H: TStringList;
   Bmp: TBitmap;
   Png: TPortableNetworkGraphic;
-  ImgName: string;
+  C: TWinControl;
   I: Integer;
+  Txt: string;
 
   function Esc(const S: string): string;
   begin
@@ -2685,56 +3640,69 @@ var
   end;
 
 begin
-  if not (HasResult or HasCFD) then begin SetStatus('Resolva uma analise antes.'); Exit; end;
-  D := TSaveDialog.Create(Self);
   H := TStringList.Create;
   try
-    D.Filter := 'HTML (*.html)|*.html';
-    D.DefaultExt := 'html';
-    D.FileName := P.Name + '_relatorio.html';
-    if not D.Execute then Exit;
-    ImgName := ChangeFileExt(ExtractFileName(D.FileName), '.png');
+    C := CenterControl;
     Bmp := TBitmap.Create; Png := TPortableNetworkGraphic.Create;
     try
-      Bmp.SetSize(View.ClientWidth, View.ClientHeight);
-      View.PaintTo(Bmp.Canvas, 0, 0);
+      Bmp.SetSize(Max(1, C.ClientWidth), Max(1, C.ClientHeight));
+      C.PaintTo(Bmp.Canvas, 0, 0);
       Png.Assign(Bmp);
-      Png.SaveToFile(ChangeFileExt(D.FileName, '.png'));
+      Png.SaveToFile(ChangeFileExt(FN, '.png'));
     finally
       Png.Free; Bmp.Free;
     end;
     H.Add('<!doctype html><html><head><meta charset="utf-8"><title>' + Esc(P.Name) + ' - MultiPhysics</title>');
     H.Add('<style>body{font-family:Segoe UI,Arial,sans-serif;margin:32px;color:#0f172a}td,th{border:1px solid #e2e8f0;padding:4px 10px;text-align:left}' +
-      'table{border-collapse:collapse}.fid{display:inline-block;padding:4px 10px;border-radius:6px;background:#f1f5f9;font-weight:600}pre{background:#f8fafc;padding:12px}</style></head><body>');
+      'table{border-collapse:collapse}.fid{display:inline-block;padding:4px 10px;border-radius:6px;background:#f1f5f9;font-weight:600}pre{background:#f8fafc;padding:12px;white-space:pre-wrap}</style></head><body>');
     H.Add('<h1>' + Esc(P.Name) + '</h1>');
-    if HasCFD then
-      H.Add('<p>' + Esc(StudyName) + ' &middot; <span class="fid">ESTIMATIVA</span> Lattice Boltzmann em grade ' +
-        'uniforme; nao resolve a camada limite.</p>')
+    H.Add('<table><tr><th>Tipo de teste</th><td>' + Esc(TEST_INFO[FKind].Title) + '</td></tr>');
+    H.Add('<tr><th>Data</th><td>' + FormatDateTime('dd/mm/yyyy', P.TestDate) + '</td></tr>');
+    H.Add('<tr><th>Descricao</th><td>' + StringReplace(Esc(P.TestDescription), LineEnding, '<br>', [rfReplaceAll]) + '</td></tr>');
+    Txt := '';
+    for I := 0 to P.TestFiles.Count - 1 do Txt := Txt + Esc(P.TestFiles[I]) + '<br>';
+    if Txt = '' then Txt := 'nenhum';
+    H.Add('<tr><th>Arquivos</th><td>' + Txt + '</td></tr></table>');
+    if HasResult then
+      H.Add('<p><span class="fid">' + FidelityName(Run.Fidelity) + '</span> ' + Esc(Run.FidelityReason) + '</p>')
     else
-      H.Add('<p>' + Esc(AnalysisKindName(Run.Kind)) + ' &middot; <span class="fid">' + FidelityName(Run.Fidelity) + '</span> ' +
-        Esc(Run.FidelityReason) + '</p>');
-    H.Add('<p>Grafico: ' + Esc(CbField.Text) + '</p>');
-    H.Add('<img src="' + Esc(ImgName) + '" style="max-width:100%;border:1px solid #e2e8f0">');
-    H.Add('<h2>Resumo</h2><pre>' + Esc(LbSummary.Caption) + '</pre>');
-    H.Add('<h2>Pecas</h2><table><tr><th>ID</th><th>Material</th><th>Massa</th></tr>');
-    for I := 0 to P.PartCount - 1 do
-      H.Add(Format('<tr><td>%s</td><td>%s</td><td>%.4f kg</td></tr>', [Esc(P.Part(I).ID), Esc(P.Part(I).Material.Name), P.Part(I).Mass]));
-    H.Add('</table><h2>Condicoes de contorno</h2><table><tr><th>Nome</th><th>Tipo</th><th>Peca/face</th></tr>');
-    for I := 0 to P.BCCount - 1 do
-      H.Add(Format('<tr><td>%s</td><td>%s</td><td>%s/%s</td></tr>', [Esc(P.BC(I).Name), Esc(BoundaryKindName(P.BC(I).Kind)),
-        Esc(P.BC(I).TargetID), Esc(P.BC(I).TargetFace)]));
-    if HasCFD then
-      H.Add('</table><h2>Escoamento</h2><pre>' + Esc(CFD.Summary) + '</pre>')
-    else
-      H.Add('</table><h2>Registro do solver</h2><pre>' + Esc(Run.Log.Text) + '</pre>');
+      H.Add('<p><span class="fid">ESTIMATIVA</span></p>');
+    H.Add('<img src="' + Esc(ChangeFileExt(ExtractFileName(FN), '.png')) + '" style="max-width:100%;border:1px solid #e2e8f0">');
+    if HasResult or HasCFD then Txt := LbSummary.Caption
+    else if FKind = tkBoard then Txt := Station.ReportText
+    else Txt := FResultText;
+    H.Add('<h2>Resultado</h2><pre>' + Esc(Txt) + '</pre>');
+    if IsPartsKind(FKind) then
+    begin
+      H.Add('<h2>Pecas</h2><table><tr><th>ID</th><th>Material</th><th>Massa</th></tr>');
+      for I := 0 to P.PartCount - 1 do
+        H.Add(Format('<tr><td>%s</td><td>%s</td><td>%.4f kg</td></tr>', [Esc(P.Part(I).ID), Esc(P.Part(I).Material.Name), P.Part(I).Mass]));
+      H.Add('</table>');
+      if P.BCCount > 0 then
+      begin
+        H.Add('<h2>Condicoes de contorno</h2><table><tr><th>Nome</th><th>Tipo</th><th>Peca/face</th></tr>');
+        for I := 0 to P.BCCount - 1 do
+          H.Add(Format('<tr><td>%s</td><td>%s</td><td>%s/%s</td></tr>', [Esc(P.BC(I).Name), Esc(BoundaryKindName(P.BC(I).Kind)),
+            Esc(P.BC(I).TargetID), Esc(P.BC(I).TargetFace)]));
+        H.Add('</table>');
+      end;
+      if HasResult then H.Add('<h2>Registro do solver</h2><pre>' + Esc(Run.Log.Text) + '</pre>');
+    end
+    else if FKind <> tkBoard then
+    begin
+      CollectInputs(P.Inputs);
+      H.Add('<h2>Dados informados</h2><table>');
+      for I := 0 to P.Inputs.Count - 1 do
+        H.Add('<tr><td>' + Esc(P.Inputs.Names[I]) + '</td><td>' + StringReplace(Esc(P.Inputs.ValueFromIndex[I]), '\n', '<br>', [rfReplaceAll]) + '</td></tr>');
+      H.Add('</table>');
+    end;
     H.Add('<p style="color:#64748b">Gerado pelo MultiPhysics em ' + DateTimeToStr(Now) +
       '. ENGENHARIA = FEM com malha verificada e convergencia &lt; 5%; ESTIMATIVA = sem essa verificacao. ' +
       'Nenhum resultado e VALIDADO sem comparacao com ensaio ou referencia.</p></body></html>');
-    H.SaveToFile(D.FileName);
-    SetStatus('Relatorio salvo em ' + D.FileName);
+    H.SaveToFile(FN);
+    SetStatus('Relatorio salvo em ' + FN);
   finally
     H.Free;
-    D.Free;
   end;
 end;
 
@@ -2805,8 +3773,7 @@ end;
 
 procedure TMultiPhysicsForm.CFDClick(Sender: TObject);
 begin
-  CbAnalysis.ItemIndex := 4;
-  StartCFD(False);
+  if SolveThread <> nil then SolveClick(nil) else StartCFD(False);
 end;
 
 { monta a grade em torno da malha da montagem e roda o Lattice Boltzmann;
@@ -2823,14 +3790,14 @@ begin
   Env := Scenario.Environment;
   if (Env.Density <= 0) or (Env.DynamicViscosity <= 0) then
   begin
-    SetStatus('Escoamento: escolha Ar ou Agua na etapa Ambiente (vacuo nao tem escoamento).');
-    ShowStep(9);
+    SetStatus('Escoamento: escolha Ar ou Agua na etapa Fluido (vacuo nao tem escoamento).');
+    ShowStep(tsFluid);
     Exit;
   end;
   if Abs(EdFlow.Value) <= 0 then
   begin
-    SetStatus('Escoamento: informe a velocidade do fluido na etapa Ambiente.');
-    ShowStep(9);
+    SetStatus('Escoamento: informe a velocidade do fluido.');
+    ShowStep(tsFluid);
     Exit;
   end;
   Screen.Cursor := crHourGlass;
@@ -2863,6 +3830,7 @@ begin
   S.Density := Env.Density;
   S.Viscosity := Env.DynamicViscosity;
   S.Resolution := EdCFDRes.Value;
+  S.Side := EdTunnelSide.Value;
   if not CFD.Setup(Run.Mesh, S) then
   begin
     SetStatus('Escoamento: ' + CFD.Message);
@@ -2927,7 +3895,7 @@ begin
   end;
   SetBadge('Escoamento: ESTIMATIVA', clSuiteWarning);
   SetStatus(Format('Escoamento resolvido em %d s: forca %.3g N, Cd %.2f (ESTIMATIVA).',
-    [SecondsBetween(Now, SolveStart), VDot(CFD.Drag, CFD.S.FlowDir), CFD.DragCoefficient]));
+    [SecondsBetween(Now, SolveStart), VDot(CFD.Drag, CFD.S.FlowDir), CFD.FreeDragCoefficient]));
   CbField.Items.CommaText := '"Trajetorias (velocidade)","Trajetorias (pressao)","Corte: velocidade","Corte: pressao",' +
     '"Pressao na superficie"';
   CbField.ItemIndex := 0;
@@ -2936,7 +3904,7 @@ begin
   if Abs(CFD.S.FlowDir.Z) < 0.9 then
     View.SetView(RadToDeg(ArcTan2(CFD.S.FlowDir.X, CFD.S.FlowDir.Y)) - 55, 25);
   RefreshTree;
-  ShowStep(5);
+  ShowStep(tsResults);
 end;
 
 procedure TMultiPhysicsForm.ShowCFDField;
@@ -3016,82 +3984,62 @@ begin
   LbSummary.Caption := 'Escoamento externo (Lattice Boltzmann D3Q19)'#13#10'Fidelidade: ESTIMATIVA'#13#10#13#10 + CFD.Summary;
 end;
 
-procedure TMultiPhysicsForm.CFDDemoClick(Sender: TObject);
-var
-  Part: TPhysicsPart;
-begin
-  if (SolveThread <> nil) or (ManagerProcess <> nil) then Exit;
-  if (Sender <> nil) and P.Modified and (MessageDlg('Demonstracao', 'Descartar as alteracoes do projeto atual?',
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
-  P.Clear;
-  P.Name := 'Demo - cilindro no vento';
-  Part := TPhysicsPart.Create;
-  Part.ID := 'CILINDRO'; Part.Name := 'Cilindro D 100 x 120 mm';
-  Part.Material := MaterialByIndex(FindMaterial('Aco carbono'));
-  Part.AddPrimitive(CylPrim('c', 'Z', V3(0, 0, 0), 0.05, 0.12));
-  P.AddPart(Part);
-  P.Settings.MeshSize := 0.01;
-  P.Settings.Physics := [pkFluidDrag];
-  P.Modified := False;
-  HasResult := False;
-  HasCFD := False;
-  CbEnv.ItemIndex := 0;
-  EnvChange(nil);
-  EdFlow.Value := 2;
-  CbFlowDir.ItemIndex := 0;
-  RefreshAll;
-  MeshClick(nil);
-  ResetHistory;
-  SetStatus('Demonstracao: cilindro de 100 mm em ar a 2 m/s na direcao +X.');
-  if Sender <> nil then StartCFD(False);
-end;
 
-{ ---------------- 7 sistema ---------------- }
+{ ---------------- motor ---------------- }
 
-procedure TMultiPhysicsForm.LoadMachineClick(Sender: TObject);
+procedure TMultiPhysicsForm.MotorSetup;
 var
-  I: Integer;
+  S: TPowerSupply;
+  M: TDCMotor;
+  L: TAxisLoad;
+  C: TPIDController;
 begin
-  RuntimeTimer.Enabled := False;
-  FreeAndNil(GraphRuntime);
-  FreeAndNil(Graph);
-  Graph := BuildDemoMachine;
-  GraphRuntime := TGraphRuntime.Create(Graph, Log.Lines);
-  Log.Lines.Add('--- Maquina executavel ---');
-  for I := 0 to Graph.ComponentCount - 1 do
-    Log.Lines.Add('  ' + Graph.ComponentAt(I).ID + ' - ' + Graph.ComponentAt(I).Name);
-  Log.Lines.Add(Format('  %d conexoes', [Graph.ConnectionCount]));
-  if GraphRuntime.Prepare then SetStatus('Maquina pronta. Clique em Ligar.');
-  Chart.Clear;
-  Chart.Title := 'Sistema eletromecanico (ESTIMATIVA)';
-  Chart.AddSeries('V barramento', 'V', clDefault);
-  Chart.AddSeries('Corrente', 'A', clDefault);
-  Chart.AddSeries('Velocidade', 'rad/s', clDefault);
-  Chart.AddSeries('Temperatura', 'C', clDefault);
-  Chart.AddSeries('PWM', '%', clDefault);
+  S := Runtime.PSU; M := Runtime.Motor; L := Runtime.Load; C := Runtime.Controller;
+  S.NominalVoltage := EdM[0].Value; S.MaxCurrent := EdM[1].Value; S.InternalResistance := EdM[2].Value;
+  M.Resistance := EdM[3].Value; M.Inductance := EdM[4].Value / 1000; M.Kt := EdM[5].Value; M.Ke := M.Kt;
+  M.Inertia := EdM[6].Value; M.ViscousFriction := EdM[7].Value;
+  M.ThermalResistance := EdM[8].Value; M.ThermalCapacity := EdM[9].Value;
+  L.Inertia := EdM[10].Value; L.ExternalTorque := EdM[11].Value;
+  C.Kp := EdM[13].Value; C.Ki := EdM[14].Value;
+  Runtime.PSU := S; Runtime.Motor := M; Runtime.Load := L; Runtime.Controller := C;
+  Runtime.SetPoint := EdM[12].Value;
+  Runtime.SensorGain := 1;
+  Runtime.ControlEnabled := True;
 end;
 
 procedure TMultiPhysicsForm.RuntimeStartClick(Sender: TObject);
 begin
-  if GraphRuntime = nil then LoadMachineClick(nil);
-  if not GraphRuntime.Prepare then Exit;
-  GraphRuntime.Start;
+  Runtime.Start;
   RuntimeTimer.Enabled := True;
   SetStatus('Simulacao ligada.');
 end;
 
 procedure TMultiPhysicsForm.RuntimePauseClick(Sender: TObject);
 begin
-  if GraphRuntime <> nil then GraphRuntime.Pause;
+  Runtime.Pause;
   RuntimeTimer.Enabled := False;
-  SetStatus('Simulacao pausada.');
 end;
 
+{ Zerar: volta ao instante 0, com os dados da etapa Fonte e motor }
 procedure TMultiPhysicsForm.RuntimeStopClick(Sender: TObject);
+var
+  C: TPIDController;
 begin
   RuntimeTimer.Enabled := False;
-  if GraphRuntime <> nil then GraphRuntime.Stop;
-  SetStatus('Simulacao desligada.');
+  Runtime.Reset;
+  Runtime.Dt := 0.002;
+  C := Runtime.Controller; C.Integral := 0; C.PreviousError := 0; Runtime.Controller := C;
+  MotorSetup;
+  MotorTime := 1e-9;
+  Chart.Clear;
+  Chart.Title := 'Motor e controle (ESTIMATIVA)';
+  Chart.AddSeries('Velocidade', 'rad/s', clDefault);
+  Chart.AddSeries('Corrente', 'A', clDefault);
+  Chart.AddSeries('Tensao da fonte', 'V', clDefault);
+  Chart.AddSeries('Temperatura', 'C', clDefault);
+  Chart.AddSeries('PWM', '%', clDefault);
+  LbRuntime.Caption := 'Clique em Ligar.';
+  FResultText := '';
 end;
 
 procedure TMultiPhysicsForm.RuntimeTick(Sender: TObject);
@@ -3099,16 +4047,56 @@ var
   S: TSimulationSnapshot;
   I: Integer;
 begin
-  if GraphRuntime = nil then Exit;
-  for I := 1 to 5 do GraphRuntime.Step;
-  S := GraphRuntime.Snapshot;
-  Chart.AddSample(S.Clock.Time, [S.Electrical.BusVoltage, S.Electrical.TotalCurrent, S.Mechanical.Velocity,
+  if Runtime.Snapshot.Clock.State <> simRunning then Exit;
+  for I := 1 to 15 do Runtime.Step;
+  S := Runtime.Snapshot;
+  MotorTime := S.Clock.Time;
+  Chart.AddSample(S.Clock.Time, [S.Mechanical.Velocity, S.Electrical.TotalCurrent, S.Electrical.BusVoltage,
     S.Thermal.Temperature, S.Control.PWM * 100]);
-  LbRuntime.Caption := Format('t = %.2f s'#13#10'Barramento %.2f V, %.2f A'#13#10'Velocidade %.2f rad/s'#13#10 +
-    'Torque %.3f N m'#13#10'Temperatura %.1f C'#13#10'PWM %.0f%%',
-    [S.Clock.Time, S.Electrical.BusVoltage, S.Electrical.TotalCurrent, S.Mechanical.Velocity,
-     S.Mechanical.Torque, S.Thermal.Temperature, S.Control.PWM * 100]);
-  if Chart.SampleCount > 4000 then RuntimeTimer.Enabled := False;
+  LbRuntime.Caption := Format('Tempo %.2f s'#13#10'Velocidade %.1f de %.1f rad/s'#13#10'Fonte %.2f V, %.2f A'#13#10 +
+    'Torque %.3f N m'#13#10'Calor %.2f W, motor a %.1f C'#13#10'PWM %.0f%%',
+    [S.Clock.Time, S.Mechanical.Velocity, S.Control.SetPoint, S.Electrical.BusVoltage, S.Electrical.TotalCurrent,
+     S.Mechanical.Torque, S.Thermal.HeatPower, S.Thermal.Temperature, S.Control.PWM * 100]);
+  FResultText := LbRuntime.Caption;
+  if Sender <> nil then SetTestResult(LbRuntime.Caption);
+  if Chart.SampleCount > 4000 then RuntimePauseClick(nil);
+end;
+
+procedure TMultiPhysicsForm.MotorFaultClick(Sender: TObject);
+var
+  S: TPowerSupply;
+  L: TAxisLoad;
+begin
+  case CbMotorFault.ItemIndex of
+    0: begin S := Runtime.PSU; S.NominalVoltage := EdM[0].Value / 2; Runtime.PSU := S; end;
+    1: begin L := Runtime.Load; L.Inertia := EdM[10].Value * 10; L.ExternalTorque := Max(0.05, Abs(EdM[11].Value) * 10); Runtime.Load := L; end;
+    2: Runtime.SensorGain := 0;
+    3: begin Runtime.ControlEnabled := False; Runtime.ManualPWM := 1; end;
+  end;
+  Log.Lines.Add(Format('Falha em t = %.2f s: %s', [Runtime.Snapshot.Clock.Time, CbMotorFault.Text]));
+  SetStatus('Falha: ' + CbMotorFault.Text);
+end;
+
+procedure TMultiPhysicsForm.MotorPreset(Sender: TObject);
+begin
+  MotorSetup;
+  SetStatus('Falhas desfeitas.');
+end;
+
+{ leva o calor do motor para um teste termico novo }
+procedure TMultiPhysicsForm.RuntimeToFEMClick(Sender: TObject);
+var
+  W: Double;
+begin
+  W := Runtime.Snapshot.Thermal.HeatPower;
+  if W <= 0 then begin SetStatus('Ligue o motor antes: ainda nao ha perdas.'); Exit; end;
+  RuntimePauseClick(nil);
+  PendingHeat := W;
+  Wizard.Files.Clear;
+  ShowWizard(True);
+  Wizard.ShowKinds;
+  Wizard.ShowData(tkThermal);
+  Wizard.Description := Format('Calor do motor: %.3f W (%s)', [W, P.Name]);
 end;
 
 procedure TMultiPhysicsForm.ChartCSVClick(Sender: TObject);
@@ -3120,7 +4108,7 @@ begin
   try
     D.Filter := 'CSV (*.csv)|*.csv';
     D.DefaultExt := 'csv';
-    D.FileName := 'serie_temporal.csv';
+    D.FileName := P.Name + '.csv';
     if D.Execute then
     begin
       Chart.SaveCSV(D.FileName);
@@ -3131,41 +4119,214 @@ begin
   end;
 end;
 
-{ ---------------- 8 maquina ---------------- }
+{ ---------------- fadiga e corrosao ---------------- }
+
+procedure TMultiPhysicsForm.LifeMaterialChange(Sender: TObject);
+var
+  M: TMaterial;
+  Steel: Boolean;
+begin
+  if FUpdating or (CbLifeMat.ItemIndex < 0) then Exit;
+  M := MaterialByIndex(CbLifeMat.ItemIndex);
+  Steel := (Pos('Aco', M.Name) = 1) or (Pos('Ferro', M.Name) = 1) or (Pos('Titanio', M.Name) = 1);
+  EdLifeYield.Value := M.YieldStrength / 1e6;
+  EdSu.Value := 1.6 * M.YieldStrength / 1e6;
+  EdSe.Value := IfThen(Steel, 0.375, 0.3) * EdSu.Value;
+  CkLimit.Checked := Steel;
+  EdCorrBase.Value := IfThen((Pos('Aco carbono', M.Name) = 1) or (Pos('Ferro', M.Name) = 1), 0.1, 0.005);
+  SetStatus('Valores sugeridos pelo escoamento: confira na ficha do material.');
+end;
+
+function YearsText(Y: Double): string;
+begin
+  if IsInfinite(Y) or (Y > 1e6) then Result := 'nao falha no modelo'
+  else if Y < 1 then Result := Format('%.1f dias', [Y * 365.25])
+  else Result := Format('%.1f anos', [Y]);
+end;
+
+procedure TMultiPhysicsForm.LifeCalc;
+var
+  M: TFatigueMaterial;
+  L: TFatigueLoads;
+  R: TLifeResult;
+  E: TCorrosionEnvironment;
+  I: Integer;
+  Rate: Double;
+  Txt: string;
+begin
+  M.Su := EdSu.Value * 1e6; M.Se := EdSe.Value * 1e6; M.HasLimit := CkLimit.Checked;
+  L := nil;
+  for I := 0 to 2 do
+    if (EdLoad[I, 0].Value <> 0) or (EdLoad[I, 1].Value <> 0) then
+    begin
+      SetLength(L, Length(L) + 1);
+      with L[High(L)] do
+      begin
+        MaxStress := Max(EdLoad[I, 0].Value, EdLoad[I, 1].Value) * 1e6;
+        MinStress := Min(EdLoad[I, 0].Value, EdLoad[I, 1].Value) * 1e6;
+        CyclesPerDay := EdLoad[I, 2].Value;
+      end;
+    end;
+  E.TemperatureC := EdTempC.Value; E.RelativeHumidity := EdHumid.Value / 100;
+  E.ChlorideFactor := EdChloride.Value; E.AcidityFactor := EdAcid.Value; E.OxygenFactor := 1;
+  Rate := CorrosionRateMMYear(E, EdCorrBase.Value);
+  R := EstimateLife(M, EdLifeYield.Value * 1e6, L, EdThick.Value, Rate, EdHorizon.Value, IfThen(CbLifeMode.ItemIndex = 1, 2, 1));
+  Chart.Clear;
+  Chart.Title := 'Vida util (ESTIMATIVA)';
+  Chart.SetX('t', 'anos');
+  if not R.Ok then
+  begin
+    LbLife.Caption := R.Message;
+    FResultText := '';
+    SetStatus(R.Message);
+    Exit;
+  end;
+  Chart.AddSeries('Espessura', 'mm', clDefault);
+  Chart.AddSeries('Tensao maxima', 'MPa', clDefault);
+  Chart.AddSeries('Dano por fadiga', '%', clDefault);
+  for I := 0 to High(R.History) do
+    Chart.AddSample(R.History[I].Years, [R.History[I].Thickness, R.History[I].MaxStress / 1e6, 100 * R.History[I].Damage]);
+  Txt := R.Message + #13#10#13#10 + 'Vida com corrosao: ' + YearsText(R.LifeYears) + #13#10'So fadiga: ' + YearsText(R.FatigueYears) + #13#10;
+  if IsInfinite(R.Cycles) then Txt := Txt + 'Ciclos ate a falha: sem limite'
+  else Txt := Txt + Format('Ciclos ate a falha: %.3g', [R.Cycles]);
+  Txt := Txt + Format(#13#10'Corrosao: %.4f mm por ano'#13#10'Seguranca da peca nova: %.2f'#13#10'Dano no prazo: %.0f%%',
+    [Rate, R.SafetyStatic, 100 * Min(R.Damage, 99)]);
+  LbLife.Caption := Txt;
+  SetTestResult(Txt);
+  SetStatus(R.Message);
+end;
+
+{ ---------------- maquina CNC ---------------- }
+
+function TMultiPhysicsForm.CNCSetup: TCNCSetup;
+var
+  K: Integer;
+begin
+  Result := DefaultCNCSetup;
+  for K := 0 to 2 do
+    with Result.Axes[K] do
+    begin
+      MinMM := EdAxis[K, 0].Value; MaxMM := EdAxis[K, 1].Value;
+      Result.Offset[K] := EdAxis[K, 2].Value;
+      MaxSpeed := EdAxis[K, 3].Value; Accel := EdAxis[K, 4].Value; Torque := EdAxis[K, 5].Value;
+      NoLoadSpeed := EdAxis[K, 6].Value; LoadTorque := EdAxis[K, 7].Value;
+    end;
+  Result.RapidSpeed := Max(EdAxis[0, 3].Value, EdAxis[1, 3].Value);
+end;
+
+procedure TMultiPhysicsForm.CheckProgramClick(Sender: TObject);
+var
+  S: TCNCSetup;
+  I, J: Integer;
+  V: Double;
+  A, B, Lo, Hi: TVector3;
+  Txt: string;
+begin
+  S := CNCSetup;
+  FCNC := RunCNCProgram(MmGCode.Text, S);
+  LsIssues.Items.Clear;
+  for I := 0 to High(FCNC.Issues) do
+    LsIssues.Items.Add(Format('%s, linha %d: %s', [IfThen(CNCIssueIsError(FCNC.Issues[I].Kind), 'ERRO', 'Aviso'),
+      FCNC.Issues[I].Line, FCNC.Issues[I].Text]));
+  if Length(FCNC.Issues) = 0 then LsIssues.Items.Add('Nenhum problema encontrado.');
+  View.ClearScalar; View.ClearDisplacement; View.ClearMarks; View.ClearOverlay;
+  Lo := V3(S.Axes[0].MinMM, S.Axes[1].MinMM, S.Axes[2].MinMM);
+  Hi := V3(S.Axes[0].MaxMM, S.Axes[1].MaxMM, S.Axes[2].MaxMM);
+  View.SetDomainBox(Lo, Hi);
+  A := V3(S.Offset[0], S.Offset[1], S.Offset[2]);
+  for I := 0 to High(FCNC.Points) do
+  begin
+    B := V3(FCNC.Points[I].X, FCNC.Points[I].Y, FCNC.Points[I].Z);
+    V := IfThen(FCNC.Points[I].Rapid, 1, 0);
+    for J := 0 to High(FCNC.Issues) do
+      if CNCIssueIsError(FCNC.Issues[J].Kind) and (FCNC.Issues[J].Line = FCNC.Points[I].Line) then V := 2;
+    View.AddPolyline([A, B], [V, V]);
+    A := B;
+  end;
+  View.SetLegend(0, 2, '0 corte, 1 rapido, 2 erro', '');
+  View.FitBox(Lo, Hi);
+  Txt := FCNC.Message + #13#10#13#10 + Format('%d linhas, %d movimentos'#13#10'Tempo %d min %d s'#13#10'Corte %.0f mm, rapido %.0f mm',
+    [FCNC.Lines, FCNC.Moves, Trunc(FCNC.TotalTime) div 60, Round(FCNC.TotalTime) mod 60, FCNC.CutLength, FCNC.RapidLength]);
+  if FCNC.Moves > 0 then
+    for I := 0 to 2 do Txt := Txt + Format(#13#10'%s: de %.1f a %.1f mm (curso %.0f a %.0f)',
+      [CNC_AXIS[I], FCNC.MinP[I], FCNC.MaxP[I], S.Axes[I].MinMM, S.Axes[I].MaxMM]);
+  LbCheck.Caption := Txt;
+  View.Message := StringReplace(FCNC.Message, #13#10, #10, [rfReplaceAll]);
+  SetTestResult(Txt + #13#10#13#10 + LsIssues.Items.Text);
+  SetStatus(FCNC.Message);
+end;
+
+procedure TMultiPhysicsForm.IssueClick(Sender: TObject);
+begin
+  if (LsIssues.ItemIndex < 0) or (LsIssues.ItemIndex > High(FCNC.Issues)) then Exit;
+  with FCNC.Issues[LsIssues.ItemIndex] do
+    if (Line > 0) and (Line <= MmGCode.Lines.Count) then
+      SetStatus(Format('Linha %d (%s): %s', [Line, Trim(MmGCode.Lines[Line - 1]), Text]))
+    else SetStatus(Text);
+end;
+
+{ G-code ou netlist, conforme o teste }
+procedure TMultiPhysicsForm.OpenTextClick(Sender: TObject);
+var
+  D: TOpenDialog;
+  Mask: string;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    Mask := '*' + StringReplace(TEST_INFO[FKind].Files, ';.', ';*.', [rfReplaceAll]);
+    D.Filter := TEST_INFO[FKind].Title + '|' + Mask + '|Todos os arquivos|*.*';
+    if not D.Execute then Exit;
+    P.TestFiles.Clear;
+    LoadTestFile(D.FileName);
+    UpdateNav;
+  finally
+    D.Free;
+  end;
+end;
 
 procedure TMultiPhysicsForm.MachineCreateClick(Sender: TObject);
+var
+  S: TCNCSetup;
+  K: Integer;
 begin
+  S := CNCSetup;
   Machine.Clear;
-  with Machine.AddAxis('X', 0, 300, 80, 1.2) do begin Accel := 500; NoLoadSpeed := 150; end;
-  with Machine.AddAxis('Y', 0, 200, 80, 1.2) do begin Accel := 500; NoLoadSpeed := 150; end;
-  with Machine.AddAxis('Z', 0, 100, 400, 1.5) do begin Accel := 300; NoLoadSpeed := 40; end;
+  for K := 0 to 2 do
+    with Machine.AddAxis(CNC_AXIS[K], S.Axes[K].MinMM, S.Axes[K].MaxMM, IfThen(K = 2, 400, 80), S.Axes[K].Torque) do
+    begin
+      Accel := S.Axes[K].Accel;
+      NoLoadSpeed := S.Axes[K].NoLoadSpeed / 60;
+    end;
   Machine.SetSpindle(12000);
   Machine.Start;
   Chart.Clear;
-  Chart.Title := 'CNC virtual XYZ (ESTIMATIVA)';
+  Chart.Title := 'Movimento dos eixos (ESTIMATIVA)';
   Chart.AddSeries('X', 'mm', clSuiteAxisX);
   Chart.AddSeries('Y', 'mm', clSuiteAxisY);
   Chart.AddSeries('Z', 'mm', clSuiteAxisZ);
   Chart.AddSeries('Spindle', 'rpm', clDefault);
-  LbMachine.Caption := 'CNC energizada: X 0-300, Y 0-200, Z 0-100 mm, rampa 500 mm/s2, spindle alvo 12000 rpm.';
-  SetStatus('CNC virtual criada.');
+  LbMachine.Caption := 'Maquina simulada ligada, com os dados da etapa Maquina.';
 end;
 
 procedure TMultiPhysicsForm.MachineMoveClick(Sender: TObject);
 var
   I, K: Integer;
-  T: Double;
+  T0: Double;
   Txt: string;
 begin
   if Machine.AxisCount = 0 then MachineCreateClick(nil);
-  for K := 0 to 2 do Machine.CommandAxis(Chr(Ord('X') + K), EdTarget[K].Value, EdFeed.Value);
-  T := 0;
+  for K := 0 to 2 do Machine.CommandAxis(CNC_AXIS[K], EdTarget[K].Value, EdFeed.Value);
+  T0 := Machine.Time;
+  Chart.Clear;
+  Chart.AddSeries('X', 'mm', clSuiteAxisX);
+  Chart.AddSeries('Y', 'mm', clSuiteAxisY);
+  Chart.AddSeries('Z', 'mm', clSuiteAxisZ);
+  Chart.AddSeries('Spindle', 'rpm', clDefault);
   for I := 1 to 6000 do
   begin
     Machine.Step;
-    T := T + 0.001;
     if I mod 20 = 0 then
-      Chart.AddSample(T, [Machine.Axis(0).State.PositionMM, Machine.Axis(1).State.PositionMM,
+      Chart.AddSample(Machine.Time - T0, [Machine.Axis(0).State.PositionMM, Machine.Axis(1).State.PositionMM,
         Machine.Axis(2).State.PositionMM, Machine.SpindleRPM]);
     if Machine.TripReason <> '' then Break;
   end;
@@ -3177,8 +4338,8 @@ begin
   Txt := Txt + Format('Spindle %.0f rpm', [Machine.SpindleRPM]);
   if Machine.TripReason <> '' then Txt := Txt + #13#10'DESARME: ' + Machine.TripReason;
   LbMachine.Caption := Txt;
-  Log.Lines.Add('--- CNC ---');
-  Log.Lines.Add(StringReplace(Txt, #13#10, ' | ', [rfReplaceAll]));
+  SetTestResult(Txt);
+  Log.Lines.Add('Movimento: ' + StringReplace(Txt, #13#10, ' | ', [rfReplaceAll]));
 end;
 
 procedure TMultiPhysicsForm.MachineHomeClick(Sender: TObject);
@@ -3196,8 +4357,8 @@ begin
       Txt := Txt + Machine.Axis(K).Name + ': fim de curso nao encontrado'#13#10;
   if Machine.TripReason <> '' then Txt := Txt + 'DESARME: ' + Machine.TripReason;
   LbMachine.Caption := Txt;
-  Log.Lines.Add('--- Homing ---');
-  Log.Lines.Add(StringReplace(Txt, #13#10, ' | ', [rfReplaceAll]));
+  SetTestResult(Txt);
+  Log.Lines.Add('Homing: ' + StringReplace(Txt, #13#10, ' | ', [rfReplaceAll]));
 end;
 
 procedure TMultiPhysicsForm.MachineClearFaultsClick(Sender: TObject);
@@ -3207,138 +4368,176 @@ begin
   for K := 0 to Machine.AxisCount - 1 do
   begin
     ClearAxisFaults(Machine.Axis(K));
-    Machine.Axis(K).Motor.RunningTorque := IfThen(K = 2, 1.5, 1.2);
+    Machine.Axis(K).Motor.RunningTorque := EdAxis[K, 5].Value;
     Machine.Axis(K).Command.Enabled := True;
   end;
   Machine.Start;
   SetStatus('Falhas removidas; maquina religada.');
 end;
 
-procedure TMultiPhysicsForm.RuntimeToFEMClick(Sender: TObject);
-var
-  Part: TPhysicsPart;
-  S: TSimulationSnapshot;
-  K: Integer;
-begin
-  if GraphRuntime = nil then begin SetStatus('Ligue a simulacao do sistema antes.'); Exit; end;
-  Part := SelectedPart;
-  if (Part = nil) and (P.PartCount > 0) then Part := P.Part(0);
-  if Part = nil then begin SetStatus('Adicione ou selecione uma peca (etapa Montagem) para receber as perdas.'); Exit; end;
-  S := GraphRuntime.Snapshot;
-  K := ApplyRuntimeHeat(P, Part.ID, S);
-  RefreshBCList;
-  RefreshTree;
-  SetStatus(Format('Potencia dissipada de %.3f W aplicada em %s (condicao "%s"). Resolva a termica.',
-    [S.Thermal.HeatPower, Part.ID, P.BC(K).Name]));
-end;
-
 procedure TMultiPhysicsForm.MachineFaultClick(Sender: TObject);
 begin
   if Machine.AxisCount = 0 then MachineCreateClick(nil);
   InjectAxisFault(Machine.Axis(CbFaultAxis.ItemIndex), TMachineFault(CbFault.ItemIndex + 1));
-  Log.Lines.Add(Format('Falha injetada no eixo %s: %s', [CbFaultAxis.Text, MachineFaultName(TMachineFault(CbFault.ItemIndex + 1))]));
-  SetStatus('Falha injetada. Execute um movimento para ver o efeito.');
+  Log.Lines.Add(Format('Falha no eixo %s: %s', [CbFaultAxis.Text, MachineFaultName(TMachineFault(CbFault.ItemIndex + 1))]));
+  SetStatus('Falha causada. Execute um movimento para ver o efeito.');
 end;
 
-{ ---------------- 9 circuito ---------------- }
+{ ---------------- circuito ---------------- }
 
 procedure TMultiPhysicsForm.CircuitSolveClick(Sender: TObject);
 var
   R: TNetlistResult;
   I, K, Stride: Integer;
+  V: array of Double;
+  Txt: string;
 begin
-  ShowNetlist := True;
-  ShowStep(8);
   R := RunNetlist(MmNetlist.Text);
   try
-    Log.Lines.Add('--- Circuito ---');
+    Chart.Clear;
     if not R.Ok then
     begin
-      Log.Lines.Add('Erro: ' + R.Message);
+      LbNet.Caption := R.Message;
+      FResultText := '';
+      SetBadge('Nao resolvido', clSuiteDanger);
       SetStatus('Circuito: ' + R.Message);
       Exit;
     end;
-    Log.Lines.Add('Ponto DC:');
-    for I := 0 to R.DCNodes.Count - 1 do Log.Lines.Add('  V(' + R.DCNodes.Names[I] + ') = ' + R.DCNodes.ValueFromIndex[I] + ' V');
-    Chart.Clear;
-    Chart.Title := 'Transitorio do circuito';
-    if R.HasTran then
+    Txt := 'Tensoes em corrente continua:'#13#10;
+    for I := 0 to R.DCNodes.Count - 1 do Txt := Txt + '  V(' + R.DCNodes.Names[I] + ') = ' + R.DCNodes.ValueFromIndex[I] + ' V'#13#10;
+    if R.Ignored <> '' then Txt := Txt + #13#10'Parametros ignorados: ' + R.Ignored + #13#10;
+    case R.Sweep of
+      nsTran: begin Chart.Title := 'Circuito no tempo'; Chart.SetX('t', 's'); end;
+      nsDC: begin Chart.Title := 'Varredura da fonte'; Chart.SetX(R.XLabel, ''); end;
+      nsAC: begin Chart.Title := 'Resposta em frequencia'; Chart.SetX('f', 'Hz', True); end;
+      else Chart.Title := 'So ponto DC: acrescente .tran, .dc ou .ac para ver o grafico';
+    end;
+    if R.Sweep <> nsNone then
     begin
-      for I := 0 to R.Probes.Count - 1 do Chart.AddSeries('V(' + R.Probes[I] + ')', 'V', clDefault);
+      for I := 0 to R.Probes.Count - 1 do
+        if R.Sweep = nsAC then
+        begin
+          Chart.AddSeries('V(' + R.Probes[I] + ')', 'dB', clDefault);
+          Chart.AddSeries('fase ' + R.Probes[I], 'graus', clDefault);
+        end
+        else Chart.AddSeries('V(' + R.Probes[I] + ')', 'V', clDefault);
       Stride := Max(1, Length(R.Times) div 2000);
+      SetLength(V, Chart.SeriesCount);
       K := 0;
       while K <= High(R.Times) do
       begin
-        Chart.AddSample(R.Times[K], R.Values[K]);
+        for I := 0 to R.Probes.Count - 1 do
+          if R.Sweep = nsAC then
+          begin
+            V[2 * I] := 20 * Log10(Max(R.Values[K][I], 1e-12));
+            V[2 * I + 1] := R.Phases[K][I];
+          end
+          else V[I] := R.Values[K][I];
+        Chart.AddSample(R.Times[K], V);
         Inc(K, Stride);
       end;
     end;
+    LbNet.Caption := Txt + #13#10 + R.Message;
+    SetTestResult(LbNet.Caption);
     SetStatus('Circuito resolvido: ' + R.Message);
   finally
     FreeNetlistResult(R);
   end;
 end;
 
-{ ---------------- 10 ambiente ---------------- }
+{ ---------------- fluido ---------------- }
+
+procedure TMultiPhysicsForm.FluidChange(Sender: TObject);
+begin
+  if FUpdating then Exit;
+  EnvChange(nil);
+  if HasCFD then
+  begin
+    HasCFD := False;
+    View.ClearOverlay;
+    View.ClearScalar;
+    SetBadge('Sem resultado', clSuiteFaint);
+  end;
+  UpdateNav;
+end;
 
 procedure TMultiPhysicsForm.EnvChange(Sender: TObject);
+var
+  A: TAtmosphere;
+  E: TEnvironmentModel;
 begin
+  SoundSpeed := 0;
   case CbEnv.ItemIndex of
     0: Scenario.Environment := AirEnvironment;
     2: Scenario.Environment := VacuumEnvironment;
     else Scenario.Environment := WaterEnvironment;
   end;
-  Log.Lines.Add('Ambiente: ' + Scenario.Environment.Name);
+  if CbEnv.ItemIndex = 0 then
+  begin
+    A := ISAAtmosphere(EdAltitude.Value);
+    SoundSpeed := A.SoundSpeed;
+    if EdAltitude.Value > 0 then
+    begin
+      Scenario.Environment.Name := Format('Ar a %.0f m', [A.Altitude]);
+      Scenario.Environment.Temperature := A.Temperature - 273.15;
+      Scenario.Environment.Pressure := A.Pressure;
+      Scenario.Environment.Density := A.Density;
+      Scenario.Environment.DynamicViscosity := A.Viscosity;
+    end;
+  end;
+  EdAltitude.Enabled := CbEnv.ItemIndex = 0;
+  E := Scenario.Environment;
+  LbFluid.Caption := Format('%s: %.1f C'#13#10'Densidade %.4g kg/m3'#13#10'Viscosidade %.3g Pa s', [E.Name, E.Temperature, E.Density, E.DynamicViscosity]);
+  if SoundSpeed > 0 then
+    LbFluid.Caption := LbFluid.Caption + Format(#13#10'Som %.0f m/s, Mach %.2f', [SoundSpeed, MachNumber(EdFlow.Value, SoundSpeed)]);
 end;
 
 procedure TMultiPhysicsForm.EstimateClick(Sender: TObject);
 var
-  R: TFluidEstimate;
+  R, Q: TFluidEstimate;
+  I: Integer;
+  V, Weight: Double;
+  Txt, Warn: string;
 begin
   Scenario.Environment.FlowX := EdFlow.Value;
   R := EstimateFluidLoads(Scenario.Environment, EdArea.Value, EdCd.Value, EdVolume.Value);
-  Log.Lines.Add('--- ESTIMATIVA, NAO E CFD ---');
-  Log.Lines.Add(Format('Velocidade %.3f m/s, pressao dinamica %.2f Pa', [R.Speed, R.DynamicPressure]));
-  Log.Lines.Add(Format('Arrasto estimado %.2f N, empuxo %.2f N', [R.DragForce, R.BuoyancyForce]));
-  if CbEnv.ItemIndex = 0 then
+  Weight := EdMass.Value * 9.80665;
+  Txt := Format('Pressao dinamica: %.4g Pa'#13#10'Arrasto: %.4g N'#13#10'Potencia para vencer o arrasto: %.4g W'#13#10#13#10 +
+    'Peso: %.4g N'#13#10'Empuxo: %.4g N'#13#10, [R.DynamicPressure, R.DragForce, R.DragForce * Abs(R.Speed), Weight, R.BuoyancyForce]);
+  if Abs(R.BuoyancyForce - Weight) <= 0.01 * Weight then Txt := Txt + 'Fica parado no meio do fluido'
+  else if R.BuoyancyForce > Weight then Txt := Txt + 'Sobe' else Txt := Txt + 'Desce';
+  Warn := '';
+  if SoundSpeed > 0 then Warn := CompressibilityWarning(MachNumber(EdFlow.Value, SoundSpeed));
+  if Warn <> '' then Txt := Txt + #13#10#13#10'AVISO: ' + Warn;
+  LbBody.Caption := Txt;
+  Chart.Clear;
+  Chart.Title := 'Arrasto pela velocidade (ESTIMATIVA)';
+  Chart.SetX('v', 'm/s');
+  Chart.AddSeries('Arrasto', 'N', clDefault);
+  Chart.AddSeries('Potencia', 'W', clDefault);
+  V := Scenario.Environment.FlowX;
+  for I := 0 to 60 do
   begin
-    if SoundSpeed <= 0 then SoundSpeed := ISAAtmosphere(0).SoundSpeed;
-    if CompressibilityWarning(MachNumber(EdFlow.Value, SoundSpeed)) <> '' then
-      Log.Lines.Add('Aviso: ' + CompressibilityWarning(MachNumber(EdFlow.Value, SoundSpeed)));
+    Scenario.Environment.FlowX := I / 30 * Max(1e-6, Abs(V));
+    Q := EstimateFluidLoads(Scenario.Environment, EdArea.Value, EdCd.Value, EdVolume.Value);
+    Chart.AddSample(Scenario.Environment.FlowX, [Q.DragForce, Q.DragForce * Scenario.Environment.FlowX]);
   end;
-  SetStatus(Format('Arrasto %.2f N, empuxo %.2f N (ESTIMATIVA)', [R.DragForce, R.BuoyancyForce]));
-end;
-
-procedure TMultiPhysicsForm.ISAClick(Sender: TObject);
-var
-  A: TAtmosphere;
-begin
-  A := ISAAtmosphere(EdAltitude.Value);
-  CbEnv.ItemIndex := 0;
-  Scenario.Environment := AirEnvironment;
-  Scenario.Environment.Name := Format('Ar ISA a %.0f m', [A.Altitude]);
-  Scenario.Environment.Temperature := A.Temperature - 273.15;
-  Scenario.Environment.Pressure := A.Pressure;
-  Scenario.Environment.Density := A.Density;
-  Scenario.Environment.DynamicViscosity := A.Viscosity;
-  SoundSpeed := A.SoundSpeed;
-  Log.Lines.Add(Format('--- Atmosfera ISA a %.0f m: %.2f K (%.1f C), %.1f Pa, %.4f kg/m3, viscosidade %.3e Pa s, som %.1f m/s ---',
-    [A.Altitude, A.Temperature, A.Temperature - 273.15, A.Pressure, A.Density, A.Viscosity, A.SoundSpeed]));
-  SetStatus(Format('Ar ISA a %.0f m: densidade %.4f kg/m3', [A.Altitude, A.Density]));
+  Scenario.Environment.FlowX := V;
+  SetTestResult(Txt);
+  SetStatus(Format('Arrasto %.4g N, empuxo %.4g N (ESTIMATIVA)', [R.DragForce, R.BuoyancyForce]));
 end;
 
 procedure TMultiPhysicsForm.AssemblyFlotationClick(Sender: TObject);
 var
-  I: Integer;
-  Mass, Rho: Double;
+  I, Best: Integer;
+  Mass, Rho, Van: Double;
   G: TVector3;
   MP: TMassProperties;
   F: TFlotation;
-  Q: TMeshQuality;
+  C: THeelCurve;
+  Txt: string;
 begin
-  if P.PartCount = 0 then begin SetStatus('Adicione ou importe pecas antes.'); Exit; end;
-  ApplySettingsFromUI;
-  if Run.Mesh.ElemCount = 0 then Run.MeshOnly(Q);
+  if (P.PartCount = 0) or (Run.Mesh.ElemCount = 0) then begin SetStatus('Adicione ou importe pecas antes.'); Exit; end;
   Mass := 0; G := V3(0, 0, 0);
   for I := 0 to P.PartCount - 1 do
   begin
@@ -3351,31 +4550,31 @@ begin
   G := VScale(G, 1 / Mass);
   Rho := Scenario.Environment.Density;
   F := SolveFlotation(Run.Mesh, Mass, Rho, G, 2);
-  Log.Lines.Add('--- FLUTUACAO DA MONTAGEM (ESTIMATIVA, nao e CFD) ---');
-  Log.Lines.Add(Format('Massa %.3f kg, centro de gravidade (%.1f, %.1f, %.1f) mm, fluido %.1f kg/m3',
-    [Mass, G.X * 1000, G.Y * 1000, G.Z * 1000, Rho]));
-  Log.Lines.Add(F.Message);
+  Txt := F.Message + #13#10#13#10 + Format('Massa %.3f kg'#13#10'Centro de gravidade (%.1f, %.1f, %.1f) mm'#13#10'Fluido %.4g kg/m3',
+    [Mass, G.X * 1000, G.Y * 1000, G.Z * 1000, Rho]);
+  Chart.Clear;
+  Chart.Title := 'Estabilidade: braco de endireitamento (ESTIMATIVA)';
+  Chart.SetX('inclinacao', 'graus');
   if F.Ok then
-    Log.Lines.Add(Format('Linha d''agua z = %.1f mm, deslocamento %.4g m3, centro de empuxo (%.1f, %.1f, %.1f) mm',
-      [F.WaterlineZ * 1000, F.Displacement, F.CenterOfBuoyancy.X * 1000, F.CenterOfBuoyancy.Y * 1000, F.CenterOfBuoyancy.Z * 1000]));
+  begin
+    Txt := Txt + Format(#13#10'Calado %.1f mm'#13#10'Centro de empuxo (%.1f, %.1f, %.1f) mm'#13#10'GM %.1f mm',
+      [F.Draft * 1000, F.CenterOfBuoyancy.X * 1000, F.CenterOfBuoyancy.Y * 1000, F.CenterOfBuoyancy.Z * 1000, F.GM * 1000]);
+    C := RightingCurve(Run.Mesh, Mass, Rho, G, 180, 5);
+    Chart.AddSeries('Braco GZ', 'mm', clDefault);
+    Chart.AddSeries('Calado', 'mm', clDefault);
+    Best := 0;
+    for I := 0 to High(C) do
+    begin
+      Chart.AddSample(C[I].Angle, [C[I].GZ * 1000, C[I].Draft * 1000]);
+      if C[I].GZ > C[Best].GZ then Best := I;
+    end;
+    Van := VanishingAngle(C);
+    if Length(C) > 0 then Txt := Txt + Format(#13#10'Maior braco %.1f mm a %.0f graus', [C[Best].GZ * 1000, C[Best].Angle]);
+    if Van > 0 then Txt := Txt + Format(#13#10'Vira a partir de %.0f graus', [Van]);
+  end;
+  LbFloat.Caption := Txt;
+  SetTestResult(Txt);
   SetStatus(F.Message);
-end;
-
-procedure TMultiPhysicsForm.FloatTestClick(Sender: TObject);
-var
-  Body: TRigidBodyState;
-  R: TBuoyancyResult;
-begin
-  FillChar(Body, SizeOf(Body), 0);
-  Body.Mass := EdMass.Value;
-  Body.CenterOfMass := V3(0, 0, 0.2);
-  Body.Inertia := V3(20, 50, 50);
-  R := EvaluateBuoyancy(Body, Scenario.Environment, EdVolume.Value, V3(0, 0, 0));
-  Log.Lines.Add('--- FLUTUACAO (ESTIMATIVA) ---');
-  Log.Lines.Add(Format('Peso %.2f N, empuxo %.2f N, forca liquida %.2f N: %s',
-    [R.Weight, R.Buoyancy, R.NetVerticalForce, FloatStateName(R.State)]));
-  Log.Lines.Add('Ainda nao inclui superficie livre nem metacentro.');
-  SetStatus('Flutuacao: ' + FloatStateName(R.State));
 end;
 
 end.

@@ -10,7 +10,7 @@ unit multiphysics_project;
 interface
 
 uses
-  Classes, SysUtils, Math, fpjson, jsonparser,
+  Classes, SysUtils, Math, DateUtils, fpjson, jsonparser,
   multiphysics_types, multiphysics_vector, multiphysics_geometry;
 
 const
@@ -48,6 +48,13 @@ type
     Environment: TEnvironment;
     Settings: TAnalysisSettings;
     Modified: Boolean;
+    StressFreeTemp: Double;    { C em que a montagem nao tem tensao termica; NaN = a do ambiente }
+    { identificacao do teste (assistente Novo teste) }
+    TestKind: string;          { codigo de multiphysics_tests; vazio = arquivo antigo }
+    TestDate: TDateTime;
+    TestDescription: string;
+    TestFiles: TStringList;    { arquivos usados }
+    Inputs: TStringList;       { campo=valor das etapas que nao sao de pecas; #10 escrito como \n }
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
@@ -66,7 +73,8 @@ type
     function BC(I: Integer): TBoundaryCondition;
     function ContactCount: Integer;
     function Contact(I: Integer): TContact;
-    function ToJSON: string;
+    { sem os dados do teste: o que o Desfazer guarda }
+    function ToJSON(WithTest: Boolean = True): string;
     procedure FromJSON(const S: string);
     procedure SaveToFile(const FN: string);
     procedure LoadFromFile(const FN: string);
@@ -128,6 +136,8 @@ begin
   FParts := TList.Create;
   FBCs := TList.Create;
   FContacts := TList.Create;
+  TestFiles := TStringList.Create;
+  Inputs := TStringList.Create;
   Clear;
 end;
 
@@ -137,6 +147,8 @@ begin
   FContacts.Free;
   FBCs.Free;
   FParts.Free;
+  Inputs.Free;
+  TestFiles.Free;
   inherited Destroy;
 end;
 
@@ -161,6 +173,9 @@ begin
   Settings.Quadratic := True;
   Settings.CheckConvergence := True;
   Settings.Solver := 0;
+  StressFreeTemp := NaN;
+  TestKind := ''; TestDate := 0; TestDescription := '';
+  TestFiles.Clear; Inputs.Clear;
   Modified := False;
 end;
 
@@ -359,7 +374,7 @@ begin
     Result := BoxPrim(O.Get('id', ''), JSONVec3(O.Get('at', TJSONArray(nil))), JSONVec3(O.Get('size', TJSONArray(nil))));
 end;
 
-function TPhysicsProject.ToJSON: string;
+function TPhysicsProject.ToJSON(WithTest: Boolean): string;
 var
   Root, O, E, S: TJSONObject;
   A, PA, Ph: TJSONArray;
@@ -373,7 +388,7 @@ begin
   try
     Root.Add('format', MPHYS_FORMAT);
     Root.Add('app', 'MultiPhysics');
-    Root.Add('name', Name);
+    if WithTest then Root.Add('name', Name);
     Root.Add('assembly', AssemblyFile);
     A := TJSONArray.Create;
     for I := 0 to PartCount - 1 do
@@ -420,6 +435,7 @@ begin
     Root.Add('contacts', A);
     E := TJSONObject.Create;
     E.Add('ambient_temperature', Environment.AmbientTemperature);
+    if not IsNan(StressFreeTemp) then E.Add('stress_free_temperature', StressFreeTemp);
     E.Add('gravity', TJSONArray.Create([Environment.GravityX, Environment.GravityY, Environment.GravityZ]));
     E.Add('fluid_density', Environment.FluidDensity);
     E.Add('fluid_viscosity', Environment.FluidViscosity);
@@ -440,6 +456,24 @@ begin
     S.Add('check_convergence', Settings.CheckConvergence);
     S.Add('solver', Settings.Solver);
     Root.Add('settings', S);
+    if WithTest and (TestKind <> '') then
+    begin
+      O := TJSONObject.Create;
+      O.Add('kind', TestKind);
+      O.Add('date', FormatDateTime('yyyy"-"mm"-"dd', TestDate));
+      O.Add('description', TestDescription);
+      A := TJSONArray.Create;
+      for I := 0 to TestFiles.Count - 1 do A.Add(TestFiles[I]);
+      O.Add('files', A);
+      Root.Add('test', O);
+      if Inputs.Count > 0 then
+      begin
+        O := TJSONObject.Create;
+        for I := 0 to Inputs.Count - 1 do
+          if O.Find(Inputs.Names[I]) = nil then O.Add(Inputs.Names[I], Inputs.ValueFromIndex[I]);
+        Root.Add('inputs', O);
+      end;
+    end;
     Result := Root.FormatJSON;
   finally
     Root.Free;
@@ -513,6 +547,7 @@ begin
     if E <> nil then
     begin
       Environment.AmbientTemperature := E.Get('ambient_temperature', 20.0);
+      if E.Find('stress_free_temperature') <> nil then StressFreeTemp := E.Get('stress_free_temperature', 20.0);
       V := E.Get('gravity', TJSONArray(nil));
       if (V <> nil) and (V.Count = 3) then
       begin
@@ -545,6 +580,18 @@ begin
       Settings.CheckConvergence := St.Get('check_convergence', True);
       Settings.Solver := St.Get('solver', 0);
     end;
+    O := Root.Get('test', TJSONObject(nil));
+    if O <> nil then
+    begin
+      TestKind := O.Get('kind', '');
+      if not TryISOStrToDate(O.Get('date', ''), TestDate) then TestDate := 0;
+      TestDescription := O.Get('description', '');
+      A := O.Get('files', TJSONArray(nil));
+      if A <> nil then for I := 0 to A.Count - 1 do TestFiles.Add(A.Strings[I]);
+    end;
+    O := Root.Get('inputs', TJSONObject(nil));
+    if O <> nil then
+      for I := 0 to O.Count - 1 do Inputs.Add(O.Names[I] + '=' + O.Items[I].AsString);
     Modified := False;
   finally
     D.Free;

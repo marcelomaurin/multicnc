@@ -22,6 +22,8 @@ maquina real.
 - src/ui/: vista 3D (mapa de cores, legenda graduada, deformada com contorno original, setas de
   fixacao/carga, linhas de corrente, celulas de corte e caixa do dominio, tudo na mesma ordenacao
   por profundidade) e grafico de series temporais.
+- Tipos de teste e etapas: `src/core/multiphysics_tests.pas` (dados), `src/ui/multiphysics_wizard.pas` (tela inicial e
+  Novo teste) e `src/app/multiphysics_main.pas` (etapas). Campo novo de etapa: `Reg(etapa, chave, controle)` para ser salvo.
 - src/testing/: `multiphysics_check` (Check/CheckNear/Finish dos testes).
 - src/solver/: MNA, Newton-MNA, netlist SPICE, ODE, nao linear e acoplamento runtime -> FEM.
 - src/dynamics/: vetores, corpo rigido, mecanica, empuxo, `multiphysics_hydro` (ISA, flutuacao) e
@@ -38,11 +40,11 @@ maquina real.
   `INTEGRATION_ROADMAP.md`.
 - tests/: um `.lpr` por assunto, todos registrados no catalogo da Central de Testes
   (`multisuite/src/testing/multisuite_test_catalog.pas`); `tests/run_all.ps1` roda todos.
-- `multiphysics.exe --capture=static|thermal|modal|system|circuit|loads|thread|cfd|cfdcut|cfdpressure arquivo.png`
+- `multiphysics.exe --capture=home|kinds|<codigo do teste>|loads|mesh|materials|cfdcut|cfdpressure arquivo.png`
   resolve a demonstracao e salva a imagem da janela (conferencia sem clicar).
 
 ## Integracao
-MultiAssembly define a montagem e abre o MultiPhysics com ela (`--file arquivo.massembly`); componentes e redes usam o contrato unificado. A integracao direta com o MakePCB ainda e pendente. O MultiPhysics
+MultiAssembly define a montagem e abre o MultiPhysics com ela (`--file arquivo.massembly`); componentes e redes usam o contrato unificado. MakePCB e LaserPCB abrem a placa aqui pelo menu Exportar. O MultiPhysics
 acrescenta materiais, cargas, condicoes e modelos e devolve estados e resultados. O
 MultiCNC continua sendo o unico dono da execucao fisica.
 
