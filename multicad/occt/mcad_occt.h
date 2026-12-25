@@ -95,6 +95,9 @@ MCAD_API mcad_shape mcad_step_read(const char *file, const char *prefix);
 MCAD_API mcad_shape mcad_draft(mcad_shape s, int n, const char **faces, const char *neutral, double angle_deg,
                                int reverse, const char *prefix);
 MCAD_API mcad_shape mcad_cad_read(const char *file, const char *prefix, const char *fmt);
+/* IGES (B-Rep, millimeters) */
+MCAD_API int mcad_iges_write(int n, mcad_shape *shapes, const char *file);
+
 
 #ifdef __cplusplus
 }

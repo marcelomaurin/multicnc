@@ -1,5 +1,9 @@
 # MultiCAD
 
+## Esqueleto, movimentos e criação assistida por IA
+
+Use **Ferramentas → Esqueleto e movimentos** para editar segmentos com pivô, eixo e limites, reproduzir scripts Pascal e movimentos do Assistente e gerar uma proposta de esqueleto com IA. Veja o [guia](docs/ESQUELETO_E_MOVIMENTOS.md) e abra o exemplo [robo-articulado.mcad](examples/robo-articulado.mcad).
+
 > **Estado (31/10/2026, versão 0.0.9.0):** já dá para abrir o `bin/multicad.exe`,
 > criar esboços com cotas e relações (no plano ou numa face), fazer ressalto e corte
 > extrudados ou revolucionados, planos de referência, editar pela árvore e pelo
@@ -57,6 +61,26 @@ No Linux, a compilação exige `libcurl4-openssl-dev`.
 
 Para cotas individuais, esboços e sólidos STEP, use as operações paramétricas;
 a geração por IA não reconstrói automaticamente o histórico paramétrico.
+
+## Intercâmbio com outros CADs
+
+Use **Ferramentas → Importar CAD**. Os comandos de saída ficam na aba
+**Exportar** e no menu **Ferramentas**.
+
+| Formato | Ao importar | Ao exportar |
+| --- | --- | --- |
+| STEP (`.step`, `.stp`) | Sólidos B-Rep vinculados ao arquivo de origem | Sólidos em milímetros |
+| IGES (`.igs`, `.iges`) | Sólidos B-Rep ou, em arquivos só com superfícies, malha de visualização | Sólidos em milímetros |
+| STL ASCII ou binário | Malha incorporada ao `.mcad`, em milímetros, com Z do arquivo convertido para Y do MultiCAD | Malha ASCII ou binária, com opções de orientação |
+| DXF ASCII 2D | Esboço editável a partir de linhas, arcos, círculos, pontos e polilinhas 2D | Esboços e contornos de faces planas |
+
+DXF usa a unidade declarada em `$INSUNITS` quando reconhecida e assume
+milímetros quando o arquivo não declara unidade. Blocos, anotações e outras
+entidades fora do subconjunto são ignorados com aviso. STEP e IGES precisam
+do núcleo OpenCascade. Para IGES, recompile também a ponte com
+`multicad/occt/build_linux.sh` ou `multicad/occt/build_win64.sh` e instale-a
+junto ao executável. As referências STEP e IGES precisam continuar acessíveis
+para reconstruir a peça. STL e DXF ficam no documento após a importação.
 
 ## Manual do usuário
 
@@ -461,3 +485,7 @@ Regressao: `test_multicad` verifica projecao, eixo, volume e malha fechada; `tes
 - Removido o solver duplicado `multicad_constraint_solver` (e a cópia em `src/compat`): o
   programa usa só `multicad_solver`.
 - Testes: `tests/test_sketch_tools` e `tests/test_sketch_tools_ui`.
+
+## Avatares, alturas e movimentos
+
+O menu **Avatar** cria humanoides articulados, importa projetos do Assistente/GLB/glTF e ajusta a altura do conjunto. Inclui pesos originais, biblioteca de animações, controle Pascal simultâneo e ajustes do esqueleto com IA. Veja [Gerar avatares](docs/GERAR_AVATARES.md).

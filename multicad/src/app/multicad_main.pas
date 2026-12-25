@@ -31,7 +31,8 @@ uses
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
-  multicad_sweepop, multicad_profile, multicad_scale, multicad_scaleedit;
+  multicad_sweepop, multicad_profile, multicad_scale, multicad_scaleedit,
+  multicad_rigeditor, multicad_avatar, multicad_avatarmesh, multicad_avatarimport, multicad_avatardlg, multicad_rig;
 
 type
   TCadTab = (ctFeatures, ctSketch, ctEvaluate, ctView, ctExport, ctAbout);
@@ -198,12 +199,19 @@ type
     procedure ExportSTLClick(Sender: TObject);
     procedure ExportDXFClick(Sender: TObject);
     procedure ExportSTEPClick(Sender: TObject);
+    procedure ExportIGESClick(Sender: TObject);
+    procedure ExportExact(AsIGES: Boolean);
     procedure ImportSTEPClick(Sender: TObject);
     procedure ImportDXFClick(Sender: TObject);
     procedure DraftClick(Sender: TObject);
     procedure RibClick(Sender: TObject);
     procedure Drawing2DClick(Sender: TObject);
     procedure GenerateText3DClick(Sender: TObject);
+    procedure RigEditorClick(Sender: TObject);
+    procedure CreateAvatarClick(Sender: TObject);
+    procedure ImportAvatarClick(Sender: TObject);
+    procedure SizeAvatarClick(Sender:TObject);
+    procedure InstallAvatar(var Avatar: TCadAvatarMesh; Rig: TCadRig);
     procedure ConfigureAIClick(Sender: TObject);
     procedure EnsureAIConfig;
     function KernelText: string;
@@ -739,9 +747,12 @@ begin
         RibbonButton('DXF do esboço ou face...', sikExport, @ExportDXFClick);
         RibbonButton('STEP (outros CADs)...', sikExport, @ExportSTEPClick);
         RibbonButton('Desenho 2D...', sikFile, @Drawing2DClick);
+        RibbonButton('IGES (outros CADs)...', sikExport, @ExportIGESClick);
         RibbonButton('Importar CAD...', sikImport, @ImportSTEPClick);
         RibbonButton('Importar DXF em esboço...', sikImport, @ImportDXFClick);
         RibbonButton('Gerar 3D por texto...', sikImport, @GenerateText3DClick);
+        RibbonButton('Criar avatar...', sikImport, @CreateAvatarClick);
+        RibbonButton('Importar avatar...', sikImport, @ImportAvatarClick);
         RibbonSep;
         RibbonButton('Abrir no MultiSlicer', sikSlicer, @OpenSlicerClick).SetLook(sbsSolid,
           clSuitePrimary, sikSlicer);
@@ -799,9 +810,16 @@ begin
   Command('Reconstruir',@RebuildClick);Command('Propriedades de massa',@MassClick);
   Command('Medir',@MeasureClick);Command('Exportar STL...',@ExportSTLClick);
   Command('Exportar DXF...',@ExportDXFClick);
-  Command('Exportar STEP...',@ExportSTEPClick);Command('Importar CAD (STEP, IGES, STL, OBJ, 3MF...)...',@ImportSTEPClick);Command('Importar DXF em esboço...',@ImportDXFClick);
+  Command('Exportar STEP...',@ExportSTEPClick);Command('Exportar IGES...',@ExportIGESClick);
+  Command('Importar CAD (STEP, IGES, STL, OBJ, 3MF...)...',@ImportSTEPClick);Command('Importar DXF em esboço...',@ImportDXFClick);
   Command('Configuração da IA...',@ConfigureAIClick);
+  Command('Esqueleto e movimentos...',@RigEditorClick);
   Command('Núcleo OpenCascade / Pascal',@KernelClick);
+  Root:=Category('Avatar');
+  Command('Criar humanoide articulado...',@CreateAvatarClick);
+  Command('Importar avatar do Assistente / glTF...',@ImportAvatarClick);
+  Command('Esqueleto e movimentos...',@RigEditorClick);
+  Command('Ajustar altura do avatar...',@SizeAvatarClick);
   Root:=Category('Sobre');
   Command('Sobre o MultiCAD',@AboutClick);Command('Abrir log',@LogClick);
 end;
@@ -3492,15 +3510,32 @@ begin
 end;
 
 procedure TMainForm.ExportSTEPClick(Sender: TObject);
+begin
+  ExportExact(False);
+end;
+
+procedure TMainForm.ExportIGESClick(Sender: TObject);
+begin
+  ExportExact(True);
+end;
+
+procedure TMainForm.ExportExact(AsIGES: Boolean);
 var
   D: TSaveDialog;
   Shapes: array of TOcctShape;
   I: Integer;
-  Err: string;
+  Err, FormatName: string;
+  Written: Boolean;
 begin
+  if AsIGES then FormatName := 'IGES' else FormatName := 'STEP';
   if not RB.OcctActive then
   begin
-    CadMessageDlg('STEP precisa do núcleo OpenCascade.' + LineEnding + KernelText, mtWarning, [mbOK], 0);
+    CadMessageDlg(FormatName + ' precisa do núcleo OpenCascade.' + LineEnding + KernelText, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  if AsIGES and not OcctHasIGES then
+  begin
+    CadMessageDlg('Atualize a ponte OpenCascade para exportar IGES.', mtWarning, [mbOK], 0);
     Exit;
   end;
   Shapes := nil;
@@ -3512,23 +3547,33 @@ begin
     end;
   if Length(Shapes) = 0 then
   begin
-    CadMessageDlg('A peça não tem sólido para exportar.', mtInformation, [mbOK], 0);
+    CadMessageDlg('A peça não tem sólido para exportar. Para malhas, use STL.', mtInformation, [mbOK], 0);
     Exit;
   end;
+  if (Length(Shapes) <> RB.BodyCount) and
+    (CadMessageDlg('Apenas os sólidos serão exportados. Deseja continuar?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then
+    Exit;
   D := TSaveDialog.Create(Self);
   try
-    D.Filter := 'STEP AP214 (*.step;*.stp)|*.step;*.stp';
-    D.DefaultExt := 'step';
-    D.FileName := Doc.Name + '.step';
+    if AsIGES then
+    begin
+      D.Filter := 'IGES (*.igs;*.iges)|*.igs;*.iges';
+      D.DefaultExt := 'igs';
+    end
+    else
+    begin
+      D.Filter := 'STEP (*.step;*.stp)|*.step;*.stp';
+      D.DefaultExt := 'step';
+    end;
+    D.FileName := Doc.Name + '.' + D.DefaultExt;
     if Doc.FileName <> '' then
       D.InitialDir := ExtractFilePath(Doc.FileName);
     D.Options := D.Options + [ofOverwritePrompt];
-    if not D.Execute then
-      Exit;
-    if OcctStepWrite(Shapes, D.FileName, Err) then
-      SetStatus(0, 'STEP gravado: ' + D.FileName)
-    else
-      CadMessageDlg('Não foi possível gravar o STEP: ' + Err, mtError, [mbOK], 0);
+    if not D.Execute then Exit;
+    if AsIGES then Written := OcctIGESWrite(Shapes, D.FileName, Err)
+    else Written := OcctStepWrite(Shapes, D.FileName, Err);
+    if Written then SetStatus(0, FormatName + ' gravado: ' + D.FileName)
+    else CadMessageDlg('Não foi possível gravar ' + FormatName + ': ' + Err, mtError, [mbOK], 0);
   finally
     D.Free;
   end;
@@ -3545,6 +3590,66 @@ procedure TMainForm.ConfigureAIClick(Sender: TObject);
 begin
   EnsureAIConfig;
   EditCadAIConfig(Self, FAIConfig);
+end;
+
+procedure TMainForm.RigEditorClick(Sender: TObject);
+begin
+  if PM.Visible or Assigned(FEditor) then Exit;
+  EnsureAIConfig;
+  if EditCadRig(Self,Doc,RB,FAIConfig) then
+  begin
+    Modified;
+    SetStatus(0,'Esqueleto e movimentos atualizados. Salve o projeto .mcad.');
+  end;
+end;
+
+procedure TMainForm.InstallAvatar(var Avatar: TCadAvatarMesh; Rig: TCadRig);
+begin
+  if not ConfirmDiscard then Exit;
+  FLastSketchId:=0;FPendingSketch:=False;Tree.Selected:=nil;Doc.NewPart;
+  Doc.Name:='Avatar';Doc.AddFeature(Avatar);Avatar:=nil;Doc.Rig.Assign(Rig);
+  RB.Invalidate;View.Selected.Clear;RebuildModel;View.SetView(svIso);View.FitAll;
+  UpdateCaption;ResetUndo;Modified;
+  RigEditorClick(nil);
+end;
+
+procedure TMainForm.CreateAvatarClick(Sender: TObject);
+var Avatar:TCadAvatarMesh;Rig:TCadRig;
+begin
+  if PM.Visible or Assigned(FEditor) then Exit;
+  Avatar:=nil;Rig:=nil;
+  try
+    if CreateCadAvatar(Self,Avatar,Rig) then InstallAvatar(Avatar,Rig);
+  finally Avatar.Free;Rig.Free;end;
+end;
+
+procedure TMainForm.ImportAvatarClick(Sender: TObject);
+var D:TOpenDialog;Avatar:TCadAvatarMesh;Rig:TCadRig;Path,Notes:string;OldCursor:TCursor;
+begin
+  if PM.Visible or Assigned(FEditor) then Exit;
+  D:=TOpenDialog.Create(Self);
+  try
+    D.Filter:='Avatar Assistente / glTF|avatar.json;*.gltf;*.glb|Projeto do Assistente|avatar.json|glTF 2.0|*.gltf;*.glb';
+    D.Options:=D.Options+[ofFileMustExist];if not D.Execute then Exit;Path:=D.FileName;
+  finally D.Free;end;
+  Avatar:=nil;Rig:=nil;OldCursor:=Screen.Cursor;Screen.Cursor:=crHourGlass;
+  try
+    try CadImportAvatar(Path,Avatar,Rig,Notes);
+    finally Screen.Cursor:=OldCursor;end;
+    if SizeCadAvatar(Self,Avatar,Rig) then InstallAvatar(Avatar,Rig);
+    if Notes<>'' then SetStatus(0,Notes);
+  finally Avatar.Free;Rig.Free;end;
+end;
+
+procedure TMainForm.SizeAvatarClick(Sender:TObject);
+var I:Integer;
+begin
+ if PM.Visible or Assigned(FEditor) then Exit;
+ for I:=0 to Doc.Count-1 do if Doc[I] is TCadAvatarMesh then begin
+  if SizeCadAvatar(Self,TCadAvatarMesh(Doc[I]),Doc.Rig) then begin RB.Invalidate;RebuildModel;View.FitAll;Modified;end;
+  Exit;
+ end;
+ SetStatus(0,'Crie ou importe um avatar antes de ajustar a altura.');
 end;
 
 procedure TMainForm.GenerateText3DClick(Sender: TObject);

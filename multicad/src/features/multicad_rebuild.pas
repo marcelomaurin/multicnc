@@ -29,7 +29,7 @@ uses
   multicad_sweep, multicad_csg, multicad_bridge, multicad_triangulate,
   multicad_hole, multicad_pattern, multicad_blend, multicad_blendgeom, multicad_occt, multicad_import, multicad_draft, multicad_rib,
   multicad_threads, multicad_threadgeom, multicad_threadop, multicad_gears, multicad_gear, multicad_generatedmesh,
-  multicad_sweepop, multicad_scale, multicad_loft;
+  multicad_sweepop, multicad_scale, multicad_loft, multicad_avatarmesh;
 
 type
   TCadBody = class
@@ -3606,7 +3606,7 @@ begin
   if M.CheckClosed(Err) then
     F.SetState(fsOk, '')
   else
-    F.SetState(fsWarning, 'A malha gerada é aberta ou possui arestas inconsistentes.');
+    F.SetState(fsWarning, 'A malha é aberta ou possui arestas inconsistentes.');
 end;
 
 procedure TCadRebuilder.BuildImport(F: TCadImportStep);
@@ -3616,7 +3616,7 @@ var
   Fn, E, Fmt: string;
   S, Part: TOcctShape;
   M: TCadMesh;
-  I, N: Integer;
+  I, N, Imported: Integer;
 begin
   Fn := F.ResolvedPath(FDoc.FileName);
   if not FileExists(Fn) then
@@ -3674,27 +3674,45 @@ begin
     F.SetState(fsError, E);
     Exit;
   end;
-  N := OcctComponents(S);
-  if N = 0 then
-  begin
-    OcctFree(S);
-    F.SetState(fsError, 'O arquivo ' + UpperCase(Fmt) + ' não tem sólidos');
-    Exit;
-  end;
-  for I := 0 to N - 1 do
-  begin
-    Part := OcctComponent(S, I);
-    M := ShapeMesh(Part, E);
-    if M = nil then
+  try
+    N := OcctComponents(S);
+    if (N = 0) and (Fmt = 'iges') then
     begin
-      OcctFree(Part);
-      Continue;
+      M := ShapeMesh(S, E);
+      if (M <> nil) and (M.TriCount > 0) then
+      begin
+        FBodies.Add(TCadBody.Create(NewBodyName, M));
+        F.SetState(fsWarning, 'O IGES contém superfícies. Foram importadas como malha para visualização.');
+      end
+      else
+      begin
+        M.Free;
+        F.SetState(fsError, 'O IGES não tem sólidos nem superfícies trianguláveis. ' + E);
+      end;
+      Exit;
     end;
-    FBodies.Add(TCadBody.Create(NewBodyName, M));
-    Body(FBodies.Count - 1).Shape := Part;
+    Imported := 0;
+    for I := 0 to N - 1 do
+    begin
+      Part := OcctComponent(S, I);
+      M := ShapeMesh(Part, E);
+      if M = nil then
+      begin
+        OcctFree(Part);
+        Continue;
+      end;
+      FBodies.Add(TCadBody.Create(NewBodyName, M));
+      Body(FBodies.Count - 1).Shape := Part;
+      Inc(Imported);
+    end;
+    if Imported = 0 then
+      F.SetState(fsError, 'O arquivo não tem sólidos que o MultiCAD possa abrir. ' + E)
+    else if Imported <> N then
+      F.SetState(fsWarning, Format('%d de %d sólidos importados.', [Imported, N]))
+    else F.SetState(fsOk, '');
+  finally
+    OcctFree(S);
   end;
-  OcctFree(S);
-  F.SetState(fsOk, '');
 end;
 
 procedure TCadRebuilder.BuildRib(F: TCadRib);

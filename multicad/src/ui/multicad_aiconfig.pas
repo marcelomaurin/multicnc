@@ -16,6 +16,8 @@ type
     TextModels: array[TCadTextAIProvider] of string;
     TextKeys: array[TCadTextAIProvider] of string;
     TextEndpoints: array[TCadTextAIProvider] of string;
+    { IA do esqueleto dos avatares: chat compativel com OpenAI }
+    RigEndpoint, RigModel, RigKey: string;
   end;
 
 function LoadCadAIConfig: TCadAIConfig;
@@ -31,6 +33,7 @@ uses
   ComCtrls, multicad_log;
 
 const
+  RigDefaultEndpoint = 'http://127.0.0.1:8095/v1/chat/completions';
   ModelVariables: array[TCadAIProvider] of string = ('MESHY_3D_MODEL', 'TRIPO3D_MODEL');
 
 {$IFDEF WINDOWS}
@@ -105,6 +108,10 @@ begin
     Result.TextModels[TextProv] := CadTextAIDefaultModel(TextProv);
     Result.TextEndpoints[TextProv] := CadTextAIDefaultEndpoints[TextProv];
   end;
+  Result.RigEndpoint := Trim(GetEnvironmentVariableUTF8('MULTICAD_RIG_ENDPOINT'));
+  if Result.RigEndpoint = '' then Result.RigEndpoint := RigDefaultEndpoint;
+  Result.RigModel := Trim(GetEnvironmentVariableUTF8('MULTICAD_RIG_MODEL'));
+  Result.RigKey := Trim(GetEnvironmentVariableUTF8('MULTICAD_RIG_KEY'));
   if not FileExistsUTF8(FileName) then Exit;
   Ini := TMemIniFile.Create(FileName);
   try
@@ -155,6 +162,21 @@ begin
       {$ENDIF}
     end;
 
+    Result.RigEndpoint := Ini.ReadString('Esqueleto.IA', 'endpoint', Result.RigEndpoint);
+    Result.RigModel := Ini.ReadString('Esqueleto.IA', 'modelo', Result.RigModel);
+    {$IFDEF WINDOWS}
+    if Ini.ReadString('Esqueleto.IA', 'chave_dpapi', '') <> '' then
+    try
+      Result.RigKey := ConvertKey(Ini.ReadString('Esqueleto.IA', 'chave_dpapi', ''), False);
+    except
+      on E: Exception do
+      begin
+        Result.RigKey := '';
+        CadLog('AI.RIG.KEY_ERR', E.Message);
+      end;
+    end;
+    {$ENDIF}
+
     CadLog('AI.CONFIG.LOAD', Format('stl=%s texto=%s text_model=%s',
       [CadAIProviderNames[Result.Provider],
        CadTextAIProviderIDs[Result.TextProvider],
@@ -204,6 +226,11 @@ begin
       Ini.WriteString(Section, 'chave_dpapi', ConvertKey(Config.TextKeys[TextProv], True));
       {$ENDIF}
     end;
+    Ini.WriteString('Esqueleto.IA', 'endpoint', Config.RigEndpoint);
+    Ini.WriteString('Esqueleto.IA', 'modelo', Config.RigModel);
+    {$IFDEF WINDOWS}
+    Ini.WriteString('Esqueleto.IA', 'chave_dpapi', ConvertKey(Config.RigKey, True));
+    {$ENDIF}
     Ini.GetStrings(Lines);
     Lines.SaveToFile(Temp);
     {$IFDEF WINDOWS}
@@ -241,6 +268,8 @@ type
     FProvidersText, FModelText: TComboBox;
     FEndpointText, FKeyText: TEdit;
     FModelLabelText, FEndpointLabelText, FKeyLabelText: TLabel;
+    { Aba Esqueleto }
+    FRigEndpoint, FRigModel, FRigKey: TEdit;
     FStatus: TLabel;
     FDraft: TCadAIConfig;
     procedure Remember3DFields;
@@ -258,7 +287,7 @@ constructor TCadAIConfigDialog.Create(AOwner: TComponent; const Config: TCadAICo
 var
   Provider3D: TCadAIProvider;
   ProviderText: TCadTextAIProvider;
-  TabText, Tab3D: TTabSheet;
+  TabText, Tab3D, TabRig: TTabSheet;
   Button: TButton;
 
   function PutLabel(AParent: TWinControl; const Text: string; Y: Integer): TLabel;
@@ -268,6 +297,15 @@ var
     Result.Left := 12;
     Result.Top := Y;
     Result.Caption := Text;
+  end;
+
+  function PutEdit(AParent: TWinControl; const AName, AText: string; Y: Integer): TEdit;
+  begin
+    Result := TEdit.Create(Self);
+    Result.Name := AName;
+    Result.Parent := AParent;
+    Result.SetBounds(12, Y, 432, 26);
+    Result.Text := AText;
   end;
 
   function PutButton(const Text: string; X, Y, Value: Integer): TButton;
@@ -299,6 +337,10 @@ begin
   Tab3D := TTabSheet.Create(FTabs);
   Tab3D.PageControl := FTabs;
   Tab3D.Caption := 'IA de Desenho 3D';
+
+  TabRig := TTabSheet.Create(FTabs);
+  TabRig.PageControl := FTabs;
+  TabRig.Caption := 'IA do Esqueleto';
 
   { ---- Aba IA de Texto ---- }
   PutLabel(TabText, 'Provedor padrão (Texto)', 10);
@@ -354,6 +396,16 @@ begin
   FKey3D.Parent := Tab3D;
   FKey3D.SetBounds(12, 138, 432, 26);
   FKey3D.PasswordChar := '*';
+
+  { ---- Aba IA do Esqueleto (avatares) ---- }
+  PutLabel(TabRig, 'Endpoint de chat (compatível com OpenAI ou Ollama)', 10);
+  FRigEndpoint := PutEdit(TabRig, 'AIRigEndpoint', FDraft.RigEndpoint, 30);
+  PutLabel(TabRig, 'Modelo de linguagem', 64);
+  FRigModel := PutEdit(TabRig, 'AIRigModel', FDraft.RigModel, 84);
+  FRigModel.TextHint := 'Nome exato do modelo no servidor';
+  PutLabel(TabRig, 'Chave API (opcional para servidor local)', 118);
+  FRigKey := PutEdit(TabRig, 'AIRigKey', FDraft.RigKey, 138);
+  FRigKey.PasswordChar := '*';
 
   {$IFDEF WINDOWS}
   PutLabel(Self, 'As chaves ficam protegidas no perfil do Windows.', 292);
@@ -500,7 +552,13 @@ begin
   begin
     RememberTextFields;
     Remember3DFields;
+    FDraft.RigEndpoint := Trim(FRigEndpoint.Text);
+    FDraft.RigModel := Trim(FRigModel.Text);
+    FDraft.RigKey := Trim(FRigKey.Text);
     FStatus.Caption := '';
+    if (Pos(#10, FDraft.RigKey) > 0) or (Pos(#13, FDraft.RigKey) > 0) or (Pos(#0, FDraft.RigKey) > 0) then
+      FStatus.Caption := 'Confira a chave da IA do esqueleto.';
+    if FStatus.Caption <> '' then Continue;
     for ProviderText := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
     begin
       Model := FDraft.TextModels[ProviderText];

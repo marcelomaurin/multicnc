@@ -83,6 +83,9 @@ function OcctStepRead(const AFile, Prefix: string; out AError: string): TOcctSha
   ponte nova (mcad_cad_read); STEP cai em OcctStepRead nas pontes antigas. }
 function OcctCadRead(const AFile, Prefix, AFormat: string; out AError: string): TOcctShape;
 function OcctCadReadAvailable: Boolean;
+function OcctHasIGES: Boolean;
+function OcctIGESWrite(const Shapes: array of TOcctShape; const AFile: string; out AError: string): Boolean;
+
 
 implementation
 
@@ -156,6 +159,7 @@ var
   f_step_read: Tf_step_read;
   f_cad_read: Tf_cad_read;
   f_draft: Tf_draft;
+  f_iges_write: Tf_step_write;
   f_bool_ex: Tf_bool_ex; { opcional (ponte versao 2) }
 
 const
@@ -236,6 +240,7 @@ begin
   Pointer(f_bool_ex) := GetProcedureAddress(GLib, 'mcad_bool_ex');
   Pointer(f_cad_read) := GetProcedureAddress(GLib, 'mcad_cad_read');
   Pointer(f_draft) := GetProcedureAddress(GLib, 'mcad_draft');
+  Pointer(f_iges_write) := GetProcedureAddress(GLib, 'mcad_iges_write');
   if Missing <> '' then
   begin
     GLoadErr := LIB_NAME + ' incompleta:' + Missing;
@@ -812,7 +817,8 @@ begin
   Result.RefreshPlaneNormals;
 end;
 
-function OcctStepWrite(const Shapes: array of TOcctShape; const AFile: string; out AError: string): Boolean;
+function ExchangeWrite(const Shapes: array of TOcctShape; const AFile: string;
+  WriteFile: Tf_step_write; out AError: string): Boolean;
 var
   A: array of Pointer;
   I: Integer;
@@ -831,7 +837,7 @@ begin
     AError := 'nenhum sólido';
     Exit(False);
   end;
-  Result := f_step_write(Length(A), @A[0], PChar(AFile)) <> 0;
+  Result := WriteFile(Length(A), @A[0], PChar(AFile)) <> 0;
   if not Result then
     AError := OcctLastError;
 end;
@@ -874,6 +880,27 @@ begin
   Result := f_cad_read(PChar(AFile), PChar(Prefix), PChar(LowerCase(AFormat)));
   if Result = nil then
     AError := OcctLastError;
+end;
+
+function OcctStepWrite(const Shapes: array of TOcctShape; const AFile: string; out AError: string): Boolean;
+begin
+  OcctAvailable;
+  Result := ExchangeWrite(Shapes, AFile, f_step_write, AError);
+end;
+
+function OcctHasIGES: Boolean;
+begin
+  Result := OcctAvailable and Assigned(f_iges_write);
+end;
+
+function OcctIGESWrite(const Shapes: array of TOcctShape; const AFile: string; out AError: string): Boolean;
+begin
+  if not OcctHasIGES then
+  begin
+    AError := 'Atualize a ponte OpenCascade para usar IGES.';
+    Exit(False);
+  end;
+  Result := ExchangeWrite(Shapes, AFile, f_iges_write, AError);
 end;
 
 finalization

@@ -24,6 +24,7 @@ type
     FProvider, FModel: TComboBox;
     FImage: TButton;
     FSize: TFloatSpinEdit;
+    FSizeReference:TComboBox;
     FStatus: TLabel;
     FGenerate, FCancel, FConfigure, FOpenLog, FInsert: TButton;
     FTimer: TTimer;
@@ -101,7 +102,14 @@ begin
   FModel.SetBounds(176, 153, 232, 26);
   FModel.Style := csDropDownList;
   FModel.OnChange := @ModelChanged;
-  LabelAt('Maior dimensão da peça (mm)', 196);
+  LabelAt('Medida desejada (mm)', 196);
+  FSizeReference := TComboBox.Create(Self);
+  FSizeReference.Name := 'AISizeReference';
+  FSizeReference.Parent := Self;
+  FSizeReference.SetBounds(208, 217, 200, 26);
+  FSizeReference.Style := csDropDownList;
+  FSizeReference.Items.CommaText := '"Maior dimensão","Altura","Largura","Profundidade"';
+  FSizeReference.ItemIndex := 0;
   FSize := TFloatSpinEdit.Create(Self);
   FSize.Parent := Self;
   FSize.SetBounds(16, 217, 175, 26);
@@ -162,6 +170,7 @@ procedure TCadText3DDialog.SetRunning(Running: Boolean);
 begin
   FPrompt.Enabled := not Running;
   FSize.Enabled := not Running;
+  FSizeReference.Enabled := not Running;
   FGenerate.Enabled := not Running;
   FProvider.Enabled := not Running;
   FModel.Enabled := not Running;
@@ -338,6 +347,12 @@ begin
       begin
         FreeAndNil(FResult);
         FResult := Candidate;
+        case FSizeReference.ItemIndex of
+          1: FResult.SizeReference := 'height';
+          2: FResult.SizeReference := 'width';
+          3: FResult.SizeReference := 'depth';
+          else FResult.SizeReference := 'max';
+        end;
         try
           ShowPreview;
         except
