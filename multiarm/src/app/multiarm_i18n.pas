@@ -17,7 +17,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MA_TR: array[0..720] of TTrEntry = (
+  MA_TR: array[0..721] of TTrEntry = (
     (S: (
       '1  Robo',
       '1  Robot',
@@ -9390,6 +9390,19 @@ const
       'प्रोग्राम फ़ोटो के कोणों के अनुसार समायोजित हुआ। भुजा को दूसरी स्थिति में ले जाएँ और जाँच के लिए दोहराएँ।',
       'プログラムを写真の角度に合わせました。アームを別の位置に動かし、もう一度測定して確認してください。',
       'تم ضبط البرنامج على زوايا الصورة. انقل الذراع إلى وضع آخر وكرر للتحقق.'
+    )),
+    (S: (
+      'O firmware conta de 50 em 50 passos: essa e a folga da medida.',
+      'The firmware counts in blocks of 50 steps: that is the measurement tolerance.',
+      'El firmware cuenta de 50 en 50 pasos: esa es la tolerancia de la medida.',
+      'Il firmware conta a blocchi di 50 passi: questa è la tolleranza della misura.',
+      'Le firmware compte par blocs de 50 pas : c''est la tolérance de la mesure.',
+      'Die Firmware zählt in Blöcken von 50 Schritten: Das ist die Messtoleranz.',
+      'Прошивка считает блоками по 50 шагов: это погрешность измерения.',
+      '固件以 50 步为单位计数：这就是测量误差。',
+      'फ़र्मवेयर 50-50 चरणों में गिनता है: यही माप की सहनशीलता है।',
+      'ファームウェアは 50 ステップ単位で数えます。これが測定の誤差です。',
+      'يعدّ البرنامج الثابت كل 50 خطوة: هذا هو هامش القياس.'
     ))
   );
 

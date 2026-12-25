@@ -173,6 +173,19 @@ begin
   finally P.Free; M2.Free; M.Free; end;
 end;
 
+{ comandos que sairiam para a placa; 0 = recusado }
+function PassosDoctor(const ACmd: string): Integer;
+var L: TMAScriptLines; Items: TMATransItems; E, W: TStringList; Lib: TMAProtocolLibrary; M: TAIRobotModel;
+begin
+  E := TStringList.Create; W := TStringList.Create; Lib := TMAProtocolLibrary.Create; M := TAIRobotModel.Create;
+  try
+    BuildCatalogModel(CatalogIndexOf('doctor.robo01'), M);
+    if ParseScript(ACmd, nil, L, E) and
+      TranslateScript(L, Lib.FindDialect('doctor'), ContextFromModel(M, 0.01), Items, E, W) then Result := Length(Items)
+    else Result := 0;
+  finally E.Free; W.Free; Lib.Free; M.Free; end;
+end;
+
 procedure TestDoctorTrack;
 var R: TDoctorTrackReader; Mm: Double; Err: string;
 begin
@@ -193,7 +206,19 @@ begin
     Check((R.TravelCount = 0) and (R.TravelSteps = 0) and not R.IsDoctor, 'reset');
     R.Feed('Starting modules...'#13#10'Bem vindo'#13#10'DOCTOR - Automacao Laboratorial'#13#10'Versao:0.10'#13#10);
     Check(R.IsDoctor and (R.Version = '0.10'), 'detecta banner e versao do Doctor');
+    { o que o firmware da placa imprime numa CALIBRACAO inteira }
     R.Reset;
+    R.Feed('Iniciando Calibracao'#10'Retornando carro'#10'posSERVA=0'#10'flgComando=false'#10'Avancando carro'#10 +
+      'FLGFIMA2=ON'#10'POSFIMSERVA=9050'#10'Retornando carro'#10'FLGFIMA2=OFF'#10'POSFIMSERVA=8950'#10'flgComando=false'#10);
+    Check(not R.CalibrationDone and (R.DoneCount = 2), 'calibracao: confirmacao adiantada nao e o fim');
+    R.Feed('Fim de calibracao'#10'flgComando=false'#10);
+    Check(not R.CalibrationDone, 'calibracao: espera a consulta feita depois dela');
+    R.Feed('POSFIMSERVA=8950'#10'flgComando=false'#10);
+    Check(R.CalibrationDone and (R.MaxTravelSteps = 9050) and (R.TravelSteps = 8950), 'calibracao: vale o encosto no fim de curso');
+    Check(PassosDoctor('MOVEPASSO=32767') = 1, 'esteira: 32767 passos vao');
+    Check(PassosDoctor('MOVEPASSO=32768') = 0, 'esteira: passo que viraria negativo na placa e recusado');
+    R.Reset;
+    Check(not R.CalibrationDone and (R.MaxTravelSteps = 0), 'calibracao: reset');
     R.Feed('flgComando=false'#10);
     Check(not R.IsDoctor, 'flgComando isolado nao identifica Doctor');
     R.Feed('POSFIMSERVA=0'#10);

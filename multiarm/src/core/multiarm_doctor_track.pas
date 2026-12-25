@@ -16,7 +16,10 @@ unit multiarm_doctor_track;
   - abrir a porta costuma reiniciar o Arduino (DTR) e o setup() leva o carro
     ao inicio; posFIMSERVA fica em RAM e volta a 0;
   - posFIMSERVA tambem e regravado quando o FIMA2 solta, logo pode ficar
-    alguns blocos de 50 passos abaixo do curso real;
+    alguns blocos de 50 passos abaixo do curso real: na calibracao vale o
+    maior valor impresso, que e o do encosto (MaxTravelSteps);
+  - CALIBRACAO imprime flgComando=false tres vezes, a primeira logo no inicio:
+    o fim e a linha "Fim de calibracao" (CalibrationDone);
   - os lacos de calibracao nao tem limite de tempo no firmware.
 
   Esta unit e so o protocolo (sem porta): montar comandos e interpretar
@@ -50,6 +53,8 @@ type
     FTravelCount: Integer;
     FUnknownCommand: Boolean;
     FDoneCount: Integer;
+    FMaxTravel: Int64;
+    FCalEnded, FCalDone: Boolean;
     FIsDoctor: Boolean;
     FVersion: string;
     procedure HandleLine(const ALine: string);
@@ -61,6 +66,10 @@ type
     { quantas respostas POSFIMSERVA= chegaram desde Reset }
     property TravelCount: Integer read FTravelCount;
     property TravelSteps: Int64 read FTravelSteps;
+    { o encosto no fim de curso; ao soltar, o firmware regrava um valor menor }
+    property MaxTravelSteps: Int64 read FMaxTravel;
+    { calibracao terminou e a consulta feita depois dela foi respondida }
+    property CalibrationDone: Boolean read FCalDone;
     property UnknownCommand: Boolean read FUnknownCommand;
     { comandos terminados (o firmware imprime flgComando=false ao fim de cada um) }
     property DoneCount: Integer read FDoneCount;
@@ -101,6 +110,9 @@ begin
   FTravelCount := 0;
   FUnknownCommand := False;
   FDoneCount := 0;
+  FMaxTravel := 0;
+  FCalEnded := False;
+  FCalDone := False;
   FIsDoctor := False;
   FVersion := '';
 end;
@@ -113,6 +125,7 @@ begin
   FLines.Add(S);
   while FLines.Count > MAX_LINES do FLines.Delete(0);
   U := UpperCase(S);
+  if Pos('fim de calibracao', LowerCase(S)) = 1 then FCalEnded := True;
   if Pos('Cmd nao reconhecido', S) > 0 then FUnknownCommand := True;
   if Pos('flgcomando=false', LowerCase(S)) > 0 then Inc(FDoneCount);
   if (Pos('DOCTOR - AUTOMACAO LABORATORIAL', U) > 0) or
@@ -129,6 +142,8 @@ begin
     if TryStrToInt64(V, N) then
     begin
       FTravelSteps := N;
+      FMaxTravel := Max(FMaxTravel, N);
+      if FCalEnded then FCalDone := True;
       Inc(FTravelCount);
       FIsDoctor := True;
     end;

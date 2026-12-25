@@ -1,26 +1,13 @@
 # Firmware Doctor
 
-Cópia, **com correções desde 24/12/2026**, do firmware do módulo de transporte/braço do repositório **Doctor** (`marcelomaurin/doctor`), conforme tarefa `D04` em [docs/tasks.md](../docs/tasks.md).
+Cópia de referência do firmware do módulo de transporte/braço do repositório **Doctor** (`marcelomaurin/doctor`), conforme tarefa `D04` em [docs/tasks.md](../docs/tasks.md).
 
 - **Origem:** `https://github.com/marcelomaurin/doctor`
 - **Commit:** `c740f9cd75e84dc91e8007b861466e283d7b6358` (`main`)
 - **Licença do repositório de origem:** não informada (não há arquivo `LICENSE` ou `COPYING` na raiz; o `README.md` apenas descreve o projeto como *open source / open hardware* sem especificar licença).
 - **Caminho original:** `eletronica/firmware/modulo transporte/Transporte_firmware/Transporte_firmware.ino`
-- **SHA-256 do arquivo de origem:** `f99f615c684a68c50bdf3f7ff9f9e6c22c5801ead583fcf5f044db12b8d4aa1c`
-- **SHA-256 deste arquivo, corrigido:** `67116d948878e4eee610d90ff17303b81e31ffd0712d11b8c2b566eef4c5f14a`
-- **Verificação:** antes das correções o arquivo era idêntico byte a byte (`85.198` bytes, SHA-256 de origem) ao do commit `c740f9cd75e84dc91e8007b861466e283d7b6358` em `C:\projetos\maurinsoft\doctor`.
-
-## Correções feitas aqui (24/12/2026)
-
-O repositório de origem não foi alterado. A placa só muda de comportamento depois de gravar este arquivo nela.
-
-1. `BRACOOFF` solta os servos. Antes, `if(flgmotorAtivo = false)` zerava a marca e o comando respondia concluído sem soltar nada. **O braço cai pelo próprio peso ao desabilitar**: apoie-o antes. Ao habilitar, os servos voltam rápido ao último ângulo.
-2. O `loop()` só religa os servos quando há movimento pendente.
-3. `MOVEPASSO`, `MOVEDIR` e `MOVEESQ` leem o fim de curso a cada 4 passos e param nele. `MOVEPASSO` que não chega ao destino responde `Erro: fim de curso, a esteira parou em <passos>`.
-4. Os passos são lidos como `long`: acima de 32767 não viram mais número negativo.
-5. O curso (`POSFIMSERVA`) só é gravado quando o carro encosta no fim de curso; antes, era regravado menor ao soltar.
-
-Compilado para `arduino:avr:mega` e com a lógica simulada; falta ensaiar na placa real.
+- **SHA-256:** `f99f615c684a68c50bdf3f7ff9f9e6c22c5801ead583fcf5f044db12b8d4aa1c`
+- **Verificação:** arquivo idêntico byte a byte (`85.198` bytes, mesmo SHA-256) ao do commit `c740f9cd75e84dc91e8007b861466e283d7b6358` em `C:\projetos\maurinsoft\doctor`.
 
 ## Placa e pinagem
 

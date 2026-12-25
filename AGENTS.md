@@ -141,7 +141,7 @@ O Claude executa estas tarefas, na ordem.
 - Todo movimento do braço passa pela conferência da mesa (`multiarm_table.pas`), chamada pelo driver serial. Ao sair da posição de partida do Doctor só o destino é conferido: pelo desenho, nenhum caminho sai dela todo acima da mesa.
 - O prazo da esteira cresce com o percurso.
 - Calibração, decisão do usuário (24/12/2026): a câmera entende os ângulos dos segmentos e **o programa** se ajusta. É o botão **Ajustar o braço pela foto** (`BuildPosePlan`, `TMAServoCalibrator.Readings`): três fotos, braço parado, corrige ombro e cotovelo juntos. O ensaio com movimento ficou como opção. Falta provar com câmera, Google e braço reais.
-- Firmware corrigido em `multiarm/firmware/` (ver o README): falta gravar na placa e ensaiar com o usuário presente. Depois de gravar, desabilitar solta os servos e o braço cai.
+- **Não mudar o firmware** (decisão do usuário, 24/12/2026): a cópia em `multiarm/firmware/` é idêntica à do Doctor e tudo se resolve no programa. Limites da placa que ficam: `BRACOOFF` não solta os servos e `MOVEPASSO` não lê o fim de curso no caminho.
 
 ### Conhecido e ainda não corrigido
 

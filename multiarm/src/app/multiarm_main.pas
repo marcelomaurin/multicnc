@@ -2520,7 +2520,7 @@ end;
 procedure TMultiArmForm.ReadTrackFromFirmware(ACalibrate: Boolean);
 var
   Port, Msg, Err: string; MmStep, Mm: Double; Port0: TChatGPTSerialTransport;
-  T0: QWord; Timeout: Integer; Need, I, Shown: Integer; Ok: Boolean;
+  T0: QWord; Timeout: Integer; I, Shown: Integer; Steps: Int64; Ok: Boolean;
 
   procedure Wait(AMs: Integer);
   var W0: QWord;
@@ -2600,20 +2600,18 @@ begin
       Port0.Send(DOCTOR_CMD_CALIBRATE);
       Log('Firmware Doctor: CALIBRACAO enviado (a esteira se move).');
       Timeout := DOCTOR_CALIBRATE_TIMEOUT_MS;
-      Need := 2;
     end
     else
     begin
       Timeout := DOCTOR_QUERY_TIMEOUT_MS;
-      Need := 1;
     end;
     Port0.Send(DOCTOR_CMD_TRAVEL);
     SetStatus('Aguardando o firmware (Esc cancela a espera)...');
     T0 := GetTickCount64;
     while not FSerialCancel and Port0.IsConnected and (GetTickCount64 - T0 < QWord(Timeout)) do
     begin
-      { fim: os comandos enviados terminaram e chegou a resposta do POSFIMSERVA }
-      if (FTrackReader.DoneCount >= Need) and (FTrackReader.TravelCount > 0) then Break;
+      { a calibracao confirma antes de acabar: espera o fim dela e a consulta seguinte }
+      if ACalibrate and FTrackReader.CalibrationDone then Break;
       if (not ACalibrate) and (FTrackReader.TravelCount > 0) then Break;
       if FTrackReader.UnknownCommand then Break;
       Wait(50);
@@ -2630,7 +2628,7 @@ begin
       SetStatus('O firmware nao reconheceu o comando: confira a versao do Transporte_firmware.', 3);
       Exit;
     end;
-    if FTrackReader.TravelCount = 0 then
+    if (FTrackReader.TravelCount = 0) or (ACalibrate and not FTrackReader.CalibrationDone) then
     begin
       if Shown = 0 then
         SetStatus(Format(SuiteTr('Sem resposta de %s. Confira a porta, o cabo e se e o modulo de transporte.'), [Port]), 3)
@@ -2638,17 +2636,18 @@ begin
         SetStatus('O firmware respondeu, mas sem POSFIMSERVA dentro do tempo.', 3);
       Exit;
     end;
-    if (MmStep = 0) and (FTrackReader.TravelSteps > 0) then
+    if ACalibrate then Steps := FTrackReader.MaxTravelSteps else Steps := FTrackReader.TravelSteps;
+    if (MmStep = 0) and (Steps > 0) then
     begin
       { curso medido / passos contados pelo firmware }
-      MmStep := TrackLength(FProg.Profile) / FTrackReader.TravelSteps;
+      MmStep := TrackLength(FProg.Profile) / Steps;
       FwMmStepEdit.Text := FormatFloat('0.######', MmStep);
       Log(Format(SuiteTr('Firmware Doctor: %s mm / %d passos = %s mm por passo.'),
-        [Fmt(TrackLength(FProg.Profile)), FTrackReader.TravelSteps, FwMmStepEdit.Text]));
+        [Fmt(TrackLength(FProg.Profile)), Steps, FwMmStepEdit.Text]));
     end;
-    if not DoctorTravelMm(FTrackReader.TravelSteps, MmStep, Mm, Err) then
+    if not DoctorTravelMm(Steps, MmStep, Mm, Err) then
     begin
-      FwResultLbl.Caption := Format(SuiteTr('Firmware: %d passos.'), [FTrackReader.TravelSteps]);
+      FwResultLbl.Caption := Format(SuiteTr('Firmware: %d passos.'), [Steps]);
       SetStatus(Err, 3);
       Exit;
     end;
@@ -2662,8 +2661,8 @@ begin
   if not Ok then Exit;
   SaveSettings;
   FwResultLbl.Caption := Format(SuiteTr('Firmware: %d passos x %s mm = %s mm de curso.'),
-    [FTrackReader.TravelSteps, Fmt(MmStep), Fmt(Mm)]);
-  Log(Format(SuiteTr('Firmware Doctor: curso %d passos = %s mm.'), [FTrackReader.TravelSteps, Fmt(Mm)]));
+    [Steps, Fmt(MmStep), Fmt(Mm)]);
+  Log(Format(SuiteTr('Firmware Doctor: curso %d passos = %s mm.'), [Steps, Fmt(Mm)]));
   FUpdating := True;
   try
     TrackBox.Checked := True;
@@ -2673,7 +2672,7 @@ begin
   FProg.Profile.Communication.SerialPort := Port;
   if Pos('Esteira atualizada', StatusText) > 0 then
     SetStatus(Format(SuiteTr('Curso da esteira: %s mm (%d passos), lido do firmware. %s'),
-      [Fmt(Mm), FTrackReader.TravelSteps, 'O valor pode ficar ate alguns blocos de 50 passos abaixo do real.']), 1);
+      [Fmt(Mm), Steps, SuiteTr('O firmware conta de 50 em 50 passos: essa e a folga da medida.')]), 1);
 end;
 
 { ---------------- etapa 2: conexao ---------------- }

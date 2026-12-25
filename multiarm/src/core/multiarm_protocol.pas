@@ -816,6 +816,12 @@ var
       end;
       if not IsNan(AMm) then V.Values['mm'] := FormatStdNum(AMm)
       else V.Values['mm'] := '';
+      { o firmware do Doctor le os passos em 16 bits: acima disso andaria para tras }
+      if (ADialect.Id = 'doctor') and (Abs(Units) > 32767) then
+      begin
+        Err('o Doctor so aceita ate 32767 passos na esteira');
+        Exit;
+      end;
       V.Values['passos'] := IntToStr(Round(Units));
       V.Values['t'] := NumText(Units, ADialect.Decimals);
       ExpandAndEmit(T, V, []);

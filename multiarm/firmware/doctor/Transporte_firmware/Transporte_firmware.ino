@@ -23,7 +23,6 @@ char Produto[20] = { "Doctor - Betha"};
 #define MAXCICLO 90000
 #define MAXSPEED 64
 #define MOVPASSOS 50//Nro de passos por vez
-#define PASSOSLEITURA 4 //Passos entre leituras do fim de curso
 
 #define GARRAFECHADA 120
 #define GARRAABERTA 50
@@ -254,10 +253,9 @@ void Rele01(bool Value);
 void Rele02(bool Value);
 
 void RetornoCarro();
-long AndaEsteira(long passos); //Anda lendo o fim de curso; devolve os passos dados
-void MovePasso(long passo); //Posicao Absoluta
-void MovePassoA_Dir(long passo); //Posicao Relativa
-void MovePassoA_Esq(long passo); //Posicao Relativa
+void MovePasso(int passo); //Posicao Absoluta
+void MovePassoA_Dir(int passo); //Posicao Relativa
+void MovePassoA_Esq(int passo); //Posicao Relativa
 void PosicaoCentral();
 void RetornaCarro();
 long fLOCAL_DEFMOD(int modulo);
@@ -457,7 +455,7 @@ void WellComeConsole()
 
 // Função para calibrar os servos
 void Calibra_Servos() {
-  if(!flgmotorAtivo) 
+  if(flgmotorAtivo = false) 
   {
       ativaMotores();
   }
@@ -487,7 +485,7 @@ void Calibra_Servos() {
 
 // Função para retornar todos os servos à posição inicial
 void Retorna_Servos() {
-  if(!flgmotorAtivo) 
+  if(flgmotorAtivo = false) 
   {
       ativaMotores();
   }
@@ -507,7 +505,7 @@ void Retorna_Servos() {
 // Função para carregar o movimento para os servos
 void Carrega_Movimento(int eixo, int posicao) 
 {
-  if(!flgmotorAtivo) 
+  if(flgmotorAtivo = false) 
   {
       ativaMotores();
   }
@@ -528,7 +526,7 @@ void Carrega_Movimento(int eixo, int posicao)
 // Função para mover qualquer servo
 void Move_Servo(int eixo, int posicao)
 {
-  if(!flgmotorAtivo) 
+  if(flgmotorAtivo = false) 
   {
       ativaMotores();
   }
@@ -569,7 +567,7 @@ void Move_Servo(int eixo, int posicao)
 // Move o servo diretamente até a posição final, em incrementos de ANGULO_MAXIMO
 void Move_Servo_Completo(int eixo, int posicao) 
 {
-  if(!flgmotorAtivo) 
+  if(flgmotorAtivo = false) 
   {
       ativaMotores();
   }
@@ -611,13 +609,14 @@ void Move_Servo_Completo(int eixo, int posicao)
 void Move_Servo_Incremental() 
 {
 
+  if(flgmotorAtivo = false) 
+  {
+      ativaMotores();
+  }
   bool movimentoRestante = false;
 
   for (int eixo = 0; eixo < 4; eixo++) {
     if (posBracoAtual[eixo] != posBracoDestino[eixo]) {
-      // So liga os servos se ha o que mover: esta rotina roda em todo loop()
-      // e, ligando sempre, desfaria o BRACOOFF
-      ativaMotores();
       int direcao = (posBracoDestino[eixo] > posBracoAtual[eixo]) ? 1 : -1;
       posBracoAtual[eixo] += direcao * min(ANGULO_MAXIMO, abs(posBracoDestino[eixo] - posBracoAtual[eixo]));
       
@@ -941,46 +940,19 @@ void printQR(uint8_t size, uint8_t correction, const char* data) {
  // printer.printBarcode(data, QR, size, correction); // Enviar comando para imprimir o c?digo QR
 }
 
-// Anda em trechos curtos e para no fim de curso do lado para onde esta indo.
-// Do outro lado o movimento continua livre, para poder sair do sensor.
-long AndaEsteira(long passos)
-{
-  long feito = 0;
-  Le_FimCurso();
-  while (feito != passos)
-  {
-    if (passos < 0 && flgFIMA1) break;
-    if (passos > 0 && flgFIMA2) break;
-    int trecho = (int)constrain(passos - feito, -(long)PASSOSLEITURA, (long)PASSOSLEITURA);
-    Passo01.step(trecho);
-    feito += trecho;
-    posSERVA += trecho;
-    Le_FimCurso();
-  }
-  // O fim de curso da esquerda e a origem
-  if (passos < 0 && flgFIMA1) posSERVA = 0;
-  return feito;
-}
-
-// Avisa o computador que a esteira parou antes do destino
-void AvisaFimCurso()
-{
-  Serial.print("Erro: fim de curso, a esteira parou em ");
-  Serial.println(posSERVA);
-}
-
 //Posicao absoluta
-void MovePasso(long passo)
+void MovePasso(int passo)
 {  
     // 1 rotation counterclockwise:  
     //Serial.println("counterclockwise");   
     Serial.print("Anterior POSSERVA:");  
     Serial.println(posSERVA);
     long passos = passo - posSERVA;
-    AndaEsteira(passos);
+    Passo01.step(passos);  
+    
+    posSERVA = posSERVA+ passos;
     Serial.print("POSSERVA=");  
     Serial.println(posSERVA);
-    if (posSERVA != passo) AvisaFimCurso();
     //delay(100); 
 }
 
@@ -1024,23 +996,25 @@ void RetornoCarro()
 }
 
 //Posicao posicao relativa
-void MovePassoA_Dir(long passo)
+void MovePassoA_Dir(int passo)
 {
   
     // 1 rotation counterclockwise:  
     //Serial.println("counterclockwise");    
-    AndaEsteira(passo);
+    Passo01.step(passo);  
+    posSERVA =posSERVA+ passo;
     Serial.print("POSSERVA=");  
     Serial.println(posSERVA);
     //delay(100); 
 }
 
 //Posicao posicao relativa
-void MovePassoA_Esq(long passo)
+void MovePassoA_Esq(int passo)
 {
   // 1 rotation clockwise: 
  
-  AndaEsteira(-passo);
+  Passo01.step(-passo); 
+  posSERVA = posSERVA- passo;
   Serial.print("POSSERVA=");  
   Serial.println(posSERVA);
   //delay(100); 
@@ -2225,7 +2199,7 @@ void KeyCMD()
       if (paramStart != NULL)
       {
         paramStart++; // Avança para depois do '='
-        long passos = atol(paramStart);
+        int passos = atoi(paramStart);
         MovePasso(passos);
         resp = true;
         Serial.print("POSSERVA=");
@@ -2244,7 +2218,7 @@ void KeyCMD()
       if (paramStart != NULL)
       {
         paramStart++; // Avança para depois do '='
-        long passos = atol(paramStart);
+        int passos = atoi(paramStart);
         MovePassoA_Dir(passos);
         resp = true;
         Serial.print("Comando MOVEDIR executado: ");
@@ -2264,7 +2238,7 @@ void KeyCMD()
       if (paramStart != NULL)
       {
         paramStart++; // Avança para depois do '='
-        long passos = atol(paramStart);
+        int passos = atoi(paramStart);
         MovePassoA_Esq(passos);
         resp = true;
         Serial.print("Comando MOVEESQ executado: ");
@@ -3196,8 +3170,7 @@ void Le_FimCurso()
     Serial.print("FLGFIMA2=");  
     Serial.println(flgFIMA2 == HIGH ? "ON" : "OFF");
     
-    // So ao encostar: ao soltar, a posicao ja e outra e o curso ficaria menor
-    if (flgFIMA2 == HIGH) posFIMSERVA = posSERVA;
+    posFIMSERVA = posSERVA; // Isso pode estar causando erro, pois pode salvar um valor inconsistente
     Serial.print("POSFIMSERVA=");
     Serial.println(posFIMSERVA);
     lastflgFIMA2 = flgFIMA2;
