@@ -42,7 +42,7 @@ As fichas de cada tarefa são outra coisa ([DOCUMENTACAO_DAS_TAREFAS.md](DOCUMEN
 
 **1. O desenvolvedor avisa.** Ele diz ao analista: "o aprovador aprovou o projeto". O analista pergunta o que faltar (quem aprovou, quando, qual versão, por onde) e registra como **aprovação informada pelo desenvolvedor**, com o comprovante, se houver.
 
-**2. O aprovador entra no sistema.** No MultiProject instalado no computador dele, ele se identifica, lê a documentação e aprova, recusa ou comenta. Fica registrada como **aprovação feita pelo aprovador**.
+**2. O aprovador entra no sistema.** No MultiProject instalado no computador dele, ele se identifica, lê a documentação e aprova, recusa ou comenta. Fica registrada como **aprovação feita pelo aprovador**. Pronta na [MA12](tarefas/entregas/MA12/ENTREGA.md); precisa do PostgreSQL num servidor da rede.
 
 As duas liberam o projeto, se os parâmetros aceitarem as duas. O registro nunca apresenta a primeira como se fosse a segunda.
 

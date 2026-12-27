@@ -372,6 +372,10 @@ como cronograma, mas atualiza o estado delas pelo estado agregado das tarefas de
 
 `multisuite_agentmsg` troca as mensagens; `multiproject_records` procura a resposta nos registros; `multiproject_agents` (`TPJAgentDesk`) guarda os trabalhos, confere o resultado e aceita; `multiproject_agentcards` mostra na conversa e olha a pasta a cada segundo enquanto há trabalho. O que se sabe de um trabalho é refeito lendo a pasta `<artefato>.agent`: no `.mproj` fica só o aceite, em `agent_result` da tarefa. Formato: `docs/MENSAGENS_ENTRE_PROGRAMAS.md`, na raiz.
 
+### O aprovador entra no sistema (MA12)
+
+A regra mora no banco (`sql/migrations/008_approval_functions.sql`): as funções `approver_*` e `owner_*` são o único caminho até os pedidos e as respostas. `multiproject_approvalserver` chama as funções e grava a resposta no projeto; `multiproject_pg_link` faz a ligação e o arquivo de convite; `multiproject_approverdlg` é a janela de quem aprova; `multiproject_approvalsync` é o cartão na conversa de quem conduz, que pergunta ao servidor a cada 10 segundos fora da linha da tela. Os testes de tela trocam `PJMakeLink` por um servidor na memória. Instalação: `sql/admin/README.md`.
+
 ## Contrato do plano da IA
 
 A IA devolve **somente** JSON neste esquema. O parser (`TPJAIPlanContract.ParsePlan`) é

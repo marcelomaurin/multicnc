@@ -1,5 +1,7 @@
 # MA12: o aprovador entra no sistema
 
+> Entregue em 27/12/2026: [entrega](entregas/MA12/ENTREGA.md). Falta preparar um servidor real e a resposta do usuário sobre quem cadastra as pessoas.
+
 **1. Contexto.** Segunda forma de aprovar. O MultiProject é programa instalado, **não web**: o aprovador usa o próprio MultiProject no computador dele, ligado ao mesmo banco PostgreSQL. O banco já guarda projetos (`multiproject_pg_store.pas`), mas não há cadastro nem entrada de pessoas.
 
 **2. Finalidade.** A aprovação é feita por quem aprova, sem intermediário, e o registro prova isso.
