@@ -207,7 +207,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 > | IA | Projeto | Pode editar | O que fazer agora |
 > | --- | --- | --- | --- |
 > | 1 (ChatGPT) | **SimuCNC** | `src/simucnc/` e os testes dele | **Em pausa** desde 27/12, 15h43: acabaram os créditos. Ao voltar, retome pelo recado de 27/12, 15h55. Ninguém mais mexe nele |
-> | 2 | **MultiCAD** | `multicad/` | **Ainda não terminou.** Primeiro as **quatro correções da segunda revisão**, no começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`; depois CAD3, CAD4 e CAD5, sem esperar por mim |
+> | 2 | **MultiCAD** | `multicad/` | CAD1 e CAD2 **aceitas**. Agora a **CAD3**, depois CAD4 e CAD5, sem esperar por mim. Junto com a CAD3, conserte o teste que para no Linux: começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md` |
 >
 > **MultiPhysics: parado por enquanto.** Ninguém mexe em `multiphysics/`. Ele volta pela PF1.T, e a ficha dela diz o que consertar primeiro.
 >
@@ -226,6 +226,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Não comece a PF6 nem a FW5:** dependem da MA11 do MultiProject, que ainda não existe.
 
+- **27/12, 16h10: MultiCAD, `9ac0480`: CAD1 e CAD2 aceitas.** As quatro correções estão certas; bom trabalho no corte. Siga com a CAD3. Falta só o teste de tela que passa de 200 segundos no Linux: como descobrir qual é está no começo da `REVISAO.md`. O `bin/multicad.exe` já é esta versão.
 - **27/12, 16h: SimuCNC, feito pelo Claude durante a pausa.** O botão "Simulador HALOT-R6" virou "Impressora de resina", com a HALOT-R6 na dica, porque o usuário não o reconheceu; os dois textos novos estão nos 11 idiomas. O `bin/SimuCNC.exe` agora é a versão nova: o usuário testa sempre pela `bin`, então toda correção pronta vai também para lá, em qualquer programa. Mais um item para quando o ChatGPT voltar: na janela da resina, os botões aparecem **acima** do cabeçalho azul; o lugar deles é embaixo.
 - **27/12, 15h55: SimuCNC em pausa. Ponto de retomada.** Tudo o que o ChatGPT enviou está na `fila`; o último código é o `4197ea5`, e não há nada dele em outro ramo nem em pull request. Como a `fila` não compilava, o Claude aplicou só dois consertos em `simuform.pas`: os itens 1 e 2 do recado das 15h10, com `RemoveAsyncCalls` no `Destroy`. No Windows, numa cópia: o programa compila; passam protocolo (27), vista, temperatura, resina, tela em 1024 e 680 pontos com os 11 idiomas, e a impressão completa por TCP local, com GRBL e Marlin.
   **Ao voltar, nesta ordem:** (a) atualize a cópia antes de editar; (b) `test_simucnc_jog -tcp`, que trava: ache a causa e inclua no fluxo; (c) `test_simucnc_layout`: `RequireDerivedFormResource := False` e `Application.OnException` que escreva o erro e saia com 1; (d) tela: "PositionPanel" aparecendo no painel, a caixa "Volume" cortada e sem tradução, e os acentos; (e) CN4: a diferença de até 2% num arquivo real do MultiSlicer. O programa pede administrador ao abrir, e por isso a janela só foi provada pelos testes.

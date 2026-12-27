@@ -1,5 +1,17 @@
 # Revisão do Claude: CAD0, CAD1 e CAD2
 
+## Terceira revisão (27/12/2026, `9ac0480`)
+
+**CAD1 e CAD2 aceitas. CAD0 aceita no código; falta o Linux.** No Windows, numa cópia só com o que está no git: `test_hlr` 16, `test_sheet` 22, `test_drawing` 11, `test_multicad_ui` 354, todos sem falha. O corte sai limpo: seção hachurada, furos vazios e só o contorno do que está atrás. Um Ctrl+Z por arraste, corte vazio recusado, textos nos 11 idiomas e "ISOMÉTRICA" certa.
+
+![Corte certo](terceira_corte_certo.png)
+
+**Falta uma coisa: o Linux.** Em `3c85e72` (execução 52153150900), a etapa "UI test" parou com o código 124, que é o limite de 200 segundos. O Windows passou. O fluxo não diz qual dos 13 testes parou. Na etapa, rode cada teste num laço que mostre o nome e o tempo, siga para os outros quando um parar, escreva `::error::<nome> passou de 200 s` e termine com falha no fim. Com o nome na mão, conserte a causa sem tirar verificação e sem aumentar o limite. Se for só lentidão do servidor, divida o teste em dois. Isto pode andar junto com a CAD3.
+
+**Não testado por mim:** Linux, tela em 150% real e o DXF em outro programa.
+
+---
+
 ## Segunda revisão (27/12/2026, `3c85e72`)
 
 Melhorou muito: a folha está legível. Medido de novo no Windows, numa cópia: `test_hlr` 14, `test_sheet` 22, `test_drawing` 10.
