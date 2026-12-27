@@ -1,67 +1,70 @@
-# PF0 — Levantamento do MultiPhysics (parcial, aguardando execução)
+# PF0 — Levantamento do MultiPhysics
 
-Data: 27/12/2026. Agente: ChatGPT. Ramo: fila. Base de leitura imutável: `edb8784b6837794ec46194a8bdbf598191fadc3f`. Estado: **Fazendo / não entregue / não aceito**. Nenhuma alteração em código executável; nenhuma declaração de PASS. O inventário abaixo é análise estática da revisão publicada, não da cópia ainda não commitada do Windows.
+Data: 27/12/2026. Agente: ChatGPT. Ramo: fila. Base de leitura imutável: `edb8784b6837794ec46194a8bdbf598191fadc3f`. Estado: **Entregue para revisão / não aceito**. Nenhuma alteração em código executável. Evidências de compilação, testes, medições e capturas incorporadas da base Linux do Claude e da CI; Windows permanece não testado.
 
 ## 1. Compilação, testes e reprodutibilidade
 
-Ambiente remoto Linux, sem cópia local do repositório, FPC, Lazarus nem Xvfb. Consultas `command -v fpc`, `command -v lazbuild` e `command -v xvfb-run` não localizaram ferramentas. `git ls-remote https://github.com/marcelomaurin/multicnc.git refs/heads/fila` terminou com erro de verificação de certificado, sem checkout. Leitura de fonte realizada pelo conector autorizado GitHub no commit acima. Sem contornar TLS. Os comandos abaixo devem ser executados pelo Claude no ambiente de desenvolvimento disponível. Registrar sistema, FPC/Lazarus/WS, commit, status e diff, comandos exatos, saída integral e exit code. Não usar saídas históricas para aprovar a revisão atual.
+Inventário de 70 unidades e 45 programas de teste. Leitura por ChatGPT da revisão publicada `edb8784b6837794ec46194a8bdbf598191fadc3f`. O ambiente ChatGPT não dispõe de FPC/Lazarus/Xvfb nem checkout local (Git HTTPS retornou falha de certificado, sem contornar TLS). **A compilação e a execução foram realizadas pelo Claude e corroboradas pela CI do GitHub;** veja [base Linux do Claude](tarefas/entregas/PF0/base_linux/README.md). Claude usou `f97397a`, árvore limpa, diferenças documentais em relação à base de leitura; Linux x86_64, FPC 3.2.2, Lazarus 3.0, GTK2, 1360 × 880, sem CalculiX.
 
-| Comando previsto na ficha | Resultado |
+| Comando e executor | Resultado |
 | --- | --- |
-| `C:\lazarus\lazbuild.exe --cpu=x86_64 --os=win64 --ws=win32 multiphysics\src\app\multiphysics.lpi` | não executado |
-| `python tools/verify_suite.py console multiphysics` | não executado |
-| `bash tests/run_all.sh multiphysics` (Linux, raiz do repo; conferir existência do script) | não executado |
-| `lazbuild --ws=gtk2` e execução sob `xvfb-run` dos testes GUI conforme ficha | não executado |
+| `python3 tools/verify_suite.py console multiphysics` (Claude) | 41 PASS, 1 FAIL, 42 compilados; log em [testes_console.txt](tarefas/entregas/PF0/base_linux/testes_console.txt) |
+| `lazbuild --ws=gtk2 -B multiphysics/src/app/multiphysics.lpi` (Claude) | compilação exit 0 |
+| `xvfb-run -a` com test_board_ui, test_document_ui, test_wizard_ui (Claude) | 2 PASS, 1 FAIL |
+| `multiphysics --capture=<tipo> <arquivo.png>` (Claude) | 13 capturas em [telas](tarefas/entregas/PF0/base_linux/telas/) |
+| `bash tests/run_all.sh` (GitHub Actions, Linux) | MultiPhysics: 41 PASS e 1 FAIL; saída integral relevante na seção 9 |
+| `python3 tools/verify_suite.py gui --run` (GitHub Actions, Linux) | app e 3 projetos GUI compilados, comando global exit 1 por falhas de outros módulos |
+| `C:\lazarus\lazbuild.exe --cpu=x86_64 --os=win64 --ws=win32 multiphysics\src\app\multiphysics.lpi` | Windows não executado |
 
-Foram inventariados 70 arquivos Pascal e 45 programas de teste. As frases PASS da tabela são literais encontradas nos fontes, **não logs produzidos**. Para testes com múltiplos checks, preservar as linhas individuais e a conclusão. A lista não substitui o inventário de testes feito pelo runner.
-
-| Teste | Execução | Literal PASS encontrado no fonte (não comprovado) |
+| Teste | Execução | Evidência de resultado |
 | --- | --- | --- |
-| `tests/test_actuator_scheduler.lpr` | Não executado | `'PASS actuator scheduler pos='` |
-| `tests/test_assembly_contact.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_avr.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_board.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_board_faults.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_board_ui.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_buoyancy.lpr` | Não executado | `'PASS buoyancy'` |
-| `tests/test_ccx.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_cfd.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_circuit_netlist.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_cnc_cycle.lpr` | Não executado | `'PASS CNC X=100mm, lost-step, limit and protection'` |
-| `tests/test_common_electronics.lpr` | Não executado | `'PASS common electronics'` |
-| `tests/test_degradation_faults.lpr` | Não executado | `'PASS degradation corrosion oxidation short circuit'` |
-| `tests/test_digital_power.lpr` | Não executado | `'PASS digital and power electronics'` |
-| `tests/test_document_ui.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_document_workflow.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_electromagnetics.lpr` | Não executado | `'PASS electromagnetics'` |
-| `tests/test_energy_chemistry.lpr` | Não executado | `'PASS energy and chemistry'` |
-| `tests/test_environment.lpr` | Não executado | `'PASS environment'` |
-| `tests/test_extended_models.lpr` | Não executado | `'PASS extended component models'` |
-| `tests/test_fem_benchmarks.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_geometry_mesh.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_graph_runtime.lpr` | Não executado | `'PASS graph runtime components='` |
-| `tests/test_hydro.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_integration_suite.lpr` | Não executado | `'PASS integrated CNC machine components='` |
-| `tests/test_machine_faults.lpr` | Não executado | `'PASS machine faults'` |
-| `tests/test_machine_xyz.lpr` | Não executado | `'PASS CNC XYZ + spindle'` |
-| `tests/test_materials.lpr` | Não executado | `'PASS expanded materials library'` |
-| `tests/test_mcu.lpr` | Não executado | `'PASS MCU peripherals and program'` |
-| `tests/test_mcu_graph.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_mcu_stepper.lpr` | Não executado | `'PASS ESP32 -> STEP/DIR = '` |
-| `tests/test_mechanics.lpr` | Não executado | `'PASS gravity traction friction motion'` |
-| `tests/test_mna.lpr` | Não executado | `'PASS MNA divider Vmid='` |
-| `tests/test_newton_ode.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_physical_devices.lpr` | Não executado | `'PASS physical devices'` |
-| `tests/test_project_analysis.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_rigidbody.lpr` | Não executado | `'PASS rigidbody 6DOF'` |
-| `tests/test_runtime.lpr` | Não executado | `'PASS coupled runtime t='` |
-| `tests/test_samples.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_scheduler.lpr` | Não executado | `'PASS scheduler V='` |
-| `tests/test_studies.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_system_models.lpr` | Não executado | Consultar saída de execução (não presumida) |
-| `tests/test_transient_nonlinear.lpr` | Não executado | `'PASS transient and nonlinear models'` |
-| `tests/test_unified_merge.lpr` | Não executado | `'PASS Assembly + electrical unified contract'` |
-| `tests/test_wizard_ui.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_actuator_scheduler.lpr` | PASS — Linux, base Claude | PASS actuator scheduler pos=0.031416 |
+| `tests/test_assembly_contact.lpr` | PASS — Linux, base Claude | PASS contato colado e importacao da montagem (21 verificacoes) |
+| `tests/test_avr.lpr` | PASS — Linux, base Claude | PASS ATmega328P com programa real do Arduino (22 verificacoes) |
+| `tests/test_board.lpr` | PASS — Linux, base Claude | PASS placa com ATmega328P: analise e programa rodando (47 verificacoes) |
+| `tests/test_board_faults.lpr` | FAIL — Linux, base Claude | EFOpenError: Unable to open file projects/samples/arduino/01_semaforo/semaforo.mpcb; da raiz: PASS defeitos de placa (25 verificacoes) |
+| `tests/test_board_ui.lpr` | PASS — Linux, base Claude | 24 verificações (base Claude) |
+| `tests/test_buoyancy.lpr` | PASS — Linux, base Claude | PASS buoyancy |
+| `tests/test_ccx.lpr` | PASS — Linux, base Claude | PASS integracao CalculiX (35 verificacoes) |
+| `tests/test_cfd.lpr` | PASS — Linux, base Claude | PASS escoamento externo (Lattice Boltzmann) (38 verificacoes) |
+| `tests/test_circuit_netlist.lpr` | PASS — Linux, base Claude | PASS netlist e circuitos (36 verificacoes) |
+| `tests/test_cnc_cycle.lpr` | PASS — Linux, base Claude | PASS CNC X=100mm, lost-step, limit and protection |
+| `tests/test_common_electronics.lpr` | PASS — Linux, base Claude | PASS common electronics |
+| `tests/test_degradation_faults.lpr` | PASS — Linux, base Claude | PASS degradation corrosion oxidation short circuit |
+| `tests/test_digital_power.lpr` | PASS — Linux, base Claude | PASS digital and power electronics |
+| `tests/test_document_ui.lpr` | PASS — Linux, base Claude | 17 verificações (base Claude) |
+| `tests/test_document_workflow.lpr` | PASS — Linux, base Claude | PASS documento, historico, STL e descoberta CalculiX (17 verificacoes) |
+| `tests/test_electromagnetics.lpr` | PASS — Linux, base Claude | PASS electromagnetics |
+| `tests/test_energy_chemistry.lpr` | PASS — Linux, base Claude | PASS energy and chemistry |
+| `tests/test_environment.lpr` | PASS — Linux, base Claude | PASS environment |
+| `tests/test_extended_models.lpr` | PASS — Linux, base Claude | PASS extended component models |
+| `tests/test_fem_benchmarks.lpr` | PASS — Linux, base Claude | PASS benchmarks FEM B1-B8 (32 verificacoes) |
+| `tests/test_geometry_mesh.lpr` | PASS — Linux, base Claude | PASS geometria e malha (58 verificacoes) |
+| `tests/test_graph_runtime.lpr` | PASS — Linux, base Claude | PASS graph runtime components=6 links=6 |
+| `tests/test_hydro.lpr` | PASS — Linux, base Claude | PASS atmosfera e flutuacao (23 verificacoes) |
+| `tests/test_integration_suite.lpr` | PASS — Linux, base Claude | PASS integrated CNC machine components=7 telemetry=101 |
+| `tests/test_machine_faults.lpr` | PASS — Linux, base Claude | PASS machine faults |
+| `tests/test_machine_xyz.lpr` | PASS — Linux, base Claude | PASS CNC XYZ + spindle |
+| `tests/test_materials.lpr` | PASS — Linux, base Claude | PASS expanded materials library |
+| `tests/test_mcu.lpr` | PASS — Linux, base Claude | PASS MCU peripherals and program |
+| `tests/test_mcu_graph.lpr` | PASS — Linux, base Claude | PASS MCU por eventos e grafo (10 verificacoes) |
+| `tests/test_mcu_stepper.lpr` | PASS — Linux, base Claude | PASS ESP32 -> STEP/DIR = 200 |
+| `tests/test_mechanics.lpr` | PASS — Linux, base Claude | PASS gravity traction friction motion |
+| `tests/test_mna.lpr` | PASS — Linux, base Claude | PASS MNA divider Vmid=5.000 |
+| `tests/test_newton_ode.lpr` | PASS — Linux, base Claude | MultiPhysics Newton/ODE: OK (Vd=0.6505 V, ripple=1.51 V, DP45 630 passos, Van der Pol T=6.6600) |
+| `tests/test_physical_devices.lpr` | PASS — Linux, base Claude | PASS physical devices |
+| `tests/test_project_analysis.lpr` | PASS — Linux, base Claude | PASS projeto e analise (30 verificacoes) |
+| `tests/test_rigidbody.lpr` | PASS — Linux, base Claude | PASS rigidbody 6DOF |
+| `tests/test_runtime.lpr` | PASS — Linux, base Claude | PASS coupled runtime t=10.00 V=23.81 I=3.74 speed=100.37 temp=25.85 |
+| `tests/test_samples.lpr` | PASS — Linux, base Claude | PASS exemplos de projects/samples (131 verificacoes) |
+| `tests/test_scheduler.lpr` | PASS — Linux, base Claude | PASS scheduler V=12.00 I=0.100 |
+| `tests/test_studies.lpr` | PASS — Linux, base Claude | PASS estudos e tipos de teste (66 verificacoes) |
+| `tests/test_system_models.lpr` | PASS — Linux, base Claude | PASS modelos de sistema (30 verificacoes) |
+| `tests/test_transient_nonlinear.lpr` | PASS — Linux, base Claude | PASS transient and nonlinear models |
+| `tests/test_unified_merge.lpr` | PASS — Linux, base Claude | PASS Assembly + electrical unified contract |
+| `tests/test_wizard_ui.lpr` | FAIL — Linux, base Claude | erro 232 ao executar SolveClick (cthreads ausente) |
+
+Duas falhas de infraestrutura de teste, não ignoradas: board_faults exige raiz (Claude executou da raiz e passou os 25 checks); wizard_ui aborta por falta de cthreads no Linux antes de Interfaces; ainda não corrigido. A PF0 só registra. As duas correções ficam para uma ficha de código, a combinar com Claude. Nenhum teste foi afrouxado. CalculiX externo real não foi executado.
 
 ## 2. Mapa das unidades
 
@@ -149,11 +152,22 @@ Consumidores e testes indicam referência textual direta ao identificador da uni
 | runtime/multiphysics_machine_runtime.pas, AvailableTorque e StepAxis | Rampa temporal e curva linear | T = Tbase × max(0,1−abs(v)/v0), carga fixa. Ao estolar zera velocidade e acumulador, mas tenta de novo. |
 | runtime/multiphysics_cnc_program.pas, MoveTo | Avaliação por segmento de G-code | Curva linear em mm/min; carga + torque de aceleração constantes, verificação com velocidade do trecho. Ponto final é nominal, mesmo quando perde passos. |
 
-Comparação por substituição algébrica manual (não executada nos modelos Pascal): motor 1,2 N·m, 80 passos/mm, fuso 10 mm/volta, 200 passos/volta, micropasso 4, v0=100 mm/s, v=75 mm/s, carga 0,5 N·m, 10 passos pedidos. ExecuteSteps conserva 1,2 N·m e aceita 10 (0,125 mm). StepperPulse acumula 10×2π/800 = 0,0785398 rad (0,125 mm no fuso), sem considerar carga. AvailableTorque = 0,3 N·m e StepAxis rejeita lote de 10, se é esse o lote produzido pela rampa. MoveTo com 4500 mm/min e v0=6000 mm/min, AccelTorque=0, encontra 0,3 N·m, emite ciLostSteps, mas segue para o alvo nominal. Confirmar esta comparação com execução real; não usar o número como baseline homologado.
+### Comparação executada — Linux, base Claude
+
+Programa [compara_motor.lpr](tarefas/entregas/PF0/base_linux/compara_motor.lpr) e [saída integral](tarefas/entregas/PF0/base_linux/compara_motor.txt). Motor 1,2 N·m, 80 passos/mm, torque zero a 100 mm/s, velocidade alvo 75 mm/s, aceleração 1.000 mm/s², percurso 50 mm.
+
+| Modelo | Carga 0,5 N·m | Carga 0,2 N·m |
+| --- | --- | --- |
+| ExecuteSteps(10) | 10 feitos, 0 perdidos | 10 feitos, 0 perdidos |
+| StepperPulse x10 | 0,0785398 rad = 0,1250 mm | mesmo resultado |
+| TMachineRuntime | posição 50,000 mm ao fim dos 5,000 s medidos, 140 perdidos, primeira perda 0,0590 s, sem motivo de desarme | posição 50,000 mm, 0 perdas |
+| RunCNCProgram | alvo nominal 50,000 mm, 0,742 s, 1 erro de torque na linha 3 (0,30 disponível vs 0,50 requerido) | alvo nominal 50,000 mm, 0,742 s, nenhum erro de torque |
+
+O tempo de 5,000 s do runtime é a janela de execução do teste (5.000 iterações de 0,001 s), não tempo até alcançar o alvo. O CNC indica aviso de spindle desligado em ambos os casos, separado do erro de torque. O runtime atual perde passos e ainda chega ao alvo porque realimenta sua posição real; o modelo ideal por pulso ignora torque, e o verificador de programa mantém trajetória nominal. A PF1 deve separar posição comandada e real, com estol persistente no novo modo. Preservar as saídas legadas. A comparação não é calibração física.
 
 O perfil legado também aparece em axis_control.StepDemand (velocidade constante, arredonda e força pelo menos um passo), machine_runtime.StepAxis (rampa e resto fracionário) e cnc_program.MoveTo (tempo estimado por trecho, sem série real). Conservar a semântica através de adaptadores de compatibilidade e usar um núcleo genérico único para o tipo novo; não trocar silenciosamente o significado de RunningTorque=0 nem a política de estol. O modelo PF1 exige estol persistente até novo comando; oferecer tal semântica apenas ao modelo novo até que equivalência legada seja demonstrada.
 
-Outras duplicações relevantes: history.TPhysicsHistory vs CHATGPT.TAIUndoHistory (fotos antes/depois e pilhas diferentes); MNA linear simplificada vs MNA global não linear; motor DC reduzido vs BLDC e dispositivos rotativos (não são modelos intercambiáveis). Auditoria quantitativa por execução fica pendente. Não recomendar apagar solvers simplesmente por semelhança.
+Outras duplicações relevantes: history.TPhysicsHistory vs CHATGPT.TAIUndoHistory (fotos antes/depois e pilhas diferentes); MNA linear simplificada vs MNA global não linear; motor DC reduzido vs BLDC e dispositivos rotativos (não são modelos intercambiáveis). A comparação quantitativa de modelos de passo está acima; demais duplicações são candidatos de investigação, sem alegação de equivalência física. Não recomendar apagar solvers simplesmente por semelhança.
 
 ## 4. Biblioteca CHATGPT (cópia vendorizada, não alterada)
 
@@ -194,13 +208,41 @@ Testes legados relevantes (o que conferem no fonte):
 - test_studies: G-code, limites, arcos, conversão polegadas, comando não suportado, falha por eixo travado e torque insuficiente; não prova parada do eixo após o ponto de falha.
 Não foi localizado teste direto nesses casos para estol persistente até novo comando; preservar a política legada independentemente de o teste só verificar resultado final.
 
-## 6. Telas — aguardando captura
+## 6. Telas — Linux, base Claude
 
-Tipos existentes, conforme `core/multiphysics_tests.pas`: Resistência de peça, Montagem com contatos, Térmica, Termomecânica, Vibração modal, Fadiga e corrosão, Escoamento 3D, Arrasto e empuxo, Flutuação, Motor e controle, Máquina CNC, Placa eletrônica, Circuito (netlist). Não foram capturados nem inspecionados visualmente. A presença de textos literais sem acento na fonte não demonstra texto incorreto em tela traduzida. Capturar todos os 13 nas medidas e escalas da ficha; conferir cortes, acentos, conclusão e estados de espera. Não criar imagens fictícias em substituição.
+Capturas dos 13 tipos em GTK2, 1360 × 880; [evidências](tarefas/entregas/PF0/base_linux/telas/). Inspeção visual realizada pelo Claude, transcrita do [relatório de base](tarefas/entregas/PF0/base_linux/README.md). Não foram inspecionadas novamente por ChatGPT. Windows, 1024 × 768 e escala 150% não testados.
+
+| Tipo | Captura |
+| --- | --- |
+| Resistência de peça | [static.png](tarefas/entregas/PF0/base_linux/telas/static.png) |
+| Montagem com contatos | [contact.png](tarefas/entregas/PF0/base_linux/telas/contact.png) |
+| Térmica | [thermal.png](tarefas/entregas/PF0/base_linux/telas/thermal.png) |
+| Termomecânica | [thermomech.png](tarefas/entregas/PF0/base_linux/telas/thermomech.png) |
+| Vibração modal | [modal.png](tarefas/entregas/PF0/base_linux/telas/modal.png) |
+| Fadiga e corrosão | [life.png](tarefas/entregas/PF0/base_linux/telas/life.png) |
+| Escoamento 3D | [cfd.png](tarefas/entregas/PF0/base_linux/telas/cfd.png) |
+| Arrasto e empuxo | [drag.png](tarefas/entregas/PF0/base_linux/telas/drag.png) |
+| Flutuação | [float.png](tarefas/entregas/PF0/base_linux/telas/float.png) |
+| Motor e controle | [motor.png](tarefas/entregas/PF0/base_linux/telas/motor.png) |
+| Máquina CNC | [cnc.png](tarefas/entregas/PF0/base_linux/telas/cnc.png) |
+| Placa eletrônica | [board.png](tarefas/entregas/PF0/base_linux/telas/board.png) |
+| Circuito (netlist) | [netlist.png](tarefas/entregas/PF0/base_linux/telas/netlist.png) |
+
+| Área | Defeito observado pelo Claude |
+| --- | --- |
+| Todas | Textos sem acento (Relatorio, Resistencia de peca, Termica, Maquina CNC); botão Desfa... e nomes da árvore cortados |
+| Peças e escoamento | Escala (0 = e VTK (ParaVi... cortados |
+| Termomecânica | etapa 4 cortada; fator de segurança 0,70 sem conclusão de que não atende |
+| Motor | Perdas -> ter... cortado; selo Sem resultado apesar de ensaio pronto |
+| Placa | Reinic... cortado; resultados sem conclusão |
+| Motor, vida útil, flutuação, arrasto | gráficos misturam unidades sem escala no eixo |
+| Peças | reação numérica -2.73E-09 deveria aparecer como aproximadamente zero |
+| CNC | escala contínua 0–2 para categorias corte, rápido e erro |
+| Resultados | conclusão não aparece primeiro |
 
 ## 7. Esperas e riscos a reproduzir
 
-Pontos crHourGlass no `src/app/multiphysics_main.pas` na base: 2282 importação de montagem; 3205 MeshOnly; 3346 SolveSync (caminho de captura síncrona, não necessariamente ação interativa); 3803 MeshOnly na preparação CFD; 3854 CFD.Run quando Sync=True. Solver FEM e execução CFD possuem TSolveThread (3303 e 3866), mas a malha preparatória CFD ainda é síncrona. Tempos reais não medidos. Medir numa máquina identificada, distinguir caminhos de captura dos caminhos interativos e registrar volume/tamanho de entrada e duração; não declarar cinco bloqueios interativos sem reproduzir.
+Pontos crHourGlass no `src/app/multiphysics_main.pas` na base: 2282 importação de montagem; 3205 MeshOnly; 3346 SolveSync (caminho de captura síncrona, não necessariamente ação interativa); 3803 MeshOnly na preparação CFD; 3854 CFD.Run quando Sync=True. Solver FEM e execução CFD possuem TSolveThread (3303 e 3866), mas a malha preparatória CFD ainda é síncrona. Tempos medidos/exibidos pelo programa na base Linux do Claude: estática 0,6 s; montagem 2,6 s; térmica 0,1 s; termomecânica 0,7 s; vibração 1,8 s; escoamento 33 s. São durações de cálculo, não medidas de congelamento da interface. Medir latência de UI separadamente nas próximas fichas; não declarar cinco bloqueios interativos sem reproduzir.
 
 | Gravidade preliminar | Risco observado por leitura (não reproduzido) | Recomendação |
 | --- | --- | --- |
@@ -214,15 +256,9 @@ Pontos crHourGlass no `src/app/multiphysics_main.pas` na base: 2282 importação
 | Média | curva linear de torque sem proveniência e parâmetros com defaults | manter ESTIMATIVA e entrada explícita no tipo novo |
 | Média | Histórico duplicado com semânticas diferentes | teste de equivalência antes de migração |
 
-## 8. Pendências para concluir PF0
+## 8. Estado da entrega e pendências
 
-1. Responder D1 em AGENTS.md e obter execução real dos testes e compilação.
-2. Medir as contas repetidas lado a lado com entrada idêntica; complementar comparação estática.
-3. Capturar 13 tipos e medir tempos, revisar defeitos visualmente.
-4. Atualizar o relatório com logs e evidência, gerar ENTREGA.md da PF0 e aguardar revisão **Aceita** do Claude. A PF1 não foi iniciada.
-
-Nenhum firmware, máquina, laser ou porta serial foi acionado. Nenhum arquivo Pascal foi alterado. O levantamento é parcial por impedimento de ambiente, e não substitui a auditoria executável requerida.
-
+D1 respondida pelo Claude: permite entregar com evidência Linux; Windows, 1024 × 768 e 150% ficam como não testados. Foram incorporados resultados reais dos 42 testes console, 3 testes GUI, 13 capturas, comparação de motores e tempos reportados. O teste board_faults passa da raiz, mas falha no runner; wizard_ui exige correção de cthreads ainda não testada. D2 fica registrada para definir a correção em tarefa de código. Nenhuma alteração em arquivos Pascal na PF0. Aguardando revisão **Aceita** do Claude antes de iniciar PF1. Nenhum firmware, máquina, laser ou porta serial acionado.
 
 ## 9. Atualização — resultado real da CI (27/12/2026)
 
@@ -280,7 +316,7 @@ A seção 1 descreve a ausência de compilador **neste ambiente** e o estado ant
 
 `test_board_faults.lpr:3,6,11,35,43`: o teste exige rodar na raiz e usa constante relativa `projects/samples/` para placa e firmware. `tools/verify_suite.py:117` executa os binários com `cwd=source.parent` (a pasta de testes). A mesma fixture `projects/samples/arduino/01_semaforo/semaforo.mpcb` existe na base (blob `bc505338fb4916775a5129756169465f68aa759d`); `test_samples` PASS 131 verificações e resolve a raiz de outra forma. Portanto a falha real é compatível com incompatibilidade de diretório de trabalho, não evidência de falha física dos 21 defeitos do teste. Recomendação: resolver ancestral da raiz a partir do diretório de execução e/ou binário, mantendo a falha explícita se a fixture faltar, e preservando todos os checks; validar da raiz e da pasta de teste. Alternativa: Claude executar binário na raiz como diagnóstico. Como PF0 §9 proíbe alteração de código e §13 manda parar se teste falhar, nenhuma correção foi aplicada sem revisão. D2 registrada em `AGENTS.md`.
 
-A compilação GUI e capturas continuam sem evidência nesta atualização; a CI dos outros módulos tem falhas fora da nossa área, não alteradas.
+A CI dos outros módulos tem falhas fora da nossa área, não alteradas. Evidências GUI posteriores da CI e do Claude estão registradas nas seções 1 e 6.
 
 ### Compilação gráfica — CI concluída
 
@@ -294,4 +330,4 @@ Mesmo run e commit, job `lazarus-build` 160945950446, Lazarus 4.4 (`4.4+dfsg-4`)
 2026-12-27T03:55:13.8705778Z ##[error]Process completed with exit code 1.
 ```
 
-O exit 1 é do comando global (há falhas de compilação em outros módulos). Nenhum PASS de execução dos três testes GUI MultiPhysics foi localizado neste job; logo a compilação do app e dos testes é comprovada, não a execução visual nem o build Windows. Permanecem pendentes as capturas dos 13 tipos.
+O exit 1 é do comando global (há falhas de compilação em outros módulos). Nenhum PASS de execução dos três testes GUI MultiPhysics foi localizado neste job; logo a compilação do app e dos testes é comprovada, não a execução visual nem o build Windows. As capturas dos 13 tipos foram realizadas separadamente pelo Claude (seção 6).
