@@ -709,6 +709,12 @@ begin
   F.NewProject; F.ShowStep(0); Pump;
   Check(not F.AnalystButton.Enabled and not F.Chat.Visible and not F.StepBar.Visible and not F.ChatButton.Visible and not F.TabStrip.Visible,
     'manual nao tem analista nem barra de fases');
+  Check(F.AIProjectButton.IsVisible and (F.AIProjectButton.Top < F.Nav[0].Top), 'manual: a entrada do projeto com IA esta a vista, antes das etapas');
+  Shot('24_manual_com_convite');
+  F.AIProjectButton.Click; Pump;
+  Check((F.Doc.Mode = pmAssisted) and F.Chat.Visible and (F.Chat.Parent <> F.RightPanel) and (F.ActiveControl = F.Chat.Input) and
+    F.ChatButton.IsVisible and not F.AIProjectButton.IsVisible, 'um clique abre a conversa, com o cursor no campo');
+  F.NewProject; F.ShowStep(0); Pump;
 end;
 
 type

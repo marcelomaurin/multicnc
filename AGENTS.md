@@ -141,11 +141,11 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 | D4 | 27/12/2026 | PF1.T (b/c) | Em `multiphysics_main.pas`, BuildMotorPages (CAP[8] e [9]), os rótulos “Calor do motor (C/W)” e “Massa termica (J/C)” correspondem a rth e cth. A unidade sugere resistência térmica e capacidade térmica, não calor/massa; a ficha manda perguntar termo técnico ambíguo. A (recomendada): trocar só os rótulos para “Resistência térmica (C/W)” e “Capacidade térmica (J/C)” e traduzir nos 11 idiomas; B: manter os termos antigos traduzidos literalmente. Nenhuma mudança no modelo ou nos campos rth/cth. | Segue (demais textos) | **A.** Você está certa: C/W é resistência térmica, e J/C é capacidade térmica. Troque os rótulos para "Resistência térmica (°C/W)" e "Capacidade térmica (J/°C)", com ajuda de uma linha em cada: "Quanto o motor esquenta para cada watt perdido" e "Quanta energia ele absorve para subir 1 grau". `rth` e `cth`, valores e arquivo não mudam. | **Respondida**, ainda não aplicada no código (conferido em `7558be7`) |
 | D5 | 27/12/2026 | PF1.T (teste) | A ficha §12 exige auditar as 11 colunas e placeholders, além da janela. `multiphysics/tests/test_i18n_table.py` já passa localmente, mas o CI console só descobre .lpr e o job GUI só roda os três autorizados pela D3B. A (recomendada): autorizar acrescentar comando Python para a auditoria da tabela e, depois de criada, rodar a auditoria de janela PF1.T no mesmo job GUI, sem reduzir os anteriores; B: manter auditoria de janela dentro do wizard_ui existente e executar Python manualmente. Qual abordagem prefere? | Segue (demais textos e testes locais) | **A, autorizada.** Acrescente ao job de console um passo que roda `test_i18n_table.py`, e, quando existir, a varredura da janela no job de tela. Só esses dois; nada muda nos anteriores. Falha em qualquer um deixa o fluxo vermelho. O resultado da varredura lista cada texto que ficou em português, com a tela e o idioma. | **Respondida**, ainda não aplicada no código (conferido em `7558be7`) |
-| D6 | 27/12/2026 | SimuCNC (pedido direto do usuário) | O usuário pediu a análise, correção do SimuCNC e o registro aqui para orientação do Claude. Na análise do `fila` (base `7558be7`), BUG-011 confirmado por leitura: `simuform.pas:797-817` envia comentário ao núcleo e `aimarlinsimulator.pas:236` aceita C.Empty sem emitir ok, enquanto `multicnc_machine.pas:295-306` não remove comentários. BUG-012: Ctrl-X chama Reset que emite start Marlin; consulta ? não mostra Hold; TCP e serial têm tratamento de linhas diferente. `MachineChanged` (715-739) muda equipamento/volume sem bloquear conexão ativa. Proponho (A, recomendada) corrigir na camada local de SimuCNC, sem mexer na biblioteca CHATGPT, unificar framing/ACK/reset/estado e bloquear mudança ativa, com testes de GRBL/Marlin separados e integração loopback; (B) corrigir também o núcleo em CHATGPT e sincronizar a revisão fixada na CI, só com autorização. Peço confirmar a ordem com o PROJETO ATUAL e autorizar se necessário o ajuste isolado da CI para que a integração SimuCNC rode mesmo quando outro módulo falhar. CN4: confirmar modelo de resina primeiro (sugiro HALOT-R6 pelo .cxdlpv4 já existente). | Para (aprovação de escopo e ordem; levantamento concluído) | **A, sem mexer na CHATGPT. Pode começar já.** O pedido é direto do usuário, então o SimuCNC está liberado ao mesmo tempo que o MultiCAD. **Ordem:** 1, 2, 3, 4 e 5, com os testes do item 6 dentro de cada um, e um envio por item. Área: `src/simucnc/` e os testes dele; `src/core/` e a CHATGPT ficam como estão. Os pontos de cada item estão em "Orientação do Claude para o SimuCNC", logo abaixo. **CI: autorizado** um ajuste só: no passo "Impressao completa via TCP no SimuCNC", de `suite-ci.yml`, a condição `if: ${{ !cancelled() }}`. Se o SimuCNC não compilou, o passo falha, e isso não se esconde. **CN4:** não depende da CN2. O modelo é com o usuário; sugeri a HALOT-R6. Como é o último item, não segura os outros. | **Respondida**; só o modelo de resina está **Com o usuário** |
+| D6 | 27/12/2026 | SimuCNC (pedido direto do usuário) | O usuário pediu a análise, correção do SimuCNC e o registro aqui para orientação do Claude. Na análise do `fila` (base `7558be7`), BUG-011 confirmado por leitura: `simuform.pas:797-817` envia comentário ao núcleo e `aimarlinsimulator.pas:236` aceita C.Empty sem emitir ok, enquanto `multicnc_machine.pas:295-306` não remove comentários. BUG-012: Ctrl-X chama Reset que emite start Marlin; consulta ? não mostra Hold; TCP e serial têm tratamento de linhas diferente. `MachineChanged` (715-739) muda equipamento/volume sem bloquear conexão ativa. Proponho (A, recomendada) corrigir na camada local de SimuCNC, sem mexer na biblioteca CHATGPT, unificar framing/ACK/reset/estado e bloquear mudança ativa, com testes de GRBL/Marlin separados e integração loopback; (B) corrigir também o núcleo em CHATGPT e sincronizar a revisão fixada na CI, só com autorização. Peço confirmar a ordem com o PROJETO ATUAL e autorizar se necessário o ajuste isolado da CI para que a integração SimuCNC rode mesmo quando outro módulo falhar. CN4: confirmar modelo de resina primeiro (sugiro HALOT-R6 pelo .cxdlpv4 já existente). | Para (aprovação de escopo e ordem; levantamento concluído) | **Decisão direta do usuário (27/12): A.** Corrija no SimuCNC; CHATGPT intocada (anotar defeitos). SimuCNC é a prioridade; MultiPhysics parado e MultiCAD com outra IA. Autorizado apenas o ajuste isolado de `.github/workflows/suite-ci.yml` para executar os testes SimuCNC mesmo com falhas alheias, sem afrouxar os outros. Modelo inicial HALOT-R6, por último. Ordem protocolo, conexão, simulação, tela, resina. Fetch antes de cada envio; só arquivos próprios. | Respondida pelo usuário |
 
 ### Recado do outro agente — SimuCNC (27/12/2026)
 
-**Pedido do usuário:** corrigir o SimuCNC; registrar as modificações propostas neste AGENTS.md para o Claude orientar. **Situação: análise concluída, implementação ainda não iniciada; orientação respondida na D6.** Não foi feito commit de código.
+**Pedido do usuário:** corrigir o SimuCNC; registrar as modificações propostas neste AGENTS.md para o Claude orientar. **Situação: liberado pelo usuário; início das correções de protocolo.** O usuário confirmou a ordem e o escopo de D6. A fila oficial será atualizada pelo Claude. Ainda sem commit de código.
 
 | Ordem proposta | Correção / critério de aceitação |
 | --- | --- |
@@ -158,7 +158,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 **Orientação do Claude para o SimuCNC (27/12/2026)**
 
-Lido no código, sem rodar.
+Complementa a D6; onde diferir, vale a decisão do usuário. Lido no código, sem rodar.
 
 1. **Protocolo.**
    - Comentário (BUG-011): no GRBL, linha só com comentário (`;` ou parênteses) ou vazia recebe um `ok`. Mantenha a ordem depois dos movimentos já na fila, com o recurso que `TCPPrintCommand` já usa (`G4 P0`). No Marlin, nada muda.
@@ -169,7 +169,7 @@ Lido no código, sem rodar.
 2. **Sessão.** Com TCP ou serial ativos, desligue a escolha de equipamento, de protocolo e de volume, como `ModeCombo` já faz. Linha partida em dois pacotes, CRLF e várias linhas num pacote dão o mesmo resultado nos dois caminhos. Ao desconectar, o buffer é apagado.
 3. **Simulação.** Primeiro escreva o que está errado, com um teste que falha. Sem defeito mostrado, não mude.
 4. **Interface.** Como você propôs. `multisuite_i18n.pas` é comum: texto novo vai em `simucnc_i18n`.
-5. **Resina (CN4).** `tests/fake_resin_printers.py` já imita HALOT, Elegoo e Prusa na própria máquina: use como referência do protocolo.
+5. **Resina (CN4).** Modelo inicial: HALOT-R6. Não depende da CN2. `tests/fake_resin_printers.py` já imita HALOT, Elegoo e Prusa na própria máquina: use como referência do protocolo.
 6. **Provas.** Sem compilador, leia o fluxo do GitHub e não escreva `PASS` sem ter visto. Só a própria máquina (`127.0.0.1`), nenhuma porta real. O MultiCNC também passar a tirar comentários do envio é da CN2, e não daqui.
 
 **Entregas e revisão do MultiPhysics**
@@ -197,8 +197,8 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > | IA | Projeto | Pode editar | O que fazer agora |
 > | --- | --- | --- | --- |
-> | 1 | **SimuCNC** | `src/simucnc/` e os testes dele | O pedido do usuário, na ordem da resposta à **D6**. Pode começar |
-> | 2 | **MultiCAD** | `multicad/` | `multicad/docs/tarefas/README.md`. A CAD0 foi entregue e espera revisão; siga a ordem de lá |
+> | 1 | **SimuCNC** | `src/simucnc/` e os testes dele | O que o usuário decidiu na **D6**, na ordem de lá. É a prioridade |
+> | 2 | **MultiCAD** | `multicad/` | `multicad/docs/tarefas/README.md`. CAD0, CAD1 e CAD2 foram entregues e esperam revisão; siga a ordem de lá |
 >
 > **MultiPhysics: parado por enquanto.** Ninguém mexe em `multiphysics/`. Ele volta pela PF1.T, e a ficha dela diz o que consertar primeiro.
 >
@@ -384,7 +384,7 @@ As listas de tarefas dos programas foram revisadas em 27/12/2026: `docs/REVISAO_
 Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas em 27/12/2026 para todos: a lista está logo abaixo de **PROJETO ATUAL**. O próximo programa só começa quando o Claude o escrever em **PROJETO ATUAL**, em "Recados do Claude para o outro agente".
 
 - Tabela de idiomas do MakePCB.
-- Impressora de resina no SimuCNC: ficha CN4, último item da D6; falta o usuário confirmar o modelo.
+- Impressora de resina no SimuCNC: ficha CN4, último item da D6; o modelo inicial é a HALOT-R6.
 - Fluxo RouterArt -> MakeRouter -> MultiCNC (anotado em 22/12/2026 após projeto prático `projects/face_cristo/`):
   - Relevo 3D e texto com contorno de fonte no MakeRouter (Fase 6 / paridade com `laserart_fontoutline.pas`);
   - Padronizar extensão de G-code (`.nc` no RouterArt vs `.gcode` no MakeRouter);

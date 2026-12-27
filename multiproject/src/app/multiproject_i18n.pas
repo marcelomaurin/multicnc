@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1079] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1082] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -14053,6 +14053,45 @@ const
       'प्रश्न क्या है?',
       '疑問は何ですか？',
       'ما هو السؤال؟'
+    )),
+    (S: (
+      'Criar com a IA',
+      'Create with AI',
+      'Crear con la IA',
+      'Crea con l''IA',
+      'Créer avec l''IA',
+      'Mit KI erstellen',
+      'Создать с ИИ',
+      '用 AI 创建',
+      'AI से बनाएँ',
+      'AI で作成',
+      'إنشاء بالذكاء الاصطناعي'
+    )),
+    (S: (
+      'Novo projeto com a IA...',
+      'New project with AI...',
+      'Nuevo proyecto con la IA...',
+      'Nuovo progetto con l''IA...',
+      'Nouveau projet avec l''IA...',
+      'Neues Projekt mit KI...',
+      'Новый проект с ИИ...',
+      '用 AI 新建项目...',
+      'AI के साथ नई परियोजना...',
+      'AI で新規プロジェクト...',
+      'مشروع جديد بالذكاء الاصطناعي...'
+    )),
+    (S: (
+      'Novo projeto assistido: você conversa com a IA e ela vai montando o projeto',
+      'New assisted project: you talk to the AI and it builds up the project',
+      'Nuevo proyecto asistido: usted conversa con la IA y ella va armando el proyecto',
+      'Nuovo progetto assistito: parli con l''IA, che costruisce il progetto man mano',
+      'Nouveau projet assisté : vous discutez avec l''IA et elle construit le projet',
+      'Neues assistiertes Projekt: Sie sprechen mit der KI, und sie baut das Projekt auf',
+      'Новый проект с помощником: вы беседуете с ИИ, и он постепенно собирает проект',
+      '新建辅助项目：您与 AI 对话，由它逐步搭建项目',
+      'नई सहायक परियोजना: आप AI से बात करते हैं और वह परियोजना बनाता जाता है',
+      '新しいアシストプロジェクト: AI と会話しながらプロジェクトを組み立てます',
+      'مشروع مساعَد جديد: تتحدث مع الذكاء الاصطناعي وهو يبني المشروع تدريجيًا'
     ))
   );
 
