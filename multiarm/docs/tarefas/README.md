@@ -26,7 +26,7 @@ Fichas para a outra IA. Só comece quando o `AGENTS.md` disser que o projeto atu
 
 | Tarefa | Entrega | Depende de |
 | --- | --- | --- |
-| [RB1](RB1_BANCADA_3D.md) | Bancada em 3D, com peças e obstáculos | |
+| [RB1](RB1_BANCADA_3D.md) | Bancada em 3D, com peças e obstáculos | Nada: a C1, citada em listas antigas, foi aceita em 21/12/2026 |
 | [RB2](RB2_COLISAO.md) | Braço que não bate em nada conhecido | RB1 |
 | [RB3](RB3_ENSAIO_GUIADO.md) | Ensaio no braço real, passo a passo | RB2 |
 

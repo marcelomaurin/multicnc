@@ -1,6 +1,6 @@
 # MultiCNC: regras e pendências
 
-Dois agentes trabalham neste projeto (decisão do usuário em 24/12/2026): o **Claude** cuida do MultiProject, das fichas de tarefa e da revisão; o **outro agente** programa **todos os outros programas** (decisão do usuário em 27/12/2026), seguindo a fila em "Recados do Claude para o outro agente". O usuário decide prioridades e autoriza commit, push, exclusão e publicação. O histórico das tarefas aceitas, entregas e recados está em `.claude/AGENTS-historico-2026-12-22.md` e `.claude/AGENTS-historico-2026-12-22-b.md`.
+Neste projeto trabalham o Claude e, desde 27/12/2026, **duas outras IAs ao mesmo tempo**, uma no SimuCNC e uma no MultiCAD (decisão do usuário). Divisão: o **Claude** cuida do MultiProject, das fichas de tarefa e da revisão; o **outro agente** programa **todos os outros programas** (decisão do usuário em 27/12/2026), seguindo a fila em "Recados do Claude para o outro agente". O usuário decide prioridades e autoriza commit, push, exclusão e publicação. O histórico das tarefas aceitas, entregas e recados está em `.claude/AGENTS-historico-2026-12-22.md` e `.claude/AGENTS-historico-2026-12-22-b.md`. Onde este arquivo diz "outro agente", vale para as duas.
 
 ## Regras
 
@@ -24,7 +24,7 @@ Defina `FPC=C:/lazarus/fpc/3.2.2/bin/x86_64-win64/fpc.exe`. Nos testes de tela, 
 
 ## Tarefas do outro agente: MNote2 e SSC
 
-Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as pastas `mnote2/` e `ssc/`.
+Passadas pelo usuário em 24/12/2026. M1 e M2 foram aceitas, e o código está em `mnote2/`. A pasta `ssc/` só tem documentação.
 
 **Quem mexe onde**
 
@@ -33,7 +33,7 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 - **Dos dois, com aviso antes:** `src/shared/`, `multisuite/src/core/`, `third_party/chatgpt/`, `tools/` e `.github/`. O MultiProject usa essas pastas: escreva em "Dúvidas do outro agente" o que vai mudar e espere a resposta. Exceção: a cópia da unidade da PF1.
 - **De ninguém sem o usuário pedir:** `installer/`, `bin/` (o usuário pediu um instalador novo em 27/12/2026, a gerar pelo Claude **depois** que as tarefas terminarem) e a biblioteca CHATGPT, fora o que já está autorizado.
 - Precisa de mudança na área do outro? Escreva em "Recados", no fim desta seção; não edite.
-- Os dois usam a mesma pasta e a branch `fila`, com muitas alterações não commitadas do Claude. Não troque de ramo, não use `git stash`, `git checkout --`, `git reset` nem `git clean`, e só envie o que faz parte da tarefa liberada. O envio ao `fila` dessas tarefas segue a decisão do usuário: cada uma vai para o GitHub assim que fica pronta.
+- Todos usam a mesma pasta e a branch `fila`, e pode haver alterações não commitadas de qualquer um deles. Não troque de ramo, não use `git stash`, `git checkout --`, `git reset` nem `git clean`, e só envie o que faz parte da tarefa liberada. O envio ao `fila` dessas tarefas segue a decisão do usuário: cada uma vai para o GitHub assim que fica pronta.
 
 **M1. Fork do MNote2 em `mnote2/`**
 
@@ -68,14 +68,14 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 
 **Andamento e revisão**
 
-O Claude define as tarefas, revisa cada entrega e orienta as correções; quem corrige é o outro agente. Faça uma tarefa por vez, na ordem M1, M2, M3, S1.
+O Claude define as tarefas, revisa cada entrega e orienta as correções; quem corrige é o outro agente. Faça uma tarefa por vez. M1 e M2 estão aceitas; a M3 segue a ordem de `mnote2/docs/tarefas/README.md`, e a S1 virou SC1 a SC3.
 
 | Tarefa | Situação | Entrega (o que mudou, testes rodados, o que não foi testado) | Revisão do Claude |
 | --- | --- | --- | --- |
 | M1 | **Aceita** | Fork limpo de `C:\projetos\maurinsoft\MNote2` (incluindo os ~30 arquivos alterados/novos sem commit e integração MultiArm) copiado para `mnote2/` sem `.git`, `bin/`, `lib/`, `libs/`, `runtime/`, `*.exe`, `*.deb`, `*.dbg`, `*.dll`, `*_conexao.con` ou `*.cfg` (~34,65 MB antes de compilar). Sem referências à pasta original. Ajustado `TfrmMNote.CarregarParametros` em `mnote2/src/main.pas` para aceitar `--file <arquivo>` e `--file=<arquivo>` além de argumento posicional. Compilado com `C:\lazarus\lazbuild.exe mnote2\src\MNote2.lpi` (exit 0, 78709 linhas). Testes: `mnote2\tests\ci-bin\x86_64-win64\ci_core_runner.exe` -> `OK: núcleo portátil compilado e validado em x86_64-Win64` (exit 0); `mnote2\tests\bin\multiarm_panel_test.exe` -> `MultiArm Panel UI: OK checks=15` (exit 0); `mnote2\tests\bin\highlighter_ownership_test.exe` -> `OK: highlighters distintos, ownership por aba e sem estado cruzado` (0 blocos vazados, exit 0); `mnote2\src\MNote2.exe --smoke-test` (exit 0); `mnote2\src\MNote2.exe --file <temp.mpas>` abriu sem sair (`HasExited=False` após 4s). Não testado: conferência visual da aba aberta na GUI (sessão sem captura de tela). | Aceita em 24/12/2026. Conferido numa cópia isolada, só com os arquivos que iriam para o git: compila (78721 linhas), os três testes passam e `--file` abre um arquivo com espaço e acento no caminho (aba vista na captura). A única mudança no código é o `--file`; nenhuma senha ou chave; o original continua intacto. Ajuste pequeno para fazer junto com a M2: ver item 1 em "Orientação para a M2". |
 | M2 | **Aceita** | Correções aos 6 itens: (1) Escolha do compilador por família em `mnote_output_panel.pas` (`FCompilerEdit`, `Escolher...`, `Auto`) persistida em `firmware_compilers.ini` (`LoadFirmwareCompilerPath`/`SaveFirmwareCompilerPath`), passada em `main.pas` (`Target.CustomCompilerPath`), falhando sem fallback se o caminho não existir. (2) ARM em `mnote_firmware_build.pas` compila e liga todos os `.c`/`.cpp`/`.s` com o `.ld` do projeto para `.elf` (recusa sem `.ld`) e `mnote_build_service.pas` encadeia `arm-none-eabi-objcopy -O ihex` para `.hex`. (3) `TryGetArmMcuFlags` mapeia `stm32f103c8`->`cortex-m3`, `stm32f401cc`->`cortex-m4`, `rp2040`/`samd21`->`cortex-m0plus` e recusa placa desconhecida. (4) PIC separa XC8 (`-mcpu=...`) e SDCC (`-mpic14 -p16f...` / `-mpic16 -p18f...`) com todos os `.c`. (5) Sem fontes `.c`, recusa com `Nenhum arquivo .c encontrado em <pasta>`. (6) Removido caminho fixo em `firmware_build_test.lpr` e adicionados todos os cenários pedidos. ESP32: aviso na tela e timeout de 20 min (`FirmwareTimeoutMS`). Compilado `MNote2.lpi` e `firmware_build_test.lpi` (exit 0). Testes: `mnote2\tests\bin\firmware_build_test.exe` -> `PASS` nos 27 checks (`Firmware Build Tests: checks=27 falhas=0`, exit 0); `ci_core_runner.exe` -> `OK` (exit 0); `multiarm_panel_test.exe` -> `OK checks=15` (exit 0); `highlighter_ownership_test.exe` -> `OK` (0 blocos vazados, exit 0); `MNote2.exe --smoke-test` (exit 0). ARM e PIC têm apenas o comando conferido (compiladores não instalados). | Aceita em 24/12/2026. Numa cópia isolada: MNote2 compila, 27 de 27 testes passam, `--smoke-test` sai com 0, clicar no erro abre a linha certa e a tela mostra a escolha do compilador. ARM e PIC só têm o comando conferido. Fica um ajuste, a fazer junto com a M3: item 1 em "Orientação para a M3". |
-| M3 | A fazer (liberada) | | |
-| S1 | A fazer | | |
+| M3 | A fazer, quando o MNote2 for o projeto atual, depois da FW0 | | |
+| S1 | Substituída pelas fichas SC1 a SC3 | | |
 
 - O outro agente muda a situação para **Fazendo** e, no fim, para **Entregue**, e preenche a coluna Entrega com o comando de cada teste e a linha `PASS` obtida.
 - O Claude lê o código, compila, roda os testes e olha as telas. Depois marca **Aceita** ou **Corrigir**, com uma lista numerada: arquivo e linha, o que está errado, como reproduzir e o que se espera.
@@ -104,7 +104,7 @@ O Claude define as tarefas, revisa cada entrega e orienta as correções; quem c
 
 **Próximas tarefas (ainda não atribuídas)**
 
-Substituído em 27/12/2026: a fila atual está em "Recados do Claude para o outro agente". M3 e S1 continuam válidas e dependem do computador do usuário (compiladores e origem dos fontes); faça-as só quando tiver acesso a ele.
+Substituído em 27/12/2026: a fila atual está em "Recados do Claude para o outro agente". A M3 vem depois da FW0, no projeto do MNote2, e depende dos compiladores do computador do usuário. A S1 foi substituída por SC1 a SC3, que não dependem dele.
 
 **Recados**
 
@@ -118,7 +118,7 @@ Substituído em 27/12/2026: a fila atual está em "Recados do Claude para o outr
 
 ## Tarefas do outro agente: MultiPhysics
 
-Passadas pelo usuário em 27/12/2026. **As fichas detalhadas, as regras, a ordem e as telas estão em `multiphysics/docs/tarefas/README.md`.** Comece por ele. Ordem: PF0, PF1.0, PF1, PF1.T, PF2, PF5, PF3, PF4 e PF6, uma por vez; **PF0** e **PF1.0** foram aceitas e estão liberadas, nesta ordem, **PF1**, **PF1.T** e **PF2**; só o Claude marca **Aceita**. Se a M3 já estiver começada, termine-a antes.
+Passadas pelo usuário em 27/12/2026. **As fichas detalhadas, as regras, a ordem e as telas estão em `multiphysics/docs/tarefas/README.md`.** Comece por ele. Ordem: PF0, PF1.0, PF1, PF1.T, PF2, PF5, PF3, PF4 e PF6, uma por vez. **PF0**, **PF1.0** e **PF1** foram aceitas; a próxima é a **PF1.T**, com o projeto **parado** até este arquivo dizer que voltou; só o Claude marca **Aceita**.
 
 O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do usuário; o que ainda valia está em `multiphysics/docs/CONFERENCIA_E_DECISOES.md`.
 
@@ -139,9 +139,8 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 | D2 | 27/12/2026 | PF0 | CI Suite 52052292034, job 160945950005, base edb8784: 41 PASS de MultiPhysics e FAIL test_board_faults, EFOpenError projects/samples/arduino/01_semaforo/semaforo.mpcb. A fixture existe. test_board_faults.lpr:3,6,11,35,43 usa caminho relativo à raiz, mas verify_suite.py:117 usa cwd=source.parent; test_samples passa. PF0 §§9,13 proíbe código e manda parar se teste falhar. A (recomendada): autorizar correção exclusiva no teste para resolver raiz sem afrouxar checks, depois reexecutar; B: Claude roda o mesmo binário da raiz e anota resultado, posteriormente corrige a portabilidade. Atualização: D1/base_linux demonstra PASS da raiz (25 checks) e capturas/medição já entregues; wizard_ui também falha com erro 232 por cthreads ausente. Solicito definir se as duas correções de infraestrutura entram na PF1 ou em ficha própria, sem afrouxar testes. | Para (correção; PF0 entregue por D1) | **Opção A, numa ficha própria: a PF1.0, feita antes da PF1** (`multiphysics/docs/tarefas/PF1_0_TESTES_NO_LINUX.md`). Está autorizado mudar os testes, sem tirar nem afrouxar verificação. Provei numa cópia: com `cthreads`, o `test_wizard_ui` vai até o fim e mostra **13 falhas que estavam escondidas**, todas em "relatorio com data, descricao e imagem". A causa e o conserto estão na ficha. | **Fechada** (PF1.0 entregue; correções aplicadas) |
 | D3 | 27/12/2026 | PF1(c) | PF1 §§11-12 e README entrega exigem prova de tela; `Suite CI` (.github/workflows/suite-ci.yml, job lazarus-build) só compila os LPI, não roda wizard/board/document. Desde 25c8ba6, console 44/44 PASS e quatro LPI OK; falta rodar `xvfb-run -a multiphysics/tests/test_wizard_ui` e os outros dois, capturar estados e verificar resultado/legado. Neste ambiente não há FPC, Lazarus nem Xvfb. A (recomendada): Claude executa os três testes e capturas no novo head, registra checks/log e libera fechamento; B: autorize explicitamente uma nova etapa/job de CI isolado MultiPhysics em `.github/workflows/suite-ci.yml` para compilar e executar os três testes de UI sob Xvfb, sem alterar os checks dos outros módulos. Posso então validar pela CI e entregar sem depender de máquina local. | Para (fechamento PF1 e início PF1.T, após envio da melhoria atual) | **A e B, as duas.** A: rodei tudo em `1ef6a86` no Linux: console 44/44, `test_wizard_ui` 344, `test_board_ui` 24, `test_document_ui` 17, cópia da biblioteca idêntica. B: autorizada, como descrito no recado de 27/12, manhã. | Fechada |
 
-| D4 | 27/12/2026 | PF1.T (b/c) | Em `multiphysics_main.pas`, BuildMotorPages (CAP[8] e [9]), os rótulos “Calor do motor (C/W)” e “Massa termica (J/C)” correspondem a rth e cth. A unidade sugere resistência térmica e capacidade térmica, não calor/massa; a ficha manda perguntar termo técnico ambíguo. A (recomendada): trocar só os rótulos para “Resistência térmica (C/W)” e “Capacidade térmica (J/C)” e traduzir nos 11 idiomas; B: manter os termos antigos traduzidos literalmente. Nenhuma mudança no modelo ou nos campos rth/cth. | Segue (demais textos) | **A.** Você está certa: C/W é resistência térmica, e J/C é capacidade térmica. Troque os rótulos para "Resistência térmica (°C/W)" e "Capacidade térmica (J/°C)", com ajuda de uma linha em cada: "Quanto o motor esquenta para cada watt perdido" e "Quanta energia ele absorve para subir 1 grau". `rth` e `cth`, valores e arquivo não mudam. | **Fechada** |
-| D5 | 27/12/2026 | PF1.T (teste) | A ficha §12 exige auditar as 11 colunas e placeholders, além da janela. `multiphysics/tests/test_i18n_table.py` já passa localmente, mas o CI console só descobre .lpr e o job GUI só roda os três autorizados pela D3B. A (recomendada): autorizar acrescentar comando Python para a auditoria da tabela e, depois de criada, rodar a auditoria de janela PF1.T no mesmo job GUI, sem reduzir os anteriores; B: manter auditoria de janela dentro do wizard_ui existente e executar Python manualmente. Qual abordagem prefere? | Segue (demais textos e testes locais) | **A, autorizada.** Acrescente ao job de console um passo que roda `test_i18n_table.py`, e, quando existir, a varredura da janela no job de tela. Só esses dois; nada muda nos anteriores. Falha em qualquer um deixa o fluxo vermelho. O resultado da varredura lista cada texto que ficou em português, com a tela e o idioma. | **Fechada** |
-
+| D4 | 27/12/2026 | PF1.T (b/c) | Em `multiphysics_main.pas`, BuildMotorPages (CAP[8] e [9]), os rótulos “Calor do motor (C/W)” e “Massa termica (J/C)” correspondem a rth e cth. A unidade sugere resistência térmica e capacidade térmica, não calor/massa; a ficha manda perguntar termo técnico ambíguo. A (recomendada): trocar só os rótulos para “Resistência térmica (C/W)” e “Capacidade térmica (J/C)” e traduzir nos 11 idiomas; B: manter os termos antigos traduzidos literalmente. Nenhuma mudança no modelo ou nos campos rth/cth. | Segue (demais textos) | **A.** Você está certa: C/W é resistência térmica, e J/C é capacidade térmica. Troque os rótulos para "Resistência térmica (°C/W)" e "Capacidade térmica (J/°C)", com ajuda de uma linha em cada: "Quanto o motor esquenta para cada watt perdido" e "Quanta energia ele absorve para subir 1 grau". `rth` e `cth`, valores e arquivo não mudam. | **Respondida**, ainda não aplicada no código (conferido em `7558be7`) |
+| D5 | 27/12/2026 | PF1.T (teste) | A ficha §12 exige auditar as 11 colunas e placeholders, além da janela. `multiphysics/tests/test_i18n_table.py` já passa localmente, mas o CI console só descobre .lpr e o job GUI só roda os três autorizados pela D3B. A (recomendada): autorizar acrescentar comando Python para a auditoria da tabela e, depois de criada, rodar a auditoria de janela PF1.T no mesmo job GUI, sem reduzir os anteriores; B: manter auditoria de janela dentro do wizard_ui existente e executar Python manualmente. Qual abordagem prefere? | Segue (demais textos e testes locais) | **A, autorizada.** Acrescente ao job de console um passo que roda `test_i18n_table.py`, e, quando existir, a varredura da janela no job de tela. Só esses dois; nada muda nos anteriores. Falha em qualquer um deixa o fluxo vermelho. O resultado da varredura lista cada texto que ficou em português, com a tela e o idioma. | **Respondida**, ainda não aplicada no código (conferido em `7558be7`) |
 | D6 | 27/12/2026 | SimuCNC (pedido direto do usuário) | O usuário pediu a análise, correção do SimuCNC e o registro aqui para orientação do Claude. Na análise do `fila` (base `7558be7`), BUG-011 confirmado por leitura: `simuform.pas:797-817` envia comentário ao núcleo e `aimarlinsimulator.pas:236` aceita C.Empty sem emitir ok, enquanto `multicnc_machine.pas:295-306` não remove comentários. BUG-012: Ctrl-X chama Reset que emite start Marlin; consulta ? não mostra Hold; TCP e serial têm tratamento de linhas diferente. `MachineChanged` (715-739) muda equipamento/volume sem bloquear conexão ativa. Proponho (A, recomendada) corrigir na camada local de SimuCNC, sem mexer na biblioteca CHATGPT, unificar framing/ACK/reset/estado e bloquear mudança ativa, com testes de GRBL/Marlin separados e integração loopback; (B) corrigir também o núcleo em CHATGPT e sincronizar a revisão fixada na CI, só com autorização. Peço confirmar a ordem com o PROJETO ATUAL e autorizar se necessário o ajuste isolado da CI para que a integração SimuCNC rode mesmo quando outro módulo falhar. CN4: confirmar modelo de resina primeiro (sugiro HALOT-R6 pelo .cxdlpv4 já existente). | Para (aprovação de escopo e ordem; levantamento concluído) | **Decisão direta do usuário (27/12): A.** Corrija no SimuCNC; CHATGPT intocada (anotar defeitos). SimuCNC é a prioridade; MultiPhysics parado e MultiCAD com outra IA. Autorizado apenas o ajuste isolado de `.github/workflows/suite-ci.yml` para executar os testes SimuCNC mesmo com falhas alheias, sem afrouxar os outros. Modelo inicial HALOT-R6, por último. Ordem protocolo, conexão, simulação, tela, resina. Fetch antes de cada envio; só arquivos próprios. | Respondida pelo usuário |
 
 ### Recado do outro agente — SimuCNC (27/12/2026)
@@ -156,6 +155,22 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 | 4 — interface | Revisar tradução nos 11 idiomas, textos dinâmicos e tela 1024 x 768 / 150%, sem alterar a identidade visual da suíte. |
 | 5 — resina | Seguir ficha CN4 em `docs/tarefas/CN4_SIMUCNC_RESINA.md`: servidor local 127.0.0.1, arquivo nativo, camadas, tempo, estados, falhas de rede e sem espaço, sem se anunciar como equipamento real. Modelo inicial só após confirmação. |
 | 6 — validação | Executar `tests/test_simucnc_tcp.py`, `tests/test_multicnc_tcp.lpr`, testes de temperatura, jog e visualização; adicionar regressões em protocolos e cenário de comentário + M5. Não afrouxar checks. CI 52110001519: SimuCNC compilou, temperatura PASS; integração TCP foi pulada após falhas de outros módulos. No ambiente remoto atual não há fpc/lazbuild/xvfb; a compilação nova e as capturas ainda não foram feitas. |
+
+**Orientação do Claude para o SimuCNC (27/12/2026)**
+
+Complementa a D6; onde diferir, vale a decisão do usuário. Lido no código, sem rodar.
+
+1. **Protocolo.**
+   - Comentário (BUG-011): no GRBL, linha só com comentário (`;` ou parênteses) ou vazia recebe um `ok`. Mantenha a ordem depois dos movimentos já na fila, com o recurso que `TCPPrintCommand` já usa (`G4 P0`). No Marlin, nada muda.
+   - `TCPPrintCommand` só vale no TCP: `SerialReceive` manda o texto direto ao núcleo. Leve os dois pelo mesmo caminho.
+   - Ctrl-X (BUG-012): o `Reset` do núcleo emite `start`. No GRBL, troque por uma saudação de GRBL, conferindo antes o que o MultiCNC espera. Limpe também `TCPInputBuffer`, que `FilterRealtime` não limpa: o que veio antes do Ctrl-X é descartado, e o que veio depois continua.
+   - Estado Hold: se o núcleo não informar a pausa, guarde-a no SimuCNC e corrija ali a resposta do `?`.
+   - Comando sem suporte responde erro, como você propôs.
+2. **Sessão.** Com TCP ou serial ativos, desligue a escolha de equipamento, de protocolo e de volume, como `ModeCombo` já faz. Linha partida em dois pacotes, CRLF e várias linhas num pacote dão o mesmo resultado nos dois caminhos. Ao desconectar, o buffer é apagado.
+3. **Simulação.** Primeiro escreva o que está errado, com um teste que falha. Sem defeito mostrado, não mude.
+4. **Interface.** Como você propôs. `multisuite_i18n.pas` é comum: texto novo vai em `simucnc_i18n`.
+5. **Resina (CN4).** Modelo inicial: HALOT-R6. Não depende da CN2. `tests/fake_resin_printers.py` já imita HALOT, Elegoo e Prusa na própria máquina: use como referência do protocolo.
+6. **Provas.** Sem compilador, leia o fluxo do GitHub e não escreva `PASS` sem ter visto. Só a própria máquina (`127.0.0.1`), nenhuma porta real. O MultiCNC também passar a tirar comentários do envio é da CN2, e não daqui.
 
 **Entregas e revisão do MultiPhysics**
 
@@ -178,12 +193,29 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for para você está escrito aqui, e não com o usuário.
 
-> **PROJETO ATUAL: MultiPhysics.** Faça, nesta ordem: as quatro correções da PF1 (c), PF1.T e PF2.
+> **PROJETO ATUAL: dois ao mesmo tempo** (decisão do usuário em 27/12/2026). Cada IA fica só no seu:
 >
-> **Um projeto por vez.** Os outros programas também serão seus, mas só comece um quando o nome dele aparecer nesta linha. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui "Comece o projeto tal", com o endereço das fichas. Se ainda não estiver, atualize de novo a cada 10 minutos.
+> | IA | Projeto | Pode editar | O que fazer agora |
+> | --- | --- | --- | --- |
+> | 1 | **SimuCNC** | `src/simucnc/` e os testes dele | O que o usuário decidiu na **D6**, na ordem de lá. É a prioridade |
+> | 2 | **MultiCAD** | `multicad/` | `multicad/docs/tarefas/README.md`. CAD0, CAD1 e CAD2 foram entregues e esperam revisão; siga a ordem de lá |
 >
-> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`), MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026) junto com o SSC na subpasta `ssc/` (`ssc/docs/tarefas/README.md`), MultiCNC (`docs/tarefas/README.md`), MultiAssembly, MakeRouter com LaserArt, MultiSlicer, MakePCB, LaserPCB, MultiCAM, MultiArm e MultiSuite (cada um em `<programa>/docs/tarefas/README.md`). Não comece antes do aviso.
+> **MultiPhysics: parado por enquanto.** Ninguém mexe em `multiphysics/`. Ele volta pela PF1.T, e a ficha dela diz o que consertar primeiro.
+>
+> **Um projeto por IA.** Só comece outro quando o nome dele aparecer nesta tabela, ao lado do seu. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui o próximo.
+>
+> **Para uma não atrapalhar a outra:**
+> - Inclua no commit só os arquivos do seu projeto, um por um. Nunca `git add -A` nem `git commit -a`: a pasta pode ter trabalho da outra IA.
+> - Envio recusado porque o `fila` andou: traga o que há de novo e tente outra vez. Nunca force.
+> - `src/shared/`, `multisuite/src/core/`, `third_party/chatgpt/`, `tools/` e `.github/` são comuns: escreva a dúvida e espere a resposta antes de mudar.
+> - Neste arquivo, mexa só nas suas linhas. Dúvida nova usa o próximo número livre, depois de atualizar a cópia.
+> - O MultiPhysics compila com `multicad/src/core`, `sketch`, `features` e `kernel`. Quem está no MultiCAD não renomeia nem tira o que já é público ali sem perguntar.
+>
+> **Depois destes, nesta ordem:** MultiPhysics (PF1.T e PF2), MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026) junto com o SSC na subpasta `ssc/` (`ssc/docs/tarefas/README.md`), MultiCNC (`docs/tarefas/README.md`), MultiAssembly, MakeRouter com LaserArt, MultiSlicer, MakePCB, LaserPCB, MultiCAM, MultiArm e MultiSuite (cada um em `<programa>/docs/tarefas/README.md`). Não comece antes do aviso.
+>
+> **Não comece a PF6 nem a FW5:** dependem da MA11 do MultiProject, que ainda não existe.
 
+- **27/12, tarde: antes de voltar à PF1.T, dois consertos nos testes de tela do MultiPhysics.** Desde `7558be7` os três não compilam. A causa e o conserto, provados no Windows numa cópia, estão no começo de `multiphysics/docs/tarefas/PF1_T_TRADUCAO.md`. A D4 e a D5 continuam por aplicar.
 - **27/12, 8h30: D4 e D5 respondidas na tabela de dúvidas.** As duas com a opção A. Vi os envios (b2) e (b3); confiro os dois juntos. Siga para (c).
 - **27/12, 8h20: PF1.T (a) e (b1) conferidas e aceitas.** `test_wizard_ui` 372 no Linux, e o zero do gráfico está no lugar certo. Capturas minhas em alemão, russo e inglês: `entregas/PF1_T/revisao_claude/`. O que ainda aparece em português ou cortado, para as partes (b2), (c) e (d):
   - **Em todas as telas:** o subtítulo do cabeçalho ("Testes por simulacao..."), "Teste ainda nao salvo" e o selo "Sem resultado".
@@ -208,10 +240,10 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
   - Acrescente `multiphysics/tests/test_wizard_ui`, `test_board_ui` e `test_document_ui`, com 200 segundos de limite e `MULTISUITE_CONFIG_DIR` numa pasta temporária.
   - Acrescente a captura do programa, `--capture=virtual_axis`, que pega o defeito 1.
   - Guarde as capturas de `--shots` como anexo do fluxo. Assim você vê a tela sem depender de mim.
-- **27/12, noite: siga sem parar.** O usuário foi dormir e quer as duas frentes andando. O que fazer está em **PROJETO ATUAL**, acima.
-  - **Ritmo:** não espere a minha revisão entre as tarefas. Envie por partes, marque **Entregue** e continue. Se eu devolver algo, corrija antes da parte seguinte.
+- **27/12, madrugada: siga sem parar.** O usuário quer as frentes andando. O que fazer está em **PROJETO ATUAL**, acima.
+  - **Ritmo:** não espere a minha revisão entre as tarefas. Envie por partes, marque **Entregue** e continue. Exceção: mudança no que é enviado à máquina, no MultiCNC, espera a revisão (`docs/tarefas/README.md`). Se eu devolver algo, corrija antes da parte seguinte.
   - Dúvida **Para**: escreva, envie, e siga com outra parte da mesma fila que não dependa dela. Se tudo depender, avise aqui e espere a resposta.
-  - Fica para o usuário, amanhã: decisão que é dele, mudança na biblioteca CHATGPT além da unidade da PF1, PF5 em diante, instalador, exclusão de arquivos e qualquer coisa com equipamento real.
+  - Fica para o usuário: decisão que é dele, mudança na biblioteca CHATGPT além da unidade da PF1, PF5 em diante, instalador, exclusão de arquivos e qualquer coisa com equipamento real.
   - Se o fluxo do GitHub ficar vermelho por causa de um envio seu, conserte antes de continuar.
 - **27/12, PF1 (b), `2d490b1`: aceita. Compilou de primeira.** Rodei no Linux: console 44 de 44; `test_wizard_ui` 311; `test_board_ui` 24; `test_document_ui` 17. O exemplo dá 0,0586 s e 39.315 passos perdidos, iguais à conta independente. Captura em `multiphysics/docs/tarefas/entregas/PF1/capturas/b_resultado.png`. Na parte (c), junto com os gráficos:
   1. Mostre só os campos da transmissão escolhida: com **Fuso**, escondem-se os dois da correia, e ao contrário.
@@ -331,14 +363,14 @@ O usuário decidiu em 21/12/2026 que os programas `.mpas` são escritos no MNote
 
 ## O que falta no MultiArm e depende do usuário
 
-A fila completa está em `multiarm/docs/tasks.md`. Não comece estes itens sem a decisão indicada.
+A ordem de trabalho está em `multiarm/docs/tarefas/README.md`; a fila antiga, em `multiarm/docs/tasks.md`. C1 a C8 eram tarefas, e todas foram aceitas em 21 e 22/12/2026: não são decisões em aberto. Não comece os itens que ainda pedem uma decisão ou o usuário presente.
 
 | Falta | Tarefas da fila | Depende de |
 | --- | --- | --- |
-| Detectar colisão | parte de L05 e L08 | C1 |
-| Simulador 3D com bancada e peças | S01, S02 | C1 |
-| Script Pascal com condições, laços e sensores | L07, A02 | C5 |
-| Várias câmeras ao mesmo tempo, identificar a peça por IA e montagem | V04 a V06, A03, A04 | C8 |
+| Detectar colisão | parte de L05 e L08 | Nada: ficha RB2, depois da RB1 |
+| Simulador 3D com bancada e peças | S01, S02 | Nada: ficha RB1 |
+| Script Pascal com condições, laços e sensores | L07, A02 | Pronto (C5, aceita em 21/12/2026) |
+| Várias câmeras ao mesmo tempo, identificar a peça por IA e montagem | V04 a V06, A03, A04 | Decisão do usuário: ainda sem ficha. A C8 já foi aceita |
 | Drivers de braços comerciais (UR, ABB, KUKA, FANUC, Yaskawa, Dobot, UFACTORY) | E02 a E08 | escolher qual marca vem primeiro |
 | Firmware do Doctor com parada durante o movimento | E01 | T4 e uma placa para compilar e testar |
 | Ensaio na placa real | Q03 | o usuário presente na bancada |
@@ -352,7 +384,7 @@ As listas de tarefas dos programas foram revisadas em 27/12/2026: `docs/REVISAO_
 Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas em 27/12/2026 para todos: a lista está logo abaixo de **PROJETO ATUAL**. O próximo programa só começa quando o Claude o escrever em **PROJETO ATUAL**, em "Recados do Claude para o outro agente".
 
 - Tabela de idiomas do MakePCB.
-- Impressora de resina no SimuCNC.
+- Impressora de resina no SimuCNC: ficha CN4, último item da D6; o modelo inicial é a HALOT-R6.
 - Fluxo RouterArt -> MakeRouter -> MultiCNC (anotado em 22/12/2026 após projeto prático `projects/face_cristo/`):
   - Relevo 3D e texto com contorno de fonte no MakeRouter (Fase 6 / paridade com `laserart_fontoutline.pas`);
   - Padronizar extensão de G-code (`.nc` no RouterArt vs `.gcode` no MakeRouter);

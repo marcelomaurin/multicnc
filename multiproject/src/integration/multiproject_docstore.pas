@@ -5,6 +5,8 @@ uses multiproject_document, multiproject_lang;
 { Documents are managed by the original CHATGPT component. The plan stores
   relative references; editable CAD/CNC artifacts remain in their own files. }
 function PJStoreTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, SourceFile: string): string;
+{ o mesmo, num subgrupo que nao e tarefa; devolve o caminho da copia }
+function PJStoreDocument(P: TPJProject; const ASub, ProjectFile, SourceFile: string): string;
 function PJOrganizeTaskDocuments(P: TPJProject; T: TPJTask; const ProjectFile: string; out Pending: Integer): Integer;
 implementation
 uses Classes, SysUtils, fpjson, sha1, ai_docfilesmanager;
@@ -33,10 +35,16 @@ begin
 end;
 
 function PJStoreTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, SourceFile: string): string;
+begin
+  if T = nil then raise Exception.Create(PJT('Projeto, tarefa e documento existente são obrigatórios'));
+  Result := PJStoreDocument(P, T.Id, ProjectFile, SourceFile);
+end;
+
+function PJStoreDocument(P: TPJProject; const ASub, ProjectFile, SourceFile: string): string;
 var M: TAI_DOCFILESMANAGER; Group, Root, Name, OldName, Found, Hash: string;
     N: Integer;
 begin
-  if (P = nil) or (T = nil) or (ProjectFile = '') or not FileExists(SourceFile) then
+  if (P = nil) or (ASub = '') or (ProjectFile = '') or not FileExists(SourceFile) then
     raise Exception.Create(PJT('Projeto, tarefa e documento existente são obrigatórios'));
   Root := ExtractFilePath(ExpandFileName(ProjectFile));
   Group := GroupName(P);
@@ -47,20 +55,20 @@ begin
     if not M.Initialize then raise Exception.Create(M.LastError);
     if not M.GrupoExists(Group) then
       if M.AddGrupo(Group) < 0 then raise Exception.Create(M.LastError);
-    if not M.SubGrupoExists(Group, T.Id) then
-      if M.AddSubGrupo(Group, T.Id) < 0 then raise Exception.Create(M.LastError);
+    if not M.SubGrupoExists(Group, ASub) then
+      if M.AddSubGrupo(Group, ASub) < 0 then raise Exception.Create(M.LastError);
     Name := ExtractFileName(SourceFile);
     OldName := Name; N := 1;
     Hash := SHA1Print(SHA1File(SourceFile));
     repeat
-      Found := M.GetFullDocument(Group, T.Id, Name);
+      Found := M.GetFullDocument(Group, ASub, Name);
       if Found = '' then Break;
       if SHA1Print(SHA1File(Found)) = Hash then Exit(Found);
       Inc(N);
       Name := ChangeFileExt(OldName, '') + '-' + IntToStr(N) + ExtractFileExt(OldName);
     until False;
-    if not M.UploadSubGrupo(Group, T.Id, SourceFile, Name) then raise Exception.Create(M.LastError);
-    Result := M.GetFullDocument(Group, T.Id, Name);
+    if not M.UploadSubGrupo(Group, ASub, SourceFile, Name) then raise Exception.Create(M.LastError);
+    Result := M.GetFullDocument(Group, ASub, Name);
     if Result = '' then raise Exception.Create(M.LastError);
     if SHA1Print(SHA1File(Result)) <> Hash then raise Exception.Create(PJT('Falha de integridade na cópia do documento'));
   finally M.Free; end;

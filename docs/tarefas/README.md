@@ -1,6 +1,6 @@
 # Tarefas do MultiCNC e do SimuCNC
 
-Fichas para a outra IA. Só comece quando o `AGENTS.md` disser que o projeto atual é o MultiCNC. **Estes programas falam com máquinas de verdade.** Leia as regras antes de tudo.
+Fichas para a outra IA. CN1 a CN3 só começam quando o `AGENTS.md` disser que o projeto atual é o MultiCNC. O **SimuCNC** já está liberado, a pedido do usuário em 27/12/2026: a ordem dele, inclusive a da CN4, está na resposta à D6, no `AGENTS.md`. **Estes programas falam com máquinas de verdade.** Leia as regras antes de tudo.
 
 ## Regras próprias
 
@@ -20,7 +20,7 @@ Router, laser e impressora 3D por serial e rede; joystick; equipamentos; impress
 | [CN1](CN1_PASSADAS_DO_LASER.md) | Descida entre passadas que a placa aceita | |
 | [CN2](CN2_REGISTRO_E_BUGS.md) | Registro de 24 horas e a lista de defeitos em dia | CN1 |
 | [CN3](CN3_ZERO_FRAME_E_TROCA.md) | Zero desenhado, contorno pela caixa do arquivo e troca de ferramenta | CN2 |
-| [CN4](CN4_SIMUCNC_RESINA.md) | Impressora de resina no SimuCNC | CN2 |
+| [CN4](CN4_SIMUCNC_RESINA.md) | Impressora de resina no SimuCNC | Itens 1 a 4 da D6 |
 
 ## Testar
 

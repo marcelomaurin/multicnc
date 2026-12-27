@@ -21,7 +21,7 @@ unit multiproject_json;
 interface
 
 uses
-  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle, aifeasibilitylog, aichattranscript, aisurvey, multiproject_survey;
+  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle, aifeasibilitylog, aichattranscript, aisurvey, aireferencelog, multiproject_survey;
 
 const
   PJ_FORMAT = 'MultiProject';
@@ -291,7 +291,9 @@ begin
     O.Add('survey', P.Survey.ToJSON);
     O.Add('requirements', P.Survey.RequirementsToJSON);
   end;
+  if P.Refs.Count > 0 then O.Add('references', P.Refs.ToJSON);
   Result := AIJSONMergeKnown(P.Raw, O);
+  if (P.Refs.Count = 0) and (Result.IndexOfName('references') >= 0) then Result.Delete('references');
   { Raw guarda o arquivo lido: sem isto, um levantamento apagado voltaria }
   if not Asked then
   begin
@@ -574,7 +576,7 @@ var
   NFrom: TPJScheduleFrom;
   NMpd, NMpw, NNext, NCrit: Int64;
   NCalName: string;
-  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NFeas: TAIFeasibilityLog; NChat: TAIChatTranscript; NSurvey: TAISurvey; NRules: TPJStrings;
+  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NFeas: TAIFeasibilityLog; NChat: TAIChatTranscript; NSurvey: TAISurvey; NRefs: TAIReferenceLog; NRules: TPJStrings;
   CalList: TFPObjectList;
   Cal: TAIWorkCalendar;
   K: Integer;
@@ -737,12 +739,13 @@ begin
     if G = nil then raise EPJFormat.Create('vínculos inválidos: ' + GErr);
     G.Free;
 
-    { os cinco registros sao lidos a parte: se um for recusado, o documento fica como estava }
+    { os seis registros sao lidos a parte: se um for recusado, o documento fica como estava }
     NDecisions := TAIDecisionLog.Create;
     NReviews := TAIReviewLog.Create;
     NFeas := TAIFeasibilityLog.Create;
     NChat := TAIChatTranscript.Create;
     NSurvey := TAISurvey.Create;
+    NRefs := TAIReferenceLog.Create;
     try
       S := 'decisions';
       try
@@ -769,6 +772,10 @@ begin
           raise EAIJSONFormat.Create('deveria ser um objeto');
         NSurvey.LoadJSON(AIJSONObj(Obj, S), AIJSONArr(Obj, 'requirements'));
         PJDefineSurvey(NSurvey);
+        S := 'references';
+        if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONArray) then
+          raise EAIJSONFormat.Create('deveria ser uma lista');
+        NRefs.LoadJSON(AIJSONArr(Obj, S));
       except on E: EAIJSONFormat do raise EPJFormat.Create(S + ': ' + E.Message); end;
     except
       NDecisions.Free;
@@ -776,6 +783,7 @@ begin
       NFeas.Free;
       NChat.Free;
       NSurvey.Free;
+      NRefs.Free;
       raise;
     end;
     P.Decisions.Free; P.Decisions := NDecisions;
@@ -783,6 +791,7 @@ begin
     P.Feasibility.Free; P.Feasibility := NFeas;
     P.Conversation.Free; P.Conversation := NChat;
     P.Survey.Free; P.Survey := NSurvey;
+    P.Refs.Free; P.Refs := NRefs;
 
     { tudo lido sem erro: substitui o conteudo do documento }
     P.Id := NId; P.Name := NName; P.Revision := NRev; P.Author := NAuthor;

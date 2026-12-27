@@ -25,7 +25,7 @@ Feita junto com o projeto do **MNote2**, no `AGENTS.md`. Substitui a S1.
 | --- | --- | --- |
 | [SC1](SC1_SUBPASTA.md) | O SSC em `ssc/`, compilando aqui | |
 | [SC2](SC2_NUCLEO_E_CAPTURA.md) | Captura que não perde byte, com teste e sem porta real | SC1 |
-| [SC3](SC3_NA_SUITE.md) | Aberto pela suíte, com a tela da análise | SC2, FW6 |
+| [SC3](SC3_NA_SUITE.md) | Aberto pela suíte, com a tela da análise | SC2 e a primeira parte da FW6 (emulação e conferência) |
 
 ## Regras
 

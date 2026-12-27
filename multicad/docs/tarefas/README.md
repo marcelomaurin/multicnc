@@ -21,7 +21,9 @@ Peças paramétricas completas: esboço, extrusão, revolução, varredura, loft
 | [CAD4](CAD4_PDF_E_CONFERENCIA.md) | PDF em escala e conferência final | CAD2, CAD3 |
 | [CAD5](CAD5_VISTA_DA_PECA.md) | O que falta na vista 3D e no esboço | CAD0 |
 
-Uma por vez, nesta ordem. Só comece quando o `AGENTS.md` disser que o projeto atual é o MultiCAD.
+Uma por vez, nesta ordem. **Liberado em 27/12/2026**, ao mesmo tempo que o SimuCNC, que é de outra IA. CAD0, CAD1 e CAD2 foram entregues e esperam revisão.
+
+O MultiPhysics compila com unidades de `core`, `sketch`, `features` e `kernel` daqui: não renomeie nem tire o que já é público sem perguntar.
 
 ## Regras
 

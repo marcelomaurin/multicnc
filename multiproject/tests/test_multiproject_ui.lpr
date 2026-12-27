@@ -13,9 +13,9 @@ program test_multiproject_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil,
-  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, LCLType,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
+  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -907,6 +907,158 @@ begin
   Check((F.Doc.DecisionLock = '') and (F.Doc.Feasibility[N].Reasons = 'Já fiz um igual') and (F.Doc.Feasibility[N].AcceptedBy = 'Marcelo'), 'parecer da propria pessoa');
 end;
 
+{ imagem anexada, colada e solta; o que vale nela; opcoes; galeria; arquivo que sumiu }
+procedure TestReferences;
+var Dir, A, B, C: string; U: TPJSurveyUpdates; R: TPJAnalystReply; Bmp: TBitmap; L: TStringList; K: Word;
+
+  function Picture(const AName: string; AColor: TColor; W, H: Integer): string;
+  var P: TPortableNetworkGraphic; X: TBitmap;
+  begin
+    Result := Dir + AName;
+    X := TBitmap.Create; P := TPortableNetworkGraphic.Create;
+    try
+      X.SetSize(W, H); X.Canvas.Brush.Color := clWhite; X.Canvas.FillRect(0, 0, W, H);
+      X.Canvas.Brush.Color := AColor; X.Canvas.RoundRect(W div 6, H div 6, W - W div 6, H - H div 6, 40, 40);
+      P.Assign(X); P.SaveToFile(Result);
+    finally
+      X.Free; P.Free;
+    end;
+  end;
+
+  function ItemText(const AId: string): string;
+  var K: Integer;
+  begin
+    K := F.Chat.View.IndexOfId(AId);
+    if K < 0 then Exit('');
+    with F.Chat.View.Item(K) do Result := Badge + ' ' + Title + ' ' + Text + ' ' + Detail;
+  end;
+
+  function Images(const AId: string): Integer;
+  var K: Integer;
+  begin
+    K := F.Chat.View.IndexOfId(AId);
+    if K < 0 then Exit(-1);
+    Result := 0;
+    with F.Chat.View.Item(K) do for K := 0 to High(Images) do if Images[K].Picture <> nil then Inc(Result);
+  end;
+
+  procedure Press(const AId: string; AButton: Integer);
+  begin F.Chat.View.PressButton(F.Chat.View.IndexOfId(AId), AButton); Pump; end;
+
+  procedure Say(const S: string);
+  begin F.Chat.Input.Text := S; F.Chat.Send; Pump; end;
+
+  procedure Drop(const ATitle: string);
+  var K: Integer;
+  begin
+    for K := 0 to F.Chat.ComponentCount - 1 do
+      if (F.Chat.Components[K] is TSuiteButton) and (TSuiteButton(F.Chat.Components[K]).Hint = 'Tirar ' + ATitle) then
+      begin TSuiteButton(F.Chat.Components[K]).Click; Pump; Exit; end;
+  end;
+
+  function Options(const A1, D1, A2, D2: string): TPJAnalystReply;
+  begin
+    Result := Default(TPJAnalystReply); Result.Message := 'Qual forma?'; SetLength(Result.Choices, 2);
+    Result.Choices[0].Title := A1; Result.Choices[0].Detail := D1; Result.Choices[1].Title := A2; Result.Choices[1].Detail := D2;
+  end;
+
+begin
+  Dir := IncludeTrailingPathDelimiter(GetTempDir) + Format('mp_refs_%d_%d', [GetProcessID, GetTickCount64]) + PathDelim;
+  ForceDirectories(Dir + 'projeto');
+  A := Picture('garra azul.png', $C08040, 640, 420); B := Picture('garra verde.png', $50A050, 400, 700); C := Picture('base.png', $4060D0, 500, 500);
+  F.NewProject(pmAssisted); F.Doc.Author := 'Marcelo'; F.ShowChat; F.Chat.Rebuild; Pump;
+  Check(F.Chat.AttachButton.IsVisible and not F.Chat.GalleryButton.IsVisible, 'da para anexar, e a galeria so aparece quando ha o que ver');
+  { solta na janela }
+  F.OnDropFiles(F, [A, B, C, A]); Pump;
+  Check((F.Chat.AttachCount = 3) and (Pos('3', F.Chat.State.Text) > 0), 'ate tres por mensagem: ' + F.Chat.State.Text);
+  Check((F.Doc.Refs.Count = 0) and (F.Doc.Conversation.Count = 0), 'anexar ainda nao muda o projeto');
+  Shot('60_anexos');
+  Drop('base'); Drop('garra verde');
+  Check(F.Chat.AttachCount = 1, 'tira a que nao quer: ' + IntToStr(F.Chat.AttachCount));
+  { arquivo que nao e imagem }
+  L := TStringList.Create; L.Text := 'nada'; L.SaveToFile(Dir + 'falsa.png'); L.Free;
+  Check(not F.Chat.Attach(Dir + 'falsa.png', 'falsa') and (Pos('PNG', F.Chat.State.Text) > 0), 'texto com nome de imagem nao entra: ' + F.Chat.State.Text);
+  { com comentario }
+  Say('a garra aberta assim');
+  Check((F.Doc.Refs.Count = 1) and (F.Doc.Refs[0].State = arsShown) and (F.Chat.AttachCount = 0), 'fala e imagem entram');
+  F.Doc.Undo; Check((F.Doc.Refs.Count = 0) and (F.Doc.Conversation.Count = 0), 'num passo so'); F.Doc.Redo; F.Chat.Rebuild; Pump;
+  Check((Images('f0') = 1) and (Pos('Vou guardar: a garra aberta assim', ItemText('referencia')) > 0) and (Pos('não enxerga', ItemText('referencia')) > 0), 'pergunta antes de valer: ' + ItemText('referencia'));
+  Check(F.Doc.Conversation.Count = 1, 'a imagem nao foi para a IA');
+  Shot('61_imagem');
+  Press('referencia', 0);
+  Check((F.Doc.Refs[0].State = arsConfirmed) and (F.Doc.Refs[0].Note = 'a garra aberta assim') and
+    (F.Chat.View.IndexOfId('refd-RF-01') > 0) and (F.Chat.View.IndexOfId('referencia') < 0), 'confirmada, o cartao encolhe');
+  Check(Pos('a garra aberta assim', PJRefsText(F.Doc)) > 0, 'aparece no que ja sabemos');
+  { botao pronto, desfazer e mudar }
+  F.Chat.DropFiles([B]); Say('');
+  Check((F.Doc.Refs.Count = 2) and (Length(F.Chat.View.Item(F.Chat.View.IndexOfId('referencia')).Buttons) = 5), 'sem texto, pergunta o que vale');
+  Press('referencia', 1);
+  Check(F.Doc.Refs[1].Note = 'A cor', 'um toque responde');
+  F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
+  Check((F.Doc.Refs[1].State = arsShown) and (F.Chat.View.IndexOfId('referencia') > 0), 'desfazer pergunta de novo');
+  Press('referencia', 3); Check(F.Chat.Editing = 'RF-02', 'outra coisa abre o campo');
+  F.Chat.CancelWait; Pump; Check((F.Chat.Editing = '') and (F.Doc.Refs[1].State = arsShown), 'Esc desiste sem gravar');
+  Press('referencia', 3); Say('os dentes');
+  Check((F.Doc.Refs[1].Note = 'os dentes') and (F.Chat.Input.Text = ''), 'texto proprio');
+  F.Chat.View.OnLink(F.Chat.View, F.Chat.View.IndexOfId('refd-RF-02')); Pump;
+  Check(F.Doc.Refs[1].State = arsShown, 'mudar volta a perguntar');
+  Press('referencia', 4);
+  Check((F.Doc.Refs[1].State = arsRejected) and (Pos('descartada', ItemText('refd-RF-02')) > 0), 'nao usar fica registrado');
+  { colada }
+  Bmp := TBitmap.Create; Bmp.SetSize(120, 80); Bmp.Canvas.Brush.Color := clRed; Bmp.Canvas.FillRect(0, 0, 120, 80);
+  Clipboard.Clear; Clipboard.Assign(Bmp); Pump; Bmp.Free;
+  K := VK_V; F.Chat.Input.OnKeyDown(F.Chat.Input, K, [ssCtrl]); Pump;
+  Check((K = 0) and (F.Chat.AttachCount = 1), 'Ctrl+V anexa a imagem copiada');
+  Clipboard.AsText := 'texto'; K := VK_V; F.Chat.Input.OnKeyDown(F.Chat.Input, K, [ssCtrl]);
+  Check((K = VK_V) and (F.Chat.AttachCount = 1), 'texto continua colando como texto');
+  Say('vermelha'); Press('referencia', 0);
+  { endereco }
+  Say('https://exemplo.com/garra gostei da base');
+  Check((F.Doc.Refs.Count = 4) and (F.Doc.Refs[3].Kind = arkLink) and (Pos('exemplo.com', ItemText('referencia')) > 0) and (Pos('gostei da base', ItemText('referencia')) > 0), 'endereco vira referencia: ' + ItemText('referencia'));
+  Shot('62_endereco');
+  Press('referencia', 0);
+  { opcoes do analista }
+  R := Options('Garra em pinça', 'dois dedos, simples', 'Garra em concha', 'segura peça solta');
+  PJApplyAnalystTurn(F.Doc, 'e agora?', R, U); F.Chat.Rebuild; F.Chat.View.ScrollToEnd; Pump;
+  Check((Pos('**2. Garra em concha**: segura', ItemText('escolha')) > 0) and (Length(F.Chat.View.Item(F.Chat.View.IndexOfId('escolha')).Buttons) = 4) and F.Chat.WaitsPerson, 'numeradas, com a diferenca: ' + ItemText('escolha'));
+  Shot('63_escolha');
+  Press('escolha', 2);
+  Check(Pos('Parecido com o 1', F.Chat.Input.Text) > 0, 'parecido prepara a frase');
+  Say('Parecido com o 2, mas mais baixo');
+  Check((F.Doc.Refs[5].State = arsChanged) and (Pos('mais baixo', F.Doc.Refs[5].Note) > 0) and (F.Doc.Refs[4].State = arsRejected), 'fica a segunda, com a mudanca');
+  F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
+  Say('o primeiro');
+  Check((F.Doc.Refs[4].State = arsConfirmed) and (F.Doc.Refs[5].State = arsRejected) and (F.Chat.View.IndexOfId('escolha') < 0), 'escrever qual tambem escolhe');
+  R := Options('Quadrada', '', 'Redonda', '');
+  PJApplyAnalystTurn(F.Doc, 'e a base?', R, U); F.Chat.Rebuild; Pump;
+  Press('escolha', 3);
+  Check((F.Doc.Refs[6].State = arsRejected) and (F.Doc.Refs[7].State = arsRejected) and (Pos('Quadrada, Redonda', ItemText('refd-RF-07')) > 0) and (F.Chat.View.IndexOfId('refd-RF-08') < 0), 'nenhum destes: uma linha para o grupo: ' + ItemText('refd-RF-07'));
+  { galeria e ampliar }
+  F.Chat.GalleryButton.Click; Pump;
+  Check((Images('galeria') = 2) and (Pos('Descartadas (4)', ItemText('galeria')) > 0), 'galeria separa as descartadas: ' + ItemText('galeria'));
+  Shot('64_galeria');
+  F.Chat.View.OnImage(F.Chat.View, F.Chat.View.IndexOfId('galeria'), 0); Pump;
+  Check(F.Chat.Viewer.IsVisible, 'clicar amplia');
+  Shot('65_ampliada');
+  F.Chat.CancelWait; Pump;
+  Check(not F.Chat.Viewer.Visible, 'Esc fecha');
+  F.Chat.GalleryButton.Click; Pump;
+  { salvar leva as imagens; abrir de novo mostra tudo }
+  F.SaveFile(Dir + 'projeto' + PathDelim + 'garra.mproj');
+  Check(FileExists(PJRefFile(F.Doc, Dir + 'projeto' + PathDelim + 'garra.mproj', 0)), 'salvar guarda a imagem ao lado do projeto');
+  F.OpenFile(Dir + 'projeto' + PathDelim + 'garra.mproj'); F.ShowChat; Pump;
+  Check((F.Doc.Refs.Count = 8) and (F.Chat.View.IndexOfId('quebrada') < 0) and (Images('f0') = 1), 'abrir traz as imagens de volta');
+  DeleteFile(PJRefFile(F.Doc, F.FileName, 0)); F.Chat.ForgetPictures; Pump;
+  Check(Pos('foi movida', ItemText('quebrada')) > 0, 'arquivo que sumiu avisa: ' + ItemText('quebrada'));
+  Shot('66_movida');
+  Press('quebrada', 1);
+  Check((F.Doc.Refs[0].State = arsRejected) and (F.Chat.View.IndexOfId('quebrada') < 0), 'nao usar mais resolve');
+  { manual nao muda }
+  F.LoadExample; F.Doc.Mode := pmManual; F.RefreshAll; Pump;
+  F.OnDropFiles(F, [A]); Pump;
+  Check((F.Chat.AttachCount = 0) and (F.Doc.Refs.Count = 0), 'projeto manual nao recebe imagem');
+end;
+
 { sem mouse, voltar no outro dia, so leitura, conversa muito longa }
 procedure TestChatLife;
 var FN: string; I, H, Way: Integer; Key: Word; T: QWord;
@@ -1097,6 +1249,7 @@ begin
   TestAnalystUI;
   TestSurveyUI;
   TestDoubtCards;
+  TestReferences;
   TestChatLife;
   TestFeasibilityUI;
   TestDecisions;

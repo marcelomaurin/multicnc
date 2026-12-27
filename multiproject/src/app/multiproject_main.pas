@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, multiproject_known, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -169,6 +169,7 @@ type
     procedure FilterChange(Sender: TObject);
     procedure NewClick(Sender: TObject);
     procedure NewAIClick(Sender: TObject);
+    procedure FilesDropped(Sender: TObject; const AFiles: array of string);
     procedure StartProject(AMode: TPJProjectMode);
     procedure OpenClick(Sender: TObject);
     procedure SaveClick(Sender: TObject);
@@ -621,6 +622,8 @@ begin
   Known := TPJKnownPanel.CreateFor(Self, Doc);
   Known.Visible := False; Known.Parent := RightPanel; Known.Align := alClient;
   Known.List.OnItem := @KnownItem; Known.OnUnderstanding := @KnownSee;
+  Chat.OnProjectFile := @ArtifactProjectFile;
+  AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
   Network.BoxWidth := PJPx(Network.BoxWidth); Network.BoxHeight := PJPx(Network.BoxHeight);
@@ -1829,8 +1832,9 @@ begin
 end;
 
 procedure TMultiProjectForm.SaveFile(const AFileName: string);
-var LocalDoc: TPJProject; OldAnchor, FN: string; I: Integer;
+var LocalDoc: TPJProject; OldAnchor, FN: string; I, Lost: Integer;
 begin
+  Lost := 0;
   try
     OldAnchor := ArtifactProjectFile;
     if (OldAnchor <> '') and
@@ -1845,13 +1849,15 @@ begin
           if FN <> '' then LocalDoc[I].Artifact.Path :=
             ExtractRelativePath(ExtractFilePath(ExpandFileName(AFileName)), FN);
         end;
+        Lost := PJBringRefs(LocalDoc, OldAnchor, AFileName);
         SaveProjectFile(LocalDoc, AFileName);
+        for I := 0 to Doc.Refs.Count - 1 do Doc.Refs.SetFile(Doc.Refs[I].Id, LocalDoc.Refs[I].Location, Doc.Refs[I].Hash);
         for I := 0 to Doc.Count - 1 do Doc[I].Artifact.Path := LocalDoc[I].Artifact.Path;
         Doc.ClearHistory; // history contains paths relative to the former root
         Doc.MarkSaved;
       finally LocalDoc.Free; end;
     end
-    else SaveProjectFile(Doc, AFileName);
+    else begin Lost := PJBringRefs(Doc, OldAnchor, AFileName); SaveProjectFile(Doc, AFileName); end;
   except
     on E: Exception do
     begin
@@ -1864,7 +1870,9 @@ begin
   FDBRevision := 0;
   FDBArtifactProjectFile := '';
   UpdateHeader;
-  SetStatus(Format(PJT('Salvo: %s'), [AFileName]), 1);
+  if Chat <> nil then Chat.Rebuild;
+  if Lost > 0 then SetStatus(Format(PJT('Salvo, mas %d imagens não foram encontradas.'), [Lost]), 2)
+  else SetStatus(Format(PJT('Salvo: %s'), [AFileName]), 1);
 end;
 
 function TMultiProjectForm.StatusText: string;
@@ -2763,6 +2771,14 @@ function TMultiProjectForm.Typing: Boolean;
 begin
   Result := Gantt.Editing or (CurrentStep = PAGE_TASK) or
     ((ActiveControl is TCustomEdit) and not TCustomEdit(ActiveControl).ReadOnly) or (ActiveControl is TCustomGrid);
+end;
+
+{ imagens soltas em qualquer lugar da janela vao para a conversa }
+procedure TMultiProjectForm.FilesDropped(Sender: TObject; const AFiles: array of string);
+begin
+  if Doc.Mode <> pmAssisted then begin SetStatus(PJT('Imagens entram na conversa, no projeto com IA.'), 2); Exit; end;
+  if not Chat.IsVisible then ShowChat;
+  Chat.DropFiles(AFiles);
 end;
 
 { ---------------- a conversa: no centro ou ao lado ---------------- }
