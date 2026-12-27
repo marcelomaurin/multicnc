@@ -154,7 +154,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Um projeto por vez.** Os outros programas também serão seus, mas só comece um quando o nome dele aparecer nesta linha. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui "Comece o projeto tal", com o endereço das fichas. Se ainda não estiver, atualize de novo a cada 10 minutos.
 >
-> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`) e MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026). Não comece antes do aviso.
+> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`), MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026), MultiCNC (`docs/tarefas/README.md`), MultiAssembly, MakeRouter com LaserArt, MultiSlicer, MakePCB, LaserPCB, MultiCAM, MultiArm e MultiSuite (cada um em `<programa>/docs/tarefas/README.md`). Não comece antes do aviso.
 
 - **27/12, noite: siga sem parar.** O usuário foi dormir e quer as duas frentes andando. O que fazer está em **PROJETO ATUAL**, acima.
   - **Ritmo:** não espere a minha revisão entre as tarefas. Envie por partes, marque **Entregue** e continue. Se eu devolver algo, corrija antes da parte seguinte.
@@ -297,7 +297,7 @@ O usuário autorizou em 21/12/2026 alterar a biblioteca CHATGPT.
 
 As listas de tarefas dos programas foram revisadas em 27/12/2026: `docs/REVISAO_DAS_TAREFAS.md` diz quais estão rasas ou velhas. Consulte antes de pegar uma tarefa delas.
 
-Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas: `multicad/docs/tarefas/README.md` (CAD0 a CAD5). O próximo programa só começa quando o Claude o escrever em **PROJETO ATUAL**, em "Recados do Claude para o outro agente".
+Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas em 27/12/2026 para todos: a lista está logo abaixo de **PROJETO ATUAL**. O próximo programa só começa quando o Claude o escrever em **PROJETO ATUAL**, em "Recados do Claude para o outro agente".
 
 - Tabela de idiomas do MakePCB.
 - Impressora de resina no SimuCNC.

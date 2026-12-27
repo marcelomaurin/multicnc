@@ -1,5 +1,7 @@
 # Pendências da suíte (atualizado 12/10/2026)
 
+> **Histórico.** Desde 27/12/2026, as tarefas atuais estão em `<programa>/docs/tarefas/README.md`, e a ordem, no `AGENTS.md`. Parte do que está abaixo já foi feita.
+
 ## MultiPhysics e atualizacao Windows (09/11/2026)
 
 O estado atual dessas melhorias esta em

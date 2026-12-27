@@ -39,6 +39,8 @@ Pedido do usuário: ver se as tarefas dos outros programas estão rasas. Ficaram
 
 ## Ordem sugerida para refazer
 
+**Feito em 27/12/2026:** todos os programas têm fichas novas em `<programa>/docs/tarefas/README.md`; as do MultiCNC e do SimuCNC estão em [docs/tarefas](tarefas/README.md). A ordem de execução está no `AGENTS.md`. A lista abaixo fica como registro.
+
 1. **MultiCAD:** feito em 27/12/2026, em [multicad/docs/tarefas](../multicad/docs/tarefas/README.md).
 2. **MultiAssembly:** refazer a lista a partir do que existe; é a mais enganosa hoje.
 3. **MultiArm:** dizer o que resta de cada tarefa e descrever as telas.

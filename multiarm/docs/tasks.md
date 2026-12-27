@@ -1,4 +1,7 @@
 # MultiArm — fila de desenvolvimento
+
+> **Tarefas atuais:** [tarefas/README.md](tarefas/README.md) (27/12/2026), com o que já está pronto de cada item abaixo. Este arquivo vale como requisitos e histórico.
+
 Atualizado em 21/12/2026. Feitas: D01, L01, L02, L08.1, E09.1, A01.1 e A05.1 (registros abaixo); as demais seguem pendentes. Repositórios: **LIB = marcelomaurin/CHATGPT**; **APP = marcelomaurin/multicnc (multiarm)**; **REF = marcelomaurin/doctor ou cockpit_drone, somente leitura/referência**.
 
 ## Regra obrigatória para agentes de IA

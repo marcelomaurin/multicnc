@@ -1,6 +1,6 @@
 # Linguagem do MultiArm (especificação)
 
-> **Estado (21/12/2026):** especificação para implementação; ainda não está no MultiArm.
+> **Estado (21/12/2026):** especificação. Em 27/12/2026 a linguagem já está no MultiArm (`multiarm_pascal`, `multiarm_language`).
 > Os quatro exemplos de `samples/visao` já compilam e rodam no protótipo
 > `tools/proto_linguagem.lpr`, com robô e câmera falsos. Tarefas C1 a C8 e M1 a M5 em `AGENTS.md`.
 
