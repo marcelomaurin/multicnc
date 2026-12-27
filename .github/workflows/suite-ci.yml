@@ -60,7 +60,45 @@ jobs:
         with:
           name: multiphysics-gui-evidence
           path: /tmp/multicnc-build/gui-evidence/multiphysics/
+  simucnc-tcp:
+    # Sem dependência de lazarus-build: uma falha alheia não pula os testes do SimuCNC.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: multicnc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: multicnc
+      - name: Shared AISerial and simulator units
+        uses: actions/checkout@v4
+        with:
+          repository: marcelomaurin/CHATGPT
+          ref: bc7f8c3c3100c075eeac5e22908ebab2c2e73c3f
+          path: CHATGPT
+          sparse-checkout: |
+            pacote/AI Input
+            pacote/AI Simulation
+            pacote/AI
+      - name: Instalar Lazarus
+        id: install-simucnc
+        run: sudo apt-get update && sudo apt-get install -y lazarus xvfb xauth libgtk2.0-dev pkg-config libcurl4-openssl-dev
+      - name: Regressoes do protocolo SimuCNC
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys, tempfile
+          sys.path.insert(0, 'tools')
+          import verify_suite as suite
+          with tempfile.TemporaryDirectory() as tmp:
+              source = suite.ROOT / 'tests/test_simucnc_protocol.lpr'
+              subprocess.run(['fpc', '-Mobjfpc', '-Sh', '-O1',
+                              *suite.dependency_flags(),
+                              '-Fu' + str(suite.ROOT / 'src/simucnc'),
+                              '-FU' + tmp, '-FE' + tmp, str(source)], check=True)
+              subprocess.run([str(pathlib.Path(tmp) / source.stem)], check=True)
+          PY
       - name: Impressao completa via TCP no SimuCNC
+        if: ${{ !cancelled() && steps.install-simucnc.outcome == 'success' }}
         run: xvfb-run -a python3 tools/verify_print_tcp.py
       - uses: actions/upload-artifact@v4
         if: always()

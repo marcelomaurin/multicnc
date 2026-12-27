@@ -3,7 +3,7 @@ unit simuform;
 interface
 uses multisuite_numfmt, Math, aitcpserver, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Dialogs,
   aimarlinserialdevice, aimarlinsimulator, aivirtualserialpair, multicnc_print3d_view, simu_table_config_form, Graphics, Spin,
-  multisuite_icons, multisuite_controls, multisuite_i18n, simucnc_i18n;
+  multisuite_icons, multisuite_controls, multisuite_i18n, simucnc_i18n, simucnc_protocol;
 type
   TMainForm = class(TForm)
   private
@@ -20,7 +20,8 @@ type
     SpSimHotendTarget, SpSimBedTarget: TSpinEdit;
     BtnSetSimHotend, BtnSetSimBed, BtnSimCooldown, BtnSimInstantHeat: TSuiteButton;
     CodeList:TListBox;
-    CommandBuffer, TCPInputBuffer:string;
+    CommandBuffer:string;
+    SerialWire, TCPWire: TSimuProtocol;
     LaserPower:Double;
     function GetActiveSimulator: TAIMarlinSimulator;
     procedure SetSimHotendClick(Sender: TObject);
@@ -28,13 +29,13 @@ type
     procedure SimCooldownClick(Sender: TObject);
     procedure SimInstantHeatClick(Sender: TObject);
     procedure CaptureCommands(const Data:string);
-    procedure UpdateLaserPower(const Data:string);
     procedure UpdateLaserStatus;
     procedure ViewClick(Sender:TObject);
     procedure FrameChanged(Sender:TObject);
     procedure ConfigClick(Sender:TObject);
     function IsMarlin:Boolean;
-    function FilterRealtime(const Data:string; Sim:TAIMarlinSimulator):string;
+    procedure WireLine(Sender: TObject; const AText: string);
+    procedure UpdateConnectionControls;
     procedure SerialReceive(Sender:TObject; const AText:string);
   private
     View: TPrint3DView; LogMemo: TMemo; Timer: TTimer; Status: TStatusBar;
@@ -62,6 +63,7 @@ type
     HostEdit, PortEdit: TEdit;
     TCPButton: TSuiteButton;
     LastTick: QWord;
+    TCPResetPending: Boolean;
     procedure TCPClick(Sender: TObject);
     procedure TCPData(Sender: TObject; const Data: string);
     function TCPPrintCommand(const Line:string):string;
@@ -140,6 +142,7 @@ end;
 
 procedure TMainForm.MachineButtonClick(Sender: TObject);
 begin
+  if TCP.Active or Device.Serial.Active then Exit;
   if (Sender is TControl) and (MachineCombo.ItemIndex <> TControl(Sender).Tag) then
   begin
     MachineCombo.ItemIndex := TControl(Sender).Tag;
@@ -302,7 +305,7 @@ begin
 
   SideLabel(TCPPanel, 'IP local', SB_X, 0, SB_HALF);
   HostEdit := TEdit.Create(Self); HostEdit.Parent := TCPPanel; HostEdit.SetBounds(SB_X, 20, SB_HALF, 28);
-  HostEdit.Text := '0.0.0.0'; HostEdit.Hint := 'Endereco para escutar (0.0.0.0 = todas as interfaces)';
+  HostEdit.Text := '127.0.0.1'; HostEdit.Hint := 'Endereco para escutar (0.0.0.0 = todas as interfaces)';
   SideLabel(TCPPanel, 'Porta TCP', SB_X2, 0, SB_HALF);
   PortEdit := TEdit.Create(Self); PortEdit.Parent := TCPPanel; PortEdit.SetBounds(SB_X2, 20, SB_HALF, 28);
   PortEdit.Text := '9000'; PortEdit.Hint := 'Porta TCP de escuta (ex.: 9000)';
@@ -438,16 +441,21 @@ begin
   TCP.OnConnect:=@TCPConnected; TCP.OnDisconnect:=@TCPDisconnected;
   TCPMarlin:=TAIMarlinSimulator.Create(Self); TCPMarlin.OnMotion:=@Motion;
   TCPMarlin.OnResponse:=@TCPResponse;
+  SerialWire:=TSimuProtocol.Create(Device.Simulator);
+  TCPWire:=TSimuProtocol.Create(TCPMarlin);
+  SerialWire.OnLine:=@WireLine; TCPWire.OnLine:=@WireLine;
+  SerialWire.OnTranslate:=@TCPPrintCommand; TCPWire.OnTranslate:=@TCPPrintCommand;
   LastTick:=GetTickCount64;
   Timer:=TTimer.Create(Self); Timer.Interval:=33; Timer.OnTimer:=@Tick; Timer.Enabled:=True;
   ModeChanged(Self);
   MachineChanged(Self);
   if FindCmdLineSwitch('laser') then begin MachineCombo.ItemIndex:=2; MachineChanged(Self); end;
   if FindCmdLineSwitch('router') then begin MachineCombo.ItemIndex:=1; MachineChanged(Self); end;
-  if FindCmdLineSwitch('grbl') then ProtocolCombo.ItemIndex:=ProtocolCombo.Items.IndexOf('GRBL');
+  if FindCmdLineSwitch('grbl') then begin ProtocolCombo.ItemIndex:=ProtocolCombo.Items.IndexOf('GRBL'); ProtocolChanged(Self); end;
   if FindCmdLineSwitch('tcp') then begin ModeCombo.ItemIndex:=1; ModeChanged(Self); TCPClick(Self); end;
   UpdateViewTitle;
   UpdateStateBadge;
+  UpdateConnectionControls;
   HeaderResize(nil);
 end;
 
@@ -480,6 +488,8 @@ end;
 
 procedure TMainForm.ProtocolChanged(Sender: TObject);
 begin
+  if Assigned(TCPWire) then TCPWire.Grbl:=not IsMarlin;
+  if Assigned(SerialWire) then SerialWire.Grbl:=not IsMarlin;
   UpdateViewTitle;
 end;
 
@@ -489,7 +499,13 @@ begin
     View.InfoTitle := SuiteTr(MachineCombo.Items[MachineCombo.ItemIndex]) + '  |  ' +
       ProtocolCombo.Items[ProtocolCombo.ItemIndex];
 end;
-destructor TMainForm.Destroy; begin Timer.Enabled:=False; TCP.OnDisconnect:=nil; TCP.Stop; Device.Close; inherited Destroy; end;
+destructor TMainForm.Destroy;
+begin
+  Timer.Enabled:=False;
+  TCP.OnDisconnect:=nil; TCP.Stop; Device.Close;
+  FreeAndNil(TCPWire); FreeAndNil(SerialWire);
+  inherited Destroy;
+end;
 procedure TMainForm.ViewClick(Sender:TObject);
 begin case TControl(Sender).Tag of 0:View.ResetView;1:View.TopView;2:View.FrontView;end;end;
 procedure TMainForm.FrameChanged(Sender:TObject);
@@ -497,6 +513,7 @@ begin View.ShowFrame:=FrameCheck.Checked;end;
 procedure TMainForm.ConfigClick(Sender:TObject);
 var X,Y,Z:Double;
 begin
+  if TCP.Active or Device.Serial.Active then Exit;
   X := View.VolumeX;
   Y := View.VolumeY;
   Z := View.VolumeZ;
@@ -529,48 +546,28 @@ begin
 end;
 function TMainForm.IsMarlin:Boolean;
 begin Result:=(ProtocolCombo.ItemIndex>=0) and (ProtocolCombo.Items[ProtocolCombo.ItemIndex]='Marlin'); end;
-{ No GRBL, '?', '!', '~' e Ctrl-X (#24) sao comandos de tempo real, enviados
-  sem quebra de linha e em qualquer ponto do fluxo. O simulador Marlin so
-  entende linhas; sem este filtro, o '?' enviado periodicamente pelo MultiCNC
-  seria grudado no proximo G-code ("?G1 X10") e causaria erro. }
-function TMainForm.FilterRealtime(const Data:string; Sim:TAIMarlinSimulator):string;
-var I:Integer;
+{ Enquadramento e comandos em tempo real são comuns aos dois transportes. }
+procedure TMainForm.WireLine(Sender: TObject; const AText: string);
 begin
-  if IsMarlin then Exit(Data);
-  Result:='';
-  for I:=1 to Length(Data) do
-    case Data[I] of
-      '?': Sim.SubmitLine('?');
-      '!': Sim.Pause;
-      '~': Sim.Resume;
-      #24: begin Sim.Reset; LaserPower:=0; end;
-    else Result:=Result+Data[I];
-    end;
+  CaptureCommands(AText+#10);
 end;
+
 procedure TMainForm.SerialReceive(Sender:TObject; const AText:string);
-var Payload:string;
 begin
-  Payload:=FilterRealtime(AText,Device.Simulator);
-  if Payload='' then Exit;
-  Traffic(Device,'RX '+Payload);
-  Device.Simulator.Receive(Payload);
+  Traffic(Device,'RX '+AText);
+  SerialWire.Feed(AText);
 end;
+
 procedure TMainForm.Traffic(Sender:TObject; const AText:string);
 begin
-  if Copy(AText,1,4)='TX <' then Exit; { relatorio de estado periodico }
+  if Copy(AText,1,4)='TX <' then Exit;
   Log(AText);
-  if Copy(AText,1,3)='RX ' then begin
-    UpdateLaserPower(Copy(AText,4,Length(AText)));
-    CaptureCommands(Copy(AText,4,Length(AText)));
-  end;
 end;
 procedure TMainForm.Motion(Sender:TObject; const A,B:TAIMarlinPosition; Material:Double);
 var Power:Double;
 begin
-  { A potencia vem do simulador, no momento em que o movimento e executado.
-    LaserPower reflete o ultimo comando recebido: com o envio antecipado
-    (buffer do GRBL), o M5 do fim do programa chega antes dos G1 serem
-    executados e zeraria a marcacao. }
+  { A potência vem do estado do simulador no instante do movimento,
+    não das linhas recebidas antecipadamente. }
   if Sender is TAIMarlinSimulator then begin
     Power:=TAIMarlinSimulator(Sender).State.LaserPower;
     { GRBL em modo laser ($32=1): movimento rapido (G0) nunca queima. }
@@ -594,14 +591,49 @@ procedure TMainForm.PairClick(Sender:TObject); begin
   else Log('Falha ao criar par: '+PairManager.LastError+' '+PairManager.LastOutput);
 end;
 
-procedure TMainForm.ConnectClick(Sender:TObject); begin
+procedure TMainForm.UpdateConnectionControls;
+var Busy: Boolean; I: Integer;
+begin
+  Busy:=TCP.Active or Device.Serial.Active;
+  ModeCombo.Enabled:=not Busy;
+  ProtocolCombo.Enabled:=not Busy;
+  ConfigButton.Enabled:=not Busy;
+  for I:=Low(MachineButtons) to High(MachineButtons) do
+    MachineButtons[I].Enabled:=not Busy;
+  DeviceEdit.Enabled:=not Busy; BaudEdit.Enabled:=not Busy;
+  PeerEdit.Enabled:=not Busy; SetupEdit.Enabled:=not Busy;
+  HostEdit.Enabled:=not Busy; PortEdit.Enabled:=not Busy;
+  ConnectButton.Enabled:=not TCP.Active;
+  TCPButton.Enabled:=not Device.Serial.Active;
+  PairButton.Enabled:=not Busy;
+end;
+
+procedure TMainForm.ConnectClick(Sender:TObject);
+begin
   if TCP.Active then begin Log('Pare o servidor TCP antes de iniciar a serial.'); Exit; end;
-  if Device.Serial.Active then begin Device.Close; ConnectButton.Caption:=SuiteTr('Iniciar serial'); ConnectButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); Status.SimpleText:=SuiteTr('Porta virtual desligada'); Log('Porta fechada.'); end
-  else if Device.Open(Trim(DeviceEdit.Text),StrToIntDef(BaudEdit.Text,115200)) then begin ConnectButton.Caption:=SuiteTr('Parar serial'); ConnectButton.SetLook(sbsSoft,clSuiteDanger,sikStop); Status.SimpleText:=SuiteTr('Marlin virtual ativo em')+' '+DeviceEdit.Text; Log('Marlin virtual pronto.'); end
-  else Log('Falha ao abrir porta: '+Device.LastError);
-  ModeCombo.Enabled:=not Device.Serial.Active;
-  DeviceEdit.Enabled:=not Device.Serial.Active; BaudEdit.Enabled:=not Device.Serial.Active;
-  PairButton.Enabled:=not Device.Serial.Active;
+  if Device.Serial.Active then
+  begin
+    Device.Close; SerialWire.Reset(False);
+    ConnectButton.Caption:=SuiteTr('Iniciar serial');
+    ConnectButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay);
+    Status.SimpleText:=SuiteTr('Porta virtual desligada'); Log('Porta fechada.');
+  end
+  else
+  begin
+    SerialWire.Grbl:=not IsMarlin;
+    SerialWire.Reset(False); CommandBuffer:=''; CodeList.Clear; View.ClearPrint;
+    if Device.Open(Trim(DeviceEdit.Text),StrToIntDef(BaudEdit.Text,115200)) then
+    begin
+      InitRouterStock(Device.Simulator);
+      ConnectButton.Caption:=SuiteTr('Parar serial');
+      ConnectButton.SetLook(sbsSoft,clSuiteDanger,sikStop);
+      if IsMarlin then Status.SimpleText:=SuiteTr('Marlin virtual ativo em')+' '+DeviceEdit.Text
+      else Status.SimpleText:=SuiteTr('Serial ativa em')+' '+DeviceEdit.Text;
+      Log(Status.SimpleText);
+    end
+    else Log('Falha ao abrir porta: '+Device.LastError);
+  end;
+  UpdateConnectionControls;
   UpdateStateBadge;
 end;
 function TMainForm.GetActiveSimulator: TAIMarlinSimulator;
@@ -689,6 +721,7 @@ begin
     Sim.Receive('G90' + #10 + Format('G0 Z%.2f F6000', [STop], InvariantFS) + #10);
     Sim.Advance(10);
     Sim.Receive('G92 Z0' + #10);
+    Sim.Advance(0); { conclui G92 sem enviar ACK interno ao controlador }
     View.StockTop := STop;
     View.SetPosition(Sim.State.Position);
   finally
@@ -700,8 +733,9 @@ end;
 procedure TMainForm.ResetClick(Sender:TObject);
 begin
   LaserPower:=0; View.ClearPrint;
-  if TCP.Active then begin TCPMarlin.Reset; InitRouterStock(TCPMarlin); end
-  else begin Device.Simulator.Reset; InitRouterStock(Device.Simulator); end;
+  CommandBuffer:='';
+  if TCP.Active then begin TCPWire.Reset; InitRouterStock(TCPMarlin); end
+  else begin SerialWire.Reset(Device.Serial.Active); InitRouterStock(Device.Simulator); end;
   if Assigned(SpSimHotendTarget) then SpSimHotendTarget.Value := 0;
   if Assigned(SpSimBedTarget) then SpSimBedTarget.Value := 0;
   Log('Simulador reiniciado.');
@@ -714,6 +748,9 @@ begin
 end;
 procedure TMainForm.MachineChanged(Sender:TObject);
 begin
+  if Assigned(TCP) and Assigned(Device) and (TCP.Active or Device.Serial.Active) then Exit;
+  if Assigned(TCPWire) then TCPWire.Reset(False);
+  if Assigned(SerialWire) then SerialWire.Reset(False);
   ProtocolCombo.Items.BeginUpdate;
   try
     ProtocolCombo.Items.Clear;
@@ -734,14 +771,15 @@ begin
   if Assigned(TCPMarlin) then InitRouterStock(TCPMarlin);
   if Assigned(Device) then InitRouterStock(Device.Simulator);
   UpdateMachineButtons;
-  UpdateViewTitle;
+  ProtocolChanged(Self);
   Log('Equipamento selecionado: '+MachineCombo.Items[MachineCombo.ItemIndex]+' / protocolo '+ProtocolCombo.Items[ProtocolCombo.ItemIndex]);
 end;
 procedure TMainForm.TCPClick(Sender:TObject);
 begin
-  if TCP.Active then TCP.Stop
+  if TCP.Active then begin TCP.Stop; TCPWire.Reset(False); TCPResetPending:=False; end
   else begin
     if Device.Serial.Active then begin Log('Pare a serial antes de iniciar TCP.'); Exit; end;
+    TCPWire.Grbl:=not IsMarlin; TCPWire.Reset(False);
     if not TCP.Start(Trim(HostEdit.Text),StrToIntDef(PortEdit.Text,0)) then begin
       Log('Falha TCP: '+TCP.LastError); Exit;
     end;
@@ -750,9 +788,7 @@ begin
   if TCP.Active then begin TCPButton.Caption:=SuiteTr('Parar TCP'); TCPButton.SetLook(sbsSoft,clSuiteDanger,sikStop); TCPButton.Hint:=SuiteTr('Para o servidor TCP e desconecta a controladora'); Status.SimpleText:=SuiteTr('Servidor TCP escutando - aguardando controladora'); end
   else begin TCPButton.Caption:=SuiteTr('Iniciar TCP'); TCPButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); TCPButton.Hint:=SuiteTr('Inicia o servidor TCP de G-code'); Status.SimpleText:=SuiteTr('Servidor TCP parado'); end;
   UpdateStateBadge;
-  ModeCombo.Enabled:=not TCP.Active;
-  HostEdit.Enabled:=not TCP.Active; PortEdit.Enabled:=not TCP.Active;
-  ConnectButton.Enabled:=not TCP.Active; PairButton.Enabled:=not TCP.Active;
+  UpdateConnectionControls;
 end;
 function TMainForm.TCPPrintCommand(const Line:string):string;
 var U,Token,Allowed:string; J,K,Code:Integer; C:Char; V:Double; FS:TFormatSettings;
@@ -760,8 +796,10 @@ var U,Token,Allowed:string; J,K,Code:Integer; C:Char; V:Double; FS:TFormatSettin
 begin
   Result:=Line;U:=UpperCase(Trim(Line));J:=Pos(';',U);if J>0 then Delete(U,J,MaxInt);
   if (U='') or (U[1]<>'M') then Exit;
+  J:=2;K:=J;while (J<=Length(U)) and (U[J] in ['0'..'9']) do Inc(J);
+  if not TryStrToInt(Copy(U,K,J-K),Code) then Exit;
   { Router: converte RPM (ex.: M3 S18000) para escala 0..1000 aceita pelo simulador }
-  if (MachineCombo.ItemIndex = 1) and ((Copy(U, 1, 2) = 'M3') or (Copy(U, 1, 2) = 'M4')) then
+  if (MachineCombo.ItemIndex = 1) and (Code in [3,4]) then
   begin
     J := Pos('S', U);
     if J > 0 then
@@ -775,8 +813,7 @@ begin
     end;
     Exit;
   end;
-  J:=2;K:=J;while (J<=Length(U)) and (U[J] in ['0'..'9']) do Inc(J);
-  if not TryStrToInt(Copy(U,K,J-K),Code) then Exit;
+  if not IsMarlin then Exit;
   case Code of 73:Allowed:='PR';486:Allowed:='TS';200:Allowed:='D';else Exit;end;
   Seen:=[];FS:=DefaultFormatSettings;FS.DecimalSeparator:='.';
   while J<=Length(U) do begin
@@ -792,48 +829,12 @@ begin
   { Metadata and length-mode selection do not change simulated mechanics.
     Queue a zero dwell so their acknowledgement remains ordered AFTER motion.
     Volumetric E, mesh compensation, pressure advance and arcs remain unsupported. }
-  Result:='G4 P0';Log('TCP metadado confirmado em ordem: '+Line);
+  Result:='G4 P0';
 end;
 procedure TMainForm.TCPData(Sender:TObject; const Data:string);
-var Payload,Line:string; I:Integer;
 begin
-  Payload:=FilterRealtime(Data,TCPMarlin);
-  if Payload='' then Exit;
-  UpdateLaserPower(Payload); CaptureCommands(Payload); Log('TCP RX '+Payload);
-  if IsMarlin and (Pos('$J=',UpperCase(Trim(Payload)))=1) then begin
-    Log('Comando GRBL ignorado: selecione o protocolo GRBL para simular este equipamento.');
-    Exit;
-  end;
-  for I:=1 to Length(Payload) do begin
-    if Payload[I] in [#10,#13] then begin
-      Line:=Trim(TCPInputBuffer);TCPInputBuffer:='';
-      if Line<>'' then TCPMarlin.Receive(TCPPrintCommand(Line)+#10);
-    end else begin
-      TCPInputBuffer:=TCPInputBuffer+Payload[I];
-      if Length(TCPInputBuffer)>4096 then begin
-        TCPInputBuffer:='';TCP.Send('Error: command too long'+#10);Exit;
-      end;
-    end;
-  end;
-end;
-procedure TMainForm.UpdateLaserPower(const Data:string);
-var Lines:TStringList; I,P,Q:Integer; U,Token:string; V:Double; FS:TFormatSettings;
-begin
-  if MachineCombo.ItemIndex<>2 then Exit;
-  FS:=DefaultFormatSettings; FS.DecimalSeparator:='.';
-  Lines:=TStringList.Create;
-  try
-    Lines.Text:=StringReplace(StringReplace(Data,#13#10,#10,[rfReplaceAll]),#13,#10,[rfReplaceAll]);
-    for I:=0 to Lines.Count-1 do begin
-      U:=UpperCase(Trim(Lines[I]));
-      if Copy(U,1,2)='M5' then begin LaserPower:=0; Continue; end;
-      P:=Pos('S',U);
-      if P=0 then Continue;
-      Q:=P+1; while (Q<=Length(U)) and (U[Q] in ['0'..'9','.',',','+','-']) do Inc(Q);
-      Token:=StringReplace(Copy(U,P+1,Q-P-1),',','.',[rfReplaceAll]);
-      if TryStrToFloat(Token,V,FS) then LaserPower:=EnsureRange(V,0,1000);
-    end;
-  finally Lines.Free; end;
+  if IsMarlin or (Data <> '?') then Log('TCP RX '+Data);
+  TCPWire.Feed(Data);
 end;
 procedure TMainForm.TCPResponse(Sender:TObject; const Data:string);
 begin
@@ -842,14 +843,16 @@ begin
 end;
 procedure TMainForm.TCPConnected(Sender:TObject);
 begin
-  LaserPower:=0; Log('Controladora TCP conectada');
-  Status.SimpleText:=SuiteTr('TCP conectado');CommandBuffer:='';TCPInputBuffer:='';CodeList.Clear; View.ClearPrint; TCPMarlin.Reset;
+  TCPResetPending:=False; LaserPower:=0; Log('Controladora TCP conectada');
+  Status.SimpleText:=SuiteTr('TCP conectado');CommandBuffer:='';CodeList.Clear; View.ClearPrint; TCPWire.Reset;
   InitRouterStock(TCPMarlin);
   UpdateStateBadge;
 end;
 procedure TMainForm.TCPDisconnected(Sender:TObject);
 begin
-  LaserPower:=0; TCPMarlin.Pause;
+  { A desconexão pode ocorrer dentro de OnResponse: adie Reset até sair
+    de Advance/Feed para não alterar a fila do núcleo de forma reentrante. }
+  LaserPower:=0; CommandBuffer:=''; TCPResetPending:=True; TCPMarlin.Pause;
   Log('Controladora TCP desconectada'); Status.SimpleText:=SuiteTr('TCP aguardando controladora');
   UpdateStateBadge;
 end;
@@ -858,11 +861,33 @@ var NowTick: QWord; Dt: Double; Sim: TAIMarlinSimulator; RealPos, RefPos: TAIMar
 begin
   NowTick:=GetTickCount64; Dt:=(NowTick-LastTick)/1000; LastTick:=NowTick;
   if Dt<0 then Dt:=0 else if Dt>0.2 then Dt:=0.2;
-  if TCP.Active then begin TCP.Poll; if TCP.Connected then TCPMarlin.Advance(Dt); end
-  else Device.Poll(Dt);
+  if TCP.Active then
+  begin
+    TCP.Poll;
+    if TCPResetPending then begin TCPWire.Reset(False); TCPResetPending:=False; end;
+    if TCP.Connected then
+    begin
+      TCPMarlin.Advance(Dt);
+      if TCP.Connected then TCPWire.Pump;
+      if TCPResetPending then begin TCPWire.Reset(False); TCPResetPending:=False; end;
+    end;
+  end
+  else if Device.Serial.Active then
+  begin
+    Device.Poll(Dt);
+    if Device.Serial.Active then SerialWire.Pump
+    else begin
+      SerialWire.Reset(False); CommandBuffer:='';
+      ConnectButton.Caption:=SuiteTr('Iniciar serial');
+      ConnectButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay);
+      Status.SimpleText:=SuiteTr('Porta virtual desligada');
+      UpdateConnectionControls; UpdateStateBadge;
+    end;
+  end;
   if TCP.Active then Sim := TCPMarlin else Sim := Device.Simulator;
   RealPos := Sim.State.Position;
   RefPos := Sim.WorkPosition;
+  LaserPower:=Sim.State.LaserPower; UpdateLaserStatus;
   View.SetToolState(Sim.State.LaserPower, Sim.RapidMove);
   View.SetTemperatures(Sim.State.Hotend, Sim.State.HotendTarget, Sim.State.Bed, Sim.State.BedTarget);
   { Router: o zero de trabalho em Z (G92) marca a superficie do bloco }
