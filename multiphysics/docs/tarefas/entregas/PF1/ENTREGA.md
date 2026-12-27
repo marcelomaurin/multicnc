@@ -63,3 +63,12 @@ Os jobs globais terminam com falha em outros programas (por exemplo dependência
 ## Complemento de segurança visual
 
 Risco de queda de carga agora tem precedência na frase de conclusão, inclusive no comando com deslocamento zero. O aviso permanece no texto do resultado e no relatório. Não se informa percurso curto quando não há deslocamento comandado. O teste de tela cobre o eixo vertical de 2 kg com motor de 0,020 N m, parado: alerta em destaque e no relatório, sem sugestão de velocidade e sem mensagem de percurso curto; depois restaura a configuração horizontal e confirma o resultado. Reusa uma frase já traduzida nos 11 idiomas. As cinco novas verificações de tela precisam ser executadas; D3 solicita a prova ao Claude ou autorização para incluir a etapa de CI dedicada à execução da GUI.
+
+## Evidência do complemento `eefd75e` (27/12/2026)
+
+- [Suite CI 52080871723](https://github.com/marcelomaurin/multicnc/actions/runs/52080871723), job console 161037048842: 44 PASS de 44 testes de console do MultiPhysics.
+  - `PASS multiphysics/test_aimotionaxis PASS aimotionaxis: 2184 verificacoes`
+  - `PASS multiphysics/test_virtual_axis_inputs PASS test_virtual_axis_inputs`
+- Job Lazarus 161037048560: `OK multiphysics/src/app/multiphysics.lpi`, `OK multiphysics/tests/test_board_ui.lpi`, `OK multiphysics/tests/test_document_ui.lpi`, `OK multiphysics/tests/test_wizard_ui.lpi`. As cinco novas verificações estão compiladas, mas não foram executadas por esse fluxo.
+- O resultado global é failure por erros em outros módulos, não pelo MultiPhysics. [Linux Packages 52080871735](https://github.com/marcelomaurin/multicnc/actions/runs/52080871735) também falha em código externo à PF1: MultiArm (amd64/arm64) e preflight do G-code (ARMv7). Sem alteração fora do escopo.
+- D3 permanece **Para**: testes de tela e capturas aguardam prova do Claude ou autorização para CI dedicada. PF1(c) não está aceita nem entregue definitivamente. PF1.T/PF2 aguardam a resolução indicada pelo Claude.
