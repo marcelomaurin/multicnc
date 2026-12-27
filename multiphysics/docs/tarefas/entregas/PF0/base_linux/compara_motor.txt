@@ -1,0 +1,13 @@
+--- carga 0.50 N.m; motor 1.2 N.m; v0 100 mm/s; alvo 75 mm/s; 80 passos/mm
+ExecuteSteps(10): feitos=10 perdidos=0
+StepperPulse x10: angulo=0.0785398 rad, 0.1250 mm (nao usa carga)
+TMachineRuntime 50 mm: t=5.000 s dt=0.0010 pos=50.000 perdidos=140 primeira perda=0.0590 s parada=""
+RunCNCProgram 50 mm: x final=50.000 t=0.742 s erros=1
+  linha 3: Linha 3: o motor do eixo X perde passos: a 4500 mm/min tem 0.30 N.m e precisa de 0.50 N.m
+  linha 3: Linha 3: corte (G1) com o spindle ou laser desligado
+--- carga 0.20 N.m; motor 1.2 N.m; v0 100 mm/s; alvo 75 mm/s; 80 passos/mm
+ExecuteSteps(10): feitos=10 perdidos=0
+StepperPulse x10: angulo=0.0785398 rad, 0.1250 mm (nao usa carga)
+TMachineRuntime 50 mm: t=5.000 s dt=0.0010 pos=50.000 perdidos=0 primeira perda=-1.0000 s parada=""
+RunCNCProgram 50 mm: x final=50.000 t=0.742 s erros=0
+  linha 3: Linha 3: corte (G1) com o spindle ou laser desligado

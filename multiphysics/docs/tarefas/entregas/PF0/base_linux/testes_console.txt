@@ -1,0 +1,44 @@
+PASS multiphysics/test_actuator_scheduler PASS actuator scheduler pos=0.031416
+PASS multiphysics/test_assembly_contact PASS contato colado e importacao da montagem (21 verificacoes)
+PASS multiphysics/test_avr PASS ATmega328P com programa real do Arduino (22 verificacoes)
+PASS multiphysics/test_board PASS placa com ATmega328P: analise e programa rodando (47 verificacoes)
+FAIL multiphysics/test_board_faults   $0000000000401EC8
+EFOpenError: Unable to open file "projects/samples/arduino/01_semaforo/semaforo.mpcb": No such file or directory
+PASS multiphysics/test_buoyancy PASS buoyancy
+PASS multiphysics/test_ccx PASS integracao CalculiX (35 verificacoes)
+PASS multiphysics/test_cfd PASS escoamento externo (Lattice Boltzmann) (38 verificacoes)
+PASS multiphysics/test_circuit_netlist PASS netlist e circuitos (36 verificacoes)
+PASS multiphysics/test_cnc_cycle PASS CNC X=100mm, lost-step, limit and protection
+PASS multiphysics/test_common_electronics PASS common electronics
+PASS multiphysics/test_degradation_faults PASS degradation corrosion oxidation short circuit
+PASS multiphysics/test_digital_power PASS digital and power electronics
+PASS multiphysics/test_document_workflow PASS documento, historico, STL e descoberta CalculiX (17 verificacoes)
+PASS multiphysics/test_electromagnetics PASS electromagnetics
+PASS multiphysics/test_energy_chemistry PASS energy and chemistry
+PASS multiphysics/test_environment PASS environment
+PASS multiphysics/test_extended_models PASS extended component models
+PASS multiphysics/test_fem_benchmarks PASS benchmarks FEM B1-B8 (32 verificacoes)
+PASS multiphysics/test_geometry_mesh PASS geometria e malha (58 verificacoes)
+PASS multiphysics/test_graph_runtime PASS graph runtime components=6 links=6
+PASS multiphysics/test_hydro PASS atmosfera e flutuacao (23 verificacoes)
+PASS multiphysics/test_integration_suite PASS integrated CNC machine components=7 telemetry=101
+PASS multiphysics/test_machine_faults PASS machine faults
+PASS multiphysics/test_machine_xyz PASS CNC XYZ + spindle
+PASS multiphysics/test_materials PASS expanded materials library
+PASS multiphysics/test_mcu PASS MCU peripherals and program
+PASS multiphysics/test_mcu_graph PASS MCU por eventos e grafo (10 verificacoes)
+PASS multiphysics/test_mcu_stepper PASS ESP32 -> STEP/DIR = 200
+PASS multiphysics/test_mechanics PASS gravity traction friction motion
+PASS multiphysics/test_mna PASS MNA divider Vmid=5.000
+PASS multiphysics/test_newton_ode MultiPhysics Newton/ODE: OK (Vd=0.6505 V, ripple=1.51 V, DP45 630 passos, Van der Pol T=6.6600)
+PASS multiphysics/test_physical_devices PASS physical devices
+PASS multiphysics/test_project_analysis PASS projeto e analise (30 verificacoes)
+PASS multiphysics/test_rigidbody PASS rigidbody 6DOF
+PASS multiphysics/test_runtime PASS coupled runtime t=10.00 V=23.81 I=3.74 speed=100.37 temp=25.85
+PASS multiphysics/test_samples PASS exemplos de projects/samples (131 verificacoes)
+PASS multiphysics/test_scheduler PASS scheduler V=12.00 I=0.100
+PASS multiphysics/test_studies PASS estudos e tipos de teste (66 verificacoes)
+PASS multiphysics/test_system_models PASS modelos de sistema (30 verificacoes)
+PASS multiphysics/test_transient_nonlinear PASS transient and nonlinear models
+PASS multiphysics/test_unified_merge PASS Assembly + electrical unified contract
+aprovados=41 falhas=1 compilados=42
