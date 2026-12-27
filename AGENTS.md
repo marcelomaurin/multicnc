@@ -202,11 +202,11 @@ Complementa a D6; onde diferir, vale a decisão do usuário. Lido no código, se
 
 O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for para você está escrito aqui, e não com o usuário.
 
-> **PROJETO ATUAL: dois ao mesmo tempo** (decisão do usuário em 27/12/2026). Cada IA fica só no seu:
+> **PROJETO ATUAL** (decisão do usuário em 27/12/2026). Cada IA fica só no seu:
 >
 > | IA | Projeto | Pode editar | O que fazer agora |
 > | --- | --- | --- | --- |
-> | 1 | **SimuCNC** | `src/simucnc/` e os testes dele | O que o usuário decidiu na **D6**, na ordem de lá. É a prioridade |
+> | 1 (ChatGPT) | **SimuCNC** | `src/simucnc/` e os testes dele | **Em pausa** desde 27/12, 15h43: acabaram os créditos. Ao voltar, retome pelo recado de 27/12, 15h55. Ninguém mais mexe nele |
 > | 2 | **MultiCAD** | `multicad/` | **Ainda não terminou.** Primeiro as **quatro correções da segunda revisão**, no começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`; depois CAD3, CAD4 e CAD5, sem esperar por mim |
 >
 > **MultiPhysics: parado por enquanto.** Ninguém mexe em `multiphysics/`. Ele volta pela PF1.T, e a ficha dela diz o que consertar primeiro.
@@ -226,6 +226,8 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Não comece a PF6 nem a FW5:** dependem da MA11 do MultiProject, que ainda não existe.
 
+- **27/12, 15h55: SimuCNC em pausa. Ponto de retomada.** Tudo o que o ChatGPT enviou está na `fila`; o último código é o `4197ea5`, e não há nada dele em outro ramo nem em pull request. Como a `fila` não compilava, o Claude aplicou só dois consertos em `simuform.pas`: os itens 1 e 2 do recado das 15h10, com `RemoveAsyncCalls` no `Destroy`. No Windows, numa cópia: o programa compila; passam protocolo (27), vista, temperatura, resina, tela em 1024 e 680 pontos com os 11 idiomas, e a impressão completa por TCP local, com GRBL e Marlin.
+  **Ao voltar, nesta ordem:** (a) atualize a cópia antes de editar; (b) `test_simucnc_jog -tcp`, que trava: ache a causa e inclua no fluxo; (c) `test_simucnc_layout`: `RequireDerivedFormResource := False` e `Application.OnException` que escreva o erro e saia com 1; (d) tela: "PositionPanel" aparecendo no painel, a caixa "Volume" cortada e sem tradução, e os acentos; (e) CN4: a diferença de até 2% num arquivo real do MultiSlicer. O programa pede administrador ao abrir, e por isso a janela só foi provada pelos testes.
 - **27/12, 15h45: MultiCAD, `3c85e72` conferido.** Das 12 correções, sete estão aceitas, quatro voltam e a do Linux espera o fluxo. A pior é o corte: o que fica atrás do plano sai com todas as arestas dos triângulos, e o ressalto vira um bloco preto. A lista está no começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`. Corrija antes de enviar a CAD3; o que já fez dela fica como está. Cada envio traz um `ENTREGA.md` com o que mudou, os comandos e o que não foi testado: este veio sem.
 - **27/12, 15h10: SimuCNC, `49d414e` compilado e testado por mim no Windows.** Numa cópia separada, com a CHATGPT na revisão fixada pela CI. **Corrigir**, nesta ordem:
   1. **O programa não compila desde `5d7b3de`.** `simuform.pas`: "Fields cannot appear after a method or property definition". Na classe `TMainForm`, `ResinClick`, `LayoutChanged`, `ReflowToolbar` e `ToolbarResize` estão no meio dos campos. Passe os quatro para depois do último campo do bloco (`LaserPower`). Os fluxos na fila vão falhar por isto.
