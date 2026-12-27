@@ -232,7 +232,8 @@ type
     FeasibilityLabel: TLabel;
     DecisionList: TListBox;
     DecisionMemo: TMemo;
-    DecisionResolveButton, ReviewCheckButton, ReviewApproveButton: TSuiteButton;
+    DecisionResolveButton, ReviewCheckButton, ReviewApproveButton, ReviewSnapshotButton: TSuiteButton;
+    ReviewCombo: TComboBox;
     ReviewLabel: TLabel;
     ReviewMemo: TMemo;
     ChainList, SuggestList: TListBox;
@@ -298,6 +299,7 @@ type
     procedure DecisionResolveClick(Sender: TObject);
     procedure ReviewCheckClick(Sender: TObject);
     procedure ReviewApproveClick(Sender: TObject);
+    procedure ReviewSnapshotClick(Sender: TObject);
     procedure FeasibilityClick(Sender: TObject);
     procedure ObjectiveApplyForTest;
     procedure PagesScrollForTest(APage: Integer);
@@ -904,6 +906,30 @@ begin
   ReviewMemo.SetBounds(16, 736, 290, 170);
   ReviewMemo.ReadOnly := True;
   ReviewMemo.ScrollBars := ssAutoVertical;
+  ReviewCombo := Combo(S, 'Versao anterior guardada', 914);
+  ReviewSnapshotButton := Btn(S, 'Salvar essa versão num arquivo', 16, 970, 290, sikSave, @ReviewSnapshotClick);
+end;
+
+procedure TMultiProjectForm.ReviewSnapshotClick(Sender: TObject);
+var D: TSaveDialog; I: Integer; Err: string;
+begin
+  if ReviewCombo.ItemIndex < 0 then Exit;
+  I := PtrInt(ReviewCombo.Items.Objects[ReviewCombo.ItemIndex]);
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := 'Projeto MultiProject|*.mproj';
+    D.DefaultExt := 'mproj';
+    { mesma pasta do projeto: os caminhos dos arquivos das tarefas continuam valendo }
+    if FileName <> '' then D.InitialDir := ExtractFilePath(ExpandFileName(FileName));
+    if FileName <> '' then D.FileName := ChangeFileExt(ExtractFileName(FileName), '')
+    else D.FileName := 'projeto';
+    D.FileName := D.FileName + '_rev_' + Doc.Reviews[I].FromRevision + '_' + Doc.Reviews[I].Id + '.mproj';
+    if not D.Execute then Exit;
+    if PJSaveReviewSnapshot(Doc, I, D.FileName, Err) then
+      SetStatus('Revisão ' + Doc.Reviews[I].FromRevision + ' salva em ' + D.FileName + '. O projeto aberto não mudou.', 1)
+    else
+      SetStatus('Não foi possível salvar: ' + Err, 3);
+  finally D.Free; end;
 end;
 
 procedure TMultiProjectForm.ReviewCheckClick(Sender: TObject);
@@ -994,6 +1020,13 @@ begin
   else
     ReviewLabel.Caption := Format('Faltam %d. Próxima: %s %s', [Length(L), L[0], Doc.FindTask(L[0]).Name]);
   ReviewMemo.Text := PJReviewText(Doc);
+  ReviewCombo.Items.Clear;
+  for I := Doc.Reviews.Count - 1 downto 0 do
+    if Doc.Reviews[I].Snapshot <> '' then
+      ReviewCombo.Items.AddObject('Revisão ' + Doc.Reviews[I].FromRevision + ', antes da ' + Doc.Reviews[I].Id +
+        ' (' + FormatBRDateTime(Doc.Reviews[I].StartedAt) + ')', TObject(PtrInt(I)));
+  if ReviewCombo.Items.Count > 0 then ReviewCombo.ItemIndex := 0;
+  ReviewSnapshotButton.Enabled := ReviewCombo.Items.Count > 0;
 end;
 
 procedure TMultiProjectForm.DecisionSelect(Sender: TObject);

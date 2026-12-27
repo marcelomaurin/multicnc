@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types;
 
 const
@@ -176,6 +176,7 @@ type
     function GetTask(I: Integer): TPJTask;
     procedure RestoreSnapshot(const Snap: string);
     function SnapshotText: string;
+    function FrozenText: string;
     procedure RequireIndex(I: Integer);
   public
     Id: string;
@@ -640,6 +641,26 @@ begin
 end;
 
 { ---------------- historico ---------------- }
+
+{ copia do projeto como esta agora, sem as copias que ja estao dentro dele:
+  senao cada revisao guardaria todas as anteriores de novo }
+function TPJProject.FrozenText: string;
+var O: TJSONObject; L: TJSONArray; I, N: Integer;
+begin
+  O := ProjectToJSON(Self);
+  try
+    L := O.Find('reviews') as TJSONArray;
+    if L <> nil then
+      for I := 0 to L.Count - 1 do
+      begin
+        N := L.Objects[I].IndexOfName('snapshot');
+        if N >= 0 then L.Objects[I].Delete(N);
+      end;
+    Result := AIPackText(O.AsJSON);
+  finally
+    O.Free;
+  end;
+end;
 
 function TPJProject.SnapshotText: string;
 begin
@@ -2119,8 +2140,11 @@ end;
 
 function TPJProject.ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string;
   out Err: string): Boolean;
-var I: Integer; Work: Boolean; NewRev: string;
+var I: Integer; Work: Boolean; NewRev, Frozen: string;
 begin
+  { a versao anterior e a de antes da resposta, com a duvida ainda aberta }
+  Frozen := '';
+  if (Mode = pmAssisted) and (Decisions.OpenCount = 1) then Frozen := FrozenText;
   BeginChange('Resolver duvida');
   try
     Result := Decisions.Resolve(AId, AAnswer, AEvidence, AApprovedBy, Now, Err);
@@ -2134,7 +2158,7 @@ begin
       if Work then
       begin
         NewRev := AINextRevision(Revision);
-        Reviews.Start(AId, Revision, NewRev, Now);
+        Reviews.Start(AId, Revision, NewRev, Now, Frozen);
         Revision := NewRev;
       end;
     end;

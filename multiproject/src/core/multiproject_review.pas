@@ -32,15 +32,46 @@ function PJReviewCheck(P: TPJProject; const ATaskId: string; AImpact: TAIReviewI
 { so com tudo conferido; libera o projeto }
 function PJReviewApprove(P: TPJProject; const AApprovedBy: string; out Err: string): Boolean;
 function PJReviewText(P: TPJProject): string;
+{ grava num arquivo novo o projeto como era antes da revisao AIndex }
+function PJSaveReviewSnapshot(P: TPJProject; AIndex: Integer; const AFileName: string; out Err: string): Boolean;
 function ReviewImpactCaption(I: TAIReviewImpact): string;
 
 implementation
+
+uses aitextpack, multiproject_json;
 
 function ReviewImpactCaption(I: TAIReviewImpact): string;
 const CAPTIONS: array[TAIReviewImpact] of string =
   ('Sem impacto', 'Precisa de ajuste', 'O resultado não vale mais');
 begin
   Result := CAPTIONS[I];
+end;
+
+function PJSaveReviewSnapshot(P: TPJProject; AIndex: Integer; const AFileName: string; out Err: string): Boolean;
+var Q: TPJProject; Text: string;
+begin
+  Result := False;
+  if (AIndex < 0) or (AIndex >= P.Reviews.Count) then begin Err := 'revisão inexistente'; Exit; end;
+  if P.Reviews[AIndex].Snapshot = '' then
+  begin
+    Err := P.Reviews[AIndex].Id + ' não tem cópia da versão anterior';
+    Exit;
+  end;
+  { a versao guardada nunca passa por cima de um arquivo }
+  if FileExists(AFileName) then begin Err := 'o arquivo já existe; escolha outro nome'; Exit; end;
+  if not AITryUnpackText(P.Reviews[AIndex].Snapshot, Text, Err) then Exit;
+  Q := TPJProject.Create;
+  try
+    try
+      ProjectFromJSONText(Q, Text);
+      SaveProjectFile(Q, AFileName);
+      Result := True;
+    except
+      on E: Exception do Err := E.Message;
+    end;
+  finally
+    Q.Free;
+  end;
 end;
 
 function PJReviewPending(P: TPJProject): TPJStrings;

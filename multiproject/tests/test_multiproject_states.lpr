@@ -7,7 +7,7 @@ program test_multiproject_states;
 
 uses
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack;
 
 var
   Passed, Failed: Integer;
@@ -90,6 +90,38 @@ procedure ClearScope(P: TPJProject);
 var Why: string;
 begin
   Check(P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) <> '', 'escopo aceito: ' + Why);
+end;
+
+procedure TestSnapshot;
+var P, Q: TPJProject; Why, Id, Before, FN, Before2, Text: string; I: Integer;
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  FN := GetTempFileName('', 'pjs'); DeleteFile(FN); FN := FN + '.mproj';
+  try
+    BuildMotorExample(P); P.Mode := pmAssisted; ClearScope(P);
+    Id := P.AddDecision('Temperatura?', '', 'T-0002', Why);
+    Before := ProjectToJSONText(P);
+    P.ResolveDecision(Id, '60 C', '', 'Marcelo', Why);
+    P.FindTask('T-0002').Name := 'Carcaca nova';
+    Check(PJSaveReviewSnapshot(P, 0, FN, Why), 'salva a versao anterior: ' + Why);
+    LoadProjectFile(Q, FN);
+    Check(ProjectToJSONText(Q) = Before, 'copia igual ao projeto antes da resposta');
+    Check((Q.Revision = 'A') and (Q.Decisions.OpenCount = 1) and (P.FindTask('T-0002').Name = 'Carcaca nova'), 'projeto aberto nao muda');
+    Check(not PJSaveReviewSnapshot(P, 0, FN, Why) and (Pos('existe', Why) > 0), 'nao passa por cima de arquivo');
+    Check(not PJSaveReviewSnapshot(P, 9, FN + 'x', Why) and not FileExists(FN + 'x'), 'revisao inexistente');
+    { segunda revisao: a copia nao carrega a primeira dentro }
+    Id := P.AddDecision('Umidade?', '', '', Why); P.ResolveDecision(Id, '80%', '', 'Marcelo', Why);
+    Check((P.Reviews.Count = 2) and AITryUnpackText(P.Reviews[1].Snapshot, Text, Why) and (Pos('"snapshot"', Text) = 0) and
+      (Pos('R-0001', Text) > 0), 'copia sem copias dentro, com o registro da anterior');
+    Before2 := ProjectToJSONText(P);
+    ProjectFromJSONText(Q, Before2);
+    Check((Q.Reviews[0].Snapshot = P.Reviews[0].Snapshot) and (ProjectToJSONText(Q) = Before2), 'copias voltam do arquivo');
+    { com duas duvidas abertas so a ultima resposta guarda copia }
+    I := P.Reviews.Count;
+    Id := P.AddDecision('A?', '', '', Why); P.AddDecision('B?', '', '', Why);
+    P.ResolveDecision(Id, 'x', '', 'M', Why);
+    Check(P.Reviews.Count = I, 'ainda ha duvida: sem revisao');
+  finally P.Free; Q.Free; DeleteFile(FN); end;
 end;
 
 procedure TestFeasibility;
@@ -309,6 +341,7 @@ begin
   TestExample;
   TestStates;
   TestFeasibility;
+  TestSnapshot;
   TestDecisionLock;
   TestReview;
   if Failed = 0 then

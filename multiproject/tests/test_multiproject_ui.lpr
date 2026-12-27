@@ -672,6 +672,7 @@ begin
   N := Length(PJReviewPending(F.Doc));
   AnswerDecision(2);
   Check(Length(PJReviewPending(F.Doc)) = N - 1, 'botao confere a proxima');
+  Check(F.ReviewSnapshotButton.Enabled and (Pos('Revisão A', F.ReviewCombo.Text) = 1), 'versao anterior oferecida: ' + F.ReviewCombo.Text);
   Check(not F.ReviewApproveButton.Enabled, 'aprovar apagado enquanto falta conferir');
   F.PagesScrollForTest(5);
   Shot('14_revisao');

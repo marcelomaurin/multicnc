@@ -577,8 +577,9 @@ Pendências da fase 7 (levantadas em 26/10):
 - Responder a última dúvida aberta sobe a revisão do projeto (A para B) e abre a conferência de todas as tarefas e resumos, inclusive concluídos, na ordem das dependências. Sugeridas e canceladas ficam fora; tarefa criada no meio entra.
 - **Conferir** pede o impacto e o texto do que foi verificado, sem opção marcada de início. Sem impacto: só registra. Ajuste: tarefa pronta ou concluída fica desatualizada. Não vale mais: ela e o que depende dela e já começou ficam desatualizados, com os critérios pendentes.
 - Dúvida nova interrompe; ao ser respondida, a conferência recomeça da primeira tarefa e a anterior fica guardada. **Aprovar** exige tudo conferido e o nome de quem aprovou, e só então o projeto anda.
-- Falta da especificação: guardar uma cópia congelada da versão anterior do projeto (hoje ficam o registro da revisão e as letras) e conferir com ajuda da IA ou dos agentes.
-- Testes (Linux): `test_multiproject_states` 75, `test_multiproject_ui` 136, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aireviewcycle` 19 na CHATGPT. Falta compilar no Windows e atualizar `bin/`.
+- Cada revisão guarda a cópia do projeto como era antes da resposta, compactada e com SHA-1 (`aitextpack.pas`, na CHATGPT), dentro do próprio `.mproj`. **Salvar essa versão num arquivo** a devolve sem mexer no projeto aberto. A cópia é do projeto; os arquivos das peças continuam só referenciados por caminho e SHA-1.
+- Falta da especificação: conferir com ajuda da IA ou dos agentes.
+- Testes (Linux): `test_multiproject_states` 114, `test_multiproject_ui` 146, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aireviewcycle` 19 na CHATGPT. Falta compilar no Windows e atualizar `bin/`.
 
 ### Checagem de viabilidade do modo assistido (27/12/2026)
 - Registro genérico `TAIFeasibilityLog` (`aifeasibilitylog.pas`) criado na CHATGPT / AI Project Core; pedido e leitura da resposta da IA em `multiproject_feasibility.pas`. Gravado em `feasibility` no `.mproj`.
