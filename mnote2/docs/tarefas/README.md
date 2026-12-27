@@ -29,7 +29,7 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 
 | Tarefa | Entrega | Depende de |
 | --- | --- | --- |
-| [FW0](FW0_SUBMODULO.md) | O MNote2 da suíte num repositório próprio, como submódulo | Repositório novo, criado pelo usuário |
+| [FW0](FW0_SUBPASTA.md) | O MNote2 da suíte na subpasta `mnote2/`, recebendo as novidades do original | |
 | M3 (`AGENTS.md`) | `firmware.msfw.json` depois de compilar | |
 | [FW1](FW1_PINOS_DA_PLACA.md) | A placa vira projeto de firmware, com os pinos certos | M3 |
 | [FW2](FW2_SIMULAR.md) | Rodar na placa simulada com um clique | FW1 |
@@ -43,7 +43,7 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 
 - **Gravar e abrir porta serial só com clique da pessoa.** O agente prepara e pede; o clique libera uma gravação. Nenhum teste grava.
 - Os testes não usam porta nem placa de verdade.
-- O MNote2 original, no computador do usuário, não é alterado: trabalhe só no MNote2 da suíte. As novidades do original entram por junção, como está na FW0.
+- O MNote2 original, no computador do usuário, não é alterado: trabalhe só no MNote2 da suíte. As novidades do original entram pela junção descrita na FW0.
 - Senha, rede sem fio e chave de IA nunca vão para o código gerado nem para o GitHub. Ficam em `segredos.h`, ignorado pelo git, com um `segredos.exemplo.h`.
 - Compilador ausente é dito com o nome. Não instale nada sem o usuário.
 - Textos em português e na tradução do programa. Interface conforme o [guia](../../../multiproject/docs/tarefas/GUIA_DE_INTERFACE.md).
