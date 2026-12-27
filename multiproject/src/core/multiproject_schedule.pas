@@ -72,6 +72,8 @@ type
 function PJFillScheduler(P: TPJProject; Sc: TAICPMScheduler; G: TAITaskGraph; out Err: string): Boolean;
 function PJFillLoad(P: TPJProject; L: TAIResourceLoad; out ResIndex: TPJIntArray): Boolean;
 procedure PJSyncLoadDates(L: TAIResourceLoad; Sc: TAICPMScheduler);
+{ o calendario em que a tarefa I trabalha }
+function PJTaskCalendar(P: TPJProject; I: Integer): TAIWorkCalendar;
 
 implementation
 
@@ -221,6 +223,13 @@ begin
       Exit;
     end;
   end;
+end;
+
+function PJTaskCalendar(P: TPJProject; I: Integer): TAIWorkCalendar;
+var K: Integer; Err: string;
+begin
+  K := TaskCalendarIndex(P, I, Err);
+  if K < 0 then Result := P.ProjectCalendar else Result := P.Calendars[K];
 end;
 
 function PJFillScheduler(P: TPJProject; Sc: TAICPMScheduler; G: TAITaskGraph; out Err: string): Boolean;

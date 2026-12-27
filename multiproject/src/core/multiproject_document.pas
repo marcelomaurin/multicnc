@@ -39,6 +39,8 @@ type
     { ultima execucao informada pela ferramenta (<artefato>.result.json):
       done, stopped, failed ou sent; RunAt e a data de termino informada }
     RunStatus, RunAt, RunMessage: string;
+    { arquivo que uma revisao derrubou: continua guardado, mas nao vale mais }
+    RevokedHash, RevokedIn: string;
   end;
   TPJOrigin = record
     By, Rule, Scope: string;
@@ -2110,7 +2112,7 @@ begin
   Result := '';
   if Mode <> pmAssisted then Exit;
   if (Decisions.OpenCount = 0) and (Reviews.ActiveIndex >= 0) then
-    Exit(Format(PJT('Projeto assistido parado na revisão %s. Confira as tarefas e aprove na etapa 6.'), [Reviews[Reviews.ActiveIndex].Id]));
+    Exit(Format(PJT('Projeto assistido parado na revisão %s. Confira as atividades e aprove.'), [Reviews[Reviews.ActiveIndex].Id]));
   if Decisions.OpenCount > 0 then
     Result := Format(PJT('Projeto assistido parado por dúvida aberta (%s). Responda na conversa.'), [Decisions.OpenIds])
   else
@@ -2322,7 +2324,7 @@ end;
 
 function TPJProject.ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string;
   out Err: string): Boolean;
-var I: Integer; Work: Boolean; NewRev, Frozen: string;
+var I, Old: Integer; Work: Boolean; NewRev, Frozen: string;
 begin
   { a versao anterior e a de antes da resposta, com a duvida ainda aberta }
   Frozen := '';
@@ -2340,8 +2342,16 @@ begin
       if Work then
       begin
         NewRev := AINextRevision(Revision);
+        Old := Reviews.ActiveIndex;
         Reviews.Start(AId, Revision, NewRev, Now, Frozen);
         Revision := NewRev;
+        { o que ja estava decidido volta como proposta: a pessoa ve e confirma. Vale
+          tambem o de antes, que ela ainda nao tinha reconfirmado }
+        if Old >= 0 then
+          for I := 0 to High(Reviews[Old].Proposals) do
+            if Reviews[Old].Proposals[I].Decision <> ardNone then Reviews.Propose(Reviews[Old].Proposals[I]);
+        if Old >= 0 then
+          for I := 0 to High(Reviews[Old].Items) do Reviews.Propose(Reviews[Old].Items[I]);
       end;
     end;
   finally

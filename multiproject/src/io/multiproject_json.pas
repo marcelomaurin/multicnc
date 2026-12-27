@@ -105,6 +105,10 @@ begin
     Spec.Add('run_status', T.Artifact.RunStatus); Spec.Add('run_at', T.Artifact.RunAt);
     Spec.Add('run_msg', T.Artifact.RunMessage);
   end;
+  if T.Artifact.RevokedHash <> '' then
+  begin
+    Spec.Add('revoked_hash', T.Artifact.RevokedHash); Spec.Add('revoked_in', T.Artifact.RevokedIn);
+  end;
   O.Add('artifact', Spec);
   Spec := TJSONObject.Create;
   Spec.Add('by', T.Origin.By); Spec.Add('rule', T.Origin.Rule);
@@ -463,6 +467,8 @@ begin
       Result.Artifact.RunStatus := AIJSONStr(Spec, 'run_status');
       Result.Artifact.RunAt := AIJSONStr(Spec, 'run_at');
       Result.Artifact.RunMessage := AIJSONStr(Spec, 'run_msg');
+      Result.Artifact.RevokedHash := AIJSONStr(Spec, 'revoked_hash');
+      Result.Artifact.RevokedIn := AIJSONStr(Spec, 'revoked_in');
     end;
     Spec := AIJSONObj(O, 'origin');
     if Spec <> nil then

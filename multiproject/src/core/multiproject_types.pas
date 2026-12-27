@@ -196,6 +196,7 @@ begin
     'created': Result := PJT('arquivo criado, falta conferir');
     'valid': Result := PJT('arquivo conferido');
     'ready': Result := PJT('arquivo pronto');
+    'revoked': Result := PJT('arquivo de uma revisão anterior, não vale mais');
     else Result := ACode;
   end;
 end;

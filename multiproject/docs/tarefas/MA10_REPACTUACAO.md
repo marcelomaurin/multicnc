@@ -1,5 +1,7 @@
 # MA10: repactuação na revisão
 
+> Entregue em 27/12/2026: [entrega](entregas/MA10/ENTREGA.md).
+
 **1. Contexto.** Dúvida no meio da produção: parar, responder, conferir o impacto atividade por atividade, **repactuar**, revisionar e continuar. A conferência já existe (`multiproject_review.pas`): ordem das dependências, três impactos, aprovação e cópia da versão anterior. Falta mudar especificação, prazo, custo e recurso ali dentro.
 
 **2. Finalidade.** Que a revisão termine com um combinado novo completo, e não com uma lista de coisas marcadas para refazer.

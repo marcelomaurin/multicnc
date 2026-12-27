@@ -5,6 +5,9 @@ uses Classes, SysUtils, multiproject_document, multiproject_types, multiproject_
 function PJArtifactFile(T: TPJTask; const ProjectFile: string): string;
 procedure PJLinkArtifact(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string);
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
+{ copia "peca.mcad" para "peca_rev_A.mcad", ao lado, quando a revisao o derrubou.
+  Nunca passa por cima de um arquivo. AKept: as copias feitas agora, uma por linha }
+function PJKeepRevoked(P: TPJProject; const ProjectFile: string; out AKept, AErr: string): Boolean;
 implementation
 uses sha1, StrUtils, multiproject_checks, multiproject_kinds, multiproject_states, multisuite_taskresult;
 
@@ -67,6 +70,28 @@ begin
     T.Artifact.Size := -1; T.Artifact.MTime := -1; T.Artifact.Status := 'none';
   finally P.EndChange; end;
 end;
+function PJKeepRevoked(P: TPJProject; const ProjectFile: string; out AKept, AErr: string): Boolean;
+var I: Integer; F, N: string; A, B: TFileStream;
+begin
+  AKept := ''; AErr := '';
+  for I := 0 to P.Count - 1 do
+  begin
+    if (P[I].Artifact.RevokedHash = '') or (P[I].Artifact.RevokedHash <> P[I].Artifact.Hash) then Continue;
+    F := PJArtifactFile(P[I], ProjectFile);
+    if (F = '') or not FileExists(F) then Continue;
+    N := ChangeFileExt(F, '') + '_rev_' + P[I].Artifact.RevokedIn + ExtractFileExt(F);
+    if FileExists(N) then Continue;
+    try
+      A := TFileStream.Create(F, fmOpenRead or fmShareDenyNone);
+      try
+        B := TFileStream.Create(N, fmCreate);
+        try B.CopyFrom(A, 0); finally B.Free; end;
+      finally A.Free; end;
+      AKept := AKept + P[I].Id + ': ' + ExtractFileName(N) + LineEnding;
+    except on E: Exception do AErr := AErr + P[I].Id + ': ' + E.Message + LineEnding; end;
+  end;
+  Result := AErr = '';
+end;
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
 var I: Integer; T: TPJTask; SR: TSearchRec; FN, Hash, Status, Msg, Why, At: string;
     Size, MTime: Int64; Verified, Valid, Changed, Recording: Boolean; Run: TSuiteTaskResult;
@@ -108,6 +133,11 @@ begin
         if Size >= 0 then Status := 'created';
         if Valid and Verified then Status := 'valid';
         if Valid and Verified and (T.State = tsDone) then Status := 'ready';
+        { o mesmo arquivo que uma revisao derrubou: precisa ser feito de novo }
+        if (Hash <> '') and (Hash = T.Artifact.RevokedHash) then
+        begin
+          Status := 'revoked'; Msg := Format(PJT('este arquivo é da revisão %s e não vale mais; faça de novo'), [T.Artifact.RevokedIn]);
+        end;
         if (T.Artifact.Hash <> Hash) or (T.Artifact.Status <> Status) or
           (T.Artifact.Size <> Size) or (T.Artifact.MTime <> MTime) or
           (T.Artifact.CheckMessage <> Msg) then

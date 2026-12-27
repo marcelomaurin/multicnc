@@ -1,8 +1,8 @@
 unit multiproject_decisiondlg;
 
-{ MultiProject - telas de duvidas, decisoes e revisao (etapa 6): registrar uma
-  duvida, registrar a resposta aprovada, conferir uma tarefa e aprovar a revisao. So coleta os textos; quem confere e grava e o
-  documento (TPJProject.AddDecision e ResolveDecision, multiproject_review). }
+{ MultiProject - telas de duvidas e decisoes do Tradicional (etapa 6): registrar
+  uma duvida e a resposta aprovada. So coleta os textos; quem confere e grava e o
+  documento (TPJProject.AddDecision e ResolveDecision). }
 
 {$mode objfpc}{$H+}
 
@@ -10,8 +10,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, aidecisionlog, aireviewcycle,
-  multiproject_review, multiproject_dpi, multiproject_lang;
+  multisuite_controls, multisuite_icons, aidecisionlog, multiproject_dpi, multiproject_lang;
 
 type
   TPJDecisionDialog = class(TForm)
@@ -28,13 +27,10 @@ type
   public
     MainText, Evidence: TMemo;       // duvida ou resposta; evidencia
     Origin, ApprovedBy: TEdit;
-    Impact: TComboBox;               // so na conferencia
     ErrorLabel: TLabel;
     SaveButton, CancelButton: TSuiteButton;
     constructor CreateQuestion(AOwner: TComponent; const ATaskCaption: string);
     constructor CreateAnswer(AOwner: TComponent; const ADecision: TAIDecision);
-    constructor CreateCheck(AOwner: TComponent; const ATaskText, AReason: string);
-    constructor CreateApproval(AOwner: TComponent; const AText: string);
   end;
 
 implementation
@@ -62,40 +58,6 @@ begin
   MainText := AddMemo(PJT('Resposta'), 70);
   Evidence := AddMemo(PJT('Evidência ou justificativa (opcional)'), 56);
   ApprovedBy := AddEdit(PJT('Quem aprovou'));
-  Finish;
-end;
-
-constructor TPJDecisionDialog.CreateCheck(AOwner: TComponent; const ATaskText, AReason: string);
-var I: TAIReviewImpact;
-begin
-  inherited CreateNew(AOwner);
-  Caption := PJT('MultiProject · Conferir tarefa');
-  FEmptyText := PJT('Escreva o que foi conferido.');
-  FY := 16;
-  AddLabel(AReason, 60);
-  AddLabel(ATaskText, 130);
-  AddLabel(PJT('A resposta muda esta tarefa?'), 20);
-  Impact := TComboBox.Create(Self);
-  Impact.Parent := Self;
-  Impact.Style := csDropDownList;
-  Impact.SetBounds(20, FY, 480, 28);
-  { sem escolha inicial: "sem impacto" precisa ser uma decisao, nao o padrao }
-  for I := Low(I) to High(I) do Impact.Items.Add(ReviewImpactCaption(I));
-  Impact.ItemIndex := -1;
-  Inc(FY, 38);
-  MainText := AddMemo(PJT('O que foi conferido e por quê'), 70);
-  Finish;
-end;
-
-constructor TPJDecisionDialog.CreateApproval(AOwner: TComponent; const AText: string);
-begin
-  inherited CreateNew(AOwner);
-  Caption := PJT('MultiProject · Aprovar revisão');
-  FY := 16;
-  MainText := AddMemo(PJT('Relatório da revisão'), 280);
-  MainText.Text := AText;
-  MainText.ReadOnly := True;
-  ApprovedBy := AddEdit(PJT('Quem aprova e libera o projeto'));
   Finish;
 end;
 
@@ -167,8 +129,6 @@ begin
   { campo obrigatorio vazio: avisa sem fechar, para nao perder o que foi escrito }
   if Trim(MainText.Text) = '' then
     ErrorLabel.Caption := FEmptyText
-  else if (Impact <> nil) and (Impact.ItemIndex < 0) then
-    ErrorLabel.Caption := PJT('Escolha se a resposta muda a tarefa.')
   else if (ApprovedBy <> nil) and (Trim(ApprovedBy.Text) = '') then
     ErrorLabel.Caption := PJT('Informe quem aprovou.')
   else

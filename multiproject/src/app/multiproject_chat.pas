@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -166,6 +166,7 @@ type
     OnSaveWord: TNotifyEvent;       // o Word da versao, para enviar a quem aprova
     OnPrepare: TNotifyEvent;        // aprovado: preparar as tarefas
     Sheets: TPJSheetPanel;          // cartao das tarefas e fichas
+    Review: TPJReviewPanel;         // cartao da revisao
     OnProof: function(out AFile: string): Boolean of object;   // comprovante, para teste
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
     destructor Destroy; override;
@@ -1056,7 +1057,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1463,6 +1464,7 @@ begin
         SendText(Format(PJT('Vamos com esta alternativa: %s'), [S]));
       end;
     'fichas': if Sheets <> nil then Sheets.CardPress(S);
+    'revisao': if Review <> nil then Review.CardPress(S);
     'documentar': if Assigned(OnWriteDoc) then OnWriteDoc(S = PJT('Escrever com a IA'));
     'documento': if Assigned(OnReadDoc) then OnReadDoc(Self);
     'assunto':
@@ -1642,7 +1644,7 @@ end;
 procedure TPJChatPanel.GoToLock;
 { constante com tipo: num "for in" direto sobre a lista, o FPC 3.2.2 corta os
   textos no tamanho do primeiro }
-const CARDS: array[0..7] of string = ('duvida', 'conflito', 'entendimento', 'parecer', 'avaliar', 'documento', 'documentar', 'fichas');
+const CARDS: array[0..8] of string = ('duvida', 'conflito', 'entendimento', 'parecer', 'avaliar', 'documento', 'documentar', 'fichas', 'revisao');
 var Id: string;
 begin
   Rebuild;

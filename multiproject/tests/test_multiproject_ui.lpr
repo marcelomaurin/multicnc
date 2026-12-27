@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Menus, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, aitasksheet, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, multiproject_revpanel, multiproject_repactdlg, multiproject_servo_sample, aitasksheet, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -626,7 +626,7 @@ end;
 type
   { preenche a tela de duvida: primeiro grava vazio, depois completo }
   TDecisionAnswer = class
-    What: Integer;       // 0 duvida, 1 resposta, 2 conferir, 3 aprovar
+    What: Integer;       // 0 duvida, 1 resposta
     Refused: Boolean;
     Step: Integer;
     procedure Tick(Sender: TObject);
@@ -651,8 +651,6 @@ begin
       case What of
         0: begin D.MainText.Text := 'Qual a temperatura máxima da carcaça?'; D.Origin.Text := 'Marcelo'; end;
         1: begin D.MainText.Text := '60 °C'; D.Evidence.Text := 'Ficha do PETG'; D.ApprovedBy.Text := 'Marcelo'; end;
-        2: begin D.Impact.ItemIndex := 0; D.MainText.Text := 'Não depende da temperatura'; end;
-        3: D.ApprovedBy.Text := 'Marcelo';
       end;
       if ShotPrefix <> '' then Shot('1' + IntToStr(What) + '_tela');
       D.SaveButton.Click;
@@ -683,8 +681,6 @@ begin
     case AWhat of
       0: F.DecisionAddClick(nil);
       1: F.DecisionResolveClick(nil);
-      2: F.ReviewCheckClick(nil);
-      3: F.ReviewApproveClick(nil);
     end;
     Check(A.Refused, 'campo vazio avisa sem fechar a tela');
   finally T.Free; A.Free; end;
@@ -1540,8 +1536,11 @@ begin
   F.ShowStep(5); F.ChatTab := False; F.ShowView(F.CurrentView); Pump;
   Check(not F.DecisionResolveButton.Enabled, 'resolvida nao pode ser respondida de novo');
   N := Length(PJReviewPending(F.Doc));
-  AnswerDecision(2);
-  Check(Length(PJReviewPending(F.Doc)) = N - 1, 'botao confere a proxima');
+  F.ReviewCheckButton.Click; Pump;
+  Check(F.ReviewPanel.IsVisible and (F.ReviewPanel.Current = PJReviewPending(F.Doc)[0]), 'o botao da etapa 6 abre a revisao no centro');
+  F.ReviewPanel.Button(raNone).Click; Pump; F.Chat.Input.Text := 'Não depende da temperatura'; F.Chat.Send; Pump;
+  Check(Length(PJReviewPending(F.Doc)) = N - 1, 'sem IA, a pessoa diz por que nao muda: ' + F.StatusText);
+  F.ShowStep(5); F.ChatTab := False; F.ShowView(F.CurrentView); Pump;
   Check(F.ReviewSnapshotButton.Enabled and (Pos('Revisão A', F.ReviewCombo.Text) = 1), 'versao anterior oferecida: ' + F.ReviewCombo.Text);
   Check(not F.ReviewApproveButton.Enabled, 'aprovar apagado enquanto falta conferir');
   F.PagesScrollForTest(5);
@@ -1550,7 +1549,7 @@ begin
     if not PJReviewCheck(F.Doc, PJReviewPending(F.Doc)[0], ariNone, 'conferida', Why) then Break;
   F.RefreshAll; Pump;
   Check(F.ReviewApproveButton.Enabled and not F.ReviewCheckButton.Enabled, 'tudo conferido acende o aprovar');
-  AnswerDecision(3);
+  F.Doc.Author := 'Marcelo'; F.ReviewApproveButton.Click; Pump;
   Check(F.Doc.DecisionLock = F.Doc.DocumentLock, 'depois da revisao, so falta a documentacao'); Document;
   Check((F.Doc.DecisionLock = '') and (F.Doc.Revision = 'B'), 'aprovacao libera na revisao B: ' + F.StatusText);
   { no manual, as janelas da etapa 6 continuam }
@@ -1560,6 +1559,124 @@ begin
   F.DecisionList.ItemIndex := 0;
   AnswerDecision(1);
   Check(Pos('Ficha do PETG', F.DecisionMemo.Text) > 0, 'manual: resposta e evidencia');
+end;
+
+type
+  { a tela Mudar..., respondida pelo teste }
+  TChanger = class
+    Seen: string;
+    Bad: Boolean;
+    function Edit(var AItem: TAIReviewItem; const AError: string): Boolean;
+  end;
+
+function TChanger.Edit(var AItem: TAIReviewItem; const AError: string): Boolean;
+var D: TPJRepactDialog;
+begin
+  D := TPJRepactDialog.CreateFor(F, F.Doc, AItem, AError);
+  try
+    D.Show; Pump;
+    Seen := D.Grid.Cells[1, D.RowOf('spec', 'Largura')] + '|' + D.Grid.Cells[2, D.RowOf('spec', 'Largura')];
+    D.Note.Text := ''; D.SaveButton.Click; Bad := (D.ModalResult = mrNone) and (D.ErrorLabel.Caption <> '');
+    D.Note.Text := 'Folga de 1 mm para colar.'; D.Grid.Cells[2, D.RowOf('spec', 'Largura')] := '21 mm';
+    if ShotPrefix <> '' then Shot('105_mudar');
+    AItem := D.Collect; Result := True;
+  finally D.Free; end;
+end;
+
+procedure TestReview;
+var R: TPJReviewPanel; K, N: Integer; S: string; Ch: TChanger; Op: TAIFeasibilityOpinion;
+
+  function Card: string;
+  begin
+    F.Chat.Rebuild; K := F.Chat.View.IndexOfId('revisao');
+    if K < 0 then Exit('');
+    Result := F.Chat.View.Item(K).Title + LineEnding + F.Chat.View.Item(K).Text; N := Length(F.Chat.View.Item(K).Buttons);
+  end;
+
+  procedure Key(AKey: Word);
+  begin
+    R.Table.Press(AKey, []); Pump;
+  end;
+
+  function Now_: string;
+  var I: Integer;
+  begin
+    Result := '';
+    for I := 0 to R.RowCount - 1 do if R.Row(I).Kind = rkNow then Result := R.RowText(I);
+  end;
+
+  function Fit: Boolean;
+  var A: TPJReviewAct; B: TPJReviewSideAct;
+  begin
+    Result := True;
+    for A := Low(A) to High(A) do
+      if R.Button(A).IsVisible and ((PJButtonNeeds(R.Button(A), False) > R.Button(A).Width + 10) or (R.Button(A).Left + R.Button(A).Width > R.Table.Width) or (R.Button(A).Top + R.Button(A).Height > R.Table.NowBottom)) then Result := False;
+    for B := Low(B) to High(B) do
+      if R.Side.Button(B).IsVisible and (PJButtonNeeds(R.Side.Button(B), False) > R.Side.Button(B).Width + 10) then Result := False;
+  end;
+
+begin
+  R := F.ReviewPanel; Ch := TChanger.Create;
+  F.Doc.Modified := False; F.NewProject(pmAssisted); BuildServoArm(F.Doc); FillSurvey;
+  Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'x'; Op.AssessedBy := 'M'; Op.AcceptedBy := 'M'; F.Doc.AddFeasibility(Op, S);
+  AnswerServo(F.Doc); F.RefreshAll; F.ShowChat; Pump;
+  Check((Pos('São 9 atividades', Card) > 0) and (N = 1), 'antes de propor: ' + Card); Shot('100_revisao_comeco');
+  ProposeServo(F.Doc); F.RefreshAll; Pump;
+  Check(Pos('Isso atinge 3 de 9 atividades. Vamos conferir?', Card) > 0, 'cartao diz quantas: ' + Card); Shot('101_revisao_cartao');
+  F.Chat.View.PressButton(K, 0); Pump;
+  Check(R.IsVisible and R.Side.IsVisible and not F.Gantt.IsVisible and (R.RowCount = 9) and (R.Current = 'T-0001'), 'abre no centro');
+  Check((R.Button(raAccept).Caption = 'Conferi') and Fit, 'a que nao muda so se confere: ' + Now_); Shot('102_revisao_primeira');
+  { tarefa nao muda por fora }
+  S := F.Doc[3].Name; F.SelectTask('T-0004'); K := F.Doc.Count; F.InsertClickForTest; F.IndentClickForTest; F.TName.Text := 'x'; F.TaskApplyForTest; Pump;
+  Check((F.Doc.Count = K) and (F.Doc[3].Name = S) and (Pos('revisão aberta', F.StatusText) > 0), 'tarefa nao muda por fora da revisao: ' + F.StatusText);
+  R.Open; Pump;
+  R.Button(raAccept).Click; Pump;
+  Check((R.Current = 'T-0002') and (Pos('Faltam 8', F.StatusText) > 0), 'passa para a proxima: ' + F.StatusText);
+  Check((Pos('~12,4~ *14,4 mm*', Now_) > 0) and (Pos('~4h~ *5h*', Now_) > 0), 'antes riscado, depois em negrito: ' + Now_);
+  Shot('103_revisao_ajuste'); R.Button(raAccept).Click; Pump;
+  Check((R.Current = 'T-0003') and (F.Doc.FindTask('T-0002').TechValue('Alojamento') = '12,4'), 'o projeto ainda nao mudou');
+  Check(not R.Button(raAccept).Visible and R.Button(raProject).Visible and R.Button(raOther).Visible and Fit, 'pronta e paga: pergunta quem paga: ' + Now_); Shot('104_revisao_quem_paga');
+  Key(VK_RETURN); Check(R.Current = 'T-0003', 'Enter nao escolhe quem paga');
+  { discordar: o motivo, e depois a escolha }
+  R.Button(raDisagree).Click; Pump; Check(F.Chat.IsVisible and R.IsVisible, 'o motivo se escreve ao lado');
+  F.Chat.Input.Text := 'A antiga ainda serve.'; F.Chat.Send; Pump;
+  Check((R.Current = 'T-0003') and R.Button(raKeep).Visible and not R.Button(raRedo).Visible and (Pos('A antiga ainda serve', Now_) > 0) and Fit, 'sem IA: deixar ou mudar: ' + Now_); Shot('106_revisao_discordo');
+  { mudar }
+  R.OnEdit := @Ch.Edit; R.Button(raChange).Click; Pump;
+  Check(Ch.Bad and (Ch.Seen = '18 mm|20 mm'), 'mostra hoje e a proposta: ' + Ch.Seen);
+  Check((R.Current = 'T-0003') and (Pos('*21 mm*', Now_) > 0) and R.Button(raProject).Visible, 'mudada, falta quem paga: ' + F.StatusText);
+  R.Button(raProject).Click; Pump;
+  Check((R.Current = 'T-0004') and (Pos('*21 mm*', R.RowText(2)) > 0) and (Pos('mudada', R.RowText(2)) > 0), 'mudada pela pessoa: ' + R.RowText(2));
+  { voltar uma, pela seta }
+  R.Table.SetFocus; Key(VK_UP); Check(R.Current = 'T-0003', 'seta para cima volta: ' + R.Current);
+  Check(Pos('21 mm', Now_) > 0, 'e guarda o que foi decidido: ' + Now_);
+  R.Button(raProject).Click; Pump; Key(VK_RETURN); Check(R.Current = 'T-0005', 'Enter aceita');
+  { as que nao mudam, juntas, cada motivo a vista; depois de voltar, uma por uma }
+  Check((R.Current = 'T-0005') and R.Button(raAccept).Visible, 'depois de voltar, uma por uma');
+  R.ProjectOpened; Pump;
+  Check(R.Button(raSame).Visible and (R.Button(raSame).Caption = 'Conferi as 5') and (Pos('mesma', Now_) > 0) and (Pos('conector', Now_) > 0), 'cinco seguidas, com os motivos: ' + Now_); Shot('107_revisao_juntas');
+  { duvida nova no meio }
+  F.Doc.AddDecision('O parafuso serve?', 'Marcelo', 'T-0005', S); F.RefreshAll; Pump;
+  Check(not R.Button(raSame).Visible and not R.Side.Button(sdApprove).Visible and (Pos('recomeça', R.Side.BodyText) > 0), 'duvida nova para: ' + R.Side.BodyText);
+  F.Doc.ResolveDecision(F.Doc.Decisions[1].Id, 'Serve', '', 'Marcelo', S); F.RefreshAll; Pump;
+  Check((R.Current = 'T-0001') and (Pos('você tinha aceitado', Now_) > 0) and (Pos('O parafuso serve?', R.QuestionText) > 0), 'recomeca com o que ja foi decidido: ' + Now_); Shot('108_revisao_recomeca');
+  while R.Current <> '' do
+  begin
+    S := R.Current;
+    { as que nao tinham sido decididas pedem proposta nova: a resposta mudou }
+    if R.Button(raNone).Visible then begin ProposeServo(F.Doc); F.RefreshAll; Pump; end;
+    if R.Button(raSame).Visible then R.Button(raSame).Click else if R.Button(raAccept).Visible then R.Button(raAccept).Click else R.Button(raProject).Click;
+    Pump; if R.Current = S then Break;
+  end;
+  Check((R.Current = '') and R.Side.Button(sdApprove).Enabled and (Pos('15/01/2029', R.Side.CellText(1, 1)) > 0) and (R.Side.CellText(3, 2) = '1'), 'terminada: ' + R.Side.CellText(1, 1) + ' ' + R.Side.CellText(1, 2) + ' ' + R.Side.CellText(2, 2) + F.StatusText);
+  Shot('109_revisao_pronta'); F.SetBounds(0, 0, PJPx(1024), PJPx(700)); Pump; Shot('110_revisao_1024'); F.SetBounds(0, 0, PJPx(1360), PJPx(860));
+  F.ShowChat; Pump; Check((Pos('Tudo conferido', Card) > 0) and (Pos('Custo: de', Card) > 0), 'cartao com antes e depois: ' + Card); Shot('111_revisao_cartao_pronta');
+  F.Chat.View.PressButton(K, 0); Pump;
+  Check((F.Doc.Reviews.ActiveIndex < 0) and (F.Doc.FindTask('T-0002').TechValue('Alojamento') = '14,4') and (F.Doc.FindTask('T-0003').TechValue('Largura') = '21'), 'aprovar aplica: ' + F.StatusText);
+  Check((F.Doc.FindTask('T-0003').State = tsOutdated) and (Pos('Continuo de onde parei: T-0003', Card) > 0) and F.Chat.IsVisible, 'diz de onde continua: ' + Card); Shot('112_revisao_aprovada');
+  F.Doc.Undo; Check(F.Doc.Reviews.ActiveIndex >= 0, 'um desfazer volta tudo'); F.Doc.Redo;
+  F.Doc.Modified := False; F.NewProject(pmManual); Pump; Check(not R.IsVisible and not R.Side.IsVisible, 'Tradicional nao mostra a revisao');
+  R.OnEdit := nil; Ch.Free;
 end;
 
 procedure TestLayout;
@@ -1708,6 +1825,7 @@ begin
   TestSheets;
   TestFeasibilityUI;
   TestDecisions;
+  TestReview;
   TestButtonTexts;
   TestLayout;
   { fechar a janela principal encerra o aplicativo }

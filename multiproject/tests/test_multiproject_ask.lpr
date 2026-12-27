@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel;
+  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel, multiproject_revpanel, multiproject_review, multiproject_servo_sample;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -467,6 +467,61 @@ begin
   Check(Ended(40000) and (F.Doc.Decisions.OpenCount = 1) and (State('T-0001') = shReady) and (F.Doc[1].Sheet.WrittenAt = 0), 'duvida para a escrita: ' + F.Doc.DecisionLock);
 end;
 
+{ MA10: propor, discordar e refazer uma, falha, resposta incompleta, nada muda }
+procedure TestReview;
+var R: TPJReviewPanel; S: string; N, Undo: Integer;
+
+  function Ended(Ms: Integer): Boolean;
+  var T: QWord;
+  begin
+    T := GetTickCount64; while R.Running and (GetTickCount64 - T < Ms) do Pump(20);
+    Result := not R.Running and not F.Asker.Busy; Pump(60);
+  end;
+
+  function Card: string;
+  var K: Integer;
+  begin
+    F.Chat.Rebuild; K := F.Chat.View.IndexOfId('revisao');
+    if K < 0 then Result := '' else Result := F.Chat.View.Item(K).Title + ' ' + F.Chat.View.Item(K).Text + ' ' + F.Chat.View.Item(K).Detail;
+  end;
+
+  function Press(const ACaption: string): Boolean;
+  var K, B: Integer;
+  begin
+    Result := False; F.Chat.Rebuild; K := F.Chat.View.IndexOfId('revisao');
+    if K < 0 then Exit;
+    for B := 0 to High(F.Chat.View.Item(K).Buttons) do
+      if F.Chat.View.Item(K).Buttons[B] = ACaption then begin F.Chat.View.PressButton(K, B); Exit(True); end;
+  end;
+
+begin
+  F.Doc.Modified := False; F.NewProject(pmAssisted); R := F.ReviewPanel; BuildServoArm(F.Doc); AnswerServo(F.Doc);
+  Use('lento5'); F.RefreshAll; F.ShowChat; Pump(60);
+  Check((Pos('lento5', Card) > 0) and not F.Asker.Busy, 'diz para onde vai antes de enviar: ' + Card);
+  Check(Press('Preparar a revisão') and R.Running and R.IsVisible and not R.CanAct, 'um pedido so, com o andamento a vista'); Pump(300); Shot('revisao_preparando');
+  { cancelar nao deixa nada pela metade }
+  Check(Press('Cancelar') and not R.Running and not F.Asker.Busy and (Length(F.Doc.Reviews[0].Proposals) = 0), 'cancelar');
+  Use('bom'); Undo := Length(F.Doc.Reviews[0].Items); R.Propose;
+  Check(Ended(20000) and (Length(F.Doc.Reviews[0].Proposals) = 9) and (Pos('Isso atinge 3 de 9', Card) > 0), 'as nove propostas: ' + F.StatusText + Card);
+  Check((Length(F.Doc.Reviews[0].Items) = Undo) and (F.Doc.FindTask('T-0002').TechValue('Alojamento') = '12,4'), 'proposta nao decide nem muda o projeto'); Shot('revisao_proposta');
+  R.Accept; R.Accept; Check(R.Current = 'T-0003', 'duas aceitas');
+  { discordar: refaz so esta, com o que a pessoa disse }
+  R.Button(raDisagree).Click; F.Chat.Input.Text := 'Quero 19 mm, com folga no servo.'; F.Chat.Send; Pump(60);
+  Check(R.Button(raRedo).Visible and R.Button(raKeep).Visible, 'com IA oferece refazer'); Shot('revisao_discordo');
+  R.Button(raRedo).Click; Check(R.Running, 'refazendo');
+  Check(Ended(20000) and (R.Current = 'T-0003') and (Pos('*19 mm*', R.RowText(2)) > 0) and (Pos('com folga no servo', R.RowText(2)) > 0) and R.Button(raProject).Visible, 'proposta nova so dela: ' + R.RowText(2));
+  Check((Length(F.Doc.Reviews[0].Items) = 2) and (Pos('*20,2 mm*', R.RowText(3)) = 0), 'o resto fica'); Shot('revisao_refeita');
+  { duvida nova: as decididas voltam como proposta, as outras pedem de novo }
+  F.Doc.AddDecision('E o parafuso?', 'Marcelo', 'T-0005', S); F.Doc.ResolveDecision('D-0002', 'O mesmo', '', 'Marcelo', S); F.RefreshAll;
+  { a rede falha, e a resposta incompleta nao entra }
+  Use('erro500'); R.Propose; Check(Ended(30000) and (R.Side.Ask.Mode = pmFailed) and (Pos('guardado', R.Side.Ask.Text) > 0), 'falha diz e guarda: ' + R.Side.Ask.Text); Shot('revisao_falha');
+  Check(Pos('500', Card) + Length(Card) > 10, 'a conversa mostra a falha'); N := Length(F.Doc.Reviews[1].Proposals);
+  Use('esquece'); R.Side.Ask.Clear; R.Propose; Check(Ended(40000) and (Length(F.Doc.Reviews[1].Proposals) = N) and (R.Side.Ask.Mode = pmFailed), 'faltando uma, nao entra nenhuma: ' + R.Side.Ask.Text);
+  { nada muda: mesmo assim uma a uma ou as seguidas, nunca sem olhar }
+  Use('nada'); R.Side.Ask.Clear; R.Propose; Check(Ended(20000) and (Pos('Nenhuma das 9', Card) > 0) and (R.Current = 'T-0001'), 'nada muda: ' + Card); Shot('revisao_nada');
+  Use('');
+end;
+
 procedure TScript.Advice(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
@@ -595,6 +650,7 @@ begin
   TestCongruence;
   TestProjectDoc;
   TestSheets;
+  TestReview;
   TestDialogs;
   TestDraw;
   TestLanguage;

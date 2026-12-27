@@ -612,4 +612,5 @@ Pendências da fase 7 (levantadas em 26/10):
 - **MA06 entregue em 27/12/2026** (contradições por conta e por leitura da IA, resolvidas na conversa): [entrega](tarefas/entregas/MA06/ENTREGA.md).
 - **MA07 entregue em 27/12/2026** (documentação com versões, texto da IA conferido, Word): [entrega](tarefas/entregas/MA07/ENTREGA.md).
 - **MA08 entregue em 27/12/2026** (aprovação opcional: pedido, espera, resposta informada, regras): [entrega](tarefas/entregas/MA08/ENTREGA.md).
-- **MA09 entregue em 27/12/2026** (lista com requisitos, ficha de 14 partes escrita uma por vez e conferida, exemplo do motor DC): [entrega](tarefas/entregas/MA09/ENTREGA.md). Próxima: MA10.
+- **MA09 entregue em 27/12/2026** (lista com requisitos, ficha de 14 partes escrita uma por vez e conferida, exemplo do motor DC): [entrega](tarefas/entregas/MA09/ENTREGA.md).
+- **MA10 entregue em 27/12/2026** (revisão uma atividade por vez, com antes e depois, rascunho até aprovar, quem paga para refazer): [entrega](tarefas/entregas/MA10/ENTREGA.md). Próxima: MA11.

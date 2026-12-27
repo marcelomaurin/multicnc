@@ -20,7 +20,7 @@ uses
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
-  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, aitasksheet, multiproject_approval, aiapprovallog, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
+  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, multiproject_revpanel, multiproject_repactdlg, aiprojectduration, aitaskgraph, aitasksheet, multiproject_approval, aiapprovallog, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -622,6 +622,86 @@ begin
   D.Open(''); PJAnswerQuestion(F.Doc, T, 0, '~', '~'); PJReadByPerson(F.Doc, T, '~'); Card('fim');
 end;
 
+{ MA10: a revisao em cada estado, com todos os campos que mudam }
+procedure ScanReview;
+var R: TPJReviewPanel; Why, Cfg: string; I: Integer; T: TPJTask; It: TAIReviewItem; L: TStringList; Rl: TAIApprovalRules;
+
+  procedure Look(const What: string);
+  var I, N: Integer; M: TAIChatItem; A: TPJReviewAct; B: TPJReviewSideAct;
+  begin
+    F.RefreshAll; R.Open; Pump;
+    for I := 0 to R.RowCount - 1 do CheckText('revisao ' + What, R.RowText(I));
+    CheckText('revisao ' + What, R.QuestionText); CheckText('revisao ' + What, R.Side.BodyText); CheckText('revisao ' + What, R.Side.NoteText); CheckText('estado', F.StatusText);
+    for I := 0 to 4 do for N := 0 to 2 do CheckText('antes e depois', R.Side.CellText(I, N));
+    if R.Card(M) then
+    begin
+      CheckText('cartao ' + What, M.Title); CheckText('cartao ' + What, M.Text); CheckText('cartao ' + What, M.Detail); CheckText('cartao ' + What, M.Badge);
+      for I := 0 to High(M.Buttons) do CheckText('cartao ' + What, M.Buttons[I]);
+    end;
+    for A := Low(A) to High(A) do
+      if R.Button(A).IsVisible then Check(PJButtonNeeds(R.Button(A), False) <= R.Button(A).Width + 10, Format('%s botao da revisao cortado: %s (%d)', [LangName, R.Button(A).Caption, R.Button(A).Width]));
+    for B := Low(B) to High(B) do
+      if R.Side.Button(B).IsVisible then Check(PJButtonNeeds(R.Side.Button(B), False) <= R.Side.Button(B).Width + 10, LangName + ' botao da coluna cortado: ' + R.Side.Button(B).Caption);
+    ScanControl('revisao ' + What, F);
+    CheckText('relatorio', PJReviewText(F.Doc));
+    if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then Shot(LangName + '_revisao_' + What);
+  end;
+  procedure Propose(const ARef: string; AImpact: TAIReviewImpact; const AChanges: TAIReviewChanges);
+  begin
+    It := Default(TAIReviewItem); It.Ref := ARef; It.Impact := AImpact; It.Note := '~'; It.By := '~'; It.Changes := AChanges; F.Doc.Reviews.Propose(It);
+  end;
+  procedure Doubt;
+  begin
+    F.Doc.AddDecision('~', '~', 'T-0001', Why); F.RefreshAll; Look('parada');
+    F.Doc.ResolveDecision(F.Doc.Decisions[F.Doc.Decisions.Count - 1].Id, '~', '~', '~', Why);
+  end;
+
+begin
+  F.Doc.Modified := False; F.NewProject(pmAssisted); R := F.ReviewPanel; F.Doc.Name := '~'; F.Doc.Author := '~'; F.Doc.Revision := 'A'; Look('nenhuma');
+  for I := 1 to 6 do
+  begin
+    T := F.Doc.AddTask('', tkPart, '~', '~'); T.AddTechItem('~', '1', 'mm'); T.AddCriterion('CA-01', '~'); T.FixedCost := 5; F.Doc.SetDurationText(T.Id, '4h', Why);
+    if I > 1 then F.Doc.SetPredecessorsText(T.Id, F.Doc[I - 2].Id, Why); if I < 3 then T.State := tsDone;
+  end;
+  F.Doc.AddDecision('~', '~', 'T-0001', Why); F.Doc.ResolveDecision('D-0001', '~', '~', '~', Why);
+  Look('comeco'); R.Button(raNone).Click; CheckText('campo', F.Chat.EditingLabel); F.Chat.CancelEdit;
+  Propose('T-0001', ariInvalid, [AIReviewChange('spec', '~', '1', '2', 'mm'), AIReviewChange('duration', '', '4h', '8h'), AIReviewChange('cost', '', '5', '9')]);
+  Propose('T-0002', ariNone, nil);
+  Propose('T-0003', ariAdjust, [AIReviewChange('criterion', 'CA-01', '~', '~~'), AIReviewChange('summary', '', '~', '~~'), AIReviewChange('predecessors', '', 'T-0002', 'T-0001'),
+    AIReviewChange('new_task', '~', '', '{"kind":"part","summary":"~","duration":"2h","after":["T-0002"],"before":["T-0004"]}'), AIReviewChange('spec', '~', '1', '', 'mm')]);
+  Propose('T-0004', ariAdjust, [AIReviewChange('cancel', '', '', 'yes')]);
+  Propose('T-0005', ariNone, nil); Propose('T-0006', ariNone, nil);
+  Look('paga'); R.Button(raDisagree).Click; CheckText('campo', F.Chat.EditingLabel); F.Chat.Input.Text := '~'; F.Chat.Send; Look('discorda'); R.Button(raKeep).Click; Look('recusada');
+  R.Back; CheckText('estado', F.StatusText); R.Accept('other'); R.Accept; Look('campos'); R.Accept; Look('retirar');
+  Doubt; Look('antes_aceita'); R.Button(raDisagree).Click; F.Chat.Input.Text := '~'; F.Chat.Send; R.Button(raKeep).Click; Doubt; Look('antes_recusada');
+  while R.Current <> '' do
+  begin
+    Why := R.Current;
+    if not R.HasProposal then for I := 4 to 6 do Propose('T-000' + IntToStr(I), ariNone, nil);
+    F.RefreshAll;
+    if R.Button(raSame).Visible then begin Look('juntas'); R.ConfirmSame; end else if R.Button(raProject).Visible then R.Accept('project') else R.Accept;
+    CheckText('estado', F.StatusText); if R.Current = Why then Break;
+  end;
+  Check(R.Current = '', LangName + ' revisao ate o fim: ' + F.StatusText); Look('pronta');
+  { quem pode mudar vai para o aprovador }
+  Rl := F.Doc.Approval.Rules; SetLength(Rl.Approvers, 1); Rl.Approvers[0] := Default(TAIApprover); Rl.Approvers[0].Id := 'AP-01'; Rl.Approvers[0].Name := '~'; Rl.Need := aanNeeded;
+  F.Doc.Approval.SetRules(Rl, '~', Now, Why); Look('aprovador');
+  { com IA mudam os botoes }
+  R.Back; Cfg := GetTempDir(False) + 'mp_i18n_ia.ini'; L := TStringList.Create;
+  L.Text := '[LLM]'#10'Provider=OpenAI-compatible'#10'Model=~'#10'Token=x'#10'URL=http://127.0.0.1:9/v1/chat/completions'; L.SaveToFile(Cfg); L.Free;
+  PJAIConfigFile := Cfg; Look('com_ia'); PJAIConfigFile := '-'; DeleteFile(Cfg);
+  R.Accept; R.Approve; CheckText('estado', F.StatusText); F.InsertClickForTest;
+  Check(F.Doc.Reviews.ActiveIndex < 0, LangName + ' aprovada: ' + F.StatusText); Look('aprovada');
+  { a tela Mudar }
+  It := Default(TAIReviewItem); It.Ref := 'T-0005'; Peek.Name := 'mudar';
+  with TPJRepactDialog.CreateFor(F, F.Doc, It, '') do
+  try
+    Show; Pump; SaveButton.Click; CheckText('mudar', ErrorLabel.Caption); ScanControl('mudar', TControl(Grid.Parent));
+    Note.Text := '~'; Impact.ItemIndex := 0; Grid.Cells[2, 1] := '9h'; SaveButton.Click; CheckText('mudar', ErrorLabel.Caption);
+    if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then Shot(LangName + '_mudar');
+  finally Free; end;
+end;
+
 { MA07: cartoes, folha, coluna da direita e versoes }
 procedure ScanDocument;
 const WAYS: array[0..3] of string = ('por mensagem', 'por e-mail', 'por telefone', 'pessoalmente');
@@ -708,6 +788,7 @@ begin
   H.Decision := aadApproved; H.Reason := ''; PJRecordAnswer(F.Doc, H, Why); H.Approver := F.Doc.Approval.Rules.Approvers[0].Id; PJRecordAnswer(F.Doc, H, Why);
   Check(F.Doc.DecisionLock = '', LangName + ' aprovada: ' + F.Doc.DecisionLock); Card('preparar'); Sheet('aprovada');
   ScanSheets;
+  ScanReview;
 end;
 
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }
@@ -876,8 +957,6 @@ begin
   CheckText('sobre', PJT('Sobre o MultiProject') + F.AboutText);
   Dialog('duvida', TPJDecisionDialog.CreateQuestion(F, 'T-0002'));
   Dialog('resposta', TPJDecisionDialog.CreateAnswer(F, F.Doc.Decisions[0]));
-  Dialog('conferir', TPJDecisionDialog.CreateCheck(F, 'T-0002', ''));
-  Dialog('aprovar', TPJDecisionDialog.CreateApproval(F, PJReviewText(F.Doc)));
   Peek.Name := 'ia'; Peek.Seen := False;
   PJConfigureAI(F);
   Check(Peek.Seen, LangName + ' dialogo configurar IA');

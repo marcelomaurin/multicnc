@@ -99,8 +99,29 @@ def releitura(prompt, modelo):
     tid = re.search(r'"task":"(T-\d+)"', prompt)[1]
     return {"format": "MultiProject.AISheetReview", "schema_version": 1, "task": tid, "questions": []}
 
+# ---- MA10: o servo 2 mm mais largo muda tres pecas
+MUDA = {"T-0002": ("adjust", "O servo entra neste alojamento.", ("Alojamento", "14,4"), "5h"),
+        "T-0003": ("redo", "A peca impressa nao serve.", ("Largura", "20"), "7h"),
+        "T-0004": ("adjust", "Prende no antebraco.", ("Encaixe", "20,2"), "4h")}
+
+def repacto(prompt, modelo):
+    dados = json.JSONDecoder().raw_decode(prompt[prompt.index("DADOS:") + 6:].lstrip())[0]
+    itens = []
+    for t in dados["tasks"]:
+        m = None if modelo == "nada" else MUDA.get(t["id"])
+        if not m:
+            itens.append({"task": t["id"], "impact": "none", "reason": "Nao encosta no servo: " + t["name"], "changes": []}); continue
+        medida = next(s for s in t["spec"] if s["name"] == m[2][0])
+        motivo = m[1] + (" Pedido: " + dados["wish"] if "wish" in dados else "")
+        itens.append({"task": t["id"], "impact": m[0], "reason": motivo, "changes": [
+            {"field": "spec", "name": m[2][0], "old": medida["value"], "new": "19" if "wish" in dados else m[2][1], "unit": "mm"},
+            {"field": "duration", "old": t["duration"], "new": m[3]}]})
+    if modelo == "esquece": itens.pop()
+    return {"format": "MultiProject.AIReview", "schema_version": 1, "review": re.search(r'"review":"([^"]*)"', prompt)[1], "items": itens}
+
 def certa(prompt, modelo=""):
     if '"MultiProject.AITaskList"' in prompt: return lista()
+    if '"MultiProject.AIReview"' in prompt: return repacto(prompt, modelo)
     if '"MultiProject.AISheetReview"' in prompt: return releitura(prompt, modelo)
     if '"MultiProject.AISheet"' in prompt: return ficha(prompt, modelo)
     if "MultiProject.AIChapter" in prompt: return capitulo(prompt, modelo)

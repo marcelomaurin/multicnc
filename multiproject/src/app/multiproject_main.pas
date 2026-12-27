@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -282,13 +282,14 @@ type
     OnDocSaveAs: TPJSaveAs;        // para teste
     DocPanel: TPJDocPanel;
     SheetPanel: TPJSheetPanel;     // fichas das tarefas (MA09)
+    ReviewPanel: TPJReviewPanel;   // a revisao, uma atividade por vez (MA10)
     FTaskTips: TLabel;
     TaskSheetButton, PauseButton: TSuiteButton;     // a IA escrevendo fichas
     Asker: TPJAsker;
     AskPanel: TPJAskPanel;
     { conversa: um painel so, no centro ou ao lado (so no assistido) }
     Chat: TPJChatPanel;
-    ChatPlace: (cpSide, cpCenter, cpDoc, cpSheet);
+    ChatPlace: (cpSide, cpCenter, cpDoc, cpSheet, cpReview);
     ChatTab: Boolean;                         // ao lado: conversa ou propriedades
     ChatButton, TabChat, TabProps, TabWide: TSuiteButton;
     AIProjectButton: TSuiteButton;   // no manual, no lugar da Conversa: comeca um projeto assistido
@@ -399,6 +400,9 @@ type
     procedure DecisionAddClick(Sender: TObject);
     procedure DecisionResolveClick(Sender: TObject);
     procedure ReviewCheckClick(Sender: TObject);
+    procedure ReviewShow(Sender: TObject);
+    procedure ReviewApproved(Sender: TObject);
+    function InReview: Boolean;
     procedure ReviewApproveClick(Sender: TObject);
     procedure ReviewSnapshotClick(Sender: TObject);
     procedure FeasibilityClick(Sender: TObject);
@@ -672,6 +676,13 @@ begin
   SheetPanel.OnTalk := @DocTalk; SheetPanel.OnOrigin := @DocOrigin; SheetPanel.OnStatus := @DocStatus; SheetPanel.OnAsk := @SheetAsk;
   SheetPanel.Side.Ask.OnConfigure := @ConfigureAIClick; SheetPanel.Side.Ask.OnRetry := @SheetPanel.Retry;
   Chat.Sheets := SheetPanel;
+  ReviewPanel := TPJReviewPanel.CreateFor(Self, Doc, Asker);
+  ReviewPanel.Visible := False; ReviewPanel.Parent := WorkPanel; ReviewPanel.Align := alClient;
+  ReviewPanel.Side.Visible := False; ReviewPanel.Side.Parent := RightPanel; ReviewPanel.Side.Align := alClient;
+  ReviewPanel.OnChanged := @ChatChanged; ReviewPanel.OnShow := @ReviewShow; ReviewPanel.OnConsent := @Consent; ReviewPanel.OnApproved := @ReviewApproved;
+  ReviewPanel.OnTalk := @DocTalk; ReviewPanel.OnStatus := @DocStatus; ReviewPanel.OnAsk := @SheetAsk;
+  ReviewPanel.Side.Ask.OnConfigure := @ConfigureAIClick; ReviewPanel.Side.Ask.OnRetry := @ReviewPanel.Retry;
+  Chat.Review := ReviewPanel;
   AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
@@ -1158,54 +1169,37 @@ begin
 end;
 
 procedure TMultiProjectForm.ReviewCheckClick(Sender: TObject);
-var F: TPJDecisionDialog; L: TPJStrings; T: TPJTask; C: TAIReviewCycle; Reason, Info, Err: string;
-  D, I: Integer; Done: Boolean;
 begin
-  if Doc.Decisions.OpenCount > 0 then begin SetStatus(Doc.DecisionLock, 2); Exit; end;
-  L := PJReviewPending(Doc);
-  if Length(L) = 0 then begin SetStatus(PJT('Nenhuma tarefa para conferir.'), 2); Exit; end;
-  T := Doc.FindTask(L[0]);
-  SelectTask(T.Id);
-  C := Doc.Reviews[Doc.Reviews.ActiveIndex];
-  Reason := C.Reason; D := Doc.Decisions.IndexOf(C.Reason);
-  if D >= 0 then Reason := Reason + ': ' + Doc.Decisions[D].Question + LineEnding + Format(PJT('Resposta: %s'), [Doc.Decisions[D].Answer]);
-  Info := T.Id + ' ' + T.Name + '  (' + StateCaption(T.State) + ')' + LineEnding + T.ShortDesc;
-  for I := 0 to High(T.TechItems) do
-    if I < 4 then Info := Info + LineEnding + T.TechItems[I].Key + ': ' + T.TechItems[I].Value + ' ' + T.TechItems[I].UnitName;
-  F := TPJDecisionDialog.CreateCheck(Self, Info, Reason);
-  try
-    if F.ShowModal <> mrOK then Exit;
-    Done := PJReviewCheck(Doc, T.Id, TAIReviewImpact(F.Impact.ItemIndex), F.MainText.Text, Err);
-  finally F.Free; end;
-  RefreshAll;
-  if not Done then SetStatus(Err, 3)
-  else
-  begin
-    L := PJReviewPending(Doc);
-    if Length(L) = 0 then SetStatus(PJT('Tudo conferido. Falta aprovar a revisão.'), 1)
-    else SetStatus(Format(PJT('Conferida. Faltam %d; a próxima é %s.'), [Length(L), L[0]]), 1);
-  end;
+  ReviewPanel.Open;
+end;
+
+procedure TMultiProjectForm.ReviewShow(Sender: TObject);
+begin
+  if Doc.Mode <> pmAssisted then Exit;
+  ChatPlace := cpReview; ChatTab := False;
+  PlaceChat;
+end;
+
+{ aprovada: o que o trabalho refeito tinha gerado fica guardado com a revisao no
+  nome, e a conversa mostra de onde a producao continua }
+procedure TMultiProjectForm.ReviewApproved(Sender: TObject);
+var Kept, Err: string;
+begin
+  if (ArtifactProjectFile <> '') and not PJKeepRevoked(Doc, ArtifactProjectFile, Kept, Err) then SetStatus(PJTMsg(Err), 3);
+  ShowChat;
+  Chat.GoToLock;
+end;
+
+{ com a revisao aberta, tarefa so muda por ela }
+function TMultiProjectForm.InReview: Boolean;
+begin
+  Result := (Doc.Mode = pmAssisted) and (Doc.Reviews.ActiveIndex >= 0);
+  if Result then SetStatus(PJT('Há uma revisão aberta: mudança de tarefa entra por ela.'), 2);
 end;
 
 procedure TMultiProjectForm.ReviewApproveClick(Sender: TObject);
-var F: TPJDecisionDialog; L: TPJStrings; Err: string; Done: Boolean;
 begin
-  if Doc.Decisions.OpenCount > 0 then begin SetStatus(Doc.DecisionLock, 2); Exit; end;
-  if Doc.Reviews.ActiveIndex < 0 then begin SetStatus(PJT('Não há revisão em andamento.'), 2); Exit; end;
-  L := PJReviewPending(Doc);
-  if Length(L) > 0 then
-  begin
-    SetStatus(Format(PJT('Faltam %d tarefas para conferir; a próxima é %s.'), [Length(L), L[0]]), 2);
-    Exit;
-  end;
-  F := TPJDecisionDialog.CreateApproval(Self, PJReviewText(Doc));
-  try
-    if F.ShowModal <> mrOK then Exit;
-    Done := PJReviewApprove(Doc, F.ApprovedBy.Text, Err);
-  finally F.Free; end;
-  RefreshAll;
-  if Done then SetStatus(Format(PJT('Revisão aprovada. Projeto liberado na revisão %s.'), [Doc.Revision]), 1)
-  else SetStatus(Err, 3);
+  if ReviewPanel.Current = '' then ReviewPanel.Approve else ReviewPanel.Open;
 end;
 
 function TMultiProjectForm.SelectedDecision: Integer;
@@ -1600,7 +1594,7 @@ begin
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
   AskPanel.Relabel;
-  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; DocPanel.Relabel; SheetPanel.Relabel; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; DocPanel.Relabel; SheetPanel.Relabel; ReviewPanel.Relabel; RefreshPhase; end;
   AskBusy(nil);
   for I := 0 to PAGE_TASK do ReflowPage(I);
 end;
@@ -2066,7 +2060,7 @@ begin
       PAGE_TASK: LoadTaskPage;
     end;
     ReflowPage(CurrentStep);
-    if (Chat <> nil) and (Doc.Mode = pmAssisted) then begin SheetPanel.Rebuild; Chat.Rebuild; DocPanel.Rebuild; end;
+    if (Chat <> nil) and (Doc.Mode = pmAssisted) then begin SheetPanel.Rebuild; ReviewPanel.Rebuild; Chat.Rebuild; DocPanel.Rebuild; end;
     RefreshPhase;
   finally
     FUpdating := False;
@@ -2148,6 +2142,7 @@ procedure TMultiProjectForm.GanttEdited(Sender: TObject; ARow, ACol: Integer; va
   var Accept: Boolean);
 var T: TPJTask; Err: string;
 begin
+  if InReview then begin Accept := False; Exit; end;
   T := Doc.FindTask(Gantt.Row(ARow).Id);
   if T = nil then begin Accept := False; Exit; end;
   Err := '';
@@ -2219,6 +2214,7 @@ end;
 procedure TMultiProjectForm.NetLink(Sender: TObject; AFromNode, AToNode: Integer; AAlt: Boolean);
 var A, B, Err: string; LT: TAITaskLinkType;
 begin
+  if InReview then Exit;
   A := Network.Node(AFromNode).Id;
   B := Network.Node(AToNode).Id;
   if AAlt then LT := atlSS else LT := atlFS;
@@ -2249,6 +2245,7 @@ procedure TMultiProjectForm.BoardMove(Sender: TObject; ACard, ANewColumn: Intege
   var Reason: string);
 var Id: string;
 begin
+  if InReview then begin Accept := False; Reason := PJT('Há uma revisão aberta: mudança de tarefa entra por ela.'); Exit; end;
   Id := Board.Card(ACard).Id;
   CheckArtifacts(nil);
   Accept := StateWorkspaceAllowed(BOARD_STATES[ANewColumn], Reason);
@@ -2735,6 +2732,7 @@ var C: TWinControl; K: Integer;
     if Known.Visible then Exit(Known.List);
     if DocPanel.Side.Visible then Exit(DocPanel.Side);
     if SheetPanel.Side.Visible then if SheetPanel.Side.Parts.Visible then Exit(SheetPanel.Side.Parts) else Exit(SheetPanel.Side);
+    if ReviewPanel.Side.Visible then Exit(ReviewPanel.Side);
     Result := nil;
     L := TFPList.Create;
     try
@@ -2752,6 +2750,7 @@ var C: TWinControl; K: Integer;
     case A of
       0: if DocPanel.Visible then C := DocPanel.View
          else if SheetPanel.Visible then C := SheetPanel.View
+         else if ReviewPanel.Visible then C := ReviewPanel.Table
          else if Chat.Visible and (Chat.Parent = WorkPanel) then C := Chat.Input
          else case CurrentView of
            VIEW_NETWORK: C := Network;
@@ -2872,7 +2871,7 @@ begin
       Button.ShowHint := Button.Hint <> '';
     end;
   for I := 0 to High(FAIItems) do FAIItems[I].Enabled := not Wait;
-  if Chat <> nil then begin Chat.Rebuild; DocPanel.Rebuild; SheetPanel.Rebuild; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Rebuild; DocPanel.Rebuild; SheetPanel.Rebuild; ReviewPanel.Rebuild; RefreshPhase; end;
   RefreshFeasibility;
 end;
 
@@ -2901,6 +2900,7 @@ begin
   Known.ProjectOpened;
   DocPanel.ReadOnly := Chat.ReadOnlyReason <> ''; DocPanel.ProjectOpened;
   SheetPanel.ReadOnly := DocPanel.ReadOnly; SheetPanel.ProjectOpened;
+  ReviewPanel.ReadOnly := DocPanel.ReadOnly; ReviewPanel.ProjectOpened;
   PlaceChat;
 end;
 
@@ -3054,13 +3054,14 @@ begin
 end;
 
 procedure TMultiProjectForm.PlaceChat;
-var Assisted, Center, Reading, Sheet: Boolean; I: Integer; Host: TWinControl;
+var Assisted, Center, Reading, Sheet, Rev: Boolean; I: Integer; Host: TWinControl;
 begin
   if Chat = nil then Exit;
   Assisted := Doc.Mode = pmAssisted;
   Center := Assisted and (ChatPlace = cpCenter);
   Sheet := Assisted and (ChatPlace = cpSheet);
-  Reading := Assisted and (ChatPlace = cpDoc) or Sheet;
+  Rev := Assisted and (ChatPlace = cpReview);
+  Reading := Assisted and (ChatPlace = cpDoc) or Sheet or Rev;
   StepBar.Visible := Assisted;
   if Assisted then StepBar.Top := Header.Height;
   if TaskSheetButton.Visible <> Assisted then
@@ -3080,9 +3081,10 @@ begin
   Network.Visible := not Center and not Reading and (CurrentView = VIEW_NETWORK);
   Board.Visible := not Center and not Reading and (CurrentView = VIEW_BOARD);
   Team.Visible := not Center and not Reading and (CurrentView = VIEW_TEAM);
-  DocPanel.Visible := Reading and not Sheet; DocPanel.Side.Visible := Reading and not Sheet and not ChatTab;
+  DocPanel.Visible := Reading and not Sheet and not Rev; DocPanel.Side.Visible := DocPanel.Visible and not ChatTab;
   SheetPanel.Visible := Sheet; SheetPanel.Side.Visible := Sheet and not ChatTab;
-  if Sheet then TabProps.Caption := PJT('Fichas') else if Reading then TabProps.Caption := PJT('Documentação') else TabProps.Caption := PJT('Propriedades');
+  ReviewPanel.Visible := Rev; ReviewPanel.Side.Visible := Rev and not ChatTab;
+  if Rev then TabProps.Caption := PJT('Revisão') else if Sheet then TabProps.Caption := PJT('Fichas') else if Reading then TabProps.Caption := PJT('Documentação') else TabProps.Caption := PJT('Propriedades');
   TabStrip.Visible := Assisted and not Center;
   Known.Visible := Center;
   Pages.Visible := not Assisted or (not Center and not Reading and not ChatTab);
@@ -3113,10 +3115,9 @@ procedure TMultiProjectForm.LockClick(Sender: TObject);
 begin
   { so falta ler: abre a documentacao }
   if (Doc.Docs.Count > 0) and Doc.DocCurrent and (Doc.DocumentLock <> '') and (Doc.DecisionLock = Doc.DocumentLock) then begin ShowDoc; Exit; end;
-  if Doc.Decisions.OpenCount + Ord(Doc.Reviews.ActiveIndex < 0) = 0 then
+  if (Doc.Decisions.OpenCount = 0) and (Doc.Reviews.ActiveIndex >= 0) then
   begin
-    { a conferencia da revisao continua na etapa 6 }
-    ChatTab := False; ShowStep(5);
+    if Doc.Mode = pmAssisted then ReviewPanel.Open else begin ChatTab := False; ShowStep(5); end;
     Exit;
   end;
   ShowChat;
@@ -3272,6 +3273,7 @@ end;
 procedure TMultiProjectForm.InsertClick(Sender: TObject);
 var K: TPJTaskKind; T: TPJTask; At, Sel: Integer;
 begin
+  if InReview then Exit;
   K := tkPart;
   if KindCombo.ItemIndex >= 0 then K := TPJTaskKind(PtrInt(KindCombo.Items.Objects[KindCombo.ItemIndex]));
   At := InsertAt;
@@ -3286,6 +3288,7 @@ end;
 procedure TMultiProjectForm.InsertSummaryClick(Sender: TObject);
 var T: TPJTask; Sel: Integer;
 begin
+  if InReview then Exit;
   Sel := CurrentTaskIndex;
   T := Doc.InsertTask(InsertAt, tkSummary, PJT('Novo subsistema'), PJT('Agrupa tarefas'));
   if Sel >= 0 then T.Level := Doc[Sel].Level;
@@ -3295,6 +3298,7 @@ end;
 procedure TMultiProjectForm.InsertMilestoneClick(Sender: TObject);
 var T: TPJTask; Sel: Integer;
 begin
+  if InReview then Exit;
   Sel := CurrentTaskIndex;
   T := Doc.InsertTask(InsertAt, tkMilestone, PJT('Novo marco'), PJT('Ponto de controle'));
   if Sel >= 0 then T.Level := Doc[Sel].Level;
@@ -3303,6 +3307,7 @@ end;
 
 procedure TMultiProjectForm.IndentClick(Sender: TObject);
 begin
+  if InReview then Exit;
   if FSelectedId = '' then Exit;
   if Doc.Indent(FSelectedId) then AfterCommand
   else if Doc.LastError <> '' then SetStatus(Doc.LastError, 3)
@@ -3311,6 +3316,7 @@ end;
 
 procedure TMultiProjectForm.OutdentClick(Sender: TObject);
 begin
+  if InReview then Exit;
   if FSelectedId = '' then Exit;
   if Doc.Outdent(FSelectedId) then AfterCommand
   else if Doc.LastError <> '' then SetStatus(Doc.LastError, 3)
@@ -3319,17 +3325,20 @@ end;
 
 procedure TMultiProjectForm.UpClick(Sender: TObject);
 begin
+  if InReview then Exit;
   if (FSelectedId <> '') and Doc.MoveUp(FSelectedId) then AfterCommand;
 end;
 
 procedure TMultiProjectForm.DownClick(Sender: TObject);
 begin
+  if InReview then Exit;
   if (FSelectedId <> '') and Doc.MoveDown(FSelectedId) then AfterCommand;
 end;
 
 procedure TMultiProjectForm.DeleteClick(Sender: TObject);
 var Id, NextId: string; I: Integer;
 begin
+  if InReview then Exit;
   if FSelectedId = '' then Exit;
   Id := FSelectedId;
   I := Doc.IndexOfId(Id);
@@ -3406,6 +3415,7 @@ end;
 procedure TMultiProjectForm.RelPredApply(Sender: TObject);
 var T: TPJTask; Err: string;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if T = nil then Exit;
   if Doc.SetPredecessorsText(T.Id, RelPredEdit.Text, Err) then
@@ -3420,6 +3430,7 @@ end;
 procedure TMultiProjectForm.RelAddClick(Sender: TObject);
 var T: TPJTask; Target, Err: string; L: TAITaskLag;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if (T = nil) or (RelTarget.ItemIndex < 0) then Exit;
   Target := Copy(RelTarget.Items[RelTarget.ItemIndex], 1, Pos(' ', RelTarget.Items[RelTarget.ItemIndex]) - 1);
@@ -3440,6 +3451,7 @@ end;
 procedure TMultiProjectForm.RelRemoveClick(Sender: TObject);
 var I: Integer; L: TPJLink;
 begin
+  if InReview then Exit;
   if RelList.ItemIndex < 0 then Exit;
   I := PtrInt(RelList.Items.Objects[RelList.ItemIndex]);
   if (I < 0) or (I >= Doc.LinkCount) then Exit;
@@ -3450,6 +3462,7 @@ end;
 procedure TMultiProjectForm.LinkNextClick(Sender: TObject);
 var I, J: Integer; Err: string;
 begin
+  if InReview then Exit;
   { Ctrl+F2 com selecao unica: vincula a selecionada a proxima tarefa (nao resumo) }
   I := CurrentTaskIndex;
   if I < 0 then Exit;
@@ -3729,6 +3742,7 @@ end;
 procedure TMultiProjectForm.ResDelete(Sender: TObject);
 var Res: TPJResource; N, Id: string;
 begin
+  if InReview then Exit;
   Res := SelectedResource;
   if Res = nil then Exit;
   N := Res.Name;
@@ -3755,6 +3769,7 @@ end;
 procedure TMultiProjectForm.LevelClick(Sender: TObject);
 var R: TPJLevelResult;
 begin
+  if InReview then Exit;
   R := LevelProject(Doc, LevelSlackBox.Checked);
   try
     AfterCommand;
@@ -3768,6 +3783,7 @@ end;
 
 procedure TMultiProjectForm.ClearLevelClick(Sender: TObject);
 begin
+  if InReview then Exit;
   if ClearLeveling(Doc) then
   begin
     AfterCommand;
@@ -3802,6 +3818,7 @@ var
   U: Double;
   Need: TPJMachineTypes;
 begin
+  if InReview then begin Accept := False; Reason := PJT('Há uma revisão aberta: mudança de tarefa entra por ela.'); Exit; end;
   Accept := False;
   TaskId := Team.Bar(ABar).Id;
   T := Doc.FindTask(TaskId);
@@ -3946,6 +3963,7 @@ end;
 procedure TMultiProjectForm.GenerateClick(Sender: TObject);
 var N: Integer; Why: string;
 begin
+  if InReview then Exit;
   if (FDBProjectId <> '') and not EnsureArtifactWorkspace then Exit;
   CheckArtifacts(nil); N:=PJGenerateSuggestions(Doc,Why,ArtifactProjectFile); RefreshAll;
   if N<0 then SetStatus(Why,3)
@@ -4004,6 +4022,7 @@ end;
 procedure TMultiProjectForm.PlanUse(Sender: TObject);
 var N: Integer; Reason: string;
 begin
+  if InReview then Exit;
   AskPanel.Clear;
   { confere de novo: o projeto pode ter mudado durante a espera }
   N := PJImportAIPlan(Doc, PJExtractJSON(FAskAnswer), FAskModel, Reason);
@@ -4051,6 +4070,7 @@ end;
 procedure TMultiProjectForm.AdviceUse(Sender: TObject);
 var A: TPJAdvice; Reason, Why: string; N: Integer; ApplyUpd, ImportPlan: Boolean;
 begin
+  if InReview then Exit;
   AskPanel.Clear;
   Sched.Compute;
   if not PJParseAdvice(Doc, FAskAnswer, A, Reason) then
@@ -4095,6 +4115,7 @@ end;
 procedure TMultiProjectForm.DecideSuggestions(Accept: Boolean);
 var IDs: TPJStrings; I: Integer; Why: string;
 begin
+  if InReview then Exit;
   IDs:=nil;
   for I:=0 to SuggestList.Items.Count-1 do if SuggestList.Selected[I] then
   begin
@@ -4136,6 +4157,7 @@ end;
 procedure TMultiProjectForm.LatheSheetClick(Sender: TObject);
 var T: TPJTask; D: TSaveDialog; FN: string;
 begin
+  if InReview then Exit;
   T:=SelectedTask; if (T=nil) or (T.Kind<>tkLathe) then Exit;
   if not EnsureArtifactWorkspace then Exit;
   FN:=ExtractFilePath(ExpandFileName(ArtifactProjectFile))+PJDefaultArtifact(T.Kind,T.Id,T.Name);
@@ -4391,6 +4413,7 @@ end;
 procedure TMultiProjectForm.TaskResApply(Sender: TObject);
 var T: TPJTask; Err: string;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if T = nil then Exit;
   if Doc.SetResourcesText(T.Id, TResEdit.Text, Err) then
@@ -4405,6 +4428,7 @@ end;
 procedure TMultiProjectForm.TaskResAdd(Sender: TObject);
 var T: TPJTask; Res: TPJResource; Err: string; U: Double; FS: TFormatSettings;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if (T = nil) or (TResCombo.ItemIndex < 0) then Exit;
   Res := Doc.Resources[PtrInt(TResCombo.Items.Objects[TResCombo.ItemIndex])];
@@ -4446,6 +4470,7 @@ var
   PreviousHash, PreviousCheckStatus: string;
   PreviousState: TPJTaskState;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if T = nil then Exit;
   if Trim(TName.Text) = '' then begin SetStatus(PJT('A tarefa precisa de um nome.'), 3); Exit; end;
@@ -4563,6 +4588,7 @@ end;
 procedure TMultiProjectForm.AcceptEstimateClick(Sender: TObject);
 var T: TPJTask; Msg: string;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if T = nil then Exit;
   if Doc.AcceptEstimate(T.Id, Msg) then
@@ -4577,6 +4603,7 @@ end;
 procedure TMultiProjectForm.BOMClick(Sender: TObject);
 var T: TPJTask; R: TPJBOMResult; FN: string;
 begin
+  if InReview then Exit;
   T := SelectedTask;
   if (T = nil) or (T.Kind <> tkPurchase) then Exit;
   if not EnsureArtifactWorkspace then Exit;

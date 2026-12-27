@@ -406,7 +406,7 @@ begin
 end;
 
 procedure TestReview;
-var P, Q: TPJProject; Why, Id, Before: string; L: TPJStrings; I, N, Expected: Integer; T: TPJTask; Raised: Boolean;
+var P, Q, D: TPJProject; Why, Id, Before: string; L: TPJStrings; I, N, Expected: Integer; T: TPJTask; Raised: Boolean;
 
   function Pos_(const AId: string): Integer;
   var K: Integer;
@@ -461,14 +461,21 @@ begin
     CheckUntil('T-0002');
     Check(P.FindTask('T-0003').State = tsDone, 'sem impacto mantem concluida');
     Check(PJReviewCheck(P, 'T-0002', ariInvalid, 'PETG nao aguenta', Why), 'invalida T-0002: ' + Why);
-    Check((P.FindTask('T-0002').State = tsOutdated) and (P.FindTask('T-0002').FuncSpec[0].State = csPending) and
-      (P.FindTask('T-0002').FuncSpec[0].Evidence = ''), 'T-0002 desatualizada, criterio pendente');
-    Check((P.FindTask('T-0006').State = tsOutdated) and (P.FindTask('M-0017').State = tsOutdated), 'dependentes ate o fim');
-    Check((P.FindTask('T-0003').State = tsDone) and (P.FindTask('T-0004').State = tsCancelled), 'quem nao depende fica como estava');
+    { MA10: o efeito so entra ao aprovar; antes, aparece no rascunho }
+    Check((P.FindTask('T-0002').State = tsDone) and (P.FindTask('T-0002').FuncSpec[0].State = csPassed), 'conferir nao muda a tarefa');
+    D := PJReviewDraft(P, Why);
+    Check((D.FindTask('T-0002').State = tsOutdated) and (D.FindTask('T-0002').FuncSpec[0].State = csPending) and
+      (D.FindTask('T-0002').FuncSpec[0].Evidence = ''), 'no rascunho, T-0002 desatualizada, criterio pendente');
+    Check((D.FindTask('T-0006').State = tsOutdated) and (D.FindTask('M-0017').State = tsOutdated), 'dependentes ate o fim');
+    Check((D.FindTask('T-0003').State = tsDone) and (D.FindTask('T-0004').State = tsCancelled), 'quem nao depende fica como estava');
+    D.Free;
     P.Undo;
     Check((P.FindTask('T-0006').State = tsDone) and (PJReviewPending(P)[0] = 'T-0002'), 'desfazer a conferencia volta tudo');
-    Check(PJReviewCheck(P, 'T-0002', ariAdjust, 'Engrossar a parede', Why) and (P.FindTask('T-0002').State = tsOutdated) and
-      (P.FindTask('T-0002').FuncSpec[0].State = csPassed) and (P.FindTask('T-0006').State = tsDone), 'ajuste so na tarefa');
+    Check(PJReviewCheck(P, 'T-0002', ariAdjust, 'Engrossar a parede', Why), 'ajuste: ' + Why);
+    D := PJReviewDraft(P, Why);
+    Check((D.FindTask('T-0002').State = tsOutdated) and
+      (D.FindTask('T-0002').FuncSpec[0].State = csPassed) and (D.FindTask('T-0006').State = tsDone), 'ajuste so na tarefa');
+    D.Free;
 
     { gravar no meio e reabrir continua do mesmo ponto }
     ProjectFromJSONText(Q, ProjectToJSONText(P));

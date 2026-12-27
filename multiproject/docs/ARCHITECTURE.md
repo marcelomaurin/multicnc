@@ -55,6 +55,7 @@ multiproject/
                       multiproject_taskctx      arquivo <artefato>.task.json para a ferramenta
                       multiproject_sheet        ficha da tarefa: conferência, vizinhas, leitura, liberação
                       multiproject_sheet_ai     três pedidos à IA: lista, ficha e segunda leitura
+                      multiproject_review_ai    proposta da IA para cada atividade da revisão
                       multiproject_worddoc      documentação e fichas em Word
   src/ai/             multiproject_ai_contract  esquema e parser determinístico do plano
                       multiproject_ai_planner   montagem do prompt e chamada pela suíte CHATGPT
@@ -66,6 +67,8 @@ multiproject/
   src/app/            multiproject.lpi/.lpr     Application.CreateForm(TMultiProjectForm)
                       multiproject_main         tela da suíte (ver LAYOUT.md)
                       multiproject_sheetpanel   fichas na tela e a escrita uma por vez
+                      multiproject_revpanel     revisão, uma atividade por vez, com antes e depois
+                      multiproject_repactdlg    janela Mudar a proposta
                       multiproject_cli.lpr      --check / --export-xml / --export-csv
   tests/              test_multiproject_core, _graph, _calendar, _schedule, _rules, _io, _ui
   examples/           motor_dc.mproj (exemplo do README)
@@ -89,7 +92,7 @@ models/multiproject/  modelos .mproj (Peça impressa, Placa, Motor DC, Máquina 
 | `conflicts` | objeto, só quando há algum | o que não combina: `id` (CF-01), regra, origem (conta, IA ou pessoa), lados com o texto da época, motivo, estado, saída e quem decidiu; e qual conjunto a IA já leu. O que trava entra em `DecisionLock` |
 | `documents` | lista, só quando há alguma | versões da documentação: número, data, SHA-256, estado (`draft`, `confirmed`, `sent`, `approved`, `rejected`, `replaced`), quem confirmou, impressão dos registros de origem e os capítulos. Conteúdo que não confere com o SHA-256 recusa o arquivo. O que falta entra em `DecisionLock` |
 | `approval` | objeto, só quando há algum | aprovação do projeto: regras (se precisa, aprovadores, quantos, o que volta, se quem desenvolve pode, prazo), pedidos `PA-01` com a versão e o SHA-256 dela, respostas (decisão, motivo, forma `reported` ou `direct`, quem informou, comprovante) e mudanças de regra. Só cresce, e o desfazer não mexe. O que falta entra por último em `DecisionLock` |
-| `reviews` | lista | revisões em cascata: `id` (R-0001), `reason` (dúvida), `from_revision`, `to_revision`, `state` (`active`, `approved` ou `replaced`), datas, `approved_by`, `snapshot` (versão anterior compactada), `items[]` com `ref`, `impact` (`none`, `adjust` ou `invalid`), `note`, `checked_at` |
+| `reviews` | lista | revisões em cascata: `id` (R-0001), `reason` (dúvida), `from_revision`, `to_revision`, `state` (`active`, `approved` ou `replaced`), datas, `approved_by`, `snapshot` (versão anterior compactada), `items[]` com `ref`, `impact` (`none`, `adjust` ou `invalid`), `note`, `checked_at`, `decision` (`accepted`, `edited` ou `refused`), `answer`, `by` e `changes[]` (campo, nome, antes, depois, unidade); `proposals[]` com as propostas que esperam a pessoa. O projeto só muda na aprovação |
 | `feasibility` | lista | pareceres de viabilidade: `id` (V-0001), `scope_sha1`, `evidence_sha1`, `verdict` (`viable`, `unviable` ou `undetermined`), `reasons`, `limits`, `alternatives`, `references`, `assessed_by`, `accepted_by`, `assessed_at` |
 | `conversation` | lista | conversa com o analista: `role` (`user` ou `assistant`), `text`, `at` |
 | `next_task_number` | inteiro | gera `T-0001…`, nunca reaproveitado |
