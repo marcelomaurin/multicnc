@@ -201,6 +201,62 @@ jobs:
           print(result.stdout)
           raise SystemExit(result.returncode)
           PY
+      - name: Protocolo HALOT-R6 simulado e cliente real
+        if: ${{ !cancelled() && steps.install-simucnc.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, shlex, subprocess, sys, time
+          sys.path.insert(0, 'tools')
+          import verify_suite as suite
+          root = suite.ROOT
+          output = pathlib.Path('/tmp/multicnc-build/print-tcp')
+          units = output/'units/test_simucnc_halot'
+          units.mkdir(parents=True, exist_ok=True)
+          dirs = sorted({p.parent for folder in [root/'src', *root.glob('*/src')]
+                         for p in folder.rglob('*.pas') if 'lib' not in p.relative_to(root).parts})
+          flags = shlex.split(os.environ.get('MULTICNC_TEST_FLAGS', ''))
+          result = suite.execute([os.environ.get('FPC', 'fpc'), '-Mobjfpc', '-Sh', '-O1',
+                                  *flags, *suite.dependency_flags(), *('-Fu' + str(p) for p in dirs),
+                                  '-FU' + str(units), '-FE' + str(output),
+                                  str(root/'tests/test_simucnc_halot.lpr')], timeout=180)
+          (output/'halot-build.log').write_text(result.stdout, encoding='utf-8')
+          if result.returncode:
+              print(result.stdout)
+              raise SystemExit(result.returncode)
+          exe = str(output/'test_simucnc_halot')
+          result = subprocess.run([exe], cwd=output, capture_output=True, text=True, timeout=30)
+          (output/'halot-local.log').write_text(result.stdout+result.stderr, encoding='utf-8')
+          print(result.stdout, result.stderr)
+          result.check_returncode()
+          for fault in ('normal','drop'):
+              args = ['-drop'] if fault == 'drop' else []
+              log = output/('halot-server-'+fault+'.log')
+              with log.open('w') as stream:
+                  server = subprocess.Popen([exe,'-server',*args], cwd=output,
+                                            stdout=stream, stderr=subprocess.STDOUT)
+                  try:
+                      deadline = time.monotonic()+10
+                      while 'READY 127.0.0.1:18188' not in log.read_text():
+                          if server.poll() is not None or time.monotonic() >= deadline:
+                              raise RuntimeError('HALOT simulator did not start: '+log.read_text())
+                          time.sleep(.05)
+                      client = subprocess.run([exe,'-client',*args], cwd=output, capture_output=True,
+                                              text=True, timeout=90)
+                      (output/('halot-client-'+fault+'.log')).write_text(client.stdout+client.stderr)
+                      print(client.stdout,client.stderr)
+                      client.check_returncode()
+                      marker = 'DROPPED' if fault == 'drop' else 'FINISHED'
+                      deadline = time.monotonic()+8
+                      while marker not in log.read_text() and time.monotonic() < deadline:
+                          time.sleep(.05)
+                      contents = log.read_text()
+                      if marker not in contents or (fault == 'drop' and 'PRINTING' in contents):
+                          raise RuntimeError('unexpected simulated state: '+contents[-1000:])
+                  finally:
+                      if server.poll() is None:
+                          server.terminate()
+                          server.wait(timeout=5)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
