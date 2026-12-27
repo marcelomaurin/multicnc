@@ -222,3 +222,62 @@ Pontos crHourGlass no `src/app/multiphysics_main.pas` na base: 2282 importação
 4. Atualizar o relatório com logs e evidência, gerar ENTREGA.md da PF0 e aguardar revisão **Aceita** do Claude. A PF1 não foi iniciada.
 
 Nenhum firmware, máquina, laser ou porta serial foi acionado. Nenhum arquivo Pascal foi alterado. O levantamento é parcial por impedimento de ambiente, e não substitui a auditoria executável requerida.
+
+
+## 9. Atualização — resultado real da CI (27/12/2026)
+
+A seção 1 descreve a ausência de compilador **neste ambiente** e o estado anterior à recuperação dos logs. Foi possível consultar os logs reais da execução GitHub Actions [Suite CI nº 52052292034](https://github.com/marcelomaurin/multicnc/actions/runs/52052292034), job `console-tests` 160945950005, exatamente na base `edb8784b6837794ec46194a8bdbf598191fadc3f`. Ambiente Ubuntu 26.04 (runner image ubuntu26/20261214.36), pacote FPC `3.2.2+dfsg-49`; comando `bash tests/run_all.sh` (todos os módulos). Exit 1 global. MultiPhysics: **41 PASS, 1 FAIL**, três testes de interface não pertencem a este job. Transcrição das linhas relevantes, sem interpretação como validação independente de modelo físico:
+
+```text
+2026-12-27T03:54:29.5741243Z PASS multiphysics/test_actuator_scheduler PASS actuator scheduler pos=0.031416
+2026-12-27T03:54:29.5741981Z PASS multiphysics/test_assembly_contact PASS contato colado e importacao da montagem (21 verificacoes)
+2026-12-27T03:54:29.5742760Z PASS multiphysics/test_avr PASS ATmega328P com programa real do Arduino (22 verificacoes)
+2026-12-27T03:54:29.5743505Z PASS multiphysics/test_board PASS placa com ATmega328P: analise e programa rodando (47 verificacoes)
+2026-12-27T03:54:29.5744090Z FAIL multiphysics/test_board_faults   $0000000000401EC8
+2026-12-27T03:54:29.5745108Z EFOpenError: Unable to open file "projects/samples/arduino/01_semaforo/semaforo.mpcb": No such file or directory
+2026-12-27T03:54:29.5746802Z PASS multiphysics/test_buoyancy PASS buoyancy
+2026-12-27T03:54:29.5747185Z PASS multiphysics/test_ccx PASS integracao CalculiX (35 verificacoes)
+2026-12-27T03:54:29.5747769Z PASS multiphysics/test_cfd PASS escoamento externo (Lattice Boltzmann) (38 verificacoes)
+2026-12-27T03:54:29.5748487Z PASS multiphysics/test_circuit_netlist PASS netlist e circuitos (36 verificacoes)
+2026-12-27T03:54:29.5749127Z PASS multiphysics/test_cnc_cycle PASS CNC X=100mm, lost-step, limit and protection
+2026-12-27T03:54:29.5749683Z PASS multiphysics/test_common_electronics PASS common electronics
+2026-12-27T03:54:29.5750415Z PASS multiphysics/test_degradation_faults PASS degradation corrosion oxidation short circuit
+2026-12-27T03:54:29.5751521Z PASS multiphysics/test_digital_power PASS digital and power electronics
+2026-12-27T03:54:29.5752607Z PASS multiphysics/test_document_workflow PASS documento, historico, STL e descoberta CalculiX (17 verificacoes)
+2026-12-27T03:54:29.5753378Z PASS multiphysics/test_electromagnetics PASS electromagnetics
+2026-12-27T03:54:29.5753997Z PASS multiphysics/test_energy_chemistry PASS energy and chemistry
+2026-12-27T03:54:29.5754447Z PASS multiphysics/test_environment PASS environment
+2026-12-27T03:54:29.5754911Z PASS multiphysics/test_extended_models PASS extended component models
+2026-12-27T03:54:29.5755490Z PASS multiphysics/test_fem_benchmarks PASS benchmarks FEM B1-B8 (32 verificacoes)
+2026-12-27T03:54:29.5756119Z PASS multiphysics/test_geometry_mesh PASS geometria e malha (58 verificacoes)
+2026-12-27T03:54:29.5756810Z PASS multiphysics/test_graph_runtime PASS graph runtime components=6 links=6
+2026-12-27T03:54:29.5757468Z PASS multiphysics/test_hydro PASS atmosfera e flutuacao (23 verificacoes)
+2026-12-27T03:54:29.5758089Z PASS multiphysics/test_integration_suite PASS integrated CNC machine components=7 telemetry=101
+2026-12-27T03:54:29.5758831Z PASS multiphysics/test_machine_faults PASS machine faults
+2026-12-27T03:54:29.5759272Z PASS multiphysics/test_machine_xyz PASS CNC XYZ + spindle
+2026-12-27T03:54:29.5759731Z PASS multiphysics/test_materials PASS expanded materials library
+2026-12-27T03:54:29.5760199Z PASS multiphysics/test_mcu PASS MCU peripherals and program
+2026-12-27T03:54:29.5760932Z PASS multiphysics/test_mcu_graph PASS MCU por eventos e grafo (10 verificacoes)
+2026-12-27T03:54:29.5761472Z PASS multiphysics/test_mcu_stepper PASS ESP32 -> STEP/DIR = 200
+2026-12-27T03:54:29.5761987Z PASS multiphysics/test_mechanics PASS gravity traction friction motion
+2026-12-27T03:54:29.5762468Z PASS multiphysics/test_mna PASS MNA divider Vmid=5.000
+2026-12-27T03:54:29.5763136Z PASS multiphysics/test_newton_ode MultiPhysics Newton/ODE: OK (Vd=0.6505 V, ripple=1.51 V, DP45 630 passos, Van der Pol T=6.6600)
+2026-12-27T03:54:29.5763826Z PASS multiphysics/test_physical_devices PASS physical devices
+2026-12-27T03:54:29.5764380Z PASS multiphysics/test_project_analysis PASS projeto e analise (30 verificacoes)
+2026-12-27T03:54:29.5764887Z PASS multiphysics/test_rigidbody PASS rigidbody 6DOF
+2026-12-27T03:54:29.5765435Z PASS multiphysics/test_runtime PASS coupled runtime t=10.00 V=23.81 I=3.74 speed=100.37 temp=25.85
+2026-12-27T03:54:29.5766096Z PASS multiphysics/test_samples PASS exemplos de projects/samples (131 verificacoes)
+2026-12-27T03:54:29.5766663Z PASS multiphysics/test_scheduler PASS scheduler V=12.00 I=0.100
+2026-12-27T03:54:29.5767197Z PASS multiphysics/test_studies PASS estudos e tipos de teste (66 verificacoes)
+2026-12-27T03:54:29.5767799Z PASS multiphysics/test_system_models PASS modelos de sistema (30 verificacoes)
+2026-12-27T03:54:29.5768534Z PASS multiphysics/test_transient_nonlinear PASS transient and nonlinear models
+2026-12-27T03:54:29.5769205Z PASS multiphysics/test_unified_merge PASS Assembly + electrical unified contract
+2026-12-27T03:54:29.5820276Z aprovados=145 falhas=8 compilados=154
+2026-12-27T03:54:29.5828920Z ##[error]Process completed with exit code 1.
+```
+
+### D2 — falha de diretório de trabalho
+
+`test_board_faults.lpr:3,6,11,35,43`: o teste exige rodar na raiz e usa constante relativa `projects/samples/` para placa e firmware. `tools/verify_suite.py:117` executa os binários com `cwd=source.parent` (a pasta de testes). A mesma fixture `projects/samples/arduino/01_semaforo/semaforo.mpcb` existe na base (blob `bc505338fb4916775a5129756169465f68aa759d`); `test_samples` PASS 131 verificações e resolve a raiz de outra forma. Portanto a falha real é compatível com incompatibilidade de diretório de trabalho, não evidência de falha física dos 21 defeitos do teste. Recomendação: resolver ancestral da raiz a partir do diretório de execução e/ou binário, mantendo a falha explícita se a fixture faltar, e preservando todos os checks; validar da raiz e da pasta de teste. Alternativa: Claude executar binário na raiz como diagnóstico. Como PF0 §9 proíbe alteração de código e §13 manda parar se teste falhar, nenhuma correção foi aplicada sem revisão. D2 registrada em `AGENTS.md`.
+
+A compilação GUI e capturas continuam sem evidência nesta atualização; a CI dos outros módulos tem falhas fora da nossa área, não alteradas.
