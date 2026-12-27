@@ -34,6 +34,9 @@ def certa(prompt):
     if "MultiProject.AIAnalyst" in prompt:
         return {"format": "MultiProject.AIAnalyst", "schema_version": 1, "message": "Entendi. Qual a altura?",
                 "objective": None, "doubts": []}
+    if "MultiProject.AICongruence" in prompt:
+        return {"format": "MultiProject.AICongruence", "schema_version": 1,
+                "suspicions": [{"refs": ["place", "materials"], "reason": "Papelão aguenta ficar na chuva?"}]}
     if "MultiProject.AIFeasibility" in prompt:
         return {"format": "MultiProject.AIFeasibility", "schema_version": 1, "verdict": "viable",
                 "reasons": "Existe pronto", "limits": "", "alternatives": [], "questions": []}

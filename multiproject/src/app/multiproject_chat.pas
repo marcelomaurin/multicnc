@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -48,6 +48,8 @@ type
     FChosen: string;                // duvida escolhida na lista da etapa 6
     FNewDoubt: Boolean;             // escrevendo uma duvida nova
     FNewRef: string;
+    FConflictNote: Boolean;         // escrevendo por que nao e problema
+    FReading: string;               // conjunto que a IA esta lendo, ou que ja falhou nesta sessao
     FOpinionEdit: Boolean;          // escrevendo por que da para fazer
     FDraft4: TPJFeasibilityDraft;   // parecer da IA que espera a pessoa
     FDraftScope: string;            // o escopo que ele avaliou; '' = nenhum
@@ -127,6 +129,12 @@ type
     procedure DrawCancel(Sender: TObject);
     { decidiu antes de o desenho chegar }
     procedure StopDraw;
+    { contradicao da vez; -1 se nao ha ou se ainda nao e hora de mostrar }
+    function ShownConflict: Integer;
+    procedure ConflictButton(const S: string);
+    { a IA procura o que as contas nao veem: uma vez por conjunto, com tudo respondido }
+    procedure MaybeRead;
+    procedure ReadEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure EditRef(const AText: string; ALike: Boolean);
     { conta ao analista, se houver IA; sem IA a decisao ja esta guardada }
     procedure Tell(const AText: string);
@@ -398,6 +406,7 @@ begin
     if FEditLabel.Visible then
     begin
       if FNewDoubt then FEditLabel.Caption := PJT('Qual é a dúvida?')
+      else if FConflictNote then FEditLabel.Caption := PJT('Por que não é problema?')
       else if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
       else if FRefMode = rmNote then FEditLabel.Caption := PJT('O que vale nela?')
       else if FRefMode = rmLike then FEditLabel.Caption := PJT('Parecido com qual, e o que muda?')
@@ -634,6 +643,11 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
           if FReadOnlyReason = '' then M.Link := PJT('Mudar');
           Add(M);
         end;
+    for K := 0 to FDoc.Conflicts.Count - 1 do
+      with FDoc.Conflicts[K] do
+        if (ClosedAt >= A) and (ClosedAt < B) and (State in [acsResolved, acsDismissed]) then
+          if State = acsResolved then Add(AIChatItem(cikNote, 'fim-' + Id, '✓ ' + Id + ': ' + Resolution))
+          else Add(AIChatItem(cikNote, 'fim-' + Id, '✓ ' + Format(PJT('%s não é problema: %s'), [Id, Resolution])));
   end;
 
   { as imagens desta fala, na propria fala }
@@ -809,10 +823,51 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     Add(M);
   end;
 
+  procedure AddConflict;
+  var K, N: Integer; W: TPJWays; X: TAIConflict; T: string;
+  begin
+    K := ShownConflict;
+    if K < 0 then Exit;
+    X := FDoc.Conflicts[K];
+    M := AIChatItem(cikCard, 'conflito', '');
+    M.Badge := X.Id; M.Accent := clSuiteWarning;
+    if FDoc.Conflicts.Blocks(K) then M.Title := PJT('Isto não combina.') else M.Title := PJT('Isto é um problema?');
+    for N := 0 to High(X.Sides) do
+    begin
+      T := PJConflictOrigin(FDoc, X.Sides[N].Ref);
+      if T <> '' then T := ' (' + T + ')';
+      M.Text := M.Text + LineEnding + '**' + PJConflictLabel(FDoc, X.Sides[N].Ref) + ':** ' + X.Sides[N].Text + T;
+    end;
+    M.Text := Trim(M.Text) + LineEnding + LineEnding + X.Reason;
+    if FDoc.Conflicts.Blocks(K) then
+    begin
+      W := PJConflictWays(FDoc, K);
+      if W <> nil then M.Text := M.Text + LineEnding;
+      for N := 0 to High(W) do
+      begin
+        M.Text := M.Text + LineEnding + '• ' + W[N].Caption + ': ' + W[N].Effect;
+        SetLength(M.Buttons, N + 1); M.Buttons[N] := W[N].Caption;
+      end;
+      N := Length(M.Buttons); SetLength(M.Buttons, N + 2);
+      if N = 0 then begin M.Buttons[0] := PJT('Corrigir a resposta'); SetLength(M.Buttons, 3); Inc(N); end;
+      M.Buttons[N] := PJT('Quero pensar em outra saída'); M.Buttons[N + 1] := PJT('Não é problema, porque…');
+    end
+    else
+    begin
+      if X.Source = acfAI then M.Detail := PJT('Suspeita da IA. Só trava o projeto se você disser que é problema.');
+      M.Buttons := [PJT('É um problema'), PJT('Não é problema, porque…')];
+    end;
+    if FReadOnlyReason <> '' then M.Buttons := nil;
+    N := FDoc.Conflicts.OpenCount - 1;
+    if N = 1 then T := PJT('E mais 1 depois desta.') else if N > 1 then T := Format(PJT('E mais %d depois desta.'), [N]) else T := '';
+    M.Detail := Trim(M.Detail + LineEnding + T);
+    Add(M);
+  end;
+
   procedure AddFeasibility;
   var K: Integer;
   begin
-    if (FDoc.SurveyLock <> '') or (FDoc.FeasibilityLock = '') or (FDoc.Decisions.OpenCount > 0) or (FState.Mode = pmWaiting) then Exit;
+    if (FDoc.ConflictLock <> '') or (FDoc.SurveyLock <> '') or (FDoc.FeasibilityLock = '') or (FDoc.Decisions.OpenCount > 0) or (FState.Mode = pmWaiting) then Exit;
     if FDraftScope <> FDoc.ScopeText then
     begin
       M := AIChatItem(cikCard, 'avaliar', FDoc.FeasibilityLock);
@@ -932,12 +987,14 @@ begin
     Add(AIChatItem(cikUser, 'f' + IntToStr(FDoc.Conversation.Count), FPending));
   end
   else if FResume <> '' then Add(AIChatItem(cikNote, 'volta', FResume));
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then AddConflict;
   { tudo respondido: a pessoa confere e fecha }
   if (FDoc.Mode = pmAssisted) and (FPending = '') and (Length(FWaiting) = 0) then
-    if FDoc.Survey.Complete and (not FDoc.Survey.Confirmed or FShowAll) then
+    if FDoc.Survey.Complete and (not FDoc.Survey.Confirmed or FShowAll) and (FDoc.ConflictLock = '') then
     begin
       M := AIChatItem(cikCard, 'entendimento', UnderstandingText);
       M.Title := PJT('Não tenho mais dúvidas. Confira se entendi:'); M.Accent := clSuitePrimary;
+      if FDoc.Conflicts.OpenCount = 0 then M.Detail := Format(PJT('Conferi %d itens entre si: nada em conflito.'), [Length(PJStatements(FDoc))]);
       if (FDoc.Survey.Version > 0) and not FDoc.Survey.Confirmed then M.Badge := PJT('Mudou depois da última confirmação');
       if FDoc.Survey.Confirmed then M.Title := PJT('Entendimento confirmado.')
       else if FReadOnlyReason = '' then begin M.Buttons := [PJT('Está certo'), PJT('Quero corrigir')]; M.MainButton := True; end;
@@ -1053,7 +1110,7 @@ procedure TPJChatPanel.ProjectOpened;
 begin
   FReply := Default(TPJAnalystReply); FObjectiveUsed := False; FDoubtsUsed := False;
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
-  FWaiting := nil; FChosen := ''; FNewDoubt := False; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
+  FWaiting := nil; FChosen := ''; FNewDoubt := False; FConflictNote := False; FReading := ''; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
   FRefId := ''; FRefText := ''; FRefMode := rmNone; FGallery := False;
   FDraw.Cancel; FDrawFailed := False;
   DropAttachments; Viewer.Close;
@@ -1099,7 +1156,7 @@ begin
 end;
 
 procedure TPJChatPanel.Send;
-var Err, Question: string;
+var Err, Question, Why: string;
 begin
   if FEditing <> '' then
   begin
@@ -1113,6 +1170,17 @@ begin
       FChosen := FDoc.AddDecision(Question, Who, FNewRef, Err);
       Rebuild; GoToLock;
       if Assigned(OnChanged) then OnChanged(Self);
+      Exit;
+    end;
+    if FConflictNote then
+    begin
+      if Err = '' then Exit;
+      Question := FEditing; Why := Err;
+      CancelEdit;
+      if not PJDismissConflict(FDoc, Question, Why, Err) then FState.Note(Err);
+      Rebuild; View.ScrollToEnd;
+      if Assigned(OnChanged) then OnChanged(Self);
+      MaybeRead;
       Exit;
     end;
     if FOpinionEdit then
@@ -1146,6 +1214,7 @@ begin
     CancelEdit;
     FState.Clear;
     if Assigned(OnChanged) then OnChanged(Self);
+    MaybeRead;
     Exit;
   end;
   if FAsker.Busy or (FPending <> '') or (FReadOnlyReason <> '') then Exit;
@@ -1220,6 +1289,7 @@ begin
   PJApplyAnalystTurn(FDoc, S, AReply, FWaiting);
   ShowReply(AReply);
   if Assigned(OnChanged) then OnChanged(Self);
+  MaybeRead;
 end;
 
 procedure TPJChatPanel.ShowReply(const AReply: TPJAnalystReply);
@@ -1279,6 +1349,7 @@ begin
       else if S = PJT('Quero falar sobre isso') then
         SendText(Format(PJT('Quero falar sobre a dúvida %s: %s'), [FDoc.Decisions[FirstDoubt].Id, FDoc.Decisions[FirstDoubt].Question]))
       else AnswerDoubt(FDoc.Decisions[FirstDoubt].Id);
+    'conflito': ConflictButton(S);
     'referencia': RefButton(S);
     'escolha': ChoiceButton(AButton);
     'quebrada': BrokenButton(AButton);
@@ -1483,7 +1554,7 @@ procedure TPJChatPanel.GoToLock;
 var Id: string;
 begin
   Rebuild;
-  for Id in ['duvida', 'entendimento', 'parecer', 'avaliar'] do
+  for Id in ['duvida', 'conflito', 'entendimento', 'parecer', 'avaliar'] do
     if View.IndexOfId(Id) >= 0 then begin View.ScrollToItem(View.IndexOfId(Id)); if View.CanFocus then View.SetFocus; Exit; end;
   if FDoc.Survey.FirstOpen >= 0 then ShowTopic(FDoc.Survey[FDoc.Survey.FirstOpen].Id);
 end;
@@ -1500,7 +1571,8 @@ procedure TPJChatPanel.ShowUnderstanding;
 begin
   FShowAll := True; FTopic := '';
   Rebuild;
-  if View.IndexOfId('entendimento') >= 0 then View.ScrollToItem(View.IndexOfId('entendimento'));
+  if View.IndexOfId('entendimento') >= 0 then View.ScrollToItem(View.IndexOfId('entendimento'))
+  else if View.IndexOfId('conflito') >= 0 then View.ScrollToItem(View.IndexOfId('conflito'));
 end;
 
 { rola ate a fala que sustenta a resposta }
@@ -1533,7 +1605,7 @@ end;
 procedure TPJChatPanel.CancelEdit;
 begin
   if FEditing = '' then Exit;
-  FEditing := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False; FRefMode := rmNone;
+  FEditing := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False; FConflictNote := False; FRefMode := rmNone;
   Input.Text := FDraft; FDraft := '';
   Rebuild;
 end;
@@ -1546,7 +1618,7 @@ begin
   SetLength(FWaiting, Length(FWaiting) - 1);
   if AUse and not PJAcceptUpdate(FDoc, U, FReply, Err) then FState.Note(Err);
   Rebuild;
-  if AUse then begin if Assigned(OnChanged) then OnChanged(Self); end
+  if AUse then begin if Assigned(OnChanged) then OnChanged(Self); MaybeRead; end
   else if U.State = assEstimated then EditItem(U.Item);
 end;
 
@@ -1615,6 +1687,109 @@ procedure TPJChatPanel.FocusInput;
 begin
   if Input.CanFocus then Input.SetFocus;
   Input.SelStart := Length(Input.Text);
+end;
+
+{ ---------------- o que nao combina (MA06) ---------------- }
+
+{ nao interrompe a cada resposta: espera a pausa, a nao ser que mexa com o que
+  esta sendo perguntado agora }
+function TPJChatPanel.ShownConflict: Integer;
+var I, K: Integer; Asked: Boolean; S: string;
+begin
+  Result := FDoc.Conflicts.FirstOpen;
+  if (FDoc.Mode <> pmAssisted) or (Result < 0) or FDoc.Survey.Complete then Exit;
+  Asked := False;
+  for I := 0 to FDoc.Survey.Count - 1 do
+  begin
+    if FDoc.Survey[I].State <> assAsking then Continue;
+    Asked := True;
+    for K := 0 to High(FDoc.Conflicts[Result].Sides) do
+    begin
+      S := FDoc.Conflicts[Result].Sides[K].Ref;
+      if FDoc.Survey.IndexOfReq(S) >= 0 then S := FDoc.Survey.Requirements[FDoc.Survey.IndexOfReq(S)].Item;
+      if SameText(S, FDoc.Survey[I].Id) then Exit;
+    end;
+  end;
+  if Asked then Result := -1;
+end;
+
+procedure TPJChatPanel.ConflictButton(const S: string);
+var K, I: Integer; W: TPJWay; Err: string; X: TAIConflict;
+begin
+  K := ShownConflict;
+  if (K < 0) or (FReadOnlyReason <> '') then Exit;
+  X := FDoc.Conflicts[K];
+  if S = PJT('Não é problema, porque…') then
+  begin
+    if FEditing = '' then FDraft := Input.Text;
+    FTopic := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False; FRefMode := rmNone;
+    FEditing := X.Id; FConflictNote := True;
+    Input.Text := ''; Rebuild; FocusInput;
+    Exit;
+  end;
+  if S = PJT('Quero pensar em outra saída') then
+  begin
+    SendText(Format(PJT('%s e %s não combinam: %s Quero pensar em outra saída.'),
+      [PJConflictLabel(FDoc, X.Sides[0].Ref), PJConflictLabel(FDoc, X.Sides[High(X.Sides)].Ref), X.Reason]));
+    Exit;
+  end;
+  if S = PJT('Corrigir a resposta') then
+  begin
+    for I := 0 to High(X.Sides) do
+    begin
+      K := FDoc.Survey.IndexOf(X.Sides[I].Ref);
+      if FDoc.Survey.IndexOfReq(X.Sides[I].Ref) >= 0 then K := FDoc.Survey.IndexOf(FDoc.Survey.Requirements[FDoc.Survey.IndexOfReq(X.Sides[I].Ref)].Item);
+      if K >= 0 then begin EditItem(FDoc.Survey[K].Id); Exit; end;
+    end;
+    Exit;
+  end;
+  Err := '';
+  if S = PJT('É um problema') then PJConfirmConflict(FDoc, X.Id)
+  else
+    for W in PJConflictWays(FDoc, K) do
+      if W.Caption = S then begin PJSolveConflict(FDoc, X.Id, W, Err); Break; end;
+  if Err <> '' then FState.Note(Err);
+  Rebuild;
+  if View.IndexOfId('conflito') >= 0 then View.ScrollToItem(View.IndexOfId('conflito')) else View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+  MaybeRead;
+end;
+
+procedure TPJChatPanel.MaybeRead;
+var Spec: TPJAskSpec; Mark, Why: string;
+begin
+  if (FDoc.Mode <> pmAssisted) or (FReadOnlyReason <> '') or not FDoc.Survey.Complete or FDoc.Survey.Confirmed or (FDoc.ConflictLock <> '') or
+    (Length(FWaiting) > 0) or (FPending <> '') or (FEditing <> '') or Assigned(OnReply) or FAsker.Busy or FDraw.Busy then Exit;
+  Mark := PJConflictMark(FDoc);
+  if (Mark = FDoc.Conflicts.Checked) or (Mark = FReading) or not PJLoadAskSpec(Spec, Why) or not HasConsent(Spec) then Exit;
+  Spec.Temperature := 0.1;
+  Spec.System := 'Você confere se os requisitos de um projeto combinam entre si. Gere somente o contrato JSON solicitado.';
+  Spec.Prompt := PJCongruencePrompt(FDoc);
+  Spec.Context := PJCongruenceContext(FDoc);
+  Spec.Check := @PJCheckCongruence;
+  FAsker.OnCancelled := @AskCancelled;
+  FReading := Mark;
+  FAsker.Start(Spec, FState, 'Conferindo se tudo combina', '', @ReadEnd);
+  Rebuild;
+end;
+
+procedure TPJChatPanel.ReadEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+var L: TPJSuspicions; Why: string;
+begin
+  { mudou enquanto lia: o que a IA achou e do texto antigo }
+  if AOk and (FReading = PJConflictMark(FDoc)) and PJParseCongruence(AAnswer, L, Why, PJCongruenceContext(FDoc)) then
+  begin
+    PJApplyCongruence(FDoc, L, FReading);
+    if Assigned(OnChanged) then OnChanged(Self);
+  end
+  else if not AOk then
+  begin
+    { nao trava nem pede de novo: as contas ja foram feitas }
+    FState.Clear;
+    FState.Note('A IA não conseguiu conferir se tudo combina. As contas do programa foram feitas.');
+  end;
+  Rebuild;
+  MaybeRead;
 end;
 
 { ---------------- imagens e referencias (MA05) ---------------- }

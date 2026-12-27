@@ -608,4 +608,5 @@ Pendências da fase 7 (levantadas em 26/10):
 - **Configurar IA: conta, chave ou local, entregue em 27/12/2026:** [entrega](tarefas/entregas/CONFIGURAR_IA/ENTREGA.md).
 - **MA03 entregue em 27/12/2026** (levantamento, contrato v2, painel "O que já sabemos", bloqueio até a pessoa confirmar): [entrega](tarefas/entregas/MA03/ENTREGA.md).
 - **MA04 entregue em 27/12/2026** (dúvidas e viabilidade em cartões, faixa no topo, botão Responder): [entrega](tarefas/entregas/MA04/ENTREGA.md).
-- **MA05 entregue em 27/12/2026** (imagens e endereços na conversa, escolha entre opções, desenho por IA): [entrega](tarefas/entregas/MA05/ENTREGA.md). Próxima: MA06.
+- **MA05 entregue em 27/12/2026** (imagens e endereços na conversa, escolha entre opções, desenho por IA): [entrega](tarefas/entregas/MA05/ENTREGA.md).
+- **MA06 entregue em 27/12/2026** (contradições por conta e por leitura da IA, resolvidas na conversa): [entrega](tarefas/entregas/MA06/ENTREGA.md). Próxima: MA07.

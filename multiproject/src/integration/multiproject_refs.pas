@@ -55,7 +55,7 @@ function PJDraftFolder: string;
 
 implementation
 
-uses aisha256, multisuite_paths, multiproject_docstore, multiproject_lang;
+uses aisha256, multisuite_paths, multiproject_docstore, multiproject_conflicts, multiproject_lang;
 
 function PJDraftFolder: string;
 begin
@@ -203,7 +203,10 @@ end;
 function PJDecideRef(P: TPJProject; const AId: string; AState: TAIReferenceState; const ANote: string; out Err: string): Boolean;
 begin
   P.BeginChange('Decidir referência');
-  try Result := P.Refs.Decide(AId, AState, ANote, Now, Err); finally P.EndChange; end;
+  try
+    Result := P.Refs.Decide(AId, AState, ANote, Now, Err);
+    if Result then PJCheckConflicts(P);
+  finally P.EndChange; end;
 end;
 
 function PJChooseRef(P: TPJProject; const AId, AChange: string; out Err: string): Boolean;
@@ -220,6 +223,7 @@ begin
       for I := 0 to P.Refs.Count - 1 do
         if (I <> K) and SameText(P.Refs[I].Choice, P.Refs[K].Choice) then
           P.Refs.Decide(P.Refs[I].Id, arsRejected, Format(PJT('Escolhida outra: %s'), [P.Refs[K].Title]), Now, E);
+    if Result then PJCheckConflicts(P);
   finally
     P.EndChange;
   end;
@@ -249,6 +253,7 @@ begin
     P.Refs.Reopen(AId);
     if P.Refs[K].Choice <> '' then
       for I := 0 to P.Refs.Count - 1 do if SameText(P.Refs[I].Choice, P.Refs[K].Choice) then P.Refs.Reopen(P.Refs[I].Id);
+    PJCheckConflicts(P);
   finally
     P.EndChange;
   end;

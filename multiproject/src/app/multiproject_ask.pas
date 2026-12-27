@@ -137,6 +137,7 @@ function PJWaitText(AMs: Int64; const ABase: string; ARetrying: Boolean): string
 { conferencias puras, uma por contrato }
 function PJCheckAnalyst(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckFeasibility(const AText, AContext: string; out Reason: string): Boolean;
+function PJCheckCongruence(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckPlan(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckAdvice(const AText, AContext: string; out Reason: string): Boolean;
 
@@ -144,7 +145,7 @@ implementation
 
 uses
   FileUtil, multiproject_document, multiproject_json, multiproject_ai_contract, multiproject_ai_assist,
-  multiproject_analyst, multiproject_feasibility;
+  multiproject_analyst, multiproject_feasibility, multiproject_conflicts;
 
 const
   APP_CONFIG = 'MultiProject';
@@ -280,6 +281,12 @@ function PJCheckFeasibility(const AText, AContext: string; out Reason: string): 
 var D: TPJFeasibilityDraft;
 begin
   Result := PJParseFeasibility(AText, D, Reason);
+end;
+
+function PJCheckCongruence(const AText, AContext: string; out Reason: string): Boolean;
+var L: TPJSuspicions;
+begin
+  Result := PJParseCongruence(AText, L, Reason, AContext);
 end;
 
 function PJCheckPlan(const AText, AContext: string; out Reason: string): Boolean;

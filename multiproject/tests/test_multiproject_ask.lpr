@@ -10,7 +10,7 @@ program test_multiproject_ask;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
-  multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_main, multiproject_dpi,
+  multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_main, multiproject_dpi,
   multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility;
 
 type
@@ -306,6 +306,33 @@ begin
   Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Feasibility[0].Reasons = 'Existe pronto') and (F.Doc.DecisionLock = ''), 'aceito pela pessoa');
 end;
 
+{ a IA procura o que as contas nao veem: sozinha, uma vez, e so pergunta }
+procedure TestCongruence;
+var I, K: Integer; Why: string;
+begin
+  F.NewProject(pmAssisted); F.ShowChat;
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'Suporte de celular', '', 'x', -1, Now, Why);
+  Use('bom'); F.Chat.Rebuild; Pump(50);
+  F.Chat.Input.Text := 'pode ser pequeno'; F.Chat.Send;
+  if F.Chat.View.IndexOfId('permissao') >= 0 then F.Chat.View.PressButton(F.Chat.View.IndexOfId('permissao'), 0);
+  Check(F.Asker.Busy and WaitIdle(6000), 'com tudo respondido, a IA confere sozinha'); Pump(50);
+  K := F.Chat.View.IndexOfId('conflito');
+  Check((K >= 0) and (F.Doc.Conflicts.Count = 1) and (F.Doc.Conflicts[0].Source = acfAI) and (F.Doc.ConflictLock = '') and (F.Chat.View.IndexOfId('entendimento') >= 0), 'a suspeita pergunta e nao trava');
+  if K < 0 then Exit;
+  Check(Pos('Papelão', F.Chat.View.Item(K).Text) > 0, 'com o motivo: ' + F.Chat.View.Item(K).Text);
+  F.Chat.View.ScrollToItem(K); Pump(50); Shot('suspeita');
+  F.Chat.View.PressButton(K, 0); Pump(100);
+  Check((F.Doc.Conflicts.BlockingCount = 1) and not F.Asker.Busy and (F.Chat.View.IndexOfId('entendimento') < 0), 'com o sim da pessoa trava, sem perguntar de novo');
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('conflito'), High(F.Chat.View.Item(F.Chat.View.IndexOfId('conflito')).Buttons));
+  F.Chat.Input.Text := 'fica na sombra'; F.Chat.Send; Pump(100);
+  Check((F.Doc.Conflicts.OpenCount = 0) and not F.Asker.Busy, 'o mesmo conjunto nao e lido duas vezes');
+  { falha da IA: uma linha, sem laco }
+  Use('bom', 20000, '1');
+  F.Chat.EditItem('sizes'); F.Chat.Input.Text := 'médio'; F.Chat.Send;
+  Check(WaitIdle(9000), 'a falha termina'); Pump(200);
+  Check(not F.Asker.Busy and (Pos('contas do programa', F.Chat.State.Text) > 0) and (F.Chat.View.IndexOfId('entendimento') >= 0), 'a falha nao trava nem repete: ' + F.Chat.State.Text);
+end;
+
 procedure TScript.Advice(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
@@ -431,6 +458,7 @@ begin
   TestFaults;
   TestChat;
   TestFeasibility;
+  TestCongruence;
   TestDialogs;
   TestDraw;
   TestLanguage;

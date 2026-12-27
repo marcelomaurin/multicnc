@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -1060,6 +1060,53 @@ begin
 end;
 
 { sem mouse, voltar no outro dia, so leitura, conversa muito longa }
+{ o que nao combina (MA06): um cartao, as saidas e o entendimento parado }
+procedure TestConflicts;
+var I: Integer; Why: string; C: TPJChatPanel;
+
+  function Card: string;
+  var K: Integer;
+  begin
+    K := C.View.IndexOfId('conflito');
+    if K < 0 then Result := '' else Result := C.View.Item(K).Title + ' ' + C.View.Item(K).Text + ' ' + C.View.Item(K).Detail;
+  end;
+  procedure Press(N: Integer);
+  begin C.View.PressButton(C.View.IndexOfId('conflito'), N); Pump; end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowChat; C := F.Chat;
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'já resolvido', '', 'x', -1, Now, Why);
+  F.Doc.Survey.SetItem('sizes', assAnswered, 'Gabinete com no máximo 300 mm', '', 'x', -1, Now, Why);
+  F.Doc.Survey.AddRequirement('Gabinete com no máximo 300 mm', '', 'sizes', Now);
+  F.Doc.Survey.AddRequirement('Conjunto interno de 380 mm', '', 'materials', Now);
+  F.Doc.Survey.AddRequirement('Largura de 300 mm', '', 'place', Now);
+  F.Doc.Survey.AddRequirement('Largura de 350 mm', '', 'place', Now);
+  PJCheckConflicts(F.Doc); F.RefreshAll; C.Rebuild; C.View.ScrollToEnd; Pump;
+  Check((Pos('Isto não combina.', Card) = 1) and (Pos('faltam 80 mm', Card) > 0) and (Pos('E mais 1', Card) > 0), 'o cartao mostra a conta: ' + Card);
+  Check((C.View.IndexOfId('entendimento') < 0) and (Pos('CF-01', F.LockButton.Hint + F.Doc.DecisionLock) > 0), 'o entendimento nao fecha: ' + F.Doc.DecisionLock);
+  Shot('47_conflito');
+  C.View.ScrollToItem(0); F.Known.SeeButton.Click; Pump;
+  Check(C.View.ScrollY > 0, 'ver o entendimento leva ao que esta parando');
+  Press(0);
+  Check((F.Doc.Conflicts[0].State = acsResolved) and (F.Doc.Survey[F.Doc.Survey.IndexOf('sizes')].Value = 'Gabinete com no máximo 380 mm') and
+    (C.View.IndexOfId('fim-CF-01') >= 0) and (Pos('E mais', Card) = 0) and (Card <> ''), 'a saida escolhida vale, e vem a proxima');
+  F.Doc.Undo; F.RefreshAll; C.Rebuild; Pump;
+  Check((F.Doc.Conflicts[0].State = acsOpen) and (Pos('faltam 80 mm', Card) > 0), 'um desfazer traz de volta');
+  F.Doc.Redo; F.RefreshAll; C.Rebuild; Pump;
+  C.Input.Text := 'rascunho';
+  I := C.View.IndexOfId('conflito'); Press(High(C.View.Item(I).Buttons));
+  Check((C.Editing = 'CF-02') and (Trim(C.Input.Text) = ''), 'pede o motivo');
+  Shot('48_motivo');
+  C.Input.Text := 'uma é da base, outra da tampa'; C.SendButton.Click; Pump;
+  Check((F.Doc.Conflicts[1].State = acsDismissed) and (TrimRight(C.Input.Text) = 'rascunho') and (Card = '') and (C.View.IndexOfId('fim-CF-02') >= 0), 'descartada com o motivo');
+  I := C.View.IndexOfId('entendimento');
+  Check((I >= 0) and (Pos('nada em conflito', C.View.Item(I).Detail) > 0), 'diz que conferiu');
+  Shot('49_conferido');
+  C.View.PressButton(I, 0); Pump;
+  Check(F.Doc.Survey.Confirmed, 'agora fecha');
+  C.Input.Text := '';
+end;
+
 procedure TestChatLife;
 var FN: string; I, H, Way: Integer; Key: Word; T: QWord;
 
@@ -1250,6 +1297,7 @@ begin
   TestSurveyUI;
   TestDoubtCards;
   TestReferences;
+  TestConflicts;
   TestChatLife;
   TestFeasibilityUI;
   TestDecisions;

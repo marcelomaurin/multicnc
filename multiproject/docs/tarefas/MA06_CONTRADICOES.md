@@ -1,5 +1,7 @@
 # MA06: contradições
 
+> Entregue em 27/12/2026: [entrega](entregas/MA06/ENTREGA.md).
+
 **1. Contexto.** Antes de fechar o entendimento, o analista confere se requisitos, referências e limites combinam entre si. É diferente da viabilidade: um projeto pode ser possível e ainda assim ter dois pedidos que não cabem juntos.
 
 **2. Finalidade.** Achar na conversa o que custaria uma peça refeita. Exemplo: gabinete de no máximo 300 mm e um conjunto interno de 380 mm.

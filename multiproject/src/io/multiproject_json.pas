@@ -21,7 +21,7 @@ unit multiproject_json;
 interface
 
 uses
-  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle, aifeasibilitylog, aichattranscript, aisurvey, aireferencelog, multiproject_survey;
+  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle, aifeasibilitylog, aichattranscript, aisurvey, aireferencelog, aiconflictlog, multiproject_survey;
 
 const
   PJ_FORMAT = 'MultiProject';
@@ -234,7 +234,7 @@ end;
 
 function ProjectToJSON(P: TPJProject): TJSONObject;
 var
-  Asked: Boolean;
+  Asked, Clash: Boolean;
   O, Obj, Opt: TJSONObject;
   Arr: TJSONArray;
   I: Integer;
@@ -292,8 +292,11 @@ begin
     O.Add('requirements', P.Survey.RequirementsToJSON);
   end;
   if P.Refs.Count > 0 then O.Add('references', P.Refs.ToJSON);
+  Clash := (P.Conflicts.Count > 0) or (P.Conflicts.Checked <> '');
+  if Clash then O.Add('conflicts', P.Conflicts.ToJSON);
   Result := AIJSONMergeKnown(P.Raw, O);
   if (P.Refs.Count = 0) and (Result.IndexOfName('references') >= 0) then Result.Delete('references');
+  if not Clash and (Result.IndexOfName('conflicts') >= 0) then Result.Delete('conflicts');
   { Raw guarda o arquivo lido: sem isto, um levantamento apagado voltaria }
   if not Asked then
   begin
@@ -576,7 +579,7 @@ var
   NFrom: TPJScheduleFrom;
   NMpd, NMpw, NNext, NCrit: Int64;
   NCalName: string;
-  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NFeas: TAIFeasibilityLog; NChat: TAIChatTranscript; NSurvey: TAISurvey; NRefs: TAIReferenceLog; NRules: TPJStrings;
+  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NFeas: TAIFeasibilityLog; NChat: TAIChatTranscript; NSurvey: TAISurvey; NRefs: TAIReferenceLog; NConflicts: TAIConflictLog; NRules: TPJStrings;
   CalList: TFPObjectList;
   Cal: TAIWorkCalendar;
   K: Integer;
@@ -746,6 +749,7 @@ begin
     NChat := TAIChatTranscript.Create;
     NSurvey := TAISurvey.Create;
     NRefs := TAIReferenceLog.Create;
+    NConflicts := TAIConflictLog.Create;
     try
       S := 'decisions';
       try
@@ -776,6 +780,10 @@ begin
         if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONArray) then
           raise EAIJSONFormat.Create('deveria ser uma lista');
         NRefs.LoadJSON(AIJSONArr(Obj, S));
+        S := 'conflicts';
+        if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONObject) then
+          raise EAIJSONFormat.Create('deveria ser um objeto');
+        NConflicts.LoadJSON(AIJSONObj(Obj, S));
       except on E: EAIJSONFormat do raise EPJFormat.Create(S + ': ' + E.Message); end;
     except
       NDecisions.Free;
@@ -784,6 +792,7 @@ begin
       NChat.Free;
       NSurvey.Free;
       NRefs.Free;
+      NConflicts.Free;
       raise;
     end;
     P.Decisions.Free; P.Decisions := NDecisions;
@@ -792,6 +801,7 @@ begin
     P.Conversation.Free; P.Conversation := NChat;
     P.Survey.Free; P.Survey := NSurvey;
     P.Refs.Free; P.Refs := NRefs;
+    P.Conflicts.Free; P.Conflicts := NConflicts;
 
     { tudo lido sem erro: substitui o conteudo do documento }
     P.Id := NId; P.Name := NName; P.Revision := NRev; P.Author := NAuthor;

@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang, multiproject_survey;
 
 const
@@ -199,6 +199,7 @@ type
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
     Conversation: TAIChatTranscript; // conversa com o analista (idem)
     Survey: TAISurvey;             // o que ja sabemos e os requisitos (idem); ver multiproject_survey
+    Conflicts: TAIConflictLog;     // o que nao combina (idem); ver multiproject_conflicts
     Refs: TAIReferenceLog;         // imagens e referencias mostradas (idem); ver multiproject_refs
     Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
@@ -331,6 +332,8 @@ type
     function FeasibilityLock: string;
     { falta saber alguma coisa, ou a pessoa ainda nao confirmou o entendimento }
     function SurveyLock: string;
+    { contradicao aberta, com certeza ou confirmada pela pessoa }
+    function ConflictLock: string;
     function AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
     function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
     function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
@@ -464,6 +467,7 @@ begin
   Conversation := TAIChatTranscript.Create;
   Survey := TAISurvey.Create;
   Refs := TAIReferenceLog.Create;
+  Conflicts := TAIConflictLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -482,6 +486,7 @@ begin
   Conversation.Free;
   Survey.Free;
   Refs.Free;
+  Conflicts.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -516,6 +521,7 @@ begin
   Conversation.Clear;
   Survey.Clear; PJDefineSurvey(Survey);
   Refs.Clear;
+  Conflicts.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -2081,7 +2087,10 @@ begin
     Result := Format(PJT('Projeto assistido parado por dúvida aberta (%s). Responda na conversa.'), [Decisions.OpenIds])
   else
   begin
-    Result := SurveyLock;
+    { faltando resposta, primeiro ela; com tudo respondido, o que nao combina }
+    if not Survey.Complete then Result := SurveyLock;
+    if Result = '' then Result := ConflictLock;
+    if Result = '' then Result := SurveyLock;
     if Result = '' then Result := FeasibilityLock;
   end;
 end;
@@ -2105,6 +2114,13 @@ begin
     if Decisions[I].State = adsResolved then
       Result := Result + Decisions[I].Id + ' ' + Decisions[I].Question + ' = ' + Decisions[I].Answer +
         ' (' + Decisions[I].Evidence + ')' + #10;
+end;
+
+function TPJProject.ConflictLock: string;
+begin
+  Result := '';
+  if (Mode = pmAssisted) and (Conflicts.BlockingCount > 0) then
+    Result := Format(PJT('Projeto assistido parado: duas coisas não combinam (%s). Resolva na conversa.'), [Conflicts[Conflicts.FirstOpen].Id]);
 end;
 
 function TPJProject.SurveyLock: string;

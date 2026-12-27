@@ -17,7 +17,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, StrUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Grids, Graphics, Menus,
   LCLIntf, LCLType, Types, Process, LazUTF8,
-  multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
+  multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
   multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
@@ -632,6 +632,16 @@ begin
   C.NewDoubt(''); One('nova_duvida'); C.CancelEdit;
   C.AnswerDoubt(F.Doc.Decisions[0].Id); One('respondendo'); C.Input.Text := '~'; C.Send; One('registrar');
   CheckText('bloqueio', F.Doc.DecisionLock); CheckText('bloqueio', F.LockButton.Hint);
+  { o que nao combina: com conta, suspeita, motivo, resolvida }
+  F.Doc.Survey.AddRequirement('Gabinete até 300 mm', '', 'sizes', Now); F.Doc.Survey.AddRequirement('Conjunto interno de 380 mm', '', 'sizes', Now);
+  F.Doc.Survey.AddRequirement('Largura de 300 mm', '', 'sizes', Now); F.Doc.Survey.AddRequirement('Largura de 2 kg', '', 'sizes', Now);
+  PJCheckConflicts(F.Doc); C.Rebuild;
+  Check(C.View.IndexOfId('conflito') >= 0, LangName + ' cartao do que nao combina');
+  CheckText('bloqueio', F.Doc.DecisionLock); One('conflito');
+  C.View.PressButton(C.View.IndexOfId('conflito'), 0); One('conflito_resolvido');
+  C.View.PressButton(C.View.IndexOfId('conflito'), 1); One('conflito_motivo');
+  C.Input.Text := '~'; C.Send; One('conflito_descartado');
+  while F.Doc.Conflicts.FirstOpen >= 0 do PJDismissConflict(F.Doc, F.Doc.Conflicts[F.Doc.Conflicts.FirstOpen].Id, '~', Why);
   { imagens e referencias }
   FN := GetTempDir + Format('mp_i18n_%d_%d.png', [GetProcessID, GetTickCount64]);
   Png := TPortableNetworkGraphic.Create;
