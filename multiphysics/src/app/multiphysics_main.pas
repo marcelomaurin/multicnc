@@ -519,8 +519,9 @@ begin
   Header.Parent := Self;
   Header.Align := alTop;
   Header.Height := 72;
-  Header.Setup('MultiPhysics', 'Testes por simulacao: pecas, ar e agua, maquinas e eletronica', sikPhysics);
+  Header.Setup('MultiPhysics', 'Testes por simulação: peças, ar e água, máquinas e eletrônica', sikPhysics);
   Badge := TSuiteBadge.Create(Self);
+  Badge.Name := 'ResultBadge';
   Badge.Parent := Header;
   Badge.SetBounds(Header.ClientWidth - 330, 22, 300, 28);
   Header.OnResize := @HeaderResize;
@@ -536,6 +537,7 @@ begin
   StatusLabel.Font.Color := clSuiteText;
   StatusLabel.Font.Style := [fsBold];
   InfoLabel := Lbl(Footer, '', 18, 30, 760, 22);
+  InfoLabel.Name := 'DocumentInfo';
   NextBtn := Btn(Footer, 'Avancar', 0, 11, 150, 36, sikArrowRight, @NextClick);
   NextBtn.Name := 'TestNext';
   NextBtn.Caption := 'Avancar';
@@ -1212,7 +1214,7 @@ begin
   EdVal1 := Num(S, '', 16, 372, 140, -1e12, 1e12, 0, 3);
   LbVal2 := Lbl(S, 'Valor 2', 166, 372, 140, 18);
   EdVal2 := Num(S, '', 166, 372, 140, -1e12, 1e12, 0, 3);
-  Lbl(S, 'Graus fixos', 16, 422, 290, 18);
+  Lbl(S, 'Graus de liberdade fixos', 16, 422, 290, 18);
   for I := 0 to 2 do
   begin
     CkDof[I] := TCheckBox.Create(Self);
@@ -1227,7 +1229,7 @@ begin
   Lbl(S, 'Forca: total em N, repartida pela area da face. Pressao em MPa (positiva empurra para dentro). ' +
     'Deslocamento em mm. Temperatura em C, fluxo em W/m2, conveccao h em W/m2K e ambiente em C, potencia em W na peca inteira.',
     16, 512, 290, 96);
-  LbStressFree := Lbl(S, 'Temperatura de montagem, sem tensao (C)', 16, 616, 290, 18);
+  LbStressFree := Lbl(S, 'Temperatura de montagem, sem tensão (C)', 16, 616, 290, 18);
   EdStressFree := Num(S, '', 16, 616, 140, -270, 2000, 20, 1);
   EdStressFree.OnChange := @StressFreeChange;
 end;
@@ -1239,12 +1241,12 @@ begin
   CkQuadratic := TCheckBox.Create(Self);
   CkQuadratic.Parent := S;
   CkQuadratic.SetBounds(16, 100, 290, 22);
-  CkQuadratic.Caption := 'Elementos quadraticos TET10 (recomendado)';
+  CkQuadratic.Caption := 'Elementos quadráticos TET10 (recomendado)';
   CkQuadratic.Checked := True;
   CkConvergence := TCheckBox.Create(Self);
   CkConvergence.Parent := S;
   CkConvergence.SetBounds(16, 126, 290, 22);
-  CkConvergence.Caption := 'Estudo de convergencia (para ENGENHARIA)';
+  CkConvergence.Caption := 'Estudo de convergência (para ENGENHARIA)';
   CkConvergence.Checked := True;
   Btn(S, 'Gerar malha', 16, 160, 140, 32, sikPolygon, @MeshClick);
   LbMeshInfo := Lbl(S, '', 16, 204, 290, 140);
@@ -1260,7 +1262,7 @@ var
 begin
   LbReady := Lbl(S, '', 16, 44, 290, 50);
   LbReady.Font.Color := clSuiteText;
-  CbSolver := Combo(S, 'Solver', 16, 96, 140);
+  CbSolver := Combo(S, 'Solucionador', 16, 96, 140);
   CbSolver.Items.CommaText := '"FEM proprio","CalculiX (ccx)"';
   CbSolver.ItemIndex := 0;
   LbModes := Lbl(S, 'Modos', 166, 96, 140, 18);
@@ -1268,7 +1270,7 @@ begin
   EdModes.Parent := S;
   EdModes.SetBounds(166, 115, 140, 26);
   EdModes.MinValue := 1; EdModes.MaxValue := 30; EdModes.Value := 6;
-  Lbl(S, 'Executavel do CalculiX (ccx)', 16, 146, 290, 18);
+  Lbl(S, 'Executável do CalculiX (ccx)', 16, 146, 290, 18);
   EdCCX := TEdit.Create(Self);
   EdCCX.Parent := S;
   EdCCX.SetBounds(16, 165, 220, 26);
@@ -1302,26 +1304,26 @@ procedure TMultiPhysicsForm.BuildResultsPage(S: TScrollBox);
   end;
 
 begin
-  CbField := Combo(S, 'Grafico', 16, 44, 290);
+  CbField := Combo(S, 'Gráfico', 16, 44, 290);
   CbField.OnChange := @FieldChange;
   CkDeformed := Check('Deformada', 16, 96, True);
   CkAnimate := Check('Animar', 166, 96, False);
   CkUndeformed := Check('Contorno original', 16, 120, True);
   CkLoads := Check('Fixacoes e cargas', 166, 120, True);
-  EdScale := Num(S, 'Escala (0 = automatica)', 16, 146, 140, 0, 1e9, 0, 1);
+  EdScale := Num(S, 'Escala (0 = automática)', 16, 146, 140, 0, 1e9, 0, 1);
   EdScale.OnChange := @FieldChange;
   LbCut := Lbl(S, 'Plano do corte', 16, 198, 140, 18);
   CbCutAxis := Combo(S, '', 16, 198, 140);
   CbCutAxis.Items.CommaText := '"Normal a X","Normal a Y","Normal a Z"';
   CbCutAxis.ItemIndex := 2;
   CbCutAxis.OnChange := @FieldChange;
-  LbCutPos := Lbl(S, 'Posicao do corte (%)', 166, 198, 140, 18);
+  LbCutPos := Lbl(S, 'Posição do corte (%)', 166, 198, 140, 18);
   EdCutPos := Num(S, '', 166, 198, 140, 0, 100, 50, 0);
   EdCutPos.OnChange := @FieldChange;
-  LbSummary := Lbl(S, 'Resolva uma analise para ver os resultados.', 16, 252, 290, 300);
+  LbSummary := Lbl(S, 'Resolva uma análise para ver os resultados.', 16, 252, 290, 300);
   LbSummary.Font.Color := clSuiteText;
   Btn(S, 'Exportar CSV', 16, 560, 140, 32, sikExport, @ExportCSVClick);
-  Btn(S, 'VTK (ParaView)', 166, 560, 140, 32, sikExport, @ExportVTKClick);
+  Btn(S, 'Exportar VTK (ParaView)', 166, 560, 140, 32, sikExport, @ExportVTKClick);
 end;
 
 
@@ -1329,7 +1331,7 @@ procedure TMultiPhysicsForm.BuildMachinePage(S: TScrollBox);
 var
   I: Integer;
 begin
-  Btn(S, 'Religar com os dados da maquina', 16, 44, 290, 32, sikCNC, @MachineCreateClick);
+  Btn(S, 'Religar com os dados da máquina', 16, 44, 290, 32, sikCNC, @MachineCreateClick);
   for I := 0 to 2 do
     EdTarget[I] := Num(S, 'Alvo ' + Chr(Ord('X') + I) + ' (mm)', 16 + I * 98, 86, 90, -1000, 10000, 0, 2);
   EdTarget[0].Value := 100; EdTarget[1].Value := 50; EdTarget[2].Value := -20;
@@ -1386,7 +1388,7 @@ begin
   CbEnv.ItemIndex := 0;
   CbEnv.OnChange := @FluidChange;
   Reg(tsFluid, 'fluid', CbEnv);
-  EdAltitude := Num(S, 'Altitude (m, so ar)', 166, 44, 140, 0, 20000, 0, 0);
+  EdAltitude := Num(S, 'Altitude (m, só ar)', 166, 44, 140, 0, 20000, 0, 0);
   EdAltitude.OnChange := @FluidChange;
   Reg(tsFluid, 'altitude_m', EdAltitude);
   EdFlow := Num(S, 'Velocidade (m/s)', 16, 96, 140, -1e4, 1e4, 2, 3);
@@ -1400,12 +1402,12 @@ end;
 
 procedure TMultiPhysicsForm.BuildTunnelPage(S: TScrollBox);
 begin
-  CbFlowDir := Combo(S, 'Direcao do escoamento', 16, 44, 140);
+  CbFlowDir := Combo(S, 'Direção do escoamento', 16, 44, 140);
   CbFlowDir.Items.CommaText := '+X,-X,+Y,-Y,+Z,-Z';
   CbFlowDir.ItemIndex := 0;
   CbFlowDir.OnChange := @FluidChange;
   Reg(tsTunnel, 'flow_direction', CbFlowDir);
-  Lbl(S, 'Resolucao (celulas)', 166, 44, 140, 18);
+  Lbl(S, 'Resolução (células)', 166, 44, 140, 18);
   EdCFDRes := TSpinEdit.Create(Self);
   EdCFDRes.Name := 'CFDResolution';
   EdCFDRes.Parent := S;
@@ -1426,7 +1428,7 @@ end;
 
 procedure TMultiPhysicsForm.BuildBodyPage(S: TScrollBox);
 begin
-  EdArea := Num(S, 'Area de frente (m2)', 16, 44, 140, 0, 1e6, 1, 4);
+  EdArea := Num(S, 'Área de frente (m2)', 16, 44, 140, 0, 1e6, 1, 4);
   Reg(tsBody, 'area_m2', EdArea);
   EdCd := Num(S, 'Coeficiente de arrasto', 166, 44, 140, 0, 10, 0.8, 3);
   Reg(tsBody, 'cd', EdCd);
@@ -1546,11 +1548,11 @@ begin
   CbMotorFault := Combo(S, 'Falha', 16, 226, 180);
   CbMotorFault.Items.CommaText := '"Fonte cai para a metade","Eixo pesado (carga x10)","Sensor de velocidade solto","PWM preso em 100%"';
   CbMotorFault.ItemIndex := 0;
-  Btn(S, 'Causar', 206, 242, 100, 32, sikFlame, @MotorFaultClick);
+  Btn(S, 'Injetar falha', 206, 242, 100, 32, sikFlame, @MotorFaultClick);
   Btn(S, 'Desfazer falhas', 16, 282, 290, 32, sikClose, @MotorPreset);
   Btn(S, 'Exportar CSV', 16, 324, 140, 32, sikExport, @ChartCSVClick);
-  Btn(S, 'Perdas -> termica', 166, 324, 140, 32, sikThermo, @RuntimeToFEMClick);
-  Lbl(S, 'As falhas entram com o motor rodando. "Perdas -> termica" abre um teste termico com o calor do motor neste instante. ' +
+  Btn(S, 'Perdas -> térmica', 166, 324, 140, 32, sikThermo, @RuntimeToFEMClick);
+  Lbl(S, 'As falhas entram com o motor rodando. "Perdas -> térmica" abre um teste termico com o calor do motor neste instante. ' +
     'Modelo reduzido: ESTIMATIVA.', 16, 366, 290, 80);
 end;
 
@@ -2819,7 +2821,7 @@ begin
     Tree.Items.EndUpdate;
   end;
   if P.FileName <> '' then InfoLabel.Caption := P.FileName + IfThen(IsModified, ' (alterado)', '')
-  else InfoLabel.Caption := SuiteTr('Teste ainda nao salvo');
+  else InfoLabel.Caption := SuiteTr('Teste ainda não salvo');
   { pecas acrescentadas: a etapa Contatos aparece ou some }
   if FKind <> tkNone then FSteps := StepsOf(FKind, P.PartCount > 1);
   UpdateNav;
@@ -3165,7 +3167,7 @@ end;
 
 procedure TMultiPhysicsForm.SetBadge(const ACaption: string; AColor: TColor);
 begin
-  Badge.Caption := ACaption;
+  Badge.Caption := SuiteTr(ACaption);
   Badge.DotColor := AColor;
   HeaderResize(nil);
 end;

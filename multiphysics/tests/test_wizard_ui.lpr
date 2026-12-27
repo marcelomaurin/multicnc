@@ -128,6 +128,7 @@ begin
     Check((TSuiteButton(C('WizNew')).Caption=SuiteTr('Novo teste')) and
       (TSuiteButton(C('WizNew')).Caption<>'Novo teste'), 'inicio inteiro muda para ingles');
     Check(TSuiteButton(C('WizOpen')).Caption=SuiteTr('Abrir teste'), 'abrir traduzido');
+    Check(TSuiteBadge(C('ResultBadge')).Caption='No result', 'selo sem resultado em ingles');
     SelectLang(slDeDE);
     Check(TSuiteButton(C('WizNew')).Caption=SuiteTr('Novo teste'), 'inicio muda para alemao');
     SelectLang(slRuRU);
@@ -175,6 +176,7 @@ begin
       (TSuiteButton(C('TestBack')).Caption<>'Voltar'), 'rodape Voltar traduzido');
     Check(HasButtonCaption(SuiteTr('Novo teste')), 'barra principal traduzida');
     Check(HasButtonCaption('Add part') and HasButtonCaption('Delete part'), 'botoes da etapa Pecas em ingles');
+    Check(TLabel(C('DocumentInfo')).Caption='Test not saved yet', 'documento nao salvo em ingles');
     Check((F.Step=tsParts) and (TEdit(C('PartIDEdit')).Text='Novo teste'), 'mesma etapa e entrada intacta');
     SelectLang(slDeDE);
     Check(HasButtonCaption('Bauteil hinzufügen'), 'adicionar peca em alemao');
@@ -193,6 +195,16 @@ begin
     F.Project.AddBC(NewBC('f', 'A', 'xmin', bkFixed)); Click('TestNext'); Check(F.Step = tsLoads, 'sem carga tambem');
     B := NewBC('c', 'A', 'xmax', bkForce); B.Z := -10; F.Project.AddBC(B);
     Click('TestNext'); Check(F.Step = tsMesh, 'fixada e carregada: segue');
+    Before := TFloatSpinEdit(C('MeshSizeEdit')).Text;
+    SelectLang(slEnUS);
+    Check(HasButtonCaption('Generate mesh'), 'gerar malha em ingles');
+    SelectLang(slDeDE);
+    Check(HasButtonCaption('Netz erzeugen'), 'gerar malha em alemao');
+    SelectLang(slRuRU);
+    Check(HasButtonCaption('Построить сетку'), 'gerar malha em russo');
+    SelectLang(slPtBR);
+    Check(HasButtonCaption('Gerar malha') and (F.Step=tsMesh), 'malha volta ao portugues sem mudar etapa');
+    Check(TFloatSpinEdit(C('MeshSizeEdit')).Text=Before, 'tamanho de elemento preservado na troca do idioma');
     TEdit(C('PartIDEdit')).Text := 'B'; Click('TestStep1'); ClickText('Adicionar peça');
     Check((VisibleSteps = Length(StepsOf(tkStatic)) + 1) and (F.Steps[2] = tsContacts), 'segunda peca faz aparecer Contatos');
     F.SaveTo(Dir + '/meio.mphys');
@@ -302,7 +314,7 @@ begin
     Section('Do motor para a termica');
     Open(tkMotor, True); Click('WizStart'); Click('TestNext'); ClickText('Ligar'); T0 := GetTickCount64;
     while GetTickCount64 - T0 < 600 do begin Application.ProcessMessages; Sleep(5); end;
-    ClickText('Perdas -> termica');
+    ClickText('Perdas -> térmica');
     Check((W.Kind = tkThermal) and W.Visible and (Pos('Calor do motor', W.Description) = 1), 'abre o assistente da termica');
     F.SaveTo(Dir + '/m.mphys');
     TCheckBox(C('WizExample')).Checked := True; Click('WizStart');
