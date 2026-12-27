@@ -1,0 +1,33 @@
+# RouterPCB — agente especializado e integração com MultiProject
+
+## Missão
+
+Agente residente no RouterPCB, especializado em **fabricação de placas por fresagem**. Deve executar trabalho efetivo na aplicação, não apenas responder à IA central.
+
+## Funcionamento esperado
+
+receber PCB aprovado; gerar isolamento de trilhas, furação, recortes e trajetórias; validar ferramentas e distâncias; exportar G-code.
+
+**Restrições específicas:** não liberar sem verificação de isolamento, fixação e parâmetros; não acionar máquina.
+
+## Contrato comum com o MultiProject
+
+O **Analista de Projeto** é o único interlocutor central com o demandante e coordena o agente especializado residente nesta aplicação. O MultiProject envia contexto versionado com `project_id`, `project_revision`, `task_id`, `task_revision`, requisitos aprovados e IDs, artefatos e hashes, entradas, critérios de aceitação, restrições e autorização. O agente devolve capacidades disponíveis, plano interno de atividades e subatividades, progresso, evidências, resultados, arquivos, hashes, falhas e dúvidas. Consultas a outros especialistas passam pelo Analista central.
+
+**Modo agente local:** não basta conversar ou produzir texto; o agente deve chamar **operações reais da aplicação por uma API interna tipada**, com validação de parâmetros, transações/desfazer quando possível, logs e testes. Operações não implementadas devem ser reportadas como indisponíveis, jamais simuladas como concluídas. O agente pode propor suas atividades internas, mas não modificar escopo ou aprovações do MultiProject unilateralmente.
+
+**Bloqueio e revisão:** não iniciar nem continuar com dúvidas ou decisões pendentes. Uma dúvida suspende o avanço do projeto; sua resolução gera artefato e nova versão. O MultiProject revisa desde a primeira tarefa e subtarefa, em cascata, inclusive trabalhos concluídos, e só retoma após validação e aprovação. O agente deve invalidar resultados afetados e colaborar com a revisão, preservando versões anteriores.
+
+**Documentação obrigatória:** cada atividade e subatividade deve conter contexto, finalidade, justificativa, entradas, procedimento detalhado, parâmetros, saídas, restrições, dependências, critérios mensuráveis, evidências e versão. Nenhuma descrição vaga pode substituir especificação técnica.
+
+## Etapas de implementação sugeridas
+
+1. Inventariar funções existentes e pontos seguros de extensão da aplicação.
+2. Expor adaptador de comandos internos com catálogo de capacidades e verificação de parâmetros.
+3. Implementar recebimento de contexto versionado e planejamento de subatividades locais.
+4. Implementar execução supervisionada, coleta de artefatos, logs e tratamento de erros.
+5. Integrar bloqueio por pendências, invalidação, reprocessamento e revisão integral coordenada.
+6. Criar testes de contrato, testes funcionais de operações reais, falhas, cancelamento e retomada.
+7. Integrar com o MultiProject e validar cenário completo com aprovação humana.
+
+**Estado:** requisitos de evolução; este documento não afirma implementação ou testes concluídos.
