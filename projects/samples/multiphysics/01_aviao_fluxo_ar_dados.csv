@@ -1,0 +1,12 @@
+grandeza,valor,unidade
+velocidade_ar,25,000,m/s
+densidade_ar,1,2250,kg/m3
+celulas_grade,18432,celulas
+celulas_solidas,73,celulas
+area_frontal,0,007321,m2
+arrasto_fx,8,941298,N
+forca_lateral_fy,-0,340726,N
+sustentacao_fz,-0,019508,N
+coeficiente_arrasto_cd,3,1906,-
+reynolds_fisico,372237,6,-
+reynolds_grade,327,3,-

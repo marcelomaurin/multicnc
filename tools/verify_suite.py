@@ -22,7 +22,7 @@ MODULES = [".", "multisuite", "multiphysics", "multicam",
 
 
 # testes de console mais demorados (segundos)
-SLOW_TESTS = {"test_multicad": 600, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 180,
+SLOW_TESTS = {"test_multicad": 600, "test_model_script": 600, "test_board_faults": 90, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 180,
               "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90}
 
 
@@ -102,7 +102,7 @@ def console(args):
                        "-FE" + str(source.parent), str(source)]
             record = {"source": source.relative_to(ROOT).as_posix(), "status": "build-failed"}
             try:
-                result = execute(command)
+                result = execute(command, timeout=240)
                 (output / "compile.log").write_text(result.stdout, encoding="utf-8")
                 if result.returncode:
                     print("BUILD", tag + "/" + source.stem, result.stdout[-3000:])

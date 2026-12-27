@@ -43,6 +43,12 @@ type
     Val: Double;
   end;
 
+  TPartRotation = record
+    Active: Boolean;
+    Origin, Axis: TVector3;
+    Angle: Double;
+  end;
+
   TViewPrim = record
     Depth: Double;
     Kind: Byte;           { 0 face, 1 segmento, 2 celula de corte }
@@ -81,6 +87,11 @@ type
     FHasBox: Boolean;
     FBoxLo, FBoxHi: TVector3;
     FBodyColor: TColor;
+    FPartColors: array of TColor;
+    FHiddenParts: array of Boolean;
+    FHiddenTags: array of Boolean;
+    FNodePart: array of Integer;
+    FPartRot: array of TPartRotation;
     { projecao por face (cache da ultima pintura, para o clique) }
     FProj: array of TPoint;
     FOrder: array of Integer;
@@ -109,6 +120,15 @@ type
     procedure ClearDisplacement;
     procedure ClearMarks;
     procedure AddMark(FaceTag: Integer; AColor: TColor; const Arrow: TVector3; AGlyph: Integer = 0);
+    procedure SetPartColor(PartIdx: Integer; AColor: TColor);
+    procedure SetPartVisible(PartIdx: Integer; AVisible: Boolean);
+    function IsPartVisible(PartIdx: Integer): Boolean;
+    procedure SetFaceTagVisible(FaceTag: Integer; AVisible: Boolean);
+    function IsFaceTagVisible(FaceTag: Integer): Boolean;
+    procedure ShowAllHidden;
+    function HiddenCount: Integer;
+    procedure SetPartRotation(PartIdx: Integer; const Origin, Axis: TVector3; AngleRad: Double);
+    procedure ClearPartRotations;
     procedure ClearOverlay;
     procedure AddPolyline(const Pts: array of TVector3; const Vals: array of Double);
     procedure AddQuad(const A, B, C, D: TVector3; Val: Double);
@@ -192,10 +212,38 @@ begin
 end;
 
 procedure TPhysicsView3D.SetMesh(AMesh: TFEMMesh);
+var
+  I, K, PIdx: Integer;
 begin
   FMesh := AMesh;
   FFeatureMesh := nil;
   FFeatureEdges := nil;
+  FPartColors := nil;
+  FHiddenParts := nil;
+  FHiddenTags := nil;
+  FPartRot := nil;
+  FNodePart := nil;
+  if FMesh <> nil then
+  begin
+    SetLength(FPartColors, FMesh.PartNames.Count);
+    for I := 0 to High(FPartColors) do FPartColors[I] := clNone;
+    SetLength(FHiddenParts, FMesh.PartNames.Count);
+    SetLength(FHiddenTags, FMesh.FaceNames.Count);
+    SetLength(FPartRot, FMesh.PartNames.Count);
+    SetLength(FNodePart, FMesh.NodeCount);
+    for I := 0 to High(FNodePart) do FNodePart[I] := -1;
+    for I := 0 to FMesh.FaceCount - 1 do
+    begin
+      if (FMesh.Faces[I].Elem >= 0) and (FMesh.Faces[I].Elem < FMesh.ElemCount) then
+        PIdx := FMesh.Elems[FMesh.Faces[I].Elem].Part
+      else
+        PIdx := -1;
+      if PIdx >= 0 then
+        for K := 0 to 2 do
+          if (FMesh.Faces[I].N[K] >= 0) and (FMesh.Faces[I].N[K] < FMesh.NodeCount) then
+            FNodePart[FMesh.Faces[I].N[K]] := PIdx;
+    end;
+  end;
   ClearScalar;
   ClearDisplacement;
   ClearOverlay;
@@ -266,6 +314,89 @@ begin
   FMarks[High(FMarks)].Arrow := Arrow;
   FMarks[High(FMarks)].Glyph := AGlyph;
   Invalidate;
+end;
+
+procedure TPhysicsView3D.SetPartColor(PartIdx: Integer; AColor: TColor);
+begin
+  if (PartIdx >= 0) and (PartIdx < Length(FPartColors)) then
+  begin
+    FPartColors[PartIdx] := AColor;
+    Invalidate;
+  end;
+end;
+
+procedure TPhysicsView3D.SetPartVisible(PartIdx: Integer; AVisible: Boolean);
+begin
+  if (PartIdx >= 0) and (PartIdx < Length(FHiddenParts)) then
+  begin
+    FHiddenParts[PartIdx] := not AVisible;
+    Invalidate;
+  end;
+end;
+
+function TPhysicsView3D.IsPartVisible(PartIdx: Integer): Boolean;
+begin
+  if (PartIdx >= 0) and (PartIdx < Length(FHiddenParts)) then
+    Result := not FHiddenParts[PartIdx]
+  else
+    Result := True;
+end;
+
+procedure TPhysicsView3D.SetFaceTagVisible(FaceTag: Integer; AVisible: Boolean);
+begin
+  if (FaceTag >= 0) and (FaceTag < Length(FHiddenTags)) then
+  begin
+    FHiddenTags[FaceTag] := not AVisible;
+    Invalidate;
+  end;
+end;
+
+function TPhysicsView3D.IsFaceTagVisible(FaceTag: Integer): Boolean;
+begin
+  if (FaceTag >= 0) and (FaceTag < Length(FHiddenTags)) then
+    Result := not FHiddenTags[FaceTag]
+  else
+    Result := True;
+end;
+
+procedure TPhysicsView3D.ShowAllHidden;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FHiddenParts) do FHiddenParts[I] := False;
+  for I := 0 to High(FHiddenTags) do FHiddenTags[I] := False;
+  Invalidate;
+end;
+
+function TPhysicsView3D.HiddenCount: Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to High(FHiddenParts) do if FHiddenParts[I] then Inc(Result);
+  for I := 0 to High(FHiddenTags) do if FHiddenTags[I] then Inc(Result);
+end;
+
+procedure TPhysicsView3D.SetPartRotation(PartIdx: Integer; const Origin, Axis: TVector3; AngleRad: Double);
+var
+  L: Double;
+begin
+  if (PartIdx >= 0) and (PartIdx < Length(FPartRot)) then
+  begin
+    L := VLength(Axis);
+    if L < 1e-12 then Exit;
+    FPartRot[PartIdx].Active := True;
+    FPartRot[PartIdx].Origin := Origin;
+    FPartRot[PartIdx].Axis := VScale(Axis, 1 / L);
+    FPartRot[PartIdx].Angle := AngleRad;
+  end;
+end;
+
+procedure TPhysicsView3D.ClearPartRotations;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FPartRot) do FPartRot[I].Active := False;
 end;
 
 procedure TPhysicsView3D.ClearOverlay;
@@ -397,7 +528,9 @@ end;
 
 function TPhysicsView3D.NodePos(I: Integer): TVector3;
 var
-  S: Double;
+  S, CA, SA, Dot: Double;
+  PIdx: Integer;
+  R, U, Cr: TVector3;
 begin
   Result := FMesh.Nodes[I];
   if (Length(FDisp) = 3 * FMesh.NodeCount) and (FDispScale <> 0) then
@@ -405,6 +538,20 @@ begin
     S := FDispScale;
     if FAnimate then S := S * Sin(FAnimPhase);
     Result := VAdd(Result, V3(FDisp[3 * I] * S, FDisp[3 * I + 1] * S, FDisp[3 * I + 2] * S));
+  end;
+  if (I >= 0) and (I < Length(FNodePart)) then
+  begin
+    PIdx := FNodePart[I];
+    if (PIdx >= 0) and (PIdx < Length(FPartRot)) and FPartRot[PIdx].Active then
+    begin
+      R := VSub(Result, FPartRot[PIdx].Origin);
+      U := FPartRot[PIdx].Axis;
+      SinCos(FPartRot[PIdx].Angle, SA, CA);
+      Dot := VDot(U, R);
+      Cr := VCross(U, R);
+      Result := VAdd(FPartRot[PIdx].Origin,
+        VAdd(VScale(R, CA), VAdd(VScale(Cr, SA), VScale(U, Dot * (1 - CA)))));
+    end;
   end;
 end;
 
@@ -633,6 +780,17 @@ begin
   Prims := nil;
   for F := 0 to N - 1 do
   begin
+    if not IsFaceTagVisible(FMesh.Faces[F].Tag) then
+    begin
+      FVisible[F] := False;
+      Continue;
+    end;
+    if (FMesh.Faces[F].Elem >= 0) and (FMesh.Faces[F].Elem < FMesh.ElemCount) and
+       not IsPartVisible(FMesh.Elems[FMesh.Faces[F].Elem].Part) then
+    begin
+      FVisible[F] := False;
+      Continue;
+    end;
     Avg := 0;
     for K := 0 to 2 do
     begin
@@ -710,6 +868,11 @@ begin
           end
           else if MarkOf(FMesh.Faces[F].Tag, M) and (M.Glyph = 0) then
             Col := M.Color
+          else if (FMesh.Faces[F].Elem >= 0) and (FMesh.Faces[F].Elem < FMesh.ElemCount) and
+                  (FMesh.Elems[FMesh.Faces[F].Elem].Part >= 0) and
+                  (FMesh.Elems[FMesh.Faces[F].Elem].Part < Length(FPartColors)) and
+                  (FPartColors[FMesh.Elems[FMesh.Faces[F].Elem].Part] <> clNone) then
+            Col := FPartColors[FMesh.Elems[FMesh.Faces[F].Elem].Part]
           else
             Col := FBodyColor;
           if FMesh.Faces[F].Tag = FSelectedTag then Col := SuiteMix(Col, clSuitePrimary, 0.55);

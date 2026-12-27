@@ -20,7 +20,7 @@ uses
   multiphysics_buoyancy, multiphysics_runtime, multiphysics_runtime_types,
   multiphysics_graph, multiphysics_graph_runtime, multiphysics_machine_runtime,
   multiphysics_machine_faults, multiphysics_netlist, multiphysics_units,
-  multiphysics_view3d, multiphysics_chart, multiphysics_assembly_import, multiphysics_coupling,
+  multiphysics_view3d, multiphysics_chart, multiphysics_assembly_import, multiphysics_mcad_import, multiphysics_coupling,
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
   multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, multiphysics_tests,
   multiphysics_wizard, multiphysics_fatigue, multiphysics_degradation, multiphysics_components,
@@ -101,7 +101,8 @@ type
     { motor }
     EdM: array[0..14] of TFloatSpinEdit;
     CbMotorFault: TComboBox;
-    MotorTime: Double;
+    MotorTime, MotorAngle: Double;
+    FMCADInfo: TMCADImportResult;
     { CNC }
     EdAxis: array[0..2, 0..7] of TFloatSpinEdit;
     MmGCode: TMemo;
@@ -319,6 +320,11 @@ type
     procedure DeletePartClick(Sender: TObject);
     procedure ImportAssemblyClick(Sender: TObject);
     procedure ImportAssemblyFile(const FN: string);
+    procedure ImportMCADFile(const FN: string);
+    procedure ApplyMCADColors;
+    procedure ViewHideFaceClick(Sender: TObject);
+    procedure ViewHidePartClick(Sender: TObject);
+    procedure ViewShowAllClick(Sender: TObject);
     procedure DetectContactsClick(Sender: TObject);
     procedure DeleteContactClick(Sender: TObject);
     procedure RefreshContacts;
@@ -618,7 +624,10 @@ begin
   B := Btn(ViewBar, 'Frente', 174, 7, 76, 32, sikRect, @ViewDirClick); B.Tag := 1;
   B := Btn(ViewBar, 'Topo', 254, 7, 70, 32, sikLayers, @ViewDirClick); B.Tag := 2;
   B := Btn(ViewBar, 'Lado', 328, 7, 70, 32, sikRect, @ViewDirClick); B.Tag := 3;
-  Lbl(ViewBar, 'Arraste para girar; botão direito para deslocar; roda para aproximar.', 410, 14, 520, 20);
+  Btn(ViewBar, 'Ocultar face', 406, 7, 106, 32, sikEye, @ViewHideFaceClick);
+  Btn(ViewBar, 'Ocultar peca', 516, 7, 106, 32, sikEye, @ViewHidePartClick);
+  Btn(ViewBar, 'Mostrar tudo', 626, 7, 110, 32, sikFit, @ViewShowAllClick);
+  Lbl(ViewBar, 'Arraste gira; dir. desloca; roda zoom.', 744, 14, 280, 20);
 
   Log := TMemo.Create(Self);
   Log.Name := 'SimulationLog';
@@ -846,6 +855,17 @@ end;
 procedure TMultiPhysicsForm.SettingsChange(Sender: TObject);
 begin
   if FUpdating or HistoryLoading then Exit;
+  if (Run.Mesh.FaceCount > 0) and (P.PartCount > 0) and (Length(P.Part(0).Primitives) = 0) then
+  begin
+    View.SetMesh(Run.Mesh);
+    ApplyMCADColors;
+    View.Message := '';
+    ShowMarks;
+    LbMeshInfo.Caption := Format('%d nos, %d faces de contorno (MultiCAD)',
+      [Run.Mesh.NodeCount, Run.Mesh.FaceCount]);
+    if Sender <> nil then SetStatus('Malha MultiCAD pronta.');
+    Exit;
+  end;
   ApplySettingsFromUI;
   P.Modified := True;
   RecordHistory;
@@ -2305,6 +2325,7 @@ begin
   Ext := LowerCase(ExtractFileExt(FN));
   try
     if Ext = '.massembly' then ImportAssemblyFile(FN)
+    else if Ext = '.mcad' then ImportMCADFile(FN)
     else if Ext = MPHYS_EXT then
     begin
       Draft := TPhysicsProject.Create;
@@ -2667,14 +2688,27 @@ begin
   Pages.ActivePageIndex := Ord(S);
   SuiteTranslateForm(Boxes[S]);
   Station.Center.Visible := FKind = tkBoard;
-  View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
   AxisChart.Visible := S = tsAxisResult;
   { O eixo virtual tem o resumo no painel direito. Liberar toda a altura
     dos gráficos apenas nessa etapa; conservar o log dos demais ensaios. }
   Log.Visible := S <> tsAxisResult;
   LogSplit.Visible := Log.Visible;
   AxisSketch.Visible := S = tsAxisLoad;
-  Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible and not AxisSketch.Visible;
+  if (FKind = tkMotor) and (S = tsMotorRun) and (Run.Mesh.FaceCount > 0) then
+  begin
+    View.Align := alLeft;
+    View.Width := Max(280, Work.ClientWidth div 2);
+    View.Visible := True;
+    Chart.Align := alClient;
+    Chart.Visible := True;
+  end
+  else
+  begin
+    View.Align := alClient;
+    View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
+    Chart.Align := alClient;
+    Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible and not AxisSketch.Visible;
+  end;
   if FKind = tkVirtualAxis then AxisRefreshInputs;
   ViewBar.Visible := View.Visible;
   if S <> tsMotorRun then RuntimeTimer.Enabled := False;
@@ -2745,6 +2779,92 @@ begin
   finally
     LbContacts.Items.EndUpdate;
   end;
+end;
+
+procedure TMultiPhysicsForm.ApplyMCADColors;
+var
+  I: Integer;
+begin
+  if not FMCADInfo.Ok then Exit;
+  for I := 0 to High(FMCADInfo.Parts) do
+    if FMCADInfo.Parts[I].Color <> clNone then
+      View.SetPartColor(I, FMCADInfo.Parts[I].Color);
+end;
+
+procedure TMultiPhysicsForm.ImportMCADFile(const FN: string);
+var
+  L: TStringList;
+  I: Integer;
+begin
+  L := TStringList.Create;
+  try
+    Screen.Cursor := crHourGlass;
+    try
+      if not multiphysics_mcad_import.ImportMCADFile(FN, P, Run.Mesh, L, FMCADInfo) then
+      begin
+        MessageDlg('Importar MultiCAD', 'Nenhuma peca solida encontrada em ' + FN + '.'#13#10 + L.Text, mtWarning, [mbOK], 0);
+        Exit;
+      end;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    AddTestFile(FN);
+    Log.Lines.Add('--- Importacao MultiCAD ---');
+    for I := 0 to L.Count - 1 do Log.Lines.Add(L[I]);
+    HasResult := False;
+    View.SetMesh(Run.Mesh);
+    ApplyMCADColors;
+    View.Message := P.Name + ' (MultiCAD)';
+    RefreshAll;
+    RefreshTree;
+    SetStatus(Format('Modelo MultiCAD importado: %d pecas, %d faces.', [P.PartCount, Run.Mesh.FaceCount]));
+  finally
+    L.Free;
+  end;
+end;
+
+procedure TMultiPhysicsForm.ViewHideFaceClick(Sender: TObject);
+var
+  T: Integer;
+begin
+  T := View.SelectedTag;
+  if T < 0 then
+  begin
+    SetStatus('Clique em uma face na vista 3D para ocultar.');
+    Exit;
+  end;
+  View.SetFaceTagVisible(T, False);
+  View.SelectedTag := -1;
+  SetStatus('Face ocultada (simulacao mantida).');
+end;
+
+procedure TMultiPhysicsForm.ViewHidePartClick(Sender: TObject);
+var
+  T, F, PIdx: Integer;
+begin
+  T := View.SelectedTag;
+  if T < 0 then
+  begin
+    SetStatus('Clique em uma peca na vista 3D para ocultar.');
+    Exit;
+  end;
+  PIdx := -1;
+  for F := 0 to Run.Mesh.FaceCount - 1 do
+    if (Run.Mesh.Faces[F].Tag = T) and (Run.Mesh.Faces[F].Elem >= 0) and (Run.Mesh.Faces[F].Elem < Run.Mesh.ElemCount) then
+    begin
+      PIdx := Run.Mesh.Elems[Run.Mesh.Faces[F].Elem].Part;
+      Break;
+    end;
+  if PIdx < 0 then Exit;
+  View.SetPartVisible(PIdx, False);
+  View.SelectedTag := -1;
+  SetStatus(Format('Peca "%s" ocultada (simulacao mantida).', [Run.Mesh.PartNames[PIdx]]));
+end;
+
+procedure TMultiPhysicsForm.ViewShowAllClick(Sender: TObject);
+begin
+  View.ShowAllHidden;
+  SetStatus('Todas as pecas e faces visiveis.');
 end;
 
 procedure TMultiPhysicsForm.ImportAssemblyFile(const FN: string);
@@ -3300,14 +3420,20 @@ begin
         ApplyInputs(DefaultInputs);
         ApplyInputs(Draft.Inputs);
         EnterTest(K);
-        if K = tkBoard then
+        if (K = tkBoard) or ((P.PartCount > 0) and (Length(P.Part(0).Primitives) = 0)) then
         begin
           Files.Assign(Draft.TestFiles);
           for I := 0 to Files.Count - 1 do
+          begin
             if FileExists(Files[I]) then LoadTestFile(Files[I])
-            else Log.Lines.Add('Arquivo nao encontrado: ' + Files[I]);
+            else if FileExists(ExpandFileName(ExtractFilePath(FN) + Files[I])) then
+              LoadTestFile(ExpandFileName(ExtractFilePath(FN) + Files[I]))
+            else if K = tkBoard then Log.Lines.Add('Arquivo nao encontrado: ' + Files[I]);
+          end;
+          P.Name := Draft.Name;
+          P.TestDescription := Draft.TestDescription;
           ApplyInputs(Draft.Inputs);
-          Station.ApplySupply;
+          if K = tkBoard then Station.ApplySupply;
         end;
       finally
         HistoryLoading := False;
@@ -3696,6 +3822,17 @@ procedure TMultiPhysicsForm.MeshClick(Sender: TObject);
 var
   Q: TMeshQuality;
 begin
+  if (Run.Mesh.FaceCount > 0) and (P.PartCount > 0) and (Length(P.Part(0).Primitives) = 0) then
+  begin
+    View.SetMesh(Run.Mesh);
+    ApplyMCADColors;
+    View.Message := '';
+    ShowMarks;
+    LbMeshInfo.Caption := Format('%d nos, %d faces de contorno (MultiCAD)',
+      [Run.Mesh.NodeCount, Run.Mesh.FaceCount]);
+    if Sender <> nil then SetStatus('Malha MultiCAD pronta.');
+    Exit;
+  end;
   ApplySettingsFromUI;
   Screen.Cursor := crHourGlass;
   try
@@ -4359,11 +4496,16 @@ begin
     ShowStep(tsFluid);
     Exit;
   end;
-  Screen.Cursor := crHourGlass;
-  try
-    Ok := Run.MeshOnly(Q);
-  finally
-    Screen.Cursor := crDefault;
+  if (Run.Mesh.FaceCount > 0) and (P.PartCount > 0) and (Length(P.Part(0).Primitives) = 0) then
+    Ok := True
+  else
+  begin
+    Screen.Cursor := crHourGlass;
+    try
+      Ok := Run.MeshOnly(Q);
+    finally
+      Screen.Cursor := crDefault;
+    end;
   end;
   if not Ok then
   begin
@@ -4373,6 +4515,7 @@ begin
   HasResult := False;
   HasCFD := False;
   View.SetMesh(Run.Mesh);
+  ApplyMCADColors;
   FreeAndNil(CFD);
   CFD := TCFDSolver.Create;
   S := DefaultCFDSettings;
@@ -4590,6 +4733,9 @@ begin
   C := Runtime.Controller; C.Integral := 0; C.PreviousError := 0; Runtime.Controller := C;
   MotorSetup;
   MotorTime := 1e-9;
+  MotorAngle := 0;
+  View.ClearPartRotations;
+  View.Invalidate;
   Chart.Clear;
   Chart.Title := 'Motor e controle (ESTIMATIVA)';
   Chart.AddSeries('Velocidade', 'rad/s', clDefault);
@@ -4610,6 +4756,14 @@ begin
   for I := 1 to 15 do Runtime.Step;
   S := Runtime.Snapshot;
   MotorTime := S.Clock.Time;
+  MotorAngle := MotorAngle + S.Mechanical.Velocity * Runtime.Dt * 15;
+  if FMCADInfo.Ok and View.Visible then
+  begin
+    for I := 0 to High(FMCADInfo.Parts) do
+      if FMCADInfo.Parts[I].Rotating then
+        View.SetPartRotation(I, FMCADInfo.Parts[I].Origin, FMCADInfo.Parts[I].Axis, MotorAngle);
+    View.Invalidate;
+  end;
   Chart.AddSample(S.Clock.Time, [S.Mechanical.Velocity, S.Electrical.TotalCurrent, S.Electrical.BusVoltage,
     S.Thermal.Temperature, S.Control.PWM * 100]);
   LbRuntime.Caption := Format('Tempo %.2f s'#13#10'Velocidade %.1f de %.1f rad/s'#13#10'Fonte %.2f V, %.2f A'#13#10 +

@@ -1,0 +1,1344 @@
+{
+  "format" : "multicad",
+  "version" : 1,
+  "name" : "Motor DC 24V",
+  "units" : "mm",
+  "material" : "Aço 1020",
+  "next_id" : 28,
+  "rollback" : -1,
+  "rig" : {
+    "format" : "multicad-rig",
+    "version" : 1,
+    "segments" : [
+      {
+        "id" : "Rotor",
+        "name" : "Rotor",
+        "parent" : "",
+        "pivot" : [
+          0.0000000000000000E+000,
+          0.0000000000000000E+000,
+          0.0000000000000000E+000
+        ],
+        "tip" : [
+          0.0000000000000000E+000,
+          0.0000000000000000E+000,
+          9.2000000000000000E+001
+        ],
+        "axis" : "z",
+        "basis" : [
+          1.0000000000000000E+000,
+          0.0000000000000000E+000,
+          0.0000000000000000E+000,
+          0.0000000000000000E+000,
+          1.0000000000000000E+000,
+          0.0000000000000000E+000,
+          0.0000000000000000E+000,
+          0.0000000000000000E+000,
+          1.0000000000000000E+000
+        ],
+        "min_angle" : -1.8000000000000000E+002,
+        "max_angle" : 1.8000000000000000E+002,
+        "angle" : 0.0000000000000000E+000,
+        "face_prefixes" : "Eixo;Rotor;Bobinas;Comutador;Engrenagem"
+      }
+    ],
+    "script" : ""
+  },
+  "features" : [
+    {
+      "id" : 1,
+      "kind" : "plane",
+      "name" : "Plano Frontal",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "frontal"
+      }
+    },
+    {
+      "id" : 2,
+      "kind" : "plane",
+      "name" : "Plano Superior",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "superior"
+      }
+    },
+    {
+      "id" : 3,
+      "kind" : "plane",
+      "name" : "Plano Lateral",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "lateral"
+      }
+    },
+    {
+      "id" : 4,
+      "kind" : "origin",
+      "name" : "Origem",
+      "suppressed" : false,
+      "params" : {}
+    },
+    {
+      "id" : 5,
+      "kind" : "sketch",
+      "name" : "EsbocoCarcacaExt",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 2.8000000000000000E+001
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 6,
+      "kind" : "extrude",
+      "name" : "Carcaca",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 5,
+        "start" : "sketch_plane",
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 6.4000000000000000E+001,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 4878484
+      }
+    },
+    {
+      "id" : 7,
+      "kind" : "sketch",
+      "name" : "EsbocoCarcacaInt",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 2.4000000000000000E+001
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 8,
+      "kind" : "cut",
+      "name" : "FuroCarcaca",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 7,
+        "start" : "offset",
+        "start_offset" : -1.0000000000000000E+000,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 6.6000000000000000E+001,
+          "reverse" : false
+        },
+        "flip_side" : false,
+        "scope_all" : true
+      }
+    },
+    {
+      "id" : 9,
+      "kind" : "sketch",
+      "name" : "EsbocoEstator",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 9,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "line",
+            "p1" : [
+              -2.3000000000000000E+001,
+              -1.0000000000000000E+001
+            ],
+            "p2" : [
+              -1.7000000000000000E+001,
+              -1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "line",
+            "p1" : [
+              -1.7000000000000000E+001,
+              -1.0000000000000000E+001
+            ],
+            "p2" : [
+              -1.7000000000000000E+001,
+              1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 3,
+            "kind" : "line",
+            "p1" : [
+              -1.7000000000000000E+001,
+              1.0000000000000000E+001
+            ],
+            "p2" : [
+              -2.3000000000000000E+001,
+              1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 4,
+            "kind" : "line",
+            "p1" : [
+              -2.3000000000000000E+001,
+              1.0000000000000000E+001
+            ],
+            "p2" : [
+              -2.3000000000000000E+001,
+              -1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 5,
+            "kind" : "line",
+            "p1" : [
+              1.7000000000000000E+001,
+              -1.0000000000000000E+001
+            ],
+            "p2" : [
+              2.3000000000000000E+001,
+              -1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 6,
+            "kind" : "line",
+            "p1" : [
+              2.3000000000000000E+001,
+              -1.0000000000000000E+001
+            ],
+            "p2" : [
+              2.3000000000000000E+001,
+              1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 7,
+            "kind" : "line",
+            "p1" : [
+              2.3000000000000000E+001,
+              1.0000000000000000E+001
+            ],
+            "p2" : [
+              1.7000000000000000E+001,
+              1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 8,
+            "kind" : "line",
+            "p1" : [
+              1.7000000000000000E+001,
+              1.0000000000000000E+001
+            ],
+            "p2" : [
+              1.7000000000000000E+001,
+              -1.0000000000000000E+001
+            ]
+          }
+        ],
+        "constraints" : [
+          {
+            "id" : 1,
+            "kind" : "coincident",
+            "a" : [
+              1,
+              2
+            ],
+            "b" : [
+              2,
+              1
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "coincident",
+            "a" : [
+              2,
+              2
+            ],
+            "b" : [
+              3,
+              1
+            ]
+          },
+          {
+            "id" : 3,
+            "kind" : "coincident",
+            "a" : [
+              3,
+              2
+            ],
+            "b" : [
+              4,
+              1
+            ]
+          },
+          {
+            "id" : 4,
+            "kind" : "coincident",
+            "a" : [
+              4,
+              2
+            ],
+            "b" : [
+              1,
+              1
+            ]
+          },
+          {
+            "id" : 5,
+            "kind" : "horizontal",
+            "a" : [
+              1,
+              0
+            ]
+          },
+          {
+            "id" : 6,
+            "kind" : "horizontal",
+            "a" : [
+              3,
+              0
+            ]
+          },
+          {
+            "id" : 7,
+            "kind" : "vertical",
+            "a" : [
+              2,
+              0
+            ]
+          },
+          {
+            "id" : 8,
+            "kind" : "vertical",
+            "a" : [
+              4,
+              0
+            ]
+          },
+          {
+            "id" : 9,
+            "kind" : "coincident",
+            "a" : [
+              5,
+              2
+            ],
+            "b" : [
+              6,
+              1
+            ]
+          },
+          {
+            "id" : 10,
+            "kind" : "coincident",
+            "a" : [
+              6,
+              2
+            ],
+            "b" : [
+              7,
+              1
+            ]
+          },
+          {
+            "id" : 11,
+            "kind" : "coincident",
+            "a" : [
+              7,
+              2
+            ],
+            "b" : [
+              8,
+              1
+            ]
+          },
+          {
+            "id" : 12,
+            "kind" : "coincident",
+            "a" : [
+              8,
+              2
+            ],
+            "b" : [
+              5,
+              1
+            ]
+          },
+          {
+            "id" : 13,
+            "kind" : "horizontal",
+            "a" : [
+              5,
+              0
+            ]
+          },
+          {
+            "id" : 14,
+            "kind" : "horizontal",
+            "a" : [
+              7,
+              0
+            ]
+          },
+          {
+            "id" : 15,
+            "kind" : "vertical",
+            "a" : [
+              6,
+              0
+            ]
+          },
+          {
+            "id" : 16,
+            "kind" : "vertical",
+            "a" : [
+              8,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id" : 10,
+      "kind" : "extrude",
+      "name" : "Estator",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 9,
+        "start" : "offset",
+        "start_offset" : 8.0000000000000000E+000,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 4.8000000000000000E+001,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 3883596
+      }
+    },
+    {
+      "id" : 11,
+      "kind" : "sketch",
+      "name" : "EsbocoTampaTras",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 2.8000000000000000E+001
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 12,
+      "kind" : "extrude",
+      "name" : "TampaTraseira",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 11,
+        "start" : "offset",
+        "start_offset" : -5.0000000000000000E+000,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 5.0000000000000000E+000,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 7240587
+      }
+    },
+    {
+      "id" : 13,
+      "kind" : "sketch",
+      "name" : "EsbocoFuroTampaTras",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 5.0000000000000000E+000
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 14,
+      "kind" : "cut",
+      "name" : "FuroTampaTras",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 13,
+        "start" : "offset",
+        "start_offset" : -6.0000000000000000E+000,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 7.0000000000000000E+000,
+          "reverse" : false
+        },
+        "flip_side" : false,
+        "scope_all" : true
+      }
+    },
+    {
+      "id" : 15,
+      "kind" : "sketch",
+      "name" : "EsbocoTampaFrente",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 2.8000000000000000E+001
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 16,
+      "kind" : "extrude",
+      "name" : "TampaDianteira",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 15,
+        "start" : "offset",
+        "start_offset" : 6.4000000000000000E+001,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 5.0000000000000000E+000,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 7240587
+      }
+    },
+    {
+      "id" : 17,
+      "kind" : "sketch",
+      "name" : "EsbocoFuroTampaFrente",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 5.0000000000000000E+000
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 18,
+      "kind" : "cut",
+      "name" : "FuroTampaFrente",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 17,
+        "start" : "offset",
+        "start_offset" : 6.3000000000000000E+001,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 7.0000000000000000E+000,
+          "reverse" : false
+        },
+        "flip_side" : false,
+        "scope_all" : true
+      }
+    },
+    {
+      "id" : 19,
+      "kind" : "sketch",
+      "name" : "EsbocoEixo",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 4.0000000000000000E+000
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 20,
+      "kind" : "extrude",
+      "name" : "Eixo",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 19,
+        "start" : "offset",
+        "start_offset" : -1.2000000000000000E+001,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 1.0400000000000000E+002,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 13160664
+      }
+    },
+    {
+      "id" : 21,
+      "kind" : "sketch",
+      "name" : "EsbocoRotor",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 1.5000000000000000E+001
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 22,
+      "kind" : "extrude",
+      "name" : "Rotor",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 21,
+        "start" : "offset",
+        "start_offset" : 1.4000000000000000E+001,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 3.6000000000000000E+001,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 8028812
+      }
+    },
+    {
+      "id" : 23,
+      "kind" : "sketch",
+      "name" : "EsbocoBobinas",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 17,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "line",
+            "p1" : [
+              -6.0000000000000000E+000,
+              1.0000000000000000E+001
+            ],
+            "p2" : [
+              6.0000000000000000E+000,
+              1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "line",
+            "p1" : [
+              6.0000000000000000E+000,
+              1.0000000000000000E+001
+            ],
+            "p2" : [
+              6.0000000000000000E+000,
+              1.6500000000000000E+001
+            ]
+          },
+          {
+            "id" : 3,
+            "kind" : "line",
+            "p1" : [
+              6.0000000000000000E+000,
+              1.6500000000000000E+001
+            ],
+            "p2" : [
+              -6.0000000000000000E+000,
+              1.6500000000000000E+001
+            ]
+          },
+          {
+            "id" : 4,
+            "kind" : "line",
+            "p1" : [
+              -6.0000000000000000E+000,
+              1.6500000000000000E+001
+            ],
+            "p2" : [
+              -6.0000000000000000E+000,
+              1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 5,
+            "kind" : "line",
+            "p1" : [
+              -6.0000000000000000E+000,
+              -1.6500000000000000E+001
+            ],
+            "p2" : [
+              6.0000000000000000E+000,
+              -1.6500000000000000E+001
+            ]
+          },
+          {
+            "id" : 6,
+            "kind" : "line",
+            "p1" : [
+              6.0000000000000000E+000,
+              -1.6500000000000000E+001
+            ],
+            "p2" : [
+              6.0000000000000000E+000,
+              -1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 7,
+            "kind" : "line",
+            "p1" : [
+              6.0000000000000000E+000,
+              -1.0000000000000000E+001
+            ],
+            "p2" : [
+              -6.0000000000000000E+000,
+              -1.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 8,
+            "kind" : "line",
+            "p1" : [
+              -6.0000000000000000E+000,
+              -1.0000000000000000E+001
+            ],
+            "p2" : [
+              -6.0000000000000000E+000,
+              -1.6500000000000000E+001
+            ]
+          },
+          {
+            "id" : 9,
+            "kind" : "line",
+            "p1" : [
+              1.0000000000000000E+001,
+              -6.0000000000000000E+000
+            ],
+            "p2" : [
+              1.6500000000000000E+001,
+              -6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 10,
+            "kind" : "line",
+            "p1" : [
+              1.6500000000000000E+001,
+              -6.0000000000000000E+000
+            ],
+            "p2" : [
+              1.6500000000000000E+001,
+              6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 11,
+            "kind" : "line",
+            "p1" : [
+              1.6500000000000000E+001,
+              6.0000000000000000E+000
+            ],
+            "p2" : [
+              1.0000000000000000E+001,
+              6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 12,
+            "kind" : "line",
+            "p1" : [
+              1.0000000000000000E+001,
+              6.0000000000000000E+000
+            ],
+            "p2" : [
+              1.0000000000000000E+001,
+              -6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 13,
+            "kind" : "line",
+            "p1" : [
+              -1.6500000000000000E+001,
+              -6.0000000000000000E+000
+            ],
+            "p2" : [
+              -1.0000000000000000E+001,
+              -6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 14,
+            "kind" : "line",
+            "p1" : [
+              -1.0000000000000000E+001,
+              -6.0000000000000000E+000
+            ],
+            "p2" : [
+              -1.0000000000000000E+001,
+              6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 15,
+            "kind" : "line",
+            "p1" : [
+              -1.0000000000000000E+001,
+              6.0000000000000000E+000
+            ],
+            "p2" : [
+              -1.6500000000000000E+001,
+              6.0000000000000000E+000
+            ]
+          },
+          {
+            "id" : 16,
+            "kind" : "line",
+            "p1" : [
+              -1.6500000000000000E+001,
+              6.0000000000000000E+000
+            ],
+            "p2" : [
+              -1.6500000000000000E+001,
+              -6.0000000000000000E+000
+            ]
+          }
+        ],
+        "constraints" : [
+          {
+            "id" : 1,
+            "kind" : "coincident",
+            "a" : [
+              1,
+              2
+            ],
+            "b" : [
+              2,
+              1
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "coincident",
+            "a" : [
+              2,
+              2
+            ],
+            "b" : [
+              3,
+              1
+            ]
+          },
+          {
+            "id" : 3,
+            "kind" : "coincident",
+            "a" : [
+              3,
+              2
+            ],
+            "b" : [
+              4,
+              1
+            ]
+          },
+          {
+            "id" : 4,
+            "kind" : "coincident",
+            "a" : [
+              4,
+              2
+            ],
+            "b" : [
+              1,
+              1
+            ]
+          },
+          {
+            "id" : 5,
+            "kind" : "horizontal",
+            "a" : [
+              1,
+              0
+            ]
+          },
+          {
+            "id" : 6,
+            "kind" : "horizontal",
+            "a" : [
+              3,
+              0
+            ]
+          },
+          {
+            "id" : 7,
+            "kind" : "vertical",
+            "a" : [
+              2,
+              0
+            ]
+          },
+          {
+            "id" : 8,
+            "kind" : "vertical",
+            "a" : [
+              4,
+              0
+            ]
+          },
+          {
+            "id" : 9,
+            "kind" : "coincident",
+            "a" : [
+              5,
+              2
+            ],
+            "b" : [
+              6,
+              1
+            ]
+          },
+          {
+            "id" : 10,
+            "kind" : "coincident",
+            "a" : [
+              6,
+              2
+            ],
+            "b" : [
+              7,
+              1
+            ]
+          },
+          {
+            "id" : 11,
+            "kind" : "coincident",
+            "a" : [
+              7,
+              2
+            ],
+            "b" : [
+              8,
+              1
+            ]
+          },
+          {
+            "id" : 12,
+            "kind" : "coincident",
+            "a" : [
+              8,
+              2
+            ],
+            "b" : [
+              5,
+              1
+            ]
+          },
+          {
+            "id" : 13,
+            "kind" : "horizontal",
+            "a" : [
+              5,
+              0
+            ]
+          },
+          {
+            "id" : 14,
+            "kind" : "horizontal",
+            "a" : [
+              7,
+              0
+            ]
+          },
+          {
+            "id" : 15,
+            "kind" : "vertical",
+            "a" : [
+              6,
+              0
+            ]
+          },
+          {
+            "id" : 16,
+            "kind" : "vertical",
+            "a" : [
+              8,
+              0
+            ]
+          },
+          {
+            "id" : 17,
+            "kind" : "coincident",
+            "a" : [
+              9,
+              2
+            ],
+            "b" : [
+              10,
+              1
+            ]
+          },
+          {
+            "id" : 18,
+            "kind" : "coincident",
+            "a" : [
+              10,
+              2
+            ],
+            "b" : [
+              11,
+              1
+            ]
+          },
+          {
+            "id" : 19,
+            "kind" : "coincident",
+            "a" : [
+              11,
+              2
+            ],
+            "b" : [
+              12,
+              1
+            ]
+          },
+          {
+            "id" : 20,
+            "kind" : "coincident",
+            "a" : [
+              12,
+              2
+            ],
+            "b" : [
+              9,
+              1
+            ]
+          },
+          {
+            "id" : 21,
+            "kind" : "horizontal",
+            "a" : [
+              9,
+              0
+            ]
+          },
+          {
+            "id" : 22,
+            "kind" : "horizontal",
+            "a" : [
+              11,
+              0
+            ]
+          },
+          {
+            "id" : 23,
+            "kind" : "vertical",
+            "a" : [
+              10,
+              0
+            ]
+          },
+          {
+            "id" : 24,
+            "kind" : "vertical",
+            "a" : [
+              12,
+              0
+            ]
+          },
+          {
+            "id" : 25,
+            "kind" : "coincident",
+            "a" : [
+              13,
+              2
+            ],
+            "b" : [
+              14,
+              1
+            ]
+          },
+          {
+            "id" : 26,
+            "kind" : "coincident",
+            "a" : [
+              14,
+              2
+            ],
+            "b" : [
+              15,
+              1
+            ]
+          },
+          {
+            "id" : 27,
+            "kind" : "coincident",
+            "a" : [
+              15,
+              2
+            ],
+            "b" : [
+              16,
+              1
+            ]
+          },
+          {
+            "id" : 28,
+            "kind" : "coincident",
+            "a" : [
+              16,
+              2
+            ],
+            "b" : [
+              13,
+              1
+            ]
+          },
+          {
+            "id" : 29,
+            "kind" : "horizontal",
+            "a" : [
+              13,
+              0
+            ]
+          },
+          {
+            "id" : 30,
+            "kind" : "horizontal",
+            "a" : [
+              15,
+              0
+            ]
+          },
+          {
+            "id" : 31,
+            "kind" : "vertical",
+            "a" : [
+              14,
+              0
+            ]
+          },
+          {
+            "id" : 32,
+            "kind" : "vertical",
+            "a" : [
+              16,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id" : 24,
+      "kind" : "extrude",
+      "name" : "Bobinas",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 23,
+        "start" : "offset",
+        "start_offset" : 1.6000000000000000E+001,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 3.2000000000000000E+001,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 13135154
+      }
+    },
+    {
+      "id" : 25,
+      "kind" : "sketch",
+      "name" : "EsbocoComutador",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 2,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "circle",
+            "p1" : [
+              0.0000000000000000E+000,
+              0.0000000000000000E+000
+            ],
+            "r" : 8.0000000000000000E+000
+          }
+        ],
+        "constraints" : [
+        ]
+      }
+    },
+    {
+      "id" : 26,
+      "kind" : "extrude",
+      "name" : "Comutador",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 25,
+        "start" : "offset",
+        "start_offset" : 3.0000000000000000E+000,
+        "start_reverse" : false,
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 8.0000000000000000E+000,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 13936696
+      }
+    },
+    {
+      "id" : 27,
+      "kind" : "gear",
+      "name" : "Engrenagem",
+      "suppressed" : false,
+      "params" : {
+        "gear_kind" : "external",
+        "teeth" : "straight",
+        "module" : 1.5000000000000000E+000,
+        "count" : 14,
+        "pressure" : 2.0000000000000000E+001,
+        "helix" : 1.5000000000000000E+001,
+        "left_hand" : false,
+        "width" : 1.0000000000000000E+001,
+        "shift" : 0.0000000000000000E+000,
+        "backlash" : 0.0000000000000000E+000,
+        "bore" : 8.0000000000000000E+000,
+        "key_width" : 0.0000000000000000E+000,
+        "key_depth" : 0.0000000000000000E+000,
+        "outer_d" : 0.0000000000000000E+000,
+        "rack_height" : 0.0000000000000000E+000,
+        "plane" : "plane:2",
+        "angle" : 0.0000000000000000E+000,
+        "reverse" : false,
+        "offset" : 7.6000000000000000E+001,
+        "merge" : false,
+        "color" : 14705704
+      }
+    }
+  ]
+}

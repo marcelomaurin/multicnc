@@ -143,7 +143,9 @@ begin
     Check(Has('(VCC) do microcontrolador esta solto', flError) and Has('(GND) do microcontrolador esta solto', flError), 'microcontrolador sem alimentacao');
     Check(Pos('sem alimentacao', S.Problem) > 0, 'sem alimentacao nao roda');
     MPAstableExample(D, MakePCBLibrary); B.Assign(D); R := B.Analyze; S.Rebuild;
-    Check(Has('nao tem modelo', flInfo), '555: diz que nao tem modelo');
+    Check(not Has('nao tem modelo', flInfo) and (S.Problem = ''), '555: tem modelo e pode rodar');
+    D.Clear; D.BoardW := 60; D.BoardH := 40; R1 := Put('Resistor 0.4 pol', '1k', 20, 20); D.Changed;
+    B.Assign(D); S.Rebuild;
     Check(Pos('alimentacao', S.Problem) > 0, 'sem microcontrolador pede a alimentacao');
     { analise sem programa: capacitor eletrolitico invertido }
     D.Clear; D.BoardW := 60; D.BoardH := 40; U := Put('Borne 2 vias', '', 10, 10); R1 := Put('Eletrolitico 5 mm', '10uF', 30, 10);

@@ -48,10 +48,17 @@ type
     Amps: array of Double;    { corrente em cada componente }
   end;
 
+  T555State = record
+    Comp: Integer;
+    OutHigh: Boolean;
+    VCap, R1, R2, C: Double;
+  end;
+
   TBoardSim = class
   private
     FBoard: TSimBoard;
     FCircuit: TNewtonCircuit;
+    F555: array of T555State;
     FCache: array[0..511] of TSolution;
     FNow: Integer;            { posicao da solucao atual }
     FDirty: Boolean;
@@ -179,6 +186,18 @@ var
   I, N: Integer;
 begin
   N := FBoard.Doc.ComponentCount;
+  F555 := nil;
+  for I := 0 to N - 1 do
+    if FBoard.PartKind(I) = pk555 then
+    begin
+      SetLength(F555, Length(F555) + 1);
+      F555[High(F555)].Comp := I;
+      F555[High(F555)].OutHigh := True;
+      F555[High(F555)].VCap := 0;
+      F555[High(F555)].R1 := 10000;
+      F555[High(F555)].R2 := 100000;
+      F555[High(F555)].C := 10e-6;
+    end;
   SetLength(FSum, N); SetLength(FPeak, N); SetLength(FToggle, N); SetLength(FOn, N); SetLength(FReadings, N);
   for I := 0 to N - 1 do
   begin
@@ -215,8 +234,8 @@ begin
     Exit(Format('Com %.1f V no VCC o microcontrolador queima; o maximo e 5,5 V. Use um regulador (7805) ou baixe a alimentacao.', [Supply]));
   if FBoard.NetPlus = FBoard.NetMinus then
     Exit('A alimentacao esta em curto: o positivo e o GND estao na mesma rede. Corrija a placa antes de rodar.');
-  if FBoard.MCU < 0 then Exit('Esta placa nao tem um ATmega328P (chip, Arduino Nano ou Pro Mini) para rodar o programa.');
-  if not MCU.Loaded then Exit('Abra o programa compilado (.hex).');
+  if (FBoard.MCU < 0) and (Length(F555) = 0) then Exit('Esta placa nao tem um ATmega328P (chip, Arduino Nano ou Pro Mini) para rodar o programa.');
+  if (FBoard.MCU >= 0) and not MCU.Loaded then Exit('Abra o programa compilado (.hex).');
   if MCU.Error <> '' then Exit(MCU.Error);
 end;
 
@@ -266,6 +285,8 @@ var
 begin
   Result := 0;
   for I := 0 to 23 do Result := (Result shl 2) or QWord(PinSignalState(I));
+  for I := 0 to High(F555) do
+    if F555[I].OutHigh then Result := Result xor (QWord(1) shl (48 + (I and 15)));
 end;
 
 procedure TBoardSim.Solve(Key: QWord; var S: TSolution);
@@ -372,6 +393,19 @@ begin
           if Pos('IRLZ', Name) > 0 then Main(FCircuit.AddNMOS(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 1.5, 20))
           else if (Pos('2N7000', Name) > 0) or (Pos('BS170', Name) > 0) then Main(FCircuit.AddNMOS(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 2, 0.2))
           else Main(FCircuit.AddNMOS(NodeOf(I, PC), NodeOf(I, PB), NodeOf(I, PE), 3, 20));
+        end;
+      pk555:
+        begin
+          { DIP-8: 0=GND, 1=TRIG, 2=OUT, 3=RST, 4=CTRL, 5=THRES, 6=DISCH, 7=VCC }
+          J := 0;
+          while (J <= High(F555)) and (F555[J].Comp <> I) do Inc(J);
+          if (J <= High(F555)) and F555[J].OutHigh then V := Max(0.1, Supply - 1.2) else V := 0.1;
+          Name := Format('n555_%d', [I]);
+          FCircuit.AddVSource(Name, NodeOf(I, 0), V);
+          Main(FCircuit.AddResistor(Name, NodeOf(I, 2), 20.0));
+          if (J <= High(F555)) and F555[J].OutHigh then R := 1e9 else R := 0.5;
+          FCircuit.AddResistor(NodeOf(I, 6), NodeOf(I, 0), R);
+          FCircuit.AddResistor(NodeOf(I, 7), NodeOf(I, 0), 1000.0);
         end;
     end;
   end;
@@ -629,12 +663,13 @@ end;
 
 function TBoardSim.Advance(Dt: Double; MaxMs: Integer): Double;
 var
-  First, Target, C, Chunk: QWord;
+  First, Target, C, Chunk, CurPos: QWord;
   Wall: QWord;
   I, Turns: Integer;
-  W: Double;
+  W, DtChunk: Double;
 begin
   First := MCU.Cycles;
+  CurPos := First;
   Target := First + QWord(Round(Dt * MCU.ClockHz));
   Wall := GetTickCount64;
   for I := 0 to High(FSum) do begin FSum[I] := 0; FPeak[I] := 0; FToggle[I] := 0; end;
@@ -642,14 +677,43 @@ begin
   FSupplySum := 0;
   FWeight := 0;
   Turns := 0;
-  while (MCU.Cycles < Target) and (MCU.Error = '') do
+  while (CurPos < Target) and (MCU.Error = '') do
   begin
     if MCU.TakePinsChanged or FDirty then Apply;
-    C := MCU.Cycles;
+    C := CurPos;
     Chunk := C + 200000;
     if Chunk > Target then Chunk := Target;
-    MCU.RunUntil(Chunk);
-    W := MCU.Cycles - C;
+    if FBoard.MCU >= 0 then
+    begin
+      MCU.RunUntil(Chunk);
+      CurPos := MCU.Cycles;
+    end
+    else
+      CurPos := Chunk;
+    W := CurPos - C;
+    if W <= 0 then Break;
+    DtChunk := W / MCU.ClockHz;
+    for I := 0 to High(F555) do
+    begin
+      if F555[I].OutHigh then
+      begin
+        F555[I].VCap := Supply - (Supply - F555[I].VCap) * Exp(-DtChunk / Max(1e-6, (F555[I].R1 + F555[I].R2) * F555[I].C));
+        if F555[I].VCap >= (2.0 / 3.0) * Supply then
+        begin
+          F555[I].OutHigh := False;
+          FDirty := True;
+        end;
+      end
+      else
+      begin
+        F555[I].VCap := F555[I].VCap * Exp(-DtChunk / Max(1e-6, F555[I].R2 * F555[I].C));
+        if F555[I].VCap <= (1.0 / 3.0) * Supply then
+        begin
+          F555[I].OutHigh := True;
+          FDirty := True;
+        end;
+      end;
+    end;
     FWeight := FWeight + W;
     with FCache[FNow] do
     begin
@@ -675,7 +739,7 @@ begin
     for I := 0 to PIN_COUNT - 1 do FPinAverage[I] := FVoltSum[I] / FWeight;
     FSupplyCurrent := FSupplySum / FWeight;
   end;
-  Result := (MCU.Cycles - First) / MCU.ClockHz;
+  Result := (CurPos - First) / MCU.ClockHz;
 end;
 
 procedure TBoardSim.CheckStatic;

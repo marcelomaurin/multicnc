@@ -80,6 +80,9 @@ type
     procedure Clear;
     function AddPart(const Name: string): Integer;
     function AddNode(const P: TVector3): Integer;
+    { registra um elemento de superficie para associar faces a uma peca (CAD) }
+    function AddPartElem(Part: Integer): Integer;
+    procedure AddSurfaceTri(ElemIdx, A, B, C: Integer; const FaceName: string);
     { gera a malha da primitiva (coordenadas da peca transformadas por T),
       tamanho alvo H (m) }
     procedure AddPrimitive(Part: Integer; const Prim: TGeoPrimitive;
@@ -667,6 +670,28 @@ function TFEMMesh.FaceTagId(const Name: string): Integer;
 begin
   Result := FaceNames.IndexOf(Name);
   if Result < 0 then Result := FaceNames.Add(Name);
+end;
+
+function TFEMMesh.AddPartElem(Part: Integer): Integer;
+begin
+  if ElemCount >= Length(Elems) then SetLength(Elems, Max(64, 2 * Length(Elems)));
+  FillChar(Elems[ElemCount], SizeOf(TMeshElement), $FF);
+  Elems[ElemCount].Part := Part;
+  Elems[ElemCount].Body := Part;
+  Result := ElemCount;
+  Inc(ElemCount);
+end;
+
+procedure TFEMMesh.AddSurfaceTri(ElemIdx, A, B, C: Integer; const FaceName: string);
+begin
+  if FaceCount >= Length(Faces) then SetLength(Faces, Max(64, 2 * Length(Faces)));
+  FillChar(Faces[FaceCount], SizeOf(TMeshFace), $FF);
+  Faces[FaceCount].N[0] := A;
+  Faces[FaceCount].N[1] := B;
+  Faces[FaceCount].N[2] := C;
+  Faces[FaceCount].Tag := FaceTagId(FaceName);
+  Faces[FaceCount].Elem := ElemIdx;
+  Inc(FaceCount);
 end;
 
 procedure TFEMMesh.AddPrimitive(Part: Integer; const Prim: TGeoPrimitive;

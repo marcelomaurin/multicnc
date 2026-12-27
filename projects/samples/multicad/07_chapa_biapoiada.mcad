@@ -1,0 +1,209 @@
+{
+  "format" : "multicad",
+  "version" : 1,
+  "name" : "Chapa Biapoiada 200x40x8",
+  "units" : "mm",
+  "material" : "Aço 1020",
+  "next_id" : 7,
+  "rollback" : -1,
+  "features" : [
+    {
+      "id" : 1,
+      "kind" : "plane",
+      "name" : "Plano Frontal",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "frontal"
+      }
+    },
+    {
+      "id" : 2,
+      "kind" : "plane",
+      "name" : "Plano Superior",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "superior"
+      }
+    },
+    {
+      "id" : 3,
+      "kind" : "plane",
+      "name" : "Plano Lateral",
+      "suppressed" : false,
+      "params" : {
+        "type" : "standard",
+        "std" : "lateral"
+      }
+    },
+    {
+      "id" : 4,
+      "kind" : "origin",
+      "name" : "Origem",
+      "suppressed" : false,
+      "params" : {}
+    },
+    {
+      "id" : 5,
+      "kind" : "sketch",
+      "name" : "EsbocoChapa",
+      "suppressed" : false,
+      "params" : {
+        "plane" : "plane:2",
+        "next_entity" : 5,
+        "next_dim" : 1,
+        "entities" : [
+          {
+            "id" : 1,
+            "kind" : "line",
+            "p1" : [
+              -1.0000000000000000E+002,
+              -2.0000000000000000E+001
+            ],
+            "p2" : [
+              1.0000000000000000E+002,
+              -2.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "line",
+            "p1" : [
+              1.0000000000000000E+002,
+              -2.0000000000000000E+001
+            ],
+            "p2" : [
+              1.0000000000000000E+002,
+              2.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 3,
+            "kind" : "line",
+            "p1" : [
+              1.0000000000000000E+002,
+              2.0000000000000000E+001
+            ],
+            "p2" : [
+              -1.0000000000000000E+002,
+              2.0000000000000000E+001
+            ]
+          },
+          {
+            "id" : 4,
+            "kind" : "line",
+            "p1" : [
+              -1.0000000000000000E+002,
+              2.0000000000000000E+001
+            ],
+            "p2" : [
+              -1.0000000000000000E+002,
+              -2.0000000000000000E+001
+            ]
+          }
+        ],
+        "constraints" : [
+          {
+            "id" : 1,
+            "kind" : "coincident",
+            "a" : [
+              1,
+              2
+            ],
+            "b" : [
+              2,
+              1
+            ]
+          },
+          {
+            "id" : 2,
+            "kind" : "coincident",
+            "a" : [
+              2,
+              2
+            ],
+            "b" : [
+              3,
+              1
+            ]
+          },
+          {
+            "id" : 3,
+            "kind" : "coincident",
+            "a" : [
+              3,
+              2
+            ],
+            "b" : [
+              4,
+              1
+            ]
+          },
+          {
+            "id" : 4,
+            "kind" : "coincident",
+            "a" : [
+              4,
+              2
+            ],
+            "b" : [
+              1,
+              1
+            ]
+          },
+          {
+            "id" : 5,
+            "kind" : "horizontal",
+            "a" : [
+              1,
+              0
+            ]
+          },
+          {
+            "id" : 6,
+            "kind" : "horizontal",
+            "a" : [
+              3,
+              0
+            ]
+          },
+          {
+            "id" : 7,
+            "kind" : "vertical",
+            "a" : [
+              2,
+              0
+            ]
+          },
+          {
+            "id" : 8,
+            "kind" : "vertical",
+            "a" : [
+              4,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id" : 6,
+      "kind" : "extrude",
+      "name" : "Chapa",
+      "suppressed" : false,
+      "params" : {
+        "sketch" : 5,
+        "start" : "sketch_plane",
+        "dir1" : {
+          "end" : "blind",
+          "depth" : 8.0000000000000000E+000,
+          "reverse" : false
+        },
+        "merge" : false,
+        "scope_all" : true,
+        "color" : 7373460
+      }
+    }
+  ]
+}

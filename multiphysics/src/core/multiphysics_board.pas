@@ -17,7 +17,7 @@ uses
 type
   TBoardPartKind = (pkUnknown, pkIgnored, pkConnector, pkResistor, pkCapacitor, pkInductor,
     pkDiode, pkLED, pkSwitch, pkPot, pkLDR, pkBuzzer, pkMCU, pkOtherMCU,
-    pkBJT, pkNMOS, pkCrystal, pkBridge, pkRegulator);
+    pkBJT, pkNMOS, pkCrystal, pkBridge, pkRegulator, pk555);
 
   TFindingLevel = (flInfo, flWarning, flError);
   TBoardFinding = record
@@ -355,6 +355,7 @@ begin
     if (C.PadCount = 2) and (Pos('FUSIVEL', Name) > 0) then K := pkInductor;
     { zener, TVS e afins conduzem ao contrario: o modelo de diodo nao serve }
     if (K = pkDiode) and ((Pos('ZENER', Name) > 0) or (Pos('TVS', Name) > 0) or (Pre = 'DZ')) then K := pkUnknown;
+    if (C.PadCount = 8) and (Pos('555', UpperCase(C.Value + ' ' + Name)) > 0) then K := pk555;
     if ((Pos('ATMEGA328P', Name) = 1) and (Pos('328PB', Name) = 0) and ((C.PadCount = 28) or (C.PadCount = 32))) or
       ((Name = 'ARDUINO NANO') and (C.PadCount = 30)) or ((Name = 'ARDUINO PRO MINI') and (C.PadCount = 24)) then
       K := pkMCU
@@ -455,7 +456,17 @@ begin
     end;
     Exit;
   end;
-  if Doc.SchematicJSON = '' then Exit;
+  if Doc.SchematicJSON = '' then
+  begin
+    for I := 0 to Doc.ComponentCount - 1 do
+      if PartKind(I) = pk555 then
+      begin
+        NetPlus := Doc.PadNet(I, 7);
+        NetMinus := Doc.PadNet(I, 0);
+        Exit;
+      end;
+    Exit;
+  end;
   Sch := TMPSchematic.Create;
   try
     Sch.FromJSON(Doc.SchematicJSON);

@@ -980,8 +980,13 @@ begin
   CadPickDecode(FHoverCode, PTag, Face);
   for I := 0 to FCaches.Count - 1 do
   begin
+    if Assigned(FRB) and (I < FRB.BodyCount) and (FRB.Body(I).FeatureId > 0) and IsHidden(FRB.Body(I).FeatureId) then
+      Continue;
     M := TCadMeshCache(FCaches[I]).Mesh;
-    Opt := CadDrawOptions(FPartColor, I + 1);
+    if Assigned(FRB) and (I < FRB.BodyCount) and (FRB.Body(I).Color >= 0) then
+      Opt := CadDrawOptions(LongWord(FRB.Body(I).Color), I + 1)
+    else
+      Opt := CadDrawOptions(FPartColor, I + 1);
     Opt.Texture := FPartTexture;
     N := 0;
     if FHighlightPrefix <> '' then

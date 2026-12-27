@@ -1,0 +1,52 @@
+{
+  "format" : 1,
+  "app" : "MultiPhysics",
+  "name" : "Placa 555 Astavel (9V)",
+  "assembly" : "",
+  "parts" : [
+  ],
+  "boundary_conditions" : [
+  ],
+  "contacts" : [
+  ],
+  "environment" : {
+    "ambient_temperature" : 2.0000000000000000E+001,
+    "gravity" : [
+      0.0000000000000000E+000,
+      0.0000000000000000E+000,
+      -9.8066499999999994E+000
+    ],
+    "fluid_density" : 0.0000000000000000E+000,
+    "fluid_viscosity" : 0.0000000000000000E+000,
+    "flow" : [
+      0.0000000000000000E+000,
+      0.0000000000000000E+000,
+      0.0000000000000000E+000
+    ],
+    "drag_coefficient" : 0.0000000000000000E+000
+  },
+  "settings" : {
+    "physics" : [
+      0
+    ],
+    "mesh_size" : 5.0000000000000001E-003,
+    "time_step" : 1.0000000000000000E-002,
+    "total_time" : 1.0000000000000000E+000,
+    "modes" : 6,
+    "nonlinear" : false,
+    "quadratic" : true,
+    "check_convergence" : true,
+    "solver" : 0
+  },
+  "test" : {
+    "kind" : "board",
+    "date" : "2026-12-25",
+    "description" : "Placa com temporizador NE555 em configuracao astavel (R1=10k, R2=100k, C1=10uF, 9V).\r\nPico no LED: 12,02 mA | Chaveamentos em 2,5 s: 2 | Corrente da fonte: 9,25 mA.",
+    "files" : [
+      "..\\pcb\\05_pisca_555\\pisca_555.mpcb"
+    ]
+  },
+  "inputs" : {
+    "supply_v" : "9"
+  }
+}

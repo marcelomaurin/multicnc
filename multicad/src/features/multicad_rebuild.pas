@@ -35,6 +35,8 @@ type
   TCadBody = class
   public
     Name: string;
+    FeatureId: Integer;
+    Color: Integer;
     Mesh: TCadMesh;
     Shape: TOcctShape;   { solido exato (nucleo OpenCascade); nil no nucleo Pascal }
     constructor Create(const AName: string; AMesh: TCadMesh);
@@ -181,6 +183,8 @@ constructor TCadBody.Create(const AName: string; AMesh: TCadMesh);
 begin
   inherited Create;
   Name := AName;
+  FeatureId := 0;
+  Color := -1;
   Mesh := AMesh;
 end;
 
@@ -194,6 +198,8 @@ end;
 function TCadBody.Clone: TCadBody;
 begin
   Result := TCadBody.Create(Name, Mesh.Clone);
+  Result.FeatureId := FeatureId;
+  Result.Color := Color;
   Result.Shape := OcctCopy(Shape);
 end;
 
@@ -1213,7 +1219,10 @@ begin
   begin
     if (FBodies.Count = 0) or not Merge then
     begin
-      FBodies.Add(MakeBody(NewBodyName, TS));
+      B := MakeBody(NewBodyName, TS);
+      B.FeatureId := F.Id;
+      B.Color := F.Color;
+      FBodies.Add(B);
       if (FBodies.Count > 1) and not Merge then
         Warn := 'Mesclar resultado desligado: novo corpo';
       if Warn <> '' then F.SetState(fsWarning, Warn) else F.SetState(fsOk, '');
@@ -1365,7 +1374,10 @@ begin
   begin
     if (FBodies.Count = 0) or not Merge then
     begin
-      FBodies.Add(TCadBody.Create(NewBodyName, Tool));
+      B := TCadBody.Create(NewBodyName, Tool);
+      B.FeatureId := F.Id;
+      B.Color := F.Color;
+      FBodies.Add(B);
       if (FBodies.Count > 1) and not Merge then
         Warn := 'Mesclar resultado desligado: novo corpo';
       if Warn <> '' then F.SetState(fsWarning, Warn) else F.SetState(fsOk, '');
@@ -1485,6 +1497,8 @@ begin
       end
       else
         NewList.Add(TCadBody.Create(B.Name, R));
+      TCadBody(NewList[NewList.Count - 1]).FeatureId := B.FeatureId;
+      TCadBody(NewList[NewList.Count - 1]).Color := B.Color;
     end;
     Tool.Free;
     FBodies.Clear;

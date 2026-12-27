@@ -312,11 +312,13 @@ begin
   ReGrid := ULat * (L / DX) / ((TauEff0 - 0.5) / 3);
   MaxSteps := S.MaxSteps;
   if MaxSteps <= 0 then MaxSteps := Round(3 * S.Resolution / ULat);
-  { celulas solidas: centro dentro de algum tetraedro (cantos 0..3) }
+  { celulas solidas: centro dentro de algum tetraedro (cantos 0..3) ou malha de superficie (CAD) }
   SetLength(Solid, N);
   for C := 0 to N - 1 do Solid[C] := False;
+  V0 := 0; { flag: >0 se houver elementos sem tetraedro }
   for E := 0 to Mesh.ElemCount - 1 do
   begin
+    if Mesh.Elems[E].N[0] < 0 then begin V0 := 1; Continue; end;
     for Q := 0 to 3 do T[Q] := Mesh.Nodes[Mesh.Elems[E].N[Q]];
     Lo := T[0]; Hi := T[0];
     for Q := 1 to 3 do
@@ -345,6 +347,72 @@ begin
     { pecas mais finas que a celula: marca a celula do centroide }
     Centroid := VScale(VAdd(VAdd(T[0], T[1]), VAdd(T[2], T[3])), 0.25);
     if CellOf(Centroid, I, J, K) then Solid[Idx(I, J, K)] := True;
+  end;
+  if (V0 > 0) and (Mesh.FaceCount > 0) then
+  begin
+    { voxelizacao de malhas fechadas de superficie (ex: .mcad):
+      1) marca as celulas tocadas pelos triangulos (garante asas finas);
+      2) preenche o interior por ray-casting em Z. }
+    for E := 0 to Mesh.FaceCount - 1 do
+    begin
+      if (Mesh.Faces[E].Elem < 0) or (Mesh.Faces[E].Elem >= Mesh.ElemCount) then Continue;
+      if Mesh.Elems[Mesh.Faces[E].Elem].N[0] >= 0 then Continue;
+      T[0] := Mesh.Nodes[Mesh.Faces[E].N[0]];
+      T[1] := Mesh.Nodes[Mesh.Faces[E].N[1]];
+      T[2] := Mesh.Nodes[Mesh.Faces[E].N[2]];
+      Centroid := VScale(VAdd(VAdd(T[0], T[1]), T[2]), 1 / 3);
+      if CellOf(Centroid, I, J, K) then Solid[Idx(I, J, K)] := True;
+      for Q := 0 to 2 do
+        if CellOf(T[Q], I, J, K) then Solid[Idx(I, J, K)] := True;
+    end;
+    { ray-casting em Z para cada coluna (I, J) }
+    for J := 0 to NY - 1 do
+      for I := 0 to NX - 1 do
+      begin
+        B1 := Origin.X + (I + 0.5) * DX;
+        B2 := Origin.Y + (J + 0.5) * DX;
+        I0 := 0; { contador de cruzamentos }
+        SetLength(FPrevU, 0);
+        for E := 0 to Mesh.FaceCount - 1 do
+        begin
+          if (Mesh.Faces[E].Elem < 0) or (Mesh.Faces[E].Elem >= Mesh.ElemCount) then Continue;
+          if Mesh.Elems[Mesh.Faces[E].Elem].N[0] >= 0 then Continue;
+          T[0] := Mesh.Nodes[Mesh.Faces[E].N[0]];
+          T[1] := Mesh.Nodes[Mesh.Faces[E].N[1]];
+          T[2] := Mesh.Nodes[Mesh.Faces[E].N[2]];
+          if (Max(T[0].X, Max(T[1].X, T[2].X)) < B1) or (Min(T[0].X, Min(T[1].X, T[2].X)) > B1) then Continue;
+          if (Max(T[0].Y, Max(T[1].Y, T[2].Y)) < B2) or (Min(T[0].Y, Min(T[1].Y, T[2].Y)) > B2) then Continue;
+          Det := (T[1].X - T[0].X) * (T[2].Y - T[0].Y) - (T[1].Y - T[0].Y) * (T[2].X - T[0].X);
+          if Abs(Det) < 1e-18 then Continue;
+          B3 := ((B1 - T[0].X) * (T[2].Y - T[0].Y) - (B2 - T[0].Y) * (T[2].X - T[0].X)) / Det;
+          U := ((T[1].X - T[0].X) * (B2 - T[0].Y) - (T[1].Y - T[0].Y) * (B1 - T[0].X)) / Det;
+          if (B3 >= -1e-6) and (U >= -1e-6) and (B3 + U <= 1 + 1e-6) then
+          begin
+            SetLength(FPrevU, I0 + 1);
+            FPrevU[I0] := T[0].Z + B3 * (T[1].Z - T[0].Z) + U * (T[2].Z - T[0].Z);
+            Inc(I0);
+          end;
+        end;
+        if I0 >= 2 then
+        begin
+          { ordena cruzamentos em Z }
+          for K0 := 0 to I0 - 2 do
+            for K1 := K0 + 1 to I0 - 1 do
+              if FPrevU[K1] < FPrevU[K0] then
+              begin
+                Nu := FPrevU[K0]; FPrevU[K0] := FPrevU[K1]; FPrevU[K1] := Nu;
+              end;
+          K0 := 0;
+          while K0 + 1 < I0 do
+          begin
+            for K := Clamp(Ceil((FPrevU[K0] - Origin.Z) / DX - 0.5), NZ - 1) to
+                     Clamp(Floor((FPrevU[K0 + 1] - Origin.Z) / DX - 0.5), NZ - 1) do
+              Solid[Idx(I, J, K)] := True;
+            Inc(K0, 2);
+          end;
+        end;
+      end;
+    FPrevU := nil;
   end;
   SolidCells := 0;
   for C := 0 to N - 1 do

@@ -1289,7 +1289,7 @@ begin
     TreeMenu.Items[4].Caption := 'Mostrar'
   else
     TreeMenu.Items[4].Caption := 'Ocultar';
-  TreeMenu.Items[4].Enabled := TreeMenu.Items[4].Enabled and ((F is TCadSketch) or (F is TCadPlane));
+  TreeMenu.Items[4].Enabled := TreeMenu.Items[4].Enabled and not (F.Kind in [cfOrigin]);
   TreeMenu.Items[3].Enabled := TreeMenu.Items[3].Enabled and not (F.Kind in [cfOrigin]) and
     not ((F is TCadPlane) and (TCadPlane(F).PlaneType = ptStandard));
   TreeMenu.Items[9].Enabled := (Doc.RollbackIndex >= 0) or IsRoll;

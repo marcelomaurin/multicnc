@@ -1,0 +1,9 @@
+Qtd;Valor;Componente;Referencias;Descricao
+1;"10uF";"Eletrolitico 5 mm";"C1";"Eletrolitico radial, D5 mm, passo 2,0 mm"
+1;"10nF";"Ceramico 0.1 pol";"C2";"Capacitor ceramico, 2,54 mm"
+1;"Vermelho";"LED 5 mm";"D1";"LED 5 mm, passo 2,54 mm (catodo quadrado)"
+1;"NE555";"DIL-8 0.3";"IC1";"8 pinos, fileiras a 0,3 pol"
+1;"10K";"Resistor 0.4 pol";"R1";"Resistor 1/4 W, 10,2 mm"
+1;"100K";"Resistor 0.4 pol";"R2";"Resistor 1/4 W, 10,2 mm"
+1;"470R";"Resistor 0.4 pol";"R3";"Resistor 1/4 W, 10,2 mm"
+1;"9V";"Borne 2 vias";"TB1";"Borne de parafuso, passo 5,08 mm"

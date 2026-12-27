@@ -1,0 +1,286 @@
+{
+  "format" : 1,
+  "app" : "MultiPhysics",
+  "name" : "Aviao Asa Alta - Fluxo de Ar",
+  "assembly" : "",
+  "parts" : [
+    {
+      "id" : "Fuselagem",
+      "name" : "Fuselagem",
+      "kind" : "multicad",
+      "geometry_file" : "C:\\projetos\\maurinsoft\\multicnc\\projects\\samples\\multicad\\06_aviao.mcad",
+      "material" : {
+        "name" : "Aluminio",
+        "class" : 0,
+        "density" : 2.7000000000000000E+003,
+        "young" : 6.9000000000000000E+010,
+        "poisson" : 3.3000000000000002E-001,
+        "conductivity" : 2.0500000000000000E+002,
+        "specific_heat" : 9.0000000000000000E+002,
+        "expansion" : 2.3000000000000000E-005,
+        "yield" : 1.5000000000000000E+008,
+        "resistivity" : 2.8200000000000001E-008,
+        "permeability" : 1.0360264106428602E-316,
+        "emissivity" : 2.9999999999999999E-001,
+        "max_service_temp" : 1.9762625833649862E-323,
+        "melting_temp" : 0.0000000000000000E+000
+      },
+      "position" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "rotation" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "scale" : [
+        1.0000000000000000E+000,
+        1.0000000000000000E+000,
+        1.0000000000000000E+000
+      ],
+      "pivot" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "mesh_size" : 0.0000000000000000E+000,
+      "suppressed" : false,
+      "geometry" : [
+      ]
+    },
+    {
+      "id" : "Cabine",
+      "name" : "Cabine",
+      "kind" : "multicad",
+      "geometry_file" : "C:\\projetos\\maurinsoft\\multicnc\\projects\\samples\\multicad\\06_aviao.mcad",
+      "material" : {
+        "name" : "Aluminio",
+        "class" : 0,
+        "density" : 2.7000000000000000E+003,
+        "young" : 6.9000000000000000E+010,
+        "poisson" : 3.3000000000000002E-001,
+        "conductivity" : 2.0500000000000000E+002,
+        "specific_heat" : 9.0000000000000000E+002,
+        "expansion" : 2.3000000000000000E-005,
+        "yield" : 1.5000000000000000E+008,
+        "resistivity" : 2.8200000000000001E-008,
+        "permeability" : 1.0360264106428602E-316,
+        "emissivity" : 2.9999999999999999E-001,
+        "max_service_temp" : 1.9762625833649862E-323,
+        "melting_temp" : 0.0000000000000000E+000
+      },
+      "position" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "rotation" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "scale" : [
+        1.0000000000000000E+000,
+        1.0000000000000000E+000,
+        1.0000000000000000E+000
+      ],
+      "pivot" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "mesh_size" : 0.0000000000000000E+000,
+      "suppressed" : false,
+      "geometry" : [
+      ]
+    },
+    {
+      "id" : "Asas",
+      "name" : "Asas",
+      "kind" : "multicad",
+      "geometry_file" : "C:\\projetos\\maurinsoft\\multicnc\\projects\\samples\\multicad\\06_aviao.mcad",
+      "material" : {
+        "name" : "Aluminio",
+        "class" : 0,
+        "density" : 2.7000000000000000E+003,
+        "young" : 6.9000000000000000E+010,
+        "poisson" : 3.3000000000000002E-001,
+        "conductivity" : 2.0500000000000000E+002,
+        "specific_heat" : 9.0000000000000000E+002,
+        "expansion" : 2.3000000000000000E-005,
+        "yield" : 1.5000000000000000E+008,
+        "resistivity" : 2.8200000000000001E-008,
+        "permeability" : 1.0360264106428602E-316,
+        "emissivity" : 2.9999999999999999E-001,
+        "max_service_temp" : 1.9762625833649862E-323,
+        "melting_temp" : 0.0000000000000000E+000
+      },
+      "position" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "rotation" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "scale" : [
+        1.0000000000000000E+000,
+        1.0000000000000000E+000,
+        1.0000000000000000E+000
+      ],
+      "pivot" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "mesh_size" : 0.0000000000000000E+000,
+      "suppressed" : false,
+      "geometry" : [
+      ]
+    },
+    {
+      "id" : "EstabilizadorHorizontal",
+      "name" : "EstabilizadorHorizontal",
+      "kind" : "multicad",
+      "geometry_file" : "C:\\projetos\\maurinsoft\\multicnc\\projects\\samples\\multicad\\06_aviao.mcad",
+      "material" : {
+        "name" : "Aluminio",
+        "class" : 0,
+        "density" : 2.7000000000000000E+003,
+        "young" : 6.9000000000000000E+010,
+        "poisson" : 3.3000000000000002E-001,
+        "conductivity" : 2.0500000000000000E+002,
+        "specific_heat" : 9.0000000000000000E+002,
+        "expansion" : 2.3000000000000000E-005,
+        "yield" : 1.5000000000000000E+008,
+        "resistivity" : 2.8200000000000001E-008,
+        "permeability" : 1.0360264106428602E-316,
+        "emissivity" : 2.9999999999999999E-001,
+        "max_service_temp" : 1.9762625833649862E-323,
+        "melting_temp" : 0.0000000000000000E+000
+      },
+      "position" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "rotation" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "scale" : [
+        1.0000000000000000E+000,
+        1.0000000000000000E+000,
+        1.0000000000000000E+000
+      ],
+      "pivot" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "mesh_size" : 0.0000000000000000E+000,
+      "suppressed" : false,
+      "geometry" : [
+      ]
+    },
+    {
+      "id" : "EstabilizadorVertical",
+      "name" : "EstabilizadorVertical",
+      "kind" : "multicad",
+      "geometry_file" : "C:\\projetos\\maurinsoft\\multicnc\\projects\\samples\\multicad\\06_aviao.mcad",
+      "material" : {
+        "name" : "Aluminio",
+        "class" : 0,
+        "density" : 2.7000000000000000E+003,
+        "young" : 6.9000000000000000E+010,
+        "poisson" : 3.3000000000000002E-001,
+        "conductivity" : 2.0500000000000000E+002,
+        "specific_heat" : 9.0000000000000000E+002,
+        "expansion" : 2.3000000000000000E-005,
+        "yield" : 1.5000000000000000E+008,
+        "resistivity" : 2.8200000000000001E-008,
+        "permeability" : 1.0360264106428602E-316,
+        "emissivity" : 2.9999999999999999E-001,
+        "max_service_temp" : 1.9762625833649862E-323,
+        "melting_temp" : 0.0000000000000000E+000
+      },
+      "position" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "rotation" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "scale" : [
+        1.0000000000000000E+000,
+        1.0000000000000000E+000,
+        1.0000000000000000E+000
+      ],
+      "pivot" : [
+        0.0000000000000000E+000,
+        0.0000000000000000E+000,
+        0.0000000000000000E+000
+      ],
+      "mesh_size" : 0.0000000000000000E+000,
+      "suppressed" : false,
+      "geometry" : [
+      ]
+    }
+  ],
+  "boundary_conditions" : [
+  ],
+  "contacts" : [
+  ],
+  "environment" : {
+    "ambient_temperature" : 2.0000000000000000E+001,
+    "gravity" : [
+      0.0000000000000000E+000,
+      0.0000000000000000E+000,
+      -9.8066499999999994E+000
+    ],
+    "fluid_density" : 0.0000000000000000E+000,
+    "fluid_viscosity" : 0.0000000000000000E+000,
+    "flow" : [
+      0.0000000000000000E+000,
+      0.0000000000000000E+000,
+      0.0000000000000000E+000
+    ],
+    "drag_coefficient" : 0.0000000000000000E+000
+  },
+  "settings" : {
+    "physics" : [
+      0
+    ],
+    "mesh_size" : 5.0000000000000001E-003,
+    "time_step" : 1.0000000000000000E-002,
+    "total_time" : 1.0000000000000000E+000,
+    "modes" : 6,
+    "nonlinear" : false,
+    "quadratic" : true,
+    "check_convergence" : true,
+    "solver" : 0
+  },
+  "test" : {
+    "kind" : "cfd",
+    "date" : "2026-12-25",
+    "description" : "Analise aerodinamica (CFD) nas asas e fuselagem do aviao a 25,0 m/s (Ar). \r\nArrasto Fx = 8,9413 N (Cd = 3,191) | Sustentacao Fz = -0,0195 N | Re = 372238.",
+    "files" : [
+      "..\\multicad\\06_aviao.mcad"
+    ]
+  },
+  "inputs" : {
+    "flow_speed" : "25",
+    "flow_direction" : "0",
+    "cells" : "48",
+    "side_margin" : "0.6",
+    "env_medium" : "0"
+  }
+}

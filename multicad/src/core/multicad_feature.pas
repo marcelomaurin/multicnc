@@ -28,6 +28,7 @@ type
   public
     Id: Integer;
     Name: string;
+    Color: Integer; { -1 = cor do documento }
     Suppressed: Boolean;
     State: TCadFeatureState;
     Message: string;
@@ -79,6 +80,7 @@ constructor TCadFeature.Create;
 begin
   inherited Create;
   Id := 0;
+  Color := -1;
   State := fsOk;
   Exprs := TStringList.Create;
 end;
@@ -95,6 +97,8 @@ var
   I: Integer;
 begin
   SaveParams(O);
+  if Color >= 0 then
+    O.Add('color', Color);
   if Exprs.Count = 0 then
     Exit;
   E := TJSONObject.Create;
@@ -108,6 +112,7 @@ var
   D: TJSONData;
   I: Integer;
 begin
+  Color := JInt(O, 'color', -1);
   LoadParams(O);
   Exprs.Clear;
   D := O.Find('exprs');
