@@ -5,6 +5,7 @@ program firmware_build_test;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Controls, ComCtrls, SysUtils, Classes, FileUtil,
+  fpjson, jsonparser,
   mnote_firmware_build, mnote_process_service, mnote_build_service,
   mnote_diagnostics, mnote_problems_panel;
 
@@ -441,6 +442,150 @@ begin
   end;
 end;
 
+procedure TestM3SdccMultiSourceAndManifest;
+var
+  TempRoot, PicDir, SketchDir, OutDir, TmpDir, WorkDir, ErrText, SrcSample: string;
+  ManifestPath, Mcu, FullImg, RelImg: string;
+  ClockHz: Int64;
+  Target: TMNoteFirmwareTarget;
+  Steps: TMNoteBuildSteps;
+  Ok, HasCompileC1, HasCompileC2, HasLink: Boolean;
+  I: Integer;
+  Svc: TMNoteBuildService;
+  SL: TStringList;
+  Data: TJSONData;
+  Obj: TJSONObject;
+  Waited: Integer;
+begin
+  { 1. SDCC com dois fontes: 2 passos com -c + 1 passo de link }
+  TempRoot := MakeTempDir('mnote_m3');
+  PicDir := IncludeTrailingPathDelimiter(TempRoot) + 'pic_multi';
+  ForceDirectories(PicDir);
+  WriteDummyFile(IncludeTrailingPathDelimiter(PicDir) + 'a.c', 'void f(){}');
+  WriteDummyFile(IncludeTrailingPathDelimiter(PicDir) + 'b.c', 'void main(){}');
+  FillChar(Target, SizeOf(Target), 0);
+  Target.Family := ffPic;
+  Target.Board := '16F877A';
+  Target.SkipCompilerLookup := True;
+  Target.SimulatedCompilerName := 'sdcc';
+  PrepareFirmwareBuildSteps(PicDir, Target, WorkDir, Steps, ErrText);
+  HasCompileC1 := (Length(Steps) = 3) and (Length(Steps[0].Arguments) > 0) and
+    (Steps[0].Arguments[0] = '-c') and (Pos('.c', Steps[0].Arguments[4]) > 0);
+  HasCompileC2 := (Length(Steps) = 3) and (Length(Steps[1].Arguments) > 0) and
+    (Steps[1].Arguments[0] = '-c') and (Pos('.c', Steps[1].Arguments[4]) > 0);
+  HasLink := (Length(Steps) = 3) and (Length(Steps[2].Arguments) >= 6) and
+    (Pos('.rel', Steps[2].Arguments[3]) > 0) and (Pos('.rel', Steps[2].Arguments[4]) > 0) and
+    (Pos('.hex', Steps[2].Arguments[6]) > 0);
+  Check(HasCompileC1 and HasCompileC2 and HasLink,
+    'M3 SDCC com dois fontes gera 2 passos -c e 1 passo de link');
+
+  { 2. Mapeamento mcu / clock_hz }
+  GetBoardMcuAndClock(ffAvr, 'arduino:avr:uno', Mcu, ClockHz);
+  Check((Mcu = 'atmega328p') and (ClockHz = 16000000), 'M3 uno -> atmega328p 16 MHz');
+  GetBoardMcuAndClock(ffAvr, 'arduino:avr:nano', Mcu, ClockHz);
+  Check((Mcu = 'atmega328p') and (ClockHz = 16000000), 'M3 nano -> atmega328p 16 MHz');
+  GetBoardMcuAndClock(ffAvr, 'arduino:avr:mega', Mcu, ClockHz);
+  Check(Mcu = 'atmega2560', 'M3 mega -> atmega2560');
+  GetBoardMcuAndClock(ffAvr, 'arduino:avr:leonardo', Mcu, ClockHz);
+  Check(Mcu = 'atmega32u4', 'M3 leonardo -> atmega32u4');
+  GetBoardMcuAndClock(ffAvr, 'arduino:avr:desconhecida', Mcu, ClockHz);
+  Check(Mcu = '', 'M3 placa fora da lista deixa mcu vazio');
+
+  { 3. Compilar Uno em caminho com espaco e acento + preservar board/ref }
+  SrcSample := FindSampleSketch;
+  if (SrcSample <> '') and (FindArduinoCli('') <> '') then
+  begin
+    SketchDir := IncludeTrailingPathDelimiter(TempRoot) + 'Projeto Ação';
+    OutDir := IncludeTrailingPathDelimiter(SketchDir) + 'build';
+    TmpDir := IncludeTrailingPathDelimiter(TempRoot) + 'tmp';
+    ForceDirectories(SketchDir);
+    CopyFile(SrcSample, IncludeTrailingPathDelimiter(SketchDir) + 'Projeto Ação.ino');
+    ManifestPath := IncludeTrailingPathDelimiter(SketchDir) + 'firmware.msfw.json';
+    WriteDummyFile(ManifestPath,
+      '{"format":"multisuite-firmware","version":1,"family":"avr","mcu":"atmega328p",' +
+      '"clock_hz":16000000,"image":"antigo.hex","board":"minha_placa.mpcb","ref":"IC2"}');
+
+    FillChar(Target, SizeOf(Target), 0);
+    Target.Family := ffAvr;
+    Target.Board := 'arduino:avr:uno';
+    Target.OutputDir := OutDir;
+    Target.BuildDir := TmpDir;
+
+    Svc := TMNoteBuildService.Create;
+    try
+      Ok := Svc.StartFirmware(SketchDir, Target, ErrText);
+      Check(Ok, 'M3 StartFirmware Uno com espaco e acento inicia: ' + ErrText);
+      if Ok then
+      begin
+        Waited := 0;
+        while Svc.Running and (Waited < 120000) do
+        begin
+          CheckSynchronize(50);
+          Inc(Waited, 50);
+        end;
+        Check(not Svc.Running, 'M3 build Uno terminou');
+      end;
+    finally
+      Svc.Free;
+    end;
+
+    Check(FileExists(ManifestPath), 'M3 gravou firmware.msfw.json');
+    SL := TStringList.Create;
+    Data := nil;
+    try
+      SL.LoadFromFile(ManifestPath, TEncoding.UTF8);
+      Data := GetJSON(SL.Text);
+      Obj := TJSONObject(Data);
+      RelImg := Obj.Get('image', '');
+      FullImg := IncludeTrailingPathDelimiter(SketchDir) +
+        StringReplace(RelImg, '/', DirectorySeparator, [rfReplaceAll]);
+      Check((Obj.Get('format', '') = 'multisuite-firmware') and
+        (Obj.Get('version', 0) = 1) and
+        (Obj.Get('family', '') = 'avr') and
+        (Obj.Get('mcu', '') = 'atmega328p') and
+        (Obj.Get('clock_hz', 0) = 16000000) and
+        (Pos('\', RelImg) = 0) and
+        (Pos('with_bootloader', RelImg) = 0) and
+        (Obj.Get('board', '') = 'minha_placa.mpcb') and
+        (Obj.Get('ref', '') = 'IC2') and
+        FileExists(FullImg),
+        'M3 JSON valido, image relativa com /, sem bootloader, board/ref preservados e arquivo existe');
+    finally
+      Data.Free;
+      SL.Free;
+    end;
+
+    { 4. Compilar com erro nao atualiza o firmware.msfw.json }
+    WriteDummyFile(IncludeTrailingPathDelimiter(SketchDir) + 'Projeto Ação.ino',
+      'void setup() { erro_proposital } void loop() {}');
+    WriteDummyFile(ManifestPath, '{"image":"marcador_anterior.hex"}');
+    Svc := TMNoteBuildService.Create;
+    try
+      Ok := Svc.StartFirmware(SketchDir, Target, ErrText);
+      if Ok then
+      begin
+        Waited := 0;
+        while Svc.Running and (Waited < 120000) do
+        begin
+          CheckSynchronize(50);
+          Inc(Waited, 50);
+        end;
+      end;
+    finally
+      Svc.Free;
+    end;
+    SL := TStringList.Create;
+    try
+      SL.LoadFromFile(ManifestPath, TEncoding.UTF8);
+      Check(Pos('marcador_anterior.hex', SL.Text) > 0,
+        'M3 falha na compilacao nao atualiza firmware.msfw.json');
+    finally
+      SL.Free;
+    end;
+  end;
+  DeleteDirectory(TempRoot, False);
+end;
+
 begin
   Randomize;
   Application.Initialize;
@@ -450,6 +595,7 @@ begin
   TestArmCommandsAndValidation;
   TestPicCommandsAndValidation;
   TestCancelBuild;
+  TestM3SdccMultiSourceAndManifest;
 
   WriteLn(Format('Firmware Build Tests: checks=%d falhas=%d',
     [TotalChecks, FailedChecks]));

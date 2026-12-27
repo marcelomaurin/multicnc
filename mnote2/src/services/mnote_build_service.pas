@@ -26,6 +26,10 @@ type
     FArguments: TStringList;
     FPostExecutable: string;
     FPostArguments: TStringList;
+    FSteps: TMNoteBuildSteps;
+    FIsFirmware: Boolean;
+    FFirmwareTargetPath: string;
+    FFirmwareTarget: TMNoteFirmwareTarget;
     FWorkingDirectory: string;
     FTimeoutMS: Cardinal;
     FChunk: string;
@@ -45,7 +49,11 @@ type
       const AExecutable: string; AArguments: TStrings;
       const AWorkingDirectory: string; ATimeoutMS: Cardinal;
       const APostExecutable: string = '';
-      APostArguments: TStrings = nil);
+      APostArguments: TStrings = nil); overload;
+    constructor CreateSteps(AOwnerService: TMNoteBuildService;
+      const ASteps: TMNoteBuildSteps; const AWorkingDirectory: string;
+      ATimeoutMS: Cardinal; const AFirmwareTargetPath: string;
+      const AFirmwareTarget: TMNoteFirmwareTarget);
     destructor Destroy; override;
     procedure CancelExecution;
   end;
@@ -104,6 +112,26 @@ begin
   FProcess.OnOutput := @ProcessOutput;
 end;
 
+constructor TMNoteBuildThread.CreateSteps(AOwnerService: TMNoteBuildService;
+  const ASteps: TMNoteBuildSteps; const AWorkingDirectory: string;
+  ATimeoutMS: Cardinal; const AFirmwareTargetPath: string;
+  const AFirmwareTarget: TMNoteFirmwareTarget);
+begin
+  inherited Create(True);
+  FreeOnTerminate := False;
+  FOwnerService := AOwnerService;
+  FSteps := Copy(ASteps);
+  FIsFirmware := True;
+  FFirmwareTargetPath := AFirmwareTargetPath;
+  FFirmwareTarget := AFirmwareTarget;
+  FArguments := TStringList.Create;
+  FPostArguments := TStringList.Create;
+  FWorkingDirectory := AWorkingDirectory;
+  FTimeoutMS := ATimeoutMS;
+  FProcess := TMNoteProcessService.Create;
+  FProcess.OnOutput := @ProcessOutput;
+end;
+
 destructor TMNoteBuildThread.Destroy;
 begin
   FProcess.OnOutput := nil;
@@ -134,7 +162,50 @@ begin
 end;
 
 procedure TMNoteBuildThread.Execute;
+var
+  I, J: Integer;
+  StepArgs: TStringList;
+  ManifestPath, ManifestErr: string;
 begin
+  if Length(FSteps) > 0 then
+  begin
+    FSuccess := True;
+    FOutput := '';
+    FError := '';
+    FExitCode := 0;
+    StepArgs := TStringList.Create;
+    try
+      for I := 0 to High(FSteps) do
+      begin
+        StepArgs.Clear;
+        for J := 0 to High(FSteps[I].Arguments) do
+          StepArgs.Add(FSteps[I].Arguments[J]);
+        FSuccess := FProcess.Execute(FSteps[I].Executable, StepArgs,
+          FWorkingDirectory, FTimeoutMS);
+        FExitCode := FProcess.ExitCode;
+        FOutput := FOutput + FProcess.StdOut + FProcess.StdErr;
+        if not FSuccess then
+        begin
+          FError := FProcess.LastError;
+          Break;
+        end;
+      end;
+    finally
+      StepArgs.Free;
+    end;
+    if FSuccess and FIsFirmware then
+    begin
+      if not WriteFirmwareManifest(FFirmwareTargetPath, FFirmwareTarget,
+        ManifestPath, ManifestErr) then
+      begin
+        FSuccess := False;
+        FError := ManifestErr;
+      end;
+    end;
+    Synchronize(@DeliverComplete);
+    Exit;
+  end;
+
   FSuccess := FProcess.Execute(FExecutable, FArguments,
     FWorkingDirectory, FTimeoutMS);
   FExitCode := FProcess.ExitCode;
@@ -344,9 +415,8 @@ end;
 function TMNoteBuildService.StartFirmware(const ATargetPath: string;
   const ATarget: TMNoteFirmwareTarget; out AError: string): Boolean;
 var
-  ExecutableName, WorkingDirectory, PostExe, ElfFile, HexFile: string;
-  Arguments, PostArgs: TStringList;
-  I: Integer;
+  WorkingDirectory: string;
+  Steps: TMNoteBuildSteps;
 begin
   ReleaseFinishedThread;
   if Running then
@@ -354,33 +424,12 @@ begin
     AError := 'Já existe um build em execução.';
     Exit(False);
   end;
-  Arguments := TStringList.Create;
-  PostArgs := TStringList.Create;
-  try
-    if not PrepareFirmwareBuild(ATargetPath, ATarget, ExecutableName,
-      WorkingDirectory, Arguments, AError) then Exit(False);
-    PostExe := '';
-    if ATarget.Family = ffArm then
-    begin
-      ElfFile := '';
-      for I := 0 to Arguments.Count - 2 do
-        if Arguments[I] = '-o' then
-          ElfFile := Arguments[I + 1];
-      if ElfFile <> '' then
-      begin
-        HexFile := ChangeFileExt(ElfFile, '.hex');
-        PrepareArmObjcopyCommand(ExecutableName, ElfFile, HexFile, PostExe,
-          PostArgs);
-      end;
-    end;
-    FThread := TMNoteBuildThread.Create(Self, ExecutableName, Arguments,
-      WorkingDirectory, FirmwareTimeoutMS(ATarget.Family), PostExe, PostArgs);
-    FThread.Start;
-    Result := True;
-  finally
-    PostArgs.Free;
-    Arguments.Free;
-  end;
+  if not PrepareFirmwareBuildSteps(ATargetPath, ATarget, WorkingDirectory,
+    Steps, AError) then Exit(False);
+  FThread := TMNoteBuildThread.CreateSteps(Self, Steps, WorkingDirectory,
+    FirmwareTimeoutMS(ATarget.Family), ATargetPath, ATarget);
+  FThread.Start;
+  Result := True;
 end;
 
 procedure TMNoteBuildService.Cancel;
