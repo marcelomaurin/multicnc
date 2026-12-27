@@ -44,7 +44,7 @@ jobs:
           xvfb-run -a multiproject/tests/test_multiproject_ui
           xvfb-run -a multiproject/tests/test_multiproject_rules_ui
           xvfb-run -a multiproject/tests/test_multiproject_toolctx
-          xvfb-run -a multiproject/tests/test_multiproject_i18n
+          timeout 300 xvfb-run -a multiproject/tests/test_multiproject_i18n
       - name: IA pela biblioteca CHATGPT contra servidor simulado
         run: |
           lazbuild -q --ws=nogui multiproject/tests/test_multiproject_ai_http.lpi
@@ -52,4 +52,4 @@ jobs:
       - name: Espera, cancelamento e falhas da IA na janela
         run: |
           lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_ask.lpi
-          xvfb-run -a python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ask
+          timeout 240 xvfb-run -a python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ask

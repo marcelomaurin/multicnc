@@ -297,8 +297,10 @@ end;
 procedure TScript.Advice(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
-  D := Screen.ActiveCustomForm;
-  if (D = nil) or (D = F) then Exit;
+  D := nil;
+  for I := 0 to Screen.CustomFormCount - 1 do
+    if (Screen.CustomForms[I] <> F) and Screen.CustomForms[I].Visible then D := Screen.CustomForms[I];
+  if D = nil then Exit;
   for I := 0 to D.ComponentCount - 1 do
     if D.Components[I] is TMemo then
       Check(Pos('Comece pela peca', TMemo(D.Components[I]).Text) > 0, 'orientacao da IA na janela');
@@ -325,7 +327,7 @@ begin
     F.LoadExample; Use('bom');
     F.SideNowButton.Click;
     Check(WaitIdle(5000), 'orientacao chegou'); Pump(50);
-    Check((F.AskPanel.Mode = pmReady) and (Screen.ActiveCustomForm = F), 'nenhuma janela abre sozinha');
+    Check((F.AskPanel.Mode = pmReady) and (Screen.CustomFormCount = 1), 'nenhuma janela abre sozinha');
     S.Finished := False; T.OnTimer := @S.Advice; T.Enabled := True;
     F.AskPanel.Button(0).Click;
     Check(S.Finished, 'ver a orientacao');

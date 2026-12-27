@@ -472,8 +472,12 @@ end;
 procedure TPeek.Tick(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
-  D := Screen.ActiveCustomForm;
-  if Seen or (D = nil) or (D = F) then Exit;
+  if Seen then Exit;
+  { sem gerenciador de janelas o dialogo pode nao ficar ativo: procura o que esta na tela }
+  D := nil;
+  for I := 0 to Screen.CustomFormCount - 1 do
+    if (Screen.CustomForms[I] <> F) and Screen.CustomForms[I].Visible then D := Screen.CustomForms[I];
+  if D = nil then Exit;
   Seen := True;
   ScanControl('dialogo ' + Name, D);
   if D is TPJAnalystDialog then ScanAsk('conversa', TPJAnalystDialog(D).AskPanel, 'Sua mensagem está guardada.');
@@ -608,7 +612,7 @@ begin
       T.Enabled := True;
       ScanDialogs;
       T.Enabled := False;
-      Writeln('  ', LangName, ': conferido');
+      Writeln('  ', LangName, ': conferido'); Flush(Output);
     end;
     SwitchTo(slPtBR);
     TestRoundTrip;
