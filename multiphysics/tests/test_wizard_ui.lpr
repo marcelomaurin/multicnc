@@ -85,6 +85,8 @@ begin
   ForceDirectories(Dir);
   F := TMultiPhysicsForm.Create(nil); P := TPhysicsProject.Create; Q := TPhysicsProject.Create; L := TStringList.Create;
   try
+    Check((F.Width<=Screen.WorkAreaWidth) and (F.Height<=Screen.WorkAreaHeight),
+      'tamanho inicial pertence a area util do monitor');
     F.SetBounds(20, 20, 1366, 860); F.Show; Application.ProcessMessages;
     for I := 0 to F.ComponentCount - 1 do if F.Components[I] is TTestWizard then W := TTestWizard(F.Components[I]);
 
@@ -174,6 +176,14 @@ begin
       begin
         Check(Pos('O eixo perde passo', F.ResultText) > 0, 'eixo do exemplo perde passo');
         Check(TControl(C('VirtualAxisChart')).IsVisible, 'graficos temporais visiveis');
+        Check(not TControl(C('SimulationLog')).Visible, 'resultado do eixo oculta log vazio');
+        Check(not TControl(C('SimulationLogSplit')).Visible, 'sem divisor vazio no resultado');
+        Check(TControl(C('VirtualAxisChart')).Height>=TControl(C('VirtualAxisChart')).Parent.ClientHeight-4,
+          'graficos ocupam a altura de trabalho');
+        F.SetBounds(0,0,1000,720); Application.ProcessMessages;
+        Check(F.Width<=1024, 'janela pode caber em monitor de 1024 pixels');
+        Shot('eixo_compacto');
+        F.SetBounds(20,20,1366,860); Application.ProcessMessages;
         Check(Pos('Nao atende',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'conclusao destacada');
         Check(Pos('Posicao final real:', F.ResultText)>0, 'posicao real na conclusao');
         Check(TControl(C('VirtualAxisTry')).IsVisible, 'alternativa de velocidade verificada');
@@ -181,7 +191,9 @@ begin
         Click('VirtualAxisTry'); WaitSolve;
         Check(Pos('Movimento concluido sem perda de passos', F.ResultText)>0, 'alternativa sem perda');
         Check(TEdit(C('axis_speed_mm_s')).Text='50', 'teste alternativo modifica a entrada');
-        Click('TestBack'); Click('TestNext');
+        Click('TestBack');
+        Check(TControl(C('SimulationLog')).Visible, 'log volta ao sair do resultado');
+        Click('TestNext');
         Check(F.Solving<>nil, 'eixo roda em thread');
         Click('TestNext'); WaitSolve;
         Check(Pos('Simulacao cancelada',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'cancelamento nao publica resultado');

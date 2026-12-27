@@ -1,6 +1,6 @@
 program multiphysics;
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, multiphysics_i18n, multiphysics_main, multisuite_context, multisuite_taskpanel;
+uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces, Forms, multiphysics_i18n, multiphysics_main, multisuite_context, multisuite_taskpanel;
 {$R *.res}
 var
   F: TMultiPhysicsForm;

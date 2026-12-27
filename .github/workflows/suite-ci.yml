@@ -55,6 +55,11 @@ jobs:
         shell: bash
         run: |
           python3 tools/verify_suite.py gui --run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multiphysics-gui-evidence
+          path: /tmp/multicnc-build/gui-evidence/multiphysics/
       - name: Impressao completa via TCP no SimuCNC
         run: xvfb-run -a python3 tools/verify_print_tcp.py
       - uses: actions/upload-artifact@v4

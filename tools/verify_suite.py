@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -25,10 +26,10 @@ SLOW_TESTS = {"test_multicad": 600, "test_resin_export": 180, "test_makerouter":
               "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90}
 
 
-def execute(command, cwd=ROOT, timeout=120):
+def execute(command, cwd=ROOT, timeout=120, env=None):
     return subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
 
 def dependency_flags():
@@ -148,6 +149,8 @@ def console(args):
 
 def gui(args):
     failed = []
+    compiled = set()
+    build_failed = set()
     build = Path(os.environ.get("MULTICNC_BUILD", Path(tempfile.gettempdir()) / "multicnc-build")).resolve()
     build.mkdir(parents=True, exist_ok=True)
     config = build / "compiler-dependencies.cfg"
@@ -156,37 +159,131 @@ def gui(args):
     if os.environ.get("FPC"): options.append("--compiler=" + os.environ["FPC"])
     if os.environ.get("LAZARUS_DIR"): options.append("--lazarusdir=" + os.environ["LAZARUS_DIR"])
     for project in sorted(ROOT.rglob("*.lpi")):
-        if any(part in project.relative_to(ROOT).parts for part in (".git", "dist", "backup", "legacy", "lib")):
+        relative = project.relative_to(ROOT)
+        if any(part in relative.parts for part in (".git", "dist", "backup", "legacy", "lib")):
             continue
-        result = execute([os.environ.get("LAZBUILD", "lazbuild"), "-q", "--ws=" + args.widgetset, *options, str(project)], timeout=180)
-        if result.returncode:
-            print("FAIL", project.relative_to(ROOT), result.stdout[-3000:])
+        name = relative.with_suffix("").as_posix()
+        try:
+            result = execute([os.environ.get("LAZBUILD", "lazbuild"), "-q", "--ws=" + args.widgetset, *options, str(project)], timeout=180)
+            if result.returncode:
+                print("FAIL", relative, result.stdout[-3000:])
+                failed.append(str(project))
+                build_failed.add(name)
+            else:
+                print("OK", relative)
+                compiled.add(name)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print("FAIL", relative, error)
             failed.append(str(project))
-        else:
-            print("OK", project.relative_to(ROOT))
-    if args.run and not failed:
+            build_failed.add(name)
+    if args.run:
         names = ["tests/test_app", "multisuite/tests/test_suite_app", "multislicer/tests/test_slicer_app",
                  "multiproject/tests/test_multiproject_ui", "multiproject/tests/test_multiproject_toolctx", "multiproject/tests/test_multiproject_rules_ui",
-                 "multicam/tests/test_multicam_task"]
+                 "multicam/tests/test_multicam_task",
+                 "multiphysics/tests/test_wizard_ui", "multiphysics/tests/test_board_ui", "multiphysics/tests/test_document_ui"]
         names.extend(p.relative_to(ROOT).with_suffix("").as_posix()
                      for p in sorted((ROOT / "multicad/tests").glob("test_*_ui.lpi")))
-        for name in names:
-            binary = ROOT / (name + (".exe" if os.name == "nt" else ""))
-            if not binary.is_file():
+        evidence = build / "gui-evidence" / "multiphysics"
+        evidence.mkdir(parents=True, exist_ok=True)
+        def ready(name):
+            if name in build_failed:
+                # A compilacao ja registrou a falha. Nunca roda binario velho.
+                print("NOT RUN", name, "project failed to compile")
+                return False
+            if name not in compiled:
+                print("FAIL", name, "project was not compiled")
+                failed.append(name)
+                return False
+            if not binary_for(name).is_file():
                 print("FAIL", name, "compiled test executable missing")
                 failed.append(name)
+                return False
+            return True
+
+        def binary_for(name):
+            return ROOT / (name + (".exe" if os.name == "nt" else ""))
+
+        def invoke(binary, extra=(), env=None, timeout=30, display=None):
+            prefix = [] if os.name == "nt" else ["xvfb-run", "-a"]
+            if prefix and display:
+                prefix += ["-s", "-screen 0 " + display + "x24"]
+            return execute([*prefix, str(binary), *extra], cwd=binary.parent,
+                           timeout=timeout, env=env)
+
+        def isolated_env(path):
+            return dict(os.environ, MULTISUITE_CONFIG_DIR=str(path), XDG_CONFIG_HOME=str(path))
+
+        for name in names:
+            if not ready(name):
                 continue
+            binary = binary_for(name)
+            is_physics = name.startswith("multiphysics/")
+            if is_physics:
+                log_dir = evidence / binary.stem
+                log_dir.mkdir(parents=True, exist_ok=True)
             try:
-                result = execute([str(binary)] if os.name == "nt" else ["xvfb-run", "-a", str(binary)],
-                                 cwd=binary.parent, timeout=180 if name.startswith("multicad/") else 30)
-                print("PASS" if result.returncode == 0 else "FAIL", name, result.stdout.strip())
-                if result.returncode:
+                if is_physics:
+                    with tempfile.TemporaryDirectory(prefix="multiphysics-ui-") as config_dir:
+                        extra = []
+                        if binary.stem in ("test_wizard_ui", "test_board_ui"):
+                            shots = Path(tempfile.mkdtemp(prefix="shots-", dir=log_dir))
+                            extra = ["--shots", str(shots)]
+                        result = invoke(binary, extra, isolated_env(config_dir), timeout=200,
+                                        display="1440x1000")
+                    (log_dir / "run.log").write_text(result.stdout, encoding="utf-8")
+                    # Finish() dos testes MultiPhysics exige resumo PASS alem do exit 0.
+                    ok = result.returncode == 0 and bool(re.search(
+                        r"^PASS .+ \(\d+ verificacoes\)\s*$", result.stdout, re.M))
+                    if extra and not any(shots.glob("*.png")):
+                        print("FAIL", name, "no screenshot produced")
+                        ok = False
+                else:
+                    result = invoke(binary, timeout=180 if name.startswith("multicad/") else 30)
+                    ok = result.returncode == 0
+                print("PASS" if ok else "FAIL", name, result.stdout.strip())
+                if not ok:
                     failed.append(name)
             except (OSError, subprocess.TimeoutExpired) as error:
                 print("FAIL", name, error)
+                if is_physics:
+                    (log_dir / "error.log").write_text(str(error), encoding="utf-8")
                 failed.append(name)
-    return int(bool(failed))
 
+        # Prova do executavel de verdade: a captura cria uma thread no eixo
+        # virtual. Os testes podem ter cthreads mesmo quando a aplicacao nao tem.
+        capture_app = "multiphysics/src/app/multiphysics"
+        if ready(capture_app):
+            binary = binary_for(capture_app)
+            displays = [("1360x880", (1360, 880)), ("1024x768", (1024, 768))] if os.name != "nt" else [("native", None)]
+            for name, size in displays:
+                target = evidence / ("virtual_axis_" + name + ".png")
+                label = "multiphysics/capture_virtual_axis_" + name
+                try:
+                    # Nunca aceita uma imagem de outra execucao.
+                    target.unlink(missing_ok=True)
+                    with tempfile.TemporaryDirectory(prefix="multiphysics-capture-") as config_dir:
+                        result = invoke(binary, ["--capture=virtual_axis", str(target)],
+                                        isolated_env(config_dir), timeout=200,
+                                        display=name if size is not None else None)
+                    (evidence / (target.stem + ".log")).write_text(result.stdout, encoding="utf-8")
+                    ok = result.returncode == 0 and target.is_file()
+                    if ok:
+                        with target.open("rb") as image:
+                            header = image.read(24)
+                        ok = len(header) == 24 and header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR"
+                        if ok:
+                            width, height = struct.unpack(">II", header[16:24])
+                            ok = width > 0 and height > 0
+                            if size is not None:
+                                ok = ok and width <= size[0] and height <= size[1]
+                            print(label, "image", width, "x", height)
+                    print("PASS" if ok else "FAIL", label, result.stdout.strip())
+                    if not ok:
+                        failed.append(label)
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    print("FAIL", label, error)
+                    failed.append(label)
+    return int(bool(failed))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

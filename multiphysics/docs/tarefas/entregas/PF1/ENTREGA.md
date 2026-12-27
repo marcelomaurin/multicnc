@@ -72,3 +72,16 @@ Risco de queda de carga agora tem precedência na frase de conclusão, inclusive
 - Job Lazarus 161037048560: `OK multiphysics/src/app/multiphysics.lpi`, `OK multiphysics/tests/test_board_ui.lpi`, `OK multiphysics/tests/test_document_ui.lpi`, `OK multiphysics/tests/test_wizard_ui.lpi`. As cinco novas verificações estão compiladas, mas não foram executadas por esse fluxo.
 - O resultado global é failure por erros em outros módulos, não pelo MultiPhysics. [Linux Packages 52080871735](https://github.com/marcelomaurin/multicnc/actions/runs/52080871735) também falha em código externo à PF1: MultiArm (amd64/arm64) e preflight do G-code (ARMv7). Sem alteração fora do escopo.
 - D3 permanece **Para**: testes de tela e capturas aguardam prova do Claude ou autorização para CI dedicada. PF1(c) não está aceita nem entregue definitivamente. PF1.T/PF2 aguardam a resolução indicada pelo Claude.
+
+## Revisão do Claude e correções da manhã de 27/12
+
+D3 fechada pelo Claude (commit-base `1ef6a86`): console 44/44, wizard 344, board 24, document 17; núcleo genérico idêntico nos dois repositórios. PF1(c) aceita pelo Claude com quatro correções obrigatórias. O usuário confirmou a autorização D3B; dúvidas seguintes pelo AGENTS.md. A prova anterior se refere ao código antes deste envio.
+
+1. Aplicativo Linux: `cthreads` antes de `Interfaces`; captura do executável exige resultado válido, não apenas janela aberta.
+2. Área útil: tamanho inicial limitado ao monitor, mínimos compatíveis e rodapé reajustado; captura de 1024x768 para revisão.
+3. Escala dos três gráficos: 10% de margem inferior e superior, linha verde de dois pixels, tracejado explícito por coordenadas; não altera séries nem dados físicos.
+4. Resultado ocupa toda a área central, escondendo log vazio e divisor exclusivamente nessa etapa; desfazer/refazer/relatório alargados. Checks de UI adicionados sem retirar os antigos.
+
+**D3B — CI:** `python3 tools/verify_suite.py gui --run` roda cada teste com compilação bem-sucedida, mesmo se projeto não relacionado falhar, preservando o erro global. Os três testes MultiPhysics têm timeout de 200 s, diretório temporário de configuração por execução, resumo PASS do próprio teste e logs; wizard/board salvam imagens por `--shots`. A captura real `--capture=virtual_axis` roda em Xvfb de 1360x880 e 1024x768, verifica exit code, PNG e dimensões. O workflow publica `multiphysics-gui-evidence` mesmo com falhas. Nenhuma alteração de lógica dos testes de outros módulos ou equipamento real.
+
+Validação local do runner Python: `py_compile`, leitura YAML e cinco cenários simulados (todos OK, falha de compilação externa, falha de compilação do próprio teste, ausência do resumo PASS, captura maior que a tela), com retorno global 1 quando há falha. Essas verificações são do runner, não substituem execução real Lazarus. Compilador e Xvfb indisponíveis localmente; aguardar Suite CI e capturas para conferir os quatro ajustes, inclusive 150% (não medido). Próxima tarefa liberada pelo Claude: PF1.T; se CI falhar pelo envio, corrigir primeiro.

@@ -223,6 +223,7 @@ type
     View: TPhysicsView3D;
     Chart: TPhysicsChart;
     Log: TMemo;
+    LogSplit: TSplitter;
     { 1 montagem }
     EdProjectName: TEdit;
     CbPrimKind, CbAxis: TComboBox;
@@ -368,6 +369,7 @@ type
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure CaptureTick(Sender: TObject);
     procedure HeaderResize(Sender: TObject);
+    procedure FooterResize(Sender: TObject);
     procedure SetBadge(const ACaption: string; AColor: TColor);
   public
     procedure ApplySuiteContext(const Ctx: TSuiteContext);
@@ -476,12 +478,16 @@ constructor TMultiPhysicsForm.Create(AOwner: TComponent);
 var
   I: Integer;
   B: TSuiteButton;
-  Split: TSplitter;
 begin
   inherited CreateNew(AOwner, 1);
   Caption := 'MultiPhysics • MultiSuite';
-  Width := 1360; Height := 880;
-  Constraints.MinWidth := 1100; Constraints.MinHeight := 700;
+  { Reserva espaço para a moldura e a barra de título; não corta a página
+    direita nem o seletor de idioma em 1024x768. Mantém o tamanho ideal em
+    monitores maiores. }
+  Width := Min(1360, Max(1, Screen.WorkAreaWidth - 24));
+  Height := Min(880, Max(1, Screen.WorkAreaHeight - 32));
+  Constraints.MinWidth := Min(980, Width);
+  Constraints.MinHeight := Min(670, Height);
   Position := poScreenCenter;
   Font.Name := SUITE_FONT; Font.Size := 10;
   Color := clSuiteSurface;
@@ -541,6 +547,8 @@ begin
   BackBtn.Caption := 'Voltar';
   BackBtn.Anchors := [akTop, akRight];
   BackBtn.Left := Footer.ClientWidth - 284;
+  Footer.OnResize := @FooterResize;
+  FooterResize(nil);
   SolveTimer := TTimer.Create(Self);
   SolveTimer.Enabled := False;
   SolveTimer.Interval := 200;
@@ -556,9 +564,9 @@ begin
   Btn(Toolbar, 'Novo teste', 12, 7, 116, 32, sikNew, @NewClick);
   Btn(Toolbar, 'Abrir', 134, 7, 84, 32, sikFolder, @OpenClick);
   Btn(Toolbar, 'Salvar', 224, 7, 88, 32, sikSave, @SaveClick);
-  UndoButton := Btn(Toolbar, 'Desfazer', 326, 7, 100, 32, sikUndo, @UndoClick);
-  RedoButton := Btn(Toolbar, 'Refazer', 432, 7, 96, 32, sikRedo, @RedoClick);
-  Btn(Toolbar, 'Relatorio', 542, 7, 104, 32, sikFile, @ReportClick);
+  UndoButton := Btn(Toolbar, 'Desfazer', 326, 7, 128, 32, sikUndo, @UndoClick);
+  RedoButton := Btn(Toolbar, 'Refazer', 460, 7, 120, 32, sikRedo, @RedoClick);
+  Btn(Toolbar, 'Relatorio', 586, 7, 120, 32, sikFile, @ReportClick);
 
   Sidebar := TPanel.Create(Self);
   Sidebar.Parent := Self;
@@ -611,6 +619,7 @@ begin
   Lbl(ViewBar, 'Arraste gira; botao direito desloca; roda aproxima.', 410, 14, 520, 20);
 
   Log := TMemo.Create(Self);
+  Log.Name := 'SimulationLog';
   Log.Parent := Work;
   Log.Align := alBottom;
   Log.Height := 150;
@@ -619,10 +628,11 @@ begin
   Log.Font.Name := 'Consolas';
   Log.Font.Size := 9;
   Log.BorderStyle := bsNone;
-  Split := TSplitter.Create(Self);
-  Split.Parent := Work;
-  Split.Align := alBottom;
-  Split.Height := 5;
+  LogSplit := TSplitter.Create(Self);
+  LogSplit.Name := 'SimulationLogSplit';
+  LogSplit.Parent := Work;
+  LogSplit.Align := alBottom;
+  LogSplit.Height := 5;
 
   View := TPhysicsView3D.Create(Self);
   View.Parent := Work;
@@ -2644,6 +2654,10 @@ begin
   Station.Center.Visible := FKind = tkBoard;
   View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
   AxisChart.Visible := S = tsAxisResult;
+  { O eixo virtual tem o resumo no painel direito. Liberar toda a altura
+    dos gráficos apenas nessa etapa; conservar o log dos demais ensaios. }
+  Log.Visible := S <> tsAxisResult;
+  LogSplit.Visible := Log.Visible;
   AxisSketch.Visible := S = tsAxisLoad;
   Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible and not AxisSketch.Visible;
   if FKind = tkVirtualAxis then AxisRefreshInputs;
@@ -3100,7 +3114,15 @@ begin
       begin
         ShowStep(FSteps[High(FSteps)]);
         if K = tkVirtualAxis then
+        begin
           while SolveThread<>nil do begin Application.ProcessMessages; Sleep(5); end;
+          if not AxisResult.Valid then
+          begin
+            ExitCode := 1;
+            Application.Terminate;
+            Exit;
+          end;
+        end;
         if K = tkMotor then
         begin
           RuntimeStartClick(nil);
@@ -3137,7 +3159,14 @@ end;
 
 procedure TMultiPhysicsForm.HeaderResize(Sender: TObject);
 begin
-  Badge.Left := Max(400, Header.RightEdge - Badge.Width - 24);
+  Badge.Left := Max(0, Header.RightEdge - Badge.Width - 24);
+end;
+
+procedure TMultiPhysicsForm.FooterResize(Sender: TObject);
+begin
+  { Deixa os dois botões acessíveis mesmo com a janela estreita. }
+  StatusLabel.Width := Max(1, Footer.ClientWidth - 310);
+  InfoLabel.Width := StatusLabel.Width;
 end;
 
 function ConfigFile: string;

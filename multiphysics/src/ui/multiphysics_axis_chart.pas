@@ -90,7 +90,7 @@ begin
 end;
 
 procedure TVirtualAxisChart.RecalculateRanges;
-var P: Integer;
+var P: Integer; Span: Double;
   procedure Include(const R: TAIAxisResult);
   var I,J,K,WindowJ: Integer; V: Double;
   begin
@@ -111,7 +111,12 @@ begin
   for P := 0 to 2 do begin FLo[P] := 0; FHi[P] := 0; end;
   Include(FCurrent); Include(FPrevious);
   for P := 0 to 2 do
+  begin
     if FHi[P] <= FLo[P] then FHi[P] := FLo[P]+1;
+    Span := (FHi[P]-FLo[P])*0.10;
+    FLo[P] := FLo[P]-Span;
+    FHi[P] := FHi[P]+Span;
+  end;
 end;
 
 procedure TVirtualAxisChart.SetResult(const R: TAIAxisResult);
@@ -168,7 +173,9 @@ var
   begin
     if not R.Valid or (Length(R.Samples)=0) then Exit;
     C.Pen.Color := Col;
-    if Series = 1 then C.Pen.Style := psDash else C.Pen.Style := psSolid;
+    C.Pen.Style := psSolid;
+    if (Series=1) and (Col=clSuiteSuccess) then C.Pen.Width := 2
+    else C.Pen.Width := 1;
     LastX := Min(X1,X0+Round((X1-X0)*R.DurationS/FEnd));
     for X := X0 to LastX do
     begin
@@ -176,8 +183,12 @@ var
       I := AtOrBefore(R.Samples,Time);
       V := AxisValue(R.Samples,I,P,Series);
       Y := Y1-Round((V-FLo[P])/(FHi[P]-FLo[P])*(Y1-Y0));
-      if X=X0 then C.MoveTo(X,Y) else C.LineTo(X,Y);
+      { Traçado por coordenada x: o GTK pode ignorar psDash em caneta
+        espessa ou reiniciar o padrão em cada LineTo de um pixel. }
+      if (X=X0) or ((Series=1) and (((X-X0) mod 10)>=6)) then C.MoveTo(X,Y)
+      else C.LineTo(X,Y);
     end;
+    C.Pen.Width := 1;
     C.Pen.Style := psSolid;
   end;
 
@@ -209,8 +220,9 @@ begin
     C.Pen.Color := clSuitePrimary; C.Line(X0,P*H+24,X0+20,P*H+24);
     C.TextOut(X0+24,P*H+17,S0);
     J := X0+35+C.TextWidth(S0);
-    C.Pen.Color := clSuiteSuccess; C.Pen.Style := psDash; C.Line(J,P*H+24,J+20,P*H+24);
-    C.Pen.Style := psSolid; C.TextOut(J+24,P*H+17,S1);
+    C.Pen.Color := clSuiteSuccess; C.Pen.Style := psSolid; C.Pen.Width := 2;
+    C.Line(J,P*H+24,J+6,P*H+24); C.Line(J+10,P*H+24,J+16,P*H+24);
+    C.Pen.Width := 1; C.TextOut(J+24,P*H+17,S1);
     C.Pen.Color := clSuiteBorder; C.Rectangle(X0,Y0,X1,Y1);
     C.TextOut(4,Y0,FormatFloat('0.###',FHi[P]));
     C.TextOut(4,Y1-12,FormatFloat('0.###',FLo[P]));
