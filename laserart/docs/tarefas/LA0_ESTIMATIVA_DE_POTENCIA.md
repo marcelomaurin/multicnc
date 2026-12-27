@@ -12,16 +12,55 @@
 
 | # | Achado | Certeza |
 | --- | --- | --- |
-| 1 | **Não existe potência mínima.** A conta só olha a energia por milímetro, e então aceita potência muito baixa em velocidade baixa. "Marcar" em compensado, 300 mm/min: 10 W sugere **10%** (1 W); 40 W sugere **5%**. Em papel, com 10 W, 5% (0,5 W). Na prática, devagar e fraco o calor se espalha e a marca sai clara ou não sai | Conta: provada. Efeito: provável, falta ensaio |
+| 0 | **O modelo está incompleto como engenharia.** Só soma energia. Falta o calor que foge pelo material: abaixo de uma certa potência, a peça nunca chega na temperatura, e **repetir passadas não resolve**. Ver "A conta certa" | Provado com cálculo |
+| 1 | **Gravar em madeira é tratado como profundidade**, e quem grava quer **tom escuro**. O número sai baixo para isso no CO2. Ver "Madeira" | Provado contra ensaio publicado |
 | 2 | **Marcar usa a velocidade de corte** (`LA_PREF_CUT`, 300 mm/min), e não uma de marcação. É o que puxa a potência para baixo no achado 1 | Provado no código |
 | 3 | **O LaserArt não aprende com o ensaio.** O LaserPCB aprende, mas só para cobre e corte: tinta e marcação ignoram a aferição | Provado no código |
 | 4 | O texto pede "potência óptica", mas muito laser é vendido pela potência elétrica. Quem digita 40 W num laser de 5 W ópticos recebe sugestão 8 vezes mais fraca | Provável causa; perguntar ao usuário |
 | 5 | O S máximo do programa (padrão 1000) precisa ser igual ao `$30` da placa. Com 255 no programa e 1000 na placa, sai um quarto da potência | Conta: provada. Se é o caso dele: perguntar |
 | 6 | Não há nenhum teste da estimativa do LaserArt, nem dos casos que os comentários citam | Provado |
 
+### A conta certa
+
+O usuário pediu em 27/12/2026: "é uma coisa de engenharia, tem que rever o cálculo". Duas condições, e valem as duas ao mesmo tempo:
+
+1. **Energia** (o que existe hoje): energia por milímetro suficiente para o volume retirado ou o tom pedido.
+2. **Temperatura** (o que falta): potência absorvida suficiente para o ponto chegar à temperatura do processo, **apesar do calor que foge**. É a fonte móvel de Rosenthal. Em folha fina de espessura `d`:
+
+`P absorvida = 2 x pi x k x d x (T processo - T ambiente) / [exp(-v.x/2a) x K0(v.r/2a)]`
+
+`k` é a condutividade, `a` a difusividade, `r` o raio do feixe, `v` a velocidade e `K0` a função de Bessel. Em peça grossa, usar a forma tridimensional. A potência do laser é essa, dividida pela absorção.
+
+**Cobre: o erro grave, no LaserPCB.** Folha de 35 micrometros, diodo azul, feixe de 0,1 mm, absorção de 45% (a do próprio programa), só para **fundir**, sem contar o calor que vai para o FR4:
+
+| Velocidade | Potência óptica mínima, pela física | O que o programa responde hoje |
+| --- | --- | --- |
+| 100 mm/min | cerca de 26 W | |
+| 600 mm/min | cerca de 33 W | |
+| laser de 5 W | não funde | "17 passadas a 620 mm/min" |
+| laser de 10 W | não funde | "9 passadas a 657 mm/min" |
+| laser de 20 W | não funde | "5 passadas a 729 mm/min" |
+
+O programa promete algo que não acontece, com qualquer número de passadas. Valores aproximados: propriedades constantes, cobre limpo. Cobre pintado ou oxidado absorve mais. O resultado certo é: "Este laser não remove cobre. Remova a tinta e corroa."
+
+**Madeira.** A fuga de calor é desprezível (centésimos de watt), e então vale a energia por área. Ensaio publicado em faia, com CO2 (Forests 2024, 15(12), 2211), claridade L* de 75,6 sem gravar:
+
+| Energia por área | Claridade L* | Aparência |
+| --- | --- | --- |
+| 6 J/cm2 | 66 | mal se vê |
+| 31 J/cm2 | 44 | marrom médio |
+| 62 J/cm2 | 35 | escuro |
+| 93 J/cm2 | 32 a 33 | bem escuro |
+
+"Gravação leve" com CO2 no programa entrega **20 J/cm2** em madeira macia e **30** em madeira dura: fraco, metade ou um terço do necessário para um escuro bom. Isso concorda com o que o usuário relatou, **se o laser dele for CO2**. No diodo, o programa entrega 65 J/cm2 em compensado, e a causa mais provável passa a ser a 4, a 5 ou o feixe real maior que o informado. A tabela do ensaio é de um material e um laser: serve de referência, e não vale para todos.
+
 **5. Especificação.**
 
-- **Potência mínima por material e tipo de laser**, guardada na tabela ao lado do `Ev`. A sugestão nunca fica abaixo dela: aumenta a **velocidade** até a energia fechar. Se a velocidade bater no limite da máquina, avisar que vai marcar mais forte.
+- **Unidade de cálculo nova, com as duas condições acima**, e as propriedades de cada material com unidade e fonte: condutividade, densidade, calor específico, temperatura do processo, absorção por tipo de laser.
+- Se a potência do laser não chega à temperatura, o resultado é **impossível**, e não "mais passadas".
+- **Gravação em madeira e couro pelo tom** (claro, médio, escuro), em energia por área. Profundidade fica para gravação funda e corte.
+- Potência mínima estável do laser no perfil (muitos não acendem direito abaixo de alguns por cento). A sugestão nunca fica abaixo dela: aumenta a **velocidade** até a energia fechar, e avisa se a máquina não alcança.
+- Conferir as unidades de cada fórmula num teste, com um caso feito à mão ao lado.
 - Velocidade própria para **marcar**, separada da de corte.
 - **Aprender com o ensaio, no LaserArt e em todos os processos do LaserPCB.** A pessoa informa um resultado que funcionou: potência, velocidade e passadas. O programa calcula o `Ev` **dela**, para aquele laser e material, e usa dali em diante. Guardado no perfil do equipamento, com data; "Voltar ao padrão" ao lado.
 - O valor aferido vence sempre o da tabela, e a tela diz qual foi usado: "do seu ensaio de 27/12" ou "tabela geral, ainda não ensaiado".
@@ -42,15 +81,17 @@
 
 **9. Proibido.** Aumentar tudo por um fator até "parecer bom". Aplicar na camada sem a pessoa confirmar. Ligar o laser.
 
-**10. Riscos.** Sugestão forte demais queima e pode pegar fogo: a potência sobe só até a mínima, com a velocidade junto. O aviso do teste de material continua.
+**10. Riscos.** Sugestão forte demais queima e pode pegar fogo: a energia não sobe além do tom pedido, e o que passar disso é avisado. O aviso do teste de material continua.
 
 **11. Resultado esperado.** Unidade comum, teste, telas dos dois programas e a tabela antes/depois.
 
 **12. Pronto quando.**
 
+- cobre de 35 micrometros com diodo de 5, 10 e 20 W responde "não remove", com o motivo; a potência mínima calculada bate com a tabela acima, com até 5%;
+- faia com CO2, tom escuro, pede de 55 a 75 J/cm2;
 - com um ensaio informado de 60% a 1500 mm/min, pedir o mesmo trabalho devolve 60% a 1500, com até 1% de diferença;
 - nenhuma sugestão fica abaixo da potência mínima do material, em nenhum tipo de laser;
-- a energia por milímetro é a mesma de antes, com até 2%, exceto onde a máquina não alcança a velocidade, e aí a tela avisa;
+- tabela antes e depois de todos os casos, com o motivo de cada mudança;
 - dobrar a potência do laser nunca piora a sugestão;
 - o caso real do usuário vira um teste.
 
