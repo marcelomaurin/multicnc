@@ -561,5 +561,13 @@ Pendências da fase 7 (levantadas em 26/10):
 ### Pergunta Manual ou Assistido (27/12/2026)
 - **Novo** e **Novo a partir de modelo** perguntam Manual ou Assistido (`multiproject_newdlg.pas`). Cancelar mantém o projeto aberto.
 - A escolha fica em `options.mode` do `.mproj` e aparece no cabeçalho. Projetos anteriores abrem como manuais.
-- Falta no assistido: conversa com o analista, triagem de viabilidade, pendências, bloqueio e revisão em cascata. A tela avisa isso.
+- Falta no assistido: conversa com o analista, triagem de viabilidade e revisão em cascata.
 - Testes (Linux): `test_multiproject_ui` 121, `test_multiproject_rules_ui` 34, IA com servidor simulado e os 9 de console aprovados. `test_multiproject_toolctx` (abre MultiCAD e MakePCB, sem código do MultiProject) não terminou no Linux. Falta compilar no Windows e atualizar `bin/`.
+
+### Dúvidas e bloqueio do modo assistido (27/12/2026)
+- Registro genérico `TAIDecisionLog` (`aidecisionlog.pas`) criado na biblioteca CHATGPT / AI Project Core e copiado para `third_party/chatgpt`.
+- Etapa 6: **Nova dúvida** (da tarefa selecionada ou do projeto) e **Resolver** (resposta e quem aprovou são obrigatórios; evidência é opcional). Resolver não apaga. Fica em `decisions` no `.mproj`.
+- Manual: dúvida aberta é aviso. Assistido: com dúvida aberta, nenhuma tarefa vai para em andamento, revisão ou concluída, e não se geram nem se aceitam sugestões (regras ou IA). Voltar o estado, editar, recusar sugestão e abrir a ferramenta continuam livres.
+- Se a máquina terminar com o projeto parado, o resultado é registrado e avisado, mas a tarefa precisa ser concluída à mão depois.
+- **Diferença para a especificação:** resolver a última dúvida já libera o projeto, com aviso para conferir as tarefas. A revisão em cascata obrigatória é o próximo passo.
+- Testes (Linux): `test_multiproject_ui` 130, `test_multiproject_rules_ui` 34, `test_multiproject_states` 44, os 9 de console e a IA com servidor simulado; `test_aidecisionlog` 20 na CHATGPT. Falta compilar no Windows e atualizar `bin/`.

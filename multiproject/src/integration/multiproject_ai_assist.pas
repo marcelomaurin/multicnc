@@ -462,7 +462,11 @@ begin
         else if Open(P[I]) then Inc(Open_);
     if (Open_ = 0) and (Done > 0) then L.Add('Todas as tarefas estao concluidas.')
     else L.Add(Format('%d tarefas concluidas, %d em aberto.', [Done, Open_]));
-    if Length(R) > 0 then
+    if P.DecisionLock <> '' then
+    begin
+      L.Add(''); L.Add(P.DecisionLock);
+    end
+    else if Length(R) > 0 then
     begin
       L.Add(''); L.Add('PODEM SER FEITAS AGORA');
       for I := 0 to Min(High(R), 9) do L.Add('- ' + R[I].TaskId + ' ' + R[I].Name + ': ' + R[I].Text);

@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types;
 
 const
@@ -195,6 +195,7 @@ type
     ProjectCalendarName: string;
     FabricationGate: Boolean;
     Mode: TPJProjectMode;
+    Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
     EnabledRules: TPJStrings;
     CriticalSlack: Int64;          // minutos; critica = margem total <= limiar
     Raw: TJSONObject;
@@ -315,6 +316,10 @@ type
 
     { --- validacao (PJ-T10, PJ-T13, PJ-T15) --- }
     function Validate: TPJIssues;
+    { motivo do bloqueio, ou '': so o modo assistido bloqueia por duvida aberta }
+    function DecisionLock: string;
+    function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
+    function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
     function CheckOutline(out Msg: string): Boolean;
 
     { usado pelo leitor do arquivo (multiproject_json) }
@@ -439,6 +444,7 @@ begin
   FCalendars := TFPObjectList.Create(True);
   FResources := TFPObjectList.Create(True);
   FAssignments := TFPObjectList.Create(True);
+  Decisions := TAIDecisionLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -451,6 +457,7 @@ begin
   FAssignments.Free;
   FResources.Free;
   FHistory.Free;
+  Decisions.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -479,6 +486,7 @@ begin
   ProjectCalendarName := PJ_CAL_STANDARD;
   FabricationGate := True;
   Mode := pmManual;
+  Decisions.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -2014,6 +2022,42 @@ begin
   Result := True;
 end;
 
+function TPJProject.DecisionLock: string;
+begin
+  Result := '';
+  if (Mode = pmAssisted) and (Decisions.OpenCount > 0) then
+    Result := 'Projeto assistido parado por dúvida aberta (' + Decisions.OpenIds +
+      '). Resolva na etapa 6.';
+end;
+
+function TPJProject.AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
+begin
+  Result := '';
+  Err := '';
+  if (ATaskId <> '') and (FindTask(ATaskId) = nil) then
+  begin
+    Err := 'tarefa inexistente: ' + ATaskId;
+    Exit;
+  end;
+  BeginChange('Registrar duvida');
+  try
+    Result := Decisions.Add(AQuestion, AOrigin, ATaskId, Now, Err);
+  finally
+    EndChange;
+  end;
+end;
+
+function TPJProject.ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string;
+  out Err: string): Boolean;
+begin
+  BeginChange('Resolver duvida');
+  try
+    Result := Decisions.Resolve(AId, AAnswer, AEvidence, AApprovedBy, Now, Err);
+  finally
+    EndChange;
+  end;
+end;
+
 function TPJProject.Validate: TPJIssues;
 var
   I, J: Integer;
@@ -2026,6 +2070,9 @@ begin
     AddIssue(Result, '', svError, Format('calendario do projeto "%s" inexistente', [ProjectCalendarName]));
   if Trim(ObjectiveShort) = '' then
     AddIssue(Result, '', svWarning, 'o objetivo nao tem descricao curta');
+  for I := 0 to Decisions.Count - 1 do
+    if Decisions[I].State = adsOpen then
+      AddIssue(Result, Decisions[I].Ref, svWarning, 'dúvida aberta ' + Decisions[I].Id + ': ' + Decisions[I].Question);
   if not CheckOutline(Msg) then
     AddIssue(Result, '', svError, 'estrutura de topicos invalida: ' + Msg);
   Ids := TStringList.Create;

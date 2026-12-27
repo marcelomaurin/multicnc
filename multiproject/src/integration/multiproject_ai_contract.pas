@@ -107,7 +107,9 @@ var Plan, Obj, Spec, Item, Saved: TJSONObject; Tasks, Links, Tech, Criteria: TJS
     K: TPJTaskKind; Pr: TPJProcess; D: TAIDuration; Lag: TAITaskLag; LT: TAITaskLinkType;
     Progress: Boolean; Issues: TPJIssues; DeadlineText: string;
 begin
-  Result := -1; Reason := ''; Plan := nil; Q := TPJProject.Create; Map := TStringList.Create;
+  Result := -1; Reason := P.DecisionLock;
+  if Reason <> '' then Exit;
+  Plan := nil; Q := TPJProject.Create; Map := TStringList.Create;
   try
     try
       Plan := AIParsePlanEnvelope(Text,'MultiProject.AIPlan');

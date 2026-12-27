@@ -279,6 +279,7 @@ begin
   Arr := TJSONArray.Create;
   for I := 0 to P.AssignmentCount - 1 do Arr.Add(AssignmentToJSON(P.Assignments[I]));
   O.Add('assignments', Arr);
+  O.Add('decisions', P.Decisions.ToJSON);
   Result := AIJSONMergeKnown(P.Raw, O);
 end;
 
@@ -718,6 +719,13 @@ begin
     G := BuildTaskGraphFrom(List, LinkList, GErr);
     if G = nil then raise EPJFormat.Create('vinculos invalidos: ' + GErr);
     G.Free;
+
+    { LoadJSON confere tudo antes de trocar: se recusar, o documento fica como estava }
+    if (Obj.Find('decisions') <> nil) and not (Obj.Find('decisions') is TJSONArray) then
+      raise EPJFormat.Create('decisions deveria ser uma lista');
+    try
+      P.Decisions.LoadJSON(AIJSONArr(Obj, 'decisions'));
+    except on E: EAIJSONFormat do raise EPJFormat.Create('decisions: ' + E.Message); end;
 
     { tudo lido sem erro: substitui o conteudo do documento }
     P.Id := NId; P.Name := NName; P.Revision := NRev; P.Author := NAuthor;

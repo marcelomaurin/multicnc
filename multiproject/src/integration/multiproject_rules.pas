@@ -408,6 +408,8 @@ end;
 function PJGenerateSuggestions(P: TPJProject; out Reason: string; const ProjectFile: string): Integer;
 var Q: TPJProject;
 begin
+  Reason := P.DecisionLock;
+  if Reason <> '' then Exit(-1);
   Q := TPJProject.Create;
   try
     try
@@ -421,7 +423,10 @@ end;
 function PJDecideSuggestions(P: TPJProject; const IDs: array of string; Accept: Boolean; out Reason: string): Boolean;
 var Q: TPJProject; I,J,N: Integer; T: TPJTask; Selected: Boolean; Caption: string;
 begin
-  Result := False; Reason := ''; Q := TPJProject.Create;
+  Result := False; Reason := '';
+  if Accept then Reason := P.DecisionLock;   { recusar continua livre }
+  if Reason <> '' then Exit;
+  Q := TPJProject.Create;
   try
     try
       ProjectFromJSONText(Q,ProjectToJSONText(P)); N := 0;

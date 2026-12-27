@@ -7,7 +7,7 @@ program test_multiproject_states;
 
 uses
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates;
 
 var
   Passed, Failed: Integer;
@@ -78,12 +78,64 @@ begin
   end;
 end;
 
+procedure TestDecisionLock;
+var P, Q, M: TPJProject; Why, Id, Before: string; Raised: Boolean; N: Integer; S: TPJTask;
+begin
+  P := TPJProject.Create; Q := TPJProject.Create; M := TPJProject.Create;
+  try
+    BuildMotorExample(P);
+    { manual: a duvida so avisa }
+    N := Length(P.Validate);
+    Id := P.AddDecision('Qual a temperatura maxima?', 'Marcelo', 'T-0002', Why);
+    Check(Id = 'D-0001', 'duvida registrada: ' + Why);
+    Check(P.UndoDescription = 'Registrar duvida', 'registrar entra no desfazer');
+    Check(Length(P.Validate) = N + 1, 'duvida aberta vira aviso');
+    Check((P.DecisionLock = '') and SetTaskState(P, 'T-0003', tsInProgress, Why), 'manual nao trava: ' + Why);
+    { assistido: a mesma duvida para o projeto inteiro }
+    P.Mode := pmAssisted;
+    Check(Pos('D-0001', P.DecisionLock) > 0, 'assistido trava e diz a duvida');
+    Check(not SetTaskState(P, 'T-0004', tsInProgress, Why) and (Pos('D-0001', Why) > 0), 'outra tarefa tambem nao inicia: ' + Why);
+    Check(not SetTaskState(P, 'T-0003', tsReview, Why) and (Pos('D-0001', Why) > 0), 'em andamento nao vai para revisao');
+    Check(CanSetState(P, 'T-0003', tsInProgress, Why), 'regravar o mesmo estado e livre');
+    Check(SetTaskState(P, 'T-0003', tsPlanned, Why), 'voltar para planejada e livre');
+    Before := ProjectToJSONText(P);
+    Check((PJGenerateSuggestions(P, Why) = -1) and (Pos('D-0001', Why) > 0), 'regras nao geram tarefas');
+    S := P.AddTask('', tkGeneral, 'Sugestao', 'Sugestao'); S.State := tsSuggested; Before := ProjectToJSONText(P);
+    Check(not PJDecideSuggestions(P, [S.Id], True, Why) and (Pos('D-0001', Why) > 0), 'nao aceita sugestao');
+    Check((PJImportAIPlan(P, '{}', 'teste', Why) = -1) and (Pos('D-0001', Why) > 0), 'nao importa plano da IA');
+    Check(ProjectToJSONText(P) = Before, 'nada mudou no projeto travado');
+    Check(PJDecideSuggestions(P, [S.Id], False, Why), 'recusar sugestao e livre: ' + Why);
+    { gravar e reabrir nao solta a trava }
+    ProjectFromJSONText(Q, ProjectToJSONText(P));
+    Check((Q.Decisions.Count = 1) and (Q.DecisionLock = P.DecisionLock), 'trava volta do arquivo');
+    { arquivo ruim nao mexe no documento aberto }
+    Raised := False; Before := ProjectToJSONText(Q);
+    try
+      ProjectFromJSONText(Q, '{"schema_version":1,"format":"MultiProject","decisions":[{"id":"D-1","state":"talvez"}]}');
+    except on E: EPJFormat do Raised := Pos('decisions', E.Message) > 0; end;
+    Check(Raised and (ProjectToJSONText(Q) = Before), 'decisao invalida recusa o arquivo inteiro');
+    { modelo com duvida cria projeto limpo }
+    PJCreateFromTemplate(M, P);
+    Check((M.Decisions.Count = 0) and (P.Decisions.Count = 1), 'modelo nao leva as duvidas');
+    { resolver libera; desfazer trava de novo }
+    Check(not P.ResolveDecision(Id, '60 C', '', '', Why) and (P.DecisionLock <> ''), 'sem aprovador continua parado');
+    Check((P.AddDecision('Outra', '', '', Why) = 'D-0002') and P.ResolveDecision(Id, '60 C', 'Ficha', 'Marcelo', Why) and
+      (Pos('D-0002', P.DecisionLock) > 0) and (Pos('D-0001', P.DecisionLock) = 0), 'falta a segunda duvida');
+    Check(P.ResolveDecision('D-0002', 'Sim', '', 'Marcelo', Why) and (P.DecisionLock = ''), 'todas resolvidas liberam');
+    Check(SetTaskState(P, 'T-0003', tsInProgress, Why), 'tarefa anda depois de liberar: ' + Why);
+    P.Undo; P.Undo;
+    Check(Pos('D-0002', P.DecisionLock) > 0, 'desfazer a resposta trava de novo');
+    Check((P.AddDecision('x', '', 'T-9999', Why) = '') and (Pos('T-9999', Why) > 0), 'tarefa inexistente recusada');
+  finally P.Free; Q.Free; M.Free; end;
+end;
+
 begin
   Passed := 0; Failed := 0;
   TestExample;
   TestStates;
+  TestDecisionLock;
   if Failed = 0 then
-    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro)', [Passed]))
+    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, duvidas e bloqueio)', [Passed]))
   else
   begin
     Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed]));

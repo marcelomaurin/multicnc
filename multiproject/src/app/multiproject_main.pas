@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, aiunifiedllm, aillmproviders;
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, aidecisionlog, aiunifiedllm, aillmproviders;
 
 const
   PJ_APP_VERSION = '0.2.0.0';
@@ -101,6 +101,9 @@ type
     procedure BuildResourcesPage(S: TScrollBox);
     procedure BuildSchedulePage(S: TScrollBox);
     procedure BuildTrackPage(S: TScrollBox);
+    procedure LoadTrackPage;
+    procedure DecisionSelect(Sender: TObject);
+    function SelectedDecision: Integer;
     procedure BuildReportsPage(S: TScrollBox);
     procedure BuildTaskPage(S: TScrollBox);
     function Btn(AParent: TWinControl; const AText: string; X, Y, W: Integer;
@@ -221,6 +224,9 @@ type
     ValidateButton, GenerateButton, OpenToolButton: TSuiteButton;
     AcceptSuggestionButton, RejectSuggestionButton: TSuiteButton;
     GateBox: TCheckBox;
+    DecisionList: TListBox;
+    DecisionMemo: TMemo;
+    DecisionResolveButton: TSuiteButton;
     ChainList, SuggestList: TListBox;
     FilterCombo, GroupCombo: TComboBox;
     CriticalBox: TCheckBox;
@@ -280,6 +286,8 @@ type
     function StatusText: string;
     { comandos da tela para o teste de interface (mesmo caminho dos botoes) }
     procedure NewClickForTest;
+    procedure DecisionAddClick(Sender: TObject);
+    procedure DecisionResolveClick(Sender: TObject);
     procedure TaskApplyForTest;
     procedure InsertClickForTest;
     procedure IndentClickForTest;
@@ -858,6 +866,108 @@ begin
   Lbl(S, 'O estado das tarefas muda no Quadro (arraste o cartao). ' +
     'Linha de base, % concluido, valor agregado e verificacao de artefatos entram nas fases 5 e 8.',
     16, 160, 290, 90);
+  Section(S, 'DUVIDAS E DECISOES', 262);
+  DecisionList := TListBox.Create(Self);
+  DecisionList.Parent := S;
+  DecisionList.SetBounds(16, 286, 290, 130);
+  DecisionList.OnClick := @DecisionSelect;
+  Btn(S, 'Nova dúvida', 16, 424, 142, sikNew, @DecisionAddClick).Hint :=
+    'Registrar uma dúvida sobre a tarefa selecionada ou o projeto';
+  DecisionResolveButton := Btn(S, 'Resolver', 164, 424, 142, sikSave, @DecisionResolveClick);
+  DecisionMemo := TMemo.Create(Self);
+  DecisionMemo.Parent := S;
+  DecisionMemo.SetBounds(16, 466, 290, 170);
+  DecisionMemo.ReadOnly := True;
+  DecisionMemo.ScrollBars := ssAutoVertical;
+end;
+
+function TMultiProjectForm.SelectedDecision: Integer;
+begin
+  Result := -1;
+  if DecisionList.ItemIndex >= 0 then
+    Result := PtrInt(DecisionList.Items.Objects[DecisionList.ItemIndex]);
+  if Result >= Doc.Decisions.Count then Result := -1;
+end;
+
+procedure TMultiProjectForm.LoadTrackPage;
+var I, Keep: Integer; D: TAIDecision; Mark: string;
+begin
+  Keep := SelectedDecision;
+  DecisionList.Items.BeginUpdate;
+  try
+    DecisionList.Items.Clear;
+    for I := 0 to Doc.Decisions.Count - 1 do
+    begin
+      D := Doc.Decisions[I];
+      if D.State = adsOpen then Mark := 'aberta' else Mark := 'resolvida';
+      DecisionList.Items.AddObject(D.Id + ' [' + Mark + '] ' +
+        StringReplace(D.Question, LineEnding, ' ', [rfReplaceAll]), TObject(PtrInt(I)));
+    end;
+  finally DecisionList.Items.EndUpdate; end;
+  if Keep < DecisionList.Items.Count then DecisionList.ItemIndex := Keep;
+  DecisionSelect(nil);
+end;
+
+procedure TMultiProjectForm.DecisionSelect(Sender: TObject);
+var I: Integer; D: TAIDecision; S: string;
+begin
+  I := SelectedDecision;
+  DecisionResolveButton.Enabled := (I >= 0) and (Doc.Decisions[I].State = adsOpen);
+  if I < 0 then
+  begin
+    if Doc.Mode = pmAssisted then
+      DecisionMemo.Text := 'Projeto assistido: com dúvida aberta, nenhuma tarefa avança.'
+    else
+      DecisionMemo.Text := 'Projeto manual: dúvida aberta é só um aviso.';
+    Exit;
+  end;
+  D := Doc.Decisions[I];
+  S := D.Id + '  ' + FormatBRDateTime(D.CreatedAt) + LineEnding + D.Question;
+  if D.Ref <> '' then S := S + LineEnding + 'Tarefa: ' + D.Ref;
+  if D.Origin <> '' then S := S + LineEnding + 'Origem: ' + D.Origin;
+  if D.State = adsResolved then
+  begin
+    S := S + LineEnding + LineEnding + 'Resposta: ' + D.Answer;
+    if D.Evidence <> '' then S := S + LineEnding + 'Evidência: ' + D.Evidence;
+    S := S + LineEnding + 'Aprovada por ' + D.ApprovedBy + ' em ' + FormatBRDateTime(D.ResolvedAt);
+  end;
+  DecisionMemo.Text := S;
+end;
+
+procedure TMultiProjectForm.DecisionAddClick(Sender: TObject);
+var F: TPJDecisionDialog; T: TPJTask; Ref, Cap, Err, Id: string;
+begin
+  T := SelectedTask; Ref := ''; Cap := '';
+  if T <> nil then begin Ref := T.Id; Cap := T.Id + ' ' + T.Name; end;
+  F := TPJDecisionDialog.CreateQuestion(Self, Cap);
+  try
+    if F.ShowModal <> mrOK then Exit;
+    Id := Doc.AddDecision(F.MainText.Text, F.Origin.Text, Ref, Err);
+  finally F.Free; end;
+  RefreshAll;
+  if Id = '' then SetStatus(Err, 3)
+  else if Doc.DecisionLock <> '' then SetStatus(Id + ' registrada. ' + Doc.DecisionLock, 2)
+  else SetStatus(Id + ' registrada como aviso; o projeto manual continua.', 1);
+end;
+
+procedure TMultiProjectForm.DecisionResolveClick(Sender: TObject);
+var F: TPJDecisionDialog; I: Integer; D: TAIDecision; Err: string; Done: Boolean;
+begin
+  I := SelectedDecision;
+  if I < 0 then begin SetStatus('Selecione uma dúvida aberta.', 2); Exit; end;
+  D := Doc.Decisions[I];
+  if D.State <> adsOpen then begin SetStatus(D.Id + ' já foi resolvida.', 2); Exit; end;
+  F := TPJDecisionDialog.CreateAnswer(Self, D);
+  try
+    if F.ShowModal <> mrOK then Exit;
+    Done := Doc.ResolveDecision(D.Id, F.MainText.Text, F.Evidence.Text, F.ApprovedBy.Text, Err);
+  finally F.Free; end;
+  RefreshAll;
+  if not Done then SetStatus(Err, 3)
+  else if Doc.DecisionLock <> '' then SetStatus(D.Id + ' resolvida. ' + Doc.DecisionLock, 2)
+  else if Doc.Mode = pmAssisted then
+    SetStatus(D.Id + ' resolvida; projeto liberado. Confira se a resposta muda alguma tarefa: a revisão em cascata ainda não é automática.', 2)
+  else SetStatus(D.Id + ' resolvida.', 1);
 end;
 
 procedure TMultiProjectForm.BuildReportsPage(S: TScrollBox);
@@ -1007,7 +1117,7 @@ begin
     2: LoadRelationsPage;
     3: LoadResourcesPage;
     4: LoadSchedulePage;
-    5: StatusDateEdit.Text := FormatBRDateTime(Doc.StatusDate);
+    5: begin StatusDateEdit.Text := FormatBRDateTime(Doc.StatusDate); LoadTrackPage; end;
     PAGE_TASK: LoadTaskPage;
   end;
   { cada etapa sugere uma vista, como no LAYOUT }
@@ -1055,7 +1165,7 @@ begin
   FSelectedId := '';
   RefreshAll;
   if AMode = pmAssisted then
-    SetStatus('Projeto assistido criado. A conversa com o analista ainda esta em construcao: defina o objetivo (etapa 1).', 2)
+    SetStatus('Projeto assistido criado. Registre as dúvidas na etapa 6: com dúvida aberta, nada avança. A conversa com o analista ainda está em construção.', 2)
   else
     SetStatus('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).');
 end;
@@ -1161,6 +1271,8 @@ begin
   S := Doc.Name;
   if S = '' then S := 'Sem nome';
   S := S + '  •  rev. ' + Doc.Revision + '  •  ' + ProjectModeCaption(Doc.Mode);
+  if Doc.Decisions.OpenCount > 0 then S := S + Format('  •  dúvidas abertas: %d', [Doc.Decisions.OpenCount]);
+  if Doc.DecisionLock <> '' then S := S + ' (parado)';
   if Doc.Modified then S := S + '  •  alterado';
   Header.Setup('MultiProject', S + '  /  MultiSuite', sikProject);
   Header.Invalidate;
@@ -1262,6 +1374,7 @@ begin
       2: LoadRelationsPage;
       3: LoadResourcesPage;
       4: LoadSchedulePage;
+      5: LoadTrackPage;
       PAGE_TASK: LoadTaskPage;
     end;
   finally
@@ -2636,6 +2749,7 @@ end;
 procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
 var LLM: TAIUnifiedLLM; Answer, Reason: string; N, Tries: Integer;
 begin
+  if Doc.DecisionLock <> '' then begin SetStatus(Doc.DecisionLock,2); Exit; end;
   if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Defina e aplique primeiro o objetivo do projeto',2); Exit; end;
   if not PJCreateLLM(Self, LLM, Reason) then begin SetStatus(Reason, 2); Exit; end;
   try

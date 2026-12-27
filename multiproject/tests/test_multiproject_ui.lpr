@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
   aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -504,7 +504,7 @@ begin
   Check(F.Doc.Count = 17, 'cancelar mantem o projeto aberto');
   AnswerNew(1);
   Check((F.Doc.Count = 0) and (F.Doc.Mode = pmAssisted), 'Assistido cria projeto assistido');
-  Check(Pos('ainda esta em construcao', F.StatusText) > 0, 'assistido avisa o que falta');
+  Check(Pos('com dúvida aberta, nada avança', F.StatusText) > 0, 'assistido avisa o que falta');
   FN := GetTempFileName('', 'pjm') + '.mproj';
   F.SaveFile(FN);
   AnswerNew(0);
@@ -512,6 +512,72 @@ begin
   F.OpenFile(FN);
   Check(F.Doc.Mode = pmAssisted, 'modo volta ao abrir o arquivo');
   DeleteFile(FN);
+end;
+
+type
+  { preenche a tela de duvida: primeiro grava vazio, depois completo }
+  TDecisionAnswer = class
+    Question, Refused: Boolean;
+    Step: Integer;
+    procedure Tick(Sender: TObject);
+  end;
+
+procedure TDecisionAnswer.Tick(Sender: TObject);
+var D: TPJDecisionDialog; I: Integer;
+begin
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TPJDecisionDialog then
+    begin
+      D := TPJDecisionDialog(Screen.Forms[I]);
+      Inc(Step);
+      if Step = 1 then
+      begin
+        D.SaveButton.Click;
+        Refused := (D.ModalResult = mrNone) and (D.ErrorLabel.Caption <> '');
+        Exit;
+      end;
+      if Step > 2 then Exit;
+      TTimer(Sender).Enabled := False;
+      if Question then
+      begin D.MainText.Text := 'Qual a temperatura máxima da carcaça?'; D.Origin.Text := 'Marcelo'; end
+      else
+      begin D.MainText.Text := '60 °C'; D.Evidence.Text := 'Ficha do PETG'; D.ApprovedBy.Text := 'Marcelo'; end;
+      if ShotPrefix <> '' then
+        if Question then Shot('10_duvida') else Shot('11_resposta');
+      D.SaveButton.Click;
+      Exit;
+    end;
+end;
+
+procedure AnswerDecision(AQuestion: Boolean);
+var A: TDecisionAnswer; T: TTimer;
+begin
+  A := TDecisionAnswer.Create; T := TTimer.Create(nil);
+  try
+    A.Question := AQuestion;
+    T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
+    if AQuestion then F.DecisionAddClick(nil) else F.DecisionResolveClick(nil);
+    Check(A.Refused, 'campo vazio avisa sem fechar a tela');
+  finally T.Free; A.Free; end;
+  Pump;
+end;
+
+procedure TestDecisions;
+begin
+  F.LoadExample; F.Doc.Mode := pmAssisted;
+  F.SelectTask('T-0002'); F.ShowStep(5); Pump;
+  AnswerDecision(True);
+  Check((F.Doc.Decisions.Count = 1) and (F.Doc.Decisions[0].Ref = 'T-0002'), 'duvida ligada a tarefa selecionada');
+  Check(F.Doc.Decisions[0].Question = 'Qual a temperatura máxima da carcaça?', 'acentos preservados');
+  Check(F.DecisionList.Items.Count = 1, 'duvida aparece na lista');
+  Check(Pos('parado', F.StatusText) > 0, 'rodape diz que parou: ' + F.StatusText);
+  Shot('12_parado');
+  F.DecisionList.ItemIndex := 0;
+  AnswerDecision(False);
+  Check((F.Doc.Decisions.OpenCount = 0) and (F.Doc.DecisionLock = ''), 'resposta libera');
+  Check(Pos('Ficha do PETG', F.DecisionMemo.Text) > 0, 'resposta e evidencia visiveis');
+  Check(not F.DecisionResolveButton.Enabled, 'resolvida nao pode ser respondida de novo');
+  Shot('13_resolvida');
 end;
 
 procedure TestLayout;
@@ -549,6 +615,7 @@ begin
   TestFile;
   TestDocumentStore;
   TestNewProjectMode;
+  TestDecisions;
   TestLayout;
   { fechar a janela principal encerra o aplicativo }
   F.Doc.Modified := False;

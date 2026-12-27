@@ -35,6 +35,7 @@ begin
     for I:=0 to High(Q.ObjectiveSuccess) do
     begin Q.ObjectiveSuccess[I].State:=csPending; Q.ObjectiveSuccess[I].Evidence:=''; end;
     CreateGUID(G); Q.Id:='P-'+GUIDToString(G); Q.Revision:='A'; Q.StatusDate:=0;
+    Q.Mode:=pmManual; Q.Decisions.Clear;
     Q.StartDate:=Date+EncodeTime(8,0,0,0);
     O:=ProjectToJSON(Q);
     try

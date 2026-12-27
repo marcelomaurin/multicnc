@@ -61,6 +61,12 @@ begin
     Reason := T.Id + ' e um resumo: o estado vem das subtarefas';
     Exit(False);
   end;
+  { assistido com duvida aberta nao avanca; regravar o mesmo estado e voltar atras sao livres }
+  if (ANew in [tsInProgress, tsReview, tsDone]) and (T.State <> ANew) and (P.DecisionLock <> '') then
+  begin
+    Reason := T.Id + ': ' + P.DecisionLock;
+    Exit(False);
+  end;
   if (ANew in [tsInProgress, tsReview, tsDone]) and
     not PJCanStartFabrication(P,T,Reason) then Exit(False);
   if ANew in [tsInProgress, tsDone] then
