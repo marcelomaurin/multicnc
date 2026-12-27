@@ -98,3 +98,4 @@ src/simucnc/SimuCNC
 laserart/src/app/laserart
 makerouter/src/app/makerouter
 tests/debug_parser
+/multiproject/tests/fake_agent
