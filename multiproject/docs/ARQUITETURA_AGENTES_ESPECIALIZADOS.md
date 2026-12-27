@@ -30,7 +30,7 @@ Um agente pode ter modelo de IA, prompts, memória técnica e ferramentas especi
 
 Quando o agente A precisa de informação de domínio B:
 1. A envia uma **consulta estruturada** ao Analista, explicando dúvida, contexto, referências, impacto e prazo.
-2. O Analista identifica o especialista B, encaminha a consulta e preserva o vínculo com a tarefa original.
+2. O Analista responde ele mesmo quando a resposta já está no projeto aprovado, citando a origem. Se depende do desenvolvedor, pergunta a ele. Se é técnica, de outro domínio, identifica o especialista B, encaminha a consulta e preserva o vínculo com a tarefa original.
 3. B responde com conclusão, evidências, premissas, nível de confiança, limites e eventuais perguntas.
 4. O Analista valida consistência, registra a decisão e devolve a resposta a A.
 5. Se a resposta depende de escolha de objetivo, custo, prazo, risco ou alteração de requisito, o Analista consulta o demandante **uma vez**, com alternativas e consequências.

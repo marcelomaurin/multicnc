@@ -35,7 +35,8 @@ O analista apresenta o entendimento completo: o que será feito, como funciona, 
 1. não há dúvida aberta nem item do levantamento sem resposta (o que não se aplica fica marcado assim, com o motivo);
 2. não há contradição entre requisitos, referências e limites;
 3. o projeto foi considerado viável;
-4. a pessoa aprovou esse entendimento, na versão apresentada.
+4. a documentação completa do projeto foi gerada e o desenvolvedor confirmou que está certa;
+5. **se o projeto precisa de aprovação, o aprovador aprovou** essa versão. O analista pergunta se precisa, quem aprova e como; o aprovador pode não ser quem está desenvolvendo. Regra completa em [APROVACAO_DO_PROJETO.md](APROVACAO_DO_PROJETO.md).
 
 O analista nunca passa sozinho para a fase 2, nem com pressa, nem com "depois a gente vê". Se falta algo, ele diz o que falta.
 
@@ -51,7 +52,11 @@ O analista nunca passa sozinho para a fase 2, nem com pressa, nem com "depois a 
 É normal: no levantamento não havia dúvida nenhuma, e ela só aparece na hora de fazer um artefato. O caminho é sempre este:
 
 1. **Parar e voltar para o projeto.** Quem está fazendo o artefato (a pessoa ou o agente) não decide sozinho nem segue com um palpite. A dúvida sobe para o analista, ligada à tarefa e ao artefato onde surgiu, e a produção para.
-2. **Levantar a dúvida.** O analista conversa com a pessoa até a resposta ficar clara e aprovada, com o motivo registrado.
+   **O MultiProject responde primeiro, se já souber.** Exemplo: o MultiCAD não entendeu um ponto da especificação da peça e devolve a pergunta.
+   - **Se a resposta já está no projeto aprovado** (requisito, decisão, conversa ou referência), ele responde ao agente, dizendo de onde tirou, corrige a ficha que não estava clara e o trabalho segue. Não muda o projeto, então não há revisão. Fica registrado.
+   - **Se não está,** ele pergunta ao desenvolvedor e segue os passos abaixo.
+   - Ele nunca deduz nem escolhe o que parece mais provável. Na incerteza, pergunta. Duas respostas do projeto que não combinam também são dúvida.
+2. **Levantar a dúvida.** O analista conversa com o desenvolvedor até a resposta ficar clara e aprovada, com o motivo registrado.
 3. **Verificar o impacto, atividade por atividade.** Desde a primeira, inclusive as concluídas: não muda nada, precisa de ajuste ou o resultado não vale mais.
 4. **Repactuar as atividades atingidas.** O analista propõe, para cada uma, o que muda na especificação, no resultado esperado, no prazo, no custo, no recurso e nas dependências. A pessoa aceita, recusa ou ajusta. Pode ser uma, várias ou todas; pode surgir atividade nova ou sair alguma.
 5. **Revisionar o projeto.** Sobe a revisão, a versão anterior fica guardada e o novo combinado é aprovado, com o antes e o depois de prazo e custo.
@@ -85,7 +90,8 @@ A conversa continua até não restar pergunta. Só então vêm as tarefas, o des
 | Dúvidas, bloqueio, viabilidade, revisão em cascata, cópia da versão anterior | Prontas, ainda em telas separadas |
 | Dúvida na produção: parar, responder, conferir atividade por atividade, subir a revisão e continuar | Pronto, com a dúvida registrada à mão no MultiProject |
 | Repactuar cada atividade (especificação, prazo, custo, recurso) dentro da revisão, com o antes e o depois | Falta |
-| Agente levantar a dúvida enquanto faz o artefato | Falta; depende do primeiro agente (CV5) |
+| Agente levantar a dúvida enquanto faz o artefato, com o MultiProject respondendo o que já sabe | Falta; depende do primeiro agente (CV5) |
+| Documentação completa do projeto e aprovação por outra pessoa | Falta |
 | **Diferença a corrigir:** hoje, com a viabilidade aceita e sem dúvida aberta, já dá para gerar tarefas, mesmo sem o levantamento completo | A corrigir na CV1 |
 
 ## Etapas
@@ -96,6 +102,7 @@ A conversa continua até não restar pergunta. Só então vêm as tarefas, o des
 | **CV2** Imagens, exemplos e referências | O analista apresenta referências com origem; a pessoa confirma, recusa ou pede mudança; as confirmadas ficam ligadas ao requisito | Uma referência recusada não aparece no entendimento aprovado |
 | **CV3** Contradições | Conferência entre requisitos, referências e limites antes da aprovação | Duas medidas que não cabem juntas impedem a aprovação e são explicadas |
 | **CV3b** Repactuação | Na revisão, a atividade atingida recebe proposta de nova especificação, prazo, custo e recurso; a aprovação mostra o antes e o depois | Uma dúvida que muda o prazo de uma atividade muda o cronograma só depois do aceite, e tudo fica na revisão |
+| **AP1 e AP2** Documentação e aprovação | Ver [APROVACAO_DO_PROJETO.md](APROVACAO_DO_PROJETO.md) | Com a aprovação ligada e sem resposta, nada começa |
 | **CV4** Tarefas geradas e documentadas | Plano criado do entendimento aprovado, cada tarefa ligada aos requisitos dela e com a ficha detalhada de [DOCUMENTACAO_DAS_TAREFAS.md](DOCUMENTACAO_DAS_TAREFAS.md) | Todo requisito tem tarefa; ficha rasa é recusada com a lista do que falta |
-| **CV5** Primeiro agente | Uma tarefa executada por um agente de verdade, com o resultado na conversa; o agente devolve a dúvida e para em vez de supor | O resultado da conversa é o mesmo da tela do programa; uma dúvida no artefato para o projeto e chega à conversa |
+| **CV5** Primeiro agente | Uma tarefa executada por um agente de verdade, com o resultado na conversa; o agente devolve a dúvida e para em vez de supor; o MultiProject responde se já souber, senão pergunta | O resultado da conversa é o mesmo da tela do programa; uma dúvida no artefato para o projeto e chega à conversa |
 | **CV6** Os outros agentes e a fabricação preparada | Um por vez | O arquivo chega ao MultiCNC, e quem inicia é a pessoa |

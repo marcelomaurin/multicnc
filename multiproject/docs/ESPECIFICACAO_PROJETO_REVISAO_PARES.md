@@ -35,6 +35,8 @@ A redação deve ser extensa o suficiente para eliminar ambiguidades relevantes,
 
 ## Configuração de etapas opcionais
 
+**Atualização do usuário (27/12/2026):** no modo assistido, a documentação do projeto é **sempre gerada** ao fechar o escopo. A aprovação é opcional, pode ser de outra pessoa e tem parâmetros próprios em [APROVACAO_DO_PROJETO.md](APROVACAO_DO_PROJETO.md). A revisão por pares continua opcional. O texto abaixo vale no que não contrariar isso.
+
 **Correção de escopo acordada:** geração formal do Documento de Especificação do Projeto, revisão por pares e emissão de Documento de Aprovação são **três etapas independentes e opcionais**, configuráveis no fluxo de cada projeto. Não são requisitos obrigatórios de todos os projetos. Ao habilitar cada etapa, o MultiProject cria as tarefas e subtarefas correspondentes, com responsáveis, dependências, artefatos, critérios de aceite e vínculos aos requisitos. Ao dispensá-la, registra a escolha, autor e justificativa, sem gerar tarefas dessa etapa. A seleção pode ser revisada mediante controle de mudanças.
 
 O documento de especificação, os pareceres e o documento de aprovação, **quando produzidos**, tornam-se artefatos versionados vinculados ao projeto e à sua matriz de rastreabilidade. O documento de aprovação formal atesta apenas o que foi efetivamente aprovado por autoridade designada; nunca deve ser fabricado para um fluxo que dispensou aprovação formal. A aprovação de conteúdo e escopo pelo responsável aplicável ao fluxo só é exigida para liberar a execução no modo assistido.
