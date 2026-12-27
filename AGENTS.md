@@ -59,6 +59,8 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 
 **S1. Fork do SSC em `ssc/`**
 
+> Detalhada e substituída em 27/12/2026 pelas fichas SC1 a SC3, em `ssc/docs/tarefas/README.md`. O usuário confirmou a subpasta. O SSC é público no GitHub: não depende do computador dele.
+
 - SSC é o Software Serial Communication do usuário: `https://github.com/marcelomaurin/SSC`. Não há cópia em `C:\projetos\maurinsoft`. Só leitura: não faça push nem abra nada nesse repositório.
 - Vale o mesmo cuidado de M1 com binários e arquivos com senha.
 - Pronto quando: `ssc/` compila e abre sem conectar em porta nenhuma. A porta só abre com ação explícita do usuário, e os testes não usam porta real.
@@ -154,7 +156,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Um projeto por vez.** Os outros programas também serão seus, mas só comece um quando o nome dele aparecer nesta linha. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui "Comece o projeto tal", com o endereço das fichas. Se ainda não estiver, atualize de novo a cada 10 minutos.
 >
-> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`), MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026), MultiCNC (`docs/tarefas/README.md`), MultiAssembly, MakeRouter com LaserArt, MultiSlicer, MakePCB, LaserPCB, MultiCAM, MultiArm e MultiSuite (cada um em `<programa>/docs/tarefas/README.md`). Não comece antes do aviso.
+> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`), MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026) junto com o SSC na subpasta `ssc/` (`ssc/docs/tarefas/README.md`), MultiCNC (`docs/tarefas/README.md`), MultiAssembly, MakeRouter com LaserArt, MultiSlicer, MakePCB, LaserPCB, MultiCAM, MultiArm e MultiSuite (cada um em `<programa>/docs/tarefas/README.md`). Não comece antes do aviso.
 
 - **27/12, noite: siga sem parar.** O usuário foi dormir e quer as duas frentes andando. O que fazer está em **PROJETO ATUAL**, acima.
   - **Ritmo:** não espere a minha revisão entre as tarefas. Envie por partes, marque **Entregue** e continue. Se eu devolver algo, corrija antes da parte seguinte.
