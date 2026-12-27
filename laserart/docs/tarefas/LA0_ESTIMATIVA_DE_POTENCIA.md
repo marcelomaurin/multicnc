@@ -49,13 +49,13 @@ O programa promete algo que não acontece, com qualquer número de passadas. Val
 - **Cobre com spray:** quem recebe a luz é a camada. Ela absorve quase tudo, esquenta e muda de cor ou adere ao metal, sem precisar derreter a folha. É marcação, com a energia da **camada**, e não a do cobre.
 - **O spray não vira remoção.** Mesmo absorvendo 90%, fundir a folha inteira de 35 micrometros pede de 13 a 16 W na conta acima. Com 10 W, marcar sim, atravessar não. Se um ensaio do usuário mostrar o contrário, vale o ensaio.
 
-**Aditivo na conta, pedido do usuário em 27/12/2026:** "na conta você tem que perguntar se tem o spray também; se tiver aditivo, você já acrescenta ele". O dele é um spray **preto, que ele acha que é de grafite** (não confirmado; conferir o rótulo).
+**Aditivo na conta, pedido do usuário em 27/12/2026:** "na conta você tem que perguntar se tem o spray também; se tiver aditivo, você já acrescenta ele". O dele se chama **Laser Black**, "Aditivo para Gravação a Laser", 300 ml, da ER do Brasil. O usuário achava que era grafite; pelo fabricante, é aditivo próprio para gravar metal ("Metais e suas Ligas"), e a composição não é informada além de solvente, propelente e "aditivos especiais". O fabricante não dá potência nem velocidade: **só o ensaio diz**. Aplicar até cobrir, secar uns 5 minutos.
 
 | Superfície | O que muda na conta |
 | --- | --- |
 | Limpa | Absorção do próprio material |
 | Spray preto de grafite | **Escurecedor:** absorve a luz e passa o calor ao metal. A conta é a do metal, com a absorção da camada (partida de 0,8 a 0,9, provisória) no lugar da do cobre. A camada some onde o laser passa: na passada seguinte a absorção pode voltar a cair, e o programa não multiplica o ganho por passada |
-| Spray de marcação, que funde no metal | **A camada é o processo:** energia própria do produto, vinda de ensaio |
+| Spray de marcação, que funde no metal (**Laser Black, provável**) | **A camada é o processo:** energia própria do produto, vinda de ensaio |
 | Tinta comum, como máscara | **Remover a camada:** energia da tinta, e o cobre sai depois na corrosão |
 | Outro | Nome, espessura e absorção digitados, ou só o ensaio da pessoa |
 
@@ -64,7 +64,7 @@ O programa promete algo que não acontece, com qualquer número de passadas. Val
 - **Grafite conduz eletricidade.** No LaserPCB, o resto entre duas trilhas pode causar fuga ou curto: a tela avisa para limpar a placa e medir o isolamento.
 - A tela mostra a diferença: "Limpo: não marca. Com grafite: 80% a 600 mm/min, ainda não ensaiado" (números de exemplo).
 
-No programa, este é o campo **Superfície**, que muda a absorção e o processo. A energia do spray depende da marca e entra pelo ensaio; sem ele, "ainda não ensaiado". Serve também para inox, latão e alumínio. Falta saber: o nome no rótulo do spray, a potência, a velocidade e se o usuário quer a marca ou usa o spray para depois corroer a placa.
+No programa, este é o campo **Superfície**, que muda a absorção e o processo. A energia do spray depende da marca e entra pelo ensaio; sem ele, "ainda não ensaiado". Serve também para inox, latão e alumínio. Falta saber: a potência, a velocidade e em que parte da placa o laser passa. Ele usa o spray **para corroer a placa depois**: ver a LP0.
 
 **Madeira.** A fuga de calor é desprezível (centésimos de watt), e então vale a energia por área. Ensaio publicado em faia, com CO2 (Forests 2024, 15(12), 2211), claridade L* de 75,6 sem gravar:
 

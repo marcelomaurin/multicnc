@@ -12,8 +12,28 @@ Relato do usuário em 27/12/2026: a estimativa daqui também dá valor errado. �
 - Na remoção de tinta, potência a mais fere o cobre embaixo: aqui a mínima vem junto com um aviso de máxima, e o gabarito é obrigatório antes de dizer "ensaiado".
 - No gabarito, um quadrado marcado como bom na tinta passa a gravar a aferição da tinta.
 
+## Corroer a placa com spray: dois processos, com desenhos opostos
+
+O usuário usa o Laser Black no cobre e **depois corrói** (27/12/2026). O programa precisa perguntar qual dos dois, porque trocar um pelo outro **corrói a trilha e deixa o resto**:
+
+| | A. A camada protege | B. A marca protege |
+| --- | --- | --- |
+| Onde o laser passa | **Entre** as trilhas, para tirar a camada | **Em cima** das trilhas, para fundir a marca |
+| Depois | Escovar o resíduo queimado e corroer | Lavar o que não foi marcado e corroer |
+| Camada típica | Tinta preta fosca | Spray de marcação |
+| Conta | Energia para **remover** a camada | Energia para **fundir** a camada no cobre |
+| Referência | J Tech: laser de 2,8 W, 100 mm/min, uma passada | Sem dado confirmado |
+
+- Em qual dos dois o Laser Black funciona, e se ele aguenta o percloreto, **não está confirmado**. O fabricante o vende para gravar metal, o que sugere o B. O usuário decide pelo ensaio.
+- **Ensaio pronto no programa:** um retalho com seis quadrados, de potências diferentes, dividido ao meio: uma metade é lavada antes de corroer, e a outra não. O resultado mostra o processo certo e a melhor potência, e fica salvo no perfil.
+- A geometria do B precisa preencher a trilha inteira, sem falha entre as linhas: qualquer risco sem marca vira um corte na corrosão. Conferir se `LPHatch` com a máscara do cobre já serve.
+- A prévia pinta de cor de cobre o que **vai sobrar** depois da corrosão, com a frase "O laser vai passar em cima das trilhas" ou "entre as trilhas".
+- Nada disso muda o G-code dos projetos existentes: sem escolha, continua como hoje.
+
 **Pronto quando**
 
+- a mesma placa, nos processos A e B, gera áreas de laser complementares, provado comparando as máscaras;
+- a prévia do que sobra é igual nos dois, com diferença menor que a largura do feixe;
 - os quatro processos usam a aferição, com teste para cada um;
 - um perfil aferido hoje dá para corte o mesmo resultado de antes; no cobre, a aferição real da pessoa continua vencendo a conta;
 - os critérios da LA0 passam também com os casos do LaserPCB.
