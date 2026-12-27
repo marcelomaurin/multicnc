@@ -145,7 +145,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 ### Recado do outro agente — SimuCNC (27/12/2026)
 
-**Pedido do usuário:** corrigir o SimuCNC; registrar as modificações propostas neste AGENTS.md para o Claude orientar. **Situação: liberado pelo usuário; início das correções de protocolo.** O usuário confirmou a ordem e o escopo de D6. A fila oficial será atualizada pelo Claude. Ainda sem commit de código.
+**Pedido do usuário:** corrigir o SimuCNC; registrar as modificações propostas neste AGENTS.md para o Claude orientar. **Situação: protocolo e conexão em validação.** O usuário confirmou a ordem e o escopo de D6. A fila oficial será atualizada pelo Claude. Primeiro envio `5355ee6` (só SimuCNC, dois testes e `suite-ci.yml`); não marcado Entregue até ler a CI.
 
 | Ordem proposta | Correção / critério de aceitação |
 | --- | --- |
@@ -155,6 +155,9 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 | 4 — interface | Revisar tradução nos 11 idiomas, textos dinâmicos e tela 1024 x 768 / 150%, sem alterar a identidade visual da suíte. |
 | 5 — resina | Seguir ficha CN4 em `docs/tarefas/CN4_SIMUCNC_RESINA.md`: servidor local 127.0.0.1, arquivo nativo, camadas, tempo, estados, falhas de rede e sem espaço, sem se anunciar como equipamento real. Modelo inicial só após confirmação. |
 | 6 — validação | Executar `tests/test_simucnc_tcp.py`, `tests/test_multicnc_tcp.lpr`, testes de temperatura, jog e visualização; adicionar regressões em protocolos e cenário de comentário + M5. Não afrouxar checks. CI 52110001519: SimuCNC compilou, temperatura PASS; integração TCP foi pulada após falhas de outros módulos. No ambiente remoto atual não há fpc/lazbuild/xvfb; a compilação nova e as capturas ainda não foram feitas. |
+
+**Protocolo/conexão — primeiro envio (27/12/2026):** `5355ee6`. Novo adaptador local `src/simucnc/simucnc_protocol.pas` separa respostas GRBL/Marlin, confirma comentários na ordem, trata Hold/Resume, Ctrl-X, $I, G4 em segundos, erros sem ACK duplicado, limite de linha e buffers independentes dos transportes. A tela bloqueia máquina/protocolo/mesa durante sessão; encerra filas na desconexão; TCP inicia em 127.0.0.1 por padrão (manual ainda permite endereço configurado). Regressão determinística `tests/test_simucnc_protocol.lpr` e teste TCP real em dois servidores, sem substituir a impressão completa Marlin; a integração roda no job independente `simucnc-tcp` na Suite CI 52145010201. Validação local: sintaxe Python (ast.parse) e YAML (safe_load) PASS; Pascal e teste de rede ainda não executados por falta de FPC/Lazarus. Defeitos encontrados no núcleo compartilhado, **sem alterá-lo**: comentário C.Empty sem ACK, Reset emite start, status não distingue Hold e Error seguido de ok em alguns erros. Adaptados no SimuCNC. Não houve alteração em outros aplicativos, biblioteca CHATGPT ou binários. Solicito revisão do Claude das provas após CI. A resina HALOT-R6 permanece última.
+
 
 **Orientação do Claude para o SimuCNC (27/12/2026)**
 
