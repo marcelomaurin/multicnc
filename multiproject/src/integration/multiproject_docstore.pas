@@ -1,7 +1,7 @@
 unit multiproject_docstore;
 {$mode objfpc}{$H+}
 interface
-uses multiproject_document;
+uses multiproject_document, multiproject_lang;
 { Documents are managed by the original CHATGPT component. The plan stores
   relative references; editable CAD/CNC artifacts remain in their own files. }
 function PJStoreTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, SourceFile: string): string;
@@ -15,7 +15,7 @@ begin
   Result := '';
   if P.Raw <> nil then Result := P.Raw.Get('document_group', '');
   if Result <> '' then Exit;
-  if CreateGUID(G) <> 0 then raise Exception.Create('Não foi possível identificar o grupo do projeto');
+  if CreateGUID(G) <> 0 then raise Exception.Create(PJT('Não foi possível identificar o grupo do projeto'));
   S := GUIDToString(G); S := Copy(S, 2, Length(S)-2);
   Prefix := 'PROJETO';
   if Trim(P.Name) <> '' then
@@ -37,7 +37,7 @@ var M: TAI_DOCFILESMANAGER; Group, Root, Name, OldName, Found, Hash: string;
     N: Integer;
 begin
   if (P = nil) or (T = nil) or (ProjectFile = '') or not FileExists(SourceFile) then
-    raise Exception.Create('Projeto, tarefa e documento existente são obrigatórios');
+    raise Exception.Create(PJT('Projeto, tarefa e documento existente são obrigatórios'));
   Root := ExtractFilePath(ExpandFileName(ProjectFile));
   Group := GroupName(P);
   M := TAI_DOCFILESMANAGER.Create(nil);
@@ -62,7 +62,7 @@ begin
     if not M.UploadSubGrupo(Group, T.Id, SourceFile, Name) then raise Exception.Create(M.LastError);
     Result := M.GetFullDocument(Group, T.Id, Name);
     if Result = '' then raise Exception.Create(M.LastError);
-    if SHA1Print(SHA1File(Result)) <> Hash then raise Exception.Create('Falha de integridade na cópia do documento');
+    if SHA1Print(SHA1File(Result)) <> Hash then raise Exception.Create(PJT('Falha de integridade na cópia do documento'));
   finally M.Free; end;
 end;
 

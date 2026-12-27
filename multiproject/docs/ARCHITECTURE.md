@@ -406,3 +406,7 @@ Ao distribuir ou instanciar um modelo, resultados, aprovações e arquivos de en
 ## Escala do Windows
 
 `src/view/multiproject_dpi.pas`: as telas são montadas em código com medidas de 100%. `PJFitDpi` no fim do construtor amplia a janela e o conteúdo; `PJPx` converte medidas calculadas depois. Toda janela nova precisa das duas. `PJButtonNeeds`, em `multiproject_main.pas`, diz a largura que um botão precisa para mostrar o texto inteiro.
+
+## Idiomas
+
+`src/core/multiproject_lang.pas`: `PJT(texto)` traduz o texto do código e `PJTMsg(mensagem)` traduz mensagens prontas (da biblioteca ou gravadas no projeto) pelo modelo em `PJ_MESSAGES`. O aplicativo liga `PJTranslator` à tabela da suíte; nos testes de console ele fica vazio e tudo sai em português. O que é gravado no `.mproj`, usado em comparação ou enviado à IA nunca passa por `PJT`. Texto novo entra em `src/app/multiproject_i18n.txt`. Ao trocar o idioma, `LangChange` refaz listas e desenhos e devolve o que estava digitado; `ReflowPage` aumenta o rótulo que não coube e desce o resto da página.

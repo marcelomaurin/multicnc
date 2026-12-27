@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, multiproject_analyst, multiproject_dpi;
+  multisuite_controls, multisuite_icons, multiproject_analyst, multiproject_dpi, multiproject_lang;
 
 type
   TPJAnalystSend = function(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean of object;
@@ -45,7 +45,7 @@ type
 implementation
 
 const
-  WELCOME = 'Analista: Conte o que você quer construir, para que serve e o que não pode faltar. ' +
+  WELCOME = 'Conte o que você quer construir, para que serve e o que não pode faltar. ' +
     'Eu pergunto o resto e proponho o texto do objetivo; nada entra no projeto sem o seu clique.';
 
 function TPJAnalystDialog.AddLabel(const ACaption: string; X, Y, W: Integer): TLabel;
@@ -82,7 +82,7 @@ end;
 constructor TPJAnalystDialog.CreateFor(AOwner: TComponent);
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Conversa com o analista';
+  Caption := PJT('MultiProject · Conversa com o analista');
   BorderStyle := bsDialog;
   Position := poOwnerFormCenter;
   Color := clWhite;
@@ -90,19 +90,19 @@ begin
   OnKeyDown := @DialogKeyDown;
   ClientWidth := 900;
   ClientHeight := 600;
-  AddLabel('Conversa', 20, 14, 520);
+  AddLabel(PJT('Conversa'), 20, 14, 520);
   Transcript := AddMemo(20, 36, 540, 374, True);
-  AddLabel('Sua mensagem (Ctrl+Enter envia)', 20, 420, 520);
+  AddLabel(PJT('Sua mensagem (Ctrl+Enter envia)'), 20, 420, 520);
   Input := AddMemo(20, 442, 540, 84, False);
-  AddLabel('O que o analista propõe', 580, 14, 300);
+  AddLabel(PJT('O que o analista propõe'), 580, 14, 300);
   Proposal := AddMemo(580, 36, 300, 374, True);
-  ObjectiveButton := AddButton('Usar no objetivo', 580, 442, 300, sikSave, @ObjectiveClick);
-  DoubtsButton := AddButton('Registrar as dúvidas', 580, 484, 300, sikNew, @DoubtsClick);
+  ObjectiveButton := AddButton(PJT('Usar no objetivo'), 580, 442, 300, sikSave, @ObjectiveClick);
+  DoubtsButton := AddButton(PJT('Registrar as dúvidas'), 580, 484, 300, sikNew, @DoubtsClick);
   NoteLabel := AddLabel('', 20, 534, 520);
   NoteLabel.Height := 52;
-  SendButton := AddButton('Enviar', 640, 548, 110, sikWand, @SendClick);
+  SendButton := AddButton(PJT('Enviar'), 596, 548, 134, sikWand, @SendClick);
   SendButton.SetLook(sbsSolid, clSuitePrimary, sikWand);
-  CloseButton := AddButton('Fechar', 770, 548, 110, sikSave, @CloseClick);
+  CloseButton := AddButton(PJT('Fechar'), 740, 548, 140, sikSave, @CloseClick);
   CloseButton.ClearIcon;
   PJFitDpi(Self);
   ActiveControl := Input;
@@ -118,7 +118,7 @@ var S: string;
 begin
   S := '';
   if Assigned(OnHistory) then S := OnHistory();
-  if S = '' then S := WELCOME;
+  if S = '' then S := PJT('Analista') + ': ' + PJT(WELCOME);
   Transcript.Text := S;
   Transcript.SelStart := Length(Transcript.Text);   { mostra o fim da conversa }
   Proposal.Text := PJAnalystProposalText(FReply);
@@ -132,7 +132,7 @@ procedure TPJAnalystDialog.SendClick(Sender: TObject);
 var R: TPJAnalystReply; Reason: string;
 begin
   if not SendButton.Enabled then Exit;
-  if Trim(Input.Text) = '' then begin ShowState('Escreva a mensagem.', True); Exit; end;
+  if Trim(Input.Text) = '' then begin ShowState(PJT('Escreva a mensagem.'), True); Exit; end;
   if not Assigned(OnSend) then Exit;
   SendButton.Enabled := False;
   try

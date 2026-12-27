@@ -24,7 +24,7 @@ unit multiproject_ai_assist;
 
 interface
 
-uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types, multiproject_document, multiproject_schedule;
+uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types, multiproject_document, multiproject_schedule, multiproject_lang;
 
 type
   TPJTaskNote = record
@@ -122,15 +122,15 @@ begin
     T := P[I];
     if not Open(T) or HasChildren(P, T) or (T.State in [tsBlocked, tsOutdated]) then Continue;
     if PendingPredecessors(P, T) <> '' then Continue;
-    if T.State = tsInProgress then Txt := 'em andamento'
-    else if T.State = tsReview then Txt := 'em revisão: confira os critérios de aceite e conclua'
-    else Txt := 'pode começar';
+    if T.State = tsInProgress then Txt := PJT('em andamento')
+    else if T.State = tsReview then Txt := PJT('em revisão: confira os critérios de aceite e conclua')
+    else Txt := PJT('pode começar');
     if (T.Artifact.RunStatus = 'sent') and (T.State = tsInProgress) then
-      Txt := 'arquivo entregue à impressora: conclua quando a impressão terminar';
+      Txt := PJT('arquivo entregue à impressora: conclua quando a impressão terminar');
     if PJKindInfo(T.Kind).HasTool and (T.Artifact.Path = '') and (T.State <> tsReview) then
-      Txt := Txt + '; abra na ' + PJKindInfo(T.Kind).ToolName;
+      Txt := Txt + Format(PJT('; abra na %s'), [PJKindInfo(T.Kind).ToolName]);
     if (Sched <> nil) and (Sched.IndexOf(T.Id) >= 0) then
-      Txt := Txt + ' (previsto ' + Iso(Sched.StartOf(T.Id)) + ' a ' + Iso(Sched.FinishOf(T.Id)) + ')';
+      Txt := Txt + ' ' + Format(PJT('(previsto %s a %s)'), [Iso(Sched.StartOf(T.Id)), Iso(Sched.FinishOf(T.Id))]);
     SetLength(Result, N + 1);
     Result[N].TaskId := T.Id; Result[N].Name := T.Name; Result[N].Text := Txt;
     Inc(N);
@@ -158,16 +158,16 @@ begin
     T := P[I];
     if not Open(T) or HasChildren(P, T) then Continue;
     Why := '';
-    if T.Artifact.RunStatus = 'failed' then Why := 'execução com erro na máquina: ' + T.Artifact.RunMessage
-    else if T.Artifact.RunStatus = 'stopped' then Why := 'execução parada na máquina: ' + T.Artifact.RunMessage
-    else if T.State = tsOutdated then Why := 'desatualizada: um arquivo de que ela depende mudou'
-    else if T.State = tsBlocked then Why := 'marcada como bloqueada'
+    if T.Artifact.RunStatus = 'failed' then Why := Format(PJT('execução com erro na máquina: %s'), [T.Artifact.RunMessage])
+    else if T.Artifact.RunStatus = 'stopped' then Why := Format(PJT('execução parada na máquina: %s'), [T.Artifact.RunMessage])
+    else if T.State = tsOutdated then Why := PJT('desatualizada: um arquivo de que ela depende mudou')
+    else if T.State = tsBlocked then Why := PJT('marcada como bloqueada')
     else if (T.Artifact.Path <> '') and (T.Artifact.Status = 'created') then
-      Why := 'arquivo vinculado não passou na conferência: ' + T.Artifact.CheckMessage
+      Why := Format(PJT('arquivo vinculado não passou na conferência: %s'), [T.Artifact.CheckMessage])
     else
     begin
       Pend := PendingPredecessors(P, T);
-      if (Pend <> '') and (T.State in [tsInProgress, tsReview]) then Why := 'em andamento antes das predecessoras ' + Pend;
+      if (Pend <> '') and (T.State in [tsInProgress, tsReview]) then Why := Format(PJT('em andamento antes das predecessoras %s'), [Pend]);
     end;
     if Why = '' then Continue;
     SetLength(Result, N + 1);
@@ -413,7 +413,7 @@ begin
     if A.Summary <> '' then begin L.Add(A.Summary); L.Add(''); end;
     if Length(A.Steps) > 0 then
     begin
-      L.Add('O QUE FAZER AGORA');
+      L.Add(PJT('O QUE FAZER AGORA'));
       for I := 0 to High(A.Steps) do
         L.Add(Format('%d. %s: %s%s', [I + 1, TaskLabel(P, A.Steps[I].TaskId), A.Steps[I].Action,
           IfThen(A.Steps[I].Reason <> '', ' (' + A.Steps[I].Reason + ')', '')]));
@@ -421,7 +421,7 @@ begin
     end;
     if Length(A.Blocked) > 0 then
     begin
-      L.Add('TRAVADO');
+      L.Add(PJT('TRAVADO'));
       for I := 0 to High(A.Blocked) do
         L.Add('- ' + TaskLabel(P, A.Blocked[I].TaskId) + ': ' + A.Blocked[I].Cause +
           IfThen(A.Blocked[I].Fix <> '', ' -> ' + A.Blocked[I].Fix, ''));
@@ -429,19 +429,19 @@ begin
     end;
     if Length(A.Risks) > 0 then
     begin
-      L.Add('RISCOS');
+      L.Add(PJT('RISCOS'));
       for I := 0 to High(A.Risks) do L.Add('- ' + A.Risks[I]);
       L.Add('');
     end;
     if Length(A.Updates) > 0 then
     begin
-      L.Add('PRAZOS SUGERIDOS');
+      L.Add(PJT('PRAZOS SUGERIDOS'));
       for I := 0 to High(A.Updates) do
         L.Add('- ' + TaskLabel(P, A.Updates[I].TaskId) + ': ' + A.Updates[I].Duration +
           IfThen(A.Updates[I].Reason <> '', ' (' + A.Updates[I].Reason + ')', ''));
       L.Add('');
     end;
-    if A.PlanJSON <> '' then L.Add('A IA também propôs novas tarefas (replanejamento).');
+    if A.PlanJSON <> '' then L.Add(PJT('A IA também propôs novas tarefas (replanejamento).'));
     Result := TrimRight(L.Text);
   finally
     L.Free;
@@ -460,20 +460,20 @@ begin
       if P[I].Kind <> tkSummary then
         if P[I].State = tsDone then Inc(Done)
         else if Open(P[I]) then Inc(Open_);
-    if (Open_ = 0) and (Done > 0) then L.Add('Todas as tarefas estão concluídas.')
-    else L.Add(Format('%d tarefas concluídas, %d em aberto.', [Done, Open_]));
+    if (Open_ = 0) and (Done > 0) then L.Add(PJT('Todas as tarefas estão concluídas.'))
+    else L.Add(Format(PJT('%d tarefas concluídas, %d em aberto.'), [Done, Open_]));
     if P.DecisionLock <> '' then
     begin
       L.Add(''); L.Add(P.DecisionLock);
     end
     else if Length(R) > 0 then
     begin
-      L.Add(''); L.Add('PODEM SER FEITAS AGORA');
+      L.Add(''); L.Add(PJT('PODEM SER FEITAS AGORA'));
       for I := 0 to Min(High(R), 9) do L.Add('- ' + R[I].TaskId + ' ' + R[I].Name + ': ' + R[I].Text);
     end;
     if Length(B) > 0 then
     begin
-      L.Add(''); L.Add('TRAVADAS');
+      L.Add(''); L.Add(PJT('TRAVADAS'));
       for I := 0 to High(B) do L.Add('- ' + B[I].TaskId + ' ' + B[I].Name + ': ' + B[I].Text);
     end;
     Result := TrimRight(L.Text);

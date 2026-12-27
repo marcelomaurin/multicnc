@@ -22,7 +22,7 @@ interface
 
 uses
   Classes, SysUtils, aitaskgraph, aidecisionlog, aireviewcycle,
-  multiproject_types, multiproject_document, multiproject_graph;
+  multiproject_types, multiproject_document, multiproject_graph, multiproject_lang;
 
 { tarefas que faltam conferir, em ordem }
 function PJReviewPending(P: TPJProject): TPJStrings;
@@ -44,21 +44,21 @@ function ReviewImpactCaption(I: TAIReviewImpact): string;
 const CAPTIONS: array[TAIReviewImpact] of string =
   ('Sem impacto', 'Precisa de ajuste', 'O resultado não vale mais');
 begin
-  Result := CAPTIONS[I];
+  Result := PJT(CAPTIONS[I]);
 end;
 
 function PJSaveReviewSnapshot(P: TPJProject; AIndex: Integer; const AFileName: string; out Err: string): Boolean;
 var Q: TPJProject; Text: string;
 begin
   Result := False;
-  if (AIndex < 0) or (AIndex >= P.Reviews.Count) then begin Err := 'revisão inexistente'; Exit; end;
+  if (AIndex < 0) or (AIndex >= P.Reviews.Count) then begin Err := PJT('revisão inexistente'); Exit; end;
   if P.Reviews[AIndex].Snapshot = '' then
   begin
-    Err := P.Reviews[AIndex].Id + ' não tem cópia da versão anterior';
+    Err := Format(PJT('%s não tem cópia da versão anterior'), [P.Reviews[AIndex].Id]);
     Exit;
   end;
   { a versao guardada nunca passa por cima de um arquivo }
-  if FileExists(AFileName) then begin Err := 'o arquivo já existe; escolha outro nome'; Exit; end;
+  if FileExists(AFileName) then begin Err := PJT('o arquivo já existe; escolha outro nome'); Exit; end;
   if not AITryUnpackText(P.Reviews[AIndex].Snapshot, Text, Err) then Exit;
   Q := TPJProject.Create;
   try
@@ -80,7 +80,7 @@ begin
   Result := nil;
   if P.Reviews.ActiveIndex < 0 then Exit;
   G := BuildTaskGraph(P, Err);
-  if G = nil then raise EPJError.Create('revisão: ' + Err);
+  if G = nil then raise EPJError.Create(Format(PJT('revisão: %s'), [Err]));
   try
     for N in G.TopologicalOrder do
     begin
@@ -115,7 +115,7 @@ begin
     if AImpact = ariInvalid then
     begin
       G := BuildTaskGraph(P, Err);
-      if G = nil then raise EPJError.Create('revisão: ' + Err);
+      if G = nil then raise EPJError.Create(Format(PJT('revisão: %s'), [Err]));
     end;
     { resumo nao tem estado proprio: o efeito vale para as folhas dele }
     for I in LeafIndexes(P, P.IndexOfId(ATaskId)) do
@@ -144,17 +144,17 @@ var L: TPJStrings;
 begin
   Result := False;
   Err := '';
-  if P.Reviews.ActiveIndex < 0 then begin Err := 'não há revisão em andamento'; Exit; end;
+  if P.Reviews.ActiveIndex < 0 then begin Err := PJT('não há revisão em andamento'); Exit; end;
   if P.Decisions.OpenCount > 0 then
   begin
-    Err := 'resolva antes a dúvida aberta (' + P.Decisions.OpenIds + ')';
+    Err := Format(PJT('resolva antes a dúvida aberta (%s)'), [P.Decisions.OpenIds]);
     Exit;
   end;
   L := PJReviewPending(P);
-  if Length(L) = 0 then begin Err := 'todas as tarefas já foram conferidas; falta aprovar'; Exit; end;
+  if Length(L) = 0 then begin Err := PJT('todas as tarefas já foram conferidas; falta aprovar'); Exit; end;
   if not SameText(L[0], ATaskId) then
   begin
-    Err := 'confira na ordem: a próxima é ' + L[0];
+    Err := Format(PJT('confira na ordem: a próxima é %s'), [L[0]]);
     Exit;
   end;
   P.BeginChange('Conferir na revisão');
@@ -173,13 +173,13 @@ begin
   Err := '';
   if P.Decisions.OpenCount > 0 then
   begin
-    Err := 'resolva antes a dúvida aberta (' + P.Decisions.OpenIds + ')';
+    Err := Format(PJT('resolva antes a dúvida aberta (%s)'), [P.Decisions.OpenIds]);
     Exit;
   end;
   L := PJReviewPending(P);
   if Length(L) > 0 then
   begin
-    Err := Format('faltam %d tarefas para conferir; a próxima é %s', [Length(L), L[0]]);
+    Err := Format(PJT('faltam %d tarefas para conferir; a próxima é %s'), [Length(L), L[0]]);
     Exit;
   end;
   P.BeginChange('Aprovar revisão');
@@ -201,12 +201,12 @@ begin
     begin
       C := P.Reviews[I];
       if L.Count > 0 then L.Add('');
-      S := C.Id + ' ' + STATES[C.State] + ': revisão ' + C.FromRevision + ' para ' + C.ToRevision;
-      if C.State = arsApproved then S := S + ', por ' + C.ApprovedBy;
+      S := Format(PJT('%s %s: revisão %s para %s'), [C.Id, PJT(STATES[C.State]), C.FromRevision, C.ToRevision]);
+      if C.State = arsApproved then S := S + Format(PJT(', por %s'), [C.ApprovedBy]);
       L.Add(S);
       D := P.Decisions.IndexOf(C.Reason);
       if D >= 0 then
-        L.Add('Motivo: ' + C.Reason + ' ' + P.Decisions[D].Question + ' Resposta: ' + P.Decisions[D].Answer);
+        L.Add(Format(PJT('Motivo: %s %s Resposta: %s'), [C.Reason, P.Decisions[D].Question, P.Decisions[D].Answer]));
       for J := 0 to High(C.Items) do
       begin
         S := C.Items[J].Ref;

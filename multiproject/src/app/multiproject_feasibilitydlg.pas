@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, aifeasibilitylog, multiproject_types, multiproject_feasibility, multiproject_dpi;
+  multisuite_controls, multisuite_icons, aifeasibilitylog, multiproject_types, multiproject_feasibility, multiproject_dpi, multiproject_lang;
 
 type
   { devolve False e o motivo se a IA nao respondeu }
@@ -76,7 +76,7 @@ constructor TPJFeasibilityDialog.CreateFor(AOwner: TComponent; const AScope, AHi
 var M: TMemo; V: TAIFeasibility; S: string;
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Checagem de viabilidade';
+  Caption := PJT('MultiProject · Checagem de viabilidade');
   BorderStyle := bsDialog;
   Position := poOwnerFormCenter;
   Color := clWhite;
@@ -84,11 +84,11 @@ begin
   OnKeyDown := @DialogKeyDown;
   FY := 12;
   S := AScope;
-  if AHistory <> '' then S := S + LineEnding + LineEnding + 'PARECERES ANTERIORES' + LineEnding + AHistory;
-  M := AddMemo('O que será avaliado (objetivo da etapa 1)', 84);
+  if AHistory <> '' then S := S + LineEnding + LineEnding + PJT('PARECERES ANTERIORES') + LineEnding + AHistory;
+  M := AddMemo(PJT('O que será avaliado (objetivo da etapa 1)'), 84);
   M.Text := S;
   M.ReadOnly := True;
-  AddLabel('Parecer');
+  AddLabel(PJT('Parecer'));
   Verdict := TComboBox.Create(Self);
   Verdict.Parent := Self;
   Verdict.Style := csDropDownList;
@@ -98,30 +98,30 @@ begin
   Verdict.OnChange := @VerdictChange;
   AIButton := TSuiteButton.Create(Self);
   AIButton.Parent := Self;
-  AIButton.SetBounds(480, FY - 4, 200, 34);
-  AIButton.Caption := 'Rascunho com IA';
+  AIButton.SetBounds(440, FY - 4, 240, 34);
+  AIButton.Caption := PJT('Rascunho com IA');
   AIButton.SetLook(sbsSoft, clSuitePrimary, sikWand);
   AIButton.OnClick := @AIClick;
   Inc(FY, 38);
-  Reasons := AddMemo('Razões', 64);
-  Limits := AddMemo('Limites e condições (opcional)', 40);
-  Alternatives := AddMemo('Alternativas (obrigatório se inviável)', 48);
-  QuestionsMemo := AddMemo('O que falta saber, uma pergunta por linha (se indeterminado)', 48);
-  References := AddEdit('Referências usadas (opcional)');
-  AssessedBy := AddEdit('Quem avaliou');
-  AcceptedBy := AddEdit('Quem aceita este escopo (só se viável)');
+  Reasons := AddMemo(PJT('Razões'), 64);
+  Limits := AddMemo(PJT('Limites e condições (opcional)'), 40);
+  Alternatives := AddMemo(PJT('Alternativas (obrigatório se inviável)'), 48);
+  QuestionsMemo := AddMemo(PJT('O que falta saber, uma pergunta por linha (se indeterminado)'), 48);
+  References := AddEdit(PJT('Referências usadas (opcional)'));
+  AssessedBy := AddEdit(PJT('Quem avaliou'));
+  AcceptedBy := AddEdit(PJT('Quem aceita este escopo (só se viável)'));
   ErrorLabel := AddLabel('');
   ErrorLabel.Font.Color := clSuiteDanger;
   Inc(FY, 4);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;
-  CancelButton.SetBounds(430, FY, 120, 34);
-  CancelButton.Caption := 'Cancelar';
+  CancelButton.SetBounds(400, FY, 135, 34);
+  CancelButton.Caption := PJT('Cancelar');
   CancelButton.OnClick := @CancelClick;
   SaveButton := TSuiteButton.Create(Self);
   SaveButton.Parent := Self;
-  SaveButton.SetBounds(560, FY, 120, 34);
-  SaveButton.Caption := 'Gravar';
+  SaveButton.SetBounds(545, FY, 135, 34);
+  SaveButton.Caption := PJT('Gravar');
   SaveButton.SetLook(sbsSolid, clSuitePrimary, sikSave);
   SaveButton.OnClick := @SaveClick;
   ClientWidth := 700;
@@ -153,7 +153,7 @@ begin
   T := '';
   for Q in D.Questions do T := T + Q + LineEnding;
   QuestionsMemo.Text := TrimRight(T);
-  AssessedBy.Text := 'IA ' + Model;
+  AssessedBy.Text := Format(PJT('IA %s'), [Model]);
   VerdictChange(nil);
 end;
 
@@ -184,15 +184,15 @@ end;
 
 procedure TPJFeasibilityDialog.SaveClick(Sender: TObject);
 begin
-  if Verdict.ItemIndex < 0 then ErrorLabel.Caption := 'Escolha o parecer.'
-  else if Trim(Reasons.Text) = '' then ErrorLabel.Caption := 'Escreva as razões.'
+  if Verdict.ItemIndex < 0 then ErrorLabel.Caption := PJT('Escolha o parecer.')
+  else if Trim(Reasons.Text) = '' then ErrorLabel.Caption := PJT('Escreva as razões.')
   else if (Verdict.ItemIndex = Ord(afvUnviable)) and (Trim(Alternatives.Text) = '') then
-    ErrorLabel.Caption := 'Escreva pelo menos uma alternativa.'
+    ErrorLabel.Caption := PJT('Escreva pelo menos uma alternativa.')
   else if (Verdict.ItemIndex = Ord(afvUndetermined)) and (Length(Questions) = 0) then
-    ErrorLabel.Caption := 'Escreva o que falta saber.'
-  else if Trim(AssessedBy.Text) = '' then ErrorLabel.Caption := 'Informe quem avaliou.'
+    ErrorLabel.Caption := PJT('Escreva o que falta saber.')
+  else if Trim(AssessedBy.Text) = '' then ErrorLabel.Caption := PJT('Informe quem avaliou.')
   else if (Verdict.ItemIndex = Ord(afvViable)) and (Trim(AcceptedBy.Text) = '') then
-    ErrorLabel.Caption := 'Informe quem aceita o escopo.'
+    ErrorLabel.Caption := PJT('Informe quem aceita o escopo.')
   else ModalResult := mrOK;
 end;
 

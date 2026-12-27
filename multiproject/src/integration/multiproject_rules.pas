@@ -4,7 +4,7 @@ unit multiproject_rules;
   a mudanca como um unico comando. Nenhum arquivo de ferramenta e alterado. }
 {$mode objfpc}{$H+}
 interface
-uses Classes, SysUtils, multiproject_types, multiproject_document;
+uses Classes, SysUtils, multiproject_types, multiproject_document, multiproject_lang;
 function PJGenerateSuggestions(P: TPJProject; out Reason: string; const ProjectFile: string = ''): Integer;
 function PJDecideSuggestions(P: TPJProject; const IDs: array of string; Accept: Boolean; out Reason: string): Boolean;
 function PJCanStartFabrication(P: TPJProject; T: TPJTask; out Reason: string): Boolean;
@@ -149,7 +149,7 @@ var IDs: TStringList; N, I: Integer; Pred: TPJTask;
 begin
   Reason := ''; Result := True;
   if not P.FabricationGate or not PJIsFabrication(T.Kind) or (T.Origin.By <> 'rule') then Exit;
-  Result := False; Reason := T.Id + ': aguarda o marco Liberado para fabricação concluído';
+  Result := False; Reason := Format(PJT('%s: aguarda o marco Liberado para fabricação concluído'), [T.Id]);
   IDs := TStringList.Create;
   try
     IDs.Add(T.Id); N := 0;
@@ -196,7 +196,7 @@ begin
           T.Notes:=T.Notes+LineEnding+Text+': '+Step.Get('instructions','')+' / Ferramentas: '+Step.Get('tools','');
         end;
         Link(P,A.Id,T.Id,True);
-      except on E: Exception do Warnings:=Warnings+A.Id+': não foi possível ler o manual: '+E.Message+LineEnding; end;
+      except on E: Exception do Warnings:=Warnings+Format(PJT('%s: não foi possível ler o manual: %s'), [A.Id, E.Message])+LineEnding; end;
     finally D.Free; L.Free; end;
   end;
 end;
@@ -302,7 +302,7 @@ begin
       if Failed then
       begin
         Target := Src.TechValue('revisar_tarefa');
-        if Target = '' then Reason := Reason + Src.Id+': informe revisar_tarefa na especificação técnica.'+LineEnding
+        if Target = '' then Reason := Reason + Format(PJT('%s: informe revisar_tarefa na especificação técnica.'), [Src.Id])+LineEnding
         else
         begin
           Targets := TStringList.Create;
@@ -312,7 +312,7 @@ begin
             begin
               C := P.FindTask(Trim(Targets[J]));
               if (C=nil) or not (C.Kind in [tkPart,tkElectronics]) then
-                raise EPJError.Create('Revisão exige ID de peça ou placa: '+Targets[J]);
+                raise EPJError.Create(Format(PJT('Revisão exige ID de peça ou placa: %s'), [Targets[J]]));
               T := Suggest(P,'A07',C.Kind,[Src.Id,C.Id],'Revisar '+C.Name,Scope,Made);
               if Made then
               begin
@@ -433,7 +433,7 @@ begin
       for J := 0 to High(IDs) do
       begin
         T := Q.FindTask(IDs[J]);
-        if (T=nil) or (T.State<>tsSuggested) then raise EPJError.Create('Sugestão inexistente ou já decidida: '+IDs[J]);
+        if (T=nil) or (T.State<>tsSuggested) then raise EPJError.Create(Format(PJT('Sugestão inexistente ou já decidida: %s'), [IDs[J]]));
       end;
       for I := 0 to Q.Count-1 do
       begin
@@ -449,9 +449,9 @@ begin
           Inc(N);
         end;
       end;
-      if N=0 then begin Reason:='Nenhuma sugestão selecionada'; Exit; end;
+      if N=0 then begin Reason:=PJT('Nenhuma sugestão selecionada'); Exit; end;
       if Accept then ApplyGates(Q);
-      if Accept then Caption:='Aceitar sugestões' else Caption:='Recusar sugestões';
+      if Accept then Caption:=PJT('Aceitar sugestões') else Caption:=PJT('Recusar sugestões');
       ApplyCopy(P,Q,Caption); Result := True;
     except on E: Exception do Reason:=E.Message; end;
   finally Q.Free; end;

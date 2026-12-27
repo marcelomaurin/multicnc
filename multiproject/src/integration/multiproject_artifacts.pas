@@ -1,7 +1,7 @@
 unit multiproject_artifacts;
 {$mode objfpc}{$H+}
 interface
-uses Classes, SysUtils, multiproject_document, multiproject_types;
+uses Classes, SysUtils, multiproject_document, multiproject_types, multiproject_lang;
 function PJArtifactFile(T: TPJTask; const ProjectFile: string): string;
 procedure PJLinkArtifact(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string);
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
@@ -102,8 +102,7 @@ begin
           Result := True;
           if T.State in [tsReview, tsDone] then T.State := tsReview;
           InvalidateCriteria(T);
-          Warnings := Warnings + T.Id + ': arquivo alterado ou inválido; revisar sucessoras. Cadeia: ' +
-            InvalidateConsumers(P, T.Id) + LineEnding;
+          Warnings := Warnings + Format(PJT('%s: arquivo alterado ou inválido; revisar sucessoras. Cadeia: %s'), [T.Id, InvalidateConsumers(P, T.Id)]) + LineEnding;
         end;
         Status := 'none';
         if Size >= 0 then Status := 'created';
@@ -126,7 +125,7 @@ begin
         begin
           if T.State in [tsReview, tsDone] then T.State := tsReview;
           InvalidateCriteria(T);
-          Warnings := Warnings + 'Cadeia: ' + InvalidateConsumers(P, T.Id) + LineEnding;
+          Warnings := Warnings + Format(PJT('Cadeia: %s'), [InvalidateConsumers(P, T.Id)]) + LineEnding;
         end;
         T.Artifact.Status := 'created'; T.Artifact.MTime := -1;
         T.Artifact.CheckMessage := E.Message; Result := True;
@@ -147,21 +146,18 @@ begin
             begin
               T.State := tsDone;
               if (T.Artifact.Status = 'valid') then T.Artifact.Status := 'ready';
-              Warnings := Warnings + T.Id + ': concluída pela máquina ' + Run.Machine + '.' + LineEnding;
+              Warnings := Warnings + Format(PJT('%s: concluída pela máquina %s.'), [T.Id, Run.Machine]) + LineEnding;
             end
             else
-              Warnings := Warnings + T.Id + ': a máquina terminou, mas a tarefa ainda não pode ser concluída: ' +
-                Why + LineEnding;
+              Warnings := Warnings + Format(PJT('%s: a máquina terminou, mas a tarefa ainda não pode ser concluída: %s'), [T.Id, Why]) + LineEnding;
           end
           else if (Run.Status = 'sent') and (T.State in [tsPlanned, tsOutdated]) then
           begin
             if CanSetState(P, T.Id, tsInProgress, Why) then T.State := tsInProgress;
-            Warnings := Warnings + T.Id + ': arquivo entregue à impressora; conclua quando a impressão terminar.' +
-              LineEnding;
+            Warnings := Warnings + Format(PJT('%s: arquivo entregue à impressora; conclua quando a impressão terminar.'), [T.Id]) + LineEnding;
           end
           else if (Run.Status = 'failed') or (Run.Status = 'stopped') then
-            Warnings := Warnings + T.Id + ': execução ' + IfThen(Run.Status = 'failed', 'com erro', 'parada') +
-              ' na máquina ' + Run.Machine + ': ' + Run.Message + LineEnding;
+            Warnings := Warnings + Format(PJT('%s: execução %s na máquina %s: %s'), [T.Id, IfThen(Run.Status = 'failed', PJT('com erro'), PJT('parada')), Run.Machine, Run.Message]) + LineEnding;
         end;
       end;
     end;

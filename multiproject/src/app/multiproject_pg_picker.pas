@@ -6,7 +6,7 @@ unit multiproject_pg_picker;
 interface
 
 uses
-  Classes, SysUtils, multiproject_pg_store;
+  Classes, SysUtils, multiproject_pg_store, multiproject_lang;
 
 function PJPGChooseProject(AOwner: TComponent;
   const Projects: TPJStoredProjects; out AIndex: Integer): Boolean;
@@ -28,12 +28,12 @@ begin
   Result := False;
   if Length(Projects) = 0 then
   begin
-    MessageDlg('MultiProject', 'Nenhum projeto encontrado neste banco.', mtInformation, [mbOK], 0);
+    MessageDlg('MultiProject', PJT('Nenhum projeto encontrado neste banco.'), mtInformation, [mbOK], 0);
     Exit;
   end;
   F := TForm.CreateNew(AOwner, 1);
   try
-    F.Caption := 'MultiProject - selecionar projeto PostgreSQL';
+    F.Caption := PJT('MultiProject - selecionar projeto PostgreSQL');
     F.Position := poScreenCenter;
     F.Width := 670;
     F.Height := 420;
@@ -50,14 +50,14 @@ begin
     AcceptBtn.Parent := F;
     AcceptBtn.SetBounds(330, 340, 150, 32);
     AcceptBtn.Anchors := [akRight, akBottom];
-    AcceptBtn.Caption := 'Abrir projeto';
+    AcceptBtn.Caption := PJT('Abrir projeto');
     AcceptBtn.Default := True;
     AcceptBtn.ModalResult := mrOK;
     CancelBtn := TButton.Create(F);
     CancelBtn.Parent := F;
     CancelBtn.SetBounds(490, 340, 150, 32);
     CancelBtn.Anchors := [akRight, akBottom];
-    CancelBtn.Caption := 'Cancelar';
+    CancelBtn.Caption := PJT('Cancelar');
     CancelBtn.Cancel := True;
     CancelBtn.ModalResult := mrCancel;
     PJFitDpi(F);

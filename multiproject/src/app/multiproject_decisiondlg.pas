@@ -11,7 +11,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
   multisuite_controls, multisuite_icons, aidecisionlog, aireviewcycle,
-  multiproject_review, multiproject_dpi;
+  multiproject_review, multiproject_dpi, multiproject_lang;
 
 type
   TPJDecisionDialog = class(TForm)
@@ -42,26 +42,26 @@ implementation
 constructor TPJDecisionDialog.CreateQuestion(AOwner: TComponent; const ATaskCaption: string);
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Nova dúvida';
-  FEmptyText := 'Escreva a dúvida.';
+  Caption := PJT('MultiProject · Nova dúvida');
+  FEmptyText := PJT('Escreva a dúvida.');
   FY := 16;
-  if ATaskCaption = '' then AddLabel('Dúvida do projeto inteiro', 20)
-  else AddLabel('Sobre a tarefa ' + ATaskCaption, 20);
-  MainText := AddMemo('O que precisa ser decidido?', 90);
-  Origin := AddEdit('Quem levantou ou de onde veio (opcional)');
+  if ATaskCaption = '' then AddLabel(PJT('Dúvida do projeto inteiro'), 20)
+  else AddLabel(Format(PJT('Sobre a tarefa %s'), [ATaskCaption]), 20);
+  MainText := AddMemo(PJT('O que precisa ser decidido?'), 90);
+  Origin := AddEdit(PJT('Quem levantou ou de onde veio (opcional)'));
   Finish;
 end;
 
 constructor TPJDecisionDialog.CreateAnswer(AOwner: TComponent; const ADecision: TAIDecision);
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Resolver dúvida';
-  FEmptyText := 'Escreva a resposta.';
+  Caption := PJT('MultiProject · Resolver dúvida');
+  FEmptyText := PJT('Escreva a resposta.');
   FY := 16;
   AddLabel(ADecision.Id + ': ' + ADecision.Question, 60);
-  MainText := AddMemo('Resposta', 70);
-  Evidence := AddMemo('Evidência ou justificativa (opcional)', 56);
-  ApprovedBy := AddEdit('Quem aprovou');
+  MainText := AddMemo(PJT('Resposta'), 70);
+  Evidence := AddMemo(PJT('Evidência ou justificativa (opcional)'), 56);
+  ApprovedBy := AddEdit(PJT('Quem aprovou'));
   Finish;
 end;
 
@@ -69,12 +69,12 @@ constructor TPJDecisionDialog.CreateCheck(AOwner: TComponent; const ATaskText, A
 var I: TAIReviewImpact;
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Conferir tarefa';
-  FEmptyText := 'Escreva o que foi conferido.';
+  Caption := PJT('MultiProject · Conferir tarefa');
+  FEmptyText := PJT('Escreva o que foi conferido.');
   FY := 16;
   AddLabel(AReason, 60);
   AddLabel(ATaskText, 130);
-  AddLabel('A resposta muda esta tarefa?', 20);
+  AddLabel(PJT('A resposta muda esta tarefa?'), 20);
   Impact := TComboBox.Create(Self);
   Impact.Parent := Self;
   Impact.Style := csDropDownList;
@@ -83,19 +83,19 @@ begin
   for I := Low(I) to High(I) do Impact.Items.Add(ReviewImpactCaption(I));
   Impact.ItemIndex := -1;
   Inc(FY, 38);
-  MainText := AddMemo('O que foi conferido e por quê', 70);
+  MainText := AddMemo(PJT('O que foi conferido e por quê'), 70);
   Finish;
 end;
 
 constructor TPJDecisionDialog.CreateApproval(AOwner: TComponent; const AText: string);
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Aprovar revisão';
+  Caption := PJT('MultiProject · Aprovar revisão');
   FY := 16;
-  MainText := AddMemo('Relatório da revisão', 280);
+  MainText := AddMemo(PJT('Relatório da revisão'), 280);
   MainText.Text := AText;
   MainText.ReadOnly := True;
-  ApprovedBy := AddEdit('Quem aprova e libera o projeto');
+  ApprovedBy := AddEdit(PJT('Quem aprova e libera o projeto'));
   Finish;
 end;
 
@@ -147,13 +147,13 @@ begin
   Inc(FY, 26);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;
-  CancelButton.SetBounds(250, FY, 120, 34);
-  CancelButton.Caption := 'Cancelar';
+  CancelButton.SetBounds(220, FY, 135, 34);
+  CancelButton.Caption := PJT('Cancelar');
   CancelButton.OnClick := @CancelClick;
   SaveButton := TSuiteButton.Create(Self);
   SaveButton.Parent := Self;
-  SaveButton.SetBounds(380, FY, 120, 34);
-  SaveButton.Caption := 'Gravar';
+  SaveButton.SetBounds(365, FY, 135, 34);
+  SaveButton.Caption := PJT('Gravar');
   SaveButton.SetLook(sbsSolid, clSuitePrimary, sikSave);
   SaveButton.OnClick := @SaveClick;
   ClientWidth := 520;
@@ -168,9 +168,9 @@ begin
   if Trim(MainText.Text) = '' then
     ErrorLabel.Caption := FEmptyText
   else if (Impact <> nil) and (Impact.ItemIndex < 0) then
-    ErrorLabel.Caption := 'Escolha se a resposta muda a tarefa.'
+    ErrorLabel.Caption := PJT('Escolha se a resposta muda a tarefa.')
   else if (ApprovedBy <> nil) and (Trim(ApprovedBy.Text) = '') then
-    ErrorLabel.Caption := 'Informe quem aprovou.'
+    ErrorLabel.Caption := PJT('Informe quem aprovou.')
   else
     ModalResult := mrOK;
 end;

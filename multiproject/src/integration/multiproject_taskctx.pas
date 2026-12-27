@@ -1,7 +1,7 @@
 unit multiproject_taskctx;
 {$mode objfpc}{$H+}
 interface
-uses Classes, SysUtils, fpjson, multiproject_document;
+uses Classes, SysUtils, fpjson, multiproject_document, multiproject_lang;
 function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string): TJSONObject;
 procedure PJWriteTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string);
 procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
@@ -11,12 +11,12 @@ procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, Docume
 var A: TJSONArray; I: Integer; S: string; J: TJSONData;
 begin
   if (Trim(ProjectFile) = '') or not FileExists(DocumentFile) then
-    raise Exception.Create('Salve o projeto e selecione um documento existente');
+    raise Exception.Create(PJT('Salve o projeto e selecione um documento existente'));
   S := ExtractRelativePath(ExtractFilePath(ExpandFileName(ProjectFile)), ExpandFileName(DocumentFile));
   if T.Raw <> nil then
   begin
     J := T.Raw.Find('attachments');
-    if (J <> nil) and not (J is TJSONArray) then raise Exception.Create('Lista de anexos inválida');
+    if (J <> nil) and not (J is TJSONArray) then raise Exception.Create(PJT('Lista de anexos inválida'));
     A := TJSONArray(J);
     if A <> nil then for I := 0 to A.Count-1 do
       if (A.Items[I].JSONType = jtString) and SameText(A.Strings[I], S) then Exit;

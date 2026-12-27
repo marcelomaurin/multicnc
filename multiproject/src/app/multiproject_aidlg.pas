@@ -15,7 +15,7 @@ unit multiproject_aidlg;
 
 interface
 
-uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, Dialogs, ExtCtrls, aiunifiedllm, aillmproviders;
+uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, Dialogs, ExtCtrls, aiunifiedllm, aillmproviders, multiproject_lang;
 
 type
   { devolve True quando a resposta passa no verificador; Reason diz por que nao }
@@ -63,14 +63,14 @@ var K: TAILLMProviderKind; Y: Integer; B: TButton;
 
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Configurar IA';
+  Caption := PJT('MultiProject · Configurar IA');
   BorderStyle := bsDialog;
   Position := poOwnerFormCenter;
   ClientWidth := 544; ClientHeight := 330;
   Y := 14;
   with TLabel.Create(Self) do
   begin
-    Parent := Self; SetBounds(12, Y + 4, 150, 20); Caption := 'Provedor';
+    Parent := Self; SetBounds(12, Y + 4, 150, 20); Caption := PJT('Provedor');
   end;
   FProvider := TComboBox.Create(Self); FProvider.Parent := Self; FProvider.SetBounds(170, Y, 360, 28);
   FProvider.Style := csDropDownList;
@@ -83,19 +83,19 @@ begin
     end;
   if FProvider.ItemIndex < 0 then FProvider.ItemIndex := 0;
   Inc(Y, 38);
-  FEndpoint := Field('Endereço (opcional)', LLM.Endpoint, 'vazio = padrão do provedor; ex. http://127.0.0.1:8080/v1/chat/completions');
-  FModel := Field('Modelo', LLM.Model, 'ex. gpt-4o-mini, claude-sonnet, qwen2.5-14b');
-  FToken := Field('Chave da API', LLM.Token, 'vazio para modelo local');
+  FEndpoint := Field(PJT('Endereço (opcional)'), LLM.Endpoint, PJT('vazio = padrão do provedor; ex. http://127.0.0.1:8080/v1/chat/completions'));
+  FModel := Field(PJT('Modelo'), LLM.Model, PJT('ex. gpt-4o-mini, claude-sonnet, qwen2.5-14b'));
+  FToken := Field(PJT('Chave da API'), LLM.Token, PJT('vazio para modelo local'));
   FToken.PasswordChar := '*';
-  FTimeout := Field('Tempo limite (s)', IntToStr(Max(10, LLM.Timeout div 1000)), '120');
+  FTimeout := Field(PJT('Tempo limite (s)'), IntToStr(Max(10, LLM.Timeout div 1000)), '120');
   FStatus := TLabel.Create(Self); FStatus.Parent := Self; FStatus.SetBounds(12, Y, 518, 50);
   FStatus.WordWrap := True; FStatus.AutoSize := False;
-  FStatus.Caption := 'A configuração e a chave ficam no seu computador, na pasta de configuração do MultiProject.';
-  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(12, 282, 120, 32); B.Caption := 'Testar';
+  FStatus.Caption := PJT('A configuração e a chave ficam no seu computador, na pasta de configuração do MultiProject.');
+  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(12, 282, 120, 32); B.Caption := PJT('Testar');
   B.OnClick := @TestClick;
-  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(300, 282, 110, 32); B.Caption := 'Salvar';
+  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(300, 282, 110, 32); B.Caption := PJT('Salvar');
   B.ModalResult := mrOK; B.Default := True;
-  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(420, 282, 110, 32); B.Caption := 'Cancelar';
+  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(420, 282, 110, 32); B.Caption := PJT('Cancelar');
   B.ModalResult := mrCancel; B.Cancel := True;
   PJFitDpi(Self);
 end;
@@ -103,7 +103,7 @@ end;
 function TPJAIConfigDialog.Apply(LLM: TAIUnifiedLLM): Boolean;
 begin
   Result := False;
-  if Trim(FModel.Text) = '' then begin FStatus.Caption := 'Informe o modelo.'; Exit; end;
+  if Trim(FModel.Text) = '' then begin FStatus.Caption := PJT('Informe o modelo.'); Exit; end;
   LLM.ProviderKind := FKinds[FProvider.ItemIndex];
   LLM.Endpoint := Trim(FEndpoint.Text);
   LLM.Model := Trim(FModel.Text);
@@ -119,14 +119,14 @@ begin
   try
     if not Apply(LLM) then Exit;
     LLM.MaxTokens := 20; LLM.Temperature := 0; LLM.Stream := False;
-    FStatus.Caption := 'Testando...';
+    FStatus.Caption := PJT('Testando...');
     Screen.Cursor := crHourGlass;
     Application.ProcessMessages;
     try
       if LLM.Ask('Responda apenas: OK') then
-        FStatus.Caption := 'A IA respondeu: ' + Copy(Trim(LLM.LastResult), 1, 80)
+        FStatus.Caption := Format(PJT('A IA respondeu: %s'), [Copy(Trim(LLM.LastResult), 1, 80)])
       else
-        FStatus.Caption := 'Falhou: ' + LLM.LastError;
+        FStatus.Caption := Format(PJT('Falhou: %s'), [LLM.LastError]);
     finally
       Screen.Cursor := crDefault;
     end;
@@ -148,7 +148,7 @@ begin
         if D.ShowModal <> mrOK then Exit;
       until D.Apply(LLM);
       Result := LLM.SaveConfigToAppData(APP_CONFIG);
-      if not Result then MessageDlg('IA', 'Não foi possível gravar a configuração.', mtError, [mbOK], 0);
+      if not Result then MessageDlg('IA', PJT('Não foi possível gravar a configuração.'), mtError, [mbOK], 0);
     finally
       D.Free;
     end;
@@ -173,7 +173,7 @@ begin
   begin
     if (AOwner = nil) or not PJConfigureAI(AOwner) then
     begin
-      Why := 'IA não configurada';
+      Why := PJT('IA não configurada');
       FreeAndNil(LLM);
       Exit;
     end;
@@ -181,13 +181,13 @@ begin
   end;
   if Pos('antigravity', LowerCase(AILLMProviderKindName(LLM.ProviderKind))) > 0 then
   begin
-    Why := 'Provedor de agente de linha de comando não serve para planejar';
+    Why := PJT('Provedor de agente de linha de comando não serve para planejar');
     FreeAndNil(LLM);
     Exit;
   end;
   if Trim(LLM.Model) = '' then
   begin
-    Why := 'Configure o modelo da IA';
+    Why := PJT('Configure o modelo da IA');
     FreeAndNil(LLM);
     Exit;
   end;
@@ -205,7 +205,7 @@ begin
     Inc(Tries);
     if not LLM.Ask(Ask) then
     begin
-      Reason := 'Falha do provedor de IA: ' + LLM.LastError;
+      Reason := Format(PJT('Falha do provedor de IA: %s'), [LLM.LastError]);
       Exit;
     end;
     Answer := LLM.LastResult;
@@ -230,13 +230,13 @@ begin
     M := TMemo.Create(F); M.Parent := F; M.Align := alClient; M.ReadOnly := True;
     M.ScrollBars := ssAutoVertical; M.WordWrap := True; M.Text := Text;
     CU := TCheckBox.Create(F); CU.Parent := Bottom; CU.SetBounds(12, 6, 600, 24);
-    CU.Caption := 'Aplicar os prazos sugeridos (Ctrl+Z desfaz)'; CU.Visible := HasUpdates;
+    CU.Caption := PJT('Aplicar os prazos sugeridos (Ctrl+Z desfaz)'); CU.Visible := HasUpdates;
     CP := TCheckBox.Create(F); CP.Parent := Bottom; CP.SetBounds(12, 32, 600, 24);
-    CP.Caption := 'Trazer as tarefas novas como sugestões (aceite ou recuse na lateral)'; CP.Visible := HasPlan;
+    CP.Caption := PJT('Trazer as tarefas novas como sugestões (aceite ou recuse na lateral)'); CP.Visible := HasPlan;
     CP.Checked := HasPlan;
     B := TButton.Create(F); B.Parent := Bottom; B.SetBounds(400, 58, 110, 30); B.Caption := 'OK';
     B.ModalResult := mrOK; B.Default := True;
-    B := TButton.Create(F); B.Parent := Bottom; B.SetBounds(516, 58, 110, 30); B.Caption := 'Fechar';
+    B := TButton.Create(F); B.Parent := Bottom; B.SetBounds(516, 58, 110, 30); B.Caption := PJT('Fechar');
     B.ModalResult := mrCancel; B.Cancel := True;
     PJFitDpi(F);
     Result := F.ShowModal = mrOK;

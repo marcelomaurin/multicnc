@@ -21,7 +21,7 @@ unit multiproject_estimates;
 interface
 
 uses
-  Classes, SysUtils, multiproject_types, multiproject_document;
+  Classes, SysUtils, multiproject_types, multiproject_document, multiproject_lang;
 
 type
   TPJEstimateResult = record
@@ -255,7 +255,7 @@ end;
 function PJEstimateCaption(const E: TPJEstimate): string;
 var Src: string;
 begin
-  if E.Minutes <= 0 then Exit('Sem estimativa');
+  if E.Minutes <= 0 then Exit(PJT('Sem estimativa'));
   if E.Source = 'multislicer' then Src := 'MultiSlicer'
   else if E.Source = 'gcode' then Src := 'G-code'
   else Src := E.Source;
@@ -263,8 +263,8 @@ begin
   if E.MassG > 0 then Result := Result + Format(', %.0f g', [E.MassG]);
   if E.Material <> '' then Result := Result + ' ' + E.Material;
   if E.Machine <> '' then Result := Result + ' (' + E.Machine + ')';
-  if E.Date <> '' then Result := Result + ' em ' + Copy(E.Date, 9, 2) + '/' + Copy(E.Date, 6, 2);
-  if E.Note <> '' then Result := Result + ' - ' + E.Note;
+  if E.Date <> '' then Result := Result + ' ' + Format(PJT('em %s/%s'), [Copy(E.Date, 9, 2), Copy(E.Date, 6, 2)]);
+  if E.Note <> '' then Result := Result + ' - ' + PJTMsg(E.Note);
 end;
 
 end.

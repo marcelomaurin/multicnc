@@ -25,7 +25,7 @@ interface
 
 uses
   Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aitaskgraph,
-  aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types;
+  aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang;
 
 const
   PJ_UNDO_LIMIT = 100;
@@ -526,7 +526,7 @@ end;
 procedure TPJProject.RequireIndex(I: Integer);
 begin
   if (I < 0) or (I >= Count) then
-    raise EPJError.CreateFmt('índice de tarefa inválido: %d', [I]);
+    raise EPJError.CreateFmt(PJT('índice de tarefa inválido: %d'), [I]);
 end;
 
 function TPJProject.IndexOfId(const AId: string): Integer;
@@ -763,7 +763,7 @@ function TPJProject.InsertTask(AtIndex: Integer; AKind: TPJTaskKind;
   const AName, AShort: string): TPJTask;
 begin
   if (AtIndex < 0) or (AtIndex > Count) then
-    raise EPJError.CreateFmt('posição de inserção inválida: %d', [AtIndex]);
+    raise EPJError.CreateFmt(PJT('posição de inserção inválida: %d'), [AtIndex]);
   BeginChange('Inserir tarefa');
   try
     Result := TPJTask.Create;
@@ -794,7 +794,7 @@ begin
   end;
   P := IndexOfId(AParentId);
   if P < 0 then
-    raise EPJError.CreateFmt('tarefa pai inexistente: %s', [AParentId]);
+    raise EPJError.CreateFmt(PJT('tarefa pai inexistente: %s'), [AParentId]);
   At := SubtreeEnd(P) + 1;
   BeginChange('Inserir tarefa');
   try
@@ -863,7 +863,7 @@ begin
   E := SubtreeEnd(I);
   Result := LevelsKeepGraph(I, E, -1, FLastError);
   if not Result then Exit;
-  BeginChange('Avancar tarefa');
+  BeginChange('Avançar tarefa');
   try
     { como no Project: a subarvore sobe um nivel; as irmas seguintes passam a
       ser filhas da tarefa avancada }
@@ -943,14 +943,14 @@ begin
   T := FindTask(AId);
   if T = nil then
   begin
-    Err := 'tarefa inexistente: ' + AId;
+    Err := Format(PJT('tarefa inexistente: %s'), [AId]);
     Exit(False);
   end;
   Result := ParseDur(AText, D, Err);
   if not Result then Exit;
   if (T.Kind = tkMilestone) and (D.Minutes <> 0) then
   begin
-    Err := T.Id + ' é um marco: a duração deve ser zero';
+    Err := Format(PJT('%s é um marco: a duração deve ser zero'), [T.Id]);
     Exit(False);
   end;
   Result := SetTaskDuration(T.Id, D, Err);
@@ -1004,14 +1004,14 @@ begin
   Result := FindCalendar(ProjectCalendarName);
   if Result = nil then Result := FindCalendar(PJ_CAL_STANDARD);
   if Result = nil then
-    raise EPJError.CreateFmt('calendário do projeto "%s" inexistente', [ProjectCalendarName]);
+    raise EPJError.CreateFmt(PJT('calendário do projeto "%s" inexistente'), [ProjectCalendarName]);
 end;
 
 function TPJProject.AddCalendar(const AName: string; ATemplate: TAIWorkCalendar): TAIWorkCalendar;
 begin
-  if Trim(AName) = '' then raise EPJError.Create('calendário sem nome');
+  if Trim(AName) = '' then raise EPJError.Create(PJT('calendário sem nome'));
   if IndexOfCalendar(AName) >= 0 then
-    raise EPJError.CreateFmt('já existe o calendário "%s"', [AName]);
+    raise EPJError.CreateFmt(PJT('já existe o calendário "%s"'), [AName]);
   BeginChange('Novo calendário');
   try
     Result := TAIWorkCalendar.Create(AName);
@@ -1102,9 +1102,9 @@ end;
 
 function TPJProject.AddResource(const AName: string; AType: TPJResourceType): TPJResource;
 begin
-  if Trim(AName) = '' then raise EPJError.Create('recurso sem nome');
+  if Trim(AName) = '' then raise EPJError.Create(PJT('recurso sem nome'));
   if IndexOfResource(AName) >= 0 then
-    raise EPJError.CreateFmt('já existe um recurso "%s"', [AName]);
+    raise EPJError.CreateFmt(PJT('já existe um recurso "%s"'), [AName]);
   BeginChange('Inserir recurso');
   try
     Result := TPJResource.Create;
@@ -1158,16 +1158,16 @@ begin
   Err := '';
   T := IndexOfId(ATaskId);
   R := IndexOfResource(AResourceId);
-  if T < 0 then Err := Format('tarefa inexistente: %s', [ATaskId])
-  else if R < 0 then Err := Format('recurso inexistente: %s', [AResourceId])
+  if T < 0 then Err := Format(PJT('tarefa inexistente: %s'), [ATaskId])
+  else if R < 0 then Err := Format(PJT('recurso inexistente: %s'), [AResourceId])
   else if HasChildren(T) then
-    Err := Format('%s é um resumo: atribua o recurso nas subtarefas', [ATaskId])
+    Err := Format(PJT('%s é um resumo: atribua o recurso nas subtarefas'), [ATaskId])
   else if AUnits < 0 then
-    Err := Format('%s: valor negativo', [Resources[R].Name])
+    Err := Format(PJT('%s: valor negativo'), [Resources[R].Name])
   else if (AUnits <= 0) and not (Resources[R].RType in [rtMaterial, rtCost]) then
-    Err := Format('%s: unidades devem ser maiores que zero', [Resources[R].Name])
+    Err := Format(PJT('%s: unidades devem ser maiores que zero'), [Resources[R].Name])
   else if (AUnits > 100) and PJIsWorkResource(Resources[R]) then
-    Err := Format('%s: %.0f%% é demais', [Resources[R].Name, AUnits * 100]);
+    Err := Format(PJT('%s: %.0f%% é demais'), [Resources[R].Name, AUnits * 100]);
   Result := Err = '';
   if not Result then Exit;
   BeginChange('Atribuir recurso');
@@ -1287,7 +1287,7 @@ var
   Depth: Integer;
 begin
   Err := '';
-  if IndexOfId(ATaskId) < 0 then begin Err := 'tarefa inexistente: ' + ATaskId; Exit(False); end;
+  if IndexOfId(ATaskId) < 0 then begin Err := Format(PJT('tarefa inexistente: %s'), [ATaskId]); Exit(False); end;
   FS := DefaultFormatSettings;
   FS.DecimalSeparator := '.';
   Ids := nil; Units := nil;
@@ -1319,7 +1319,7 @@ begin
       if P > 0 then
       begin
         Q := Pos(']', Item);
-        if Q < P then begin Err := Format('"%s": feche o colchete, ex.: Ana[50%%]', [Item]); Exit(False); end;
+        if Q < P then begin Err := Format(PJT('"%s": feche o colchete, ex.: Ana[50%%]'), [Item]); Exit(False); end;
         NamePart := Trim(Copy(Item, 1, P - 1));
         R := IndexOfResource(NamePart);
         Inner := Trim(Copy(Item, P + 1, Q - P - 1));
@@ -1328,7 +1328,7 @@ begin
           { recurso de custo: valor em dinheiro ("150", "R$ 1.250,00") }
           if not AITryParseMoney(Inner, U) or (U < 0) then
           begin
-            Err := Format('"%s": valor inválido', [Item]);
+            Err := Format(PJT('"%s": valor inválido'), [Item]);
             Exit(False);
           end;
         end
@@ -1338,7 +1338,7 @@ begin
           if Pos(' ', Inner) > 0 then Inner := Copy(Inner, 1, Pos(' ', Inner) - 1);   // "0.4 kg"
           if not TryStrToFloat(StringReplace(Inner, ',', '.', []), U, FS) then
           begin
-            Err := Format('"%s": unidades inválidas', [Item]);
+            Err := Format(PJT('"%s": unidades inválidas'), [Item]);
             Exit(False);
           end;
           if (R >= 0) and PJIsWorkResource(Resources[R]) then U := U / 100;
@@ -1351,7 +1351,7 @@ begin
       end;
       if R < 0 then
       begin
-        Err := Format('recurso "%s" não existe: cadastre na etapa 4 Recursos', [NamePart]);
+        Err := Format(PJT('recurso "%s" não existe: cadastre na etapa 4 Recursos'), [NamePart]);
         Exit(False);
       end;
       SetLength(Ids, Length(Ids) + 1); Ids[High(Ids)] := Resources[R].Id;
@@ -1514,10 +1514,10 @@ var T: TPJTask; R: TAITaskTypeResult; Units: Double;
 begin
   Err := '';
   T := FindTask(ATaskId);
-  if T = nil then begin Err := 'tarefa inexistente: ' + ATaskId; Exit(False); end;
+  if T = nil then begin Err := Format(PJT('tarefa inexistente: %s'), [ATaskId]); Exit(False); end;
   if (T.Kind = tkMilestone) and (D.Minutes <> 0) then
   begin
-    Err := T.Id + ' é um marco: a duração deve ser zero';
+    Err := Format(PJT('%s é um marco: a duração deve ser zero'), [T.Id]);
     Exit(False);
   end;
   if AISameDuration(T.Duration, D) then Exit(True);
@@ -1548,17 +1548,17 @@ var
 begin
   Err := '';
   T := FindTask(ATaskId);
-  if T = nil then begin Err := 'tarefa inexistente: ' + ATaskId; Exit(False); end;
+  if T = nil then begin Err := Format(PJT('tarefa inexistente: %s'), [ATaskId]); Exit(False); end;
   if HasChildren(IndexOfId(ATaskId)) then
   begin
-    Err := T.Id + ' é um resumo: o trabalho é a soma das subtarefas';
+    Err := Format(PJT('%s é um resumo: o trabalho é a soma das subtarefas'), [T.Id]);
     Exit(False);
   end;
   S := Trim(AText);
   { trabalho sem unidade e em horas (como no Project) }
   if (S <> '') and (S[Length(S)] in ['0'..'9']) then S := S + 'h';
   if not ParseDur(S, D, Err) then Exit(False);
-  if D.Elapsed then begin Err := 'trabalho não pode ser decorrido'; Exit(False); end;
+  if D.Elapsed then begin Err := PJT('trabalho não pode ser decorrido'); Exit(False); end;
   R := AIOnWorkChange(EffectiveTaskType(T), T.Duration.Minutes, TaskWorkUnits(ATaskId), D.Minutes);
   if not R.Ok then begin Err := T.Id + ': ' + R.Error; Exit(False); end;
   BeginChange('Alterar trabalho');
@@ -1652,7 +1652,7 @@ begin
   R := IndexOfResource(AResourceId);
   if (R >= 0) and (Resources[R].RType <> rtMaterial) then
   begin
-    Err := Resources[R].Name + ' não é material';
+    Err := Format(PJT('%s não é material'), [Resources[R].Name]);
     Exit(False);
   end;
   BeginChange('Material da tarefa');
@@ -1733,7 +1733,7 @@ begin
   T := FindTask(ATaskId);
   if (T = nil) or (T.Estimate.Minutes <= 0) then
   begin
-    Msg := 'Sem estimativa para aplicar';
+    Msg := PJT('Sem estimativa para aplicar');
     Exit(False);
   end;
   D := T.Duration;
@@ -1744,12 +1744,12 @@ begin
   try
     Result := SetTaskDuration(T.Id, D, Err);
     if not Result then begin Msg := Err; Exit; end;
-    Msg := 'Duração ' + FormatDur(T.Duration);
+    Msg := Format(PJT('Duração %s'), [FormatDur(T.Duration)]);
     if T.Estimate.MassG > 0 then
     begin
       R := FindFilament(Self, T, Factor);
       if R = nil then
-        Msg := Msg + Format('; %.0f g de filamento: cadastre o material (kg ou g) para lançar o custo',
+        Msg := Msg + Format(PJT('; %.0f g de filamento: cadastre o material (kg ou g) para lançar o custo'),
           [T.Estimate.MassG])
       else if SetMaterialQuantity(T.Id, R.Id, T.Estimate.MassG * Factor, T.Estimate.Source, Err) then
         Msg := Msg + Format('; %s %s %s', [FloatToStrF(T.Estimate.MassG * Factor, ffGeneral, 4, 0),
@@ -1823,7 +1823,7 @@ begin
   finally
     for J := AFirst to ALast do Dec(Tasks[J].Level, ADelta);
   end;
-  if not Result then Err := 'a mudança de nível deixaria um vínculo inválido: ' + Err;
+  if not Result then Err := Format(PJT('a mudança de nível deixaria um vínculo inválido: %s'), [Err]);
 end;
 
 function TPJProject.AddLink(const AFromId, AToId: string; AType: TAITaskLinkType;
@@ -1832,16 +1832,16 @@ var L: TPJLink;
 begin
   Err := '';
   Result := False;
-  if not IdExists(AFromId) then begin Err := 'tarefa inexistente: ' + AFromId; Exit; end;
-  if not IdExists(AToId) then begin Err := 'tarefa inexistente: ' + AToId; Exit; end;
+  if not IdExists(AFromId) then begin Err := Format(PJT('tarefa inexistente: %s'), [AFromId]); Exit; end;
+  if not IdExists(AToId) then begin Err := Format(PJT('tarefa inexistente: %s'), [AToId]); Exit; end;
   if SameText(AFromId, AToId) then
   begin
-    Err := Format('%s não pode depender de si mesma', [AFromId]);
+    Err := Format(PJT('%s não pode depender de si mesma'), [AFromId]);
     Exit;
   end;
   if IndexOfLink(AFromId, AToId) >= 0 then
   begin
-    Err := Format('já existe vínculo de %s para %s', [AFromId, AToId]);
+    Err := Format(PJT('já existe vínculo de %s para %s'), [AFromId, AToId]);
     Exit;
   end;
   L := TPJLink.Create;
@@ -1877,7 +1877,7 @@ begin
   I := IndexOfLink(AFromId, AToId);
   if I < 0 then
   begin
-    Err := Format('não há vínculo de %s para %s', [AFromId, AToId]);
+    Err := Format(PJT('não há vínculo de %s para %s'), [AFromId, AToId]);
     Exit(False);
   end;
   L := Links[I];
@@ -1971,7 +1971,7 @@ var
 begin
   Result := False;
   T := FindTask(ATaskId);
-  if T = nil then begin Err := 'tarefa inexistente: ' + ATaskId; Exit; end;
+  if T = nil then begin Err := Format(PJT('tarefa inexistente: %s'), [ATaskId]); Exit; end;
   if not AITryParsePredecessors(AText, MinutesPerDay, MinutesPerWeek, @IdExists, Items, Err) then
   begin
     Err := T.Id + ': ' + Err;
@@ -1980,7 +1980,7 @@ begin
   for I := 0 to High(Items) do
     if SameText(Items[I].Id, T.Id) then
     begin
-      Err := Format('%s não pode depender de si mesma', [T.Id]);
+      Err := Format(PJT('%s não pode depender de si mesma'), [T.Id]);
       Exit;
     end;
   { monta a lista nova: vinculos de outras tarefas + as predecessoras digitadas,
@@ -2043,17 +2043,17 @@ begin
   begin
     if (I = 0) and (Tasks[I].Level <> 1) then
     begin
-      Msg := Format('%s: a primeira tarefa deve estar no nível 1', [Tasks[I].Id]);
+      Msg := Format(PJT('%s: a primeira tarefa deve estar no nível 1'), [Tasks[I].Id]);
       Exit(False);
     end;
     if Tasks[I].Level < 1 then
     begin
-      Msg := Format('%s: nível inválido %d', [Tasks[I].Id, Tasks[I].Level]);
+      Msg := Format(PJT('%s: nível inválido %d'), [Tasks[I].Id, Tasks[I].Level]);
       Exit(False);
     end;
     if (I > 0) and (Tasks[I].Level > Tasks[I - 1].Level + 1) then
     begin
-      Msg := Format('%s: nível %d depois de %s no nível %d',
+      Msg := Format(PJT('%s: nível %d depois de %s no nível %d'),
         [Tasks[I].Id, Tasks[I].Level, Tasks[I - 1].Id, Tasks[I - 1].Level]);
       Exit(False);
     end;
@@ -2066,11 +2066,9 @@ begin
   Result := '';
   if Mode <> pmAssisted then Exit;
   if (Decisions.OpenCount = 0) and (Reviews.ActiveIndex >= 0) then
-    Exit('Projeto assistido parado na revisão ' + Reviews[Reviews.ActiveIndex].Id +
-      '. Confira as tarefas e aprove na etapa 6.');
+    Exit(Format(PJT('Projeto assistido parado na revisão %s. Confira as tarefas e aprove na etapa 6.'), [Reviews[Reviews.ActiveIndex].Id]));
   if Decisions.OpenCount > 0 then
-    Result := 'Projeto assistido parado por dúvida aberta (' + Decisions.OpenIds +
-      '). Resolva na etapa 6.'
+    Result := Format(PJT('Projeto assistido parado por dúvida aberta (%s). Resolva na etapa 6.'), [Decisions.OpenIds])
   else
     Result := FeasibilityLock;
 end;
@@ -2105,14 +2103,14 @@ begin
   if I >= 0 then
   begin
     if Feasibility[I].Verdict = afvUnviable then
-      Result := 'Escopo atual inviável (' + Feasibility[I].Id + '). Escolha uma alternativa e avalie de novo na etapa 1.'
+      Result := Format(PJT('Escopo atual inviável (%s). Escolha uma alternativa e avalie de novo na etapa 1.'), [Feasibility[I].Id])
     else
-      Result := 'Viabilidade indeterminada (' + Feasibility[I].Id + '). Responda o que falta e avalie de novo na etapa 1.';
+      Result := Format(PJT('Viabilidade indeterminada (%s). Responda o que falta e avalie de novo na etapa 1.'), [Feasibility[I].Id]);
   end
   else if Feasibility.Count > 0 then
-    Result := 'O objetivo mudou depois da checagem de viabilidade. Avalie de novo na etapa 1.'
+    Result := PJT('O objetivo mudou depois da checagem de viabilidade. Avalie de novo na etapa 1.')
   else
-    Result := 'Projeto assistido parado: falta a checagem de viabilidade, na etapa 1.';
+    Result := PJT('Projeto assistido parado: falta a checagem de viabilidade, na etapa 1.');
 end;
 
 function TPJProject.AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
@@ -2131,7 +2129,7 @@ begin
   Err := '';
   if (ATaskId <> '') and (FindTask(ATaskId) = nil) then
   begin
-    Err := 'tarefa inexistente: ' + ATaskId;
+    Err := Format(PJT('tarefa inexistente: %s'), [ATaskId]);
     Exit;
   end;
   BeginChange('Registrar dúvida');
@@ -2180,14 +2178,14 @@ var
 begin
   Result := nil;
   if IndexOfCalendar(ProjectCalendarName) < 0 then
-    AddIssue(Result, '', svError, Format('calendário do projeto "%s" inexistente', [ProjectCalendarName]));
+    AddIssue(Result, '', svError, Format(PJT('calendário do projeto "%s" inexistente'), [ProjectCalendarName]));
   if Trim(ObjectiveShort) = '' then
-    AddIssue(Result, '', svWarning, 'o objetivo não tem descrição curta');
+    AddIssue(Result, '', svWarning, PJT('o objetivo não tem descrição curta'));
   for I := 0 to Decisions.Count - 1 do
     if Decisions[I].State = adsOpen then
-      AddIssue(Result, Decisions[I].Ref, svWarning, 'dúvida aberta ' + Decisions[I].Id + ': ' + Decisions[I].Question);
+      AddIssue(Result, Decisions[I].Ref, svWarning, Format(PJT('dúvida aberta %s: %s'), [Decisions[I].Id, Decisions[I].Question]));
   if not CheckOutline(Msg) then
-    AddIssue(Result, '', svError, 'estrutura de tópicos inválida: ' + Msg);
+    AddIssue(Result, '', svError, Format(PJT('estrutura de tópicos inválida: %s'), [Msg]));
   Ids := TStringList.Create;
   try
     Ids.Sorted := True;
@@ -2196,41 +2194,41 @@ begin
     begin
       T := Tasks[I];
       if Trim(T.Id) = '' then
-        AddIssue(Result, '', svError, Format('linha %d sem ID', [I + 1]))
+        AddIssue(Result, '', svError, Format(PJT('linha %d sem ID'), [I + 1]))
       else if Ids.IndexOf(T.Id) >= 0 then
-        AddIssue(Result, T.Id, svError, 'ID repetido: ' + T.Id)
+        AddIssue(Result, T.Id, svError, Format(PJT('ID repetido: %s'), [T.Id]))
       else
         Ids.Add(T.Id);
       if Trim(T.Name) = '' then
-        AddIssue(Result, T.Id, svError, T.Id + ': a tarefa precisa de um nome');
+        AddIssue(Result, T.Id, svError, Format(PJT('%s: a tarefa precisa de um nome'), [T.Id]));
       if Trim(T.ShortDesc) = '' then
-        AddIssue(Result, T.Id, svError, T.Id + ': a tarefa precisa de uma descrição curta');
+        AddIssue(Result, T.Id, svError, Format(PJT('%s: a tarefa precisa de uma descrição curta'), [T.Id]));
       if (T.Kind = tkMilestone) and (T.Duration.Minutes <> 0) then
-        AddIssue(Result, T.Id, svError, T.Id + ': marco com duração diferente de zero');
+        AddIssue(Result, T.Id, svError, Format(PJT('%s: marco com duração diferente de zero'), [T.Id]));
       if T.Duration.Minutes < 0 then
-        AddIssue(Result, T.Id, svError, T.Id + ': duração negativa');
+        AddIssue(Result, T.Id, svError, Format(PJT('%s: duração negativa'), [T.Id]));
       if HasChildren(I) and not (T.Kind in [tkSummary, tkGeneral]) then
-        AddIssue(Result, T.Id, svWarning, Format('%s tem subtarefas e tipo "%s"; tarefas com subtarefas são resumos',
+        AddIssue(Result, T.Id, svWarning, Format(PJT('%s tem subtarefas e tipo "%s"; tarefas com subtarefas são resumos'),
           [T.Id, KindCaption(T.Kind)]))
       else if (T.Kind = tkSummary) and not HasChildren(I) then
-        AddIssue(Result, T.Id, svWarning, T.Id + ': resumo sem subtarefas');
+        AddIssue(Result, T.Id, svWarning, Format(PJT('%s: resumo sem subtarefas'), [T.Id]));
       if (T.CalendarName <> '') and (IndexOfCalendar(T.CalendarName) < 0) then
-        AddIssue(Result, T.Id, svError, Format('%s usa o calendário inexistente "%s"', [T.Id, T.CalendarName]));
+        AddIssue(Result, T.Id, svError, Format(PJT('%s usa o calendário inexistente "%s"'), [T.Id, T.CalendarName]));
       if (T.Constraint in [actSNET, actSNLT, actFNET, actFNLT, actMSO, actMFO]) and (T.ConstraintDate = 0) then
-        AddIssue(Result, T.Id, svError, Format('%s: restrição %s sem data', [T.Id, AIConstraintCode(T.Constraint)]));
+        AddIssue(Result, T.Id, svError, Format(PJT('%s: restrição %s sem data'), [T.Id, AIConstraintCode(T.Constraint)]));
       if (T.Mode = smManual) and (T.ManualStart = 0) then
-        AddIssue(Result, T.Id, svWarning, T.Id + ': tarefa manual sem data de início');
+        AddIssue(Result, T.Id, svWarning, Format(PJT('%s: tarefa manual sem data de início'), [T.Id]));
       if (T.Kind = tkPart) and (T.Process = prNone) then
-        AddIssue(Result, T.Id, svWarning, T.Id + ': peça sem processo de fabricação definido');
+        AddIssue(Result, T.Id, svWarning, Format(PJT('%s: peça sem processo de fabricação definido'), [T.Id]));
       for J := 0 to High(T.FuncSpec) do
         if Trim(T.FuncSpec[J].Text) = '' then
-          AddIssue(Result, T.Id, svWarning, Format('%s: critério de aceite %d vazio', [T.Id, J + 1]));
+          AddIssue(Result, T.Id, svWarning, Format(PJT('%s: critério de aceite %d vazio'), [T.Id, J + 1]));
     end;
   finally
     Ids.Free;
   end;
   if not CheckLinks(Msg) then
-    AddIssue(Result, '', svError, 'vínculos inválidos: ' + Msg);
+    AddIssue(Result, '', svError, Format(PJT('vínculos inválidos: %s'), [Msg]));
   ValidateResources(Result);
 end;
 
@@ -2246,26 +2244,26 @@ begin
   begin
     Res := Resources[I];
     if Trim(Res.Name) = '' then
-      AddIssue(Issues, '', svError, Res.Id + ': recurso sem nome');
+      AddIssue(Issues, '', svError, Format(PJT('%s: recurso sem nome'), [Res.Id]));
     for J := 0 to I - 1 do
       if SameText(Resources[J].Name, Res.Name) then
-        AddIssue(Issues, '', svError, Format('recursos %s e %s com o mesmo nome "%s"', [Resources[J].Id, Res.Id, Res.Name]));
+        AddIssue(Issues, '', svError, Format(PJT('recursos %s e %s com o mesmo nome "%s"'), [Resources[J].Id, Res.Id, Res.Name]));
     if Res.MaxUnits < 0 then
-      AddIssue(Issues, '', svError, Format('%s: unidades máximas negativas', [Res.Name]));
+      AddIssue(Issues, '', svError, Format(PJT('%s: unidades máximas negativas'), [Res.Name]));
     if (Res.CalendarName <> '') and (IndexOfCalendar(Res.CalendarName) < 0) then
-      AddIssue(Issues, '', svError, Format('%s usa o calendário inexistente "%s"', [Res.Name, Res.CalendarName]));
+      AddIssue(Issues, '', svError, Format(PJT('%s usa o calendário inexistente "%s"'), [Res.Name, Res.CalendarName]));
     if (Res.RType = rtMachine) and (Res.MachineType = pmNone) then
-      AddIssue(Issues, '', svWarning, Format('%s: máquina sem tipo (router, laser, impressora 3D, torno)', [Res.Name]));
+      AddIssue(Issues, '', svWarning, Format(PJT('%s: máquina sem tipo (router, laser, impressora 3D, torno)'), [Res.Name]));
   end;
   for I := 0 to AssignmentCount - 1 do
   begin
     X := Assignments[I];
     if IndexOfId(X.TaskId) < 0 then
-      AddIssue(Issues, '', svError, Format('atribuição de %s para a tarefa inexistente %s', [X.ResourceId, X.TaskId]))
+      AddIssue(Issues, '', svError, Format(PJT('atribuição de %s para a tarefa inexistente %s'), [X.ResourceId, X.TaskId]))
     else if IndexOfResource(X.ResourceId) < 0 then
-      AddIssue(Issues, X.TaskId, svError, Format('%s usa o recurso inexistente %s', [X.TaskId, X.ResourceId]))
+      AddIssue(Issues, X.TaskId, svError, Format(PJT('%s usa o recurso inexistente %s'), [X.TaskId, X.ResourceId]))
     else if HasChildren(IndexOfId(X.TaskId)) then
-      AddIssue(Issues, X.TaskId, svWarning, Format('%s é um resumo com recurso (%s): atribua nas subtarefas',
+      AddIssue(Issues, X.TaskId, svWarning, Format(PJT('%s é um resumo com recurso (%s): atribua nas subtarefas'),
         [X.TaskId, FindResource(X.ResourceId).Name]));
   end;
   { compatibilidade maquina x tipo de tarefa (PJ-R03) }
@@ -2281,15 +2279,15 @@ begin
       if (R < 0) or (Resources[R].RType <> rtMachine) then Continue;
       Inc(Machines);
       if Need = [] then
-        AddIssue(Issues, T.Id, svWarning, Format('%s (%s) não usa máquina, mas tem %s atribuída',
+        AddIssue(Issues, T.Id, svWarning, Format(PJT('%s (%s) não usa máquina, mas tem %s atribuída'),
           [T.Id, KindCaption(T.Kind), Resources[R].Name]))
       else if not (Resources[R].MachineType in Need) then
-        AddIssue(Issues, T.Id, svError, Format('%s (%s) precisa de %s, mas %s e %s',
+        AddIssue(Issues, T.Id, svError, Format(PJT('%s (%s) precisa de %s, mas %s e %s'),
           [T.Id, KindCaption(T.Kind), MachineTypesCaption(Need), Resources[R].Name,
            MachineTypeCaption(Resources[R].MachineType)]));
     end;
     if (Need <> []) and (Machines = 0) and (ResourceCount > 0) then
-      AddIssue(Issues, T.Id, svWarning, Format('%s (%s) sem máquina atribuída: escolha %s',
+      AddIssue(Issues, T.Id, svWarning, Format(PJT('%s (%s) sem máquina atribuída: escolha %s'),
         [T.Id, KindCaption(T.Kind), MachineTypesCaption(Need)]));
   end;
 end;

@@ -1,7 +1,7 @@
 unit multiproject_lathe;
 {$mode objfpc}{$H+}
 interface
-uses Classes, SysUtils, multiproject_types, multiproject_document;
+uses Classes, SysUtils, multiproject_types, multiproject_document, multiproject_lang;
 function PJLatheSheet(P: TPJProject; T: TPJTask): string;
 procedure PJSaveLatheSheet(P: TPJProject; T: TPJTask; const FileName: string; ReplaceExisting: Boolean = False);
 implementation
@@ -42,8 +42,8 @@ end;
 procedure PJSaveLatheSheet(P: TPJProject; T: TPJTask; const FileName: string; ReplaceExisting: Boolean);
 var L: TStringList;
 begin
-  if FileExists(FileName) and not ReplaceExisting then raise EPJError.Create('A folha já existe: '+FileName);
-  if not ForceDirectories(ExtractFilePath(ExpandFileName(FileName))) then raise EPJError.Create('Não foi possível criar a pasta da folha');
+  if FileExists(FileName) and not ReplaceExisting then raise EPJError.Create(Format(PJT('A folha já existe: %s'), [FileName]));
+  if not ForceDirectories(ExtractFilePath(ExpandFileName(FileName))) then raise EPJError.Create(PJT('Não foi possível criar a pasta da folha'));
   L:=TStringList.Create;
   try L.Text:=PJLatheSheet(P,T); L.SaveToFile(FileName); finally L.Free; end;
 end;

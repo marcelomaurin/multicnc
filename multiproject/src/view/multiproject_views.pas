@@ -17,7 +17,7 @@ uses
   aiprojectduration, aitaskgraph, aicpmscheduler, airesourceload, aicostmodel, aiganttview, ainetworkview,
   aiboardview, airesourceview,
   multisuite_controls, multisuite_icons, multiproject_dpi,
-  multiproject_types, multiproject_document, multiproject_graph, multiproject_schedule, multiproject_kinds;
+  multiproject_types, multiproject_document, multiproject_graph, multiproject_schedule, multiproject_kinds, multiproject_lang;
 
 type
   TPJFilter = (pfAll, pfCritical, pfLate, pfSuggested, pfChain, pfKind, pfRules);
@@ -49,6 +49,7 @@ function KindColor(K: TPJTaskKind): TColor;
 function KindToolName(K: TPJTaskKind): string;
 function FmtDateTime(D: TDateTime): string;
 procedure StyleGantt(G: TAIGanttView);
+procedure LocalizeGantt(G: TAIGanttView);
 procedure StyleNetwork(N: TAINetworkView);
 procedure StyleBoard(B: TAIBoardView);
 procedure StyleTeam(V: TAIResourceView);
@@ -121,7 +122,7 @@ end;
 function KindToolName(K: TPJTaskKind): string;
 begin
   Result := PJKindInfo(K).ToolName;
-  if K = tkLathe then Result := 'Torno (manual)';
+  if K = tkLathe then Result := PJT('Torno (manual)');
 end;
 
 function FmtDateTime(D: TDateTime): string;
@@ -151,19 +152,30 @@ begin
   G.ColorLink := clSuiteMuted;
   G.IconWidth := 16;
   G.ClearColumns;
-  G.AddColumn('EAP', PJPx(44));
+  G.AddColumn(PJT('EAP'), PJPx(44));
   G.AddColumn('ID', PJPx(62));
-  G.AddColumn('Nome da tarefa', PJPx(230), True);
-  G.AddColumn('Ferramenta', PJPx(96));
-  G.AddColumn('Duração', PJPx(66), True, taRightJustify);
-  G.AddColumn('Início', PJPx(118));
-  G.AddColumn('Término', PJPx(118));
-  G.AddColumn('Predecessoras', PJPx(140), True);
-  G.AddColumn('Recursos', PJPx(170), True);
-  G.AddColumn('Trabalho', PJPx(70), True, taRightJustify);
-  G.AddColumn('Custo', PJPx(96), False, taRightJustify);
+  G.AddColumn(PJT('Nome da tarefa'), PJPx(230), True);
+  G.AddColumn(PJT('Ferramenta'), PJPx(96));
+  G.AddColumn(PJT('Duração'), PJPx(66), True, taRightJustify);
+  G.AddColumn(PJT('Início'), PJPx(118));
+  G.AddColumn(PJT('Término'), PJPx(118));
+  G.AddColumn(PJT('Predecessoras'), PJPx(140), True);
+  G.AddColumn(PJT('Recursos'), PJPx(170), True);
+  G.AddColumn(PJT('Trabalho'), PJPx(70), True, taRightJustify);
+  G.AddColumn(PJT('Custo'), PJPx(96), False, taRightJustify);
   G.TreeColumn := GC_NAME;
   G.TableWidth := PJPx(44) + PJPx(62) + PJPx(230) + PJPx(96) + PJPx(66);
+end;
+
+{ so os titulos: as larguras ajustadas pela pessoa ficam }
+procedure LocalizeGantt(G: TAIGanttView);
+const
+  TITLES: array[2..10] of string = ('Nome da tarefa', 'Ferramenta', 'Duração', 'Início', 'Término',
+    'Predecessoras', 'Recursos', 'Trabalho', 'Custo');
+var I: Integer;
+begin
+  G.ColumnCaptions[0] := PJT('EAP');
+  for I := Low(TITLES) to High(TITLES) do G.ColumnCaptions[I] := PJT(TITLES[I]);
 end;
 
 procedure StyleNetwork(N: TAINetworkView);
@@ -202,7 +214,7 @@ begin
       tsSuggested: B.AddColumn(StateCaption(tsSuggested), clSuiteFaint);
       tsPlanned: B.AddColumn(StateCaption(tsPlanned), clSuiteInfo);
       tsInProgress: B.AddColumn(StateCaption(tsInProgress), clSuitePrimary);
-      tsReview: B.AddColumn('Pronta p/ revisão', clSuiteWarning);
+      tsReview: B.AddColumn(PJT('Pronta p/ revisão'), clSuiteWarning);
       tsDone: B.AddColumn(StateCaption(tsDone), clSuiteSuccess);
       tsBlocked: B.AddColumn(StateCaption(tsBlocked), clSuiteDanger);
     end;
@@ -403,8 +415,8 @@ begin
     N.Clear;
     for C := 0 to High(Chains) do
     begin
-      if Length(Chains) > 1 then N.SetGroupTitle(C, Format('Cadeia %d  (%d tarefas)', [C + 1, Length(Chains[C])]))
-      else N.SetGroupTitle(C, Format('Cadeia única  (%d tarefas)', [Length(Chains[C])]));
+      if Length(Chains) > 1 then N.SetGroupTitle(C, Format(PJT('Cadeia %d  (%d tarefas)'), [C + 1, Length(Chains[C])]))
+      else N.SetGroupTitle(C, Format(PJT('Cadeia única  (%d tarefas)'), [Length(Chains[C])]));
       for K in Chains[C] do
       begin
         T := P[K];
@@ -414,8 +426,7 @@ begin
         if Sc.Valid then
         begin
           Nd.Lines[1] := FormatDateTime('dd"/"mm hh":"nn', Sc[K].Start) + '  ->  ' + FormatDateTime('dd"/"mm hh":"nn', Sc[K].Finish);
-          Nd.Lines[2] := 'Dur. ' + P.FormatDur(T.Duration) + '   Margem ' +
-            P.FormatDur(AIMakeDuration(Max(0, Sc[K].TotalSlack), aduHour));
+          Nd.Lines[2] := Format(PJT('Dur. %s   Margem %s'), [P.FormatDur(T.Duration), P.FormatDur(AIMakeDuration(Max(0, Sc[K].TotalSlack), aduHour))]);
           Nd.Critical := Sc[K].Critical;
         end;
         Nd.Dashed := T.State = tsSuggested;
@@ -463,21 +474,21 @@ begin
       if C < 0 then Continue;
       Cd := AIBoardCard(T.Id, T.Id + '  ' + T.Name, C);
       Cd.Subtitle := KindCaption(T.Kind) + IfThen(KindToolName(T.Kind) <> '', ' - ' + KindToolName(T.Kind), '');
-      if Sc.Valid then Cd.Footer := 'Término ' + FormatDateTime('dd"/"mm hh":"nn', Sc[I].Finish);
+      if Sc.Valid then Cd.Footer := Format(PJT('Término %s'), [FormatDateTime('dd"/"mm hh":"nn', Sc[I].Finish)]);
       if P.ResourcesText(T.Id) <> '' then Cd.Footer := Cd.Footer + '  -  ' + P.ResourcesText(T.Id);
       if T.State = tsOutdated then
       begin
-        Cd.Badge := 'desatualizada';
+        Cd.Badge := PJT('desatualizada');
         Cd.BadgeColor := clSuiteWarning;
       end
       else if Sc.Valid and Sc.TaskOverallocated(T.Id) then
       begin
-        Cd.Badge := 'conflito';
+        Cd.Badge := PJT('conflito');
         Cd.BadgeColor := clSuiteDanger;
       end
       else if Sc.Valid and Sc[I].Critical then
       begin
-        Cd.Badge := 'crítica';
+        Cd.Badge := PJT('crítica');
         Cd.BadgeColor := clSuiteDanger;
       end;
       Cd.AccentColor := KindColor(T.Kind);
@@ -533,10 +544,10 @@ end;
 function TeamGroup(R: TPJResource): string;
 begin
   case R.RType of
-    rtMachine: Result := 'MÁQUINAS';   { a vista passa para maiusculas sem tratar o acento }
+    rtMachine: Result := PJT('MÁQUINAS');   { a vista passa para maiusculas sem tratar o acento }
     rtAI: Result := 'IA';
   else
-    Result := 'Pessoas';
+    Result := PJT('Pessoas');
   end;
 end;
 
@@ -577,8 +588,8 @@ begin
         Rw.Tag := I;
         RowOf[I] := V.AddRow(Rw);
       end;
-    Rw := AIResourceRow(PJ_TEAM_UNASSIGNED, 'Sem recurso', 'Pendentes');
-    Rw.Subtitle := 'tarefas sem pessoa ou máquina';
+    Rw := AIResourceRow(PJ_TEAM_UNASSIGNED, PJT('Sem recurso'), PJT('Pendentes'));
+    Rw.Subtitle := PJT('tarefas sem pessoa ou máquina');
     Rw.Color := clSuiteFaint;
     Rw.Tag := -1;
     Unassigned := V.AddRow(Rw);

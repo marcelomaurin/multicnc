@@ -803,7 +803,7 @@ begin
         begin
           B := TSuiteButton(F.Components[I]);
           if (B.Caption = '') or not B.IsVisible then Continue;
-          Icon := (B <> F.AcceptSuggestionButton) and (B <> F.RejectSuggestionButton);
+          Icon := F.ButtonShowsIcon(B);
           Need := PJButtonNeeds(B, Icon);
           if B.Width < 90 then Dec(Need, 10);   { Paint usa margem menor }
           if Need > B.Width then Cut := Cut + Format(' "%s" (%d de %d)', [B.Caption, B.Width, Need]);

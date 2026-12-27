@@ -21,7 +21,7 @@ interface
 
 uses
   Classes, SysUtils, aitaskgraph, aiworkcalendar, aicpmscheduler, airesourceload,
-  multiproject_types, multiproject_document;
+  multiproject_types, multiproject_document, multiproject_lang;
 
 type
   TPJLevelResult = record
@@ -91,7 +91,7 @@ begin
       for I := 0 to Lv.UnresolvedCount - 1 do Result.Unresolved.Add(Lv.Unresolved[I]);
       Result.FinishAfter := Sc.ProjectFinish;
     except
-      on E: EAIWorkCalendar do begin Result.Error := 'calendário: ' + E.Message; Exit; end;
+      on E: EAIWorkCalendar do begin Result.Error := Format(PJT('calendário: %s'), [E.Message]); Exit; end;
       on E: EAICPMScheduler do begin Result.Error := E.Message; Exit; end;
     end;
     { grava os atrasos num passo so }
@@ -131,17 +131,17 @@ end;
 
 function LevelSummary(const R: TPJLevelResult): string;
 begin
-  if R.Error <> '' then Exit('Não foi possível nivelar: ' + R.Error);
-  if R.Moved = 0 then Result := 'Nenhuma tarefa precisou mudar'
-  else if R.Moved = 1 then Result := '1 tarefa atrasada'
-  else Result := Format('%d tarefas atrasadas', [R.Moved]);
+  if R.Error <> '' then Exit(Format(PJT('Não foi possível nivelar: %s'), [R.Error]));
+  if R.Moved = 0 then Result := PJT('Nenhuma tarefa precisou mudar')
+  else if R.Moved = 1 then Result := PJT('1 tarefa atrasada')
+  else Result := Format(PJT('%d tarefas atrasadas'), [R.Moved]);
   if (R.FinishAfter > R.FinishBefore + 0.5 / 1440) then
-    Result := Result + Format('; término passa de %s para %s',
+    Result := Result + Format(PJT('; término passa de %s para %s'),
       [FormatDateTime('dd"/"mm hh":"nn', R.FinishBefore), FormatDateTime('dd"/"mm hh":"nn', R.FinishAfter)]);
   if R.Unresolved.Count > 0 then
-    Result := Result + Format('; %d conflito(s) sem solução', [R.Unresolved.Count])
+    Result := Result + Format(PJT('; %d conflito(s) sem solução'), [R.Unresolved.Count])
   else
-    Result := Result + '; sem superalocação';
+    Result := Result + PJT('; sem superalocação');
 end;
 
 function MapMachine(K: TMachineType): TPJMachineType;
@@ -170,7 +170,7 @@ begin
   if AFileName <> '' then FileName := AFileName else FileName := EquipmentFileName;
   if not FileExists(FileName) then
   begin
-    Err := 'cadastro de máquinas do MultiCNC não encontrado: ' + FileName;
+    Err := Format(PJT('cadastro de máquinas do MultiCNC não encontrado: %s'), [FileName]);
     Exit(False);
   end;
   Store := TEquipmentStore.Create(FileName);
@@ -180,13 +180,13 @@ begin
     except
       on Ex: Exception do
       begin
-        Err := 'cadastro de máquinas do MultiCNC inválido: ' + Ex.Message;
+        Err := Format(PJT('cadastro de máquinas do MultiCNC inválido: %s'), [Ex.Message]);
         Exit(False);
       end;
     end;
     if Store.Count = 0 then
     begin
-      Err := 'o cadastro do MultiCNC não tem máquinas';
+      Err := PJT('o cadastro do MultiCNC não tem máquinas');
       Exit(False);
     end;
     P.BeginChange('Importar máquinas do MultiCNC');
@@ -203,7 +203,7 @@ begin
         begin
           if P.IndexOfResource(E.Name) >= 0 then Continue;   // nome ja usado por outro tipo
           Res := P.AddResource(E.Name, rtMachine);
-          Res.Group := 'Oficina';
+          Res.Group := PJT('Oficina');
           Inc(Added);
         end
         else
@@ -252,7 +252,7 @@ function ResourceCaption(R: TPJResource): string;
 begin
   case R.RType of
     rtMachine: Result := MachineTypeCaption(R.MachineType);
-    rtPerson: if R.Role <> '' then Result := R.Role else Result := 'Pessoa';
+    rtPerson: if R.Role <> '' then Result := R.Role else Result := PJT('Pessoa');
   else
     Result := ResourceTypeCaption(R.RType);
   end;

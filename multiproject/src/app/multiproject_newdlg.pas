@@ -10,7 +10,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, multiproject_types, multiproject_dpi;
+  multisuite_controls, multisuite_icons, multiproject_types, multiproject_dpi, multiproject_lang;
 
 type
   TPJNewProjectDialog = class(TForm)
@@ -54,7 +54,7 @@ constructor TPJNewProjectDialog.CreateFor(AOwner: TComponent);
 var L: TLabel;
 begin
   inherited CreateNew(AOwner);
-  Caption := 'MultiProject · Novo projeto';
+  Caption := PJT('MultiProject · Novo projeto');
   BorderStyle := bsDialog;
   Position := poOwnerFormCenter;
   Color := clWhite;
@@ -69,18 +69,17 @@ begin
   L.Font.Style := [fsBold];
   L.Font.Size := 12;
   L.Font.Color := clSuiteText;
-  L.Caption := 'Como você quer conduzir este projeto?';
-  ManualButton := Choice('Manual',
-    'Você monta as tarefas e decide tudo. Dúvidas e pendências não bloqueiam o projeto.',
+  L.Caption := PJT('Como você quer conduzir este projeto?');
+  ManualButton := Choice(PJT('Manual'),
+    PJT('Você monta as tarefas e decide tudo. Dúvidas e pendências não bloqueiam o projeto.'),
     64, sikPen, @ManualClick);
-  AssistedButton := Choice('Assistido',
-    'O analista (IA) conversa com você e propõe o objetivo. O projeto só anda com a viabilidade aceita ' +
-    'e as dúvidas resolvidas.',
+  AssistedButton := Choice(PJT('Assistido'),
+    PJT('O analista (IA) conversa com você e propõe o objetivo. O projeto só anda com a viabilidade aceita e as dúvidas resolvidas.'),
     156, sikWand, @AssistedClick);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;
-  CancelButton.SetBounds(436, 262, 120, 34);
-  CancelButton.Caption := 'Cancelar';
+  CancelButton.SetBounds(416, 262, 140, 34);
+  CancelButton.Caption := PJT('Cancelar');
   CancelButton.OnClick := @CancelClick;
   PJFitDpi(Self);
 end;

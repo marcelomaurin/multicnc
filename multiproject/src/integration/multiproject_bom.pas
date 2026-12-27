@@ -19,7 +19,7 @@ unit multiproject_bom;
 interface
 
 uses
-  Classes, SysUtils, multiproject_types, multiproject_document;
+  Classes, SysUtils, multiproject_types, multiproject_document, multiproject_lang;
 
 type
   TPJBOMResult = record
@@ -70,15 +70,15 @@ begin
   Result := Default(TPJBOMResult);
   Result.AssemblyFile := AAssemblyFile;
   T := P.FindTask(APurchaseTaskId);
-  if T = nil then begin Result.Message := 'tarefa inexistente: ' + APurchaseTaskId; Exit; end;
+  if T = nil then begin Result.Message := Format(PJT('tarefa inexistente: %s'), [APurchaseTaskId]); Exit; end;
   if T.Kind <> tkPurchase then
   begin
-    Result.Message := T.Id + ' não é uma tarefa de compra';
+    Result.Message := Format(PJT('%s não é uma tarefa de compra'), [T.Id]);
     Exit;
   end;
   if (AAssemblyFile = '') or not FileExists(AAssemblyFile) then
   begin
-    Result.Message := 'Vincule a montagem do MultiAssembly (.massembly) para ler a lista de materiais';
+    Result.Message := PJT('Vincule a montagem do MultiAssembly (.massembly) para ler a lista de materiais');
     Exit;
   end;
   Asm_ := TAssemblyProject.Create;
@@ -89,7 +89,7 @@ begin
     except
       on E: Exception do
       begin
-        Result.Message := 'Não foi possível ler a montagem: ' + E.Message;
+        Result.Message := Format(PJT('Não foi possível ler a montagem: %s'), [E.Message]);
         Exit;
       end;
     end;
@@ -98,7 +98,7 @@ begin
   end;
   if Length(Lines) = 0 then
   begin
-    Result.Message := 'A montagem não tem componentes';
+    Result.Message := PJT('A montagem não tem componentes');
     Exit;
   end;
   P.BeginChange('Lista de materiais do MultiAssembly');
@@ -113,7 +113,7 @@ begin
       R := P.FindResource(Lines[I].Description);
       if (R <> nil) and (R.RType <> rtMaterial) then
       begin
-        Result.Message := Format('"%s" já existe como %s', [R.Name, ResourceTypeCaption(R.RType)]);
+        Result.Message := Format(PJT('"%s" já existe como %s'), [R.Name, ResourceTypeCaption(R.RType)]);
         Exit;
       end;
       if R = nil then
@@ -137,12 +137,12 @@ begin
     if not Result.Ok and (Result.Added + Result.Updated > 0) then P.Undo;
   end;
   if Result.Added + Result.Updated = 0 then
-    Result.Message := 'Lista sem componentes comprados (só peças e placas da suíte)'
+    Result.Message := PJT('Lista sem componentes comprados (só peças e placas da suíte)')
   else
-    Result.Message := Format('%d itens da lista de materiais em %s (%d novos)',
+    Result.Message := Format(PJT('%d itens da lista de materiais em %s (%d novos)'),
       [Result.Added + Result.Updated, T.Id, Result.Added]);
   if Result.Skipped > 0 then
-    Result.Message := Result.Message + Format('; %d fabricados pela suíte ficaram de fora', [Result.Skipped]);
+    Result.Message := Result.Message + Format(PJT('; %d fabricados pela suíte ficaram de fora'), [Result.Skipped]);
 end;
 
 end.

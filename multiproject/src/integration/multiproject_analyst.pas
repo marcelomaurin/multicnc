@@ -13,7 +13,7 @@ unit multiproject_analyst;
 interface
 
 uses
-  Classes, SysUtils, fpjson, aichattranscript, multiproject_types, multiproject_document;
+  Classes, SysUtils, fpjson, aichattranscript, multiproject_types, multiproject_document, multiproject_lang;
 
 type
   TPJAnalystReply = record
@@ -154,7 +154,7 @@ var Old: TPJCriteria; I, J: Integer;
 begin
   Result := False;
   Err := '';
-  if not R.HasObjective then begin Err := 'não há objetivo proposto'; Exit; end;
+  if not R.HasObjective then begin Err := PJT('não há objetivo proposto'); Exit; end;
   P.BeginChange('Usar o objetivo do analista');
   try
     P.ObjectiveShort := R.ShortText;
@@ -206,15 +206,15 @@ begin
   Result := '';
   if R.HasObjective then
   begin
-    Result := 'OBJETIVO PROPOSTO' + LineEnding + R.ShortText;
+    Result := PJT('OBJETIVO PROPOSTO') + LineEnding + R.ShortText;
     if R.LongText <> '' then Result := Result + LineEnding + R.LongText;
-    if R.Scope <> '' then Result := Result + LineEnding + 'Escopo: ' + R.Scope;
+    if R.Scope <> '' then Result := Result + LineEnding + Format(PJT('Escopo: %s'), [R.Scope]);
     for S in R.Success do Result := Result + LineEnding + '- ' + S;
   end;
   if Length(R.Doubts) > 0 then
   begin
     if Result <> '' then Result := Result + LineEnding + LineEnding;
-    Result := Result + 'DÚVIDAS PROPOSTAS';
+    Result := Result + PJT('DÚVIDAS PROPOSTAS');
     for S in R.Doubts do Result := Result + LineEnding + '- ' + S;
   end;
 end;
@@ -228,7 +228,7 @@ begin
     for I := 0 to P.Conversation.Count - 1 do
     begin
       if L.Count > 0 then L.Add('');
-      L.Add(WHO[P.Conversation[I].Role] + ': ' + P.Conversation[I].Text);
+      L.Add(PJT(WHO[P.Conversation[I].Role]) + ': ' + P.Conversation[I].Text);
     end;
     Result := TrimRight(L.Text);
   finally

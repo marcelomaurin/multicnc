@@ -11,7 +11,7 @@ unit multiproject_feasibility;
 interface
 
 uses
-  Classes, SysUtils, fpjson, aifeasibilitylog, multiproject_types, multiproject_document;
+  Classes, SysUtils, fpjson, aifeasibilitylog, multiproject_types, multiproject_document, multiproject_lang;
 
 type
   TPJFeasibilityDraft = record
@@ -31,7 +31,7 @@ uses aiplancontract, multiproject_ai_assist;
 function FeasibilityCaption(V: TAIFeasibility): string;
 const CAPTIONS: array[TAIFeasibility] of string = ('Indeterminado', 'Inviável', 'Viável');
 begin
-  Result := CAPTIONS[V];
+  Result := PJT(CAPTIONS[V]);
 end;
 
 function PJFeasibilityPrompt(P: TPJProject): string;
@@ -124,15 +124,14 @@ begin
     begin
       O := P.Feasibility[I];
       if L.Count > 0 then L.Add('');
-      S := O.Id + ' ' + FeasibilityCaption(O.Verdict) + ', ' + FormatDateTime('dd"/"mm"/"yyyy hh":"nn', O.AssessedAt) +
-        ', por ' + O.AssessedBy;
-      if I <> P.Feasibility.Current(P.ScopeText) then S := S + ' (de outro escopo ou substituído)';
+      S := Format(PJT('%s %s, %s, por %s'), [O.Id, FeasibilityCaption(O.Verdict), FormatDateTime('dd"/"mm"/"yyyy hh":"nn', O.AssessedAt), O.AssessedBy]);
+      if I <> P.Feasibility.Current(P.ScopeText) then S := S + ' ' + PJT('(de outro escopo ou substituído)');
       L.Add(S);
-      L.Add('Razões: ' + O.Reasons);
-      if O.Limits <> '' then L.Add('Limites: ' + O.Limits);
-      if O.Alternatives <> '' then L.Add('Alternativas: ' + O.Alternatives);
-      if O.References <> '' then L.Add('Referências: ' + O.References);
-      if O.AcceptedBy <> '' then L.Add('Escopo aceito por ' + O.AcceptedBy);
+      L.Add(Format(PJT('Razões: %s'), [O.Reasons]));
+      if O.Limits <> '' then L.Add(Format(PJT('Limites: %s'), [O.Limits]));
+      if O.Alternatives <> '' then L.Add(Format(PJT('Alternativas: %s'), [O.Alternatives]));
+      if O.References <> '' then L.Add(Format(PJT('Referências: %s'), [O.References]));
+      if O.AcceptedBy <> '' then L.Add(Format(PJT('Escopo aceito por %s'), [O.AcceptedBy]));
     end;
     Result := TrimRight(L.Text);
   finally

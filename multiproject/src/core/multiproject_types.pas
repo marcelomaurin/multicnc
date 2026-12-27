@@ -11,7 +11,7 @@ unit multiproject_types;
 interface
 
 uses
-  SysUtils;
+  SysUtils, multiproject_lang, aicpmscheduler;
 
 type
   EPJError = class(Exception);
@@ -78,6 +78,10 @@ function TryProcessFromName(const S: string; out P: TPJProcess): Boolean;
 function StateName(S: TPJTaskState): string;
 function TryStateFromName(const S: string; out V: TPJTaskState): Boolean;
 function StateCaption(S: TPJTaskState): string;
+{ situacao do arquivo da tarefa e da execucao na maquina: o codigo gravado, dito para a pessoa }
+function ArtifactStatusCaption(const ACode: string): string;
+function RunStatusCaption(const ACode: string): string;
+function ConstraintCaption(C: TAIConstraintType): string;
 function ModeName(M: TPJScheduleMode): string;
 function TryModeFromName(const S: string; out M: TPJScheduleMode): Boolean;
 function ResourceTypeName(R: TPJResourceType): string;
@@ -95,6 +99,7 @@ function ScheduleFromName(S: TPJScheduleFrom): string;
 function TryScheduleFromFromName(const S: string; out V: TPJScheduleFrom): Boolean;
 function ProjectModeName(M: TPJProjectMode): string;
 function TryProjectModeFromName(const S: string; out V: TPJProjectMode): Boolean;
+function CriterionCaption(C: TPJCriterionState): string;
 function ProjectModeCaption(M: TPJProjectMode): string;
 
 procedure AddIssue(var Issues: TPJIssues; const ATaskId: string;
@@ -133,6 +138,8 @@ const
     'failed', 'waived');
   FROM_NAMES: array[TPJScheduleFrom] of string = ('start', 'finish');
   PROJECT_MODE_NAMES: array[TPJProjectMode] of string = ('manual', 'assisted');
+  CRITERION_CAPTIONS: array[TPJCriterionState] of string = ('pendente', 'aprovado',
+    'reprovado', 'dispensado');
   PROJECT_MODE_CAPTIONS: array[TPJProjectMode] of string = ('Manual', 'Assistido');
 
 function KindName(K: TPJTaskKind): string;
@@ -151,7 +158,7 @@ end;
 
 function KindCaption(K: TPJTaskKind): string;
 begin
-  Result := KIND_CAPTIONS[K];
+  Result := PJT(KIND_CAPTIONS[K]);
 end;
 
 function ProcessName(P: TPJProcess): string;
@@ -182,9 +189,46 @@ begin
   Result := False;
 end;
 
+function ArtifactStatusCaption(const ACode: string): string;
+begin
+  case ACode of
+    'none': Result := PJT('sem arquivo conferido');
+    'created': Result := PJT('arquivo criado, falta conferir');
+    'valid': Result := PJT('arquivo conferido');
+    'ready': Result := PJT('arquivo pronto');
+    else Result := ACode;
+  end;
+end;
+
+function RunStatusCaption(const ACode: string): string;
+begin
+  case ACode of
+    'sent': Result := PJT('entregue à máquina');
+    'done': Result := PJT('terminada');
+    'failed': Result := PJT('com erro');
+    'stopped': Result := PJT('parada');
+    else Result := ACode;
+  end;
+end;
+
+function ConstraintCaption(C: TAIConstraintType): string;
+begin
+  case C of
+    actASAP: Result := PJT('ASAP - o mais cedo possível');
+    actALAP: Result := PJT('ALAP - o mais tarde possível');
+    actSNET: Result := PJT('SNET - não iniciar antes de');
+    actSNLT: Result := PJT('SNLT - não iniciar depois de');
+    actFNET: Result := PJT('FNET - não terminar antes de');
+    actFNLT: Result := PJT('FNLT - não terminar depois de');
+    actMSO: Result := PJT('MSO - deve iniciar em');
+    actMFO: Result := PJT('MFO - deve terminar em');
+    else Result := '';
+  end;
+end;
+
 function StateCaption(S: TPJTaskState): string;
 begin
-  Result := STATE_CAPTIONS[S];
+  Result := PJT(STATE_CAPTIONS[S]);
 end;
 
 function ModeName(M: TPJScheduleMode): string;
@@ -217,7 +261,7 @@ end;
 
 function ResourceTypeCaption(R: TPJResourceType): string;
 begin
-  Result := RESOURCE_CAPTIONS[R];
+  Result := PJT(RESOURCE_CAPTIONS[R]);
 end;
 
 function MachineTypeName(M: TPJMachineType): string;
@@ -239,7 +283,7 @@ end;
 
 function MachineTypeCaption(M: TPJMachineType): string;
 begin
-  Result := MACHINE_CAPTIONS[M];
+  Result := PJT(MACHINE_CAPTIONS[M]);
 end;
 
 function MachineTypesFor(K: TPJTaskKind): TPJMachineTypes;
@@ -262,7 +306,7 @@ begin
   for I := Low(I) to High(I) do
     if I in M then
     begin
-      if Result <> '' then Result := Result + ' ou ';
+      if Result <> '' then Result := Result + ' ' + PJT('ou') + ' ';
       Result := Result + MACHINE_CAPTIONS[I];
     end;
 end;
@@ -309,9 +353,14 @@ begin
   Result := False;
 end;
 
+function CriterionCaption(C: TPJCriterionState): string;
+begin
+  Result := PJT(CRITERION_CAPTIONS[C]);
+end;
+
 function ProjectModeCaption(M: TPJProjectMode): string;
 begin
-  Result := PROJECT_MODE_CAPTIONS[M];
+  Result := PJT(PROJECT_MODE_CAPTIONS[M]);
 end;
 
 procedure AddIssue(var Issues: TPJIssues; const ATaskId: string;

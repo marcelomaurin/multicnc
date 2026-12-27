@@ -1,0 +1,595 @@
+program test_multiproject_i18n;
+
+{ Traducoes do MultiProject sob Xvfb.
+  1. A tabela: 11 colunas, os mesmos % na mesma ordem, nada vazio e nada de
+     portugues repetido em outra coluna fora da lista de excecoes.
+  2. A janela em cada idioma, em todas as etapas e vistas, trocando pelo mesmo
+     seletor do cabecalho: nenhum texto em portugues, nenhum botao cortado,
+     nenhum rotulo maior que o seu lugar.
+  3. Os dialogos, nos 11 idiomas.
+  4. Ida e volta: o portugues volta igual, e o texto digitado e ainda nao
+     aplicado, a etapa e a selecao ficam.
+  Opcional: --shot <prefixo> salva capturas em alemao, russo, chines e arabe. }
+
+{$mode objfpc}{$H+}{$codepage utf8}
+
+uses
+  {$IFDEF UNIX}cthreads,{$ENDIF}
+  Interfaces, Classes, SysUtils, StrUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Grids, Graphics, Menus,
+  LCLIntf, LCLType, Types, Process, LazUTF8,
+  multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
+  multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
+  multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analystdlg,
+  multiproject_aidlg, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
+
+const
+  ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
+  { iguais ao portugues de proposito: teclas, siglas, marcas e filtros de arquivo }
+  SAME_ALWAYS: array[0..12] of string = ('Ctrl+Z', 'Ctrl+Y', 'Ctrl+F2', 'Esc', '%s  /  MultiSuite',
+    'PostgreSQL: %s', 'MultiProject (*.mproj)|*.mproj', 'CNC Router', 'Laser', '•  rev. %s  •  %s',
+    '- %s [local]', '[local]', 'Total %s');
+  { a palavra e a mesma nos dois idiomas; o espanhol fica no limite abaixo }
+  SAME_WORDS: array[0..12] of string = ('en=Manual', 'en=Material', 'de=Material', 'de=Autor',
+    'it=Tipo', 'it=Nome', 'it=E-mail', 'it=IA', 'it=IA %s', 'it=--- IA (%s / %s) ---', 'it=&IA',
+    'it=Analista', 'fr=IA');
+  SAME_WORDS_FR: array[0..3] of string = ('fr=IA %s', 'fr=--- IA (%s / %s) ---', 'fr=&IA', 'fr=ou');
+  ES_SAME_MAX = 100;      { palavras espanholas iguais as portuguesas (Estado, Recursos, Aplicar...) }
+
+type
+  TSheet = record S: array[TSuiteLang] of string; end;
+
+  { olha o dialogo aberto e fecha }
+  TPeek = class
+    Name: string;
+    Seen: Boolean;
+    procedure Tick(Sender: TObject);
+    function NoHistory: string;
+  end;
+
+  TFailFast = class
+    procedure OnException(Sender: TObject; E: Exception);
+  end;
+
+var
+  Passed, Failed: Integer;
+  F: TMultiProjectForm;
+  Header: TSuiteHeader;
+  ShotPrefix: string;
+  Sheet: array of TSheet;
+  UserText, PtTexts: TStringList;
+  Peek: TPeek;
+  LangName: string;
+
+procedure TFailFast.OnException(Sender: TObject; E: Exception);
+begin
+  Writeln('EXCECAO NA TELA: ', E.ClassName, ': ', E.Message);
+  Halt(2);
+end;
+
+procedure Check(Cond: Boolean; const What: string);
+begin
+  if Cond then Inc(Passed)
+  else
+  begin
+    Inc(Failed);
+    Writeln('FALHOU: ', What);
+  end;
+end;
+
+procedure Pump;
+var I: Integer;
+begin
+  for I := 1 to 4 do begin Application.ProcessMessages; Sleep(8); end;
+end;
+
+procedure Shot(const AName: string);
+var Output: string;
+begin
+  if ShotPrefix = '' then Exit;
+  Pump; F.Repaint; Pump;
+  RunCommand('import', ['-window', 'root', ShotPrefix + AName + '.png'], Output);
+end;
+
+function SheetFile: string;
+begin
+  Result := ExtractFilePath(ParamStr(0)) + '../src/app/multiproject_i18n.txt';
+end;
+
+function Marks(const S: string): string;
+var I, J: Integer;
+begin
+  Result := ''; I := 1;
+  while I < Length(S) do
+  begin
+    if S[I] = '%' then
+    begin
+      J := I + 1;
+      while (J < Length(S)) and (S[J] in ['0'..'9', '.', ':']) do Inc(J);
+      if S[J] in ['s', 'd', 'f', '%'] then begin Result := Result + Copy(S, I, J - I + 1) + ' '; I := J; end;
+    end;
+    Inc(I);
+  end;
+end;
+
+function InList(const S: string; const A: array of string): Boolean;
+var I: Integer;
+begin
+  for I := 0 to High(A) do if A[I] = S then Exit(True);
+  Result := False;
+end;
+
+function LangCode(L: TSuiteLang): string;
+begin
+  Result := Copy(SUITE_LANG_CODES[L], 1, 2);
+end;
+
+function IsSameOk(L: TSuiteLang; const Pt: string): Boolean;
+begin
+  Result := InList(Pt, SAME_ALWAYS) or InList(LangCode(L) + '=' + Pt, SAME_WORDS) or
+    InList(LangCode(L) + '=' + Pt, SAME_WORDS_FR);
+end;
+
+procedure TestSheet;
+var
+  T: TStringList; I, N, P, EsSame: Integer; Rest, Part, Bad, Same: string; L: TSuiteLang; Row: TSheet;
+begin
+  T := TStringList.Create;
+  EsSame := 0;
+  try
+    T.LoadFromFile(SheetFile);
+    for I := 0 to T.Count - 1 do
+    begin
+      if (Trim(T[I]) = '') or (T[I][1] = '#') then Continue;
+      Rest := T[I]; N := 0; Row := Default(TSheet);
+      repeat
+        P := Pos(' || ', Rest);
+        if P > 0 then begin Part := Copy(Rest, 1, P - 1); Delete(Rest, 1, P + 3); end else Part := Rest;
+        if N <= Ord(High(TSuiteLang)) then Row.S[TSuiteLang(N)] := Trim(Part);
+        Inc(N);
+      until P = 0;
+      if N <> 11 then Check(False, Format('linha %d com %d colunas', [I + 1, N]));
+      Bad := ''; Same := '';
+      for L := Succ(Low(L)) to High(L) do
+      begin
+        if (Row.S[L] = '') or (Marks(Row.S[L]) <> Marks(Row.S[slPtBR])) then Bad := Bad + ' ' + LangCode(L);
+        if (Row.S[L] = Row.S[slPtBR]) and not IsSameOk(L, Row.S[slPtBR]) then
+          if L = slEsES then Inc(EsSame) else Same := Same + ' ' + LangCode(L);
+        if PJT(Row.S[slPtBR]) <> Row.S[SuiteCurrentLang] then Bad := Bad + ' (fora da tabela gerada)';
+      end;
+      if Bad <> '' then Check(False, 'vazio ou % diferente em' + Bad + ': ' + Row.S[slPtBR]);
+      if Same <> '' then Check(False, 'portugues copiado em' + Same + ': ' + Row.S[slPtBR]);
+      SetLength(Sheet, Length(Sheet) + 1); Sheet[High(Sheet)] := Row;
+    end;
+  finally
+    T.Free;
+  end;
+  Check(Length(Sheet) > 900, Format('tabela com %d textos', [Length(Sheet)]));
+  Check(EsSame <= ES_SAME_MAX, Format('espanhol igual ao portugues: %d textos', [EsSame]));
+end;
+
+{ mensagens prontas da biblioteca: chegam em portugues e saem no idioma }
+procedure TestMessages;
+var I: Integer; M, Got, Want: string;
+begin
+  for I := 0 to High(PJ_MESSAGES) do
+  begin
+    M := StringReplace(PJ_MESSAGES[I], '%s', 'T-0001', [rfReplaceAll]);
+    Got := PJTMsg(M);
+    Want := StringReplace(SuiteTr(PJ_MESSAGES[I]), '%s', 'T-0001', [rfReplaceAll]);
+    if (Got <> Want) or ((SuiteTr(PJ_MESSAGES[I]) = PJ_MESSAGES[I]) and (SuiteCurrentLang <> slEsES)) then
+      Check(False, LangName + ' mensagem sem traducao: ' + M + ' -> ' + Got);
+  end;
+  Check(True, 'mensagens');
+end;
+
+procedure SwitchTo(L: TSuiteLang);
+begin
+  Header.LangCombo.ItemIndex := Ord(L);
+  Header.LangCombo.OnChange(Header.LangCombo);
+  LangName := LangCode(L);
+  Pump;
+end;
+
+{ nomes dados pela pessoa nao se traduzem: saem do texto antes de conferir }
+procedure CollectUserText;
+var I, J: Integer; T: TPJTask;
+
+  procedure Add(const S: string);
+  begin
+    if Length(Trim(S)) >= 2 then UserText.Add(Trim(S));
+  end;
+
+  function ByLength(A, B: Integer): Integer;
+  begin Result := Length(UserText[B]) - Length(UserText[A]); end;
+
+begin
+  UserText.Clear;
+  Add(F.Doc.Name); Add(F.Doc.ObjectiveShort); Add(F.Doc.ObjectiveLong); Add(F.Doc.ObjectiveScope); Add(F.Doc.Author);
+  for I := 0 to F.Doc.Count - 1 do
+  begin
+    T := F.Doc.Tasks[I];
+    Add(T.Name); Add(T.ShortDesc); Add(T.LongDesc); Add(T.TechText); Add(T.Notes);
+    for J := 0 to High(T.TechItems) do begin Add(T.TechItems[J].Key); Add(T.TechItems[J].Value); Add(T.TechItems[J].UnitName); end;
+    for J := 0 to High(T.FuncSpec) do begin Add(T.FuncSpec[J].Text); Add(T.FuncSpec[J].Evidence); end;
+  end;
+  for I := 0 to F.Doc.ResourceCount - 1 do
+  begin
+    Add(F.Doc.Resources[I].Name); Add(F.Doc.Resources[I].Email); Add(F.Doc.Resources[I].Role); Add(F.Doc.Resources[I].Group);
+  end;
+  for I := 0 to F.Doc.CalendarCount - 1 do
+    for J := 0 to F.Doc.Calendars[I].ExceptionCount - 1 do Add(F.Doc.Calendars[I].ExceptionAt(J).Name);
+  for I := 0 to F.Doc.Decisions.Count - 1 do
+  begin Add(F.Doc.Decisions[I].Question); Add(F.Doc.Decisions[I].Answer); end;
+  for I := 0 to UserText.Count - 1 do
+    for J := I + 1 to UserText.Count - 1 do
+      if ByLength(I, J) > 0 then UserText.Exchange(I, J);
+end;
+
+function Strip(const S: string): string;
+var I: Integer;
+begin
+  Result := S;
+  for I := 0 to UserText.Count - 1 do
+    if Pos(UserText[I], Result) > 0 then Result := StringReplace(Result, UserText[I], '~', [rfReplaceAll]);
+end;
+
+function IsLetter(C: Char): Boolean;
+begin
+  Result := C in ['a'..'z', 'A'..'Z', #128..#255];
+end;
+
+{ acha na tela um pedaco de texto do codigo que a traducao deveria ter trocado }
+function LeftOver(const S: string): string;
+var
+  I, P, Q: Integer; T, K: string; L: TSuiteLang;
+begin
+  Result := '';
+  L := SuiteCurrentLang;
+  T := Strip(S);
+  if Trim(T) = '' then Exit;
+  for I := 0 to High(Sheet) do
+  begin
+    if Sheet[I].S[L] = Sheet[I].S[slPtBR] then Continue;
+    K := Sheet[I].S[slPtBR];
+    { o pedaco fixo mais comprido do modelo }
+    if Pos('%', K) > 0 then
+    begin
+      Q := Pos('%', K);
+      if Q > Length(K) div 2 then K := Trim(Copy(K, 1, Q - 1))
+      else K := Trim(Copy(K, RPos('%', K) + 2, MaxInt));
+      if (Length(K) < 8) or (Pos('%', K) > 0) then Continue;
+    end;
+    { palavra curta pode existir no outro idioma: so vale o texto inteiro }
+    if (Length(K) < 8) or (Pos(' ', K) = 0) then
+    begin
+      if Trim(T) = K then Exit(K);
+      Continue;
+    end;
+    P := Pos(K, T);
+    if P = 0 then Continue;
+    if (P > 1) and IsLetter(T[P - 1]) then Continue;
+    if (P + Length(K) <= Length(T)) and IsLetter(T[P + Length(K)]) then Continue;
+    { a propria traducao pode conter o texto (espanhol) }
+    if Pos(K, Sheet[I].S[L]) > 0 then Continue;
+    Exit(K);
+  end;
+end;
+
+{ sem os codigos, numeros e nomes de programa: sobra so o que e palavra }
+function Words(const S: string): string;
+const KNOWN: array[0..45] of string = ('MultiProject', 'MultiCAD', 'MultiCAM', 'MultiCNC', 'MultiAssembly', 'MultiPhysics',
+  'MultiSlicer', 'MultiSuite', 'MakePCB', 'LaserPCB', 'LaserArt', 'RouterPCB', 'MakeRouter', 'G-code', 'Gantt', 'Demo',
+  'Laser', 'CNC Router', 'Material', 'R$', 'OK', 'T-0', 'M-0', 'R-0', 'D-0', 'V-0', 'Esc', 'http', 'eh', 'mm',
+  'OpenAI-compatible', 'OpenAI', 'neural-api', 'xAI', 'llama.cpp', 'RunPod', 'Qwen', 'OpenRouter', 'Ollama', 'Mistral',
+  'Groq', 'Google Gemini', 'DeepSeek', 'Cerebras', 'Anthropic Claude', '•');
+var I: Integer; T: string;
+begin
+  T := Strip(S);
+  for I := 0 to High(KNOWN) do T := StringReplace(T, KNOWN[I], ' ', [rfReplaceAll]);
+  Result := '';
+  for I := 1 to Length(T) do if IsLetter(T[I]) then Result := Result + T[I] else Result := Result + ' ';
+  Result := DelSpace1(Trim(Result));
+  if UTF8Length(Result) < 3 then Result := '';
+end;
+
+procedure CheckText(const Where, S: string);
+var K: string;
+begin
+  if Trim(S) = '' then Exit;
+  K := Words(S);
+  if (K = 'E Mail') or (K = 'local') then K := '';
+  if (K <> '') and (SuiteCurrentLang = slPtBR) then PtTexts.Add(K)
+  else if (K <> '') and not (SuiteCurrentLang in [slEsES, slItIT]) and (PtTexts.IndexOf(K) >= 0) and
+    (SuiteTr(Trim(S)) = Trim(S)) and not IsSameOk(SuiteCurrentLang, Trim(S)) then
+    Check(False, Format('%s, %s: fora da tabela: "%s"', [LangName, Where, S]));
+  K := LeftOver(S);
+  if K <> '' then
+  begin
+    { em espanhol muitas palavras coincidem com outras chaves }
+    if (SuiteCurrentLang = slEsES) and (Pos(' ', K) = 0) then Exit;
+    Check(False, Format('%s, %s: ficou "%s" em "%s"', [LangName, Where, K, S]));
+  end;
+end;
+
+procedure ScanMenu(const Where: string; M: TMenuItem);
+var I: Integer;
+begin
+  CheckText(Where + ' menu', M.Caption); CheckText(Where + ' menu', M.Hint);
+  for I := 0 to M.Count - 1 do ScanMenu(Where, M[I]);
+end;
+
+{ altura que o texto pede na largura do rotulo }
+function LabelNeeds(L: TLabel; out W: Integer): Integer;
+var R: TRect; Bmp: TBitmap; Fl: Cardinal;
+begin
+  Bmp := TBitmap.Create;
+  try
+    Bmp.SetSize(4, 4);
+    Bmp.Canvas.Font.Assign(L.Font);
+    R := Rect(0, 0, L.Width, 10000);
+    Fl := DT_CALCRECT or DT_NOPREFIX;
+    if L.WordWrap then Fl := Fl or DT_WORDBREAK;
+    DrawText(Bmp.Canvas.Handle, PChar(L.Caption), Length(L.Caption), R, Fl);
+    W := R.Right - R.Left;
+    Result := R.Bottom - R.Top;
+  finally
+    Bmp.Free;
+  end;
+end;
+
+procedure ScanControl(const Where: string; C: TControl);
+var I, J, W, H: Integer; G: TStringGrid; Cb: TCustomComboBox; Bmp: TBitmap; Icon: Boolean; Need: Integer; Pth: string;
+begin
+  { as outras paginas sao carregadas ao abrir, ja no idioma }
+  if (C is TTabSheet) and (F.Pages.ActivePage <> C) then Exit;
+  Pth := Where + ' ' + C.ClassName + ' ' + C.Name;
+  CheckText(Pth + ' hint', C.Hint);
+  if C is TSuiteHeader then Exit;
+  if C is TLabel then
+  begin
+    CheckText(Pth, TLabel(C).Caption);
+    if C.IsVisible and not TLabel(C).AutoSize and (Trim(TLabel(C).Caption) <> '') and (C <> F.StatusLabel) and (C <> F.InfoLabel) then
+    begin
+      H := LabelNeeds(TLabel(C), W);
+      if (H > C.Height + 2) or (W > C.Width + 2) then
+        Check(False, Format('%s, %s: rotulo cortado (%d x %d em %d x %d): %s', [LangName, Where, W, H, C.Width, C.Height, TLabel(C).Caption]));
+    end;
+  end
+  else if C is TSuiteButton then
+  begin
+    CheckText(Pth, TSuiteButton(C).Caption);
+    if C.IsVisible and (TSuiteButton(C).Caption <> '') then
+    begin
+      Icon := F.ButtonShowsIcon(TSuiteButton(C)) or (GetParentForm(C) <> F);
+      Need := PJButtonNeeds(TSuiteButton(C), Icon);
+      if C.Width < 90 then Dec(Need, 10);
+      if Need > C.Width then
+        Check(False, Format('%s, %s: botao cortado (%d de %d): %s', [LangName, Where, C.Width, Need, TSuiteButton(C).Caption]));
+    end;
+  end
+  else if (C is TButton) or (C is TCheckBox) then
+  begin
+    CheckText(Pth, C.Caption);
+    if C.IsVisible then
+    begin
+      Bmp := TBitmap.Create;
+      try
+        Bmp.SetSize(4, 4); Bmp.Canvas.Font.Assign(C.Font);
+        Need := Bmp.Canvas.TextWidth(C.Caption) + 12 + 12 * Ord(C is TCheckBox);
+      finally
+        Bmp.Free;
+      end;
+      if (Need > C.Width) and (C.Left + Need > C.Parent.ClientWidth) or ((C is TButton) and (Need > C.Width)) then
+        Check(False, Format('%s, %s: texto cortado (%d de %d): %s', [LangName, Where, C.Width, Need, C.Caption]));
+    end;
+  end
+  else if C is TCustomComboBox then
+  begin
+    Cb := TCustomComboBox(C);
+    for I := 0 to Cb.Items.Count - 1 do CheckText(Pth, Cb.Items[I]);
+  end
+  else if C is TCustomListBox then
+    for I := 0 to TCustomListBox(C).Items.Count - 1 do CheckText(Pth, TCustomListBox(C).Items[I])
+  else if C is TCustomMemo then CheckText(Pth, TCustomMemo(C).Text)
+  else if C is TCustomEdit then begin CheckText(Pth, TCustomEdit(C).Text); CheckText(Pth, TCustomEdit(C).TextHint); end
+  else if C is TStringGrid then
+  begin
+    G := TStringGrid(C);
+    for I := 0 to G.RowCount - 1 do for J := 0 to G.ColCount - 1 do CheckText(Pth, G.Cells[J, I]);
+  end
+  else if (C is TPanel) or (C is TCustomForm) or (C is TGroupBox) then CheckText(Pth, C.Caption);
+  if C is TWinControl then
+    for I := 0 to TWinControl(C).ControlCount - 1 do ScanControl(Where, TWinControl(C).Controls[I]);
+end;
+
+{ textos desenhados direto no canvas }
+procedure ScanDrawn(const Where: string);
+var I, J: Integer;
+begin
+  for I := 0 to 6 do CheckText(Where + ' coluna do Gantt', F.Gantt.ColumnCaptions[I]);
+  Check(F.Gantt.MonthNames = SuiteTr('jan,fev,mar,abr,mai,jun,jul,ago,set,out,nov,dez'), LangName + ' meses do Gantt');
+  Check(F.Team.MonthNames = F.Gantt.MonthNames, LangName + ' meses da equipe');
+  for I := 0 to F.Board.CardCount - 1 do
+  begin
+    CheckText(Where + ' cartao', F.Board.Card(I).Title); CheckText(Where + ' cartao', F.Board.Card(I).Subtitle);
+    CheckText(Where + ' cartao', F.Board.Card(I).Footer); CheckText(Where + ' cartao', F.Board.Card(I).Badge);
+  end;
+  for I := 0 to F.Network.NodeCount - 1 do
+    for J := 0 to High(F.Network.Node(I).Lines) do CheckText(Where + ' rede', F.Network.Node(I).Lines[J]);
+  for I := 0 to F.Team.RowCount - 1 do
+  begin CheckText(Where + ' equipe', F.Team.Row(I).Title); CheckText(Where + ' equipe', F.Team.Row(I).Subtitle); end;
+end;
+
+procedure ScanWindow;
+var N, I: Integer;
+begin
+  for N := 0 to PAGE_TASK do
+  begin
+    F.SelectTask('T-0002');
+    F.ShowStep(N);
+    Pump;
+    ScanControl('etapa ' + IntToStr(N + 1), F);
+    ScanDrawn('etapa ' + IntToStr(N + 1));
+    if (SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA]) then Shot(Format('%s_etapa%d', [LangName, N + 1]));
+  end;
+  for I := 0 to F.ComponentCount - 1 do
+    if F.Components[I] is TMenu then ScanMenu('janela', TMenu(F.Components[I]).Items);
+end;
+
+function TPeek.NoHistory: string;
+begin
+  Result := '';
+end;
+
+procedure TPeek.Tick(Sender: TObject);
+var D: TCustomForm; I: Integer;
+begin
+  D := Screen.ActiveCustomForm;
+  if Seen or (D = nil) or (D = F) then Exit;
+  Seen := True;
+  ScanControl('dialogo ' + Name, D);
+  if ShotPrefix <> '' then
+    if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then
+    begin
+      for I := 1 to 6 do begin D.Repaint; Application.ProcessMessages; Sleep(10); end;
+      Shot(LangName + '_' + Name);
+    end;
+  D.ModalResult := mrCancel;
+end;
+
+procedure Dialog(const AName: string; ADialog: TCustomForm);
+begin
+  Peek.Name := AName; Peek.Seen := False;
+  try
+    ADialog.ShowModal;
+    Check(Peek.Seen, LangName + ' dialogo ' + AName);
+  finally
+    ADialog.Free;
+  end;
+end;
+
+procedure ScanDialogs;
+var U, P: Boolean; A: TPJAnalystDialog;
+begin
+  Dialog('novo', TPJNewProjectDialog.CreateFor(F));
+  Dialog('duvida', TPJDecisionDialog.CreateQuestion(F, 'T-0002'));
+  Dialog('resposta', TPJDecisionDialog.CreateAnswer(F, F.Doc.Decisions[0]));
+  Dialog('conferir', TPJDecisionDialog.CreateCheck(F, 'T-0002', ''));
+  Dialog('aprovar', TPJDecisionDialog.CreateApproval(F, PJReviewText(F.Doc)));
+  Dialog('viabilidade', TPJFeasibilityDialog.CreateFor(F, F.Doc.ScopeText, PJFeasibilityText(F.Doc)));
+  A := TPJAnalystDialog.CreateFor(F); A.OnHistory := @Peek.NoHistory; A.Start;
+  Dialog('analista', A);
+  Peek.Name := 'ia'; Peek.Seen := False;
+  PJConfigureAI(F);
+  Check(Peek.Seen, LangName + ' dialogo configurar IA');
+  Peek.Name := 'conselho'; Peek.Seen := False;
+  PJShowAdvice(F, PJT('O que faço agora?'), '', True, True, U, P);
+  Check(Peek.Seen, LangName + ' dialogo do conselho');
+end;
+
+procedure Snapshot(C: TControl; L: TStringList);
+var I: Integer;
+begin
+  if C is TSuiteHeader then L.Add('cabecalho')
+  else if C is TSuiteButton then L.Add(TSuiteButton(C).Caption)
+  else if C is TStringGrid then L.Add(TStringGrid(C).Cells[0, 0])
+  else if C is TCustomComboBox then L.Add(TCustomComboBox(C).Items.CommaText)
+  else if C is TCustomListBox then L.Add(TCustomListBox(C).Items.CommaText)
+  else if C <> F.StatusLabel then L.Add(C.Caption + '|' + C.Hint);
+  if C is TWinControl then
+    for I := 0 to TWinControl(C).ControlCount - 1 do Snapshot(TWinControl(C).Controls[I], L);
+end;
+
+procedure TestRoundTrip;
+var A, B: TStringList; I: Integer; Diff: string;
+begin
+  A := TStringList.Create; B := TStringList.Create;
+  try
+    F.SelectTask('T-0002'); F.ShowStep(PAGE_TASK); Pump;
+    F.TName.Text := 'Nome digitado e não aplicado';
+    F.TNotes.Text := 'Anotação em curso';
+    F.TProcess.ItemIndex := 2;
+    Snapshot(F, A);
+    SwitchTo(slDeDE); SwitchTo(slArSA); SwitchTo(slRuRU);
+    Check(F.TName.Text = 'Nome digitado e não aplicado', 'texto digitado fica ao trocar: ' + F.TName.Text);
+    Check(F.TNotes.Text = 'Anotação em curso', 'anotacao digitada fica ao trocar');
+    Check((F.TProcess.ItemIndex = 2) and (F.TProcess.Text = 'фрезеровка CNC Router'), 'escolha da lista fica: ' + F.TProcess.Text);
+    Check((F.CurrentStep = PAGE_TASK) and (F.SelectedTask <> nil) and (F.SelectedTask.Id = 'T-0002'), 'etapa e selecao ficam');
+    Check(not F.Doc.Modified or (F.Doc.FindTask('T-0002').Name <> 'Nome digitado e não aplicado'), 'trocar nao aplica');
+    SwitchTo(slPtBR);
+    Snapshot(F, B);
+    Diff := '';
+    for I := 0 to A.Count - 1 do
+      if (I >= B.Count) or (A[I] <> B[I]) then begin Diff := Diff + LineEnding + '   ' + A[I] + ' -> ' + IfThen(I < B.Count, B[I], '?'); end;
+    Check((Diff = '') and (A.Count = B.Count), 'o portugues volta igual' + Diff);
+  finally
+    A.Free; B.Free;
+  end;
+end;
+
+procedure PrepareProject;
+var Op: TAIFeasibilityOpinion; Why: string;
+begin
+  F.LoadExample;
+  Op := Default(TAIFeasibilityOpinion);
+  Op.Verdict := afvViable; Op.Reasons := '~'; Op.AssessedBy := '~'; Op.AcceptedBy := '~';
+  F.Doc.Mode := pmAssisted;
+  F.Doc.AddFeasibility(Op, Why);
+  F.Doc.AddDecision('Pergunta da pessoa', '~', 'T-0002', Why);
+  F.Doc.ResolveDecision('D-0001', 'Resposta da pessoa', '~', '~', Why);
+  F.RefreshAll;
+  CollectUserText;
+end;
+
+var I: Integer; L, Before: TSuiteLang; T: TTimer;
+begin
+  Passed := 0; Failed := 0; ShotPrefix := '';
+  for I := 1 to ParamCount - 1 do if ParamStr(I) = '--shot' then ShotPrefix := ParamStr(I + 1);
+  Before := SuiteCurrentLang;
+  SuiteSetLang(slPtBR, False);
+  LangName := 'pt';
+  UserText := TStringList.Create;
+  PtTexts := TStringList.Create; PtTexts.Sorted := True; PtTexts.Duplicates := dupIgnore;
+  Application.Initialize;
+  Application.OnException := @TFailFast(nil).OnException;
+  Application.CreateForm(TMultiProjectForm, F);
+  F.SetBounds(0, 0, PJPx(1360), PJPx(860));
+  F.Show; Pump;
+  for I := 0 to F.ComponentCount - 1 do if F.Components[I] is TSuiteHeader then Header := TSuiteHeader(F.Components[I]);
+  Peek := TPeek.Create;
+  T := TTimer.Create(nil); T.Interval := 60; T.OnTimer := @Peek.Tick;
+  try
+    TestSheet;
+    PrepareProject;
+    ScanWindow;      { em portugues valem as medidas, e os textos ficam para comparar }
+    T.Enabled := True;
+    ScanDialogs;
+    T.Enabled := False;
+    for L in ALL_LANGS do
+    begin
+      SwitchTo(L);
+      Check(SuiteCurrentLang = L, 'idioma ' + LangName);
+      TestMessages;
+      Check((F.ChainList.Top < F.SuggestList.Top) and (F.SuggestList.Top - F.ChainList.Top - F.ChainList.Height >= 15),
+        LangName + ' lateral: o titulo das sugestoes fica entre as duas listas');
+      ScanWindow;
+      T.Enabled := True;
+      ScanDialogs;
+      T.Enabled := False;
+      Writeln('  ', LangName, ': conferido');
+    end;
+    SwitchTo(slPtBR);
+    TestRoundTrip;
+  finally
+    SuiteSetLang(Before);
+  end;
+  T.Free; Peek.Free; UserText.Free; PtTexts.Free;
+  F.Doc.Modified := False;
+  if Failed = 0 then
+    Writeln(Format('PASS: %d checks (tabela de %d textos em 11 idiomas, janela, dialogos, ida e volta)', [Passed, Length(Sheet)]))
+  else
+  begin
+    Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed]));
+    Halt(1);
+  end;
+end.
