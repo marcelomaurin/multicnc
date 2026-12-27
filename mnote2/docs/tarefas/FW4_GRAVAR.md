@@ -32,7 +32,7 @@
 
 **8. Decisões.** Sempre com a conferência, mesmo na décima vez seguida: custa um clique.
 
-**9. Proibido.** Gravar por agente, por tarefa, por atalho escondido ou por linha de comando. Testar em porta real.
+**9. Proibido.** Gravar sem o clique da pessoa, seja por agente, tarefa, atalho escondido ou linha de comando. O agente (FW5) só prepara e, com o clique, executa por esta mesma função. Testar em porta real.
 
 **10. Riscos.** Abrir a porta já reinicia o Arduino. No projeto Doctor, reiniciar leva o carro da esteira ao início: por isso o aviso.
 

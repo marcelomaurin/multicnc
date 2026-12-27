@@ -11,6 +11,8 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
      -> MultiPhysics simula -> MNote2 entrega ao MultiProject -> a pessoa grava na placa -> análise da serial
 ```
 
+**Funciona do mesmo jeito que os outros programas da suíte:** conversa, documentação, aprovação, ficha, agente e resultado.
+
 ## O que existe, conferido no código em 27/12/2026
 
 | Parte | Situação |
@@ -34,11 +36,11 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 | [FW3](FW3_ESCREVER_COM_IA.md) | A IA escreve e corrige, com os pinos conferidos | FW1 |
 | [FW4](FW4_GRAVAR.md) | Gravar na placa com segurança | M3 |
 | [FW6](FW6_ANALISE_SERIAL.md) | Analisar a conversa serial da placa | FW2; a parte real, FW4 e S1 |
-| [FW5](FW5_AGENTE.md) | O MNote2 executa a ficha do MultiProject | FW2, FW3, MA11 do MultiProject |
+| [FW5](FW5_AGENTE.md) | O MNote2 executa a ficha do MultiProject | FW1 a FW4, FW6 e MA11 do MultiProject |
 
 ## Regras
 
-- **Gravar e abrir porta serial só com clique da pessoa.** Nenhum agente, teste ou tarefa grava sozinho.
+- **Gravar e abrir porta serial só com clique da pessoa.** O agente prepara e pede; o clique libera uma gravação. Nenhum teste grava.
 - Os testes não usam porta nem placa de verdade.
 - O MNote2 original, no computador do usuário, não é alterado: trabalhe só no MNote2 da suíte. As novidades do original entram por junção, como está na FW0.
 - Senha, rede sem fio e chave de IA nunca vão para o código gerado nem para o GitHub. Ficam em `segredos.h`, ignorado pelo git, com um `segredos.exemplo.h`.
