@@ -31,6 +31,7 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 - Outro agente: só `mnote2/`, `ssc/`, `multiphysics/` (desde 27/12/2026), as unidades genéricas da biblioteca CHATGPT previstas nas tarefas PF e as seções de tarefas dele neste arquivo.
 - Claude: o resto, inclusive `makepcb/`, `laserpcb/`, `multiproject/`, `multisuite/` (registro e abertura dos programas) e `installer/`.
 - Precisa de mudança na área do outro? Escreva em "Recados", no fim desta seção; não edite.
+- O outro agente já começou o MultiPhysics (27/12/2026): o Claude não edita `multiphysics/` até a entrega.
 - Os dois usam a mesma pasta e a branch `fila`, com muitas alterações não commitadas do Claude. Não troque de ramo, não use `git stash`, `git checkout --`, `git reset` nem `git clean`, e não faça commit nem push sem o usuário autorizar.
 
 **M1. Fork do MNote2 em `mnote2/`**
@@ -249,11 +250,11 @@ O usuário autorizou em 21/12/2026 alterar a biblioteca CHATGPT.
 
 ## Fila de espera dos outros programas
 
+As listas de tarefas dos programas foram revisadas em 27/12/2026: `docs/REVISAO_DAS_TAREFAS.md` diz quais estão rasas ou velhas. Consulte antes de pegar uma tarefa delas.
+
 - Tabela de idiomas do MakePCB.
 - Impressora de resina no SimuCNC.
 - Fluxo RouterArt -> MakeRouter -> MultiCNC (anotado em 22/12/2026 após projeto prático `projects/face_cristo/`):
-  - `MakeRouter.ImportRouterArt`: importar também material, datum, ferramentas e operações (hoje importa só as formas vetoriais);
   - Relevo 3D e texto com contorno de fonte no MakeRouter (Fase 6 / paridade com `laserart_fontoutline.pas`);
   - Padronizar extensão de G-code (`.nc` no RouterArt vs `.gcode` no MakeRouter);
-  - MultiCNC (`CONTRATO_GCODE.md`): desenho do ponto de zero, uso de `MS-BOUNDS` no Frame/soft limits e aviso de troca de ferramenta (`MS-TOOL`, `MS-STAGE`) entre arquivos;
-  - Modo `--export` sem GUI no `routeart.exe` e `makerouter.exe`.
+  - MultiCNC (`CONTRATO_GCODE.md`): desenho do ponto de zero, uso de `MS-BOUNDS` no Frame/soft limits e aviso de troca de ferramenta (`MS-TOOL`, `MS-STAGE`) entre arquivos.
