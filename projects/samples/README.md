@@ -19,6 +19,10 @@ Projetos completos, do nível básico ao médio. Cada pasta tem especificações
 | [Router: porta-chaves](router/03_porta_chaves/README.md) | básico a médio | `.mrouter`, G-code |
 | [Router: painel do dimmer](router/04_painel_do_dimmer/README.md) | médio | `.mrouter`, G-code |
 
+## Planejados
+
+- [Robô: braço do Doctor sobre a esteira](robo/01_braco_doctor/README.md): referência da simulação no tempo do MultiPhysics. Ainda não começado.
+
 ## O que foi conferido
 
 - **Placas:** todas roteadas, sem ligação pendente e sem erro na verificação do MakePCB. A lista de peças sai da própria placa.

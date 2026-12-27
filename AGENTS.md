@@ -120,7 +120,7 @@ Decisão do usuário em 24/12/2026: o outro agente só recebe tarefa nova depois
 
 Passadas pelo usuário em 27/12/2026. Especificações: `multiphysics/docs/ROADMAP_ROBOTICA_CNC_2026.md` (plano), `multiphysics/docs/CONCEITO_SIMULACAO_TEMPORAL_DIAGNOSTICO.md` (simulação da operação inteira), `multiproject/docs/INTEGRACAO_MULTIPHYSICS_SIMULACAO_TEMPORAL.md` (contrato com o MultiProject) e `multiphysics/docs/AGENTE_INTEGRACAO_MULTIPROJECT.md` (agente local). Leia as quatro antes de começar.
 
-Se a M3 já estiver começada, termine-a antes. Depois faça uma tarefa por vez, na ordem da tabela, com a mesma regra de entrega e revisão da seção anterior: só o Claude marca **Aceita**, e a próxima só começa depois disso.
+Se a M3 já estiver começada, termine-a antes. Depois faça uma tarefa por vez, na ordem PF0, PF1, PF2, PF5, PF3, PF4 e PF6, com a mesma regra de entrega e revisão da seção anterior: só o Claude marca **Aceita**, e a próxima só começa depois disso.
 
 **Biblioteca CHATGPT (regra do usuário)**
 
@@ -143,7 +143,7 @@ Se a M3 já estiver começada, termine-a antes. Depois faça uma tarefa por vez,
 | **PF0** Levantamento | `multiphysics/docs/LEVANTAMENTO_2026-12.md`: compilação e todos os testes atuais rodados, com a linha `PASS` de cada um; mapa das unidades; onde há conta repetida; o que trocar pela CHATGPT; o que da F1 já existe | Outra pessoa repete os comandos e chega ao mesmo resultado. Sem mudança de código | A fazer (liberada) |
 | **PF1** Eixo virtual | Um eixo com massa, fuso ou correia, motor de passo com curva torque x velocidade, microstepping, aceleração com rampa, limites, homing, estol e perda de passo. Histórico no tempo de posição comandada e real, velocidade, torque pedido e disponível | Testes com conta feita à mão: posição, tempo da rampa trapezoidal, torque para acelerar e o instante em que perde passo. Casos de borda: fim de curso, eixo travado, torque zero | A fazer |
 | **PF2** CNC de três eixos | X, Y e Z sincronizados seguindo o G-code no tempo, com o eixo da PF1; limites, colisão simples com mesa e envelope, e erro de posição | O percurso conhecido bate em posição e tempo; um defeito provocado aparece na linha certa do G-code. `test_cnc_cycle` e `test_machine_xyz` continuam passando | A fazer |
-| **PF3** Simulação da operação | Orquestrador no tempo (partida, regime, carga máxima, parada), com motor e carga primeiro e temperatura depois; eventos com instante, peça, grandeza, limite e evidência; tela com linha do tempo e gráficos | Um caso com solução conhecida bate na tolerância; dois modelos acoplados conservam energia; um defeito provocado é achado no instante certo | A fazer (depende da decisão 1) |
+| **PF3** Simulação da operação | Orquestrador no tempo (partida, regime, carga máxima, parada), com o braço do Doctor como referência, primeiro motor e carga e depois temperatura; eventos com instante, peça, grandeza, limite e evidência; tela com linha do tempo e gráficos | Um caso com solução conhecida bate na tolerância; dois modelos acoplados conservam energia; um defeito provocado é achado no instante certo | A fazer, depois da PF5 (decisão 1 tomada) |
 | **PF4** Contrato com o MultiProject | Ler `<tarefa>.simulation-request.json` e gravar `<tarefa>.simulation-result.json`, com versão, SHA-256 das entradas e estado `passed`, `failed`, `inconclusive`, `unsupported` ou `cancelled` | Ida e volta com exemplos bons e ruins; entrada faltando é recusada com o nome do campo; entrada alterada invalida o resultado | A fazer (depende da decisão 2) |
 | **PF5** Braço robótico | Juntas, cinemática, limites, singularidade, colisão e torque, usando `AIRobot` | Braço de dois elos bate com a solução de livro, inclusive nos casos degenerados | A fazer |
 | **PF6** Agente local | Catálogo de operações reais do MultiPhysics com parâmetros conferidos; operação que não existe responde "indisponível" | Uma simulação pedida pelo catálogo dá o mesmo resultado que pela tela | A fazer (depende do contrato de mensagens do MultiProject, com o Claude) |
@@ -158,7 +158,7 @@ Se a M3 já estiver começada, termine-a antes. Depois faça uma tarefa por vez,
 
 **Decisões que dependem do usuário** (não escolha por ele)
 
-1. Primeiro equipamento de referência da simulação no tempo: motor DC, eixo de CNC ou braço robótico.
+1. **Decidida em 27/12/2026: braço robótico**, o braço do Doctor sobre a esteira. Dados, fotos e o que falta medir em `projects/samples/robo/01_braco_doctor/README.md`. Por enquanto é só documentação: o usuário quer terminar as pendências antes. Por isso a PF5 vem antes da PF3.
 2. Cenário da simulação dentro do `.mphys` ou em arquivo separado.
 3. Quais ensaios reais servirão para comparar com o cálculo.
 
