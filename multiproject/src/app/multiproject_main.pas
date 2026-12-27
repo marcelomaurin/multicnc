@@ -168,6 +168,8 @@ type
     procedure ZoomOutClick(Sender: TObject);
     procedure FilterChange(Sender: TObject);
     procedure NewClick(Sender: TObject);
+    procedure NewAIClick(Sender: TObject);
+    procedure StartProject(AMode: TPJProjectMode);
     procedure OpenClick(Sender: TObject);
     procedure SaveClick(Sender: TObject);
     procedure DemoClick(Sender: TObject);
@@ -260,6 +262,7 @@ type
     ChatPlace: (cpSide, cpCenter);
     ChatTab: Boolean;                         // ao lado: conversa ou propriedades
     ChatButton, TabChat, TabProps, TabWide: TSuiteButton;
+    AIProjectButton: TSuiteButton;   // no manual, no lugar da Conversa: comeca um projeto assistido
     ChatDot: TPJDot;
     StepBar: TAIStepBar;
     RightPanel, TabStrip: TPanel;
@@ -684,6 +687,7 @@ begin
   MI := TMenuItem.Create(Main);
   MI.Caption := '&IA';
   Main.Items.Add(MI);
+  Item := TMenuItem.Create(MI); Item.Caption := 'Novo projeto com a IA...'; Item.OnClick := @NewAIClick; MI.Add(Item);
   Item := TMenuItem.Create(MI); Item.Caption := 'Gerar tarefas com IA...'; Item.OnClick := @GenerateAIClick; MI.Add(Item);
   SetLength(FAIItems, 2); FAIItems[0] := Item;
   Item := TMenuItem.Create(MI); Item.Caption := 'O que faço agora?'; Item.ShortCut := ShortCut(VK_F1, [ssCtrl]);
@@ -739,6 +743,8 @@ begin
     if I = 0 then
     begin
       ChatButton := Btn(S, 'Conversa', 12, 16, 190, sikSend, @AnalystClick); ChatButton.Visible := False;
+      AIProjectButton := Btn(S, 'Criar com a IA', 12, 16, 190, sikWand, @NewAIClick);
+      AIProjectButton.Hint := 'Novo projeto assistido: você conversa com a IA e ela vai montando o projeto'; AIProjectButton.ShowHint := True;
       ChatDot := TPJDot.Create(Self); ChatDot.Parent := S; ChatDot.Color := clSuiteCard; ChatDot.Visible := False;
     end;
     Nav[I].Tag := I;
@@ -1669,9 +1675,10 @@ begin
   S := SidebarBody.Parent;
   Need := ActionsPanel.Height + PJPx(46);   { titulo e uma linha da lista }
   Pitch := 44;
-  First := Ord(ChatButton.Visible);     { a conversa vem antes das etapas }
+  First := 1;     { a conversa, ou o convite para comecar uma, vem antes das etapas }
   if S.Height - PJPx(428 + 44 * First) < Need then Pitch := 38;
   ChatButton.SetBounds(PJPx(12), PJPx(16), FSideWidth, Nav[0].Height);
+  AIProjectButton.BoundsRect := ChatButton.BoundsRect;
   for I := 0 to 6 do Nav[I].Top := PJPx(16 + (I + First) * Pitch);
   Top0 := 24 + (7 + First) * Pitch;
   for I := 0 to 3 do FileButtons[I].Top := PJPx(Top0 + (I div 2) * IfThen(Pitch = 44, 40, 38));
@@ -2280,7 +2287,19 @@ var AMode: TPJProjectMode;
 begin
   if Doc.Modified and (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
-  if not PJAskProjectMode(Self, AMode) then Exit;
+  if PJAskProjectMode(Self, AMode) then StartProject(AMode);
+end;
+
+{ direto para a conversa, sem perguntar o modo }
+procedure TMultiProjectForm.NewAIClick(Sender: TObject);
+begin
+  if Doc.Modified and (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  StartProject(pmAssisted);
+end;
+
+procedure TMultiProjectForm.StartProject(AMode: TPJProjectMode);
+begin
   NewProject(AMode);
   ShowStep(0);
   if AMode = pmAssisted then ShowChat;
@@ -2593,7 +2612,7 @@ var C: TWinControl; K: Integer;
          end;
       1: if Chat.Visible and (Chat.Parent = RightPanel) then C := Chat.Input
          else C := FirstField;
-      else if ChatButton.Visible then C := ChatButton else C := Nav[0];
+      else if ChatButton.Visible then C := ChatButton else C := AIProjectButton;
     end;
     Result := (C <> nil) and C.CanFocus;
     if Result then ActiveControl := C;
@@ -2770,7 +2789,7 @@ begin
   Center := Assisted and (ChatPlace = cpCenter);
   StepBar.Visible := Assisted;
   if Assisted then StepBar.Top := Header.Height;
-  if ChatButton.Visible <> Assisted then begin ChatButton.Visible := Assisted; LayoutSidebar; end;
+  if ChatButton.Visible <> Assisted then begin ChatButton.Visible := Assisted; AIProjectButton.Visible := not Assisted; LayoutSidebar; end;
   { o que muda de lugar e o painel inteiro: rolagem, rascunho e espera vao junto }
   if Center then Host := WorkPanel else Host := RightPanel;
   if Chat.Parent <> Host then begin Chat.Visible := False; Chat.Parent := Host; end;

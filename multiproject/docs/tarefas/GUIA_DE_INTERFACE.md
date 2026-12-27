@@ -45,7 +45,7 @@ Observado no programa em 27/12/2026:
 | Painel direito | 336 px | O apoio da fase: o que já sabemos, aprovação, ficha, antes e depois. Quando o centro é outra coisa, a **conversa** vem para cá |
 | Rodapé | 66 px | Uma frase: o que está acontecendo ou o que está sendo esperado, com um ponto de cor |
 
-**No modo manual** não aparecem a barra de fases nem o botão Conversa; a janela é a de hoje.
+**No modo manual** não aparecem a barra de fases nem o botão Conversa. No lugar dele fica **Criar com a IA**, que começa um projeto assistido com um clique: em 27/12/2026 o usuário procurou essa entrada e não achou. O resto da janela é o de hoje.
 
 **Janela estreita** (menos de 1200 px): o painel direito vira uma aba que abre por cima do centro e fecha com Esc. A conversa nunca fica com menos de 336 px de largura.
 
