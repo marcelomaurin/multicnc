@@ -24,8 +24,9 @@ O usuário usa o Laser Black no cobre e **depois corrói** (27/12/2026). O progr
 | Conta | Energia para **remover** a camada | Energia para **fundir** a camada no cobre |
 | Referência | J Tech: laser de 2,8 W, 100 mm/min, uma passada | Sem dado confirmado |
 
-- Em qual dos dois o Laser Black funciona, e se ele aguenta o percloreto, **não está confirmado**. O fabricante o vende para gravar metal, o que sugere o B. O usuário decide pelo ensaio.
-- **Ensaio pronto no programa:** um retalho com seis quadrados, de potências diferentes, dividido ao meio: uma metade é lavada antes de corroer, e a outra não. O resultado mostra o processo certo e a melhor potência, e fica salvo no perfil.
+- **O usuário trabalha no processo A** (27/12/2026): com o Laser Black, "o laser passava entre as trilhas". É o padrão do programa, e já é o que a isolação de hoje desenha. O B fica como opção, sem prioridade.
+- **Cuidado próprio do Laser Black no A:** ele é feito para **fundir** no metal. Potência demais pode grudar a marca justamente onde o cobre tem de sair, e o ácido não come ali. Por isso a estimativa busca a **menor** energia que limpa, avisa o limite de cima e lembra de escovar o resíduo antes de corroer. Não confirmado em ensaio; se o spray aguenta o percloreto, também não.
+- **Ensaio pronto no programa:** um retalho com seis quadrados, de potências diferentes, dividido ao meio: uma metade é lavada antes de corroer, e a outra não. No processo A, o quadrado bom é o que o ácido comeu inteiro, com a menor potência; o que ficou preto e com cobre passou do ponto. O resultado mostra a melhor potência, e fica salvo no perfil.
 - A geometria do B precisa preencher a trilha inteira, sem falha entre as linhas: qualquer risco sem marca vira um corte na corrosão. Conferir se `LPHatch` com a máscara do cobre já serve.
 - A prévia pinta de cor de cobre o que **vai sobrar** depois da corrosão, com a frase "O laser vai passar em cima das trilhas" ou "entre as trilhas".
 - Nada disso muda o G-code dos projetos existentes: sem escolha, continua como hoje.
