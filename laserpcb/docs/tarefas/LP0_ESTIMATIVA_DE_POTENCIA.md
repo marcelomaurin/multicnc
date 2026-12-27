@@ -5,7 +5,7 @@ Relato do usuário em 27/12/2026: a estimativa daqui também dá valor errado. �
 **O que é só do LaserPCB**
 
 - **O mais grave: remover cobre.** O programa diz que um diodo de 10 W remove 35 micrometros em 9 passadas. Pela condução de calor, são precisos perto de 30 W só para fundir, e repetir não adianta. A tabela e a fórmula estão na LA0, em "A conta certa". O resultado passa a ser "este laser não remove cobre". Laser pulsado é outro cálculo: usar a potência de pico, e, se ela não for informada, dizer que não dá para estimar.
-- **Superfície do cobre: limpa, com spray de marcação ou pintada.** O usuário confirmou na máquina dele, de 10 W: limpo não marca, com spray marca. Marcar com spray é um processo próprio, e a remoção do cobre continua impossível com esse laser. Detalhes no caso real da LA0.
+- **Superfície do cobre: limpa, com spray preto de grafite, com spray de marcação, pintada ou outro.** A tela pergunta sempre, e o aditivo entra na conta (tabela na LA0). Com grafite, avisar que ele conduz: limpar a placa e medir o isolamento entre as trilhas. O usuário confirmou na máquina dele, de 10 W: limpo não marca, com spray marca. Marcar com spray é um processo próprio, e a remoção do cobre continua impossível com esse laser. Detalhes no caso real da LA0.
 - `ENERGY_VOL`, em `laserpcb_powerest.pas`: o gabarito afere **cobre** e **corte**, e a **tinta** e a **marcação** ignoram o que foi aferido (`LPEstimate`, linhas das condições `ekCopper` e `ekCutBoard`). Aferir os quatro.
 - Tinta e marcação sofrem do mesmo problema de potência mínima.
 - A aferição que já existe em perfis salvos continua valendo, com os mesmos valores.
