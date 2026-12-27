@@ -88,6 +88,10 @@ Source: "..\..\dist\app\multicnc.exe"; DestDir: "{app}"; Components: tools\multi
 Source: "..\..\dist\app\multisuite_tray.exe"; DestDir: "{app}"; Components: tools\tray; Flags: ignoreversion
 Source: "..\..\dist\app\SimuCNC.exe"; DestDir: "{app}"; Components: tools\simucnc; Flags: ignoreversion
 Source: "..\..\dist\app\multiproject.exe"; DestDir: "{app}"; Components: tools\multiproject; Flags: ignoreversion
+; OpenSSL 1.1.1 (64 bits): sem ele o MultiProject nao fala com a IA por HTTPS
+Source: "..\..\dist\app\libssl-1_1-x64.dll"; DestDir: "{app}"; Components: tools\multiproject; Flags: ignoreversion
+Source: "..\..\dist\app\libcrypto-1_1-x64.dll"; DestDir: "{app}"; Components: tools\multiproject; Flags: ignoreversion
+Source: "..\..\installer\windows\third_party\openssl\*.txt"; DestDir: "{app}\licenses\OpenSSL"; Components: tools\multiproject; Flags: ignoreversion
 Source: "..\..\dist\app\multiarm.exe"; DestDir: "{app}"; Components: tools\multiarm; Flags: ignoreversion
 Source: "..\..\dist\app\multiarmc.exe"; DestDir: "{app}"; Components: tools\multiarm; Flags: ignoreversion
 Source: "..\..\dist\app\multiarm\samples\*"; DestDir: "{app}\multiarm\samples"; Components: tools\multiarm; Flags: ignoreversion recursesubdirs createallsubdirs

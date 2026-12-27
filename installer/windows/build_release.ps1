@@ -72,6 +72,12 @@ foreach ($target in $targets) {
 $occt = Join-Path $root 'bin\mcad_occt.dll'
 if (-not (Test-Path -LiteralPath $occt)) { throw 'DLL obrigatoria ausente: bin\mcad_occt.dll. O setup nao pode ser gerado sem o nucleo do MultiCAD.' }
 Copy-Item -LiteralPath $occt -Destination (Join-Path $app 'mcad_occt.dll') -Force
+# OpenSSL que o Free Pascal 3.2.2 carrega no Win64: sem ele o MultiProject nao fala com a IA
+foreach ($ssl in @('libssl-1_1-x64.dll', 'libcrypto-1_1-x64.dll')) {
+  $sslSource = Join-Path $PSScriptRoot "third_party\openssl\$ssl"
+  if (-not (Test-Path -LiteralPath $sslSource)) { throw "DLL obrigatoria ausente: third_party\openssl\$ssl." }
+  Copy-Item -LiteralPath $sslSource -Destination $app -Force
+}
 # biblioteca de componentes comum ao MakePCB e ao LaserPCB
 $pcbLibrary = Join-Path $root 'bin\componentes_pcb.json'
 if (-not (Test-Path -LiteralPath $pcbLibrary)) { throw 'Biblioteca ausente: bin\componentes_pcb.json.' }

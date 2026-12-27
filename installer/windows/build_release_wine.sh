@@ -67,6 +67,11 @@ for t in "${TARGETS[@]}"; do
 done
 [ -f "$BIN/mcad_occt.dll" ] || { echo "DLL obrigatoria ausente: bin/mcad_occt.dll"; exit 1; }
 cp "$BIN/mcad_occt.dll" "$APP/"
+# OpenSSL que o Free Pascal 3.2.2 carrega no Win64 (IA do MultiProject)
+for ssl in libssl-1_1-x64.dll libcrypto-1_1-x64.dll; do
+  [ -f "installer/windows/third_party/openssl/$ssl" ] || { echo "DLL obrigatoria ausente: third_party/openssl/$ssl"; exit 1; }
+  cp "installer/windows/third_party/openssl/$ssl" "$APP/"
+done
 [ -f "$BIN/componentes_pcb.json" ] || { echo "Biblioteca ausente: bin/componentes_pcb.json"; exit 1; }
 cp "$BIN/componentes_pcb.json" "$APP/"
 [ -d models/components/mec ] || { echo "Biblioteca ausente: models/components/mec"; exit 1; }

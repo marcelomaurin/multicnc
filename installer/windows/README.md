@@ -79,6 +79,11 @@ preparado por `tools/stage_documentation.py`, incluindo guias e imagens.
 O manifesto rejeita ausência ou arquitetura incorreta da DLL. O MultiSlicer
 incluído é 0.1.0.0; sua imagem de prévia 3D aparece durante a instalação.
 
+`libssl-1_1-x64.dll` e `libcrypto-1_1-x64.dll` (OpenSSL 1.1.1, 64 bits) também são
+obrigatórias e ficam ao lado de `multiproject.exe`. O Free Pascal 3.2.2 só carrega
+esses nomes no Win64; sem eles a IA do MultiProject responde "Could not initialize
+OpenSSL library". Origem e licença em `third_party/openssl`.
+
 Use `-SkipBinUpdate` para gerar o setup sem substituir os aplicativos de `bin`
 que estejam em uso. Essa opção mantém todos os aplicativos recompilados dentro
 do instalador e ainda salva o setup em `setup` e `bin`.

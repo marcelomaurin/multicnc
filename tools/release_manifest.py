@@ -32,6 +32,7 @@ def verify_architecture(app, target_os, arch):
     required = {app / (name + (".exe" if target_os == "windows" else "")) for name in names}
     if target_os == "windows":
         required.add(app / "mcad_occt.dll")
+        required.update(app / name for name in ("libssl-1_1-x64.dll", "libcrypto-1_1-x64.dll"))
     valid = set()
     for path in app.rglob("*"):
         if not path.is_file():

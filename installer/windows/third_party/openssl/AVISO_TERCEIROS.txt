@@ -1,0 +1,18 @@
+BIBLIOTECA DE TERCEIROS: OPENSSL 1.1.1j (Windows, 64 bits)
+==========================================================
+
+O OpenSSL NAO faz parte do desenvolvimento proprio do MultiSuite. O MultiProject
+usa estas duas bibliotecas para falar com a IA por HTTPS. Elas ficam na mesma
+pasta dos programas. O Free Pascal 3.2.2 procura exatamente estes nomes e nao
+aceita os do OpenSSL 3.
+
+- libssl-1_1-x64.dll
+  SHA-256: 002e9002addaade0460c456376cad61cc29e153f18fa1d693fcdf5ace3f6c6a7
+- libcrypto-1_1-x64.dll
+  SHA-256: 2401027cc0a2688763ac1c7f9a30ff878027aa0423fff9ac8999c7e17a1c913b
+
+Origem: compilacao assinada pelo projeto curl-for-win, copiada de
+CHATGPT/runtime/OpenSSL/1.1.1.10/x64. So depende de bibliotecas do Windows.
+Licenca: LICENSE_OPENSSL.txt. Projeto: https://www.openssl.org/
+
+A serie 1.1.1 nao recebe mais correcoes publicas desde setembro de 2023.

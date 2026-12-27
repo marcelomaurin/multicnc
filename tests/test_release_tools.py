@@ -46,7 +46,8 @@ class ReleaseChecks(unittest.TestCase):
         for name in (NAMES + (("multisuite_tray", "SimuCNC") if suffix == ".exe" else ())):
             (self.app / (name + suffix)).write_bytes(data)
         if suffix == ".exe":
-            (self.app / "mcad_occt.dll").write_bytes(data)
+            for dll in ("mcad_occt.dll", "libssl-1_1-x64.dll", "libcrypto-1_1-x64.dll"):
+                (self.app / dll).write_bytes(data)
 
     def test_linux_mixed_architecture_rejected(self):
         self.fill("", elf())
@@ -88,6 +89,20 @@ class ReleaseChecks(unittest.TestCase):
         (self.app / "mcad_occt.dll").unlink()
         with self.assertRaises(SystemExit):
             release.verify_architecture(self.app, "windows", "amd64")
+
+    def test_windows_requires_openssl(self):
+        script = (Path(__file__).resolve().parents[1] /
+                  "installer/windows/multisuite.iss").read_text(encoding="utf-8")
+        for name in ("libssl-1_1-x64.dll", "libcrypto-1_1-x64.dll"):
+            self.assertIn(name + '"; DestDir: "{app}"; Components: tools\\multiproject;', script)
+            self.fill(".exe", pe())
+            release.verify_architecture(self.app, "windows", "amd64")
+            (self.app / name).write_bytes(pe(0x14c))
+            with self.assertRaises(SystemExit):
+                release.verify_architecture(self.app, "windows", "amd64")
+            (self.app / name).unlink()
+            with self.assertRaises(SystemExit):
+                release.verify_architecture(self.app, "windows", "amd64")
 
     def test_windows_rejects_32bit_cad_dll(self):
         self.fill(".exe", pe())
