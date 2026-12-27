@@ -10,7 +10,6 @@ type
     DeviceEdit, PeerEdit, BaudEdit, SetupEdit: TEdit;
     ConnectButton, PairButton, ClearButton, ResetButton: TSuiteButton;
     ConfigButton, ResinButton: TSuiteButton;
-    procedure ResinClick(Sender:TObject);
     MachineButtons: array[0..2] of TSuiteButton;
     HeaderBar: TSuiteHeader;
     LeftScroll: TScrollBox;
@@ -19,9 +18,6 @@ type
     ControlsPage, ViewPage, LogPage: TTabSheet;
     LayoutReady, LayoutBusy, Compact: Boolean;
     ViewButtons: array[0..2] of TSuiteButton;
-    procedure LayoutChanged(Sender: TObject);
-    procedure ReflowToolbar;
-    procedure ToolbarResize(Sender: TObject);
     StateBadge: TSuiteBadge;
     FrameCheck:TCheckBox;
     RealPositionLabel, RefPositionLabel, RefIconLabel, HomeStatusLabel, LaserStatus:TLabel;
@@ -33,6 +29,11 @@ type
     CommandBuffer:string;
     SerialWire, TCPWire: TSimuProtocol;
     LaserPower:Double;
+    procedure ResinClick(Sender:TObject);
+    procedure LayoutChanged(Sender: TObject);
+    procedure ApplyLayout(Data: PtrInt);
+    procedure ReflowToolbar;
+    procedure ToolbarResize(Sender: TObject);
     function GetActiveSimulator: TAIMarlinSimulator;
     procedure SetSimHotendClick(Sender: TObject);
     procedure SetSimBedClick(Sender: TObject);
@@ -517,6 +518,14 @@ begin
 end;
 
 procedure TMainForm.LayoutChanged(Sender: TObject);
+begin
+  { trocar o Parent dentro do alinhamento da LCL derruba a janela: agenda }
+  if not LayoutReady or LayoutBusy then Exit;
+  Application.RemoveAsyncCalls(Self);
+  Application.QueueAsyncCall(@ApplyLayout, 0);
+end;
+
+procedure TMainForm.ApplyLayout(Data: PtrInt);
 var Small: Boolean;
 begin
   if not LayoutReady or LayoutBusy then Exit;
@@ -633,6 +642,7 @@ begin
 end;
 destructor TMainForm.Destroy;
 begin
+  Application.RemoveAsyncCalls(Self);
   Timer.Enabled:=False;
   TCP.OnDisconnect:=nil; TCP.Stop; Device.Close;
   FreeAndNil(TCPWire); FreeAndNil(SerialWire);
