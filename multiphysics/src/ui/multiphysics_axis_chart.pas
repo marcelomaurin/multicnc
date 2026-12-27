@@ -11,7 +11,7 @@ type
   private
     FCurrent, FPrevious: TAIAxisResult;
     FCursorX: Integer;
-    FLo, FHi: array[0..2] of Double;
+    FLo, FHi, FDataLo, FDataHi: array[0..2] of Double;
     FEnd: Double;
     procedure RecalculateRanges;
   protected
@@ -112,6 +112,7 @@ begin
   Include(FCurrent); Include(FPrevious);
   for P := 0 to 2 do
   begin
+    FDataLo[P] := FLo[P]; FDataHi[P] := FHi[P];
     if FHi[P] <= FLo[P] then FHi[P] := FLo[P]+1;
     Span := (FHi[P]-FLo[P])*0.10;
     FLo[P] := FLo[P]-Span;
@@ -168,6 +169,20 @@ var
   T: Double;
   PanelTitle, S0,S1, U: string;
 
+  function ValueY(V: Double): Integer;
+  begin
+    Result := Y1-Round((V-FLo[P])/(FHi[P]-FLo[P])*(Y1-Y0));
+  end;
+
+  procedure Tick(V: Double);
+  var Y: Integer;
+  begin
+    Y := ValueY(V);
+    C.Pen.Color := clSuiteBorder;
+    C.Line(X0-4,Y,X0,Y);
+    C.TextOut(4,Y-C.TextHeight('0') div 2,FormatFloat('0.###',V));
+  end;
+
   procedure DrawSeries(const R: TAIAxisResult; Series: Integer; Col: TColor);
   var X,Y,I,LastX: Integer; Time,V: Double;
   begin
@@ -182,7 +197,7 @@ var
       Time := (X-X0)*FEnd/(X1-X0);
       I := AtOrBefore(R.Samples,Time);
       V := AxisValue(R.Samples,I,P,Series);
-      Y := Y1-Round((V-FLo[P])/(FHi[P]-FLo[P])*(Y1-Y0));
+      Y := ValueY(V);
       { Traçado por coordenada x: o GTK pode ignorar psDash em caneta
         espessa ou reiniciar o padrão em cada LineTo de um pixel. }
       if (X=X0) or ((Series=1) and (((X-X0) mod 10)>=6)) then C.MoveTo(X,Y)
@@ -224,8 +239,11 @@ begin
     C.Line(J,P*H+24,J+6,P*H+24); C.Line(J+10,P*H+24,J+16,P*H+24);
     C.Pen.Width := 1; C.TextOut(J+24,P*H+17,S1);
     C.Pen.Color := clSuiteBorder; C.Rectangle(X0,Y0,X1,Y1);
-    C.TextOut(4,Y0,FormatFloat('0.###',FHi[P]));
-    C.TextOut(4,Y1-12,FormatFloat('0.###',FLo[P]));
+    { A margem é só visual; os rótulos indicam valores dos dados,
+      inclusive zero exatamente na sua altura. }
+    Tick(0);
+    if (FDataLo[P]<0) and (Abs(ValueY(FDataLo[P])-ValueY(0))>=C.TextHeight('0')) then Tick(FDataLo[P]);
+    if (FDataHi[P]>0) and (Abs(ValueY(FDataHi[P])-ValueY(0))>=C.TextHeight('0')) then Tick(FDataHi[P]);
     C.TextOut(X0,Y1+2,'0 s');
     C.TextOut(X1-60,Y1+2,FormatFloat('0.###',FEnd)+' s');
     DrawSeries(FPrevious,0,clGray); DrawSeries(FPrevious,1,clGray);

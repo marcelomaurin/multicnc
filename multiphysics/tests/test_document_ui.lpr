@@ -32,7 +32,7 @@ begin
     F.ApplySuiteContext(ParseSuiteContext(['--new', FN]));
     Check(not FileExists(FN), '--new nao grava antes de salvar');
     TEdit(F.FindComponent('PartIDEdit')).Text := 'TESTE';
-    Click('Adicionar peca'); Click('Salvar');
+    Click('Adicionar peça'); Click('Salvar');
     P.LoadFromFile(FN);
     Check((P.PartCount = 1) and (P.Part(0).ID = 'TESTE'), 'salva no destino --new');
     Click('Desfazer'); Click('Salvar'); P.LoadFromFile(FN);

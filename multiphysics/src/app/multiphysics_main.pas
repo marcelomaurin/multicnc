@@ -616,7 +616,7 @@ begin
   B := Btn(ViewBar, 'Frente', 174, 7, 76, 32, sikRect, @ViewDirClick); B.Tag := 1;
   B := Btn(ViewBar, 'Topo', 254, 7, 70, 32, sikLayers, @ViewDirClick); B.Tag := 2;
   B := Btn(ViewBar, 'Lado', 328, 7, 70, 32, sikRect, @ViewDirClick); B.Tag := 3;
-  Lbl(ViewBar, 'Arraste gira; botao direito desloca; roda aproxima.', 410, 14, 520, 20);
+  Lbl(ViewBar, 'Arraste para girar; botão direito para deslocar; roda para aproximar.', 410, 14, 520, 20);
 
   Log := TMemo.Create(Self);
   Log.Name := 'SimulationLog';
@@ -1090,7 +1090,7 @@ begin
   EdTestDate.Parent := S;
   EdTestDate.SetBounds(16, 197, 140, 26);
   EdTestDate.OnChange := @TestDataChange;
-  Lbl(S, 'Descricao', 16, 232, 290, 18);
+  Lbl(S, 'Descrição', 16, 232, 290, 18);
   MmTestDesc := TMemo.Create(Self);
   MmTestDesc.Name := 'TestDescEdit';
   MmTestDesc.Clear;
@@ -1110,7 +1110,7 @@ var
   I: Integer;
 begin
   Btn(S, 'Importar montagem (.massembly)', 16, 44, 290, 32, sikImport, @ImportAssemblyClick);
-  Lbl(S, 'NOVA PECA', 16, 90, 290, 18).Font.Style := [fsBold];
+  Lbl(S, 'NOVA PEÇA', 16, 90, 290, 18).Font.Style := [fsBold];
   CbPrimKind := Combo(S, 'Forma', 16, 110, 180);
   CbPrimKind.Items.CommaText := '"Caixa","Cilindro","Tubo","Perfil L"';
   CbPrimKind.ItemIndex := 0;
@@ -1123,14 +1123,14 @@ begin
     LbDim[I] := Lbl(S, '', 16 + (I mod 2) * 150, 162 + (I div 2) * 50, 140, 18);
     EdDim[I] := Num(S, '', 16 + (I mod 2) * 150, 162 + (I div 2) * 50, 140, 0.01, 100000, 10, 2);
   end;
-  Lbl(S, 'ID da peca', 16, 264, 140, 18);
+  Lbl(S, 'ID da peça', 16, 264, 140, 18);
   EdPartID := TEdit.Create(Self);
   EdPartID.Name := 'PartIDEdit';
   EdPartID.Text := '';
   EdPartID.Parent := S;
   EdPartID.SetBounds(16, 283, 140, 26);
-  Btn(S, 'Adicionar peca', 166, 280, 140, 32, sikNew, @AddPartClick);
-  Lbl(S, 'PECAS', 16, 326, 290, 18).Font.Style := [fsBold];
+  Btn(S, 'Adicionar peça', 166, 280, 140, 32, sikNew, @AddPartClick);
+  Lbl(S, 'PEÇAS', 16, 326, 290, 18).Font.Style := [fsBold];
   LbParts := TListBox.Create(Self);
   LbParts.Parent := S;
   LbParts.SetBounds(16, 346, 290, 100);
@@ -1143,9 +1143,9 @@ begin
   CkSuppressed := TCheckBox.Create(Self);
   CkSuppressed.Parent := S;
   CkSuppressed.SetBounds(16, 558, 290, 22);
-  CkSuppressed.Caption := 'Suprimida (fora da analise)';
+  CkSuppressed.Caption := 'Suprimida (fora da análise)';
   Btn(S, 'Aplicar', 16, 586, 140, 32, sikSave, @ApplyPartClick);
-  Btn(S, 'Excluir peca', 166, 586, 140, 32, sikTrash, @DeletePartClick);
+  Btn(S, 'Excluir peça', 166, 586, 140, 32, sikTrash, @DeletePartClick);
   Btn(S, 'Inspecionar STL (sem FEM)', 16, 632, 290, 32, sikSearch, @InspectSTLClick);
   UpdatePrimLabels;
 end;
@@ -1165,7 +1165,7 @@ procedure TMultiPhysicsForm.BuildMaterialsPage(S: TScrollBox);
 var
   I: Integer;
 begin
-  Lbl(S, 'Peca', 16, 44, 290, 18);
+  Lbl(S, 'Peça', 16, 44, 290, 18);
   LbMatParts := TListBox.Create(Self);
   LbMatParts.Parent := S;
   LbMatParts.SetBounds(16, 63, 290, 110);
@@ -1177,11 +1177,11 @@ begin
   EdNu := Num(S, 'Poisson', 166, 234, 140, 0, 0.4999, 0.3, 3);
   EdRho := Num(S, 'Densidade (kg/m3)', 16, 284, 140, 0.001, 100000, 7850, 1);
   EdK := Num(S, 'Condutividade (W/m K)', 166, 284, 140, 0.0001, 10000, 50, 3);
-  EdAlpha := Num(S, 'Dilatacao (1e-6/K)', 16, 334, 140, 0, 1000, 12, 2);
-  EdYield := Num(S, 'Escoamento (MPa)', 166, 334, 140, 0, 100000, 250, 1);
-  Btn(S, 'Aplicar a peca', 16, 392, 140, 32, sikSave, @ApplyMaterialClick);
+  EdAlpha := Num(S, 'Dilatação (1e-6/K)', 16, 334, 140, 0, 1000, 12, 2);
+  EdYield := Num(S, 'Limite de escoamento (MPa)', 166, 334, 140, 0, 100000, 250, 1);
+  Btn(S, 'Aplicar à peça', 16, 392, 140, 32, sikSave, @ApplyMaterialClick);
   Btn(S, 'Aplicar a todas', 166, 392, 140, 32, sikCopy, @ApplyMaterialAllClick);
-  Lbl(S, 'Os valores podem ser ajustados depois de escolher o material; o projeto guarda as propriedades da peca.',
+  Lbl(S, 'Os valores podem ser ajustados depois de escolher o material; o projeto guarda as propriedades da peça.',
     16, 436, 290, 50);
 end;
 
@@ -1199,7 +1199,7 @@ begin
   EdBCName.SetBounds(16, 191, 290, 26);
   CbBCKind := Combo(S, 'Tipo', 16, 222, 290);
   CbBCKind.OnChange := @BCKindChange;
-  CbBCPart := Combo(S, 'Peca', 16, 272, 140);
+  CbBCPart := Combo(S, 'Peça', 16, 272, 140);
   CbBCPart.OnChange := @BCPartChange;
   CbBCFace := Combo(S, 'Face (ou clique na vista)', 166, 272, 140);
   LbVecUnit := Lbl(S, 'Vetor', 16, 322, 290, 18);
@@ -1464,7 +1464,7 @@ begin
   CbLifeMat.OnChange := @LifeMaterialChange;
   Reg(tsLifeMaterial, 'material', CbLifeMat);
   EdSu := Num(S, 'Ruptura (MPa)', 16, 96, 140, 1, 10000, 400, 1); Reg(tsLifeMaterial, 'su_mpa', EdSu);
-  EdLifeYield := Num(S, 'Escoamento (MPa)', 166, 96, 140, 1, 10000, 250, 1); Reg(tsLifeMaterial, 'yield_mpa', EdLifeYield);
+  EdLifeYield := Num(S, 'Limite de escoamento (MPa)', 166, 96, 140, 1, 10000, 250, 1); Reg(tsLifeMaterial, 'yield_mpa', EdLifeYield);
   EdSe := Num(S, 'Fadiga 1e6 cic (MPa)', 16, 146, 140, 0.1, 10000, 150, 1); Reg(tsLifeMaterial, 'se_mpa', EdSe);
   EdThick := Num(S, 'Espessura (mm)', 166, 146, 140, 0.01, 10000, 10, 2); Reg(tsLifeMaterial, 'thickness_mm', EdThick);
   CkLimit := TCheckBox.Create(Self);

@@ -174,22 +174,26 @@ begin
     Check((TSuiteButton(C('TestBack')).Caption=SuiteTr('Voltar')) and
       (TSuiteButton(C('TestBack')).Caption<>'Voltar'), 'rodape Voltar traduzido');
     Check(HasButtonCaption(SuiteTr('Novo teste')), 'barra principal traduzida');
+    Check(HasButtonCaption('Add part') and HasButtonCaption('Delete part'), 'botoes da etapa Pecas em ingles');
     Check((F.Step=tsParts) and (TEdit(C('PartIDEdit')).Text='Novo teste'), 'mesma etapa e entrada intacta');
     SelectLang(slDeDE);
+    Check(HasButtonCaption('Bauteil hinzufügen'), 'adicionar peca em alemao');
     SelectLang(slRuRU);
+    Check(HasButtonCaption('Добавить деталь'), 'adicionar peca em russo');
     SelectLang(slPtBR);
+    Check(HasButtonCaption('Adicionar peça') and HasButtonCaption('Excluir peça'), 'etapa Pecas volta ao portugues');
     Check((TSuiteButton(C('TestBack')).Caption='Voltar') and HasButtonCaption('Novo teste'), 'barra e rodape voltam ao portugues');
     Check(TEdit(C('PartIDEdit')).Text='Novo teste', 'entrada intacta apos quatro trocas');
     TEdit(C('PartIDEdit')).Text := '';
     Click('TestNext'); Check(F.Step = tsParts, 'sem peca nao avanca');
     Click('TestStep6'); Check(F.Step = tsParts, 'nem pula para Resultados');
-    TEdit(C('PartIDEdit')).Text := 'A'; ClickText('Adicionar peca');
+    TEdit(C('PartIDEdit')).Text := 'A'; ClickText('Adicionar peça');
     Click('TestNext'); Check(F.Step = tsMaterial, 'com peca avanca para Materiais');
     Click('TestNext'); Click('TestNext'); Check(F.Step = tsLoads, 'sem fixacao fica em Fixacoes e cargas');
     F.Project.AddBC(NewBC('f', 'A', 'xmin', bkFixed)); Click('TestNext'); Check(F.Step = tsLoads, 'sem carga tambem');
     B := NewBC('c', 'A', 'xmax', bkForce); B.Z := -10; F.Project.AddBC(B);
     Click('TestNext'); Check(F.Step = tsMesh, 'fixada e carregada: segue');
-    TEdit(C('PartIDEdit')).Text := 'B'; Click('TestStep1'); ClickText('Adicionar peca');
+    TEdit(C('PartIDEdit')).Text := 'B'; Click('TestStep1'); ClickText('Adicionar peça');
     Check((VisibleSteps = Length(StepsOf(tkStatic)) + 1) and (F.Steps[2] = tsContacts), 'segunda peca faz aparecer Contatos');
     F.SaveTo(Dir + '/meio.mphys');
 
