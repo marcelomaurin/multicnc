@@ -4,6 +4,8 @@
 
 ## 1. Visão
 
+**Objetivo principal (27/12/2026):** a conversa é o centro do MultiProject, do início ao produto pronto. Ver `multiproject/docs/CONVERSA_COMO_CENTRO.md`.
+
 O demandante conversa prioritariamente com o **Analista de Projeto**, agente coordenador residente no MultiProject. O analista interpreta a necessidade, esclarece requisitos, cria e acompanha o plano, distribui trabalho para agentes especialistas residentes em cada aplicação e apresenta uma resposta consolidada ao demandante.
 
 Cada aplicação é dona das competências e ferramentas do seu domínio. A arquitetura é **agêntica e distribuída por especialidade**, mas com **mediação central de comunicação e decisões** pelo Analista de Projeto. Os especialistas não devem impor decisões a outros domínios nem exigir que o demandante acompanhe conversas técnicas fragmentadas.
