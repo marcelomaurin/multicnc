@@ -21,11 +21,11 @@ Peças paramétricas completas: esboço, extrusão, revolução, varredura, loft
 | [CAD4](CAD4_PDF_E_CONFERENCIA.md) | PDF em escala e conferência final | CAD2, CAD3 |
 | [CAD5](CAD5_VISTA_DA_PECA.md) | O que falta na vista 3D e no esboço | CAD0 |
 
-Uma por vez. **Nenhuma está liberada enquanto o MultiPhysics não terminar**, salvo se o usuário disser outra coisa.
+Uma por vez, nesta ordem. Todas liberadas em 27/12/2026, depois da PF2 do MultiPhysics. A fila geral está no `AGENTS.md`.
 
 ## Regras
 
-- Só `multicad/` e o que a ficha citar. Ramo `fila`, envio com autorização do usuário.
+- Só `multicad/` e o que a ficha citar. Ramo `fila`.
 - Peça `.mcad` antiga abre igual. Campo novo é opcional.
 - Sem OpenCascade, tudo funciona com o núcleo Pascal ou avisa o que falta. Nunca um resultado errado calado.
 - Não copiar ícone, marca nem arte do SolidWorks: ele é referência de uso.
