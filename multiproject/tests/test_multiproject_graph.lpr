@@ -8,7 +8,8 @@ program test_multiproject_graph;
 
 {$mode objfpc}{$H+}
 
-uses
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, Math, aiprojectduration, aitaskgraph, aijsonutils,
   multiproject_types, multiproject_document, multiproject_json, multiproject_graph;
 
@@ -112,7 +113,7 @@ begin
     Check(Pos('T-0014 -> T-0001 -> T-0005 -> T-0006 -> M-0007 -> T-0008 -> T-0013 -> T-0014', Err) > 0,
       'caminho do ciclo na mensagem: ' + Err);
     Check((Body(P) = Before) and not P.CanUndo and not P.Modified, 'documento intacto apos a recusa');
-    Check(not P.AddLink('T-0001', 'T-0005', atlSS, AINoLag, False, Err) and (Pos('ja existe', Err) > 0), 'duplicado recusado');
+    Check(not P.AddLink('T-0001', 'T-0005', atlSS, AINoLag, False, Err) and (Pos('já existe', Err) > 0), 'duplicado recusado');
     Check(not P.AddLink('T-0001', 'T-0001', atlFS, AINoLag, False, Err), 'auto-vinculo recusado');
     Check(not P.AddLink('T-0001', 'T-9999', atlFS, AINoLag, False, Err) and (Pos('inexistente', Err) > 0), 'tarefa inexistente');
     Check(ErrorCount(P.Validate) = 0, 'validacao sem erros');
@@ -217,14 +218,14 @@ begin
     Check(TaskRelation(P, B.Id, X.Id) = atrPredecessor, 'e para a folha B');
     Check(Length(TaskChains(P)) = 1, 'folhas do resumo na mesma cadeia');
     Check(Length(LeafIndexes(P, 0)) = 2, 'duas folhas no resumo');
-    Check(not P.AddLink(S.Id, A.Id, atlFS, AINoLag, False, Err) and (Pos('proprias subtarefas', Err) > 0),
+    Check(not P.AddLink(S.Id, A.Id, atlFS, AINoLag, False, Err) and (Pos('próprias subtarefas', Err) > 0),
       'resumo -> propria subtarefa recusado: ' + Err);
     Check(not P.AddLink(X.Id, A.Id, atlFS, AINoLag, False, Err) and (Pos('subtarefas', Err) > 0) and (Pos('ciclo', Err) > 0),
       'ciclo pelas subtarefas: ' + Err);
     { recuar a montagem para dentro do resumo deixaria resumo -> propria subtarefa }
     Before := Body(P);
     Check(not P.Indent(X.Id), 'recuo que invalida vinculo e recusado');
-    Check(Pos('vinculo invalido', P.LastError) > 0, 'motivo do recuo recusado: ' + P.LastError);
+    Check(Pos('vínculo inválido', P.LastError) > 0, 'motivo do recuo recusado: ' + P.LastError);
     Check((Body(P) = Before) and (P.UndoDescription = 'Vincular tarefas'), 'recuo recusado nao altera nem grava desfazer');
     { avancar A cria a tarefa de nivel 1 A e B vira filha dela: A -> X continua valido }
     Check(P.Outdent(A.Id), 'avancar peca A: ' + P.LastError);
@@ -291,7 +292,7 @@ begin
   ExpectBad('{"from":"T-0003","to":"T-0004"},{"from":"T-0004","to":"T-0003"}', 'ciclo', 'arquivo com ciclo');
   ExpectBad('{"from":"T-0003","to":"T-0099"}', 'inexistente', 'vinculo para tarefa inexistente');
   ExpectBad('{"from":"T-0003","to":"T-0004"},{"from":"T-0003","to":"T-0004","type":"SS"}', 'repetido', 'vinculo repetido');
-  ExpectBad('{"from":"T-0001","to":"T-0002"}', 'proprias subtarefas', 'resumo ligado a subtarefa');
+  ExpectBad('{"from":"T-0001","to":"T-0002"}', 'próprias subtarefas', 'resumo ligado a subtarefa');
   ExpectBad('{"from":"T-0003","to":"T-0004","type":"XX"}', 'tipo desconhecido', 'tipo de vinculo desconhecido');
   ExpectBad('{"to":"T-0004"}', 'from', 'vinculo sem origem');
 end;

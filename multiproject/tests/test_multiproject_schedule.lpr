@@ -11,7 +11,8 @@ program test_multiproject_schedule;
 
 {$mode objfpc}{$H+}
 
-uses
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, aiprojectduration, aitaskgraph, aiworkcalendar, aicpmscheduler,
   multiproject_types, multiproject_document, multiproject_json, multiproject_graph,
   multiproject_schedule;

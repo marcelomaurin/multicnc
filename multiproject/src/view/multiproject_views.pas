@@ -16,7 +16,7 @@ uses
   Classes, SysUtils, StrUtils, Math, Graphics, DateUtils,
   aiprojectduration, aitaskgraph, aicpmscheduler, airesourceload, aicostmodel, aiganttview, ainetworkview,
   aiboardview, airesourceview,
-  multisuite_controls, multisuite_icons,
+  multisuite_controls, multisuite_icons, multiproject_dpi,
   multiproject_types, multiproject_document, multiproject_graph, multiproject_schedule, multiproject_kinds;
 
 type
@@ -151,19 +151,19 @@ begin
   G.ColorLink := clSuiteMuted;
   G.IconWidth := 16;
   G.ClearColumns;
-  G.AddColumn('EAP', 44);
-  G.AddColumn('ID', 62);
-  G.AddColumn('Nome da tarefa', 230, True);
-  G.AddColumn('Ferramenta', 96);
-  G.AddColumn('Duracao', 66, True, taRightJustify);
-  G.AddColumn('Inicio', 118);
-  G.AddColumn('Termino', 118);
-  G.AddColumn('Predecessoras', 140, True);
-  G.AddColumn('Recursos', 170, True);
-  G.AddColumn('Trabalho', 70, True, taRightJustify);
-  G.AddColumn('Custo', 96, False, taRightJustify);
+  G.AddColumn('EAP', PJPx(44));
+  G.AddColumn('ID', PJPx(62));
+  G.AddColumn('Nome da tarefa', PJPx(230), True);
+  G.AddColumn('Ferramenta', PJPx(96));
+  G.AddColumn('Duração', PJPx(66), True, taRightJustify);
+  G.AddColumn('Início', PJPx(118));
+  G.AddColumn('Término', PJPx(118));
+  G.AddColumn('Predecessoras', PJPx(140), True);
+  G.AddColumn('Recursos', PJPx(170), True);
+  G.AddColumn('Trabalho', PJPx(70), True, taRightJustify);
+  G.AddColumn('Custo', PJPx(96), False, taRightJustify);
   G.TreeColumn := GC_NAME;
-  G.TableWidth := 44 + 62 + 230 + 96 + 66;
+  G.TableWidth := PJPx(44) + PJPx(62) + PJPx(230) + PJPx(96) + PJPx(66);
 end;
 
 procedure StyleNetwork(N: TAINetworkView);
@@ -202,7 +202,7 @@ begin
       tsSuggested: B.AddColumn(StateCaption(tsSuggested), clSuiteFaint);
       tsPlanned: B.AddColumn(StateCaption(tsPlanned), clSuiteInfo);
       tsInProgress: B.AddColumn(StateCaption(tsInProgress), clSuitePrimary);
-      tsReview: B.AddColumn('Pronta p/ revisao', clSuiteWarning);
+      tsReview: B.AddColumn('Pronta p/ revisão', clSuiteWarning);
       tsDone: B.AddColumn(StateCaption(tsDone), clSuiteSuccess);
       tsBlocked: B.AddColumn(StateCaption(tsBlocked), clSuiteDanger);
     end;
@@ -404,7 +404,7 @@ begin
     for C := 0 to High(Chains) do
     begin
       if Length(Chains) > 1 then N.SetGroupTitle(C, Format('Cadeia %d  (%d tarefas)', [C + 1, Length(Chains[C])]))
-      else N.SetGroupTitle(C, Format('Cadeia unica  (%d tarefas)', [Length(Chains[C])]));
+      else N.SetGroupTitle(C, Format('Cadeia única  (%d tarefas)', [Length(Chains[C])]));
       for K in Chains[C] do
       begin
         T := P[K];
@@ -463,7 +463,7 @@ begin
       if C < 0 then Continue;
       Cd := AIBoardCard(T.Id, T.Id + '  ' + T.Name, C);
       Cd.Subtitle := KindCaption(T.Kind) + IfThen(KindToolName(T.Kind) <> '', ' - ' + KindToolName(T.Kind), '');
-      if Sc.Valid then Cd.Footer := 'Termino ' + FormatDateTime('dd"/"mm hh":"nn', Sc[I].Finish);
+      if Sc.Valid then Cd.Footer := 'Término ' + FormatDateTime('dd"/"mm hh":"nn', Sc[I].Finish);
       if P.ResourcesText(T.Id) <> '' then Cd.Footer := Cd.Footer + '  -  ' + P.ResourcesText(T.Id);
       if T.State = tsOutdated then
       begin
@@ -477,7 +477,7 @@ begin
       end
       else if Sc.Valid and Sc[I].Critical then
       begin
-        Cd.Badge := 'critica';
+        Cd.Badge := 'crítica';
         Cd.BadgeColor := clSuiteDanger;
       end;
       Cd.AccentColor := KindColor(T.Kind);
@@ -533,7 +533,7 @@ end;
 function TeamGroup(R: TPJResource): string;
 begin
   case R.RType of
-    rtMachine: Result := 'Maquinas';
+    rtMachine: Result := 'MÁQUINAS';   { a vista passa para maiusculas sem tratar o acento }
     rtAI: Result := 'IA';
   else
     Result := 'Pessoas';
@@ -578,7 +578,7 @@ begin
         RowOf[I] := V.AddRow(Rw);
       end;
     Rw := AIResourceRow(PJ_TEAM_UNASSIGNED, 'Sem recurso', 'Pendentes');
-    Rw.Subtitle := 'tarefas sem pessoa ou maquina';
+    Rw.Subtitle := 'tarefas sem pessoa ou máquina';
     Rw.Color := clSuiteFaint;
     Rw.Tag := -1;
     Unassigned := V.AddRow(Rw);

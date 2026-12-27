@@ -11,7 +11,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
   multisuite_controls, multisuite_icons, aidecisionlog, aireviewcycle,
-  multiproject_review;
+  multiproject_review, multiproject_dpi;
 
 type
   TPJDecisionDialog = class(TForm)
@@ -158,6 +158,7 @@ begin
   SaveButton.OnClick := @SaveClick;
   ClientWidth := 520;
   ClientHeight := FY + 50;
+  PJFitDpi(Self);
   ActiveControl := MainText;
 end;
 

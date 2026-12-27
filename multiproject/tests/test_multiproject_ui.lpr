@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -104,8 +104,8 @@ begin
   Check(F.OpenToolButton.Caption = 'Abrir no MultiCAD', 'botao com o nome da ferramenta: ' + F.OpenToolButton.Caption);
   F.ShowStep(PAGE_TASK);
   Pump;
-  Check(F.TName.Text = 'Carcaca do estator', 'pagina da tarefa: nome');
-  Check(F.TShort.Text = 'Carcaca que fixa os imas', 'pagina da tarefa: descricao curta');
+  Check(F.TName.Text = 'Carcaça do estator', 'pagina da tarefa: nome');
+  Check(F.TShort.Text = 'Carcaça que fixa os ímãs', 'pagina da tarefa: descricao curta');
   Check(F.TTechGrid.Cells[0, 1] = 'material', 'pagina da tarefa: especificacao tecnica');
   Check(F.TFuncGrid.Cells[0, 1] = 'Suporta 60 C sem deformar', 'pagina da tarefa: criterio de aceite');
   Check(F.TDuration.Text = '1d', 'pagina da tarefa: duracao');
@@ -235,7 +235,7 @@ var R, B, Row: Integer; Reason: string; I: Integer; Found: Boolean;
 begin
   F.LoadExample;
   Pump;
-  Check(Pos('Superalocacao:', F.InfoLabel.Caption) > 0, 'rodape mostra a superalocacao: ' + F.InfoLabel.Caption);
+  Check(Pos('Superalocação:', F.InfoLabel.Caption) > 0, 'rodape mostra a superalocacao: ' + F.InfoLabel.Caption);
   R := GanttRowOf('T-0003');
   Check(Pos('Ana', F.Gantt.Row(R).Cells[GC_RES]) = 1, 'coluna Recursos: ' + F.Gantt.Row(R).Cells[GC_RES]);
   Check(Pos('(!)', F.Gantt.Row(R).Cells[GC_RES]) > 0, 'coluna Recursos marca o conflito');
@@ -311,8 +311,8 @@ begin
   F.LevelForTest(False);
   Pump;
   Check(F.Sched.OverloadCount = 0, 'nivelar resolve os conflitos');
-  Check(Pos('sem superalocacao', F.StatusText) > 0, 'status do nivelamento: ' + F.StatusText);
-  Check(Pos('Superalocacao', F.InfoLabel.Caption) = 0, 'rodape sem superalocacao');
+  Check(Pos('sem superalocação', F.StatusText) > 0, 'status do nivelamento: ' + F.StatusText);
+  Check(Pos('Superalocação', F.InfoLabel.Caption) = 0, 'rodape sem superalocacao');
   F.ShowView(VIEW_TEAM);
   Pump;
   Check(F.Team.OverloadBandCount = 0, 'Equipe sem faixas de conflito');
@@ -773,14 +773,48 @@ end;
 
 procedure TestLayout;
 begin
-  F.SetBounds(0, 0, 1024, 768);
+  F.SetBounds(0, 0, PJPx(1024), PJPx(768));
   Pump;
   Check(F.Width >= 1000, 'janela aceita 1024 x 768');
   Check((F.OpenToolButton.Left + F.OpenToolButton.Width <= F.FooterPanel.ClientWidth) and
     (F.ValidateButton.Left > F.StatusLabel.Left), 'botoes do rodape visiveis em 1024 x 768');
-  Check(F.Pages.Width = 336, 'painel de propriedades com 336 px');
+  Check(F.Pages.Width = PJPx(336), 'painel de propriedades com 336 px');
   Check(F.Gantt.Width > 300, Format('area central utilizavel: %d px', [F.Gantt.Width]));
   Shot('05_1024');
+end;
+
+{ nenhum botao com o texto cortado, em todas as etapas, em tres janelas (a ultima e a minima) }
+procedure TestButtonTexts;
+const Sizes: array[0..2, 0..1] of Integer = ((1360, 860), (1024, 768), (1024, 680));
+var Z, N, I, Need: Integer; B: TSuiteButton; Cut: string; Icon: Boolean;
+begin
+  for Z := 0 to High(Sizes) do
+  begin
+    F.SetBounds(0, 0, PJPx(Sizes[Z, 0]), PJPx(Sizes[Z, 1]));
+    Pump;
+    for N := 0 to 7 do
+    begin
+      if N = 7 then F.SelectTask('T-0002');
+      F.ShowStep(N);
+      Pump;
+      Cut := '';
+      for I := 0 to F.ComponentCount - 1 do
+        if F.Components[I] is TSuiteButton then
+        begin
+          B := TSuiteButton(F.Components[I]);
+          if (B.Caption = '') or not B.IsVisible then Continue;
+          Icon := (B <> F.AcceptSuggestionButton) and (B <> F.RejectSuggestionButton);
+          Need := PJButtonNeeds(B, Icon);
+          if B.Width < 90 then Dec(Need, 10);   { Paint usa margem menor }
+          if Need > B.Width then Cut := Cut + Format(' "%s" (%d de %d)', [B.Caption, B.Width, Need]);
+        end;
+      Check(Cut = '', Format('etapa %d em %d x %d: botoes com o texto inteiro%s', [N + 1, Sizes[Z, 0], Sizes[Z, 1], Cut]));
+      Shot(Format('4%d_etapa%d_%d', [Z, N + 1, Sizes[Z, 1]]));
+    end;
+    Check((F.SideNowButton.Top + F.SideNowButton.Height <= F.ActionsPanel.Height) and
+      (F.ActionsPanel.Top + F.ActionsPanel.Height <= F.SidebarBody.ClientHeight) and (F.SuggestList.Height >= PJPx(24)),
+      Format('lateral cabe em %d de altura (sugestoes com %d px)', [Sizes[Z, 1], F.SuggestList.Height]));
+  end;
 end;
 
 var I: Integer;
@@ -792,7 +826,7 @@ begin
   Application.Initialize;
   Application.OnException := @TFailFast(nil).OnException;
   Application.CreateForm(TMultiProjectForm, F);
-  F.SetBounds(0, 0, 1360, 860);
+  F.SetBounds(0, 0, PJPx(1360), PJPx(860));
   F.Show;
   Pump;
   TestExample;
@@ -809,6 +843,7 @@ begin
   TestAnalystUI;
   TestFeasibilityUI;
   TestDecisions;
+  TestButtonTexts;
   TestLayout;
   { fechar a janela principal encerra o aplicativo }
   F.Doc.Modified := False;

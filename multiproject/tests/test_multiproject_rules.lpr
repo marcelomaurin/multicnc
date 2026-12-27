@@ -1,6 +1,8 @@
 program test_multiproject_rules;
 {$mode objfpc}{$H+}
-uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
+  Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_document, multiproject_json, multiproject_graph, multiproject_states,
   multiproject_rules, multiproject_examples, multiproject_templates,
   multiproject_lathe, multiproject_checks, multiproject_kinds;
@@ -40,7 +42,7 @@ begin
     FabId:=TaskOf(P,tkPrint3D).Id; SrcId:=TaskOf(P,tkPrint3D).Origin.Sources[0];
     Check(P.IndexOfLink(SrcId,FabId)>=0,'fabricacao recebe artefato do projeto');
     Check(TaskOf(P,tkPrint3D).TechValue('maquina_sugerida')='Ender-3','sugere maquina compativel');
-    AcceptAll(P); Check(P.UndoDescription='Aceitar sugestoes','aceitar lote e um comando');
+    AcceptAll(P); Check(P.UndoDescription='Aceitar sugestões','aceitar lote e um comando');
     Check(P.Undo,'desfaz lote'); Check(P.FindTask(FabId).State=tsSuggested,'desfaz todas as decisoes');
     Check(P.Redo,'refaz lote'); Check(P.FindTask(FabId).State=tsPlanned,'refaz todas as decisoes');
     Check(not CanSetState(P,FabId,tsInProgress,Why) and (Pos('Liberado',Why)>0),'gate bloqueia antes da validacao');
@@ -146,7 +148,7 @@ begin
     for I:=0 to P.LinkCount-1 do Check((P.FindTask(P.Links[I].FromId)<>nil) and (P.FindTask(P.Links[I].ToId)<>nil),'modelo remapeia vinculos');
     for I:=0 to P.Count-1 do for J:=0 to High(P[I].Origin.Sources) do Check(P.FindTask(P[I].Origin.Sources[J])<>nil,'modelo remapeia origens');
     Acyclic(P); T:=TaskOf(P,tkLathe); Text:=PJLatheSheet(P,T);
-    Check((Pos('aco 1045',Text)>0) and (Pos('A definir',Text)>0),'folha usa especificacao sem inventar parametros');
+    Check((Pos('aço 1045',Text)>0) and (Pos('A definir',Text)>0),'folha usa especificacao sem inventar parametros');
     Check(Pos('Facear',Text)>0,'folha traz operacoes da especificacao');
     PJSaveLatheSheet(P,T,FN);
     Check(PJCheckArtifact(tkLathe,FN,Verified,Why) and Verified,'folha anexavel e verificada: '+Why);

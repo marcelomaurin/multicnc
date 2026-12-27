@@ -80,7 +80,7 @@ begin
   Result := nil;
   if P.Reviews.ActiveIndex < 0 then Exit;
   G := BuildTaskGraph(P, Err);
-  if G = nil then raise EPJError.Create('revisao: ' + Err);
+  if G = nil then raise EPJError.Create('revisão: ' + Err);
   try
     for N in G.TopologicalOrder do
     begin
@@ -115,7 +115,7 @@ begin
     if AImpact = ariInvalid then
     begin
       G := BuildTaskGraph(P, Err);
-      if G = nil then raise EPJError.Create('revisao: ' + Err);
+      if G = nil then raise EPJError.Create('revisão: ' + Err);
     end;
     { resumo nao tem estado proprio: o efeito vale para as folhas dele }
     for I in LeafIndexes(P, P.IndexOfId(ATaskId)) do
@@ -157,7 +157,7 @@ begin
     Err := 'confira na ordem: a próxima é ' + L[0];
     Exit;
   end;
-  P.BeginChange('Conferir na revisao');
+  P.BeginChange('Conferir na revisão');
   try
     Result := P.Reviews.Check(L[0], AImpact, ANote, Now, Err);
     if Result then ApplyImpact(P, L[0], AImpact);
@@ -182,7 +182,7 @@ begin
     Err := Format('faltam %d tarefas para conferir; a próxima é %s', [Length(L), L[0]]);
     Exit;
   end;
-  P.BeginChange('Aprovar revisao');
+  P.BeginChange('Aprovar revisão');
   try
     Result := P.Reviews.Approve(AApprovedBy, Now, Err);
   finally

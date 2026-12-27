@@ -62,11 +62,11 @@ function SafeIdentifier(const S: string): string;
 var I: Integer;
 begin
   if (Length(S) < 1) or (Length(S) > 63) then
-    raise Exception.Create('Schema PostgreSQL invalido');
+    raise Exception.Create('Schema PostgreSQL inválido');
   for I := 1 to Length(S) do
     if not (S[I] in ['a'..'z', 'A'..'Z', '_', '0'..'9']) or
       ((I = 1) and (S[I] in ['0'..'9'])) then
-      raise Exception.Create('Schema PostgreSQL invalido');
+      raise Exception.Create('Schema PostgreSQL inválido');
   Result := '"' + S + '"';
 end;
 
@@ -95,11 +95,11 @@ begin
   end;
   if (Length(AOrg) <> 36) or (Host = '') or (DBName = '') or (Username = '') or
      (Port < 1) or (Port > 65535) then
-    raise Exception.Create('Configuracao PostgreSQL incompleta ou invalida');
+    raise Exception.Create('Configuração PostgreSQL incompleta ou inválida');
   if not ((SSLMode = 'disable') or (SSLMode = 'allow') or
     (SSLMode = 'prefer') or (SSLMode = 'require') or
     (SSLMode = 'verify-ca') or (SSLMode = 'verify-full')) then
-    raise Exception.Create('sslmode PostgreSQL invalido');
+    raise Exception.Create('sslmode PostgreSQL inválido');
   C := TPQConnection.Create(nil);
   Tx := TSQLTransaction.Create(nil);
   try
@@ -181,7 +181,7 @@ procedure PJPGCreate(const AName, ADocument: string;
 var C: TPQConnection; Tx: TSQLTransaction; Q: TSQLQuery;
     Schema, Org: string;
 begin
-  if Trim(AName) = '' then raise Exception.Create('Nome do projeto obrigatorio');
+  if Trim(AName) = '' then raise Exception.Create('Nome do projeto obrigatório');
   Connect(C, Tx, Schema, Org);
   try
     Q := QueryFor(C, Tx);
@@ -202,7 +202,7 @@ begin
       Q.Params.ParamByName('name').AsString := Trim(AName);
       Q.Params.ParamByName('document').AsString := ADocument;
       Q.Open;
-      if Q.EOF then raise Exception.Create('Nao foi possivel incluir o projeto no PostgreSQL');
+      if Q.EOF then raise Exception.Create('Não foi possível incluir o projeto no PostgreSQL');
       AId := Q.FieldByName('id').AsString;
       ARevision := Q.FieldByName('revision').AsLargeInt;
       Q.Close;
@@ -230,7 +230,7 @@ begin
       Q.Params.ParamByName('id').AsString := AId;
       Q.Params.ParamByName('org').AsString := Org;
       Q.Open;
-      if Q.EOF then raise Exception.Create('Projeto nao encontrado no banco de dados');
+      if Q.EOF then raise Exception.Create('Projeto não encontrado no banco de dados');
       AName := Q.FieldByName('name').AsString;
       ADocument := Q.FieldByName('document').AsString;
       ARevision := Q.FieldByName('revision').AsLargeInt;
@@ -265,7 +265,7 @@ begin
       Q.Params.ParamByName('revision').AsLargeInt := AExpectedRevision;
       Q.Open;
       if Q.EOF then
-        raise Exception.Create('Conflito: projeto alterado por outra sessao ou excluido. Reabra o projeto antes de salvar.');
+        raise Exception.Create('Conflito: projeto alterado por outra sessão ou excluído. Reabra o projeto antes de salvar.');
       ANewRevision := Q.FieldByName('revision').AsLargeInt;
       Q.Close;
       Tx.Commit;
@@ -293,7 +293,7 @@ begin
       Q.Params.ParamByName('org').AsString := Org;
       Q.Params.ParamByName('revision').AsLargeInt := AExpectedRevision;
       Q.Open;
-      if Q.EOF then raise Exception.Create('Conflito: projeto alterado ou excluido. Atualize a lista.');
+      if Q.EOF then raise Exception.Create('Conflito: projeto alterado ou excluído. Atualize a lista.');
       Q.Close;
       Tx.Commit;
     finally

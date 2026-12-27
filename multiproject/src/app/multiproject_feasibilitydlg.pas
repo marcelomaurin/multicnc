@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, aifeasibilitylog, multiproject_types, multiproject_feasibility;
+  multisuite_controls, multisuite_icons, aifeasibilitylog, multiproject_types, multiproject_feasibility, multiproject_dpi;
 
 type
   { devolve False e o motivo se a IA nao respondeu }
@@ -126,6 +126,7 @@ begin
   SaveButton.OnClick := @SaveClick;
   ClientWidth := 700;
   ClientHeight := FY + 46;
+  PJFitDpi(Self);
   VerdictChange(nil);
 end;
 

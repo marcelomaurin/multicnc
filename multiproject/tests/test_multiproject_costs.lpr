@@ -13,7 +13,8 @@ program test_multiproject_costs;
 
 {$mode objfpc}{$H+}
 
-uses
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, Math, aiprojectduration, aitasktype, aicostmodel,
   multiproject_types, multiproject_document, multiproject_json, multiproject_examples,
   multiproject_estimates, multiproject_bom, multiassembly_types, multiassembly_project;
@@ -166,7 +167,7 @@ begin
     Check(P.SetDurationText(T.Id, '4d', Err), 'duracao 4d: ' + Err);
     Check(Near(Units(P, T.Id, 'Ana'), 0.5, 1E-6), 'Ana a 50%');
     Check(P.TaskWork(T.Id) = 960, 'trabalho continua 16 h');
-    Check(P.UndoDescription = 'Alterar duracao', 'um passo de desfazer: ' + P.UndoDescription);
+    Check(P.UndoDescription = 'Alterar duração', 'um passo de desfazer: ' + P.UndoDescription);
     P.Undo;
     T := P.FindTask('T-0001');
     Check(Near(Units(P, T.Id, 'Ana'), 1, 1E-6) and (T.Duration.Minutes = 960), 'desfazer volta duracao e unidades');
@@ -310,7 +311,7 @@ begin
       ProjectFromJSONText(Q, Text);
       Check(False, 'acumulacao invalida aceita');
     except
-      on E: Exception do Check(Pos('acumulacao', E.Message) > 0, 'acumulacao invalida recusada');
+      on E: Exception do Check(Pos('acumulação', E.Message) > 0, 'acumulacao invalida recusada');
     end;
     Text := StringReplace(ProjectToJSONText(P), '"task_type" : "fixed_units"', '"task_type" : "fixo"', []);
     try
@@ -370,9 +371,9 @@ begin
   R := PJEstimateGCode(tkRouter, TmpDir + 'fabricacao' + PathDelim + 'base.gcode', 0, 0, 0, '');
   Check(R.Ok and (R.Estimate.Source = 'gcode') and (R.Estimate.Minutes >= 13) and (R.Estimate.Minutes <= 20),
     Format('router pelo planejador: ~14 min de corte a 600 mm/min (%d min) %s', [R.Estimate.Minutes, R.Message]));
-  Check(Pos('generico', R.Estimate.Note) > 0, 'sem maquina: aviso do envelope generico');
+  Check(Pos('genérico', R.Estimate.Note) > 0, 'sem maquina: aviso do envelope generico');
   R := PJEstimateGCode(tkRouter, TmpDir + 'nao_existe.gcode', 0, 0, 0, '');
-  Check(not R.Ok and (Pos('nao encontrado', R.Message) > 0), 'G-code ausente');
+  Check(not R.Ok and (Pos('não encontrado', R.Message) > 0), 'G-code ausente');
   Check(PJFindGCodeFor(TmpDir + 'fabricacao' + PathDelim + 'carcaca.mslice') <> '', 'G-code ao lado do .mslice');
   Check(PJFindGCodeFor(TmpDir + 'fabricacao' + PathDelim + 'sem.lart') = '', 'documento sem G-code');
   { pela tarefa do exemplo }
@@ -380,7 +381,7 @@ begin
   try
     BuildMotorExample(P);
     R := PJEstimateTask(P, 'T-0002', ProjFile);
-    Check(not R.Ok and (Pos('impressao', R.Message) > 0), 'peca nao e fabricacao');
+    Check(not R.Ok and (Pos('impressão', R.Message) > 0), 'peca nao e fabricacao');
     R := PJEstimateTask(P, 'T-0010', ProjFile);
     Check(not R.Ok and (Pos('Vincule', R.Message) > 0), 'sem arquivo vinculado');
     T := P.FindTask('T-0010');

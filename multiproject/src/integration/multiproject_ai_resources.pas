@@ -14,12 +14,12 @@ begin
   ID:=AIPlanString(O,'resource_id',True); Name:=AIPlanString(O,'name',True);
   UnitName:=AIPlanString(O,'unit',True);
   if not TryResourceTypeFromName(AIPlanString(O,'kind'),Kind) or (Kind=rtCost) then
-    raise EAIPlanContract.Create('Tipo de recurso IA invalido');
+    raise EAIPlanContract.Create('Tipo de recurso IA inválido');
   V:=O.Find('amount');
-  if (V=nil) or (V.JSONType<>jtNumber) then raise EAIPlanContract.Create('Quantidade de recurso numerica obrigatoria');
+  if (V=nil) or (V.JSONType<>jtNumber) then raise EAIPlanContract.Create('Quantidade de recurso numérica obrigatória');
   Amount:=V.AsFloat;
   if IsNan(Amount) or IsInfinite(Amount) or (Amount<=0) or (Amount>1000000000) then
-    raise EAIPlanContract.Create('Quantidade de recurso invalida');
+    raise EAIPlanContract.Create('Quantidade de recurso inválida');
   Resource:=nil;
   if ID<>'' then
   begin
@@ -32,9 +32,9 @@ begin
   begin
     if Trim(Name)='' then raise EAIPlanContract.Create('Recurso novo sem nome');
     if not (Kind in [rtPerson,rtMaterial]) then
-      raise EAIPlanContract.Create('Maquinas e IA precisam estar cadastradas');
+      raise EAIPlanContract.Create('Máquinas e IA precisam estar cadastradas');
     if (Kind=rtPerson) and (Pos('PAPEL: ',UpperCase(Name))<>1) then
-      raise EAIPlanContract.Create('Novo recurso humano deve ser um papel generico (PAPEL: ...)');
+      raise EAIPlanContract.Create('Novo recurso humano deve ser um papel genérico (PAPEL: ...)');
     Resource:=P.FindResource(Name);
   end;
   if (Kind=rtMaterial) and (UnitName='') then raise EAIPlanContract.Create('Material sem unidade');
@@ -47,7 +47,7 @@ begin
   if Kind<>rtMaterial then
   begin
     if (Amount>1) or ((Resource<>nil) and (Amount>Resource.MaxUnits)) then
-      raise EAIPlanContract.Create('Alocacao excede capacidade: '+Name);
+      raise EAIPlanContract.Create('Alocação excede capacidade: '+Name);
   end;
 end;
 
@@ -58,7 +58,7 @@ begin
   if Requests=nil then Exit;
   if Requests.Count>100 then raise EAIPlanContract.Create('Limite de recursos por tarefa');
   if (Requests.Count>0) and (T.Kind in [tkSummary,tkMilestone]) then
-    raise EAIPlanContract.Create('Atribua recursos somente em tarefas executaveis');
+    raise EAIPlanContract.Create('Atribua recursos somente em tarefas executáveis');
   Seen:=TStringList.Create;
   try
     Seen.CaseSensitive:=False;

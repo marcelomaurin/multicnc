@@ -10,7 +10,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, multiproject_types;
+  multisuite_controls, multisuite_icons, multiproject_types, multiproject_dpi;
 
 type
   TPJNewProjectDialog = class(TForm)
@@ -82,6 +82,7 @@ begin
   CancelButton.SetBounds(436, 262, 120, 34);
   CancelButton.Caption := 'Cancelar';
   CancelButton.OnClick := @CancelClick;
+  PJFitDpi(Self);
 end;
 
 procedure TPJNewProjectDialog.ManualClick(Sender: TObject);

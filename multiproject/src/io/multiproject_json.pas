@@ -317,13 +317,13 @@ begin
       Continue;
     end;
     if A.Items[I].JSONType <> jtObject then
-      raise EPJFormat.CreateFmt('%s: criterio %d invalido', [Where, I + 1]);
+      raise EPJFormat.CreateFmt('%s: critério %d inválido', [Where, I + 1]);
     O := TJSONObject(A.Items[I]);
     Result[I].Id := AIJSONStr(O, 'id', Format('F-%d', [I + 1]));
     Result[I].Text := AIJSONStr(O, 'text');
     S := AIJSONStr(O, 'state', 'pending');
     if not TryCriterionStateFromName(S, Result[I].State) then
-      raise EPJFormat.CreateFmt('%s: estado de criterio desconhecido "%s"', [Where, S]);
+      raise EPJFormat.CreateFmt('%s: estado de critério desconhecido "%s"', [Where, S]);
     Result[I].Evidence := AIJSONStr(O, 'evidence');
   end;
 end;
@@ -356,10 +356,10 @@ begin
       raise EPJFormat.CreateFmt('%s: modo desconhecido "%s"', [Result.Id, S]);
     Result.Duration.Minutes := AIJSONInt64(O, 'duration', 0);
     if Result.Duration.Minutes < 0 then
-      raise EPJFormat.CreateFmt('%s: duracao negativa', [Result.Id]);
+      raise EPJFormat.CreateFmt('%s: duração negativa', [Result.Id]);
     S := AIJSONStr(O, 'duration_unit', 'd');
     if not AITryDurationUnitFromName(S, Result.Duration.DisplayUnit) then
-      raise EPJFormat.CreateFmt('%s: unidade de duracao desconhecida "%s"', [Result.Id, S]);
+      raise EPJFormat.CreateFmt('%s: unidade de duração desconhecida "%s"', [Result.Id, S]);
     Result.Duration.Elapsed := AIJSONBool(O, 'elapsed', False);
     Result.Duration.Estimated := AIJSONBool(O, 'estimated', False);
     Spec := AIJSONObj(O, 'constraint');
@@ -367,7 +367,7 @@ begin
     begin
       S := AIJSONStr(Spec, 'type', 'ASAP');
       if not AITryConstraintFromCode(S, Result.Constraint) then
-        raise EPJFormat.CreateFmt('%s: restricao desconhecida "%s"', [Result.Id, S]);
+        raise EPJFormat.CreateFmt('%s: restrição desconhecida "%s"', [Result.Id, S]);
       Result.ConstraintDate := AIJSONDate(Spec, 'date');
     end;
     Result.Deadline := AIJSONDate(O, 'deadline');
@@ -388,7 +388,7 @@ begin
     if Result.FixedCost < 0 then raise EPJFormat.CreateFmt('%s: custo fixo negativo', [Result.Id]);
     S := AIJSONStr(O, 'fixed_cost_accrual', 'prorated');
     if not AITryCostAccrualFromName(S, Result.FixedCostAccrual) then
-      raise EPJFormat.CreateFmt('%s: acumulacao desconhecida "%s"', [Result.Id, S]);
+      raise EPJFormat.CreateFmt('%s: acumulação desconhecida "%s"', [Result.Id, S]);
     Spec := AIJSONObj(O, 'estimate');
     if Spec <> nil then
     begin
@@ -411,7 +411,7 @@ begin
         for I := 0 to Items.Count - 1 do
         begin
           if Items.Items[I].JSONType <> jtObject then
-            raise EPJFormat.CreateFmt('%s: item %d da especificacao tecnica invalido', [Result.Id, I + 1]);
+            raise EPJFormat.CreateFmt('%s: item %d da especificação técnica inválido', [Result.Id, I + 1]);
           It := TJSONObject(Items.Items[I]);
           Result.AddTechItem(AIJSONStr(It, 'key'), AIJSONStr(It, 'value'), AIJSONStr(It, 'unit'));
         end;
@@ -456,15 +456,15 @@ begin
     Result.FromId := Trim(AIJSONStr(O, 'from'));
     Result.ToId := Trim(AIJSONStr(O, 'to'));
     if (Result.FromId = '') or (Result.ToId = '') then
-      raise EPJFormat.CreateFmt('vinculo %d sem "from"/"to"', [Index + 1]);
+      raise EPJFormat.CreateFmt('vínculo %d sem "from"/"to"', [Index + 1]);
     S := AIJSONStr(O, 'type', 'FS');
     if not AITryLinkTypeFromCode(S, Result.LinkType) then
-      raise EPJFormat.CreateFmt('vinculo %s -> %s: tipo desconhecido "%s"', [Result.FromId, Result.ToId, S]);
+      raise EPJFormat.CreateFmt('vínculo %s -> %s: tipo desconhecido "%s"', [Result.FromId, Result.ToId, S]);
     Result.Lag := AINoLag;
     Result.Lag.Minutes := AIJSONInt64(O, 'lag', 0);
     S := AIJSONStr(O, 'lag_unit', 'd');
     if not AITryDurationUnitFromName(S, Result.Lag.DisplayUnit) then
-      raise EPJFormat.CreateFmt('vinculo %s -> %s: unidade de latencia desconhecida "%s"', [Result.FromId, Result.ToId, S]);
+      raise EPJFormat.CreateFmt('vínculo %s -> %s: unidade de latência desconhecida "%s"', [Result.FromId, Result.ToId, S]);
     Result.Lag.Elapsed := AIJSONBool(O, 'lag_elapsed', False);
     Result.Lag.IsPercent := AIJSONBool(O, 'lag_is_percent', False);
     Result.Lag.Percent := AIJSONInt64(O, 'lag_percent', 0);
@@ -482,7 +482,7 @@ begin
   D := O.Find(K);
   if (D = nil) or (D.JSONType = jtNull) then Exit(Def);
   if D.JSONType <> jtNumber then
-    raise EPJFormat.CreateFmt('%s: "%s" deve ser numero', [Where, K]);
+    raise EPJFormat.CreateFmt('%s: "%s" deve ser número', [Where, K]);
   Result := D.AsFloat;
 end;
 
@@ -498,14 +498,14 @@ begin
     if not TryResourceTypeFromName(S, Result.RType) then
       raise EPJFormat.CreateFmt('%s: tipo de recurso desconhecido "%s"', [Result.Id, S]);
     Result.MaxUnits := JSONNumber(O, 'max_units', 100, Result.Id) / 100;
-    if Result.MaxUnits < 0 then raise EPJFormat.CreateFmt('%s: unidades maximas negativas', [Result.Id]);
+    if Result.MaxUnits < 0 then raise EPJFormat.CreateFmt('%s: unidades máximas negativas', [Result.Id]);
     Result.CalendarName := Trim(AIJSONStr(O, 'calendar'));
     Result.Group := AIJSONStr(O, 'group');
     Result.Role := AIJSONStr(O, 'role');
     Result.Email := AIJSONStr(O, 'email');
     S := AIJSONStr(O, 'machine_type');
     if (S <> '') and not TryMachineTypeFromName(S, Result.MachineType) then
-      raise EPJFormat.CreateFmt('%s: tipo de maquina desconhecido "%s"', [Result.Id, S]);
+      raise EPJFormat.CreateFmt('%s: tipo de máquina desconhecido "%s"', [Result.Id, S]);
     Result.Equipment := AIJSONStr(O, 'equipment');
     Result.MaterialUnit := AIJSONStr(O, 'unit');
     Result.Rate := JSONNumber(O, 'rate', 0, Result.Id);
@@ -527,13 +527,13 @@ begin
     Result.TaskId := Trim(AIJSONStr(O, 'task'));
     Result.ResourceId := Trim(AIJSONStr(O, 'resource'));
     if (Result.TaskId = '') or (Result.ResourceId = '') then
-      raise EPJFormat.CreateFmt('atribuicao %d sem "task"/"resource"', [Index + 1]);
+      raise EPJFormat.CreateFmt('atribuição %d sem "task"/"resource"', [Index + 1]);
     Result.Units := JSONNumber(O, 'units', 100, Result.TaskId) / 100;
     Result.Quantity := JSONNumber(O, 'quantity', 0, Result.TaskId);
     Result.Cost := JSONNumber(O, 'cost', 0, Result.TaskId);
     Result.Source := AIJSONStr(O, 'source');
     if (Result.Units < 0) or (Result.Quantity < 0) or (Result.Cost < 0) then
-      raise EPJFormat.CreateFmt('atribuicao %s/%s com valor negativo', [Result.TaskId, Result.ResourceId]);
+      raise EPJFormat.CreateFmt('atribuição %s/%s com valor negativo', [Result.TaskId, Result.ResourceId]);
     Result.Raw := TJSONObject(O.Clone);
   except
     Result.Free;
@@ -567,15 +567,15 @@ var
 begin
   Fmt := AIJSONStr(Obj, 'format');
   if Fmt <> PJ_FORMAT then
-    raise EPJFormat.CreateFmt('arquivo nao e do MultiProject (format = "%s")', [Fmt]);
+    raise EPJFormat.CreateFmt('arquivo não é do MultiProject (format = "%s")', [Fmt]);
   if Obj.Find('schema_version') = nil then
     raise EPJFormat.Create('arquivo sem "schema_version"');
   Ver := AIJSONInt64(Obj, 'schema_version', 0);
   if Ver > PJ_SCHEMA_VERSION then
-    raise EPJFormat.CreateFmt('arquivo da versao %d do formato; esta versao do MultiProject le ate a %d. ' +
-      'Atualize o programa; o arquivo nao foi alterado.', [Ver, PJ_SCHEMA_VERSION]);
+    raise EPJFormat.CreateFmt('arquivo da versão %d do formato; esta versão do MultiProject lê até a %d. ' +
+      'Atualize o programa; o arquivo não foi alterado.', [Ver, PJ_SCHEMA_VERSION]);
   if Ver < 1 then
-    raise EPJFormat.CreateFmt('schema_version invalido: %d', [Ver]);
+    raise EPJFormat.CreateFmt('schema_version inválido: %d', [Ver]);
 
   NId := AIJSONStr(Obj, 'id');
   NName := AIJSONStr(Obj, 'name');
@@ -639,7 +639,7 @@ begin
       for I := 0 to Arr.Count - 1 do
       begin
         if Arr.Items[I].JSONType <> jtObject then
-          raise EPJFormat.CreateFmt('tarefa %d invalida', [I + 1]);
+          raise EPJFormat.CreateFmt('tarefa %d inválida', [I + 1]);
         TaskObj := TJSONObject(Arr.Items[I]);
         T := TaskFromJSON(TaskObj);
         List.Add(T);
@@ -651,7 +651,7 @@ begin
         while (Stack.Count > 0) and not SameText(Stack[Stack.Count - 1], Par) do
           Stack.Delete(Stack.Count - 1);
         if (Par <> '') and (Stack.Count = 0) then
-          raise EPJFormat.CreateFmt('%s: o pai "%s" precisa vir antes e conter a tarefa (ordem de topicos)', [T.Id, Par]);
+          raise EPJFormat.CreateFmt('%s: o pai "%s" precisa vir antes e conter a tarefa (ordem de tópicos)', [T.Id, Par]);
         T.Level := Stack.Count + 1;
         Stack.Add(T.Id);
         { o contador nunca fica abaixo do maior numero ja usado }
@@ -665,14 +665,14 @@ begin
       for I := 0 to Arr.Count - 1 do
       begin
         if Arr.Items[I].JSONType <> jtObject then
-          raise EPJFormat.CreateFmt('vinculo %d invalido', [I + 1]);
+          raise EPJFormat.CreateFmt('vínculo %d inválido', [I + 1]);
         LinkList.Add(LinkFromJSON(TJSONObject(Arr.Items[I]), I));
       end;
     for I := 0 to LinkList.Count - 1 do
       for Num := I + 1 to LinkList.Count - 1 do
         if SameText(TPJLink(LinkList[I]).FromId, TPJLink(LinkList[Num]).FromId) and
            SameText(TPJLink(LinkList[I]).ToId, TPJLink(LinkList[Num]).ToId) then
-          raise EPJFormat.CreateFmt('vinculo repetido: %s -> %s',
+          raise EPJFormat.CreateFmt('vínculo repetido: %s -> %s',
             [TPJLink(LinkList[I]).FromId, TPJLink(LinkList[I]).ToId]);
     { calendarios: lidos antes de trocar o documento; ausentes = padrao + 24 h }
     Arr := AIJSONArr(Obj, 'calendars');
@@ -682,7 +682,7 @@ begin
       for I := 0 to Arr.Count - 1 do
       begin
         if Arr.Items[I].JSONType <> jtObject then
-          raise EPJFormat.CreateFmt('calendario %d invalido', [I + 1]);
+          raise EPJFormat.CreateFmt('calendário %d inválido', [I + 1]);
         Cal := TAIWorkCalendar.Create;
         CalList.Add(Cal);
         try
@@ -690,10 +690,10 @@ begin
         except
           on E: EAIWorkCalendar do raise EPJFormat.Create(E.Message);
         end;
-        if Trim(Cal.Name) = '' then raise EPJFormat.CreateFmt('calendario %d sem nome', [I + 1]);
+        if Trim(Cal.Name) = '' then raise EPJFormat.CreateFmt('calendário %d sem nome', [I + 1]);
         for K := 0 to CalList.Count - 2 do
           if SameText(TAIWorkCalendar(CalList[K]).Name, Cal.Name) then
-            raise EPJFormat.CreateFmt('calendario repetido: %s', [Cal.Name]);
+            raise EPJFormat.CreateFmt('calendário repetido: %s', [Cal.Name]);
       end;
     end;
 
@@ -703,7 +703,7 @@ begin
       for I := 0 to Arr.Count - 1 do
       begin
         if Arr.Items[I].JSONType <> jtObject then
-          raise EPJFormat.CreateFmt('recurso %d invalido', [I + 1]);
+          raise EPJFormat.CreateFmt('recurso %d inválido', [I + 1]);
         ResList.Add(ResourceFromJSON(TJSONObject(Arr.Items[I]), I));
         for K := 0 to ResList.Count - 2 do
           if SameText(TPJResource(ResList[K]).Id, TPJResource(ResList[ResList.Count - 1]).Id) then
@@ -714,13 +714,13 @@ begin
       for I := 0 to Arr.Count - 1 do
       begin
         if Arr.Items[I].JSONType <> jtObject then
-          raise EPJFormat.CreateFmt('atribuicao %d invalida', [I + 1]);
+          raise EPJFormat.CreateFmt('atribuição %d inválida', [I + 1]);
         AsgList.Add(AssignmentFromJSON(TJSONObject(Arr.Items[I]), I));
       end;
 
     { ciclo, tarefa inexistente ou resumo ligado a subtarefa: recusa o arquivo }
     G := BuildTaskGraphFrom(List, LinkList, GErr);
-    if G = nil then raise EPJFormat.Create('vinculos invalidos: ' + GErr);
+    if G = nil then raise EPJFormat.Create('vínculos inválidos: ' + GErr);
     G.Free;
 
     { os quatro registros sao lidos a parte: se um for recusado, o documento fica como estava }
@@ -833,7 +833,7 @@ end;
 procedure LoadProjectFile(P: TPJProject; const FileName: string);
 begin
   if not FileExists(FileName) then
-    raise EPJError.CreateFmt('arquivo nao encontrado: %s', [FileName]);
+    raise EPJError.CreateFmt('arquivo não encontrado: %s', [FileName]);
   ProjectFromJSONText(P, AIReadTextFile(FileName));
   P.ClearHistory;
   P.MarkSaved;

@@ -31,7 +31,7 @@ begin
   if E = '.zip' then
   begin
     Verified := True;
-    if not LoadResinJob(FileName, Job, Err) then begin Msg := 'Pacote de resina invalido: ' + Err; Exit; end;
+    if not LoadResinJob(FileName, Job, Err) then begin Msg := 'Pacote de resina inválido: ' + Err; Exit; end;
     K := -1;
     for I := 0 to RESIN_MODEL_COUNT - 1 do
       if (Job.MachineCode <> '') and SameText(RESIN_MODELS[I].Code, Job.MachineCode) then begin K := I; Break; end;
@@ -39,7 +39,7 @@ begin
     begin
       Result := Job.Layers > 0;
       if Result then
-        Msg := Format('Pacote de resina com %d camadas; impressora "%s" fora do catalogo (confira no MultiCNC)',
+        Msg := Format('Pacote de resina com %d camadas; impressora "%s" fora do catálogo (confira no MultiCNC)',
           [Job.Layers, Job.MachineCode])
       else Msg := 'Pacote de resina sem camadas';
       Exit;
@@ -48,7 +48,7 @@ begin
     Errors := TStringList.Create; Warnings := TStringList.Create;
     try
       CheckResinJob(Job, M, Errors, Warnings);
-      if Errors.Count > 0 then begin Msg := 'Pacote nao confere com a ' + M.Model + ': ' + Errors[0]; Exit; end;
+      if Errors.Count > 0 then begin Msg := 'Pacote não confere com a ' + M.Model + ': ' + Errors[0]; Exit; end;
     finally
       Errors.Free; Warnings.Free;
     end;
@@ -73,7 +73,7 @@ begin
     Exit;
   end;
   Result := True;
-  Msg := 'Arquivo nativo de resina anexado; o conteudo nao e verificado pelo MultiProject';
+  Msg := 'Arquivo nativo de resina anexado; o conteúdo não é verificado pelo MultiProject';
 end;
 function HasNonempty(const Pattern: string): Boolean;
 var S: TSearchRec;
@@ -140,23 +140,23 @@ begin
     IDs.CaseSensitive := True;
     if K = tkAssembly then
     begin
-      Msg := 'Montagem invalida: versao, componentes ou referencias';
+      Msg := 'Montagem inválida: versão, componentes ou referências';
       if O.Get('schema_version', '') <> '1.0' then Exit;
       if not CheckObjects(O, 'components', IDs) then Exit;
       if not CheckReferences(O, 'wires', 'from_component', 'to_component', IDs) then Exit;
       if not CheckReferences(O, 'relations', 'a', 'b', IDs) then Exit;
-      Msg := 'Estrutura da montagem conferida; aprovacao de engenharia depende da revisao';
+      Msg := 'Estrutura da montagem conferida; aprovação de engenharia depende da revisão';
     end
     else
     begin
-      Msg := 'Estudo invalido: formato, pecas ou configuracao de fisica';
+      Msg := 'Estudo inválido: formato, peças ou configuração de física';
       if (O.Get('app', '') <> 'MultiPhysics') or (O.Get('format', 0) <> 1) then Exit;
       if not CheckObjects(O, 'parts', IDs) then Exit;
       if not CheckReferences(O, 'boundary_conditions', 'part', '', IDs) then Exit;
       D := O.Find('settings');
       if not (D is TJSONObject) then Exit;
       if not NonemptyArray(TJSONObject(D), 'physics') then Exit;
-      Msg := 'Estrutura do estudo conferida; resultado do solver exige evidencia no criterio de aceite';
+      Msg := 'Estrutura do estudo conferida; resultado do solver exige evidência no critério de aceite';
     end;
     Result := True;
   finally IDs.Free; end;
@@ -167,7 +167,7 @@ var L, Errors: TStringList; J: TJSONData; H: TSuiteGCodeHeader; B: TSuiteBounds;
     Expected, Folder, Base: string; I: Integer; PCB: TMPDocument; Issues: TMPDrcIssues;
     CAD: TCadDocument; RB: TCadRebuilder; Info: TPJKindInfo;
 begin
-  Result := False; Verified := False; Msg := 'Arquivo nao encontrado';
+  Result := False; Verified := False; Msg := 'Arquivo não encontrado';
   if not FileExists(FileName) then Exit;
   if (K = tkPrint3D) and IsResinArtifact(FileName) then
   begin
@@ -186,7 +186,7 @@ begin
       begin
         Verified := True;
         if not Info.Fabrication then begin Msg := 'Este tipo exige o documento da ferramenta'; Exit; end;
-        if not SuiteParseHeader(L, H, B) then begin Msg := 'Cabecalho MS ausente ou invalido'; Exit; end;
+        if not SuiteParseHeader(L, H, B) then begin Msg := 'Cabeçalho MS ausente ou inválido'; Exit; end;
         Expected := '';
         case K of
           tkPrint3D: Expected := 'printer3d';
@@ -195,12 +195,12 @@ begin
         end;
         if ((Expected <> '') and (H.Machine <> Expected)) or
           ((K = tkPCBFab) and (H.Machine <> 'laser') and (H.Machine <> 'router')) then
-        begin Msg := 'MS-MACHINE incompativel com a tarefa: ' + H.Machine; Exit; end;
+        begin Msg := 'MS-MACHINE incompatível com a tarefa: ' + H.Machine; Exit; end;
         if not SuiteCheckGCode(L, Errors, H.Machine = 'printer3d') then begin Msg := Errors.Text; Exit; end;
         Result := True; Msg := 'G-code e MS-MACHINE conferidos'; Exit;
       end;
       if Info.HasTool and not SameText(ExtractFileExt(FileName), Info.Extension) then
-      begin Msg := 'Extensao incompativel: esperado ' + Info.Extension; Exit; end;
+      begin Msg := 'Extensão incompatível: esperado ' + Info.Extension; Exit; end;
       if K=tkLathe then
       begin
         Verified:=True;
@@ -218,11 +218,11 @@ begin
           if not CAD.LoadFromFile(FileName, Msg) then Exit;
           RB := TCadRebuilder.Create(CAD);
           try
-            if RB.Rebuild <> 0 then begin Msg := 'Falha ao reconstruir a peca'; Exit; end;
-            if RB.BodyCount < 1 then begin Msg := 'Peca sem corpo solido'; Exit; end;
+            if RB.Rebuild <> 0 then begin Msg := 'Falha ao reconstruir a peça'; Exit; end;
+            if RB.BodyCount < 1 then begin Msg := 'Peça sem corpo sólido'; Exit; end;
           finally RB.Free; end;
         finally CAD.Free; end;
-        Result := True; Msg := 'Peca reconstruida com corpo solido';
+        Result := True; Msg := 'Peça reconstruída com corpo sólido';
       end
       else if K = tkElectronics then
       begin
@@ -249,9 +249,9 @@ begin
       else if Info.Fabrication then
       begin
         Result := True;
-        Msg := 'Documento de preparacao; vincule o G-code exportado para verificar a fabricacao';
+        Msg := 'Documento de preparação; vincule o G-code exportado para verificar a fabricação';
       end
-      else begin Result := True; Msg := 'Nao verificado: verificador especifico ainda indisponivel'; end;
+      else begin Result := True; Msg := 'Não verificado: verificador específico ainda indisponível'; end;
     except on E: Exception do begin Result := False; Msg := E.Message; end; end;
   finally J.Free; Errors.Free; L.Free; end;
 end;

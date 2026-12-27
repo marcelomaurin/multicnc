@@ -28,26 +28,26 @@ uses multiproject_rules;
 procedure BuildMotorSeed(P: TPJProject);
 var T: TPJTask; R: TPJResource;
 begin
-  P.Clear; P.Id:='P-MOTOR-DC'; P.Name:='Motor DC didatico';
+  P.Clear; P.Id:='P-MOTOR-DC'; P.Name:='Motor DC didático';
   P.ObjectiveShort:='Construir um motor DC escovado de 12 V para aula';
-  P.ObjectiveLong:='Carcaca impressa, eixo torneado, base MDF com logo e driver ponte H.';
+  P.ObjectiveLong:='Carcaça impressa, eixo torneado, base MDF com logo e driver ponte H.';
   SetLength(P.ObjectiveSuccess,1); P.ObjectiveSuccess[0].Id:='OK-1';
   P.ObjectiveSuccess[0].Text:='3000 rpm +/- 10% a 12 V sem carga';
   P.ObjectiveSuccess[0].State:=csPending;
   P.StartDate:=EncodeDate(2026,10,26)+EncodeTime(8,0,0,0);
-  T:=P.AddTask('',tkPart,'Carcaca do estator','Carcaca que fixa os imas'); T.Process:=prPrint3D;
+  T:=P.AddTask('',tkPart,'Carcaça do estator','Carcaça que fixa os ímãs'); T.Process:=prPrint3D;
   T.AddTechItem('material','PETG',''); T.AddTechItem('diametro_externo','60','mm');
   T.AddTechItem('temperatura','60','C'); T.AddTechItem('carga','5','N');
   T.AddCriterion('F-1','Suporta 60 C sem deformar');
-  T:=P.AddTask('',tkPart,'Eixo do rotor','Eixo de aco 5 mm'); T.Process:=prLathe;
-  T.AddTechItem('material','aco 1045',''); T.AddTechItem('diametro','5','mm');
+  T:=P.AddTask('',tkPart,'Eixo do rotor','Eixo de aço 5 mm'); T.Process:=prLathe;
+  T.AddTechItem('material','aço 1045',''); T.AddTechItem('diametro','5','mm');
   T.AddTechItem('comprimento','80','mm'); T.AddTechItem('rotacao','3000','rpm');
   T.AddTechItem('operacoes','Facear;Desbastar;Acabar;Chanfrar;Conferir cotas','');
-  T:=P.AddTask('',tkPart,'Base em MDF','Base de fixacao do motor'); T.Process:=prLaserCut;
+  T:=P.AddTask('',tkPart,'Base em MDF','Base de fixação do motor'); T.Process:=prLaserCut;
   T.AddTechItem('espessura','3','mm'); T.AddTechItem('gravacao','logo','');
   T:=P.AddTask('',tkElectronics,'Driver ponte H','Placa de acionamento do motor');
   T.AddTechItem('tensao','12','V'); T.AddTechItem('corrente','2','A');
-  T.AddCriterion('F-1','Inverte o sentido de rotacao pelo sinal DIR');
+  T.AddCriterion('F-1','Inverte o sentido de rotação pelo sinal DIR');
   R:=P.AddResource('Ender-3',rtMachine); R.MachineType:=pmPrinter3D; R.CalendarName:=PJ_CAL_24H;
   R:=P.AddResource('Laser 10 W',rtMachine); R.MachineType:=pmLaser;
   R:=P.AddResource('Torno',rtMachine); R.MachineType:=pmLathe;
@@ -140,12 +140,12 @@ var T: TPJTask;
 begin
   P.Clear;
   P.Id := 'P-2026-0001';
-  P.Name := 'Motor DC didatico';
+  P.Name := 'Motor DC didático';
   P.Revision := 'A';
   P.ObjectiveShort := 'Construir um motor DC escovado de 12 V para aula';
-  P.ObjectiveLong := 'Motor com carcaca impressa, eixo torneado, base em MDF cortada a laser ' +
-    'com o logo gravado e driver ponte H proprio.';
-  P.ObjectiveScope := 'Uma unidade funcional e o dossie de fabricacao.';
+  P.ObjectiveLong := 'Motor com carcaça impressa, eixo torneado, base em MDF cortada a laser ' +
+    'com o logo gravado e driver ponte H próprio.';
+  P.ObjectiveScope := 'Uma unidade funcional e o dossiê de fabricação.';
   SetLength(P.ObjectiveSuccess, 1);
   P.ObjectiveSuccess[0].Id := 'OK-1';
   P.ObjectiveSuccess[0].Text := '3000 rpm +/- 10% a 12 V sem carga';
@@ -153,38 +153,38 @@ begin
   P.StartDate := EncodeDate(2026, 10, 26) + EncodeTime(8, 0, 0, 0);
   P.ResetCalendars;
 
-  Pj := Add('', tkSummary, 'Projeto', 'Pecas e placa do motor', '0d');
-  T := Add(Pj.Id, tkPart, 'Carcaca do estator', 'Carcaca que fixa os imas', '1d', prPrint3D);
+  Pj := Add('', tkSummary, 'Projeto', 'Peças e placa do motor', '0d');
+  T := Add(Pj.Id, tkPart, 'Carcaça do estator', 'Carcaça que fixa os ímãs', '1d', prPrint3D);
   T.AddTechItem('material', 'PETG', '');
   T.AddTechItem('diametro_externo', '60', 'mm');
   T.TechText := 'Encaixe H7 para o rolamento 608.';
   T.AddCriterion('F-1', 'Suporta 60 C sem deformar');
-  T := Add(Pj.Id, tkPart, 'Eixo do rotor', 'Eixo de aco 5 mm', '4h', prLathe);
-  T.AddTechItem('material', 'aco 1045', '');
+  T := Add(Pj.Id, tkPart, 'Eixo do rotor', 'Eixo de aço 5 mm', '4h', prLathe);
+  T.AddTechItem('material', 'aço 1045', '');
   T.AddTechItem('diametro', '5', 'mm');
-  T := Add(Pj.Id, tkPart, 'Base em MDF', 'Base de fixacao do motor', '4h', prLaserCut);
+  T := Add(Pj.Id, tkPart, 'Base em MDF', 'Base de fixação do motor', '4h', prLaserCut);
   T.AddTechItem('espessura', '3', 'mm');
   T := Add(Pj.Id, tkElectronics, 'Driver ponte H', 'Placa de acionamento do motor', '2d');
   T.AddTechItem('tensao', '12', 'V');
   T.AddTechItem('corrente', '2', 'A');
-  T.AddCriterion('F-1', 'Inverte o sentido de rotacao pelo sinal DIR');
+  T.AddCriterion('F-1', 'Inverte o sentido de rotação pelo sinal DIR');
 
-  Add('', tkAssembly, 'Montagem virtual', 'Unir as pecas e a placa no MultiAssembly', '1d');
-  T := Add('', tkValidation, 'Validacao', 'Estudo termico e estrutural no MultiPhysics', '1d');
-  T.AddCriterion('F-1', 'Temperatura da carcaca abaixo de 60 C a 2 A');
-  Add('', tkMilestone, 'Liberado para fabricacao', 'Validacao aprovada', '0d');
+  Add('', tkAssembly, 'Montagem virtual', 'Unir as peças e a placa no MultiAssembly', '1d');
+  T := Add('', tkValidation, 'Validação', 'Estudo térmico e estrutural no MultiPhysics', '1d');
+  T.AddCriterion('F-1', 'Temperatura da carcaça abaixo de 60 C a 2 A');
+  Add('', tkMilestone, 'Liberado para fabricação', 'Validação aprovada', '0d');
 
-  Fab := Add('', tkSummary, 'Fabricacao', 'Pecas e placa fabricadas', '0d');
-  Add(Fab.Id, tkPrint3D, 'Imprimir carcaca', 'PETG na Ender-3', '14eh');
+  Fab := Add('', tkSummary, 'Fabricação', 'Peças e placa fabricadas', '0d');
+  Add(Fab.Id, tkPrint3D, 'Imprimir carcaça', 'PETG na Ender-3', '14eh');
   Add(Fab.Id, tkLathe, 'Tornear eixo', 'Folha de processo do eixo', '4h');
   Add(Fab.Id, tkLaserCut, 'Cortar base', 'MDF 3 mm no laser', '2h');
   Add(Fab.Id, tkLaserArt, 'Gravar logo', 'Logo na base de MDF', '1h');
   Add(Fab.Id, tkPCBFab, 'Fabricar placa', 'Driver no LaserPCB', '4h');
 
-  Add('', tkPhysicalAssembly, 'Montagem fisica', 'Montar o motor pelo manual', '4h');
-  T := Add('', tkFunctionalTest, 'Teste funcional', 'Medir rotacao e corrente', '2h');
+  Add('', tkPhysicalAssembly, 'Montagem física', 'Montar o motor pelo manual', '4h');
+  T := Add('', tkFunctionalTest, 'Teste funcional', 'Medir rotação e corrente', '2h');
   T.AddCriterion('OK-1', '3000 rpm +/- 10% a 12 V sem carga');
-  Fim := Add('', tkMilestone, 'Objetivo concluido', 'Motor funcionando', '0d');
+  Fim := Add('', tkMilestone, 'Objetivo concluído', 'Motor funcionando', '0d');
 
   { IDs: T-0001 Projeto; T-0002..T-0005 pecas e placa; T-0006 montagem;
     T-0007 validacao; M-0008 liberado; T-0009 Fabricacao; T-0010..T-0014
@@ -198,9 +198,9 @@ begin
   L('T-0015', 'T-0016', False); L('T-0016', Fim.Id, False);
 
   { equipe e oficina: R-001..R-008 }
-  Res('Ana', rtPerson, 'Projetista mecanica').Email := 'ana@oficina.local';
-  Res('Bruno', rtPerson, 'Eletronica').Email := 'bruno@oficina.local';
-  Res('Carla', rtPerson, 'Fabricacao').Email := 'carla@oficina.local';
+  Res('Ana', rtPerson, 'Projetista mecânica').Email := 'ana@oficina.local';
+  Res('Bruno', rtPerson, 'Eletrônica').Email := 'bruno@oficina.local';
+  Res('Carla', rtPerson, 'Fabricação').Email := 'carla@oficina.local';
   Res('Ender-3', rtMachine, '', pmPrinter3D, PJ_CAL_24H).Equipment := 'Ender-3';
   Res('Laser 10 W', rtMachine, '', pmLaser).Equipment := 'Laser 10 W';
   Res('Torno', rtMachine, '', pmLathe);

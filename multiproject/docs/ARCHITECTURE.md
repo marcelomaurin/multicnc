@@ -402,3 +402,7 @@ A cópia transacional usa o mesmo serializador do documento, preservando campos 
 
 Os exemplos são construídos pelo motor de regras em `multiproject/tools/generate_examples.lpr`.
 Ao distribuir ou instanciar um modelo, resultados, aprovações e arquivos de entrega são limpos.
+
+## Escala do Windows
+
+`src/view/multiproject_dpi.pas`: as telas são montadas em código com medidas de 100%. `PJFitDpi` no fim do construtor amplia a janela e o conteúdo; `PJPx` converte medidas calculadas depois. Toda janela nova precisa das duas. `PJButtonNeeds`, em `multiproject_main.pas`, diz a largura que um botão precisa para mostrar o texto inteiro.

@@ -31,7 +31,7 @@ function PJShowAdvice(AOwner: TComponent; const Title, Text: string; HasUpdates,
 
 implementation
 
-uses multiproject_ai_assist;
+uses multiproject_ai_assist, multiproject_dpi;
 
 const
   APP_CONFIG = 'MultiProject';
@@ -83,20 +83,21 @@ begin
     end;
   if FProvider.ItemIndex < 0 then FProvider.ItemIndex := 0;
   Inc(Y, 38);
-  FEndpoint := Field('Endereco (opcional)', LLM.Endpoint, 'vazio = padrao do provedor; ex. http://127.0.0.1:8080/v1/chat/completions');
+  FEndpoint := Field('Endereço (opcional)', LLM.Endpoint, 'vazio = padrão do provedor; ex. http://127.0.0.1:8080/v1/chat/completions');
   FModel := Field('Modelo', LLM.Model, 'ex. gpt-4o-mini, claude-sonnet, qwen2.5-14b');
   FToken := Field('Chave da API', LLM.Token, 'vazio para modelo local');
   FToken.PasswordChar := '*';
   FTimeout := Field('Tempo limite (s)', IntToStr(Max(10, LLM.Timeout div 1000)), '120');
   FStatus := TLabel.Create(Self); FStatus.Parent := Self; FStatus.SetBounds(12, Y, 518, 50);
   FStatus.WordWrap := True; FStatus.AutoSize := False;
-  FStatus.Caption := 'A configuracao e a chave ficam no seu computador, na pasta de configuracao do MultiProject.';
+  FStatus.Caption := 'A configuração e a chave ficam no seu computador, na pasta de configuração do MultiProject.';
   B := TButton.Create(Self); B.Parent := Self; B.SetBounds(12, 282, 120, 32); B.Caption := 'Testar';
   B.OnClick := @TestClick;
   B := TButton.Create(Self); B.Parent := Self; B.SetBounds(300, 282, 110, 32); B.Caption := 'Salvar';
   B.ModalResult := mrOK; B.Default := True;
   B := TButton.Create(Self); B.Parent := Self; B.SetBounds(420, 282, 110, 32); B.Caption := 'Cancelar';
   B.ModalResult := mrCancel; B.Cancel := True;
+  PJFitDpi(Self);
 end;
 
 function TPJAIConfigDialog.Apply(LLM: TAIUnifiedLLM): Boolean;
@@ -147,7 +148,7 @@ begin
         if D.ShowModal <> mrOK then Exit;
       until D.Apply(LLM);
       Result := LLM.SaveConfigToAppData(APP_CONFIG);
-      if not Result then MessageDlg('IA', 'Nao foi possivel gravar a configuracao.', mtError, [mbOK], 0);
+      if not Result then MessageDlg('IA', 'Não foi possível gravar a configuração.', mtError, [mbOK], 0);
     finally
       D.Free;
     end;
@@ -172,7 +173,7 @@ begin
   begin
     if (AOwner = nil) or not PJConfigureAI(AOwner) then
     begin
-      Why := 'IA nao configurada';
+      Why := 'IA não configurada';
       FreeAndNil(LLM);
       Exit;
     end;
@@ -180,7 +181,7 @@ begin
   end;
   if Pos('antigravity', LowerCase(AILLMProviderKindName(LLM.ProviderKind))) > 0 then
   begin
-    Why := 'Provedor de agente de linha de comando nao serve para planejar';
+    Why := 'Provedor de agente de linha de comando não serve para planejar';
     FreeAndNil(LLM);
     Exit;
   end;
@@ -231,12 +232,13 @@ begin
     CU := TCheckBox.Create(F); CU.Parent := Bottom; CU.SetBounds(12, 6, 600, 24);
     CU.Caption := 'Aplicar os prazos sugeridos (Ctrl+Z desfaz)'; CU.Visible := HasUpdates;
     CP := TCheckBox.Create(F); CP.Parent := Bottom; CP.SetBounds(12, 32, 600, 24);
-    CP.Caption := 'Trazer as tarefas novas como sugestoes (aceite ou recuse na lateral)'; CP.Visible := HasPlan;
+    CP.Caption := 'Trazer as tarefas novas como sugestões (aceite ou recuse na lateral)'; CP.Visible := HasPlan;
     CP.Checked := HasPlan;
     B := TButton.Create(F); B.Parent := Bottom; B.SetBounds(400, 58, 110, 30); B.Caption := 'OK';
     B.ModalResult := mrOK; B.Default := True;
     B := TButton.Create(F); B.Parent := Bottom; B.SetBounds(516, 58, 110, 30); B.Caption := 'Fechar';
     B.ModalResult := mrCancel; B.Cancel := True;
+    PJFitDpi(F);
     Result := F.ShowModal = mrOK;
     if Result then
     begin

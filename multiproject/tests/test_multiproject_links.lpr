@@ -1,6 +1,8 @@
 program test_multiproject_links;
 {$mode objfpc}{$H+}
-uses Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
+  Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_document, multiproject_json, multiproject_states,
   multiproject_kinds, multiproject_artifacts, multiproject_checks,
   multiproject_taskctx, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher, multisuite_taskrefs,

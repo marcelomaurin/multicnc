@@ -149,7 +149,7 @@ end;
 
 function TPJSchedule.GetResult(I: Integer): TAICPMResult;
 begin
-  if not FValid then raise EPJError.Create('cronograma nao calculado: ' + FError);
+  if not FValid then raise EPJError.Create('cronograma não calculado: ' + FError);
   Result := FResults[I];
 end;
 
@@ -205,7 +205,7 @@ begin
   if T.CalendarName <> '' then
   begin
     Result := P.IndexOfCalendar(T.CalendarName);
-    if Result < 0 then Err := Format('%s usa o calendario inexistente "%s"', [T.Id, T.CalendarName]);
+    if Result < 0 then Err := Format('%s usa o calendário inexistente "%s"', [T.Id, T.CalendarName]);
     Exit;
   end;
   Result := -1;
@@ -217,7 +217,7 @@ begin
     if (Res.RType = rtMachine) and (Res.CalendarName <> '') then
     begin
       Result := P.IndexOfCalendar(Res.CalendarName);
-      if Result < 0 then Err := Format('%s usa o calendario inexistente "%s"', [Res.Name, Res.CalendarName]);
+      if Result < 0 then Err := Format('%s usa o calendário inexistente "%s"', [Res.Name, Res.CalendarName]);
       Exit;
     end;
   end;
@@ -332,7 +332,7 @@ begin
       if not PJFillScheduler(FProject, Sc, G, FError) then Exit(False);
       Sc.Run;
     except
-      on E: EAIWorkCalendar do begin FError := 'calendario: ' + E.Message; Exit(False); end;
+      on E: EAIWorkCalendar do begin FError := 'calendário: ' + E.Message; Exit(False); end;
       on E: EAICPMScheduler do begin FError := E.Message; Exit(False); end;
     end;
     SetLength(FResults, Sc.TaskCount);

@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, multiproject_analyst;
+  multisuite_controls, multisuite_icons, multiproject_analyst, multiproject_dpi;
 
 type
   TPJAnalystSend = function(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean of object;
@@ -104,6 +104,7 @@ begin
   SendButton.SetLook(sbsSolid, clSuitePrimary, sikWand);
   CloseButton := AddButton('Fechar', 770, 548, 110, sikSave, @CloseClick);
   CloseButton.ClearIcon;
+  PJFitDpi(Self);
   ActiveControl := Input;
 end;
 

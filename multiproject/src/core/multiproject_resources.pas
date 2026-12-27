@@ -91,7 +91,7 @@ begin
       for I := 0 to Lv.UnresolvedCount - 1 do Result.Unresolved.Add(Lv.Unresolved[I]);
       Result.FinishAfter := Sc.ProjectFinish;
     except
-      on E: EAIWorkCalendar do begin Result.Error := 'calendario: ' + E.Message; Exit; end;
+      on E: EAIWorkCalendar do begin Result.Error := 'calendário: ' + E.Message; Exit; end;
       on E: EAICPMScheduler do begin Result.Error := E.Message; Exit; end;
     end;
     { grava os atrasos num passo so }
@@ -131,17 +131,17 @@ end;
 
 function LevelSummary(const R: TPJLevelResult): string;
 begin
-  if R.Error <> '' then Exit('Nao foi possivel nivelar: ' + R.Error);
+  if R.Error <> '' then Exit('Não foi possível nivelar: ' + R.Error);
   if R.Moved = 0 then Result := 'Nenhuma tarefa precisou mudar'
   else if R.Moved = 1 then Result := '1 tarefa atrasada'
   else Result := Format('%d tarefas atrasadas', [R.Moved]);
   if (R.FinishAfter > R.FinishBefore + 0.5 / 1440) then
-    Result := Result + Format('; termino passa de %s para %s',
+    Result := Result + Format('; término passa de %s para %s',
       [FormatDateTime('dd"/"mm hh":"nn', R.FinishBefore), FormatDateTime('dd"/"mm hh":"nn', R.FinishAfter)]);
   if R.Unresolved.Count > 0 then
-    Result := Result + Format('; %d conflito(s) sem solucao', [R.Unresolved.Count])
+    Result := Result + Format('; %d conflito(s) sem solução', [R.Unresolved.Count])
   else
-    Result := Result + '; sem superalocacao';
+    Result := Result + '; sem superalocação';
 end;
 
 function MapMachine(K: TMachineType): TPJMachineType;
@@ -170,7 +170,7 @@ begin
   if AFileName <> '' then FileName := AFileName else FileName := EquipmentFileName;
   if not FileExists(FileName) then
   begin
-    Err := 'cadastro de maquinas do MultiCNC nao encontrado: ' + FileName;
+    Err := 'cadastro de máquinas do MultiCNC não encontrado: ' + FileName;
     Exit(False);
   end;
   Store := TEquipmentStore.Create(FileName);
@@ -180,16 +180,16 @@ begin
     except
       on Ex: Exception do
       begin
-        Err := 'cadastro de maquinas do MultiCNC invalido: ' + Ex.Message;
+        Err := 'cadastro de máquinas do MultiCNC inválido: ' + Ex.Message;
         Exit(False);
       end;
     end;
     if Store.Count = 0 then
     begin
-      Err := 'o cadastro do MultiCNC nao tem maquinas';
+      Err := 'o cadastro do MultiCNC não tem máquinas';
       Exit(False);
     end;
-    P.BeginChange('Importar maquinas do MultiCNC');
+    P.BeginChange('Importar máquinas do MultiCNC');
     try
       for I := 0 to Store.Count - 1 do
       begin

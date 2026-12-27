@@ -14,7 +14,7 @@ function PJPGChooseProject(AOwner: TComponent;
 implementation
 
 uses
-  Forms, Controls, StdCtrls, Dialogs;
+  Forms, Controls, StdCtrls, Dialogs, multiproject_dpi;
 
 function PJPGChooseProject(AOwner: TComponent;
   const Projects: TPJStoredProjects; out AIndex: Integer): Boolean;
@@ -60,6 +60,7 @@ begin
     CancelBtn.Caption := 'Cancelar';
     CancelBtn.Cancel := True;
     CancelBtn.ModalResult := mrCancel;
+    PJFitDpi(F);
     if F.ShowModal = mrOK then
     begin
       AIndex := L.ItemIndex;

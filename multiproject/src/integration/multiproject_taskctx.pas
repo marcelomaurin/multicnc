@@ -16,7 +16,7 @@ begin
   if T.Raw <> nil then
   begin
     J := T.Raw.Find('attachments');
-    if (J <> nil) and not (J is TJSONArray) then raise Exception.Create('Lista de anexos invalida');
+    if (J <> nil) and not (J is TJSONArray) then raise Exception.Create('Lista de anexos inválida');
     A := TJSONArray(J);
     if A <> nil then for I := 0 to A.Count-1 do
       if (A.Items[I].JSONType = jtString) and SameText(A.Strings[I], S) then Exit;

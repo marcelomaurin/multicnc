@@ -85,7 +85,7 @@ lazbuild --ws=nogui multiproject/tests/test_multiproject_ai_http.lpi
 python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ai_http
 ```
 
-Referência de 27/12/2026, no Linux: tela 160 verificações, regras na tela 34, estados 132, núcleo 112, custos 154, grafo 88, vínculos 86, recursos 116, regras 145, cronograma 82, IA 24. Nenhum desses números pode cair. `test_multiproject_toolctx`, que abre o MultiCAD e o MakePCB, travou no Linux por causa ainda desconhecida.
+Referência depois da MA00 (27/12/2026), no Linux: tela 187 verificações, regras na tela 34, ferramentas (`test_multiproject_toolctx`) 7, estados 132, núcleo 112, custos 154, grafo 88, vínculos 86, recursos 116, regras 145, cronograma 82, IA 24. Nenhum desses números pode cair. Para testar a escala de 150%, use `-s '-screen 0 2100x1400x24 -dpi 144'`.
 
 ## Como testar a experiência
 

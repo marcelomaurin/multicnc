@@ -102,7 +102,7 @@ begin
           Result := True;
           if T.State in [tsReview, tsDone] then T.State := tsReview;
           InvalidateCriteria(T);
-          Warnings := Warnings + T.Id + ': arquivo alterado ou invalido; revisar sucessoras. Cadeia: ' +
+          Warnings := Warnings + T.Id + ': arquivo alterado ou inválido; revisar sucessoras. Cadeia: ' +
             InvalidateConsumers(P, T.Id) + LineEnding;
         end;
         Status := 'none';
@@ -147,21 +147,21 @@ begin
             begin
               T.State := tsDone;
               if (T.Artifact.Status = 'valid') then T.Artifact.Status := 'ready';
-              Warnings := Warnings + T.Id + ': concluida pela maquina ' + Run.Machine + '.' + LineEnding;
+              Warnings := Warnings + T.Id + ': concluída pela máquina ' + Run.Machine + '.' + LineEnding;
             end
             else
-              Warnings := Warnings + T.Id + ': a maquina terminou, mas a tarefa ainda nao pode ser concluida: ' +
+              Warnings := Warnings + T.Id + ': a máquina terminou, mas a tarefa ainda não pode ser concluída: ' +
                 Why + LineEnding;
           end
           else if (Run.Status = 'sent') and (T.State in [tsPlanned, tsOutdated]) then
           begin
             if CanSetState(P, T.Id, tsInProgress, Why) then T.State := tsInProgress;
-            Warnings := Warnings + T.Id + ': arquivo entregue a impressora; conclua quando a impressao terminar.' +
+            Warnings := Warnings + T.Id + ': arquivo entregue à impressora; conclua quando a impressão terminar.' +
               LineEnding;
           end
           else if (Run.Status = 'failed') or (Run.Status = 'stopped') then
-            Warnings := Warnings + T.Id + ': execucao ' + IfThen(Run.Status = 'failed', 'com erro', 'parada') +
-              ' na maquina ' + Run.Machine + ': ' + Run.Message + LineEnding;
+            Warnings := Warnings + T.Id + ': execução ' + IfThen(Run.Status = 'failed', 'com erro', 'parada') +
+              ' na máquina ' + Run.Machine + ': ' + Run.Message + LineEnding;
         end;
       end;
     end;

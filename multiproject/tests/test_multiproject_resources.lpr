@@ -7,7 +7,8 @@ program test_multiproject_resources;
 
 {$mode objfpc}{$H+}
 
-uses
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, fpjson, jsonparser, aiprojectduration, aitaskgraph, aiworkcalendar,
   aicpmscheduler, airesourceload, multiproject_types, multiproject_document,
   multiproject_json, multiproject_schedule, multiproject_resources, multiproject_examples;
@@ -64,7 +65,7 @@ begin
     Check(Length(P.AssignmentsOfResource('R-001')) = 5, 'cinco tarefas da Ana');
     Issues := P.Validate;
     Check(ErrorCount(Issues) = 0, 'exemplo sem erros' + IssuesText(Issues));
-    Check(not HasIssue(Issues, 'sem maquina', svWarning), 'toda fabricacao tem maquina');
+    Check(not HasIssue(Issues, 'sem máquina', svWarning), 'toda fabricacao tem maquina');
     { o cronograma nao muda com os recursos: mesmo termino da fase 3 }
     Check(S.Compute, 'cronograma: ' + S.Error);
     Check(FormatDateTime('dd"/"mm"/"yyyy hh":"nn', S.ProjectFinish) = '03/11/2026 10:00',
@@ -107,8 +108,8 @@ begin
       Check(R.Ok and (R.Unresolved.Count = 0), 'nivelamento resolve todos os conflitos');
       Check(R.Moved >= 3, Format('tarefas atrasadas (%d)', [R.Moved]));
       Check(SameText(P.UndoDescription, 'Nivelar recursos'), 'um passo de desfazer: ' + P.UndoDescription);
-      Check(Pos('sem superalocacao', LevelSummary(R)) > 0, 'resumo: ' + LevelSummary(R));
-      Check(Pos('termino passa de', LevelSummary(R)) > 0, 'resumo diz o novo termino');
+      Check(Pos('sem superalocação', LevelSummary(R)) > 0, 'resumo: ' + LevelSummary(R));
+      Check(Pos('término passa de', LevelSummary(R)) > 0, 'resumo diz o novo termino');
     finally
       R.Unresolved.Free;
     end;
@@ -167,7 +168,7 @@ begin
       S.Compute;
       Check(Abs(S.ProjectFinish - Finish0) < 1 / 1440, 'nivelar dentro da margem mantem o termino');
       Check(R.Unresolved.Count > 0, 'dentro da margem sobram conflitos');
-      Check(Pos('sem solucao', LevelSummary(R)) > 0, 'resumo com conflitos restantes');
+      Check(Pos('sem solução', LevelSummary(R)) > 0, 'resumo com conflitos restantes');
     finally
       R.Unresolved.Free;
     end;
@@ -208,17 +209,17 @@ begin
     { compatibilidade maquina x tarefa }
     Check(P.Assign('T-0010', 'Laser 10 W', 1, Err), 'atribuir aceita (a validacao acusa)');
     Issues := P.Validate;
-    Check(HasIssue(Issues, 'T-0010 (Impressao 3D) precisa de Impressora 3D, mas Laser 10 W e Laser', svError),
+    Check(HasIssue(Issues, 'T-0010 (Impressão 3D) precisa de Impressora 3D, mas Laser 10 W e Laser', svError),
       'laser numa impressao e erro' + IssuesText(Issues));
     P.Unassign('T-0010', 'Laser 10 W');
     P.Unassign('T-0011', 'Torno');
     Issues := P.Validate;
-    Check(HasIssue(Issues, 'T-0011 (Usinagem de torno) sem maquina atribuida: escolha Torno', svWarning),
+    Check(HasIssue(Issues, 'T-0011 (Usinagem de torno) sem máquina atribuída: escolha Torno', svWarning),
       'fabricacao sem maquina e aviso' + IssuesText(Issues));
     Check(P.Assign('T-0014', 'CNC Router', 1, Err), 'placa no router');
-    Check(not HasIssue(P.Validate, 'T-0014 (Impressao de placa) precisa', svError), 'placa aceita router ou laser');
+    Check(not HasIssue(P.Validate, 'T-0014 (Impressão de placa) precisa', svError), 'placa aceita router ou laser');
     Check(P.Assign('T-0003', 'Ender-3', 1, Err), 'maquina em tarefa de projeto');
-    Check(HasIssue(P.Validate, 'nao usa maquina', svWarning), 'maquina em tarefa de projeto e aviso');
+    Check(HasIssue(P.Validate, 'não usa máquina', svWarning), 'maquina em tarefa de projeto e aviso');
     { recusas }
     Check(not P.Assign('T-0001', 'Ana', 1, Err) and (Pos('resumo', Err) > 0), 'resumo recusado: ' + Err);
     Check(not P.Assign('T-0002', 'Ninguem', 1, Err) and (Pos('inexistente', Err) > 0), 'recurso inexistente');
@@ -261,8 +262,8 @@ begin
     end;
     { validacao de recurso }
     P.FindResource('Fresadora').CalendarName := 'turno-x';
-    Check(HasIssue(P.Validate, 'Fresadora usa o calendario inexistente', svError), 'calendario do recurso inexistente');
-    Check(HasIssue(P.Validate, 'Fresadora: maquina sem tipo', svWarning), 'maquina sem tipo');
+    Check(HasIssue(P.Validate, 'Fresadora usa o calendário inexistente', svError), 'calendario do recurso inexistente');
+    Check(HasIssue(P.Validate, 'Fresadora: máquina sem tipo', svWarning), 'maquina sem tipo');
     Check(MachineTypesCaption(MachineTypesFor(tkPCBFab)) = 'CNC Router ou Laser', 'texto dos tipos de maquina');
   finally
     P.Free;
@@ -301,7 +302,7 @@ begin
     Check(Q.ResourcesText('T-0007') = 'Ana; Bruno[50%]', 'unidades de volta: ' + Q.ResourcesText('T-0007'));
     Check(StringReplace(Q.ResourcesText('T-0010'), ',', '.', [rfReplaceAll]) = 'Ender-3; PETG[0.12 kg]', 'quantidade de volta: ' + Q.ResourcesText('T-0010'));
     Check(Q.FindResource('Ana').Email = 'ana@oficina.local', 'email');
-    Check(Q.FindResource('Ana').Role = 'Projetista mecanica', 'funcao');
+    Check(Q.FindResource('Ana').Role = 'Projetista mecânica', 'funcao');
     Check(Q.FindResource('Ender-3').MachineType = pmPrinter3D, 'tipo de maquina');
     Check(Q.FindTask('T-0002').Priority = 700, 'prioridade');
     Txt := ProjectToJSONText(Q);
@@ -370,9 +371,9 @@ begin
     Check(P.FindResource('Router 3018').MachineType = pmRouter, 'router importado');
     Check(P.FindResource('Router 3018').CalendarName = PJ_CAL_24H, 'maquina importada em 24 h');
     Check(P.FindResource('Router 3018').Group = 'Oficina', 'grupo Oficina');
-    Check(SameText(P.UndoDescription, 'Importar maquinas do MultiCNC'), 'importar e um passo');
+    Check(SameText(P.UndoDescription, 'Importar máquinas do MultiCNC'), 'importar e um passo');
     Check(ImportMachines(P, F, Added, Updated, Err) and (Added = 0) and (Updated = 3), 'importar de novo so atualiza');
-    Check(not ImportMachines(P, F + '.nao', Added, Updated, Err) and (Pos('nao encontrado', Err) > 0), 'arquivo ausente');
+    Check(not ImportMachines(P, F + '.nao', Added, Updated, Err) and (Pos('não encontrado', Err) > 0), 'arquivo ausente');
     L := TStringList.Create;
     try
       L.Text := '{"version":9,"equipment":[]}';
@@ -380,7 +381,7 @@ begin
     finally
       L.Free;
     end;
-    Check(not ImportMachines(P, F, Added, Updated, Err) and (Pos('invalido', Err) > 0), 'cadastro invalido: ' + Err);
+    Check(not ImportMachines(P, F, Added, Updated, Err) and (Pos('inválido', Err) > 0), 'cadastro invalido: ' + Err);
     Check(Length(CompatibleResources(P, 'T-0010')) >= 4, 'impressao: Ender-3 e as pessoas e material');
     Check(Pos('Impressora 3D', ResourceCaption(P.FindResource('Ender-3'))) = 1, 'legenda da maquina');
   finally

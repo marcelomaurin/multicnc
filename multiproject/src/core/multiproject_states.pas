@@ -58,7 +58,7 @@ begin
   if (T.State = ANew) and P.HasChildren(P.IndexOfId(T.Id)) then Exit(True);
   if P.HasChildren(P.IndexOfId(T.Id)) then
   begin
-    Reason := T.Id + ' e um resumo: o estado vem das subtarefas';
+    Reason := T.Id + ' é um resumo: o estado vem das subtarefas';
     Exit(False);
   end;
   { assistido com duvida aberta nao avanca; regravar o mesmo estado e voltar atras sao livres }
@@ -74,7 +74,7 @@ begin
     Open := OpenFSPredecessors(P, T.Id);
     if Open <> '' then
     begin
-      Reason := Format('%s espera a conclusao de %s', [T.Id, Open]);
+      Reason := Format('%s espera a conclusão de %s', [T.Id, Open]);
       Exit(False);
     end;
   end;
@@ -82,13 +82,13 @@ begin
   begin
     if Length(T.FuncSpec) = 0 then
     begin
-      Reason := T.Id + ': informe criterios de aceite e evidencia do resultado do estudo';
+      Reason := T.Id + ': informe critérios de aceite e evidência do resultado do estudo';
       Exit(False);
     end;
     for I := 0 to High(T.FuncSpec) do
       if Trim(T.FuncSpec[I].Evidence) = '' then
       begin
-        Reason := T.Id + ': falta evidencia do criterio "' + T.FuncSpec[I].Text + '"';
+        Reason := T.Id + ': falta evidência do critério "' + T.FuncSpec[I].Text + '"';
         Exit(False);
       end;
   end;
@@ -96,14 +96,14 @@ begin
     for I := 0 to High(T.FuncSpec) do
       if not (T.FuncSpec[I].State in [csPassed, csWaived]) then
       begin
-        Reason := Format('%s: criterio de aceite "%s" ainda %s', [T.Id, T.FuncSpec[I].Text,
+        Reason := Format('%s: critério de aceite "%s" ainda %s', [T.Id, T.FuncSpec[I].Text,
           CriterionStateName(T.FuncSpec[I].State)]);
         Exit(False);
       end;
   if (ANew in [tsReview, tsDone]) and PJKindInfo(T.Kind).RequiresArtifact and
     ((T.Artifact.Hash = '') or not (T.Artifact.Status = 'valid') and not (T.Artifact.Status = 'ready')) then
   begin
-    Reason := T.Id + ': exige artefato valido; ' + T.Artifact.CheckMessage;
+    Reason := T.Id + ': exige artefato válido; ' + T.Artifact.CheckMessage;
     Exit(False);
   end;
   Result := True;

@@ -109,21 +109,21 @@ const
     'router', 'laser_cut', 'laser_art', 'lathe', 'pcb_fab', 'physical_assembly',
     'functional_test');
   KIND_CAPTIONS: array[TPJTaskKind] of string = ('Resumo', 'Marco', 'Geral',
-    'Compra', 'Peca mecanica', 'Eletronica', 'Montagem', 'Teste e validacao',
-    'Impressao 3D', 'Usinagem CNC Router', 'Corte laser', 'Arte laser',
-    'Usinagem de torno', 'Impressao de placa', 'Montagem fisica',
+    'Compra', 'Peça mecânica', 'Eletrônica', 'Montagem', 'Teste e validação',
+    'Impressão 3D', 'Usinagem CNC Router', 'Corte laser', 'Arte laser',
+    'Usinagem de torno', 'Impressão de placa', 'Montagem física',
     'Teste funcional');
   PROCESS_NAMES: array[TPJProcess] of string = ('none', 'print3d', 'router',
     'laser_cut', 'lathe');
   STATE_NAMES: array[TPJTaskState] of string = ('suggested', 'planned',
     'in_progress', 'review', 'done', 'blocked', 'outdated', 'cancelled');
   STATE_CAPTIONS: array[TPJTaskState] of string = ('Sugerida', 'Planejada',
-    'Em andamento', 'Pronta para revisao', 'Concluida', 'Bloqueada',
+    'Em andamento', 'Pronta para revisão', 'Concluída', 'Bloqueada',
     'Desatualizada', 'Cancelada');
   MODE_NAMES: array[TPJScheduleMode] of string = ('auto', 'manual');
   RESOURCE_NAMES: array[TPJResourceType] of string = ('person', 'ai', 'machine',
     'material', 'cost');
-  RESOURCE_CAPTIONS: array[TPJResourceType] of string = ('Pessoa', 'IA', 'Maquina',
+  RESOURCE_CAPTIONS: array[TPJResourceType] of string = ('Pessoa', 'IA', 'Máquina',
     'Material', 'Custo');
   MACHINE_NAMES: array[TPJMachineType] of string = ('', 'router', 'laser',
     'printer3d', 'lathe', 'other');

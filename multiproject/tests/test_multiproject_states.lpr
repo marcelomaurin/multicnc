@@ -5,7 +5,8 @@ program test_multiproject_states;
 
 {$mode objfpc}{$H+}
 
-uses
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
   multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, multiproject_analyst;
 
@@ -62,7 +63,7 @@ begin
     Check(SetTaskState(P, 'T-0003', tsInProgress, Why), 'peca sem predecessora entra em andamento: ' + Why);
     Check(P.FindTask('T-0003').State = tsInProgress, 'estado aplicado');
     Check(P.UndoDescription = 'Alterar estado', 'estado entra no desfazer');
-    Check(not SetTaskState(P, 'T-0002', tsDone, Why) and (Pos('criterio', Why) > 0), 'criterio pendente impede concluir: ' + Why);
+    Check(not SetTaskState(P, 'T-0002', tsDone, Why) and (Pos('critério', Why) > 0), 'criterio pendente impede concluir: ' + Why);
     T := P.FindTask('T-0002');
     T.FuncSpec[0].State := csPassed;
     Check(SetTaskState(P, 'T-0002', tsDone, Why), 'criterio aprovado conclui: ' + Why);
@@ -237,7 +238,7 @@ begin
     N := Length(P.Validate);
     Id := P.AddDecision('Qual a temperatura maxima?', 'Marcelo', 'T-0002', Why);
     Check(Id = 'D-0001', 'duvida registrada: ' + Why);
-    Check(P.UndoDescription = 'Registrar duvida', 'registrar entra no desfazer');
+    Check(P.UndoDescription = 'Registrar dúvida', 'registrar entra no desfazer');
     Check(Length(P.Validate) = N + 1, 'duvida aberta vira aviso');
     Check((P.DecisionLock = '') and SetTaskState(P, 'T-0003', tsInProgress, Why), 'manual nao trava: ' + Why);
     { assistido: a mesma duvida para o projeto inteiro }

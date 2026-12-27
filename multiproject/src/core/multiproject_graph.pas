@@ -88,7 +88,7 @@ begin
     if SameText(DL.FromId, P[I]) and SameText(DL.ToId, P[I + 1]) then Continue;
     if Pos('|' + DL.FromId + '>' + DL.ToId + '|', Seen) > 0 then Continue;
     Seen := Seen + '|' + DL.FromId + '>' + DL.ToId + '|';
-    if Result = '' then Result := ' (pelas subtarefas do vinculo de resumo ' else Result := Result + ', ';
+    if Result = '' then Result := ' (pelas subtarefas do vínculo de resumo ' else Result := Result + ', ';
     Result := Result + DL.FromId + ' -> ' + DL.ToId;
   end;
   if Result <> '' then Result := Result + ')';
@@ -112,16 +112,16 @@ begin
       { o no tem o mesmo indice da tarefa; a busca do grafo e indexada }
       A := G.IndexOfNode(L.FromId);
       B := G.IndexOfNode(L.ToId);
-      if A < 0 then begin Err := 'vinculo com tarefa inexistente: ' + L.FromId; Exit(nil); end;
-      if B < 0 then begin Err := 'vinculo com tarefa inexistente: ' + L.ToId; Exit(nil); end;
+      if A < 0 then begin Err := 'vínculo com tarefa inexistente: ' + L.FromId; Exit(nil); end;
+      if B < 0 then begin Err := 'vínculo com tarefa inexistente: ' + L.ToId; Exit(nil); end;
       if A = B then
       begin
-        Err := Format('%s nao pode depender de si mesma', [L.FromId]);
+        Err := Format('%s não pode depender de si mesma', [L.FromId]);
         Exit(nil);
       end;
       if ((B > A) and (B <= SubtreeEndOf(ATasks, A))) or ((A > B) and (A <= SubtreeEndOf(ATasks, B))) then
       begin
-        Err := Format('nao e possivel vincular um resumo as proprias subtarefas (%s -> %s)', [L.FromId, L.ToId]);
+        Err := Format('não é possível vincular um resumo às próprias subtarefas (%s -> %s)', [L.FromId, L.ToId]);
         Exit(nil);
       end;
       LA := LeavesOf(ATasks, A);
@@ -134,7 +134,7 @@ begin
           if G.AddLink(G.NodeIds[X], G.NodeIds[Y], L.LinkType, L.Lag, E, I) < 0 then
           begin
             if (X = A) and (Y = B) then Err := E + ViaSummaries(G, ALinks, G.NodeIds[X], G.NodeIds[Y])
-            else Err := Format('vinculo %s -> %s (pelas subtarefas %s -> %s): %s',
+            else Err := Format('vínculo %s -> %s (pelas subtarefas %s -> %s): %s',
               [L.FromId, L.ToId, G.NodeIds[X], G.NodeIds[Y], E]);
             Exit(nil);
           end;
@@ -184,7 +184,7 @@ var
 begin
   Result := nil;
   G := BuildTaskGraph(P, Err);
-  if G = nil then raise EPJError.Create('vinculos invalidos: ' + Err);
+  if G = nil then raise EPJError.Create('vínculos inválidos: ' + Err);
   try
     SetLength(Map, G.ComponentCount);
     for I := 0 to High(Map) do Map[I] := -1;
@@ -210,7 +210,7 @@ function TaskRelation(P: TPJProject; const AId, BId: string): TAITaskRelation;
 var G: TAITaskGraph; Err: string;
 begin
   G := BuildTaskGraph(P, Err);
-  if G = nil then raise EPJError.Create('vinculos invalidos: ' + Err);
+  if G = nil then raise EPJError.Create('vínculos inválidos: ' + Err);
   try
     Result := G.Relation(AId, BId);
   finally

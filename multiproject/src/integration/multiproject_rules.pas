@@ -149,7 +149,7 @@ var IDs: TStringList; N, I: Integer; Pred: TPJTask;
 begin
   Reason := ''; Result := True;
   if not P.FabricationGate or not PJIsFabrication(T.Kind) or (T.Origin.By <> 'rule') then Exit;
-  Result := False; Reason := T.Id + ': aguarda o marco Liberado para fabricacao concluido';
+  Result := False; Reason := T.Id + ': aguarda o marco Liberado para fabricação concluído';
   IDs := TStringList.Create;
   try
     IDs.Add(T.Id); N := 0;
@@ -196,7 +196,7 @@ begin
           T.Notes:=T.Notes+LineEnding+Text+': '+Step.Get('instructions','')+' / Ferramentas: '+Step.Get('tools','');
         end;
         Link(P,A.Id,T.Id,True);
-      except on E: Exception do Warnings:=Warnings+A.Id+': nao foi possivel ler o manual: '+E.Message+LineEnding; end;
+      except on E: Exception do Warnings:=Warnings+A.Id+': não foi possível ler o manual: '+E.Message+LineEnding; end;
     finally D.Free; L.Free; end;
   end;
 end;
@@ -291,7 +291,7 @@ begin
     end;
     if (Src.Kind=tkValidation) and Approved(Src) and PJRuleEnabled(P,'A05') then
     begin
-      T := Suggest(P,'A05',tkMilestone,[Src.Id],'Liberado para fabricacao',Scope,Made);
+      T := Suggest(P,'A05',tkMilestone,[Src.Id],'Liberado para fabricação',Scope,Made);
       if Made then Link(P,Src.Id,T.Id,False);
     end;
     if (Src.Kind in [tkValidation,tkFunctionalTest]) and (Src.State<>tsCancelled) and PJRuleEnabled(P,'A07') then
@@ -302,7 +302,7 @@ begin
       if Failed then
       begin
         Target := Src.TechValue('revisar_tarefa');
-        if Target = '' then Reason := Reason + Src.Id+': informe revisar_tarefa na especificacao tecnica.'+LineEnding
+        if Target = '' then Reason := Reason + Src.Id+': informe revisar_tarefa na especificação técnica.'+LineEnding
         else
         begin
           Targets := TStringList.Create;
@@ -312,7 +312,7 @@ begin
             begin
               C := P.FindTask(Trim(Targets[J]));
               if (C=nil) or not (C.Kind in [tkPart,tkElectronics]) then
-                raise EPJError.Create('Revisao exige ID de peca ou placa: '+Targets[J]);
+                raise EPJError.Create('Revisão exige ID de peça ou placa: '+Targets[J]);
               T := Suggest(P,'A07',C.Kind,[Src.Id,C.Id],'Revisar '+C.Name,Scope,Made);
               if Made then
               begin
@@ -343,10 +343,10 @@ begin
     end;
     if AllReady and (Length(Sources)>0) then
     begin
-      T := Suggest(P,'A06',tkPhysicalAssembly,Sources,'Montagem fisica','',Made);
+      T := Suggest(P,'A06',tkPhysicalAssembly,Sources,'Montagem física','',Made);
       if Made then
       begin
-        T.Notes := 'Checklist: conferir pecas e componentes; montar conforme o manual do MultiAssembly; conferir fixacoes e ligacoes.';
+        T.Notes := 'Checklist: conferir peças e componentes; montar conforme o manual do MultiAssembly; conferir fixações e ligações.';
         ReadAssemblyChecklist(P,T,ProjectFile,Reason);
         for J := 0 to High(Sources) do Link(P,Sources[J],T.Id,True);
         { Purchasing is a physical prerequisite, even though it has no machine. }
@@ -368,7 +368,7 @@ begin
       end;
       if (Src.Kind=tkFunctionalTest) and Approved(Src) then
       begin
-        T := Suggest(P,'A06',tkMilestone,[Src.Id],'Objetivo concluido','',Made);
+        T := Suggest(P,'A06',tkMilestone,[Src.Id],'Objetivo concluído','',Made);
         if Made then Link(P,Src.Id,T.Id,False);
       end;
     end;
@@ -401,7 +401,7 @@ begin
           (F.Origin.By='rule') and (F.State in [tsPlanned,tsSuggested,tsBlocked,tsOutdated]) then
           Q.RemoveLink(G.Id,F.Id);
       end;
-      ApplyCopy(P,Q,'Alterar liberacao para fabricacao');
+      ApplyCopy(P,Q,'Alterar liberação para fabricação');
     except on E: Exception do begin Reason:=E.Message; Result:=False; end; end;
   finally Q.Free; end;
 end;
@@ -416,7 +416,7 @@ begin
       ProjectFromJSONText(Q,ProjectToJSONText(P));
       Result := GenerateInPlace(Q,Reason,ProjectFile);
       ApplyGates(Q);
-      if ProjectToJSONText(P)<>ProjectToJSONText(Q) then ApplyCopy(P,Q,'Gerar sugestoes');
+      if ProjectToJSONText(P)<>ProjectToJSONText(Q) then ApplyCopy(P,Q,'Gerar sugestões');
     except on E: Exception do begin Result := -1; Reason := E.Message; end; end;
   finally Q.Free; end;
 end;
@@ -433,7 +433,7 @@ begin
       for J := 0 to High(IDs) do
       begin
         T := Q.FindTask(IDs[J]);
-        if (T=nil) or (T.State<>tsSuggested) then raise EPJError.Create('Sugestao inexistente ou ja decidida: '+IDs[J]);
+        if (T=nil) or (T.State<>tsSuggested) then raise EPJError.Create('Sugestão inexistente ou já decidida: '+IDs[J]);
       end;
       for I := 0 to Q.Count-1 do
       begin
@@ -449,9 +449,9 @@ begin
           Inc(N);
         end;
       end;
-      if N=0 then begin Reason:='Nenhuma sugestao selecionada'; Exit; end;
+      if N=0 then begin Reason:='Nenhuma sugestão selecionada'; Exit; end;
       if Accept then ApplyGates(Q);
-      if Accept then Caption:='Aceitar sugestoes' else Caption:='Recusar sugestoes';
+      if Accept then Caption:='Aceitar sugestões' else Caption:='Recusar sugestões';
       ApplyCopy(P,Q,Caption); Result := True;
     except on E: Exception do Reason:=E.Message; end;
   finally Q.Free; end;

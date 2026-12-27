@@ -22,12 +22,12 @@ interface
 
 uses
   Classes, SysUtils, StrUtils, Math, DateUtils, Forms, Controls, Graphics, StdCtrls,
-  ExtCtrls, ComCtrls, Grids, Dialogs, Menus, LCLType,
+  ExtCtrls, ComCtrls, Grids, Dialogs, Menus, LCLType, LCLIntf,
   multisuite_controls, multisuite_icons,
   aiprojectduration, aitaskgraph, aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel,
   airesourceload, aiganttview, ainetworkview, aiboardview, airesourceview,
   multiproject_types, multiproject_document, multiproject_json, multiproject_graph,
-  multiproject_schedule, multiproject_states, multiproject_examples, multiproject_views,
+  multiproject_schedule, multiproject_states, multiproject_examples, multiproject_views, multiproject_dpi,
   multiproject_resources, multiproject_kinds, multiproject_artifacts,
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
@@ -37,8 +37,8 @@ uses
 
 const
   PJ_APP_VERSION = '0.2.0.0';
-  PJ_STEPS: array[0..6] of string = ('1  Objetivo', '2  Tarefas', '3  Relacoes',
-    '4  Recursos', '5  Cronograma', '6  Acompanhar', '7  Relatorios');
+  PJ_STEPS: array[0..6] of string = ('1  Objetivo', '2  Tarefas', '3  Relações',
+    '4  Recursos', '5  Cronograma', '6  Acompanhar', '7  Relatórios');
   PAGE_TASK = 7;
   VIEW_GANTT = 0; VIEW_NETWORK = 1; VIEW_BOARD = 2; VIEW_TEAM = 3;
 
@@ -54,7 +54,6 @@ type
     OpenCNCButton: TSuiteButton;
     LatheButton: TSuiteButton;
     FLoadedWork: string;           // trabalho mostrado ao abrir a tarefa
-    SidebarBody: TPanel;
     ChainTitleLabel: TLabel;
     FCheckingArtifacts: Boolean;
     FSelectedId: string;
@@ -81,7 +80,7 @@ type
     procedure DecideSuggestions(Accept: Boolean);
     procedure TemplateClick(Sender: TObject);
     procedure LatheSheetClick(Sender: TObject);
-    procedure BuildSidebar(S: TPanel);
+    procedure BuildSidebar(S: TScrollBox);
     procedure BuildDatabaseMenu;
     function SaveDatabase: Boolean;
     procedure OpenDBClick(Sender: TObject);
@@ -123,6 +122,8 @@ type
     function Combo(AParent: TWinControl; const ACaption: string; Y: Integer): TComboBox;
     function Memo(AParent: TWinControl; const ACaption: string; Y, H: Integer): TMemo;
     procedure FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure LayoutActions;
+    procedure LayoutSidebar;
     procedure FormResizeUI(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure NavClick(Sender: TObject);
@@ -245,6 +246,9 @@ type
     ReviewLabel: TLabel;
     ReviewMemo: TMemo;
     ChainList, SuggestList: TListBox;
+    SidebarBody, ActionsPanel: TPanel;
+    SideAIButton, SideNowButton: TSuiteButton;
+    FileButtons: array[0..3] of TSuiteButton;
     FilterCombo, GroupCombo: TComboBox;
     CriticalBox: TCheckBox;
     { objetivo }
@@ -328,19 +332,28 @@ var
 function TryParseBRDateTime(const S: string; out D: TDateTime): Boolean;
 function FormatBRDateTime(D: TDateTime): string;
 
+{ Largura que o botao precisa para mostrar o texto inteiro. }
+function PJButtonNeeds(B: TSuiteButton; HasIcon: Boolean): Integer;
+
 implementation
 
 const
   STEP_ICONS: array[0..6] of TSuiteIconKind = (sikTarget, sikLayers, sikArrowRight,
     sikGear, sikPulse, sikGauge, sikExport);
-  VIEW_CAPTIONS: array[0..5] of string = ('Gantt', 'Rede', 'Quadro', 'Equipe', 'Calendario', 'Linha do tempo');
-  PROCESS_CAPTIONS: array[TPJProcess] of string = ('nenhum', 'impressao 3D', 'usinagem CNC Router',
+  VIEW_CAPTIONS: array[0..5] of string = ('Gantt', 'Rede', 'Quadro', 'Equipe', 'Calendário', 'Linha do tempo');
+  PROCESS_CAPTIONS: array[TPJProcess] of string = ('nenhum', 'impressão 3D', 'usinagem CNC Router',
     'corte laser', 'usinagem de torno');
-  LINK_CAPTIONS: array[TAITaskLinkType] of string = ('TI - termino-inicio', 'II - inicio-inicio',
-    'TT - termino-termino', 'IT - inicio-termino');
-  VIEW_WIDTHS: array[0..3] of Integer = (80, 70, 86, 84);
+  LINK_CAPTIONS: array[TAITaskLinkType] of string = ('TI - término-início', 'II - início-início',
+    'TT - término-término', 'IT - início-término');
+  VIEW_WIDTHS: array[0..3] of Integer = (78, 70, 92, 84);
   VIEW_ICONS: array[0..5] of TSuiteIconKind = (sikLayers, sikArrowRight, sikRect, sikGear, sikFrame, sikPulse);
   CRIT_NAMES: array[TPJCriterionState] of string = ('pendente', 'aprovado', 'reprovado', 'dispensado');
+
+{ O calendario padrao e gravado como 'padrao'; a tela mostra com acento. }
+function CalendarCaption(const AName: string): string;
+begin
+  if AName = PJ_CAL_STANDARD then Result := 'Padrão' else Result := AName;
+end;
 
 { ---------------- datas no formato brasileiro ---------------- }
 
@@ -433,12 +446,12 @@ begin
 end;
 
 constructor TMultiProjectForm.Create(AOwner: TComponent);
-var Sidebar: TPanel; K: TPJTaskKind;
+var Sidebar: TScrollBox; K: TPJTaskKind;
 begin
   inherited CreateNew(AOwner, 1);
   Caption := 'MultiProject • MultiSuite';
   Width := 1360; Height := 880;
-  Constraints.MinWidth := 1000; Constraints.MinHeight := 680;
+  Constraints.MinWidth := 1024; Constraints.MinHeight := 680;
   Position := poScreenCenter;
   Font.Name := SUITE_FONT; Font.Size := 10;
   Color := clSuiteSurface;
@@ -458,14 +471,14 @@ begin
 
   Header := TSuiteHeader.Create(Self);
   Header.Parent := Self; Header.Align := alTop; Header.Height := 72;
-  Header.Setup('MultiProject', 'Gestao de projetos mecanicos e eletronicos  /  MultiSuite', sikProject);
+  Header.Setup('MultiProject', 'Gestão de projetos mecânicos e eletrônicos  /  MultiSuite', sikProject);
 
   BuildFooter;
   BuildDatabaseMenu;
 
-  Sidebar := TPanel.Create(Self);
+  Sidebar := TScrollBox.Create(Self);
   Sidebar.Parent := Self; Sidebar.Align := alLeft; Sidebar.Width := 214;
-  Sidebar.BevelOuter := bvNone; Sidebar.Color := clSuiteCard;
+  Sidebar.BorderStyle := bsNone; Sidebar.HorzScrollBar.Visible := False; Sidebar.Color := clSuiteCard;
   BuildSidebar(Sidebar);
 
   BuildPages;
@@ -509,6 +522,12 @@ begin
   Team.OnIsWorkingDay := @GanttWorkingDay;
   Team.Visible := False;
 
+  { medidas de 100% para a escala do Windows; as vistas tem as suas }
+  PJFitDpi(Self);
+  Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
+  Network.BoxWidth := PJPx(Network.BoxWidth); Network.BoxHeight := PJPx(Network.BoxHeight);
+  Board.CardHeight := PJPx(Board.CardHeight);
+  Team.LabelWidth := PJPx(Team.LabelWidth); Team.LaneHeight := PJPx(Team.LaneHeight);
   OnResize := @FormResizeUI;
   FUpdating := False;
   NewProject;
@@ -536,14 +555,15 @@ begin
   StatusLabel := Lbl(FooterPanel, '', 18, 8, 600, 24);
   StatusLabel.Font.Color := clSuiteText;
   InfoLabel := Lbl(FooterPanel, '', 18, 36, 600, 22);
+  InfoLabel.WordWrap := False;
   ValidateButton := Btn(FooterPanel, 'Validar', 0, 15, 120, sikTests, @ValidateClick);
   GenerateButton := Btn(FooterPanel, 'Gerar tarefas', 0, 15, 150, sikWand, @GenerateClick);
-  GenerateButton.Hint := 'Propor tarefas pelas especificacoes, estados e regras do projeto';
+  GenerateButton.Hint := 'Propor tarefas pelas especificações, estados e regras do projeto';
   GenerateButton.ShowHint := True;
   OpenToolButton := Btn(FooterPanel, 'Abrir na ferramenta', 0, 15, 230, sikSend, @OpenToolClick);
   OpenToolButton.SetLook(sbsSolid, clSuitePrimary, sikSend);
   OpenToolButton.Enabled := False;
-  OpenToolButton.Hint := 'Abrir o artefato selecionado na ferramenta da suite';
+  OpenToolButton.Hint := 'Abrir o artefato selecionado na ferramenta da suíte';
   OpenToolButton.ShowHint := True;
 end;
 
@@ -606,7 +626,7 @@ begin
   end;
 end;
 
-procedure TMultiProjectForm.BuildSidebar(S: TPanel);
+procedure TMultiProjectForm.BuildSidebar(S: TScrollBox);
 var I: Integer; Body, Actions: TPanel; Title: TLabel;
 begin
   for I := 0 to 6 do
@@ -614,28 +634,30 @@ begin
     Nav[I] := Btn(S, PJ_STEPS[I], 12, 16 + I * 44, 190, STEP_ICONS[I], @NavClick);
     Nav[I].Tag := I;
   end;
-  Btn(S, 'Novo', 12, 332, 92, sikNew, @NewClick).Hint := 'Novo projeto (Ctrl+N)';
-  Btn(S, 'Abrir arquivo', 110, 332, 92, sikFolder, @OpenClick).Hint := 'Abrir arquivo local .mproj (Ctrl+O)';
-  Btn(S, 'Salvar', 12, 372, 92, sikSave, @SaveClick).Hint := 'Salvar (Ctrl+S)';
-  Btn(S, 'Demo', 110, 372, 92, sikWand, @DemoClick).Hint := 'Abrir o exemplo do motor DC';
+  FileButtons[0] := Btn(S, 'Novo', 12, 332, 92, sikNew, @NewClick); FileButtons[0].Hint := 'Novo projeto (Ctrl+N)';
+  FileButtons[1] := Btn(S, 'Abrir', 110, 332, 92, sikFolder, @OpenClick); FileButtons[1].Hint := 'Abrir arquivo local .mproj (Ctrl+O)';
+  FileButtons[2] := Btn(S, 'Salvar', 12, 372, 92, sikSave, @SaveClick); FileButtons[2].Hint := 'Salvar (Ctrl+S)';
+  FileButtons[3] := Btn(S, 'Demo', 110, 372, 92, sikWand, @DemoClick); FileButtons[3].Hint := 'Abrir o exemplo do motor DC';
   Body := TPanel.Create(Self); SidebarBody:=Body; Body.Parent := S; Body.BevelOuter := bvNone; Body.Color := S.Color;
   Body.SetBounds(12, 416, 190, Max(120,S.ClientHeight-428));
-  Body.Anchors := [akLeft,akTop,akRight,akBottom];
   Title := Lbl(Body,'CADEIAS',0,0,190,20); ChainTitleLabel:=Title; Title.Align := alTop; Title.Font.Style := [fsBold];
   ChainList := TListBox.Create(Self); ChainList.Parent := Body; ChainList.Top:=20;
   ChainList.Align := alTop; ChainList.Height := 40; ChainList.OnClick := @ChainClick;
-  Title := Lbl(Body,'SUGESTOES',0,60,190,20); Title.Align := alTop; Title.Font.Style := [fsBold];
+  Title := Lbl(Body,'SUGESTÕES',0,60,190,20); Title.Align := alTop; Title.Font.Style := [fsBold];
   Actions := TPanel.Create(Self); Actions.Parent := Body; Actions.Align := alBottom;
-  Actions.Height:=76; Actions.BevelOuter:=bvNone; Actions.Color:=S.Color;
+  Actions.BevelOuter:=bvNone; Actions.Color:=S.Color; ActionsPanel:=Actions;
   AcceptSuggestionButton := Btn(Actions,'Aceitar',0,2,92,sikSave,@AcceptSuggestions);
   RejectSuggestionButton := Btn(Actions,'Recusar',98,2,92,sikTrash,@RejectSuggestions);
-  with Btn(Actions,'Gerar IA',0,40,92,sikWand,@GenerateAIClick) do
-  begin Hint:='Gerar tarefas com IA (menu IA > Configurar IA para escolher o provedor)'; ShowHint:=True; end;
-  with Btn(Actions,'Agora?',98,40,92,sikFlag,@AssistantAIClick) do
-  begin Hint:='O que faço agora: tarefas prontas, travas e, com IA, proximos passos e replanejamento'; ShowHint:=True; end;
+  { sem icone: em 92 px o texto inteiro vale mais }
+  AcceptSuggestionButton.ClearIcon; RejectSuggestionButton.ClearIcon;
+  SideAIButton := Btn(Actions,'Gerar com IA',0,40,190,sikWand,@GenerateAIClick);
+  SideAIButton.Hint:='Gerar tarefas com IA (menu IA > Configurar IA para escolher o provedor)'; SideAIButton.ShowHint:=True;
+  SideNowButton := Btn(Actions,'O que faço agora?',0,78,190,sikFlag,@AssistantAIClick);
+  SideNowButton.Hint:='O que faço agora: tarefas prontas, travas e, com IA, próximos passos e replanejamento'; SideNowButton.ShowHint:=True;
+  LayoutActions;
   SuggestList := TListBox.Create(Self); SuggestList.Parent := Body; SuggestList.Align := alClient;
   SuggestList.MultiSelect:=True; SuggestList.ExtendedSelect:=True; SuggestList.OnDblClick:=@SuggestionOpen;
-  SuggestList.Hint:='Selecione uma ou varias sugestoes. Sem selecao, Aceitar/Recusar vale para todas.';
+  SuggestList.Hint:='Selecione uma ou várias sugestões. Sem seleção, Aceitar/Recusar vale para todas.';
   SuggestList.ShowHint:=True;
 end;
 
@@ -668,7 +690,7 @@ begin
   ViewButtons[2].Hint := 'Quadro/Kanban (Ctrl+3)';
   ViewButtons[3].Hint := 'Equipe: alocação e conflitos (Ctrl+4)';
   for I := 0 to 3 do ViewButtons[I].ShowHint := True;
-  ViewButtons[4].Hint := 'Calendario: fase 8';
+  ViewButtons[4].Hint := 'Calendário: fase 8';
   ViewButtons[5].Hint := 'Linha do tempo: fase 8';
   Inc(X, 4);
   with Btn(BarPanel, '', X, 9, 34, sikFit, @FitClick) do begin Hint := 'Ajustar a vista'; ShowHint := True; end;
@@ -681,7 +703,7 @@ begin
   FilterCombo.Parent := BarPanel;
   FilterCombo.SetBounds(X, 54, 150, 28);
   FilterCombo.Style := csDropDownList;
-  FilterCombo.Items.CommaText := '"Todas as tarefas",Criticas,Atrasadas,Sugeridas,"Cadeia selecionada","Geradas por regra"';
+  FilterCombo.Items.CommaText := '"Todas as tarefas",Críticas,Atrasadas,Sugeridas,"Cadeia selecionada","Geradas por regra"';
   FilterCombo.ItemIndex := 0;
   FilterCombo.OnChange := @FilterChange;
   Inc(X, 158);
@@ -696,7 +718,7 @@ begin
   CriticalBox := TCheckBox.Create(Self);
   CriticalBox.Parent := BarPanel;
   CriticalBox.SetBounds(X, 56, 140, 24);
-  CriticalBox.Caption := 'Realcar criticas';
+  CriticalBox.Caption := 'Realçar críticas';
   CriticalBox.Checked := True;
   CriticalBox.OnChange := @FilterChange;
 end;
@@ -739,25 +761,25 @@ end;
 procedure TMultiProjectForm.BuildObjectivePage(S: TScrollBox);
 begin
   OName := Edit(S, 'Nome do projeto', 52);
-  OShort := Edit(S, 'Objetivo (descricao curta)', 104);
-  OLong := Memo(S, 'Descricao longa', 156, 80);
+  OShort := Edit(S, 'Objetivo (descrição curta)', 104);
+  OLong := Memo(S, 'Descrição longa', 156, 80);
   OScope := Memo(S, 'Escopo', 260, 56);
-  OSuccess := Memo(S, 'Criterios de sucesso (um por linha)', 340, 64);
-  OStart := Edit(S, 'Inicio (dd/mm/aaaa hh:mm)', 428);
-  OCalendar := Combo(S, 'Calendario do projeto', 480);
-  ORevision := Edit(S, 'Revisao', 534);
+  OSuccess := Memo(S, 'Critérios de sucesso (um por linha)', 340, 64);
+  OStart := Edit(S, 'Início (dd/mm/aaaa hh:mm)', 428);
+  OCalendar := Combo(S, 'Calendário do projeto', 480);
+  ORevision := Edit(S, 'Revisão', 534);
   OAuthor := Edit(S, 'Autor', 586);
-  GateBox:=TCheckBox.Create(Self); GateBox.Parent:=S; GateBox.SetBounds(16,688,290,24);
-  GateBox.Caption:='Exigir liberacao antes de fabricar'; GateBox.Checked:=True;
-  Btn(S,'Novo a partir de modelo...',16,724,290,sikFolder,@TemplateClick);
-  Section(S, 'ANALISTA E VIABILIDADE', 772);
-  FeasibilityLabel := Lbl(S, '', 16, 796, 290, 72);
-  FeasibilityButton := Btn(S, 'Checar viabilidade', 16, 912, 290, sikEye, @FeasibilityClick);
-  AnalystButton := Btn(S, 'Conversar com o analista', 16, 872, 290, sikWand, @AnalystClick);
+  GateBox:=TCheckBox.Create(Self); GateBox.Parent:=S; GateBox.SetBounds(16,728,290,24);
+  GateBox.Caption:='Exigir liberação antes de fabricar'; GateBox.Checked:=True;
+  Btn(S,'Novo a partir de modelo...',16,764,290,sikFolder,@TemplateClick);
+  Section(S, 'ANALISTA E VIABILIDADE', 812);
+  FeasibilityLabel := Lbl(S, '', 16, 836, 290, 72);
+  FeasibilityButton := Btn(S, 'Checar viabilidade', 16, 952, 290, sikEye, @FeasibilityClick);
+  AnalystButton := Btn(S, 'Conversar com o analista', 16, 912, 290, sikWand, @AnalystClick);
   Btn(S, 'Aplicar', 16, 644, 140, sikSave, @ObjectiveApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
-  with Btn(S, 'Decompor com IA', 166, 644, 140, sikWand, @GenerateAIClick) do
+  with Btn(S, 'Criar tarefas com IA', 16, 684, 290, sikWand, @GenerateAIClick) do
   begin
-    Hint := 'Propor tarefas, dependencias, recursos e prazos com IA';
+    Hint := 'Propor tarefas, dependências, recursos e prazos com IA';
     ShowHint := True;
   end;
 end;
@@ -774,16 +796,16 @@ begin
   Btn(S, 'Marco', 164, 148, 142, sikFlag, @InsertMilestoneClick);
   Section(S, 'ESTRUTURA', 196);
   Btn(S, 'Recuar', 16, 222, 142, sikArrowRight, @IndentClick).Hint := 'Alt+Shift+Seta direita';
-  Btn(S, 'Avancar', 164, 222, 142, sikArrowLeft, @OutdentClick).Hint := 'Alt+Shift+Seta esquerda';
+  Btn(S, 'Avançar', 164, 222, 142, sikArrowLeft, @OutdentClick).Hint := 'Alt+Shift+Seta esquerda';
   Btn(S, 'Subir', 16, 262, 142, sikArrowUp, @UpClick);
   Btn(S, 'Descer', 164, 262, 142, sikArrowDown, @DownClick);
   Btn(S, 'Excluir', 16, 302, 142, sikTrash, @DeleteClick).SetLook(sbsSoft, clSuiteDanger, sikTrash);
-  Btn(S, 'Detalhes', 164, 302, 142, sikEye, @TaskPageClick).Hint := 'Pagina da tarefa (Shift+F2)';
-  Section(S, 'EDICAO', 350);
+  Btn(S, 'Detalhes', 164, 302, 142, sikEye, @TaskPageClick).Hint := 'Página da tarefa (Shift+F2)';
+  Section(S, 'EDIÇÃO', 350);
   Btn(S, 'Desfazer', 16, 376, 142, sikUndo, @UndoClick).Hint := 'Ctrl+Z';
   Btn(S, 'Refazer', 164, 376, 142, sikRedo, @RedoClick).Hint := 'Ctrl+Y';
-  Lbl(S, 'Na tabela: duplo clique (ou F2) edita nome, duracao e predecessoras. ' +
-    'Duracao: 30min, 4h, 2d, 1sem; decorrida 14eh; estimada 4h?. ' +
+  Lbl(S, 'Na tabela: duplo clique (ou F2) edita nome, duração e predecessoras. ' +
+    'Duração: 30min, 4h, 2d, 1sem; decorrida 14eh; estimada 4h?. ' +
     'Predecessoras: T-0003;T-0004II+2h;T-0005TT-10%.', 16, 424, 290, 110);
 end;
 
@@ -793,75 +815,75 @@ begin
   RelTaskLabel := Section(S, 'Selecione uma tarefa', 52);
   RelPredEdit := Edit(S, 'Predecessoras (coluna do Project)', 80);
   Btn(S, 'Aplicar predecessoras', 16, 136, 290, sikSave, @RelPredApply);
-  Section(S, 'NOVO VINCULO', 184);
+  Section(S, 'NOVO VÍNCULO', 184);
   RelTarget := Combo(S, 'Sucessora', 208);
   RelType := Combo(S, 'Tipo', 262);
   for L := Low(L) to High(L) do RelType.Items.Add(LINK_CAPTIONS[L]);
   RelType.ItemIndex := 0;
-  RelLagEdit := Edit(S, 'Latencia (+2h, -1d, +24eh, -10%)', 316);
+  RelLagEdit := Edit(S, 'Latência (+2h, -1d, +24eh, -10%)', 316);
   RelArtifact := TCheckBox.Create(Self);
   RelArtifact.Parent := S;
   RelArtifact.SetBounds(16, 372, 290, 24);
   RelArtifact.Caption := 'A sucessora usa o arquivo desta tarefa';
-  Btn(S, 'Vincular', 16, 402, 142, sikPlug, @RelAddClick).SetLook(sbsSolid, clSuitePrimary, sikPlug);
-  Btn(S, 'Vincular a proxima', 164, 402, 142, sikArrowDown, @LinkNextClick).Hint := 'Ctrl+F2';
-  Section(S, 'VINCULOS DA TAREFA', 450);
+  Btn(S, 'Vincular', 16, 402, 112, sikPlug, @RelAddClick).SetLook(sbsSolid, clSuitePrimary, sikPlug);
+  Btn(S, 'Vincular à próxima', 134, 402, 172, sikArrowDown, @LinkNextClick).Hint := 'Ctrl+F2';
+  Section(S, 'VÍNCULOS DA TAREFA', 450);
   RelList := TListBox.Create(Self);
   RelList.Parent := S;
   RelList.SetBounds(16, 474, 290, 150);
-  Btn(S, 'Remover vinculo', 16, 632, 290, sikTrash, @RelRemoveClick).SetLook(sbsSoft, clSuiteDanger, sikTrash);
+  Btn(S, 'Remover vínculo', 16, 632, 290, sikTrash, @RelRemoveClick).SetLook(sbsSoft, clSuiteDanger, sikTrash);
 end;
 
 procedure TMultiProjectForm.BuildResourcesPage(S: TScrollBox);
 var RT: TPJResourceType; MT: TPJMachineType;
 begin
-  Lbl(S, 'Pessoas (usuarios), maquinas e materiais. Atribua na pagina da tarefa, ' +
+  Lbl(S, 'Pessoas (usuários), máquinas e materiais. Atribua na página da tarefa, ' +
     'na coluna Recursos ou arrastando na vista Equipe.', 16, 50, 290, 52);
   Section(S, 'RECURSOS', 104);
   ResList := TListBox.Create(Self);
   ResList.Parent := S;
   ResList.SetBounds(16, 128, 290, 150);
   ResList.OnClick := @ResSelect;
-  Btn(S, 'Nova pessoa', 16, 286, 142, sikNew, @ResNewPerson).Hint := 'Pessoa (usuario) da equipe';
-  Btn(S, 'Nova maquina', 164, 286, 142, sikGear, @ResNewMachine).Hint := 'Maquina da oficina';
-  Btn(S, 'Novo material', 16, 326, 142, sikLayers, @ResNewMaterial).Hint := 'Consumivel (kg, m2, un)';
+  Btn(S, 'Nova pessoa', 16, 286, 142, sikNew, @ResNewPerson).Hint := 'Pessoa (usuário) da equipe';
+  Btn(S, 'Nova máquina', 164, 286, 142, sikGear, @ResNewMachine).Hint := 'Máquina da oficina';
+  Btn(S, 'Novo material', 16, 326, 142, sikLayers, @ResNewMaterial).Hint := 'Consumível (kg, m2, un)';
   with Btn(S, 'Do MultiCNC', 164, 326, 142, sikImport, @ResImport) do
   begin
-    Hint := 'Importar as maquinas do cadastro do MultiCNC (somente leitura)';
+    Hint := 'Importar as máquinas do cadastro do MultiCNC (somente leitura)';
     ShowHint := True;
   end;
   Section(S, 'RECURSO SELECIONADO', 374);
   RName := Edit(S, 'Nome', 398);
   RType := Combo(S, 'Tipo', 450);
   for RT := Low(RT) to High(RT) do RType.Items.Add(ResourceTypeCaption(RT));
-  RRole := Edit(S, 'Funcao (pessoa)', 504);
+  RRole := Edit(S, 'Função (pessoa)', 504);
   REmail := Edit(S, 'E-mail', 556);
-  RMachine := Combo(S, 'Tipo de maquina', 608);
+  RMachine := Combo(S, 'Tipo de máquina', 608);
   for MT := Low(MT) to High(MT) do RMachine.Items.Add(MachineTypeCaption(MT));
-  RUnits := Edit(S, 'Unidades maximas (%): 100 = uma pessoa ou maquina', 662);
-  RCalendar := Combo(S, 'Calendario', 714);
+  RUnits := Edit(S, 'Unidades máximas (%): 100 = uma pessoa ou máquina', 662);
+  RCalendar := Combo(S, 'Calendário', 714);
   RGroup := Edit(S, 'Grupo (equipe, oficina)', 768);
-  RRate := Edit(S, 'Taxa por hora (R$): pessoa, IA ou maquina', 822);
-  RPerUse := Edit(S, 'Custo por uso (R$): preparacao em cada tarefa', 874);
-  RUnitCost := Edit(S, 'Custo unitario (R$ por unidade do material)', 926);
+  RRate := Edit(S, 'Taxa por hora (R$): pessoa, IA ou máquina', 822);
+  RPerUse := Edit(S, 'Custo por uso (R$): preparação em cada tarefa', 874);
+  RUnitCost := Edit(S, 'Custo unitário (R$ por unidade do material)', 926);
   ResInfo := Lbl(S, '', 16, 978, 290, 40);
   ResInfo.Font.Color := clSuiteText;
   Btn(S, 'Aplicar', 16, 1022, 142, sikSave, @ResApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
   Btn(S, 'Excluir', 164, 1022, 142, sikTrash, @ResDelete).SetLook(sbsSoft, clSuiteDanger, sikTrash);
-  Section(S, 'CALENDARIOS', 1074);
+  Section(S, 'CALENDÁRIOS', 1074);
   CalList := TListBox.Create(Self);
   CalList.Parent := S;
   CalList.SetBounds(16, 1098, 290, 70);
   CalList.OnClick := @CalSelect;
-  Btn(S, 'Novo calendario (copia do padrao)', 16, 1176, 290, sikNew, @CalNewClick);
-  Section(S, 'EXCECOES (FERIADOS E FOLGAS)', 1222);
+  Btn(S, 'Novo calendário (cópia do padrão)', 16, 1176, 290, sikNew, @CalNewClick);
+  Section(S, 'EXCEÇÕES (FERIADOS E FOLGAS)', 1222);
   CalExcList := TListBox.Create(Self);
   CalExcList.Parent := S;
   CalExcList.SetBounds(16, 1246, 290, 180);
   CalDateEdit := Edit(S, 'Data (dd/mm/aaaa)', 1434);
   CalNameEdit := Edit(S, 'Nome (folga sem expediente)', 1486);
-  Btn(S, 'Adicionar folga', 16, 1544, 142, sikNew, @CalAddExceptionClick);
-  Btn(S, 'Remover', 164, 1544, 142, sikTrash, @CalRemoveExceptionClick).SetLook(sbsSoft, clSuiteDanger, sikTrash);
+  Btn(S, 'Adicionar folga', 16, 1544, 160, sikNew, @CalAddExceptionClick);
+  Btn(S, 'Remover', 182, 1544, 124, sikTrash, @CalRemoveExceptionClick).SetLook(sbsSoft, clSuiteDanger, sikTrash);
 end;
 
 procedure TMultiProjectForm.BuildSchedulePage(S: TScrollBox);
@@ -869,9 +891,9 @@ begin
   SchedInfo := Lbl(S, '', 16, 50, 290, 70);
   SchedInfo.Font.Color := clSuiteText;
   Btn(S, 'Recalcular (F9)', 16, 124, 290, sikPulse, @RecalcClick).SetLook(sbsSolid, clSuitePrimary, sikPulse);
-  CritSlackEdit := Edit(S, 'Critica com margem ate (ex.: 0h, 4h, 1d)', 170);
+  CritSlackEdit := Edit(S, 'Crítica com margem até (ex.: 0h, 4h, 1d)', 170);
   Btn(S, 'Aplicar limiar', 16, 226, 290, sikSave, @CritSlackApply);
-  Section(S, 'AVISOS E VALIDACAO', 274);
+  Section(S, 'AVISOS E VALIDAÇÃO', 274);
   IssueList := TListBox.Create(Self);
   IssueList.Parent := S;
   IssueList.SetBounds(16, 298, 290, 260);
@@ -880,10 +902,10 @@ begin
   LevelSlackBox := TCheckBox.Create(Self);
   LevelSlackBox.Parent := S;
   LevelSlackBox.SetBounds(16, 592, 290, 24);
-  LevelSlackBox.Caption := 'So dentro da margem (nao atrasa o termino)';
+  LevelSlackBox.Caption := 'Só na margem, sem atrasar o término';
   Btn(S, 'Nivelar recursos', 16, 622, 290, sikPulse, @LevelClick).SetLook(sbsSolid, clSuitePrimary, sikPulse);
   Btn(S, 'Limpar nivelamento', 16, 662, 290, sikUndo, @ClearLevelClick);
-  Lbl(S, 'Nivelar atrasa tarefas pela prioridade e pela margem ate cada pessoa ou maquina ' +
+  Lbl(S, 'Nivelar atrasa tarefas pela prioridade e pela margem até cada pessoa ou máquina ' +
     'fazer uma coisa por vez. Linhas de base: fase 8.', 16, 706, 290, 56);
 end;
 
@@ -891,10 +913,10 @@ procedure TMultiProjectForm.BuildTrackPage(S: TScrollBox);
 begin
   StatusDateEdit := Edit(S, 'Data de status (dd/mm/aaaa)', 52);
   Btn(S, 'Aplicar data de status', 16, 110, 290, sikSave, @StatusDateApply);
-  Lbl(S, 'O estado das tarefas muda no Quadro (arraste o cartao). ' +
-    'Linha de base, % concluido, valor agregado e verificacao de artefatos entram nas fases 5 e 8.',
+  Lbl(S, 'O estado das tarefas muda no Quadro (arraste o cartão). ' +
+    'Linha de base, % concluído, valor agregado e verificação de artefatos entram nas fases 5 e 8.',
     16, 160, 290, 90);
-  Section(S, 'DUVIDAS E DECISOES', 262);
+  Section(S, 'DÚVIDAS E DECISÕES', 262);
   DecisionList := TListBox.Create(Self);
   DecisionList.Parent := S;
   DecisionList.SetBounds(16, 286, 290, 130);
@@ -907,7 +929,7 @@ begin
   DecisionMemo.SetBounds(16, 466, 290, 130);
   DecisionMemo.ReadOnly := True;
   DecisionMemo.ScrollBars := ssAutoVertical;
-  Section(S, 'REVISAO EM CASCATA', 612);
+  Section(S, 'REVISÃO EM CASCATA', 612);
   ReviewLabel := Lbl(S, '', 16, 636, 290, 54);
   ReviewCheckButton := Btn(S, 'Conferir', 16, 694, 142, sikEye, @ReviewCheckClick);
   ReviewApproveButton := Btn(S, 'Aprovar', 164, 694, 142, sikFlag, @ReviewApproveClick);
@@ -916,7 +938,7 @@ begin
   ReviewMemo.SetBounds(16, 736, 290, 170);
   ReviewMemo.ReadOnly := True;
   ReviewMemo.ScrollBars := ssAutoVertical;
-  ReviewCombo := Combo(S, 'Versao anterior guardada', 914);
+  ReviewCombo := Combo(S, 'Versão anterior guardada', 914);
   ReviewSnapshotButton := Btn(S, 'Salvar essa versão num arquivo', 16, 970, 290, sikSave, @ReviewSnapshotClick);
 end;
 
@@ -1101,9 +1123,9 @@ end;
 
 procedure TMultiProjectForm.BuildReportsPage(S: TScrollBox);
 begin
-  Lbl(S, 'Relatorio HTML, dossie de artefatos, impressao e PDF do Gantt e da rede: fase 8. ' +
-    'Exportacao para o XML do Microsoft Project e CSV: fase 10. ' +
-    'O projeto ja e salvo em .mproj (JSON) pelo botao Salvar.', 16, 50, 290, 120);
+  Lbl(S, 'Relatório HTML, dossiê de artefatos, impressão e PDF do Gantt e da rede: fase 8. ' +
+    'Exportação para o XML do Microsoft Project e CSV: fase 10. ' +
+    'O projeto já é salvo em .mproj (JSON) pelo botão Salvar.', 16, 50, 290, 120);
 end;
 
 procedure TMultiProjectForm.BuildTaskPage(S: TScrollBox);
@@ -1113,21 +1135,21 @@ begin
   Btn(S, 'Voltar', 16, 12, 90, sikArrowLeft, @TaskBack).Hint := 'Esc';
   Btn(S, 'Aplicar', 116, 12, 190, sikSave, @TaskApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
   Y := 56;
-  Section(S, '1  IDENTIFICACAO', Y); Inc(Y, 26);
+  Section(S, '1  IDENTIFICAÇÃO', Y); Inc(Y, 26);
   TIdLabel := Lbl(S, '', 16, Y, 290, 20); Inc(Y, 22);
   TName := Edit(S, 'Nome', Y); Inc(Y, 52);
   TKind := Combo(S, 'Tipo', Y); Inc(Y, 54);
   for K := Low(K) to High(K) do TKind.Items.Add(KindCaption(K));
-  TProcess := Combo(S, 'Processo de fabricacao (peca)', Y); Inc(Y, 54);
+  TProcess := Combo(S, 'Processo de fabricação (peça)', Y); Inc(Y, 54);
   for Pr := Low(Pr) to High(Pr) do TProcess.Items.Add(PROCESS_CAPTIONS[Pr]);
   TState := Combo(S, 'Estado', Y); Inc(Y, 54);
   for St := Low(St) to High(St) do TState.Items.Add(StateCaption(St));
   TMode := Combo(S, 'Agendamento', Y); Inc(Y, 60);
-  TMode.Items.CommaText := 'Automatico,Manual';
-  Section(S, '2  DESCRICOES', Y); Inc(Y, 26);
-  TShort := Edit(S, 'Descricao curta', Y); Inc(Y, 52);
-  TLong := Memo(S, 'Descricao longa', Y, 100); Inc(Y, 130);
-  Section(S, '3  ESPECIFICACAO TECNICA', Y); Inc(Y, 26);
+  TMode.Items.CommaText := 'Automático,Manual';
+  Section(S, '2  DESCRIÇÕES', Y); Inc(Y, 26);
+  TShort := Edit(S, 'Descrição curta', Y); Inc(Y, 52);
+  TLong := Memo(S, 'Descrição longa', Y, 100); Inc(Y, 130);
+  Section(S, '3  ESPECIFICAÇÃO TÉCNICA', Y); Inc(Y, 26);
   TTechGrid := TStringGrid.Create(Self);
   TTechGrid.Parent := S;
   TTechGrid.SetBounds(16, Y, 290, 130);
@@ -1136,22 +1158,22 @@ begin
   TTechGrid.ColWidths[0] := 120; TTechGrid.ColWidths[1] := 110; TTechGrid.ColWidths[2] := 50;
   TTechGrid.Options := TTechGrid.Options + [goEditing, goTabs];
   Inc(Y, 136);
-  TTechText := Edit(S, 'Observacoes tecnicas', Y); Inc(Y, 60);
-  Section(S, '4  ESPECIFICACAO FUNCIONAL', Y); Inc(Y, 26);
+  TTechText := Edit(S, 'Observações técnicas', Y); Inc(Y, 60);
+  Section(S, '4  ESPECIFICAÇÃO FUNCIONAL', Y); Inc(Y, 26);
   TFuncGrid := TStringGrid.Create(Self);
   TFuncGrid.Parent := S;
   TFuncGrid.SetBounds(16, Y, 290, 130);
   TFuncGrid.ColCount := 3; TFuncGrid.FixedCols := 0; TFuncGrid.RowCount := 7; TFuncGrid.FixedRows := 1;
-  TFuncGrid.Cells[0, 0] := 'Criterio de aceite'; TFuncGrid.Cells[1, 0] := 'Estado';
-  TFuncGrid.Cells[2, 0] := 'Evidencia / justificativa';
+  TFuncGrid.Cells[0, 0] := 'Critério de aceite'; TFuncGrid.Cells[1, 0] := 'Estado';
+  TFuncGrid.Cells[2, 0] := 'Evidência / justificativa';
   TFuncGrid.ColWidths[0] := 135; TFuncGrid.ColWidths[1] := 85; TFuncGrid.ColWidths[2] := 180;
   TFuncGrid.Options := TFuncGrid.Options + [goEditing, goTabs];
   Inc(Y, 134);
   Lbl(S, 'Estado: pendente, aprovado, reprovado ou dispensado.', 16, Y, 290, 20); Inc(Y, 28);
   Section(S, '5  DATAS', Y); Inc(Y, 26);
-  TDuration := Edit(S, 'Duracao (4h, 2d, 14eh, 1sem, 4h?)', Y); Inc(Y, 52);
-  TTaskType := Combo(S, 'Tipo de tarefa (Trabalho = Duracao x Unidades)', Y); Inc(Y, 54);
-  TTaskType.Items.Add('Automatico: maquina com duracao fixa, pessoa com trabalho fixo');
+  TDuration := Edit(S, 'Duração (4h, 2d, 14eh, 1sem, 4h?)', Y); Inc(Y, 52);
+  TTaskType := Combo(S, 'Tipo de tarefa (Trabalho = Duração x Unidades)', Y); Inc(Y, 54);
+  TTaskType.Items.Add('Automático: máquina com duração fixa, pessoa com trabalho fixo');
   for TT := Low(TT) to High(TT) do TTaskType.Items.Add(AITaskTypeCaption(TT));
   TEffort := TCheckBox.Create(Self);
   TEffort.Parent := S;
@@ -1162,14 +1184,14 @@ begin
   Inc(Y, 30);
   TWork := Edit(S, 'Trabalho (ex.: 16h); vazio sem recurso de trabalho', Y); Inc(Y, 52);
   TDatesLabel := Lbl(S, '', 16, Y, 290, 40); Inc(Y, 44);
-  TConstraint := Combo(S, 'Restricao', Y); Inc(Y, 54);
+  TConstraint := Combo(S, 'Restrição', Y); Inc(Y, 54);
   for C := Low(C) to High(C) do TConstraint.Items.Add(AIConstraintCode(C));
-  TConstraintDate := Edit(S, 'Data da restricao (dd/mm/aaaa hh:mm)', Y); Inc(Y, 52);
+  TConstraintDate := Edit(S, 'Data da restrição (dd/mm/aaaa hh:mm)', Y); Inc(Y, 52);
   TDeadline := Edit(S, 'Data limite (dd/mm/aaaa hh:mm)', Y); Inc(Y, 52);
-  TCalendar := Combo(S, 'Calendario da tarefa', Y); Inc(Y, 60);
-  Section(S, '6  VINCULO COM A FERRAMENTA', Y); Inc(Y, 26);
+  TCalendar := Combo(S, 'Calendário da tarefa', Y); Inc(Y, 60);
+  Section(S, '6  VÍNCULO COM A FERRAMENTA', Y); Inc(Y, 26);
   TToolLabel := Lbl(S, '', 16, Y, 290, 44); Inc(Y, 50);
-  ArtifactPathEdit := Edit(S, 'Arquivo (caminho copiavel)', Y);
+  ArtifactPathEdit := Edit(S, 'Arquivo (caminho copiável)', Y);
   ArtifactPathEdit.ReadOnly := True; Inc(Y, 54);
   Btn(S, 'Vincular arquivo...', 16, Y, 290, sikImport, @LinkArtifactClick); Inc(Y, 42);
   Btn(S, 'Vincular documento...', 16, Y, 290, sikImport, @LinkDocumentClick); Inc(Y, 42);
@@ -1179,11 +1201,11 @@ begin
   LatheButton:=Btn(S,'Gerar folha de torno...',16,Y,290,sikExport,@LatheSheetClick); Inc(Y,42);
   TEstimateLabel := Lbl(S, '', 16, Y, 290, 44); Inc(Y, 48);
   TEstimateLabel.Font.Color := clSuiteMuted;
-  EstimateButton := Btn(S, 'Estimar pelo G-code', 16, Y, 142, sikPulse, @EstimateClick);
+  EstimateButton := Btn(S, 'Estimar pelo G-code', 16, Y, 180, sikPulse, @EstimateClick);
   EstimateButton.Hint := 'Tempo e filamento do MultiSlicer ou tempo do planejador do Grbl';
   EstimateButton.ShowHint := True;
-  AcceptEstimateButton := Btn(S, 'Aplicar', 164, Y, 142, sikSave, @AcceptEstimateClick);
-  AcceptEstimateButton.Hint := 'Usa a estimativa como duracao e lanca o filamento';
+  AcceptEstimateButton := Btn(S, 'Aplicar', 202, Y, 104, sikSave, @AcceptEstimateClick);
+  AcceptEstimateButton.Hint := 'Usa a estimativa como duração e lança o filamento';
   AcceptEstimateButton.ShowHint := True;
   Inc(Y, 42);
   Section(S, '7  PREDECESSORAS E SUCESSORAS', Y); Inc(Y, 26);
@@ -1191,7 +1213,7 @@ begin
   Section(S, '8  RECURSOS', Y); Inc(Y, 26);
   TResEdit := Edit(S, 'Recursos (ex.: Ana; Ender-3; Bruno[50%])', Y); Inc(Y, 54);
   Btn(S, 'Aplicar recursos', 16, Y, 290, sikSave, @TaskResApply); Inc(Y, 42);
-  TResCombo := Combo(S, 'Adicionar recurso compativel', Y); Inc(Y, 54);
+  TResCombo := Combo(S, 'Adicionar recurso compatível', Y); Inc(Y, 54);
   TResUnits := Edit(S, 'Unidades (%), quantidade do material ou valor (R$)', Y); Inc(Y, 54);
   Btn(S, 'Adicionar', 16, Y, 290, sikNew, @TaskResAdd); Inc(Y, 42);
   TResInfo := Lbl(S, '', 16, Y, 290, 52); Inc(Y, 56);
@@ -1199,37 +1221,97 @@ begin
   Section(S, 'CUSTOS', Y); Inc(Y, 26);
   TCostLabel := Lbl(S, '', 16, Y, 290, 52); Inc(Y, 56);
   TCostLabel.Font.Color := clSuiteText;
-  TFixedCost := Edit(S, 'Custo fixo (R$): frete, servico de terceiro', Y); Inc(Y, 52);
+  TFixedCost := Edit(S, 'Custo fixo (R$): frete, serviço de terceiro', Y); Inc(Y, 52);
   TAccrual := Combo(S, 'Quando o custo fixo vence', Y); Inc(Y, 54);
   for AC := Low(AC) to High(AC) do TAccrual.Items.Add(AICostAccrualCaption(AC));
   BOMButton := Btn(S, 'Lista de materiais do MultiAssembly', 16, Y, 290, sikLayers, @BOMClick); Inc(Y, 42);
-  BOMButton.Hint := 'Lanca os componentes comprados da montagem nesta tarefa de compra';
+  BOMButton.Hint := 'Lança os componentes comprados da montagem nesta tarefa de compra';
   BOMButton.ShowHint := True;
   Inc(Y, 8);
-  Section(S, '9  ORIGEM E ANOTACOES', Y); Inc(Y, 26);
-  TOriginLabel := Lbl(S, 'Criada pelo usuario', 16, Y, 290, 20); Inc(Y, 24);
-  TNotes := Memo(S, 'Anotacoes', Y, 80); Inc(Y, 110);
+  Section(S, '9  ORIGEM E ANOTAÇÕES', Y); Inc(Y, 26);
+  TOriginLabel := Lbl(S, 'Criada pelo usuário', 16, Y, 290, 20); Inc(Y, 24);
+  TNotes := Memo(S, 'Anotações', Y, 80); Inc(Y, 110);
   Btn(S, 'Aplicar', 16, Y, 290, sikSave, @TaskApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
 end;
 
 { ---------------- layout ---------------- }
 
+function PJButtonNeeds(B: TSuiteButton; HasIcon: Boolean): Integer;
+var Bmp: TBitmap;
+begin
+  { mesma conta de TSuiteButton.Paint: texto, icone de 18 com 7 de folga e bordas }
+  Bmp := TBitmap.Create;
+  try
+    Bmp.SetSize(4, 4);
+    Bmp.Canvas.Font.Assign(B.Font);
+    if SUITE_FONT_SEMIBOLD <> 'default' then Bmp.Canvas.Font.Name := SUITE_FONT_SEMIBOLD
+    else Bmp.Canvas.Font.Style := [fsBold];
+    Bmp.Canvas.Font.Size := 9;
+    Result := Bmp.Canvas.TextWidth(B.Caption) + 20;
+    if HasIcon then Inc(Result, 25);
+  finally
+    Bmp.Free;
+  end;
+end;
+
+{ Aceitar e Recusar ficam lado a lado quando o texto cabe inteiro; senao, um
+  embaixo do outro. }
+procedure TMultiProjectForm.LayoutActions;
+var Half, Y, W, H, Gap, Row: Integer;
+begin
+  if (ActionsPanel = nil) or (SideNowButton = nil) then Exit;
+  W := PJPx(190); H := PJPx(34); Gap := PJPx(6); Row := PJPx(38);
+  Half := (W - Gap) div 2; Y := PJPx(2);
+  if (PJButtonNeeds(AcceptSuggestionButton, False) <= Half) and (PJButtonNeeds(RejectSuggestionButton, False) <= Half) then
+  begin
+    AcceptSuggestionButton.SetBounds(0, Y, Half, H);
+    RejectSuggestionButton.SetBounds(Half + Gap, Y, Half, H);
+  end
+  else
+  begin
+    AcceptSuggestionButton.SetBounds(0, Y, W, H); Inc(Y, Row);
+    RejectSuggestionButton.SetBounds(0, Y, W, H);
+  end;
+  Inc(Y, Row); SideAIButton.SetBounds(0, Y, W, H);
+  Inc(Y, Row); SideNowButton.SetBounds(0, Y, W, H);
+  ActionsPanel.Height := Y + H;
+end;
+
+{ Altura curta: primeiro sai a lista de cadeias, depois os botoes se aproximam,
+  e so entao a lateral rola. As sugestoes nunca somem. }
+procedure TMultiProjectForm.LayoutSidebar;
+var S: TWinControl; I, Pitch, Top0, Room, Need: Integer; Scrolls: Boolean;
+begin
+  if SidebarBody = nil then Exit;
+  LayoutActions;
+  S := SidebarBody.Parent;
+  Need := ActionsPanel.Height + PJPx(46);   { titulo e uma linha da lista }
+  Pitch := 44;
+  if S.Height - PJPx(428) < Need then Pitch := 38;
+  for I := 0 to 6 do Nav[I].Top := PJPx(16 + I * Pitch);
+  Top0 := 24 + 7 * Pitch;
+  for I := 0 to 3 do FileButtons[I].Top := PJPx(Top0 + (I div 2) * IfThen(Pitch = 44, 40, 38));
+  Top0 := PJPx(Top0 + IfThen(Pitch = 44, 84, 78));
+  Room := S.Height - Top0 - PJPx(IfThen(Pitch = 44, 12, 6));
+  Scrolls := Room < Need;
+  S.Width := PJPx(214) + IfThen(Scrolls, GetSystemMetrics(SM_CXVSCROLL), 0);
+  SidebarBody.SetBounds(PJPx(12), Top0, PJPx(190), Max(Room, Need));
+  ChainList.Visible := SidebarBody.Height >= ActionsPanel.Height + PJPx(120);
+  ChainTitleLabel.Visible := ChainList.Visible;
+end;
+
 procedure TMultiProjectForm.FormResizeUI(Sender: TObject);
 begin
   if FooterPanel = nil then Exit;
-  if SidebarBody<>nil then
-  begin
-    SidebarBody.SetBounds(12,416,190,Max(64,SidebarBody.Parent.ClientHeight-428));
-    ChainList.Visible:=SidebarBody.Height>=180; ChainTitleLabel.Visible:=ChainList.Visible;
-  end;
-  OpenToolButton.Left := FooterPanel.ClientWidth - OpenToolButton.Width - 18;
+  LayoutSidebar;
+  OpenToolButton.Left := FooterPanel.ClientWidth - OpenToolButton.Width - PJPx(18);
   GenerateButton.Left := OpenToolButton.Left - GenerateButton.Width - 10;
   ValidateButton.Left := GenerateButton.Left - ValidateButton.Width - 10;
   StatusLabel.Width := Max(120, ValidateButton.Left - 30);
   InfoLabel.Width := StatusLabel.Width;
   { a tabela do Gantt cede espaco ao grafico em janelas estreitas }
   if Gantt <> nil then
-    Gantt.TableWidth := Min(498, Max(220, Gantt.ClientWidth - 280));
+    Gantt.TableWidth := Min(PJPx(498), Max(PJPx(220), Gantt.ClientWidth - PJPx(280)));
 end;
 
 procedure TMultiProjectForm.ShowStep(N: Integer);
@@ -1322,7 +1404,7 @@ begin
   except
     on E: Exception do
     begin
-      SetStatus('Nao foi possivel abrir ' + ExtractFileName(AFileName) + ': ' + E.Message, 3);
+      SetStatus('Não foi possível abrir ' + ExtractFileName(AFileName) + ': ' + E.Message, 3);
       Exit;
     end;
   end;
@@ -1364,7 +1446,7 @@ begin
   except
     on E: Exception do
     begin
-      SetStatus('Nao foi possivel salvar: ' + E.Message, 3);
+      SetStatus('Não foi possível salvar: ' + E.Message, 3);
       Exit;
     end;
   end;
@@ -1423,15 +1505,15 @@ begin
   L := Doc.Validate;
   N := Length(L) + Length(Sched.Issues);
   if not Sched.Valid then
-    InfoLabel.Caption := 'Cronograma nao calculado: ' + Sched.Error
+    InfoLabel.Caption := 'Cronograma não calculado: ' + Sched.Error
   else
   begin
-    InfoLabel.Caption := Format('%d avisos  •  Termino previsto %s  •  Criticas: %d', [N,
+    InfoLabel.Caption := Format('%d avisos  •  Término previsto %s  •  Críticas: %d', [N,
       FormatBRDateTime(Sched.ProjectFinish), Sched.CriticalCount]);
     if AICostTotal(Doc.ProjectCost) > 0.004 then
       InfoLabel.Caption := InfoLabel.Caption + '  •  Custo ' + AIFormatMoney(AICostTotal(Doc.ProjectCost));
     if Sched.OverloadCount > 0 then
-      InfoLabel.Caption := InfoLabel.Caption + Format('  •  Superalocacao: %d', [Sched.OverloadCount]);
+      InfoLabel.Caption := InfoLabel.Caption + Format('  •  Superalocação: %d', [Sched.OverloadCount]);
   end;
   if not Sched.Valid or (Sched.OverloadCount > 0) then InfoLabel.Font.Color := clSuiteDanger
   else if N > 0 then InfoLabel.Font.Color := clSuiteWarning
@@ -1450,7 +1532,7 @@ begin
           if not Doc.HasChildren(N) then Inc(Leaves);
         S := Format('%s  •  em cadeia com %d (antes %d, depois %d)  •  em paralelo com %d',
           [T.Id, Pre + Suc, Pre, Suc, Max(0, Leaves - 1 - Pre - Suc)]);
-        if Sched[I].Critical then S := S + '  •  critica';
+        if Sched[I].Critical then S := S + '  •  crítica';
         InfoLabel.Caption := InfoLabel.Caption + '     |     ' + S;
       finally
         G.Free;
@@ -1605,7 +1687,7 @@ begin
     GC_WORK:
       if Doc.SetWorkText(T.Id, AText, Err) then AText := Doc.FormatWork(Doc.TaskWork(T.Id));
     GC_COST:
-      Err := 'o custo vem das taxas dos recursos e do custo fixo (pagina da tarefa)';
+      Err := 'o custo vem das taxas dos recursos e do custo fixo (página da tarefa)';
     GC_RES:
       begin
         AText := Trim(StringReplace(AText, Trim(PJ_OVERLOAD_MARK), '', [rfReplaceAll]));
@@ -1662,7 +1744,7 @@ begin
   if AAlt then LT := atlSS else LT := atlFS;
   if Doc.AddLink(A, B, LT, AINoLag, False, Err) then
   begin
-    SetStatus(Format('Vinculo %s -> %s (%s) criado.', [A, B, AILinkTypeCode(LT)]), 1);
+    SetStatus(Format('Vínculo %s -> %s (%s) criado.', [A, B, AILinkTypeCode(LT)]), 1);
     FSelectedId := B;
     QueueRefresh;
   end
@@ -1787,7 +1869,7 @@ end;
 procedure TMultiProjectForm.NewClick(Sender: TObject);
 var AMode: TPJProjectMode;
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alteracoes do projeto atual?',
+  if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alterações do projeto atual?',
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
   if not PJAskProjectMode(Self, AMode) then Exit;
   NewProject(AMode);
@@ -1798,7 +1880,7 @@ end;
 procedure TMultiProjectForm.OpenClick(Sender: TObject);
 var D: TOpenDialog;
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alteracoes do projeto atual?',
+  if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alterações do projeto atual?',
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
   D := TOpenDialog.Create(Self);
   try
@@ -1836,7 +1918,7 @@ begin
     FileName := '';
     Doc.MarkSaved;
     UpdateHeader;
-    SetStatus('Projeto salvo no PostgreSQL (revisao ' + IntToStr(Revision) + ').', 1);
+    SetStatus('Projeto salvo no PostgreSQL (revisão ' + IntToStr(Revision) + ').', 1);
     Result := True;
   except
     on E: Exception do SetStatus('PostgreSQL: ' + E.Message, 3);
@@ -1858,14 +1940,14 @@ var
 begin
   if not PJPGEnabled then
   begin
-    SetStatus('PostgreSQL desabilitado. Arquivos locais continuam disponiveis.', 2);
+    SetStatus('PostgreSQL desabilitado. Arquivos locais continuam disponíveis.', 2);
     Exit;
   end;
   try
     PJPGList(Projects);
     if not PJPGChooseProject(Self, Projects, Index) then Exit;
     if Doc.Modified and (MessageDlg('MultiProject',
-      'Descartar as alteracoes nao salvas do projeto atual?',
+      'Descartar as alterações não salvas do projeto atual?',
       mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
     PJPGRead(Projects[Index].Id, ProjectName, JSONText, Revision);
     Temp := TPJProject.Create;
@@ -1910,7 +1992,7 @@ begin
     if not PJPGChooseProject(Self, Projects, Index) then Exit;
     if MessageDlg('Excluir no PostgreSQL',
       'Excluir permanentemente "' + Projects[Index].Name +
-      '" do banco? Arquivos .mproj locais nao serao apagados.',
+      '" do banco? Arquivos .mproj locais não serão apagados.',
       mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
     Revision := Projects[Index].Revision;
     if Projects[Index].Id = FDBProjectId then Revision := FDBRevision;
@@ -1924,7 +2006,7 @@ begin
       Doc.Modified := True;
       UpdateHeader;
     end;
-    SetStatus('Projeto excluido apenas do PostgreSQL. Arquivos locais preservados.', 1);
+    SetStatus('Projeto excluído apenas do PostgreSQL. Arquivos locais preservados.', 1);
   except
     on E: Exception do SetStatus('Falha ao excluir do PostgreSQL: ' + E.Message, 3);
   end;
@@ -2007,8 +2089,8 @@ begin
           ExtractRelativePath(ExtractFilePath(ExpandFileName(D.FileName)), FN);
       end;
       SaveProjectFile(CopyDoc, D.FileName);
-      SetStatus('Copia local salva; projeto ativo preservado: ' + D.FileName, 1);
-    except on E: Exception do SetStatus('Falha ao salvar copia: ' + E.Message, 3);
+      SetStatus('Cópia local salva; projeto ativo preservado: ' + D.FileName, 1);
+    except on E: Exception do SetStatus('Falha ao salvar cópia: ' + E.Message, 3);
     end;
     CopyDoc.Free;
   finally D.Free; end;
@@ -2037,7 +2119,7 @@ end;
 
 procedure TMultiProjectForm.DemoClick(Sender: TObject);
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alteracoes do projeto atual?',
+  if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alterações do projeto atual?',
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
   LoadExample;
 end;
@@ -2048,19 +2130,19 @@ begin
   RefreshAll;
   ShowStep(4);
   L := Doc.Validate;
-  if not Sched.Valid then SetStatus('Cronograma nao calculado: ' + Sched.Error, 3)
-  else if ErrorCount(L) > 0 then SetStatus(Format('%d erros na validacao. Veja a lista na etapa 5.', [ErrorCount(L)]), 3)
+  if not Sched.Valid then SetStatus('Cronograma não calculado: ' + Sched.Error, 3)
+  else if ErrorCount(L) > 0 then SetStatus(Format('%d erros na validação. Veja a lista na etapa 5.', [ErrorCount(L)]), 3)
   else if Length(L) + Length(Sched.Issues) > 0 then
-    SetStatus(Format('Plano valido com %d avisos.', [Length(L) + Length(Sched.Issues)]), 2)
+    SetStatus(Format('Plano válido com %d avisos.', [Length(L) + Length(Sched.Issues)]), 2)
   else
-    SetStatus('Plano valido, sem avisos.', 1);
+    SetStatus('Plano válido, sem avisos.', 1);
 end;
 
 procedure TMultiProjectForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
   CanClose := True;
   if Doc.Modified then
-    CanClose := MessageDlg('MultiProject', 'Sair sem salvar as alteracoes?', mtConfirmation,
+    CanClose := MessageDlg('MultiProject', 'Sair sem salvar as alterações?', mtConfirmation,
       [mbYes, mbNo], 0) = mrYes;
 end;
 
@@ -2125,7 +2207,7 @@ begin
   for I := 0 to High(Doc.ObjectiveSuccess) do OSuccess.Lines.Add(Doc.ObjectiveSuccess[I].Text);
   OStart.Text := FormatBRDateTime(Doc.StartDate);
   OCalendar.Items.Clear;
-  for I := 0 to Doc.CalendarCount - 1 do OCalendar.Items.Add(Doc.Calendars[I].Name);
+  for I := 0 to Doc.CalendarCount - 1 do OCalendar.Items.Add(CalendarCaption(Doc.Calendars[I].Name));
   OCalendar.ItemIndex := Doc.IndexOfCalendar(Doc.ProjectCalendarName);
   ORevision.Text := Doc.Revision;
   OAuthor.Text := Doc.Author;
@@ -2168,13 +2250,13 @@ begin
     try
       if not FAnalystAllowed then
       begin
-        FAnalystAllowed := MessageDlg('Conversa com o analista', 'As mensagens, o objetivo e as duvidas do projeto vao para o provedor ' +
-          AILLMProviderKindName(LLM.ProviderKind) + ' / ' + LLM.Model + '. Nenhum arquivo sera enviado. Continuar?',
+        FAnalystAllowed := MessageDlg('Conversa com o analista', 'As mensagens, o objetivo e as dúvidas do projeto vão para o provedor ' +
+          AILLMProviderKindName(LLM.ProviderKind) + ' / ' + LLM.Model + '. Nenhum arquivo será enviado. Continuar?',
           mtConfirmation, [mbYes, mbNo], 0) = mrYes;
         if not FAnalystAllowed then begin AReason := 'Envio cancelado.'; Exit; end;
       end;
       LLM.Stream := False; LLM.MaxTokens := 3000; LLM.Temperature := 0.3;
-      LLM.SystemPrompt := 'Voce e o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
+      LLM.SystemPrompt := 'Você é o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
       Screen.Cursor := crHourGlass;
       try
         Result := PJAskChecked(LLM, PJAnalystPrompt(Doc, AText), @CheckAnalystAnswer, Answer, AReason, Tries) and
@@ -2233,10 +2315,10 @@ begin
   if not PJCreateLLM(Self, LLM, AReason) then Exit;
   try
     AModel := AILLMProviderKindName(LLM.ProviderKind) + '/' + LLM.Model;
-    if MessageDlg('Checar viabilidade com IA', 'Enviar o objetivo, o escopo, os criterios de sucesso e as duvidas ja respondidas ao provedor ' +
-      AModel + '? Nenhum arquivo sera enviado.', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+    if MessageDlg('Checar viabilidade com IA', 'Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor ' +
+      AModel + '? Nenhum arquivo será enviado.', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
     LLM.Stream := False; LLM.MaxTokens := 3000; LLM.Temperature := 0.1;
-    LLM.SystemPrompt := 'Voce avalia a viabilidade pratica de projetos de engenharia. Gere somente o contrato JSON solicitado.';
+    LLM.SystemPrompt := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
     Screen.Cursor := crHourGlass;
     try
       Result := PJAskChecked(LLM, PJFeasibilityPrompt(Doc), @CheckFeasibilityAnswer, Answer, AReason, Tries) and
@@ -2282,7 +2364,7 @@ var D: TDateTime; I, N: Integer; Old: TPJCriteria; Err: string;
 begin
   if not TryParseBRDateTime(OStart.Text, D) or (D = 0) then
   begin
-    SetStatus('Inicio invalido: use dd/mm/aaaa hh:mm', 3);
+    SetStatus('Início inválido: use dd/mm/aaaa hh:mm', 3);
     Exit;
   end;
   Old := Doc.ObjectiveSuccess;
@@ -2308,7 +2390,7 @@ begin
         Inc(N);
       end;
     Doc.StartDate := D;
-    if OCalendar.ItemIndex >= 0 then Doc.ProjectCalendarName := OCalendar.Items[OCalendar.ItemIndex];
+    if OCalendar.ItemIndex >= 0 then Doc.ProjectCalendarName := Doc.Calendars[OCalendar.ItemIndex].Name;
     Doc.Revision := Trim(ORevision.Text);
     Doc.Author := Trim(OAuthor.Text);
     if not PJSetFabricationGate(Doc,GateBox.Checked,Err) then SetStatus(Err,3);
@@ -2368,7 +2450,7 @@ begin
   if FSelectedId = '' then Exit;
   if Doc.Indent(FSelectedId) then AfterCommand
   else if Doc.LastError <> '' then SetStatus(Doc.LastError, 3)
-  else SetStatus('Recuar: a tarefa precisa de uma irma acima no mesmo nivel.', 2);
+  else SetStatus('Recuar: a tarefa precisa de uma irmã acima no mesmo nível.', 2);
 end;
 
 procedure TMultiProjectForm.OutdentClick(Sender: TObject);
@@ -2376,7 +2458,7 @@ begin
   if FSelectedId = '' then Exit;
   if Doc.Outdent(FSelectedId) then AfterCommand
   else if Doc.LastError <> '' then SetStatus(Doc.LastError, 3)
-  else SetStatus('A tarefa ja esta no primeiro nivel.', 2);
+  else SetStatus('A tarefa já está no primeiro nível.', 2);
 end;
 
 procedure TMultiProjectForm.UpClick(Sender: TObject);
@@ -2402,7 +2484,7 @@ begin
   begin
     FSelectedId := NextId;
     AfterCommand;
-    SetStatus(Id + ' excluida (Ctrl+Z desfaz).', 1);
+    SetStatus(Id + ' excluída (Ctrl+Z desfaz).', 1);
   end;
 end;
 
@@ -2493,7 +2575,7 @@ begin
   if Doc.AddLink(T.Id, Target, TAITaskLinkType(Max(0, RelType.ItemIndex)), L, RelArtifact.Checked, Err) then
   begin
     AfterCommand(T.Id);
-    SetStatus(Format('Vinculo %s -> %s criado.', [T.Id, Target]), 1);
+    SetStatus(Format('Vínculo %s -> %s criado.', [T.Id, Target]), 1);
   end
   else
     SetStatus(Err, 3);
@@ -2519,13 +2601,13 @@ begin
   while (J < Doc.Count) and Doc.HasChildren(J) do Inc(J);
   if J >= Doc.Count then
   begin
-    SetStatus('Nao ha tarefa abaixo para vincular.', 2);
+    SetStatus('Não há tarefa abaixo para vincular.', 2);
     Exit;
   end;
   if Doc.LinkChain([Doc[I].Id, Doc[J].Id], Err) then
   begin
     AfterCommand(Doc[J].Id);
-    SetStatus(Format('Vinculo %s -> %s (TI) criado.', [Doc[I].Id, Doc[J].Id]), 1);
+    SetStatus(Format('Vínculo %s -> %s (TI) criado.', [Doc[I].Id, Doc[J].Id]), 1);
   end
   else
     SetStatus(Err, 3);
@@ -2566,14 +2648,14 @@ begin
   if (K < 0) and (ResList.Items.Count > 0) then K := 0;
   ResList.ItemIndex := K;
   RCalendar.Items.Clear;
-  RCalendar.Items.Add('(calendario do projeto)');
-  for I := 0 to Doc.CalendarCount - 1 do RCalendar.Items.Add(Doc.Calendars[I].Name);
+  RCalendar.Items.Add('(calendário do projeto)');
+  for I := 0 to Doc.CalendarCount - 1 do RCalendar.Items.Add(CalendarCaption(Doc.Calendars[I].Name));
   ResSelect(nil);
   { calendarios }
   K := CalList.ItemIndex;
   CalList.Items.Clear;
   for I := 0 to Doc.CalendarCount - 1 do
-    CalList.Items.Add(Doc.Calendars[I].Name + IfThen(SameText(Doc.Calendars[I].Name, Doc.ProjectCalendarName), '  (projeto)', ''));
+    CalList.Items.Add(CalendarCaption(Doc.Calendars[I].Name) + IfThen(SameText(Doc.Calendars[I].Name, Doc.ProjectCalendarName), '  (projeto)', ''));
   if (K < 0) or (K >= CalList.Items.Count) then K := Max(0, Doc.IndexOfCalendar(Doc.ProjectCalendarName));
   if CalList.Items.Count > 0 then CalList.ItemIndex := K;
   CalSelect(nil);
@@ -2598,7 +2680,7 @@ var D: TDateTime; C: TAIWorkCalendar;
 begin
   if (CalList.ItemIndex < 0) or not TryParseBRDateTime(CalDateEdit.Text, D) or (D = 0) then
   begin
-    SetStatus('Data invalida: use dd/mm/aaaa', 3);
+    SetStatus('Data inválida: use dd/mm/aaaa', 3);
     Exit;
   end;
   C := Doc.Calendars[CalList.ItemIndex];
@@ -2642,7 +2724,7 @@ begin
   LoadResourcesPage;
   CalList.ItemIndex := Doc.IndexOfCalendar(N);
   CalSelect(nil);
-  SetStatus('Calendario "' + N + '" criado a partir do calendario do projeto.', 1);
+  SetStatus('Calendário "' + N + '" criado a partir do calendário do projeto.', 1);
 end;
 
 procedure TMultiProjectForm.ResSelect(Sender: TObject);
@@ -2652,7 +2734,7 @@ begin
   RName.Text := ''; RRole.Text := ''; REmail.Text := ''; RUnits.Text := ''; RGroup.Text := '';
   RRate.Text := ''; RPerUse.Text := ''; RUnitCost.Text := '';
   RType.ItemIndex := -1; RMachine.ItemIndex := -1; RCalendar.ItemIndex := 0;
-  ResInfo.Caption := IfThen(Doc.ResourceCount = 0, 'Nenhum recurso. Crie pessoas e maquinas acima.', '');
+  ResInfo.Caption := IfThen(Doc.ResourceCount = 0, 'Nenhum recurso. Crie pessoas e máquinas acima.', '');
   if Res = nil then Exit;
   RName.Text := Res.Name;
   RType.ItemIndex := Ord(Res.RType);
@@ -2708,18 +2790,18 @@ begin
   Other := Doc.FindResource(Trim(RName.Text));
   if (Other <> nil) and (Other <> Res) then
   begin
-    SetStatus('Ja existe um recurso chamado "' + Trim(RName.Text) + '".', 3);
+    SetStatus('Já existe um recurso chamado "' + Trim(RName.Text) + '".', 3);
     Exit;
   end;
   U := 0;
   if (RType.ItemIndex <> Ord(rtMaterial)) and (RType.ItemIndex <> Ord(rtCost)) then
     if not TryStrToInt(Trim(StringReplace(RUnits.Text, '%', '', [])), U) or (U < 0) or (U > 10000) then
     begin
-      SetStatus('Unidades maximas: um numero em %, por exemplo 100 ou 200.', 3);
+      SetStatus('Unidades máximas: um número em %, por exemplo 100 ou 200.', 3);
       Exit;
     end;
   if not Money(RRate, 'Taxa por hora', Rate) or not Money(RPerUse, 'Custo por uso', PerUse) or
-     not Money(RUnitCost, 'Custo unitario', UnitCost) then Exit;
+     not Money(RUnitCost, 'Custo unitário', UnitCost) then Exit;
   Id := Res.Id;
   Doc.BeginChange('Editar recurso');
   try
@@ -2737,7 +2819,7 @@ begin
     else if Res.RType = rtCost then Res.MaxUnits := 0
     else Res.MaxUnits := U / 100;
     if RCalendar.ItemIndex <= 0 then Res.CalendarName := ''
-    else Res.CalendarName := RCalendar.Items[RCalendar.ItemIndex];
+    else Res.CalendarName := Doc.Calendars[RCalendar.ItemIndex - 1].Name;
     Res.Group := Trim(RGroup.Text);
     if PJIsWorkResource(Res) then Res.Rate := Rate else Res.Rate := 0;
     if Res.RType <> rtCost then Res.PerUse := PerUse else Res.PerUse := 0;
@@ -2779,7 +2861,7 @@ end;
 
 procedure TMultiProjectForm.ResNewMachine(Sender: TObject);
 begin
-  ResNew(rtMachine, 'Nova maquina');
+  ResNew(rtMachine, 'Nova máquina');
 end;
 
 procedure TMultiProjectForm.ResNewMaterial(Sender: TObject);
@@ -2797,7 +2879,7 @@ begin
   if Doc.DeleteResource(Id) then
   begin
     RefreshAll;
-    SetStatus(N + ' excluido, com as atribuicoes (Ctrl+Z desfaz).', 1);
+    SetStatus(N + ' excluído, com as atribuições (Ctrl+Z desfaz).', 1);
   end;
 end;
 
@@ -2807,7 +2889,7 @@ begin
   if ImportMachines(Doc, '', NAdd, NUpd, Err) then
   begin
     RefreshAll;
-    SetStatus(Format('Maquinas do MultiCNC: %d nova(s), %d atualizada(s).', [NAdd, NUpd]), 1);
+    SetStatus(Format('Máquinas do MultiCNC: %d nova(s), %d atualizada(s).', [NAdd, NUpd]), 1);
   end
   else
     SetStatus(Err, 3);
@@ -2835,7 +2917,7 @@ begin
     SetStatus('Nivelamento limpo: as datas voltaram ao cronograma original.', 1);
   end
   else
-    SetStatus('O projeto nao esta nivelado.', 2);
+    SetStatus('O projeto não está nivelado.', 2);
 end;
 
 { ---------------- vista Equipe ---------------- }
@@ -2890,14 +2972,14 @@ begin
   if Res = nil then Exit;
   if Doc.IndexOfAssignment(TaskId, Res.Id) >= 0 then
   begin
-    Reason := Format('%s ja esta com %s', [TaskId, Res.Name]);
+    Reason := Format('%s já está com %s', [TaskId, Res.Name]);
     SetStatus(Reason, 3);
     Exit;
   end;
   Need := MachineTypesFor(T.Kind);
   if Res.RType = rtMachine then
   begin
-    if Need = [] then Reason := Format('%s (%s) nao usa maquina', [TaskId, KindCaption(T.Kind)])
+    if Need = [] then Reason := Format('%s (%s) não usa máquina', [TaskId, KindCaption(T.Kind)])
     else if not (Res.MachineType in Need) then
       Reason := Format('%s (%s) precisa de %s; %s e %s', [TaskId, KindCaption(T.Kind),
         MachineTypesCaption(Need), Res.Name, MachineTypeCaption(Res.MachineType)]);
@@ -2924,7 +3006,7 @@ begin
   if OldId <> '' then
     SetStatus(Format('%s: %s -> %s.', [TaskId, Doc.FindResource(OldId).Name, Res.Name]), 1)
   else
-    SetStatus(Format('%s atribuida a %s.', [TaskId, Res.Name]), 1);
+    SetStatus(Format('%s atribuída a %s.', [TaskId, Res.Name]), 1);
   FSelectedId := TaskId;
   QueueRefresh;
 end;
@@ -2935,12 +3017,12 @@ procedure TMultiProjectForm.LoadSchedulePage;
 var L: TPJIssues; I: Integer; S: string;
 begin
   if Sched.Valid then
-    SchedInfo.Caption := Format('Inicio %s' + LineEnding + 'Termino previsto %s' + LineEnding +
-      'Tarefas criticas: %d' + LineEnding + 'Custo previsto %s',
+    SchedInfo.Caption := Format('Início %s' + LineEnding + 'Término previsto %s' + LineEnding +
+      'Tarefas críticas: %d' + LineEnding + 'Custo previsto %s',
       [FormatBRDateTime(Sched.ProjectStart), FormatBRDateTime(Sched.ProjectFinish), Sched.CriticalCount,
        AIFormatMoney(AICostTotal(Doc.ProjectCost))])
   else
-    SchedInfo.Caption := 'Cronograma nao calculado: ' + Sched.Error;
+    SchedInfo.Caption := 'Cronograma não calculado: ' + Sched.Error;
   CritSlackEdit.Text := Doc.FormatDur(AIMakeDuration(Doc.CriticalSlack, aduHour));
   IssueList.Items.BeginUpdate;
   try
@@ -2963,8 +3045,8 @@ end;
 procedure TMultiProjectForm.RecalcClick(Sender: TObject);
 begin
   RefreshAll;
-  if Sched.Valid then SetStatus('Cronograma recalculado: termino ' + FormatBRDateTime(Sched.ProjectFinish), 1)
-  else SetStatus('Cronograma nao calculado: ' + Sched.Error, 3);
+  if Sched.Valid then SetStatus('Cronograma recalculado: término ' + FormatBRDateTime(Sched.ProjectFinish), 1)
+  else SetStatus('Cronograma não calculado: ' + Sched.Error, 3);
 end;
 
 procedure TMultiProjectForm.CritSlackApply(Sender: TObject);
@@ -2975,7 +3057,7 @@ begin
     SetStatus(Err, 3);
     Exit;
   end;
-  Doc.BeginChange('Limiar de critica');
+  Doc.BeginChange('Limiar de crítica');
   Doc.CriticalSlack := D.Minutes;
   Doc.EndChange;
   RefreshAll;
@@ -2996,7 +3078,7 @@ var D: TDateTime;
 begin
   if not TryParseBRDateTime(StatusDateEdit.Text, D) then
   begin
-    SetStatus('Data invalida: use dd/mm/aaaa', 3);
+    SetStatus('Data inválida: use dd/mm/aaaa', 3);
     Exit;
   end;
   Doc.BeginChange('Data de status');
@@ -3011,8 +3093,8 @@ begin
   if (FDBProjectId <> '') and not EnsureArtifactWorkspace then Exit;
   CheckArtifacts(nil); N:=PJGenerateSuggestions(Doc,Why,ArtifactProjectFile); RefreshAll;
   if N<0 then SetStatus(Why,3)
-  else if Why<>'' then SetStatus(Format('%d sugestoes. %s',[N,Why]),2)
-  else SetStatus(Format('%d novas sugestoes. Confira e aceite ou recuse na lateral.',[N]),1);
+  else if Why<>'' then SetStatus(Format('%d sugestões. %s',[N,Why]),2)
+  else SetStatus(Format('%d novas sugestões. Confira e aceite ou recuse na lateral.',[N]),1);
 end;
 function TMultiProjectForm.CheckAIPlanAnswer(const AText: string; out Reason: string): Boolean;
 var Q: TPJProject;
@@ -3035,7 +3117,7 @@ end;
 
 procedure TMultiProjectForm.ConfigureAIClick(Sender: TObject);
 begin
-  if PJConfigureAI(Self) then SetStatus('Configuracao da IA gravada', 1);
+  if PJConfigureAI(Self) then SetStatus('Configuração da IA gravada', 1);
 end;
 
 procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
@@ -3046,11 +3128,11 @@ begin
   if not PJCreateLLM(Self, LLM, Reason) then begin SetStatus(Reason, 2); Exit; end;
   try
     try
-      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, criterios, nomes/descricoes de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor '+
-        AILLMProviderKindName(LLM.ProviderKind)+' / '+LLM.Model+'? Nenhum arquivo ou credencial do projeto sera enviado no prompt.',
+      if MessageDlg('Gerar tarefas com IA', 'Enviar objetivo, critérios, nomes/descrições de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor '+
+        AILLMProviderKindName(LLM.ProviderKind)+' / '+LLM.Model+'? Nenhum arquivo ou credencial do projeto será enviado no prompt.',
         mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
       LLM.Stream := False; LLM.MaxTokens := 8000; LLM.Temperature := 0.2;
-      LLM.SystemPrompt := 'Voce planeja projetos de engenharia. Gere somente o contrato JSON solicitado. Nao execute acoes.';
+      LLM.SystemPrompt := 'Você planeja projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
       Screen.Cursor := crHourGlass;
       try
         if not PJAskChecked(LLM, PJAIPlanPrompt(Doc), @CheckAIPlanAnswer, Answer, Reason, Tries) then
@@ -3069,21 +3151,21 @@ var
   LLM: TAIUnifiedLLM; Local, Answer, Reason, Txt: string; Tries, N: Integer; A: TPJAdvice;
   UseAI, ApplyUpd, ImportPlan: Boolean; Why: string;
 begin
-  if Doc.Count = 0 then begin SetStatus('O projeto ainda nao tem tarefas: use "Gerar com IA" ou crie as tarefas', 2); Exit; end;
+  if Doc.Count = 0 then begin SetStatus('O projeto ainda não tem tarefas: use "Gerar com IA" ou crie as tarefas', 2); Exit; end;
   CheckArtifacts(nil);
   Sched.Compute;
   Local := PJLocalAdviceText(Doc, Sched);
   A := Default(TPJAdvice); Txt := Local; UseAI := False; LLM := nil;
   if MessageDlg('O que faço agora?', Local + LineEnding + LineEnding +
-    'Pedir tambem a orientacao da IA (proximos passos, travas, riscos, prazos e replanejamento)? ' +
-    'Vao nomes, estados, datas e conferencias das tarefas; nenhum arquivo ou contato.',
+    'Pedir também a orientação da IA (próximos passos, travas, riscos, prazos e replanejamento)? ' +
+    'Vão nomes, estados, datas e conferências das tarefas; nenhum arquivo ou contato.',
     mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
     if not PJCreateLLM(Self, LLM, Reason) then SetStatus(Reason, 2)
     else
     try
       LLM.Stream := False; LLM.MaxTokens := 6000; LLM.Temperature := 0.2;
-      LLM.SystemPrompt := 'Voce acompanha projetos de engenharia. Gere somente o contrato JSON solicitado. Nao execute acoes.';
+      LLM.SystemPrompt := 'Você acompanha projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
       Screen.Cursor := crHourGlass;
       try
         if PJAskChecked(LLM, PJAIAdvicePrompt(Doc, Sched, Now), @CheckAdviceAnswer, Answer, Reason, Tries) and
@@ -3094,7 +3176,7 @@ begin
             LLM.Model + ') ---' + LineEnding + PJAdviceText(Doc, A);
         end
         else
-          Txt := Local + LineEnding + LineEnding + 'A IA nao respondeu de forma valida: ' + Reason;
+          Txt := Local + LineEnding + LineEnding + 'A IA não respondeu de forma válida: ' + Reason;
       finally Screen.Cursor := crDefault; end;
     finally
       LLM.Free;
@@ -3140,7 +3222,7 @@ begin
     SetLength(IDs,Length(IDs)+1); IDs[High(IDs)]:=Doc[PtrInt(SuggestList.Items.Objects[I])].Id;
   end;
   if PJDecideSuggestions(Doc,IDs,Accept,Why) then
-  begin RefreshAll; SetStatus('Sugestoes atualizadas. Ctrl+Z desfaz a decisao.',1); end
+  begin RefreshAll; SetStatus('Sugestões atualizadas. Ctrl+Z desfaz a decisão.',1); end
   else SetStatus(Why,2);
 end;
 procedure TMultiProjectForm.AcceptSuggestions(Sender: TObject);
@@ -3161,7 +3243,7 @@ end;
 procedure TMultiProjectForm.TemplateClick(Sender: TObject);
 var D: TOpenDialog; Root: string; AMode: TPJProjectMode;
 begin
-  if Doc.Modified and (MessageDlg('MultiProject','Descartar as alteracoes do projeto atual?',mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
+  if Doc.Modified and (MessageDlg('MultiProject','Descartar as alterações do projeto atual?',mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
   D:=TOpenDialog.Create(Self);
   try
     Root:=IncludeTrailingPathDelimiter(SuiteRootForExecutable(ParamStr(0)));
@@ -3244,7 +3326,7 @@ begin
   if not EnsureArtifactWorkspace then Exit;
   try
     N := PJOrganizeTaskDocuments(Doc, T, ArtifactProjectFile, Pending);
-    SetStatus(Format('%d documentos organizados; %d indisponiveis', [N, Pending]), 1);
+    SetStatus(Format('%d documentos organizados; %d indisponíveis', [N, Pending]), 1);
     RefreshAll;
   except on E: Exception do SetStatus(E.Message, 3); end;
 end;
@@ -3264,11 +3346,11 @@ begin
   if FN = '' then FN := Root + PJDefaultArtifact(T.Kind, T.Id, T.Name);
   if (Info.Tool=stiMultiCAM) and not PJIsGCode(FN) and not FileExists(FN) then FN := ChangeFileExt(FN, '.gcode');
   try
-    if not ForceDirectories(ExtractFilePath(FN)) then raise Exception.Create('Nao foi possivel criar a pasta');
+    if not ForceDirectories(ExtractFilePath(FN)) then raise Exception.Create('Não foi possível criar a pasta');
     PJWriteTaskContext(Doc, T, ArtifactProjectFile, FN);
     R := TSuiteRegistry.Create;
     try
-      N := R.Find(Info.Tool); if N < 0 then raise Exception.Create('Ferramenta nao cadastrada');
+      N := R.Find(Info.Tool); if N < 0 then raise Exception.Create('Ferramenta não cadastrada');
       if FileExists(FN) then OK := TSuiteLauncher.LaunchArtifact(R.Tool(N), SuiteRootForExecutable(ParamStr(0)), Root, FN, Err, FN + '.task.json')
       else OK := TSuiteLauncher.LaunchNew(R.Tool(N), SuiteRootForExecutable(ParamStr(0)), Root, FN, FN + '.task.json', Err);
     finally R.Free; end;
@@ -3288,9 +3370,9 @@ begin
   { G-code, ou o pacote .zip de impressora de resina (o MultiCNC confere e envia pelo pendrive ou Wi-Fi) }
   if not PJKindInfo(T.Kind).Fabrication or not FileExists(FN) or
      not (PJIsGCode(FN) or ((T.Kind = tkPrint3D) and SameText(ExtractFileExt(FN), '.zip'))) then
-  begin SetStatus('Vincule o G-code (ou o pacote de resina .zip) da tarefa de fabricacao', 2); Exit; end;
+  begin SetStatus('Vincule o G-code (ou o pacote de resina .zip) da tarefa de fabricação', 2); Exit; end;
   if (T.Artifact.Status <> 'valid') and (T.Artifact.Status <> 'ready') then
-  begin SetStatus('Arquivo de fabricacao nao verificado: ' + T.Artifact.CheckMessage, 3); Exit; end;
+  begin SetStatus('Arquivo de fabricação não verificado: ' + T.Artifact.CheckMessage, 3); Exit; end;
   try PJWriteTaskContext(Doc, T, ArtifactProjectFile, FN);
   except on E: Exception do begin SetStatus(E.Message, 3); Exit; end; end;
   R := TSuiteRegistry.Create;
@@ -3359,25 +3441,25 @@ begin
   if Sched.Valid then
   begin
     R := Sched[Idx];
-    TDatesLabel.Caption := Format('Inicio %s   Termino %s' + LineEnding + 'Margem total %s   livre %s%s',
+    TDatesLabel.Caption := Format('Início %s   Término %s' + LineEnding + 'Margem total %s   livre %s%s',
       [FormatBRDateTime(R.Start), FormatBRDateTime(R.Finish),
        Doc.FormatDur(AIMakeDuration(Abs(R.TotalSlack), aduHour)) + IfThen(R.TotalSlack < 0, ' (negativa)', ''),
-       Doc.FormatDur(AIMakeDuration(R.FreeSlack, aduHour)), IfThen(R.Critical, '   •   CRITICA', '')]);
+       Doc.FormatDur(AIMakeDuration(R.FreeSlack, aduHour)), IfThen(R.Critical, '   •   CRÍTICA', '')]);
   end
   else
-    TDatesLabel.Caption := 'Cronograma nao calculado';
+    TDatesLabel.Caption := 'Cronograma não calculado';
   TConstraint.ItemIndex := Ord(T.Constraint);
   TConstraintDate.Text := FormatBRDateTime(T.ConstraintDate);
   TDeadline.Text := FormatBRDateTime(T.Deadline);
   TCalendar.Items.Clear;
-  TCalendar.Items.Add('(calendario do projeto)');
-  for I := 0 to Doc.CalendarCount - 1 do TCalendar.Items.Add(Doc.Calendars[I].Name);
+  TCalendar.Items.Add('(calendário do projeto)');
+  for I := 0 to Doc.CalendarCount - 1 do TCalendar.Items.Add(CalendarCaption(Doc.Calendars[I].Name));
   TCalendar.ItemIndex := Max(0, Doc.IndexOfCalendar(T.CalendarName) + 1);
   if T.CalendarName = '' then TCalendar.ItemIndex := 0;
   Tool := KindToolName(T.Kind);
-  if Tool = '' then TToolLabel.Caption := 'Este tipo de tarefa nao usa ferramenta da suite.'
+  if Tool = '' then TToolLabel.Caption := 'Este tipo de tarefa não usa ferramenta da suíte.'
   else TToolLabel.Caption := Tool + ': ' + T.Artifact.Path + LineEnding + T.Artifact.Status + ' - ' + T.Artifact.CheckMessage +
-    IfThen(T.Artifact.RunStatus <> '', LineEnding + 'Execucao: ' + T.Artifact.RunStatus + ' em ' + T.Artifact.RunAt +
+    IfThen(T.Artifact.RunStatus <> '', LineEnding + 'Execução: ' + T.Artifact.RunStatus + ' em ' + T.Artifact.RunAt +
       ' - ' + T.Artifact.RunMessage, '');
   TToolLabel.Hint := TToolLabel.Caption; TToolLabel.ShowHint := True;
   ArtifactPathEdit.Text := PJArtifactFile(T, ArtifactProjectFile);
@@ -3402,7 +3484,7 @@ begin
   if Sched.Valid and Sched.TaskOverallocated(T.Id) then
   begin
     TResInfo.Caption := TResInfo.Caption + IfThen(TResInfo.Caption <> '', LineEnding, '') +
-      'Conflito: um recurso desta tarefa esta em outra ao mesmo tempo (vista Equipe).';
+      'Conflito: um recurso desta tarefa está em outra ao mesmo tempo (vista Equipe).';
     TResInfo.Font.Color := clSuiteDanger;
   end;
   TPriority.Text := IntToStr(T.Priority);
@@ -3418,10 +3500,10 @@ begin
   { estimativa da fabricacao }
   EstimateButton.Enabled := PJKindInfo(T.Kind).Fabrication;
   AcceptEstimateButton.Enabled := EstimateButton.Enabled and (T.Estimate.Minutes > 0);
-  if not EstimateButton.Enabled then TEstimateLabel.Caption := 'Estimativa: so para impressao, router, laser e placa.'
+  if not EstimateButton.Enabled then TEstimateLabel.Caption := 'Estimativa: só para impressão, router, laser e placa.'
   else TEstimateLabel.Caption := 'Estimativa: ' + PJEstimateCaption(T.Estimate);
   TEstimateLabel.Hint := TEstimateLabel.Caption; TEstimateLabel.ShowHint := True;
-  TOriginLabel.Caption := 'Criada pelo usuario';
+  TOriginLabel.Caption := 'Criada pelo usuário';
   if T.Origin.By='rule' then
   begin
     TOriginLabel.Caption:='Regra '+T.Origin.Rule+':';
@@ -3457,20 +3539,20 @@ begin
   begin
     if not AITryParseMoney(TResUnits.Text, U) or (U < 0) then
     begin
-      SetStatus('Valor invalido: use o valor em R$, por exemplo 150 ou 1.250,00.', 3);
+      SetStatus('Valor inválido: use o valor em R$, por exemplo 150 ou 1.250,00.', 3);
       Exit;
     end;
   end
   else if not TryStrToFloat(StringReplace(Trim(StringReplace(TResUnits.Text, '%', '', [])), ',', '.', []), U, FS) then
   begin
-    SetStatus('Unidades invalidas: use 100 (%) ou a quantidade do material.', 3);
+    SetStatus('Unidades inválidas: use 100 (%) ou a quantidade do material.', 3);
     Exit;
   end
   else if Res.RType <> rtMaterial then U := U / 100;
   if Doc.Assign(T.Id, Res.Id, U, Err) then
   begin
     AfterCommand(T.Id);
-    SetStatus(Format('%s: %s atribuido.', [T.Id, Res.Name]), 1);
+    SetStatus(Format('%s: %s atribuído.', [T.Id, Res.Name]), 1);
   end
   else
     SetStatus(Err, 3);
@@ -3499,23 +3581,23 @@ begin
   T := SelectedTask;
   if T = nil then Exit;
   if Trim(TName.Text) = '' then begin SetStatus('A tarefa precisa de um nome.', 3); Exit; end;
-  if Trim(TShort.Text) = '' then begin SetStatus('A tarefa precisa de uma descricao curta.', 3); Exit; end;
-  if not Doc.ParseDur(TDuration.Text, D, Err) then begin SetStatus('Duracao: ' + Err, 3); Exit; end;
+  if Trim(TShort.Text) = '' then begin SetStatus('A tarefa precisa de uma descrição curta.', 3); Exit; end;
+  if not Doc.ParseDur(TDuration.Text, D, Err) then begin SetStatus('Duração: ' + Err, 3); Exit; end;
   if (TKind.ItemIndex = Ord(tkMilestone)) and (D.Minutes <> 0) then
   begin
-    SetStatus('Marco tem duracao zero.', 3);
+    SetStatus('Marco tem duração zero.', 3);
     Exit;
   end;
-  if not TryParseBRDateTime(TConstraintDate.Text, CD) then begin SetStatus('Data da restricao invalida.', 3); Exit; end;
-  if not TryParseBRDateTime(TDeadline.Text, DL) then begin SetStatus('Data limite invalida.', 3); Exit; end;
+  if not TryParseBRDateTime(TConstraintDate.Text, CD) then begin SetStatus('Data da restrição inválida.', 3); Exit; end;
+  if not TryParseBRDateTime(TDeadline.Text, DL) then begin SetStatus('Data limite inválida.', 3); Exit; end;
   if (TConstraint.ItemIndex > Ord(actALAP)) and (CD = 0) then
   begin
-    SetStatus('A restricao ' + TConstraint.Text + ' precisa de data.', 3);
+    SetStatus('A restrição ' + TConstraint.Text + ' precisa de data.', 3);
     Exit;
   end;
   if not TryStrToInt(Trim(TPriority.Text), Prio) or (Prio < 0) or (Prio > 1000) then
   begin
-    SetStatus('Prioridade: um numero de 0 a 1000 (padrao 500).', 3);
+    SetStatus('Prioridade: um número de 0 a 1000 (padrão 500).', 3);
     Exit;
   end;
   Fixed := 0;
@@ -3534,7 +3616,7 @@ begin
      (T.State <> PreviousState) then
   begin
     RefreshAll;
-    SetStatus('Artefato ou dependencia mudou. Confira os criterios atualizados antes de aplicar.', 2);
+    SetStatus('Artefato ou dependência mudou. Confira os critérios atualizados antes de aplicar.', 2);
     Exit;
   end;
   Doc.BeginChange('Editar tarefa');
@@ -3574,7 +3656,7 @@ begin
     T.EffortDriven := TEffort.Checked and (Doc.EffectiveTaskType(T) <> attFixedWork);
     if not Doc.HasChildren(Doc.IndexOfId(T.Id)) then
     begin
-      if not Doc.SetTaskDuration(T.Id, D, DurErr) then DurErr := 'Duracao: ' + DurErr
+      if not Doc.SetTaskDuration(T.Id, D, DurErr) then DurErr := 'Duração: ' + DurErr
       else if NewWork and not Doc.SetWorkText(T.Id, TWork.Text, DurErr) then DurErr := 'Trabalho: ' + DurErr;
     end;
     T.FixedCost := Fixed;
@@ -3583,7 +3665,7 @@ begin
     T.ConstraintDate := CD;
     T.Deadline := DL;
     if TCalendar.ItemIndex <= 0 then T.CalendarName := ''
-    else T.CalendarName := TCalendar.Items[TCalendar.ItemIndex];
+    else T.CalendarName := Doc.Calendars[TCalendar.ItemIndex - 1].Name;
     T.Notes := TNotes.Text;
     T.Priority := Prio;
     if StateWorkspaceAllowed(TPJTaskState(Max(0, TState.ItemIndex)), Err) then
@@ -3607,7 +3689,7 @@ begin
   if not R.Ok then begin SetStatus(T.Id + ': ' + R.Message, 2); Exit; end;
   Doc.SetEstimate(T.Id, R.Estimate);
   AfterCommand(T.Id);
-  SetStatus(T.Id + ': ' + R.Message + '. Use Aplicar para trocar a duracao.', 1);
+  SetStatus(T.Id + ': ' + R.Message + '. Use Aplicar para trocar a duração.', 1);
 end;
 
 procedure TMultiProjectForm.AcceptEstimateClick(Sender: TObject);
@@ -3635,7 +3717,7 @@ begin
   if R.Ok then
   begin
     AfterCommand(T.Id);
-    SetStatus(R.Message + '. Informe o custo unitario na etapa 4 Recursos.', 1);
+    SetStatus(R.Message + '. Informe o custo unitário na etapa 4 Recursos.', 1);
   end
   else
     SetStatus(R.Message, 2);

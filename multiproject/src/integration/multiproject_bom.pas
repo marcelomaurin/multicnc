@@ -73,7 +73,7 @@ begin
   if T = nil then begin Result.Message := 'tarefa inexistente: ' + APurchaseTaskId; Exit; end;
   if T.Kind <> tkPurchase then
   begin
-    Result.Message := T.Id + ' nao e uma tarefa de compra';
+    Result.Message := T.Id + ' não é uma tarefa de compra';
     Exit;
   end;
   if (AAssemblyFile = '') or not FileExists(AAssemblyFile) then
@@ -89,7 +89,7 @@ begin
     except
       on E: Exception do
       begin
-        Result.Message := 'Nao foi possivel ler a montagem: ' + E.Message;
+        Result.Message := 'Não foi possível ler a montagem: ' + E.Message;
         Exit;
       end;
     end;
@@ -98,7 +98,7 @@ begin
   end;
   if Length(Lines) = 0 then
   begin
-    Result.Message := 'A montagem nao tem componentes';
+    Result.Message := 'A montagem não tem componentes';
     Exit;
   end;
   P.BeginChange('Lista de materiais do MultiAssembly');
@@ -113,7 +113,7 @@ begin
       R := P.FindResource(Lines[I].Description);
       if (R <> nil) and (R.RType <> rtMaterial) then
       begin
-        Result.Message := Format('"%s" ja existe como %s', [R.Name, ResourceTypeCaption(R.RType)]);
+        Result.Message := Format('"%s" já existe como %s', [R.Name, ResourceTypeCaption(R.RType)]);
         Exit;
       end;
       if R = nil then
@@ -137,12 +137,12 @@ begin
     if not Result.Ok and (Result.Added + Result.Updated > 0) then P.Undo;
   end;
   if Result.Added + Result.Updated = 0 then
-    Result.Message := 'Lista sem componentes comprados (so pecas e placas da suite)'
+    Result.Message := 'Lista sem componentes comprados (só peças e placas da suíte)'
   else
     Result.Message := Format('%d itens da lista de materiais em %s (%d novos)',
       [Result.Added + Result.Updated, T.Id, Result.Added]);
   if Result.Skipped > 0 then
-    Result.Message := Result.Message + Format('; %d fabricados pela suite ficaram de fora', [Result.Skipped]);
+    Result.Message := Result.Message + Format('; %d fabricados pela suíte ficaram de fora', [Result.Skipped]);
 end;
 
 end.

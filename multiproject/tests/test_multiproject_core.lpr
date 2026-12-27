@@ -8,7 +8,8 @@ program test_multiproject_core;
 
 {$mode objfpc}{$H+}
 
-uses
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, fpjson, aiprojectduration, aijsonutils,
   multiproject_types, multiproject_document, multiproject_json;
 
@@ -204,11 +205,11 @@ begin
   try
     L := P.Validate;
     Check(ErrorCount(L) = 0, 'exemplo valido');
-    Check(HasIssue(L, 'T-0005', svWarning, 'Impressao') = False, 'eletronica nao pede processo');
+    Check(HasIssue(L, 'T-0005', svWarning, 'Impressão') = False, 'eletronica nao pede processo');
     T := P.AddTask('', tkGeneral, '', '');
     L := P.Validate;
     Check(HasIssue(L, T.Id, svError, 'nome'), 'recusa tarefa sem nome');
-    Check(HasIssue(L, T.Id, svError, 'descricao curta'), 'recusa tarefa sem descricao curta');
+    Check(HasIssue(L, T.Id, svError, 'descrição curta'), 'recusa tarefa sem descricao curta');
     T.Name := 'Nome'; T.ShortDesc := 'curta';
     T := P.AddTask('', tkPart, 'Peca sem processo', 'p');
     L := P.Validate;
@@ -357,8 +358,8 @@ end;
 procedure TestBadFiles;
 var P: TPJProject; FN, Original: string; Raised: Boolean;
 begin
-  ExpectFormatError('{ "schema_version": 2, "format": "MultiProject" }', 'versao 2', 'versao futura');
-  ExpectFormatError('{ "schema_version": 1, "format": "Outro" }', 'nao e do MultiProject', 'outro formato');
+  ExpectFormatError('{ "schema_version": 2, "format": "MultiProject" }', 'versão 2', 'versao futura');
+  ExpectFormatError('{ "schema_version": 1, "format": "Outro" }', 'não é do MultiProject', 'outro formato');
   ExpectFormatError('{ "format": "MultiProject" }', 'schema_version', 'sem versao');
   ExpectFormatError('{ quebrado', 'JSON invalido', 'JSON quebrado');
   ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "tasks": [ {"id":"T-0001","kind":"foguete"} ] }',
@@ -366,7 +367,7 @@ begin
   ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "tasks": [ {"id":"T-0001"}, {"id":"T-0001"} ] }',
     'ID repetido', 'ID repetido');
   ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "tasks": [ {"id":"T-0002","parent":"T-0001"}, {"id":"T-0001"} ] }',
-    'ordem de topicos', 'pai depois da filha');
+    'ordem de tópicos', 'pai depois da filha');
   ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "start": "26/10/2026" }',
     'data invalida', 'data no formato brasileiro');
   ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "tasks": [ {"id":"T-0001","duration":"8h"} ] }',

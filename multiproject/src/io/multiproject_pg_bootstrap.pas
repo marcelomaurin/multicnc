@@ -22,11 +22,11 @@ function SQLIdentifier(const S: string): string;
 var I: Integer;
 begin
   if (Length(S) = 0) or (Length(S) > 63) then
-    raise Exception.Create('Nome do schema PostgreSQL invalido');
+    raise Exception.Create('Nome do schema PostgreSQL inválido');
   for I := 1 to Length(S) do
     if not (S[I] in ['a'..'z', 'A'..'Z', '_', '0'..'9']) or
        ((I = 1) and (S[I] in ['0'..'9'])) then
-      raise Exception.Create('Nome do schema contem caracteres invalidos');
+      raise Exception.Create('Nome do schema contém caracteres inválidos');
   Result := '"' + S + '"';
 end;
 
@@ -46,7 +46,7 @@ begin
   begin
     Result := ExpandFileName(AConfigured);
     if not DirectoryExists(Result) then
-      raise Exception.Create('Pasta sql/migrations nao encontrada: ' + Result);
+      raise Exception.Create('Pasta sql/migrations não encontrada: ' + Result);
     Exit;
   end;
   Base := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
@@ -55,7 +55,7 @@ begin
     Candidate := ExpandFileName(Base + Candidates[I]);
     if DirectoryExists(Candidate) then Exit(Candidate);
   end;
-  raise Exception.Create('Pasta sql/migrations nao encontrada ao lado do executavel');
+  raise Exception.Create('Pasta sql/migrations não encontrada ao lado do executável');
 end;
 
 procedure ExecOne(Q: TSQLQuery; const SQL: string);
@@ -79,7 +79,7 @@ var
   AlreadyApplied: Boolean;
 begin
   Result := False;
-  AStatus := 'Banco desabilitado: projetos locais continuam disponiveis';
+  AStatus := 'Banco desabilitado: projetos locais continuam disponíveis';
   ConfigPath := Trim(GetEnvironmentVariable('MULTIPROJECT_DB_CONFIG'));
   if ConfigPath = '' then
     ConfigPath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
@@ -108,7 +108,7 @@ begin
   if not ((SSLMode = 'disable') or (SSLMode = 'allow') or
      (SSLMode = 'prefer') or (SSLMode = 'require') or
      (SSLMode = 'verify-ca') or (SSLMode = 'verify-full')) then
-    raise Exception.Create('sslmode PostgreSQL invalido');
+    raise Exception.Create('sslmode PostgreSQL inválido');
   QuotedSchema := SQLIdentifier(Schema);
 
   Conn := TPQConnection.Create(nil);
@@ -154,7 +154,7 @@ begin
     end;
     Files.Sort;
     if Files.Count = 0 then
-      raise Exception.Create('Nao foram encontradas migracoes SQL');
+      raise Exception.Create('Não foram encontradas migrações SQL');
     CountApplied := 0;
     for I := 0 to Files.Count - 1 do
     begin
@@ -163,7 +163,7 @@ begin
       SQL := Trim(StringReplace(Source.Text, '{{schema}}', QuotedSchema,
         [rfReplaceAll]));
       if SQL = '' then
-        raise Exception.Create('Migracao SQL vazia: ' + Version);
+        raise Exception.Create('Migração SQL vazia: ' + Version);
       Tx.StartTransaction;
       try
         { Serializa aplicacoes concorrentes da mesma versao no mesmo schema. }
@@ -191,11 +191,11 @@ begin
         on E: Exception do
         begin
           if Tx.Active then Tx.Rollback;
-          raise Exception.Create('Falha na migracao ' + Version + ': ' + E.Message);
+          raise Exception.Create('Falha na migração ' + Version + ': ' + E.Message);
         end;
       end;
     end;
-    AStatus := Format('PostgreSQL conectado; %d migracao(oes) aplicada(s)',
+    AStatus := Format('PostgreSQL conectado; %d migração(ões) aplicada(s)',
       [CountApplied]);
     Result := True;
   finally

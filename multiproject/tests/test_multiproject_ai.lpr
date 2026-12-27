@@ -8,7 +8,9 @@ program test_multiproject_ai;
     vira sugestao pelo contrato do plano;
   - pedido de correcao quando a resposta e recusada. }
 {$mode objfpc}{$H+}
-uses Classes, SysUtils, fpjson, aitaskgraph, aiprojectduration, multiproject_types, multiproject_document, multiproject_schedule,
+{ cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
+uses {$IFDEF UNIX}cwstring,{$ENDIF}
+  Classes, SysUtils, fpjson, aitaskgraph, aiprojectduration, multiproject_types, multiproject_document, multiproject_schedule,
   multiproject_states, multiproject_ai_assist, multiproject_ai_contract, multiproject_json;
 var Passed: Integer;
 procedure Check(B: Boolean; const Msg: string);
@@ -70,7 +72,7 @@ begin
     Snap := ProjectToJSONText(P);
     Check(not PJParseAdvice(P, StringReplace(Answer, B.Id, 'T-9999', []), Adv, Why) and (Pos('T-9999', Why) > 0),
       'tarefa inexistente recusada');
-    Check(not PJParseAdvice(P, StringReplace(Answer, '"3h"', '"tres horas"', []), Adv, Why) and (Pos('duracao', Why) > 0),
+    Check(not PJParseAdvice(P, StringReplace(Answer, '"3h"', '"tres horas"', []), Adv, Why) and (Pos('duração', Why) > 0),
       'duracao invalida recusada');
     Check(not PJParseAdvice(P, 'nao sei', Adv, Why), 'texto sem JSON recusado');
     Check(ProjectToJSONText(P) = Snap, 'respostas recusadas nao mudam o projeto');

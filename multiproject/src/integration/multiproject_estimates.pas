@@ -95,7 +95,7 @@ begin
   Result.Message := '';
   if not FileExists(FileName) then
   begin
-    Result.Message := 'G-code nao encontrado: ' + ExtractFileName(FileName);
+    Result.Message := 'G-code não encontrado: ' + ExtractFileName(FileName);
     Exit;
   end;
   Result.Estimate.Date := NowISO;
@@ -129,7 +129,7 @@ begin
       begin
         Env := DefaultEnvelope(GENERIC_SIZE_XY, GENERIC_SIZE_XY, GENERIC_SIZE_Z);
         if Result.Estimate.Note = '' then
-          Result.Estimate.Note := 'sem maquina atribuida: aceleracao e avanco genericos';
+          Result.Estimate.Note := 'sem máquina atribuída: aceleração e avanço genéricos';
       end
       else
         Env := DefaultEnvelope(WorkX, WorkY, Max(WorkZ, 1));
@@ -143,12 +143,12 @@ begin
       Result.Estimate.Minutes := Minutes(Rep.EstimatedSeconds);
       if Result.Estimate.Minutes = 0 then
       begin
-        Result.Message := 'G-code sem tempo de execucao';
+        Result.Message := 'G-code sem tempo de execução';
         Exit;
       end;
       Result.Estimate.Source := 'gcode';
       if Rep.Incomplete or Rep.LimitReached then
-        Result.Estimate.Note := Trim(Result.Estimate.Note + ' analise parcial');
+        Result.Estimate.Note := Trim(Result.Estimate.Note + ' análise parcial');
       Result.Ok := True;
       Result.Message := Format('G-code: %s (%d movimentos, corte de %.0f mm)',
         [FormatDuration(Rep.EstimatedSeconds), Rep.Motions, Rep.CutLength]);
@@ -156,7 +156,7 @@ begin
       on E: Exception do
       begin
         Result.Ok := False;
-        Result.Message := 'Nao foi possivel estimar: ' + E.Message;
+        Result.Message := 'Não foi possível estimar: ' + E.Message;
       end;
     end;
   finally
@@ -221,12 +221,12 @@ begin
   if T = nil then begin Result.Message := 'tarefa inexistente: ' + ATaskId; Exit; end;
   if not PJKindInfo(T.Kind).Fabrication then
   begin
-    Result.Message := 'Estimativa so para impressao, router, laser e placa';
+    Result.Message := 'Estimativa só para impressão, router, laser e placa';
     Exit;
   end;
   if T.Artifact.Path = '' then
   begin
-    Result.Message := 'Vincule o arquivo da fabricacao (G-code ou documento da ferramenta)';
+    Result.Message := 'Vincule o arquivo da fabricação (G-code ou documento da ferramenta)';
     Exit;
   end;
   Doc := T.Artifact.Path;
