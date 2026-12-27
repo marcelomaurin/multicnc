@@ -80,7 +80,8 @@ type
     FPrimCount: Integer;
     FUnder: Boolean;  { primitivas da base: sempre desenhadas primeiro }
     procedure ResetStockGrid;
-    procedure CarveSegment(const A, B: TAIMarlinPosition);
+    function SweepStock(const A, B: TAIMarlinPosition; RemoveMaterial: Boolean): Boolean;
+    procedure SetToolDiameter(Value: Double);
     procedure SetShowFrame(Value: Boolean);
     function GetSegmentCount: Integer;
     function GetLaserMode: Boolean;
@@ -145,7 +146,8 @@ type
     property InfoTitle: string read FInfoTitle write FInfoTitle;
     { Router: altura (Z fisico) da superficie do bloco. Padrao: 1/3 do curso Z }
     property StockTop: Double read GetStockTop write SetStockTop;
-    property ToolDiameter: Double read FToolDiameter write FToolDiameter;
+    property ToolDiameter: Double read FToolDiameter write SetToolDiameter;
+    function StockHeightAt(X,Y: Double): Double;
     property CrashCount: Integer read FCrashCount;
     property VolumeX: Double read FVolumeX;
     property VolumeY: Double read FVolumeY;
@@ -200,11 +202,13 @@ end;
 
 procedure TPrint3DView.SetBuildVolume(X, Y, Z: Double);
 begin
-  if (X > 0) and (Y > 0) and (Z > 0) then
-  begin
-    FVolumeX := X; FVolumeY := Y; FVolumeZ := Z;
-    Invalidate;
-  end;
+  if IsNan(X) or IsNan(Y) or IsNan(Z) or IsInfinite(X) or IsInfinite(Y) or
+     IsInfinite(Z) or (X <= 0) or (Y <= 0) or (Z <= 0) then Exit;
+  if SameValue(FVolumeX,X,0.001) and SameValue(FVolumeY,Y,0.001) and
+     SameValue(FVolumeZ,Z,0.001) then Exit;
+  FVolumeX := X; FVolumeY := Y; FVolumeZ := Z;
+  FStockTopSet := False;
+  ClearPrint;
 end;
 
 function TPrint3DView.GetSegmentCount: Integer;
@@ -237,6 +241,7 @@ begin
   if FKind = Value then
     Exit;
   FKind := Value;
+  FStockTopSet := False;
   ClearPrint;
 end;
 
@@ -245,35 +250,56 @@ begin
   if FStockTopSet then
     Result := FStockTop
   else
-    Result := Max(2, Min(20, FVolumeZ / 3));
+    Result := Min(FVolumeZ, Max(0.1, Min(20, FVolumeZ / 3)));
 end;
 
 procedure TPrint3DView.SetStockTop(Value: Double);
-var
-  OldTop: Double;
 begin
+  if IsNan(Value) or IsInfinite(Value) then Exit;
+  { G92 altera a origem de trabalho, não reconstrói material usinado. Após o
+    primeiro trecho de corte/colisão, a altura física permanece até Limpar. }
+  if FSegCount > 0 then Exit;
   if Value <= 0 then
   begin
+    if not FStockTopSet then Exit;
     FStockTopSet := False;
-    Exit;
+  end
+  else
+  begin
+    Value := Min(Value,FVolumeZ);
+    if FStockTopSet and SameValue(FStockTop, Value, 0.001) then Exit;
+    FStockTop := Value;
+    FStockTopSet := True;
   end;
-  if FStockTopSet and SameValue(FStockTop, Value, 0.001) then
-    Exit;
-  OldTop := FStockGridTop;
-  FStockTop := Value;
-  FStockTopSet := True;
-  if (FSegCount = 0) or (Abs(OldTop - Value) > 0.01) then
-    ResetStockGrid;
+  ResetStockGrid;
+  Invalidate;
+end;
+
+procedure TPrint3DView.SetToolDiameter(Value: Double);
+begin
+  if IsNan(Value) or IsInfinite(Value) or (Value <= 0) then
+    raise EArgumentException.Create('Invalid tool diameter');
+  if SameValue(FToolDiameter,Value,0.001) then Exit;
+  FToolDiameter := Value;
+  { Uma troca de fresa não pode restaurar o bloco já fresado. }
+  if FSegCount = 0 then ResetStockGrid;
   Invalidate;
 end;
 
 procedure TPrint3DView.ResetStockGrid;
-var
-  I: Integer;
-  STop: Double;
+var I: Integer; STop, CellSize, SX, SY: Double;
 begin
-  FStockCols := 96;
-  FStockRows := 72;
+  SX := FVolumeX - 8; SY := FVolumeY - 8;
+  if (FKind <> smkRouter) or (SX <= 0) or (SY <= 0) then
+  begin
+    FStockCols := 0; FStockRows := 0;
+    SetLength(FStockGrid,0); Exit;
+  end;
+  { Grade adaptativa limitada: células menores para fresas menores, sem
+    crescer indefinidamente. É uma aproximação por mapa de alturas. }
+  CellSize := Max(Max(0.5, FToolDiameter / 2), Sqrt(SX*SY/16000));
+  FStockCols := EnsureRange(Ceil(SX/CellSize),1,192);
+  FStockRows := EnsureRange(Ceil(SY/CellSize),1,192);
   STop := StockTop;
   FStockGridTop := STop;
   SetLength(FStockGrid, FStockCols * FStockRows);
@@ -281,45 +307,58 @@ begin
     FStockGrid[I] := STop;
 end;
 
-procedure TPrint3DView.CarveSegment(const A, B: TAIMarlinPosition);
+function TPrint3DView.StockHeightAt(X,Y: Double): Double;
+var C,R: Integer; CW,CH: Double;
+begin
+  Result:=0;
+  if (FKind<>smkRouter) or (X<4) or (Y<4) or
+     (X>=FVolumeX-4) or (Y>=FVolumeY-4) then Exit;
+  if (FStockCols<=0) or (FStockRows<=0) then ResetStockGrid;
+  if (FStockCols<=0) or (FStockRows<=0) then Exit;
+  CW:=(FVolumeX-8)/FStockCols; CH:=(FVolumeY-8)/FStockRows;
+  C:=Floor((X-4)/CW); R:=Floor((Y-4)/CH);
+  if (C>=0) and (C<FStockCols) and (R>=0) and (R<FStockRows) then
+    Result:=FStockGrid[R*FStockCols+C];
+end;
+
+function TPrint3DView.SweepStock(const A, B: TAIMarlinPosition; RemoveMaterial: Boolean): Boolean;
 var
-  CW, CH, Rad, Rad2, Len, StepLen, T, X, Y, Z, DX, DY, D2: Double;
+  CW, CH, Rad, Rad2, Len, StepLen, T, X, Y, Z, DX, DY: Double;
   K, N, C, Rw, C0, C1, R0, R1, Idx: Integer;
 begin
-  if (FKind <> smkRouter) or (FVolumeX <= 1) or (FVolumeY <= 1) then Exit;
-  if (FStockCols <= 0) or (FStockRows <= 0) or (Length(FStockGrid) <> FStockCols * FStockRows) then
-    ResetStockGrid;
-  CW := (FVolumeX - 8) / FStockCols;
-  CH := (FVolumeY - 8) / FStockRows;
-  if (CW <= 0) or (CH <= 0) then Exit;
-  Rad := Max(Max(CW, CH) * 0.6, FToolDiameter * 0.5);
-  Rad2 := Rad * Rad;
-  Len := Hypot(B.X - A.X, B.Y - A.Y);
-  StepLen := Min(CW, CH) * 0.5;
-  N := Max(1, Ceil(Len / Max(0.2, StepLen)));
-  for K := 0 to N do
+  Result:=False;
+  if (FKind<>smkRouter) or (FVolumeX<=8) or (FVolumeY<=8) then Exit;
+  if (FStockCols<=0) or (FStockRows<=0) then ResetStockGrid;
+  CW:=(FVolumeX-8)/FStockCols; CH:=(FVolumeY-8)/FStockRows;
+  Rad:=FToolDiameter*0.5; Rad2:=Rad*Rad;
+  Len:=Hypot(B.X-A.X,B.Y-A.Y);
+  StepLen:=Max(0.05,Min(CW,CH)*0.5);
+  N:=Max(1,Ceil(Len/StepLen));
+  for K:=0 to N do
   begin
-    T := K / N;
-    X := A.X + (B.X - A.X) * T;
-    Y := A.Y + (B.Y - A.Y) * T;
-    Z := Max(0.0, A.Z + (B.Z - A.Z) * T);
-    if Z >= FStockGridTop then Continue;
-    C0 := Max(0, Floor((X - Rad - 4) / CW));
-    C1 := Min(FStockCols - 1, Floor((X + Rad - 4) / CW));
-    R0 := Max(0, Floor((Y - Rad - 4) / CH));
-    R1 := Min(FStockRows - 1, Floor((Y + Rad - 4) / CH));
-    for Rw := R0 to R1 do
+    T:=K/N;
+    X:=A.X+(B.X-A.X)*T; Y:=A.Y+(B.Y-A.Y)*T;
+    Z:=Max(0.0,A.Z+(B.Z-A.Z)*T);
+    if Z>=FStockGridTop-0.01 then Continue;
+    C0:=Max(0,Floor((X-Rad-4)/CW));
+    C1:=Min(FStockCols-1,Floor((X+Rad-4)/CW));
+    R0:=Max(0,Floor((Y-Rad-4)/CH));
+    R1:=Min(FStockRows-1,Floor((Y+Rad-4)/CH));
+    for Rw:=R0 to R1 do
     begin
-      DY := 4 + (Rw + 0.5) * CH - Y;
-      for C := C0 to C1 do
+      { Disco da fresa versus o retângulo da célula, não apenas seu centro.
+        A malha tem erro de discretização; a escolha é conservadora. }
+      DY:=Max(0,Abs(4+(Rw+0.5)*CH-Y)-CH*0.5);
+      for C:=C0 to C1 do
       begin
-        DX := 4 + (C + 0.5) * CW - X;
-        D2 := DX * DX + DY * DY;
-        if D2 <= Rad2 then
+        DX:=Max(0,Abs(4+(C+0.5)*CW-X)-CW*0.5);
+        if Sqr(DX)+Sqr(DY)>Rad2 then Continue;
+        Idx:=Rw*FStockCols+C;
+        if Z<FStockGrid[Idx]-0.01 then
         begin
-          Idx := Rw * FStockCols + C;
-          if Z < FStockGrid[Idx] then
-            FStockGrid[Idx] := Z;
+          Result:=True;
+          if RemoveMaterial then FStockGrid[Idx]:=Z
+          else Exit;
         end;
       end;
     end;
@@ -377,15 +416,14 @@ begin
   FCurrent := B;
   if Power > 0 then
   begin
-    AppendSegment(A, B, Power, sgCut);
-    CarveSegment(A, B);
+    if SweepStock(A,B,True) then AppendSegment(A,B,Power,sgCut);
   end
-  else if (Max(A.Z, B.Z) < StockTop - 0.01) and
-          (Hypot(B.X - A.X, B.Y - A.Y) > 0.01) then
+  else if ((Hypot(B.X-A.X,B.Y-A.Y)>0.01) or (B.Z<A.Z-0.01)) and
+          SweepStock(A,B,False) then
   begin
-    { deslocamento lateral dentro do material com o spindle parado.
-      Movimentos so em Z (ex.: subir a ferramenta) nao contam. }
-    AppendSegment(A, B, 0, sgCrash);
+    { Detecta a entrada diagonal/vertical e o material restante; a retirada
+      vertical da ferramenta não conta como colisão lateral. }
+    AppendSegment(A,B,0,sgCrash);
     Inc(FCrashCount);
   end;
   Invalidate;

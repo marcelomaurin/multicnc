@@ -139,6 +139,37 @@ jobs:
           print(result.stdout)
           raise SystemExit(result.returncode)
           PY
+      - name: Regressao visual e de material do SimuCNC
+        if: ${{ !cancelled() && steps.install-simucnc.outcome == 'success' }}
+        run: |
+          xvfb-run -a python3 - <<'PY'
+          import os, pathlib, shlex, subprocess, sys
+          sys.path.insert(0, 'tools')
+          import verify_suite as suite
+          root = suite.ROOT
+          output = pathlib.Path('/tmp/multicnc-build/print-tcp')
+          units = output / 'units' / 'test_simucnc_view'
+          units.mkdir(parents=True, exist_ok=True)
+          (output/'tests/lib').mkdir(parents=True, exist_ok=True)
+          deps = ['-Fu' + str(p) for p in pathlib.Path('/usr/lib/lazarus').glob('*/lcl/units/*/gtk2')]
+          deps += suite.dependency_flags()
+          flags = shlex.split(os.environ.get('MULTICNC_TEST_FLAGS', ''))
+          cmd = [os.environ.get('FPC', 'fpc'), '-Mobjfpc', '-Sh', '-O1',
+                 *flags, *deps, '-Fu' + str(root/'src/simucnc'),
+                 '-FU' + str(units), '-FE' + str(output),
+                 str(root/'tests/test_simucnc_view.lpr')]
+          result = suite.execute(cmd, timeout=180)
+          (output/'view-build.log').write_text(result.stdout, encoding='utf-8')
+          if result.returncode:
+              print(result.stdout)
+              raise SystemExit(result.returncode)
+          result = subprocess.run([str(output/'test_simucnc_view')], cwd=output,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, timeout=180)
+          (output/'view.log').write_text(result.stdout, encoding='utf-8')
+          print(result.stdout)
+          raise SystemExit(result.returncode)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

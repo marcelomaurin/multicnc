@@ -6,7 +6,7 @@ type TRenderView=class(TPrint3DView)
 end;
 procedure TRenderView.Render(Bitmap:TBitmap);
 begin RenderScene(Bitmap.Canvas);end;
-var F:TForm; V:TRenderView; M:TAIMarlinSimulator; B:TBitmap; I:Integer;
+var F:TForm; V:TRenderView; M:TAIMarlinSimulator; B:TBitmap; I:Integer; A,C:TAIMarlinPosition; Seg:TPrintSegment;
 procedure Save(const Name:string);
 begin
   B.SetSize(V.Width,V.Height); V.Render(B); B.SaveToFile(Name);
@@ -44,5 +44,40 @@ begin
     V.ClearPrint;
     if V.SegmentCount<>0 then raise Exception.Create('Clear failed');
     Writeln('PASS: intermediate movement, final nozzle position and five rendered views');
+
+    V.MachineKind:=smkRouter; V.SetBuildVolume(300,180,45); V.StockTop:=20;
+    FillChar(A,SizeOf(A),0); A.X:=40; A.Y:=40; A.Z:=15;
+    C:=A; C.X:=80;
+    V.AddCutMotion(A,C,300,False);
+    if Abs(V.StockHeightAt(60,40)-15)>0.01 then raise Exception.Create('Router stock height not carved');
+    if Abs(V.StockHeightAt(60,80)-20)>0.01 then raise Exception.Create('Router changed untouched area');
+    V.AddCutMotion(A,C,0,False);
+    if V.CrashCount<>0 then raise Exception.Create('False collision in already cleared channel');
+    V.StockTop:=12;
+    if Abs(V.StockTop-20)>0.01 then raise Exception.Create('Work zero rebuilt physical stock');
+    if Abs(V.StockHeightAt(60,40)-15)>0.01 then raise Exception.Create('Work zero erased the cut');
+    A.X:=100; A.Y:=90; A.Z:=25; C:=A; C.Z:=10;
+    V.AddCutMotion(A,C,0,False);
+    if V.CrashCount<>1 then raise Exception.Create('Missed vertical entry with spindle off');
+    V.AddCutMotion(C,A,0,False);
+    if V.CrashCount<>1 then raise Exception.Create('Vertical withdrawal counted as collision');
+    A.X:=120; A.Y:=100; A.Z:=24; C:=A; C.X:=150; C.Z:=16;
+    V.AddCutMotion(A,C,0,True);
+    if V.CrashCount<>2 then raise Exception.Create('Missed diagonal entry with spindle off');
+    Save('tests/lib/view_router_stock.bmp');
+    V.SetBuildVolume(250,160,40);
+    if (V.SegmentCount<>0) or (V.CrashCount<>0) then raise Exception.Create('Volume change retained stale stock');
+    if Abs(V.StockHeightAt(60,40)-V.StockTop)>0.01 then raise Exception.Create('New stock not initialized');
+    Writeln('PASS: router stock removal, preserved work zero, true/false collision and new volume');
+
+    V.MachineKind:=smkLaser; FillChar(A,SizeOf(A),0); C:=A; C.X:=20;
+    V.AddLaserMotion(A,C,0);
+    if V.SegmentCount<>0 then raise Exception.Create('Laser marked without power');
+    V.AddLaserMotion(A,C,400);
+    if V.SegmentCount<>1 then raise Exception.Create('Laser did not mark with power');
+    Seg:=V.Segment(0);
+    if Seg.Kind<>sgLaser then raise Exception.Create('Wrong laser segment kind');
+    Save('tests/lib/view_laser.bmp');
+    Writeln('PASS: laser material mark only with power');
   finally B.Free;F.Free;end;
 end.
