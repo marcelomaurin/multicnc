@@ -1863,9 +1863,11 @@ begin
     end;
     if AxisResult.Stalled or AxisResult.LimitReached or AxisResult.LoadMayFall then Conclusion := SuiteTr('Nao atende') + ': ' + Conclusion;
     if C.Locked and AxisResult.Stalled then Conclusion := SuiteTr('Eixo travado');
+    { Risco gravitacional tem precedencia no resumo: pode ocorrer ate parado. }
+    if AxisResult.LoadMayFall then Conclusion := SuiteTr('Atencao: a carga pode cair');
     if Length(AxisResult.Samples)>0 then
       Txt := Txt + LineEnding + Format(SuiteTr('Posicao final real: %.3f mm de %.3f mm'),[MToMm(AxisResult.Samples[High(AxisResult.Samples)].ActualM),MToMm(M.TargetM)]);
-    if AxisResult.PeakSpeedMS < M.SpeedMS*(1-1e-8) then
+    if (M.TargetM <> M.StartM) and (AxisResult.PeakSpeedMS < M.SpeedMS*(1-1e-8)) then
       Txt := Txt + LineEnding + Format(SuiteTr('Chega a %.1f de %.1f mm/s; percurso curto'),[MToMm(AxisResult.PeakSpeedMS),MToMm(M.SpeedMS)]);
     Txt := Txt + LineEnding + SuiteTr('ESTIMATIVA') + LineEnding +
       Format(SuiteTr('Duracao: %.4f s; passos perdidos: %d'), [AxisResult.DurationS, AxisResult.LostSteps]);

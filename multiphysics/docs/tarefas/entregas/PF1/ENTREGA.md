@@ -35,3 +35,31 @@ Próxima tarefa somente após a validação da PF1: PF1.T.
 - [52074044808](https://github.com/marcelomaurin/multicnc/actions/runs/52074044808), [52074354441](https://github.com/marcelomaurin/multicnc/actions/runs/52074354441): 44/44 PASS console do MultiPhysics no commit de correção e no commit de interface. Build Lazarus ainda em andamento. Não são evidências do novo cancelamento/unidades.
 - [52074720178](https://github.com/marcelomaurin/multicnc/actions/runs/52074720178), [52074992822](https://github.com/marcelomaurin/multicnc/actions/runs/52074992822): aguardar resultados do fluxo de thread e do mais recente.
 - CHATGPT [52074460768](https://github.com/marcelomaurin/CHATGPT/actions/runs/52074460768) compilou a unidade genérica atualizada, falha externa fpStatFS repetida; [52074460757](https://github.com/marcelomaurin/CHATGPT/actions/runs/52074460757) falhou nos mesmos samples antes do teste Pascal. Cópias conferidas por SHA e conteúdo: núcleo `ebb4dc8d7a9869e076ab2b571b1fae283855c06d`; teste `d2c5766109f9221120b3cf8b8a7fa13f3a7d5d7c`.
+
+## CI conferida — 27/12/2026
+
+| Envio | Suite CI | Console MultiPhysics | Lazarus MultiPhysics |
+| --- | --- | --- | --- |
+| 7a3ad0f | [52074044808](https://github.com/marcelomaurin/multicnc/actions/runs/52074044808) | 44/44 PASS | 4 LPI OK |
+| 79af741 | [52074354441](https://github.com/marcelomaurin/multicnc/actions/runs/52074354441) | 44/44 PASS | 4 LPI OK |
+| 29d589b | [52074491864](https://github.com/marcelomaurin/multicnc/actions/runs/52074491864) | 44/44 PASS; 2184 verificações aimotionaxis | 4 LPI OK |
+| d68c895 | [52074720178](https://github.com/marcelomaurin/multicnc/actions/runs/52074720178) | 44/44 PASS; 2184 verificações aimotionaxis | 4 LPI OK |
+| 25c8ba6 | [52074992822](https://github.com/marcelomaurin/multicnc/actions/runs/52074992822) | 44/44 PASS; 2184 verificações aimotionaxis | 4 LPI OK |
+
+No último job console, 161018218921, linhas lidas:
+```
+PASS multiphysics/test_aimotionaxis PASS aimotionaxis: 2184 verificacoes
+PASS multiphysics/test_virtual_axis_inputs PASS test_virtual_axis_inputs
+```
+No job de compilação 161018218654:
+```
+OK multiphysics/src/app/multiphysics.lpi
+OK multiphysics/tests/test_board_ui.lpi
+OK multiphysics/tests/test_document_ui.lpi
+OK multiphysics/tests/test_wizard_ui.lpi
+```
+Os jobs globais terminam com falha em outros programas (por exemplo dependências de MNote2, LaserPCB e sintaxe de MultiArm); o MultiPhysics não apresenta falha nesses registros. O workflow não executa os três testes de interface; OK significa compilado, não PASS da execução.
+
+## Complemento de segurança visual
+
+Risco de queda de carga agora tem precedência na frase de conclusão, inclusive no comando com deslocamento zero. O aviso permanece no texto do resultado e no relatório. Não se informa percurso curto quando não há deslocamento comandado. O teste de tela cobre o eixo vertical de 2 kg com motor de 0,020 N m, parado: alerta em destaque e no relatório, sem sugestão de velocidade e sem mensagem de percurso curto; depois restaura a configuração horizontal e confirma o resultado. Reusa uma frase já traduzida nos 11 idiomas. As cinco novas verificações de tela precisam ser executadas; D3 solicita a prova ao Claude ou autorização para incluir a etapa de CI dedicada à execução da GUI.

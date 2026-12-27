@@ -188,6 +188,24 @@ begin
         Check(F.ResultText='', 'sem resultado parcial');
         Click('TestNext'); WaitSolve;
         Check(Pos('Movimento concluido sem perda de passos',F.ResultText)>0, 'simulacao retomada apos cancelar');
+        { Mesmo sem deslocamento, um fuso vertical pode nao sustentar a carga. }
+        Click('TestStep1');
+        TEdit(C('axis_incline_deg')).Text := '90';
+        Click('TestStep3');
+        TEdit(C('axis_target_mm')).Text := '0';
+        Click('TestNext'); WaitSolve;
+        Check(Pos('Atencao: a carga pode cair',TLabel(C('VirtualAxisConclusion')).Caption)>0,
+          'risco de queda em destaque no eixo vertical parado');
+        Check(Pos('Atencao: a carga pode cair',F.ResultText)>0, 'risco de queda no resultado e relatorio');
+        Check(Pos('percurso curto',F.ResultText)=0, 'sem alegar percurso curto para comando parado');
+        Check(not TControl(C('VirtualAxisTry')).IsVisible, 'reduzir velocidade nao resolve sustentacao estatica');
+        Shot('eixo_vertical_risco');
+        Click('TestStep1');
+        TEdit(C('axis_incline_deg')).Text := '0';
+        Click('TestStep3');
+        TEdit(C('axis_target_mm')).Text := '100';
+        Click('TestNext'); WaitSolve;
+        Check(Pos('Movimento concluido sem perda de passos',F.ResultText)>0, 'restaura ensaio horizontal');
       end;
       if K = tkMotor then
       begin
