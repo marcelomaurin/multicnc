@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, LCLType,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -557,6 +557,19 @@ end;
 procedure AnswerDecision(AWhat: Integer);
 var A: TDecisionAnswer; T: TTimer;
 begin
+  if (F.Doc.Mode = pmAssisted) and (AWhat <= 1) then
+  begin
+    { no assistido, duvida e resposta sao da conversa }
+    if AWhat = 0 then F.DecisionAddClick(nil) else F.DecisionResolveClick(nil);
+    Pump;
+    F.Chat.Send;
+    Check(F.Chat.Editing <> '', 'campo vazio nao grava');
+    if AWhat = 0 then F.Chat.Input.Text := 'Qual a temperatura máxima da carcaça?' else F.Chat.Input.Text := '60 °C';
+    F.Chat.Send; Pump;
+    if AWhat = 1 then F.Chat.View.PressButton(F.Chat.View.IndexOfId('duvida'), 0);
+    F.ShowStep(5); F.ChatTab := False; F.ShowView(F.CurrentView); Pump;
+    Exit;
+  end;
   A := TDecisionAnswer.Create; T := TTimer.Create(nil);
   try
     A.What := AWhat;
@@ -572,70 +585,6 @@ begin
   Pump;
 end;
 
-type
-  { IA de mentira na primeira vez; parecer viavel na segunda }
-  TFeasibilityAnswer = class
-    Round, Step: Integer;
-    Refused: Boolean;
-    Dialog: TPJFeasibilityDialog;
-    procedure Tick(Sender: TObject);
-    procedure FakeAI;
-  end;
-
-procedure TFeasibilityAnswer.FakeAI;
-var Draft: TPJFeasibilityDraft; Reason: string;
-begin
-  Dialog.Drafted(PJParseFeasibility('{"format":"MultiProject.AIFeasibility","schema_version":1,"verdict":"undetermined",' +
-    '"reasons":"Falta a tensão de alimentação.","questions":["Qual a tensão?","Qual a rotação?"]}', Draft, Reason), Draft, 'teste/modelo');
-end;
-
-procedure TFeasibilityAnswer.Tick(Sender: TObject);
-var D: TPJFeasibilityDialog; I: Integer;
-begin
-  for I := 0 to Screen.FormCount - 1 do
-    if Screen.Forms[I] is TPJFeasibilityDialog then
-    begin
-      D := TPJFeasibilityDialog(Screen.Forms[I]);
-      Inc(Step);
-      if Step = 1 then
-      begin
-        D.SaveButton.Click;
-        Refused := (D.ModalResult = mrNone) and (D.ErrorLabel.Caption <> '');
-        Exit;
-      end;
-      if Step > 2 then Exit;
-      TTimer(Sender).Enabled := False;
-      if Round = 1 then
-      begin
-        Dialog := D; D.OnAskAI := @FakeAI;
-        D.AIButton.Click;
-        Check((D.AcceptedBy.Text = '') and (D.AssessedBy.Text = 'IA teste/modelo'), 'rascunho da IA nao aceita pelo usuario');
-      end
-      else
-      begin
-        D.Verdict.ItemIndex := Ord(afvViable); D.Verdict.OnChange(nil);
-        D.Reasons.Text := 'Motor DC comum, peças disponíveis.';
-        D.AssessedBy.Text := 'Marcelo'; D.AcceptedBy.Text := 'Marcelo';
-      end;
-      if ShotPrefix <> '' then Shot('2' + IntToStr(Round) + '_viab');
-      D.SaveButton.Click;
-      Exit;
-    end;
-end;
-
-procedure AnswerFeasibility(ARound: Integer);
-var A: TFeasibilityAnswer; T: TTimer;
-begin
-  A := TFeasibilityAnswer.Create; T := TTimer.Create(nil);
-  try
-    A.Round := ARound;
-    T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
-    F.FeasibilityClick(nil);
-    Check(A.Refused, 'parecer vazio avisa sem fechar');
-  finally T.Free; A.Free; end;
-  Pump;
-end;
-
 procedure FillSurvey;
 var I: Integer; Why: string;
 begin
@@ -644,19 +593,29 @@ begin
 end;
 
 procedure TestFeasibilityUI;
-var Why: string;
+var Why: string; Draft: TPJFeasibilityDraft;
 begin
   F.LoadExample; F.Doc.Mode := pmAssisted; FillSurvey; F.ShowStep(0); Pump;
   Check(F.FeasibilityButton.Enabled and (Pos('falta', F.FeasibilityLabel.Caption) > 0), 'etapa 1 pede a checagem');
-  AnswerFeasibility(1);
-  Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Decisions.OpenCount = 2), 'perguntas da IA viram duvidas');
-  F.Doc.Undo;
-  Check((F.Doc.Feasibility.Count = 0) and (F.Doc.Decisions.Count = 0), 'parecer e duvidas num passo de desfazer');
+  F.FeasibilityClick(nil); Pump;
+  Check((F.Chat.Parent <> F.RightPanel) and (F.Chat.View.IndexOfId('avaliar') >= 0), 'o botao da etapa 1 leva ao cartao');
+  { a IA nao sabe: as perguntas viram duvidas com o clique, num passo de desfazer }
+  Check(PJParseFeasibility('{"format":"MultiProject.AIFeasibility","schema_version":1,"verdict":"undetermined",' +
+    '"reasons":"Falta a tensão de alimentação.","questions":["Qual a tensão?","Qual a rotação?"]}', Draft, Why), 'contrato: ' + Why);
+  F.Chat.ShowDraft(Draft); Pump;
+  Check(F.Doc.Decisions.Count = 0, 'nada entra sozinho');
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('duvidas'), 0); Pump;
+  Check(F.Doc.Decisions.OpenCount = 2, 'perguntas da IA viram duvidas');
+  F.Doc.Undo; Check(F.Doc.Decisions.Count = 0, 'num passo de desfazer');
   F.Doc.Redo; F.RefreshAll;
   F.Doc.ResolveDecision('D-0001', '24 V', '', 'Marcelo', Why); F.Doc.ResolveDecision('D-0002', '3000 rpm', '', 'Marcelo', Why);
-  AnswerFeasibility(2);
-  Check(F.Doc.FeasibilityLock = '', 'viavel aceito: ' + F.StatusText);
-  Check(Pos('V-0002', F.FeasibilityLabel.Caption) > 0, 'etapa 1 mostra o parecer');
+  Draft := Default(TPJFeasibilityDraft); Draft.Opinion.Verdict := afvViable; Draft.Opinion.Reasons := 'Motor DC comum, peças disponíveis.';
+  F.Chat.ShowDraft(Draft); Pump;
+  Check(F.Doc.Feasibility.Count = 0, 'rascunho da IA nao aceita pelo usuario');
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('parecer'), 0); Pump;
+  Check((F.Doc.FeasibilityLock = '') and (F.Doc.Feasibility[0].AssessedBy = 'IA') and (F.Doc.Feasibility[0].AcceptedBy <> ''), 'viavel aceito, com quem avaliou e quem aceitou');
+  F.ShowStep(0); F.ChatTab := False; F.ShowView(F.CurrentView); Pump;
+  Check(Pos('V-0001', F.FeasibilityLabel.Caption) > 0, 'etapa 1 mostra o parecer');
   F.PagesScrollForTest(0); Shot('23_etapa1');
   F.OScope.Text := 'Outro escopo'; F.ObjectiveApplyForTest; Pump;
   Check(Pos('mudou', F.StatusText) > 0, 'mudar o escopo avisa: ' + F.StatusText);
@@ -863,7 +822,7 @@ end;
 
 { duvidas e viabilidade na conversa (MA04) }
 procedure TestDoubtCards;
-var Why: string; D: TPJFeasibilityDraft; N: Integer;
+var Why: string; D: TPJFeasibilityDraft; N: Integer; Opt: TAIDecisionOptions;
 
   function ItemText(const AId: string): string;
   var K: Integer;
@@ -902,6 +861,16 @@ begin
   F.Doc.Redo; F.RefreshAll; F.Chat.Rebuild; Pump;
   F.Chat.View.OnLink(F.Chat.View, F.Chat.View.IndexOfId('resp-D-0001')); Pump;
   Check((F.Doc.Decisions.Count = 3) and (F.Doc.Decisions[0].State = adsResolved) and (Pos('D-0001', F.Doc.Decisions[2].Origin) > 0), 'mudar abre outra, sem apagar a resposta');
+  { saidas com a consequencia de cada uma }
+  F.NewProject(pmAssisted); F.Doc.AddDecision('Alargar ou trocar?', 'x', '', Why);
+  SetLength(Opt, 2); Opt[0].Answer := 'Alargar as peças'; Opt[0].Effect := 'refaz 1 peça'; Opt[1].Answer := 'Trocar o servo'; Opt[1].Effect := 'atrasa até chegar';
+  F.Doc.Decisions.SetOptions('D-0001', Opt); F.ShowChat; F.Chat.GoToLock; Pump;
+  Check((Pos('Trocar o servo: atrasa', ItemText('duvida')) > 0) and (Length(F.Chat.View.Item(F.Chat.View.IndexOfId('duvida')).Buttons) = 4), 'cada saida com o que muda');
+  Shot('54_saidas');
+  Press('duvida', 1);
+  Check((Pos('Vou registrar: Trocar o servo', ItemText('duvida')) > 0) and (F.Doc.Decisions.OpenCount = 1), 'escolher propoe, nao grava');
+  Press('duvida', 0);
+  Check(F.Doc.Decisions[0].Answer = 'Trocar o servo', 'registrada');
   { viabilidade }
   F.NewProject(pmAssisted); F.Doc.ObjectiveShort := 'Braço'; F.Doc.Author := 'Marcelo'; FillSurvey; F.ShowChat; F.Chat.Rebuild; Pump;
   Check((F.Chat.View.IndexOfId('avaliar') > 0) and not F.Chat.StripButton.IsVisible, 'falta ver se da para fazer');
@@ -1017,12 +986,16 @@ begin
   Check((F.Doc.Decisions.Count = 1) and (F.Doc.Decisions[0].Ref = 'T-0002'), 'duvida ligada a tarefa selecionada');
   Check(F.Doc.Decisions[0].Question = 'Qual a temperatura máxima da carcaça?', 'acentos preservados');
   Check(F.DecisionList.Items.Count = 1, 'duvida aparece na lista');
-  Check(Pos('parado', F.StatusText) > 0, 'rodape diz que parou: ' + F.StatusText);
+  Check(F.LockButton.Visible and (Pos('parado', F.LockButton.Hint) > 0), 'rodape diz que parou: ' + F.LockButton.Hint);
   Shot('12_parado');
   F.DecisionList.ItemIndex := 0;
   AnswerDecision(1);
   Check((F.Doc.Decisions.OpenCount = 0) and (F.Doc.Reviews.ActiveIndex = 0), 'resposta abre a revisao');
-  Check(Pos('Ficha do PETG', F.DecisionMemo.Text) > 0, 'resposta e evidencia visiveis');
+  F.DecisionList.ItemIndex := 0; F.DecisionList.OnClick(nil);
+  Check(Pos('60 °C', F.DecisionMemo.Text) > 0, 'resposta visivel na lista: ' + F.DecisionMemo.Text);
+  F.DecisionGo(nil); Pump;
+  Check((F.Chat.Parent <> F.RightPanel) and (F.Chat.View.IndexOfId('resp-D-0001') >= 0), 'duplo clique leva ao ponto da conversa');
+  F.ShowStep(5); F.ChatTab := False; F.ShowView(F.CurrentView); Pump;
   Check(not F.DecisionResolveButton.Enabled, 'resolvida nao pode ser respondida de novo');
   N := Length(PJReviewPending(F.Doc));
   AnswerDecision(2);
@@ -1037,6 +1010,13 @@ begin
   Check(F.ReviewApproveButton.Enabled and not F.ReviewCheckButton.Enabled, 'tudo conferido acende o aprovar');
   AnswerDecision(3);
   Check((F.Doc.DecisionLock = '') and (F.Doc.Revision = 'B'), 'aprovacao libera na revisao B: ' + F.StatusText);
+  { no manual, as janelas da etapa 6 continuam }
+  F.LoadExample; F.SelectTask('T-0002'); F.ShowStep(5); Pump;
+  AnswerDecision(0);
+  Check((F.Doc.Decisions.Count = 1) and (F.Doc.Decisions[0].Origin = 'Marcelo') and not F.LockButton.Visible, 'manual: duvida pela janela, sem parar');
+  F.DecisionList.ItemIndex := 0;
+  AnswerDecision(1);
+  Check(Pos('Ficha do PETG', F.DecisionMemo.Text) > 0, 'manual: resposta e evidencia');
 end;
 
 procedure TestLayout;

@@ -198,6 +198,10 @@ begin
     Check((P.Survey[P.Survey.IndexOf('users')].State = assAsking) and (R.Quick[0] = 'Uns 200 mm'), 'perguntando agora');
     Check(PJFindQuote(P, P.Survey[N].Quote) = 0, 'de onde veio');
     P.Undo; Check(ProjectToJSONText(P) = Before, 'conversa e anotacoes num passo de desfazer'); P.Redo;
+    Check(PJParseAnalyst(StringReplace(Format(V2, ['ok', '', '', '', '']), '"doubts":[]', '"doubts":["Cabe?",{"question":"Alargar ou trocar?","options":[{"answer":"Alargar","effect":"refaz 1"}]}]', []), R, Why) and
+      (Length(R.Doubts) = 2) and (Length(R.DoubtOptions[1]) = 1) and (PJAddAnalystDoubts(P, R) = 2) and (P.Decisions[1].Options[0].Effect = 'refaz 1'), 'duvida com saidas: ' + Why);
+    P.Undo;
+    Check(not PJParseAnalyst(StringReplace(Format(V2, ['ok', '', '', '', '']), '"doubts":[]', '"doubts":[{"question":"x","options":[{"answer":"a"}]}]', []), R, Why), 'saida sem o que muda e recusada');
     { muda o que ja foi dito: espera o sim }
     Check(Turn('Pensando melhor, 300 mm', Up('reach', 'answered', '300 mm', '300 mm', ''), '', '', '') and (Length(W) = 1) and
       (P.Survey[P.Survey.IndexOf('reach')].Value = '200 mm'), 'troca de resposta espera');

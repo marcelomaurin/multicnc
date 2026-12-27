@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, multiproject_known, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, multiproject_known, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -114,8 +114,6 @@ type
     procedure BuildTrackPage(S: TScrollBox);
     procedure LoadTrackPage;
     procedure RefreshFeasibility;
-    procedure AskFeasibility;
-    procedure FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure PlanAsk(Sender: TObject);
     procedure PlanEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure PlanUse(Sender: TObject);
@@ -257,7 +255,6 @@ type
     OnConsent: TPJConsent;
     Asker: TPJAsker;
     AskPanel: TPJAskPanel;
-    FeasibilityDialog: TPJFeasibilityDialog;  // so enquanto a janela esta aberta
     { conversa: um painel so, no centro ou ao lado (so no assistido) }
     Chat: TPJChatPanel;
     ChatPlace: (cpSide, cpCenter);
@@ -360,6 +357,7 @@ type
     function ButtonShowsIcon(B: TSuiteButton): Boolean;
     { comandos da tela para o teste de interface (mesmo caminho dos botoes) }
     procedure NewClickForTest;
+    procedure DecisionGo(Sender: TObject);
     procedure DecisionAddClick(Sender: TObject);
     procedure DecisionResolveClick(Sender: TObject);
     procedure ReviewCheckClick(Sender: TObject);
@@ -1051,7 +1049,7 @@ begin
   DecisionList := TListBox.Create(Self);
   DecisionList.Parent := S;
   DecisionList.SetBounds(16, 286, 290, 130);
-  DecisionList.OnClick := @DecisionSelect;
+  DecisionList.OnClick := @DecisionSelect; DecisionList.OnDblClick := @DecisionGo;
   Btn(S, 'Nova dúvida', 16, 424, 142, sikNew, @DecisionAddClick).Hint :=
     'Registrar uma dúvida sobre a tarefa selecionada ou o projeto';
   DecisionResolveButton := Btn(S, 'Resolver', 164, 424, 142, sikSave, @DecisionResolveClick);
@@ -1217,11 +1215,20 @@ begin
   DecisionMemo.Text := S;
 end;
 
+{ duplo clique na lista: o ponto da conversa }
+procedure TMultiProjectForm.DecisionGo(Sender: TObject);
+begin
+  if (Doc.Mode <> pmAssisted) or (SelectedDecision < 0) then Exit;
+  ShowChat;
+  Chat.ShowDoubt(Doc.Decisions[SelectedDecision].Id);
+end;
+
 procedure TMultiProjectForm.DecisionAddClick(Sender: TObject);
 var F: TPJDecisionDialog; T: TPJTask; Ref, Cap, Err, Id: string;
 begin
   T := SelectedTask; Ref := ''; Cap := '';
   if T <> nil then begin Ref := T.Id; Cap := T.Id + ' ' + T.Name; end;
+  if Doc.Mode = pmAssisted then begin ShowChat; Chat.NewDoubt(Ref); Exit; end;
   F := TPJDecisionDialog.CreateQuestion(Self, Cap);
   try
     if F.ShowModal <> mrOK then Exit;
@@ -1240,6 +1247,7 @@ begin
   if I < 0 then begin SetStatus(PJT('Selecione uma dúvida aberta.'), 2); Exit; end;
   D := Doc.Decisions[I];
   if D.State <> adsOpen then begin SetStatus(Format(PJT('%s já foi resolvida.'), [D.Id]), 2); Exit; end;
+  if Doc.Mode = pmAssisted then begin ShowChat; Chat.AnswerDoubt(D.Id); Exit; end;
   F := TPJDecisionDialog.CreateAnswer(Self, D);
   try
     if F.ShowModal <> mrOK then Exit;
@@ -2695,7 +2703,6 @@ begin
       Button.ShowHint := Button.Hint <> '';
     end;
   for I := 0 to High(FAIItems) do FAIItems[I].Enabled := not Wait;
-  if FeasibilityDialog <> nil then FeasibilityDialog.AIButton.Enabled := not Wait;
   if Chat <> nil then begin Chat.Rebuild; RefreshPhase; end;
   RefreshFeasibility;
 end;
@@ -2896,66 +2903,12 @@ begin
   RefreshFeasibility;
 end;
 
-procedure TMultiProjectForm.AskFeasibility;
-var Spec: TPJAskSpec; P: TPJAskPanel;
-const KEPT = 'O que você escreveu continua aqui.';
-begin
-  P := FeasibilityDialog.AskPanel;
-  P.OnRetry := @FeasibilityDialog.AIClick;
-  P.OnConfigure := @ConfigureAIClick;
-  if Asker.Busy or not Asker.Configured(Spec, P, KEPT) then Exit;
-  if not Consent(PJT('Checar viabilidade com IA'), Format(PJT('Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor %s? Nenhum arquivo será enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)])) then Exit;
-  Spec.Temperature := 0.1;
-  Spec.System := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
-  Spec.Prompt := PJFeasibilityPrompt(Doc);
-  Spec.Check := @PJCheckFeasibility;
-  Asker.OnCancelled := nil;
-  Asker.Start(Spec, P, 'Lendo o objetivo e os limites', KEPT, @FeasibilityEnd);
-end;
-
-procedure TMultiProjectForm.FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
-var D: TPJFeasibilityDraft; Reason: string;
-begin
-  if FeasibilityDialog = nil then Exit;
-  if AOk then AOk := PJParseFeasibility(AAnswer, D, Reason);
-  FeasibilityDialog.Drafted(AOk, D, AModel);
-end;
-
+{ o parecer mora na conversa }
 procedure TMultiProjectForm.FeasibilityClick(Sender: TObject);
-var F: TPJFeasibilityDialog; Id, Err, Q, DErr: string; N: Integer;
 begin
   if Doc.Mode <> pmAssisted then begin SetStatus(PJT('A checagem de viabilidade é do modo assistido.'), 2); Exit; end;
-  if Trim(Doc.ObjectiveShort) = '' then begin SetStatus(PJT('Escreva e aplique primeiro o objetivo do projeto.'), 2); Exit; end;
-  if Doc.Decisions.OpenCount > 0 then
-  begin
-    SetStatus(Format(PJT('Responda antes as dúvidas abertas (%s), na etapa 6.'), [Doc.Decisions.OpenIds]), 2);
-    Exit;
-  end;
-  F := TPJFeasibilityDialog.CreateFor(Self, Doc.ScopeText, PJFeasibilityText(Doc));
-  try
-    F.OnAskAI := @AskFeasibility;
-    FeasibilityDialog := F;
-    if F.ShowModal <> mrOK then Exit;
-    N := 0;
-    Doc.BeginChange('Checar viabilidade');
-    try
-      Id := Doc.AddFeasibility(F.Opinion, Err);
-      { o que falta saber vira duvida aberta, para nao se perder }
-      if Id <> '' then
-        for Q in F.Questions do
-          if Doc.AddDecision(Q, Format(PJT('Checagem de viabilidade %s'), [Id]), '', DErr) <> '' then Inc(N);
-    finally Doc.EndChange; end;
-  finally
-    FeasibilityDialog := nil;
-    Asker.Cancel;
-    F.Free;
-  end;
-  RefreshAll;
-  RefreshFeasibility;
-  if Id = '' then SetStatus(Err, 3)
-  else if N > 0 then SetStatus(Format(PJT('%s gravado. %d dúvidas abertas na etapa 6; responda e avalie de novo.'), [Id, N]), 2)
-  else if Doc.DecisionLock <> '' then SetStatus(Doc.DecisionLock, 2)
-  else SetStatus(Format(PJT('%s gravado: escopo viável e aceito. Já pode planejar.'), [Id]), 1);
+  ShowChat;
+  Chat.GoToLock;
 end;
 
 procedure TMultiProjectForm.ObjectiveApply(Sender: TObject);

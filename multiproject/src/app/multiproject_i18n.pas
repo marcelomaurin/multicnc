@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1104] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1079] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -1458,32 +1458,6 @@ const
       'المحادثة مع المحلل خاصة بالوضع المساعَد.'
     )),
     (S: (
-      'Checar viabilidade com IA',
-      'Check feasibility with AI',
-      'Verificar viabilidad con IA',
-      'Verifica la fattibilità con l''IA',
-      'Vérifier la faisabilité avec l''IA',
-      'Machbarkeit mit KI prüfen',
-      'Проверить осуществимость с ИИ',
-      '用 AI 检查可行性',
-      'AI से व्यवहार्यता जाँचें',
-      'AI で実現可能性を確認',
-      'فحص الجدوى بالذكاء الاصطناعي'
-    )),
-    (S: (
-      'Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor %s? Nenhum arquivo será env' + 'iado.',
-      'Send the objective, scope, success criteria and the questions already answered to the provider %s? No file will be sent.',
-      '¿Enviar el objetivo, el alcance, los criterios de éxito y las dudas ya respondidas al proveedor %s? No se enviará ningún' + ' archivo.',
-      'Inviare obiettivo, ambito, criteri di successo e dubbi già risolti al fornitore %s? Nessun file sarà inviato.',
-      'Envoyer l''objectif, le périmètre, les critères de réussite et les questions déjà résolues au fournisseur %s ? Aucun fic' + 'hier ne sera envoyé.',
-      'Ziel, Umfang, Erfolgskriterien und bereits beantwortete Fragen an den Anbieter %s senden? Es wird keine Datei gesendet.',
-      'Отправить цель, объём, критерии успеха и решённые вопросы провайдеру %s? Файлы не отправляются.',
-      '将目标、范围、成功标准和已回答的疑问发送给提供商 %s？不会发送任何文件。',
-      'उद्देश्य, दायरा, सफलता मानदंड और हल हुए प्रश्न प्रदाता %s को भेजें? कोई फ़ाइल नहीं भेजी जाएगी।',
-      '目的、範囲、成功基準、回答済みの疑問をプロバイダー %s に送りますか? ファイルは送りません。',
-      'إرسال الهدف والنطاق ومعايير النجاح والأسئلة المجاب عنها إلى المزوّد %s؟ لن يُرسل أي ملف.'
-    )),
-    (S: (
       'A checagem de viabilidade é do modo assistido.',
       'The feasibility check belongs to assisted mode.',
       'La verificación de viabilidad es del modo asistido.',
@@ -1495,71 +1469,6 @@ const
       'व्यवहार्यता जाँच सहायक मोड में है।',
       '実現可能性の確認はアシストモードの機能です。',
       'فحص الجدوى خاص بالوضع المساعَد.'
-    )),
-    (S: (
-      'Escreva e aplique primeiro o objetivo do projeto.',
-      'First write and apply the project objective.',
-      'Primero escriba y aplique el objetivo del proyecto.',
-      'Prima scrivi e applica l''obiettivo del progetto.',
-      'Écrivez et appliquez d''abord l''objectif du projet.',
-      'Schreiben Sie zuerst das Projektziel und übernehmen Sie es.',
-      'Сначала опишите и примените цель проекта.',
-      '请先填写并应用项目目标。',
-      'पहले परियोजना का उद्देश्य लिखें और लागू करें।',
-      '先にプロジェクトの目的を書いて適用してください。',
-      'اكتب هدف المشروع وطبّقه أولاً.'
-    )),
-    (S: (
-      'Responda antes as dúvidas abertas (%s), na etapa 6.',
-      'First answer the open questions (%s) in step 6.',
-      'Responda antes las dudas abiertas (%s) en la etapa 6.',
-      'Prima rispondi ai dubbi aperti (%s) nella fase 6.',
-      'Répondez d''abord aux questions ouvertes (%s) à l''étape 6.',
-      'Beantworten Sie zuerst die offenen Fragen (%s) in Schritt 6.',
-      'Сначала ответьте на открытые вопросы (%s) на этапе 6.',
-      '请先在步骤 6 回答未决疑问（%s）。',
-      'पहले चरण 6 में खुले प्रश्नों (%s) का उत्तर दें।',
-      '先にステップ6で未解決の疑問 (%s) に答えてください。',
-      'أجب أولاً عن الأسئلة المفتوحة (%s) في الخطوة 6.'
-    )),
-    (S: (
-      'Checagem de viabilidade %s',
-      'Feasibility check %s',
-      'Verificación de viabilidad %s',
-      'Verifica di fattibilità %s',
-      'Vérification de faisabilité %s',
-      'Machbarkeitsprüfung %s',
-      'Проверка осуществимости %s',
-      '可行性检查 %s',
-      'व्यवहार्यता जाँच %s',
-      '実現可能性の確認 %s',
-      'فحص الجدوى %s'
-    )),
-    (S: (
-      '%s gravado. %d dúvidas abertas na etapa 6; responda e avalie de novo.',
-      '%s recorded. %d questions open in step 6; answer them and assess again.',
-      '%s grabado. %d dudas abiertas en la etapa 6; responda y evalúe de nuevo.',
-      '%s registrato. %d dubbi aperti nella fase 6; rispondi e valuta di nuovo.',
-      '%s enregistré. %d questions ouvertes à l''étape 6 ; répondez et évaluez à nouveau.',
-      '%s gespeichert. %d Fragen in Schritt 6 offen; beantworten und neu bewerten.',
-      '%s записано. Открыто вопросов на этапе 6: %d; ответьте и оцените снова.',
-      '%s 已记录。步骤 6 有 %d 个未决疑问；请回答后重新评估。',
-      '%s दर्ज। चरण 6 में %d प्रश्न खुले; उत्तर देकर फिर आँकें।',
-      '%s を記録しました。ステップ6に疑問 %d 件。回答して再評価してください。',
-      'سُجّل %s. توجد %d أسئلة مفتوحة في الخطوة 6؛ أجب ثم أعد التقييم.'
-    )),
-    (S: (
-      '%s gravado: escopo viável e aceito. Já pode planejar.',
-      '%s recorded: scope feasible and accepted. You can plan now.',
-      '%s grabado: alcance viable y aceptado. Ya puede planificar.',
-      '%s registrato: ambito fattibile e accettato. Ora puoi pianificare.',
-      '%s enregistré : périmètre faisable et accepté. Vous pouvez planifier.',
-      '%s gespeichert: Umfang machbar und akzeptiert. Sie können jetzt planen.',
-      '%s записано: объём осуществим и принят. Можно планировать.',
-      '%s 已记录：范围可行并已接受。可以开始计划。',
-      '%s दर्ज: दायरा व्यवहार्य और स्वीकृत। अब योजना बना सकते हैं।',
-      '%s を記録: 範囲は実現可能で受諾済み。計画を始められます。',
-      'سُجّل %s: النطاق مجدٍ ومقبول. يمكنك التخطيط الآن.'
     )),
     (S: (
       'Início inválido: use dd/mm/aaaa hh:mm',
@@ -5917,19 +5826,6 @@ const
       'النموذج'
     )),
     (S: (
-      'ex. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'e.g. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'ej. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'es. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'p. ex. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'z. B. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'напр. gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      '例如 gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'जैसे gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      '例: gpt-4o-mini, claude-sonnet, qwen2.5-14b',
-      'مثل gpt-4o-mini, claude-sonnet, qwen2.5-14b'
-    )),
-    (S: (
       'Chave da API',
       'API key',
       'Clave de la API',
@@ -5941,19 +5837,6 @@ const
       'API कुंजी',
       'API キー',
       'مفتاح API'
-    )),
-    (S: (
-      'vazio para modelo local',
-      'empty for a local model',
-      'vacío para modelo local',
-      'vuoto per un modello locale',
-      'vide pour un modèle local',
-      'leer bei lokalem Modell',
-      'пусто для локальной модели',
-      '本地模型留空',
-      'स्थानीय मॉडल के लिए खाली',
-      'ローカルモデルは空欄',
-      'فارغ للنموذج المحلي'
     )),
     (S: (
       'Tempo limite (s)',
@@ -6437,71 +6320,6 @@ const
       'أدخل من اعتمد.'
     )),
     (S: (
-      'MultiProject · Checagem de viabilidade',
-      'MultiProject · Feasibility check',
-      'MultiProject · Verificación de viabilidad',
-      'MultiProject · Verifica di fattibilità',
-      'MultiProject · Vérification de faisabilité',
-      'MultiProject · Machbarkeitsprüfung',
-      'MultiProject · Проверка осуществимости',
-      'MultiProject · 可行性检查',
-      'MultiProject · व्यवहार्यता जाँच',
-      'MultiProject · 実現可能性の確認',
-      'MultiProject · فحص الجدوى'
-    )),
-    (S: (
-      'PARECERES ANTERIORES',
-      'PREVIOUS OPINIONS',
-      'DICTÁMENES ANTERIORES',
-      'PARERI PRECEDENTI',
-      'AVIS PRÉCÉDENTS',
-      'FRÜHERE GUTACHTEN',
-      'ПРЕЖНИЕ ЗАКЛЮЧЕНИЯ',
-      '以前的意见',
-      'पिछली राय',
-      '以前の見解',
-      'الآراء السابقة'
-    )),
-    (S: (
-      'O que será avaliado (objetivo da etapa 1)',
-      'What will be assessed (objective from step 1)',
-      'Qué se evaluará (objetivo de la etapa 1)',
-      'Cosa sarà valutato (obiettivo della fase 1)',
-      'Ce qui sera évalué (objectif de l''étape 1)',
-      'Was bewertet wird (Ziel aus Schritt 1)',
-      'Что будет оценено (цель с этапа 1)',
-      '评估内容（步骤 1 的目标）',
-      'क्या आँका जाएगा (चरण 1 का उद्देश्य)',
-      '評価する内容 (ステップ1の目的)',
-      'ما سيُقيَّم (هدف الخطوة 1)'
-    )),
-    (S: (
-      'Parecer',
-      'Opinion',
-      'Dictamen',
-      'Parere',
-      'Avis',
-      'Gutachten',
-      'Заключение',
-      '意见',
-      'राय',
-      '見解',
-      'الرأي'
-    )),
-    (S: (
-      'Rascunho com IA',
-      'Draft with AI',
-      'Borrador con IA',
-      'Bozza con l''IA',
-      'Brouillon avec l''IA',
-      'Entwurf mit KI',
-      'Черновик с ИИ',
-      '用 AI 起草',
-      'AI से मसौदा',
-      'AI で下書き',
-      'مسودة بالذكاء الاصطناعي'
-    )),
-    (S: (
       'Razões',
       'Reasons',
       'Razones',
@@ -6513,175 +6331,6 @@ const
       'कारण',
       '理由',
       'الأسباب'
-    )),
-    (S: (
-      'Limites e condições (opcional)',
-      'Limits and conditions (optional)',
-      'Límites y condiciones (opcional)',
-      'Limiti e condizioni (facoltativo)',
-      'Limites et conditions (facultatif)',
-      'Grenzen und Bedingungen (optional)',
-      'Ограничения и условия (необязательно)',
-      '限制与条件（可选）',
-      'सीमाएँ और शर्तें (वैकल्पिक)',
-      '制限と条件 (任意)',
-      'الحدود والشروط (اختياري)'
-    )),
-    (S: (
-      'Alternativas (obrigatório se inviável)',
-      'Alternatives (required if not feasible)',
-      'Alternativas (obligatorio si es inviable)',
-      'Alternative (obbligatorio se non fattibile)',
-      'Alternatives (obligatoire si infaisable)',
-      'Alternativen (Pflicht, wenn nicht machbar)',
-      'Альтернативы (обязательно, если неосуществимо)',
-      '替代方案（不可行时必填）',
-      'विकल्प (अव्यवहार्य हो तो अनिवार्य)',
-      '代替案 (実現不可の場合は必須)',
-      'البدائل (إلزامي إن لم يكن مجدياً)'
-    )),
-    (S: (
-      'O que falta saber, uma pergunta por linha (se indeterminado)',
-      'What is still unknown, one question per line (if undetermined)',
-      'Qué falta saber, una pregunta por línea (si es indeterminado)',
-      'Cosa resta da sapere, una domanda per riga (se indeterminato)',
-      'Ce qu''il reste à savoir, une question par ligne (si indéterminé)',
-      'Was noch fehlt, eine Frage pro Zeile (wenn unbestimmt)',
-      'Чего не хватает, по вопросу в строке (если не определено)',
-      '还需了解什么，每行一个问题（若无法确定）',
-      'क्या जानना बाकी है, हर पंक्ति में एक प्रश्न (अनिश्चित हो तो)',
-      '不足している情報、1行に1問 (判定不能の場合)',
-      'ما ينقص معرفته، سؤال لكل سطر (إن كان غير محدد)'
-    )),
-    (S: (
-      'Referências usadas (opcional)',
-      'References used (optional)',
-      'Referencias usadas (opcional)',
-      'Riferimenti usati (facoltativo)',
-      'Références utilisées (facultatif)',
-      'Verwendete Quellen (optional)',
-      'Использованные источники (необязательно)',
-      '使用的参考资料（可选）',
-      'प्रयुक्त संदर्भ (वैकल्पिक)',
-      '参考にした資料 (任意)',
-      'المراجع المستخدمة (اختياري)'
-    )),
-    (S: (
-      'Quem avaliou',
-      'Who assessed it',
-      'Quién evaluó',
-      'Chi ha valutato',
-      'Qui a évalué',
-      'Wer hat bewertet',
-      'Кто оценил',
-      '评估人',
-      'किसने आँका',
-      '評価した人',
-      'من قيّم'
-    )),
-    (S: (
-      'Quem aceita este escopo (só se viável)',
-      'Who accepts this scope (only if feasible)',
-      'Quién acepta este alcance (solo si es viable)',
-      'Chi accetta questo ambito (solo se fattibile)',
-      'Qui accepte ce périmètre (si faisable)',
-      'Wer nimmt den Umfang an (nur wenn machbar)',
-      'Кто принимает объём (только если осуществимо)',
-      '由谁接受此范围（仅可行时）',
-      'यह दायरा कौन स्वीकारता है (केवल व्यवहार्य हो तो)',
-      'この範囲を受諾する人 (実現可能の場合のみ)',
-      'من يقبل هذا النطاق (فقط إن كان مجدياً)'
-    )),
-    (S: (
-      'IA %s',
-      'AI %s',
-      'IA %s',
-      'IA %s',
-      'IA %s',
-      'KI %s',
-      'ИИ %s',
-      'AI %s',
-      'AI %s',
-      'AI %s',
-      'الذكاء الاصطناعي %s'
-    )),
-    (S: (
-      'Escolha o parecer.',
-      'Choose the opinion.',
-      'Elija el dictamen.',
-      'Scegli il parere.',
-      'Choisissez l''avis.',
-      'Wählen Sie das Gutachten.',
-      'Выберите заключение.',
-      '请选择意见。',
-      'राय चुनें।',
-      '見解を選んでください。',
-      'اختر الرأي.'
-    )),
-    (S: (
-      'Escreva as razões.',
-      'Write the reasons.',
-      'Escriba las razones.',
-      'Scrivi le ragioni.',
-      'Écrivez les raisons.',
-      'Schreiben Sie die Gründe.',
-      'Напишите причины.',
-      '请填写理由。',
-      'कारण लिखें।',
-      '理由を書いてください。',
-      'اكتب الأسباب.'
-    )),
-    (S: (
-      'Escreva pelo menos uma alternativa.',
-      'Write at least one alternative.',
-      'Escriba al menos una alternativa.',
-      'Scrivi almeno un''alternativa.',
-      'Écrivez au moins une alternative.',
-      'Schreiben Sie mindestens eine Alternative.',
-      'Напишите хотя бы одну альтернативу.',
-      '请至少填写一个替代方案。',
-      'कम से कम एक विकल्प लिखें।',
-      '代替案を1つ以上書いてください。',
-      'اكتب بديلاً واحداً على الأقل.'
-    )),
-    (S: (
-      'Escreva o que falta saber.',
-      'Write what is still unknown.',
-      'Escriba lo que falta saber.',
-      'Scrivi cosa resta da sapere.',
-      'Écrivez ce qu''il reste à savoir.',
-      'Schreiben Sie, was noch fehlt.',
-      'Напишите, чего не хватает.',
-      '请填写还需了解的内容。',
-      'लिखें क्या जानना बाकी है।',
-      '不足している情報を書いてください。',
-      'اكتب ما ينقص معرفته.'
-    )),
-    (S: (
-      'Informe quem avaliou.',
-      'Enter who assessed it.',
-      'Informe quién evaluó.',
-      'Indica chi ha valutato.',
-      'Indiquez qui a évalué.',
-      'Geben Sie an, wer bewertet hat.',
-      'Укажите, кто оценил.',
-      '请填写评估人。',
-      'लिखें किसने आँका।',
-      '評価した人を入力してください。',
-      'أدخل من قيّم.'
-    )),
-    (S: (
-      'Informe quem aceita o escopo.',
-      'Enter who accepts the scope.',
-      'Informe quién acepta el alcance.',
-      'Indica chi accetta l''ambito.',
-      'Indiquez qui accepte le périmètre.',
-      'Geben Sie an, wer den Umfang annimmt.',
-      'Укажите, кто принимает объём.',
-      '请填写接受范围的人。',
-      'लिखें दायरा कौन स्वीकारता है।',
-      '範囲を受諾する人を入力してください。',
-      'أدخل من يقبل النطاق.'
     )),
     (S: (
       'MultiProject · Novo projeto',
@@ -14378,6 +14027,32 @@ const
       'सहायता वाली परियोजना रुकी है: बातचीत में व्यवहार्यता जाँच बाकी है।',
       'アシスト付きプロジェクトは停止中：会話での実現性の確認がまだです。',
       'المشروع بمساعدة متوقف: ينقص فحص الجدوى في المحادثة.'
+    )),
+    (S: (
+      'Outra resposta',
+      'Another answer',
+      'Otra respuesta',
+      'Un''altra risposta',
+      'Autre réponse',
+      'Andere Antwort',
+      'Другой ответ',
+      '其他回答',
+      'दूसरा उत्तर',
+      '別の回答',
+      'إجابة أخرى'
+    )),
+    (S: (
+      'Qual é a dúvida?',
+      'What is the question?',
+      '¿Cuál es la duda?',
+      'Qual è il dubbio?',
+      'Quelle est la question ?',
+      'Wie lautet die Frage?',
+      'В чём вопрос?',
+      '疑问是什么？',
+      'प्रश्न क्या है?',
+      '疑問は何ですか？',
+      'ما هو السؤال؟'
     ))
   );
 

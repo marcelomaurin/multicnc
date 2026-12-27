@@ -40,6 +40,9 @@ type
     FWaiting: TPJSurveyUpdates;     // anotacoes que esperam o sim
     FContext: string;               // falas e assuntos que foram com o pedido
     FAnswering, FProposal: string;  // duvida sendo respondida e o texto que espera o Registrar
+    FChosen: string;                // duvida escolhida na lista da etapa 6
+    FNewDoubt: Boolean;             // escrevendo uma duvida nova
+    FNewRef: string;
     FOpinionEdit: Boolean;          // escrevendo por que da para fazer
     FDraft4: TPJFeasibilityDraft;   // parecer da IA que espera a pessoa
     FDraftScope: string;            // o escopo que ele avaliou; '' = nenhum
@@ -117,6 +120,10 @@ type
     procedure GoToLock;
     { responder uma duvida no proprio campo }
     procedure AnswerDoubt(const AId: string);
+    { escrever uma duvida nova, ligada ou nao a uma tarefa }
+    procedure NewDoubt(const ARef: string);
+    { mostra na conversa uma duvida, aberta ou respondida }
+    procedure ShowDoubt(const AId: string);
     { parecer pronto da IA, para teste }
     procedure ShowDraft(const ADraft: TPJFeasibilityDraft);
     { resposta do analista com propostas, sem acrescentar fala }
@@ -307,7 +314,8 @@ begin
     FEditLabel.Visible := FEditing <> '';
     if FEditLabel.Visible then
     begin
-      if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
+      if FNewDoubt then FEditLabel.Caption := PJT('Qual é a dúvida?')
+      else if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
       else if FAnswering <> '' then FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [FAnswering])
       else FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [PJTopicText(FDoc.Survey[FDoc.Survey.IndexOf(FEditing)])]);
       FEditLabel.SetBounds(M, Y, W, PJPx(36));
@@ -402,6 +410,8 @@ end;
 
 function TPJChatPanel.FirstDoubt: Integer;
 begin
+  Result := FDoc.Decisions.IndexOf(FChosen);
+  if (Result >= 0) and (FDoc.Mode = pmAssisted) and (FDoc.Decisions[Result].State = adsOpen) then Exit;
   if FDoc.Mode = pmAssisted then
     for Result := 0 to FDoc.Decisions.Count - 1 do if FDoc.Decisions[Result].State = adsOpen then Exit;
   Result := -1;
@@ -510,7 +520,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
 
   { uma por vez, a mais antiga primeiro }
   procedure AddDoubt;
-  var K, N: Integer;
+  var K, N, V: Integer;
   begin
     K := FirstDoubt;
     if K < 0 then Exit;
@@ -527,7 +537,22 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
       M.Text := Trim(M.Text + LineEnding + Format(PJT('Vou registrar: %s. Certo?'), [FProposal]));
       if FReadOnlyReason = '' then M.Buttons := [PJT('Registrar'), PJT('Mudar o texto')];
     end
-    else if FReadOnlyReason = '' then M.Buttons := [PJT('Responder'), PJT('Quero falar sobre isso')];
+    else
+    begin
+      for V := 0 to High(FDoc.Decisions[K].Options) do
+        with FDoc.Decisions[K].Options[V] do
+        begin
+          M.Text := Trim(M.Text + LineEnding + '• ' + Answer);
+          if Effect <> '' then M.Text := M.Text + ': ' + Effect;
+          if FReadOnlyReason = '' then begin SetLength(M.Buttons, V + 1); M.Buttons[V] := Answer; end;
+        end;
+      if FReadOnlyReason = '' then
+      begin
+        V := Length(M.Buttons); SetLength(M.Buttons, V + 2);
+        if V = 0 then M.Buttons[0] := PJT('Responder') else begin M.Buttons[V] := PJT('Outra resposta'); M.MainButton := False; end;
+        M.Buttons[V + 1] := PJT('Quero falar sobre isso');
+      end;
+    end;
     if N = 1 then M.Detail := PJT('E mais 1 depois desta.') else if N > 1 then M.Detail := Format(PJT('E mais %d depois desta.'), [N]);
     Add(M);
   end;
@@ -766,7 +791,7 @@ procedure TPJChatPanel.ProjectOpened;
 begin
   FReply := Default(TPJAnalystReply); FObjectiveUsed := False; FDoubtsUsed := False;
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
-  FWaiting := nil; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
+  FWaiting := nil; FChosen := ''; FNewDoubt := False; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
   Input.Clear;
   FState.Clear;
   if (FDoc.Mode = pmAssisted) and (FDoc.Conversation.Count > 0) then
@@ -807,12 +832,22 @@ begin
 end;
 
 procedure TPJChatPanel.Send;
-var Err: string;
+var Err, Question: string;
 begin
   if FEditing <> '' then
   begin
     if FReadOnlyReason <> '' then Exit;
     Err := Trim(StringReplace(Input.Text, LineEnding, ' ', [rfReplaceAll]));
+    if FNewDoubt then
+    begin
+      if Err = '' then Exit;
+      CancelEdit;
+      Question := Err;       { a funcao zera Err na entrada }
+      FChosen := FDoc.AddDecision(Question, Who, FNewRef, Err);
+      Rebuild; GoToLock;
+      if Assigned(OnChanged) then OnChanged(Self);
+      Exit;
+    end;
     if FOpinionEdit then
     begin
       if Err = '' then Exit;
@@ -958,6 +993,8 @@ begin
     'duvida':
       if FirstDoubt < 0 then Exit
       else if S = PJT('Registrar') then RegisterAnswer
+      else if (FProposal = '') and (AButton <= High(FDoc.Decisions[FirstDoubt].Options)) then
+      begin FProposal := FDoc.Decisions[FirstDoubt].Options[AButton].Answer; Rebuild; View.ScrollToItem(View.IndexOfId('duvida')); end
       else if S = PJT('Quero falar sobre isso') then
         SendText(Format(PJT('Quero falar sobre a dúvida %s: %s'), [FDoc.Decisions[FirstDoubt].Id, FDoc.Decisions[FirstDoubt].Question]))
       else AnswerDoubt(FDoc.Decisions[FirstDoubt].Id);
@@ -1039,13 +1076,42 @@ begin
   if View.Item(AItem).Id = 'antes' then begin Inc(FShown, 5 * PAGE); Rebuild; end;
 end;
 
+procedure TPJChatPanel.NewDoubt(const ARef: string);
+begin
+  if FReadOnlyReason <> '' then Exit;
+  if FEditing = '' then FDraft := Input.Text;
+  FTopic := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := True; FNewRef := ARef;
+  FEditing := 'nova'; Input.Text := '';
+  Rebuild; FocusInput;
+end;
+
+procedure TPJChatPanel.ShowDoubt(const AId: string);
+var K, N: Integer;
+begin
+  K := FDoc.Decisions.IndexOf(AId);
+  if K < 0 then Exit;
+  if FDoc.Decisions[K].State = adsOpen then
+  begin
+    if FChosen <> AId then FProposal := '';
+    FChosen := AId;
+    GoToLock;
+    Exit;
+  end;
+  { respondida ha muito tempo: traz as falas daquela epoca }
+  N := 0;
+  while (N < FDoc.Conversation.Count) and (FDoc.Conversation[N].At < FDoc.Decisions[K].ResolvedAt) do Inc(N);
+  if FDoc.Conversation.Count - N + 2 > FShown then FShown := FDoc.Conversation.Count - N + 5;
+  Rebuild;
+  if View.IndexOfId('resp-' + FDoc.Decisions[K].Id) >= 0 then View.ScrollToItem(View.IndexOfId('resp-' + FDoc.Decisions[K].Id));
+end;
+
 procedure TPJChatPanel.AnswerDoubt(const AId: string);
 var K: Integer;
 begin
   K := FDoc.Decisions.IndexOf(AId);
   if (K < 0) or (FReadOnlyReason <> '') then Exit;
   if FEditing = '' then FDraft := Input.Text;
-  FTopic := ''; FOpinionEdit := False;
+  FTopic := ''; FOpinionEdit := False; FNewDoubt := False; FChosen := AId;
   FEditing := AId; FAnswering := AId;
   Input.Text := FProposal; FProposal := '';
   Rebuild; FocusInput;
@@ -1086,7 +1152,7 @@ begin
   if ADraft.Opinion.Verdict = afvUndetermined then
   begin
     { nao e parecer: sao perguntas. Entram com o clique, como as outras }
-    FReply.Doubts := nil; FDoubtsUsed := False;
+    FReply.Doubts := nil; FReply.DoubtOptions := nil; FDoubtsUsed := False;
     for Q in ADraft.Questions do
     begin SetLength(FReply.Doubts, Length(FReply.Doubts) + 1); FReply.Doubts[High(FReply.Doubts)] := Q; end;
     if Length(FReply.Doubts) = 0 then FState.Note(ADraft.Opinion.Reasons);
@@ -1174,7 +1240,7 @@ end;
 procedure TPJChatPanel.CancelEdit;
 begin
   if FEditing = '' then Exit;
-  FEditing := ''; FAnswering := ''; FOpinionEdit := False;
+  FEditing := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False;
   Input.Text := FDraft; FDraft := '';
   Rebuild;
 end;

@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, multiproject_feasibilitydlg;
+  multiproject_ask, multiproject_chat, aichatview, aisurvey, multiproject_feasibility;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -27,7 +27,6 @@ type
     Step: Integer;
     Mark: QWord;
     Finished: Boolean;
-    procedure Feasibility(Sender: TObject);
     procedure Advice(Sender: TObject);
   end;
 
@@ -289,24 +288,22 @@ begin
   Check(not F.Asker.Busy and (C.View.IndexOfId('espera') < 0) and (Trim(C.Input.Text) = ''), 'outro projeto cancela o pedido e limpa a conversa');
 end;
 
-procedure TScript.Feasibility(Sender: TObject);
-var D: TPJFeasibilityDialog;
+{ viabilidade pedida na conversa: rascunho nao apaga o que esta sendo escrito nem grava sozinho }
+procedure TestFeasibility;
+var I: Integer; Why: string;
 begin
-  D := F.FeasibilityDialog;
-  if D = nil then Exit;
-  case Step of
-    0: begin Use('lento1'); D.AIButton.Click; Check(not D.AIButton.Enabled, 'pedido do rascunho'); D.Reasons.Text := 'escrito na espera'; Inc(Step); end;
-    1: if not F.Asker.Busy then
-       begin
-         Check((D.Reasons.Text = 'escrito na espera') and (D.AskPanel.Mode = pmReady), 'rascunho nao apaga o que foi escrito: ' + D.AskPanel.Text);
-         Shot('viabilidade_pronta');
-         D.AskPanel.Button(0).Click;
-         Check((Trim(D.Reasons.Text) = 'Existe pronto') and (D.AcceptedBy.Text = '') and D.AIButton.Enabled, 'usar o rascunho');
-         Finished := True;
-         TTimer(Sender).Enabled := False;
-         D.CancelButton.Click;
-       end;
-  end;
+  F.NewProject(pmAssisted);
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'Suporte de celular', '', 'x', -1, Now, Why);
+  F.Doc.ObjectiveShort := 'Suporte de celular'; F.Doc.Survey.Confirm(Now, Why);
+  Use('lento1'); F.ShowChat; F.Chat.Rebuild; Pump(50);
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('avaliar'), 0);
+  Check(F.Asker.Busy, 'pedido do parecer');
+  F.Chat.Input.Text := 'escrito na espera';
+  Check(WaitIdle(6000), 'parecer chegou'); Pump(50);
+  Check((TrimRight(F.Chat.Input.Text) = 'escrito na espera') and (F.Chat.View.IndexOfId('parecer') >= 0) and (F.Doc.Feasibility.Count = 0), 'o parecer espera a pessoa e nao apaga o que ela escreveu');
+  Shot('viabilidade_pronta');
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('parecer'), 0); Pump(50);
+  Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Feasibility[0].Reasons = 'Existe pronto') and (F.Doc.DecisionLock = ''), 'aceito pela pessoa');
 end;
 
 procedure TScript.Advice(Sender: TObject);
@@ -329,12 +326,6 @@ var S: TScript; T: TTimer;
 begin
   S := TScript.Create; T := TTimer.Create(nil); T.Interval := 60;
   try
-    F.NewProject(pmAssisted); F.ShowStep(0); Pump(50);
-    F.OShort.Text := 'Suporte de celular'; F.ObjectiveApplyForTest;
-    S.Step := 0; S.Finished := False;
-    T.OnTimer := @S.Feasibility; T.Enabled := True;
-    F.FeasibilityClick(nil);
-    Check(S.Finished, 'viabilidade ate o fim');
     F.LoadExample; Use('bom');
     F.SideNowButton.Click;
     Check(WaitIdle(5000), 'orientacao chegou'); Pump(50);
@@ -376,6 +367,7 @@ begin
   TestCancelAndSwitch;
   TestFaults;
   TestChat;
+  TestFeasibility;
   TestDialogs;
   TestLanguage;
   { fechar no meio de um pedido }

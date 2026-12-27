@@ -19,8 +19,8 @@ uses
   LCLIntf, LCLType, Types, Process, LazUTF8,
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
-  multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
-  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
+  multiproject_review, multiproject_feasibility, aidecisionlog, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
+  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -531,9 +531,6 @@ begin
   if D = nil then Exit;
   Seen := True;
   ScanControl('dialogo ' + Name, D);
-  if D is TPJFeasibilityDialog then
-    Check(D.Height <= PJPx(730), Format('a janela da viabilidade cabe em 768: %d', [D.Height]));
-  if D is TPJFeasibilityDialog then ScanAsk('viabilidade', TPJFeasibilityDialog(D).AskPanel, 'O que você escreveu continua aqui.');
   if ShotPrefix <> '' then
     if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then
     begin
@@ -558,7 +555,7 @@ procedure PrepareProject; forward;
 
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }
 procedure ScanChat;
-var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string; Dr: TPJFeasibilityDraft;
+var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string; Dr: TPJFeasibilityDraft; Opt: TAIDecisionOptions;
 
   procedure One(const What: string);
   var I, J: Integer; X: TAIChatItem;
@@ -627,6 +624,8 @@ begin
   Dr.Opinion.Verdict := afvViable; C.ShowDraft(Dr); One('viavel');
   F.Doc.AddDecision('~', '~', 'T-9999', Why); F.Doc.AddDecision('~', '~', '', Why); F.Doc.AddDecision('~', '~', '', Why);
   C.Rebuild; One('duvida');
+  SetLength(Opt, 1); Opt[0].Answer := '~'; Opt[0].Effect := '~'; F.Doc.Decisions.SetOptions(F.Doc.Decisions[0].Id, Opt); One('saidas');
+  C.NewDoubt(''); One('nova_duvida'); C.CancelEdit;
   C.AnswerDoubt(F.Doc.Decisions[0].Id); One('respondendo'); C.Input.Text := '~'; C.Send; One('registrar');
   CheckText('bloqueio', F.Doc.DecisionLock); CheckText('bloqueio', F.LockButton.Hint);
   for Side in Boolean do
@@ -688,7 +687,6 @@ begin
   Dialog('resposta', TPJDecisionDialog.CreateAnswer(F, F.Doc.Decisions[0]));
   Dialog('conferir', TPJDecisionDialog.CreateCheck(F, 'T-0002', ''));
   Dialog('aprovar', TPJDecisionDialog.CreateApproval(F, PJReviewText(F.Doc)));
-  Dialog('viabilidade', TPJFeasibilityDialog.CreateFor(F, F.Doc.ScopeText, PJFeasibilityText(F.Doc)));
   Peek.Name := 'ia'; Peek.Seen := False;
   PJConfigureAI(F);
   Check(Peek.Seen, LangName + ' dialogo configurar IA');

@@ -1,4 +1,4 @@
-# MA04: entrega, parte 1 (Claude, 27/12/2026)
+# MA04: entrega (Claude, 27/12/2026)
 
 ## Feito
 
@@ -10,14 +10,14 @@
 - **Viabilidade:** ao confirmar o entendimento, a IA avalia sozinha se a permissão de envio já foi dada. Viável, inviável com até 3 alternativas, ou perguntas, quando não dá para saber. Quem aceita é sempre a pessoa. Sem IA, **Eu avalio** grava o parecer dela.
 - Parecer de um escopo que mudou deixa de aparecer.
 
-Testes (Linux): `test_multiproject_ui` `PASS: 294`, `test_multiproject_i18n` `PASS: 437` com 1.105 textos, `test_multiproject_ask` `PASS: 119`, console 9 de 9 (estados com 178).
+- **Saídas com a consequência:** o analista propõe até 3 respostas por dúvida e o que cada uma muda; viram botões. Escolher propõe, não grava. Ficam no `TAIDecisionLog` (CHATGPT, campo `options`); registro sem saídas é gravado como antes.
+- **As janelas saíram do assistido:** `multiproject_feasibilitydlg` foi apagada; a de dúvidas continua só no manual. Os botões das etapas 1 e 6 levam à conversa, e o duplo clique na lista da etapa 6 leva ao ponto dela.
 
-## Falta (parte 2)
+Testes (Linux): `test_multiproject_ui` `PASS: 303`, `test_multiproject_ask` `PASS: 119`, `test_multiproject_i18n` `PASS: 404` com 1.080 textos (eram 437: saíram as três verificações da janela apagada, em cada idioma), console 9 de 9, CHATGPT `test_aidecisionlog` `PASS: 24`.
 
-- Consequência de cada saída e um botão por saída: precisa de opções gravadas no `TAIDecisionLog` (CHATGPT) e no contrato do analista. Hoje a pessoa digita a resposta.
-- Tirar do assistido as janelas `multiproject_decisiondlg` e `multiproject_feasibilitydlg`; hoje continuam nas etapas 6 e 1, como segundo caminho.
-- Clique na lista da etapa 6 levando ao ponto da conversa.
-- O analista pedir evidência ("Você mediu ou é do catálogo?") e confirmar de qual cartão a pessoa fala.
-- Decisão do usuário: a evidência deve ser obrigatória em algum tipo de dúvida?
+## Limites
 
-Não testado: IA real, Windows.
+- A evidência não tem campo próprio na conversa: o analista pergunta se foi medido ou é do catálogo, e a pessoa escreve na resposta. **Decisão do usuário:** ela deve ser obrigatória em algum tipo de dúvida?
+- Só um cartão de dúvida aparece por vez, então resposta curta não se confunde entre dúvidas.
+- O parecer que a IA rascunhou e a pessoa ainda não aceitou vale só na sessão aberta.
+- IA real e Windows não testados.
