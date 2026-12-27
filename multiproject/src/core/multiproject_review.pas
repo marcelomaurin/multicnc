@@ -1,0 +1,193 @@
+unit multiproject_review;
+
+{ Revisao em cascata do modo assistido
+  (multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md, secao 4).
+
+  Comeca quando a ultima duvida aberta e respondida (TPJProject.ResolveDecision)
+  e passa por todas as tarefas e resumos, inclusive concluidas, na ordem das
+  dependencias; empate pela ordem da tela. Sugeridas e canceladas ficam fora.
+  Tarefa criada durante a revisao tambem precisa ser conferida.
+
+  Impacto:
+  - nenhum: so registra o que foi conferido;
+  - ajuste: tarefa pronta para revisao ou concluida fica desatualizada;
+  - invalida: a tarefa e tudo o que depende dela e ja comecou ficam
+    desatualizadas, e os criterios de aceite voltam a pendentes.
+
+  O registro generico e o TAIReviewLog da biblioteca CHATGPT. }
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, aitaskgraph, aidecisionlog, aireviewcycle,
+  multiproject_types, multiproject_document, multiproject_graph;
+
+{ tarefas que faltam conferir, em ordem }
+function PJReviewPending(P: TPJProject): TPJStrings;
+{ confere a proxima da ordem; outra tarefa e recusada }
+function PJReviewCheck(P: TPJProject; const ATaskId: string; AImpact: TAIReviewImpact;
+  const ANote: string; out Err: string): Boolean;
+{ so com tudo conferido; libera o projeto }
+function PJReviewApprove(P: TPJProject; const AApprovedBy: string; out Err: string): Boolean;
+function PJReviewText(P: TPJProject): string;
+function ReviewImpactCaption(I: TAIReviewImpact): string;
+
+implementation
+
+function ReviewImpactCaption(I: TAIReviewImpact): string;
+const CAPTIONS: array[TAIReviewImpact] of string =
+  ('Sem impacto', 'Precisa de ajuste', 'O resultado não vale mais');
+begin
+  Result := CAPTIONS[I];
+end;
+
+function PJReviewPending(P: TPJProject): TPJStrings;
+var G: TAITaskGraph; Err: string; N: Integer; T: TPJTask;
+begin
+  Result := nil;
+  if P.Reviews.ActiveIndex < 0 then Exit;
+  G := BuildTaskGraph(P, Err);
+  if G = nil then raise EPJError.Create('revisao: ' + Err);
+  try
+    for N in G.TopologicalOrder do
+    begin
+      T := P[N];   { o no tem o mesmo indice da tarefa }
+      if (T.State in [tsSuggested, tsCancelled]) or P.Reviews.Checked(T.Id) then Continue;
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)] := T.Id;
+    end;
+  finally
+    G.Free;
+  end;
+end;
+
+procedure Outdate(T: TPJTask; AResetCriteria: Boolean);
+var I: Integer;
+begin
+  T.State := tsOutdated;
+  if not AResetCriteria then Exit;
+  for I := 0 to High(T.FuncSpec) do
+  begin
+    T.FuncSpec[I].State := csPending;
+    T.FuncSpec[I].Evidence := '';
+  end;
+end;
+
+procedure ApplyImpact(P: TPJProject; const ATaskId: string; AImpact: TAIReviewImpact);
+var G: TAITaskGraph; Err: string; I, N, K: Integer;
+begin
+  if AImpact = ariNone then Exit;
+  G := nil;
+  try
+    if AImpact = ariInvalid then
+    begin
+      G := BuildTaskGraph(P, Err);
+      if G = nil then raise EPJError.Create('revisao: ' + Err);
+    end;
+    { resumo nao tem estado proprio: o efeito vale para as folhas dele }
+    for I in LeafIndexes(P, P.IndexOfId(ATaskId)) do
+    begin
+      if P[I].State in [tsSuggested, tsCancelled] then Continue;
+      if AImpact = ariAdjust then
+      begin
+        if P[I].State in [tsReview, tsDone] then Outdate(P[I], False);
+        Continue;
+      end;
+      if P[I].State in [tsInProgress, tsReview, tsDone] then Outdate(P[I], True);
+      for N in G.AllSuccessors(I) do
+      begin
+        K := N;
+        if P[K].State in [tsInProgress, tsReview, tsDone] then Outdate(P[K], True);
+      end;
+    end;
+  finally
+    G.Free;
+  end;
+end;
+
+function PJReviewCheck(P: TPJProject; const ATaskId: string; AImpact: TAIReviewImpact;
+  const ANote: string; out Err: string): Boolean;
+var L: TPJStrings;
+begin
+  Result := False;
+  Err := '';
+  if P.Reviews.ActiveIndex < 0 then begin Err := 'não há revisão em andamento'; Exit; end;
+  if P.Decisions.OpenCount > 0 then
+  begin
+    Err := 'resolva antes a dúvida aberta (' + P.Decisions.OpenIds + ')';
+    Exit;
+  end;
+  L := PJReviewPending(P);
+  if Length(L) = 0 then begin Err := 'todas as tarefas já foram conferidas; falta aprovar'; Exit; end;
+  if not SameText(L[0], ATaskId) then
+  begin
+    Err := 'confira na ordem: a próxima é ' + L[0];
+    Exit;
+  end;
+  P.BeginChange('Conferir na revisao');
+  try
+    Result := P.Reviews.Check(L[0], AImpact, ANote, Now, Err);
+    if Result then ApplyImpact(P, L[0], AImpact);
+  finally
+    P.EndChange;
+  end;
+end;
+
+function PJReviewApprove(P: TPJProject; const AApprovedBy: string; out Err: string): Boolean;
+var L: TPJStrings;
+begin
+  Result := False;
+  Err := '';
+  if P.Decisions.OpenCount > 0 then
+  begin
+    Err := 'resolva antes a dúvida aberta (' + P.Decisions.OpenIds + ')';
+    Exit;
+  end;
+  L := PJReviewPending(P);
+  if Length(L) > 0 then
+  begin
+    Err := Format('faltam %d tarefas para conferir; a próxima é %s', [Length(L), L[0]]);
+    Exit;
+  end;
+  P.BeginChange('Aprovar revisao');
+  try
+    Result := P.Reviews.Approve(AApprovedBy, Now, Err);
+  finally
+    P.EndChange;
+  end;
+end;
+
+function PJReviewText(P: TPJProject): string;
+const STATES: array[TAIReviewState] of string = ('em andamento', 'aprovada', 'substituída');
+var L: TStringList; I, J, D: Integer; C: TAIReviewCycle; T: TPJTask; S: string;
+begin
+  L := TStringList.Create;
+  try
+    { a mais recente primeiro }
+    for I := P.Reviews.Count - 1 downto 0 do
+    begin
+      C := P.Reviews[I];
+      if L.Count > 0 then L.Add('');
+      S := C.Id + ' ' + STATES[C.State] + ': revisão ' + C.FromRevision + ' para ' + C.ToRevision;
+      if C.State = arsApproved then S := S + ', por ' + C.ApprovedBy;
+      L.Add(S);
+      D := P.Decisions.IndexOf(C.Reason);
+      if D >= 0 then
+        L.Add('Motivo: ' + C.Reason + ' ' + P.Decisions[D].Question + ' Resposta: ' + P.Decisions[D].Answer);
+      for J := 0 to High(C.Items) do
+      begin
+        S := C.Items[J].Ref;
+        T := P.FindTask(S);
+        if T <> nil then S := S + ' ' + T.Name;
+        L.Add('- ' + S + ': ' + ReviewImpactCaption(C.Items[J].Impact) + '. ' + C.Items[J].Note);
+      end;
+    end;
+    Result := TrimRight(L.Text);
+  finally
+    L.Free;
+  end;
+end;
+
+end.

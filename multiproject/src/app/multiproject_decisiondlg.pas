@@ -1,8 +1,8 @@
 unit multiproject_decisiondlg;
 
-{ MultiProject - telas de duvidas e decisoes (etapa 6): registrar uma duvida e
-  registrar a resposta aprovada. So coleta os textos; quem confere e grava e o
-  documento (TPJProject.AddDecision e ResolveDecision). }
+{ MultiProject - telas de duvidas, decisoes e revisao (etapa 6): registrar uma
+  duvida, registrar a resposta aprovada, conferir uma tarefa e aprovar a revisao. So coleta os textos; quem confere e grava e o
+  documento (TPJProject.AddDecision e ResolveDecision, multiproject_review). }
 
 {$mode objfpc}{$H+}
 
@@ -10,12 +10,14 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, aidecisionlog;
+  multisuite_controls, multisuite_icons, aidecisionlog, aireviewcycle,
+  multiproject_review;
 
 type
   TPJDecisionDialog = class(TForm)
   private
     FY: Integer;
+    FEmptyText: string;
     procedure SaveClick(Sender: TObject);
     procedure CancelClick(Sender: TObject);
     procedure DialogKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -26,10 +28,13 @@ type
   public
     MainText, Evidence: TMemo;       // duvida ou resposta; evidencia
     Origin, ApprovedBy: TEdit;
+    Impact: TComboBox;               // so na conferencia
     ErrorLabel: TLabel;
     SaveButton, CancelButton: TSuiteButton;
     constructor CreateQuestion(AOwner: TComponent; const ATaskCaption: string);
     constructor CreateAnswer(AOwner: TComponent; const ADecision: TAIDecision);
+    constructor CreateCheck(AOwner: TComponent; const ATaskText, AReason: string);
+    constructor CreateApproval(AOwner: TComponent; const AText: string);
   end;
 
 implementation
@@ -38,6 +43,7 @@ constructor TPJDecisionDialog.CreateQuestion(AOwner: TComponent; const ATaskCapt
 begin
   inherited CreateNew(AOwner);
   Caption := 'MultiProject · Nova dúvida';
+  FEmptyText := 'Escreva a dúvida.';
   FY := 16;
   if ATaskCaption = '' then AddLabel('Dúvida do projeto inteiro', 20)
   else AddLabel('Sobre a tarefa ' + ATaskCaption, 20);
@@ -50,11 +56,46 @@ constructor TPJDecisionDialog.CreateAnswer(AOwner: TComponent; const ADecision: 
 begin
   inherited CreateNew(AOwner);
   Caption := 'MultiProject · Resolver dúvida';
+  FEmptyText := 'Escreva a resposta.';
   FY := 16;
   AddLabel(ADecision.Id + ': ' + ADecision.Question, 60);
   MainText := AddMemo('Resposta', 70);
   Evidence := AddMemo('Evidência ou justificativa (opcional)', 56);
   ApprovedBy := AddEdit('Quem aprovou');
+  Finish;
+end;
+
+constructor TPJDecisionDialog.CreateCheck(AOwner: TComponent; const ATaskText, AReason: string);
+var I: TAIReviewImpact;
+begin
+  inherited CreateNew(AOwner);
+  Caption := 'MultiProject · Conferir tarefa';
+  FEmptyText := 'Escreva o que foi conferido.';
+  FY := 16;
+  AddLabel(AReason, 60);
+  AddLabel(ATaskText, 130);
+  AddLabel('A resposta muda esta tarefa?', 20);
+  Impact := TComboBox.Create(Self);
+  Impact.Parent := Self;
+  Impact.Style := csDropDownList;
+  Impact.SetBounds(20, FY, 480, 28);
+  { sem escolha inicial: "sem impacto" precisa ser uma decisao, nao o padrao }
+  for I := Low(I) to High(I) do Impact.Items.Add(ReviewImpactCaption(I));
+  Impact.ItemIndex := -1;
+  Inc(FY, 38);
+  MainText := AddMemo('O que foi conferido e por quê', 70);
+  Finish;
+end;
+
+constructor TPJDecisionDialog.CreateApproval(AOwner: TComponent; const AText: string);
+begin
+  inherited CreateNew(AOwner);
+  Caption := 'MultiProject · Aprovar revisão';
+  FY := 16;
+  MainText := AddMemo('Relatório da revisão', 280);
+  MainText.Text := AText;
+  MainText.ReadOnly := True;
+  ApprovedBy := AddEdit('Quem aprova e libera o projeto');
   Finish;
 end;
 
@@ -124,10 +165,9 @@ procedure TPJDecisionDialog.SaveClick(Sender: TObject);
 begin
   { campo obrigatorio vazio: avisa sem fechar, para nao perder o que foi escrito }
   if Trim(MainText.Text) = '' then
-  begin
-    if ApprovedBy = nil then ErrorLabel.Caption := 'Escreva a dúvida.'
-    else ErrorLabel.Caption := 'Escreva a resposta.';
-  end
+    ErrorLabel.Caption := FEmptyText
+  else if (Impact <> nil) and (Impact.ItemIndex < 0) then
+    ErrorLabel.Caption := 'Escolha se a resposta muda a tarefa.'
   else if (ApprovedBy <> nil) and (Trim(ApprovedBy.Text) = '') then
     ErrorLabel.Caption := 'Informe quem aprovou.'
   else

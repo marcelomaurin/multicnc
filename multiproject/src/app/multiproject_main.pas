@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, aidecisionlog, aiunifiedllm, aillmproviders;
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, aidecisionlog, aireviewcycle, aiunifiedllm, aillmproviders;
 
 const
   PJ_APP_VERSION = '0.2.0.0';
@@ -226,7 +226,9 @@ type
     GateBox: TCheckBox;
     DecisionList: TListBox;
     DecisionMemo: TMemo;
-    DecisionResolveButton: TSuiteButton;
+    DecisionResolveButton, ReviewCheckButton, ReviewApproveButton: TSuiteButton;
+    ReviewLabel: TLabel;
+    ReviewMemo: TMemo;
     ChainList, SuggestList: TListBox;
     FilterCombo, GroupCombo: TComboBox;
     CriticalBox: TCheckBox;
@@ -288,6 +290,9 @@ type
     procedure NewClickForTest;
     procedure DecisionAddClick(Sender: TObject);
     procedure DecisionResolveClick(Sender: TObject);
+    procedure ReviewCheckClick(Sender: TObject);
+    procedure ReviewApproveClick(Sender: TObject);
+    procedure PagesScrollForTest(APage: Integer);
     procedure TaskApplyForTest;
     procedure InsertClickForTest;
     procedure IndentClickForTest;
@@ -876,9 +881,69 @@ begin
   DecisionResolveButton := Btn(S, 'Resolver', 164, 424, 142, sikSave, @DecisionResolveClick);
   DecisionMemo := TMemo.Create(Self);
   DecisionMemo.Parent := S;
-  DecisionMemo.SetBounds(16, 466, 290, 170);
+  DecisionMemo.SetBounds(16, 466, 290, 130);
   DecisionMemo.ReadOnly := True;
   DecisionMemo.ScrollBars := ssAutoVertical;
+  Section(S, 'REVISAO EM CASCATA', 612);
+  ReviewLabel := Lbl(S, '', 16, 636, 290, 54);
+  ReviewCheckButton := Btn(S, 'Conferir', 16, 694, 142, sikEye, @ReviewCheckClick);
+  ReviewApproveButton := Btn(S, 'Aprovar', 164, 694, 142, sikFlag, @ReviewApproveClick);
+  ReviewMemo := TMemo.Create(Self);
+  ReviewMemo.Parent := S;
+  ReviewMemo.SetBounds(16, 736, 290, 170);
+  ReviewMemo.ReadOnly := True;
+  ReviewMemo.ScrollBars := ssAutoVertical;
+end;
+
+procedure TMultiProjectForm.ReviewCheckClick(Sender: TObject);
+var F: TPJDecisionDialog; L: TPJStrings; T: TPJTask; C: TAIReviewCycle; Reason, Info, Err: string;
+  D, I: Integer; Done: Boolean;
+begin
+  if Doc.Decisions.OpenCount > 0 then begin SetStatus(Doc.DecisionLock, 2); Exit; end;
+  L := PJReviewPending(Doc);
+  if Length(L) = 0 then begin SetStatus('Nenhuma tarefa para conferir.', 2); Exit; end;
+  T := Doc.FindTask(L[0]);
+  SelectTask(T.Id);
+  C := Doc.Reviews[Doc.Reviews.ActiveIndex];
+  Reason := C.Reason; D := Doc.Decisions.IndexOf(C.Reason);
+  if D >= 0 then Reason := Reason + ': ' + Doc.Decisions[D].Question + LineEnding + 'Resposta: ' + Doc.Decisions[D].Answer;
+  Info := T.Id + ' ' + T.Name + '  (' + StateCaption(T.State) + ')' + LineEnding + T.ShortDesc;
+  for I := 0 to High(T.TechItems) do
+    if I < 4 then Info := Info + LineEnding + T.TechItems[I].Key + ': ' + T.TechItems[I].Value + ' ' + T.TechItems[I].UnitName;
+  F := TPJDecisionDialog.CreateCheck(Self, Info, Reason);
+  try
+    if F.ShowModal <> mrOK then Exit;
+    Done := PJReviewCheck(Doc, T.Id, TAIReviewImpact(F.Impact.ItemIndex), F.MainText.Text, Err);
+  finally F.Free; end;
+  RefreshAll;
+  if not Done then SetStatus(Err, 3)
+  else
+  begin
+    L := PJReviewPending(Doc);
+    if Length(L) = 0 then SetStatus('Tudo conferido. Falta aprovar a revisão.', 1)
+    else SetStatus(Format('Conferida. Faltam %d; a próxima é %s.', [Length(L), L[0]]), 1);
+  end;
+end;
+
+procedure TMultiProjectForm.ReviewApproveClick(Sender: TObject);
+var F: TPJDecisionDialog; L: TPJStrings; Err: string; Done: Boolean;
+begin
+  if Doc.Decisions.OpenCount > 0 then begin SetStatus(Doc.DecisionLock, 2); Exit; end;
+  if Doc.Reviews.ActiveIndex < 0 then begin SetStatus('Não há revisão em andamento.', 2); Exit; end;
+  L := PJReviewPending(Doc);
+  if Length(L) > 0 then
+  begin
+    SetStatus(Format('Faltam %d tarefas para conferir; a próxima é %s.', [Length(L), L[0]]), 2);
+    Exit;
+  end;
+  F := TPJDecisionDialog.CreateApproval(Self, PJReviewText(Doc));
+  try
+    if F.ShowModal <> mrOK then Exit;
+    Done := PJReviewApprove(Doc, F.ApprovedBy.Text, Err);
+  finally F.Free; end;
+  RefreshAll;
+  if Done then SetStatus('Revisão aprovada. Projeto liberado na revisão ' + Doc.Revision + '.', 1)
+  else SetStatus(Err, 3);
 end;
 
 function TMultiProjectForm.SelectedDecision: Integer;
@@ -890,7 +955,7 @@ begin
 end;
 
 procedure TMultiProjectForm.LoadTrackPage;
-var I, Keep: Integer; D: TAIDecision; Mark: string;
+var I, Keep: Integer; D: TAIDecision; Mark: string; L: TPJStrings;
 begin
   Keep := SelectedDecision;
   DecisionList.Items.BeginUpdate;
@@ -906,6 +971,18 @@ begin
   finally DecisionList.Items.EndUpdate; end;
   if Keep < DecisionList.Items.Count then DecisionList.ItemIndex := Keep;
   DecisionSelect(nil);
+  L := PJReviewPending(Doc);
+  ReviewCheckButton.Enabled := (Length(L) > 0) and (Doc.Decisions.OpenCount = 0);
+  ReviewApproveButton.Enabled := (Doc.Reviews.ActiveIndex >= 0) and (Length(L) = 0) and (Doc.Decisions.OpenCount = 0);
+  if Doc.Reviews.ActiveIndex < 0 then
+    ReviewLabel.Caption := 'Nenhuma em andamento. No assistido, começa ao resolver a última dúvida.'
+  else if Doc.Decisions.OpenCount > 0 then
+    ReviewLabel.Caption := 'Interrompida por dúvida nova. Ao resolver, recomeça da primeira tarefa.'
+  else if Length(L) = 0 then
+    ReviewLabel.Caption := 'Tudo conferido. Falta aprovar.'
+  else
+    ReviewLabel.Caption := Format('Faltam %d. Próxima: %s %s', [Length(L), L[0], Doc.FindTask(L[0]).Name]);
+  ReviewMemo.Text := PJReviewText(Doc);
 end;
 
 procedure TMultiProjectForm.DecisionSelect(Sender: TObject);
@@ -965,8 +1042,6 @@ begin
   RefreshAll;
   if not Done then SetStatus(Err, 3)
   else if Doc.DecisionLock <> '' then SetStatus(D.Id + ' resolvida. ' + Doc.DecisionLock, 2)
-  else if Doc.Mode = pmAssisted then
-    SetStatus(D.Id + ' resolvida; projeto liberado. Confira se a resposta muda alguma tarefa: a revisão em cascata ainda não é automática.', 2)
   else SetStatus(D.Id + ' resolvida.', 1);
 end;
 
@@ -1272,6 +1347,7 @@ begin
   if S = '' then S := 'Sem nome';
   S := S + '  •  rev. ' + Doc.Revision + '  •  ' + ProjectModeCaption(Doc.Mode);
   if Doc.Decisions.OpenCount > 0 then S := S + Format('  •  dúvidas abertas: %d', [Doc.Decisions.OpenCount]);
+  if (Doc.Mode = pmAssisted) and (Doc.Decisions.OpenCount = 0) and (Doc.Reviews.ActiveIndex >= 0) then S := S + '  •  em revisão';
   if Doc.DecisionLock <> '' then S := S + ' (parado)';
   if Doc.Modified then S := S + '  •  alterado';
   Header.Setup('MultiProject', S + '  /  MultiSuite', sikProject);
@@ -1634,6 +1710,14 @@ end;
 procedure TMultiProjectForm.ChainClick(Sender: TObject);
 begin
   if FilterCombo.ItemIndex = 4 then FilterChange(Sender);
+end;
+
+procedure TMultiProjectForm.PagesScrollForTest(APage: Integer);
+var I: Integer;
+begin
+  for I := 0 to Pages.Pages[APage].ControlCount - 1 do
+    if Pages.Pages[APage].Controls[I] is TScrollBox then
+      with TScrollBox(Pages.Pages[APage].Controls[I]).VertScrollBar do Position := Range;
 end;
 
 procedure TMultiProjectForm.NewClickForTest;

@@ -7,7 +7,7 @@ program test_multiproject_states;
 
 uses
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle;
 
 var
   Passed, Failed: Integer;
@@ -121,12 +121,113 @@ begin
     Check(not P.ResolveDecision(Id, '60 C', '', '', Why) and (P.DecisionLock <> ''), 'sem aprovador continua parado');
     Check((P.AddDecision('Outra', '', '', Why) = 'D-0002') and P.ResolveDecision(Id, '60 C', 'Ficha', 'Marcelo', Why) and
       (Pos('D-0002', P.DecisionLock) > 0) and (Pos('D-0001', P.DecisionLock) = 0), 'falta a segunda duvida');
-    Check(P.ResolveDecision('D-0002', 'Sim', '', 'Marcelo', Why) and (P.DecisionLock = ''), 'todas resolvidas liberam');
+    Check(P.ResolveDecision('D-0002', 'Sim', '', 'Marcelo', Why) and (P.DecisionLock <> ''), 'todas resolvidas pedem a revisao');
+    while Length(PJReviewPending(P)) > 0 do
+      if not PJReviewCheck(P, PJReviewPending(P)[0], ariNone, 'conferida', Why) then Break;
+    Check(PJReviewApprove(P, 'Marcelo', Why) and (P.DecisionLock = ''), 'revisao aprovada libera: ' + Why);
     Check(SetTaskState(P, 'T-0003', tsInProgress, Why), 'tarefa anda depois de liberar: ' + Why);
-    P.Undo; P.Undo;
+    while (P.Decisions.OpenCount = 0) and P.CanUndo do P.Undo;
     Check(Pos('D-0002', P.DecisionLock) > 0, 'desfazer a resposta trava de novo');
     Check((P.AddDecision('x', '', 'T-9999', Why) = '') and (Pos('T-9999', Why) > 0), 'tarefa inexistente recusada');
   finally P.Free; Q.Free; M.Free; end;
+end;
+
+procedure TestReview;
+var P, Q: TPJProject; Why, Id, Before: string; L: TPJStrings; I, N, Expected: Integer; T: TPJTask; Raised: Boolean;
+
+  function Pos_(const AId: string): Integer;
+  var K: Integer;
+  begin
+    for K := 0 to High(L) do if L[K] = AId then Exit(K);
+    Result := -1;
+  end;
+
+  procedure CheckUntil(const AId: string);
+  begin
+    while (Length(PJReviewPending(P)) > 0) and (PJReviewPending(P)[0] <> AId) do
+      if not PJReviewCheck(P, PJReviewPending(P)[0], ariNone, 'sem relacao', Why) then Break;
+  end;
+
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  try
+    { manual: resolver nao abre revisao }
+    BuildMotorExample(P);
+    Id := P.AddDecision('Manual?', '', '', Why);
+    Check(P.ResolveDecision(Id, 'sim', '', 'M', Why) and (P.Reviews.Count = 0) and (P.Revision = 'A'), 'manual sem revisao');
+
+    BuildMotorExample(P);
+    P.Mode := pmAssisted;
+    for I := 0 to P.Count - 1 do
+      if not P.HasChildren(I) then
+      begin
+        P[I].State := tsDone;
+        for N := 0 to High(P[I].FuncSpec) do
+        begin P[I].FuncSpec[N].State := csPassed; P[I].FuncSpec[N].Evidence := 'medido'; end;
+      end;
+    P.FindTask('T-0004').State := tsCancelled;
+    Id := P.AddDecision('Temperatura?', '', 'T-0002', Why);
+    Check(P.ResolveDecision(Id, '60 C', '', 'Marcelo', Why), 'resolve: ' + Why);
+    Check((P.Reviews.ActiveIndex = 0) and (P.Revision = 'B') and (P.Reviews[0].FromRevision = 'A'), 'abre R-0001 na revisao B');
+    Check(Pos('R-0001', P.DecisionLock) > 0, 'parado ate aprovar');
+    L := PJReviewPending(P);
+    Expected := P.Count - 1;
+    Check(Length(L) = Expected, Format('todas menos a cancelada, inclusive concluidas: %d', [Length(L)]));
+    Check((Pos_('T-0001') = 0) and (Pos_('T-0004') < 0), 'comeca na primeira tarefa');
+    N := 0;
+    for I := 0 to P.LinkCount - 1 do
+      if (Pos_(P.Links[I].FromId) >= 0) and (Pos_(P.Links[I].ToId) >= 0) and
+        (Pos_(P.Links[I].FromId) >= Pos_(P.Links[I].ToId)) then Inc(N);
+    Check(N = 0, 'cada tarefa vem depois das que ela depende');
+    Check(not PJReviewCheck(P, L[1], ariNone, 'x', Why) and (Pos(L[0], Why) > 0), 'nao pula a ordem: ' + Why);
+    Check(not PJReviewCheck(P, L[0], ariNone, ' ', Why), 'conferencia precisa de texto');
+    Check(not PJReviewApprove(P, 'Marcelo', Why) and (P.DecisionLock <> ''), 'nao aprova faltando conferir');
+
+    { sem impacto nao mexe em nada; invalida derruba a tarefa e o que depende dela }
+    CheckUntil('T-0002');
+    Check(P.FindTask('T-0003').State = tsDone, 'sem impacto mantem concluida');
+    Check(PJReviewCheck(P, 'T-0002', ariInvalid, 'PETG nao aguenta', Why), 'invalida T-0002: ' + Why);
+    Check((P.FindTask('T-0002').State = tsOutdated) and (P.FindTask('T-0002').FuncSpec[0].State = csPending) and
+      (P.FindTask('T-0002').FuncSpec[0].Evidence = ''), 'T-0002 desatualizada, criterio pendente');
+    Check((P.FindTask('T-0006').State = tsOutdated) and (P.FindTask('M-0017').State = tsOutdated), 'dependentes ate o fim');
+    Check((P.FindTask('T-0003').State = tsDone) and (P.FindTask('T-0004').State = tsCancelled), 'quem nao depende fica como estava');
+    P.Undo;
+    Check((P.FindTask('T-0006').State = tsDone) and (PJReviewPending(P)[0] = 'T-0002'), 'desfazer a conferencia volta tudo');
+    Check(PJReviewCheck(P, 'T-0002', ariAdjust, 'Engrossar a parede', Why) and (P.FindTask('T-0002').State = tsOutdated) and
+      (P.FindTask('T-0002').FuncSpec[0].State = csPassed) and (P.FindTask('T-0006').State = tsDone), 'ajuste so na tarefa');
+
+    { gravar no meio e reabrir continua do mesmo ponto }
+    ProjectFromJSONText(Q, ProjectToJSONText(P));
+    Check((Length(PJReviewPending(Q)) = Length(PJReviewPending(P))) and (Q.DecisionLock = P.DecisionLock), 'revisao volta do arquivo');
+    Raised := False; Before := ProjectToJSONText(Q);
+    try ProjectFromJSONText(Q, '{"schema_version":1,"format":"MultiProject","reviews":[{"id":"R-1","state":"?"}]}');
+    except on E: EPJFormat do Raised := Pos('reviews', E.Message) > 0; end;
+    Check(Raised and (ProjectToJSONText(Q) = Before), 'revisao invalida recusa o arquivo inteiro');
+
+    { duvida no meio: interrompe e recomeca da primeira }
+    Id := P.AddDecision('E a umidade?', '', '', Why);
+    Check(not PJReviewCheck(P, PJReviewPending(P)[0], ariNone, 'x', Why) and (Pos(Id, Why) > 0), 'duvida nova interrompe');
+    Check(P.ResolveDecision(Id, 'ate 80%', '', 'Marcelo', Why) and (P.Reviews.Count = 2) and (P.Revision = 'C'), 'nova revisao C');
+    Check((P.Reviews[0].State = arsReplaced) and (Length(P.Reviews[0].Items) > 0) and
+      (Length(PJReviewPending(P)) = Expected), 'recomeca do inicio, a anterior fica guardada');
+
+    { tarefa criada durante a revisao tambem entra }
+    T := P.AddTask('', tkGeneral, 'Medir umidade', 'Medir umidade');
+    CheckUntil(T.Id);
+    Check(not PJReviewApprove(P, 'Marcelo', Why) and (Pos(T.Id, Why) > 0), 'tarefa nova precisa ser conferida');
+    CheckUntil('');
+    Check(Length(PJReviewPending(P)) = 0, 'tudo conferido');
+    Check(P.DecisionLock <> '', 'conferir sem aprovar nao libera');
+    Check(not PJReviewApprove(P, '', Why), 'aprovar exige nome');
+    Check(PJReviewApprove(P, 'Marcelo', Why) and (P.DecisionLock = ''), 'aprovada libera: ' + Why);
+    Check((Pos('substituída', PJReviewText(P)) > 0) and (Pos('por Marcelo', PJReviewText(P)) > 0), 'relatorio guarda as duas');
+    Check(SetTaskState(P, T.Id, tsInProgress, Why), 'projeto anda: ' + Why);
+
+    { projeto assistido sem tarefas nao fica preso }
+    Q.Clear; Q.Mode := pmAssisted;
+    Id := Q.AddDecision('Potencia?', '', '', Why);
+    Check(Q.ResolveDecision(Id, '10 W', '', 'M', Why) and (Q.DecisionLock = ''), 'sem tarefas nao abre revisao');
+  finally P.Free; Q.Free; end;
 end;
 
 begin
@@ -134,8 +235,9 @@ begin
   TestExample;
   TestStates;
   TestDecisionLock;
+  TestReview;
   if Failed = 0 then
-    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, duvidas e bloqueio)', [Passed]))
+    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, duvidas, bloqueio e revisao em cascata)', [Passed]))
   else
   begin
     Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed]));

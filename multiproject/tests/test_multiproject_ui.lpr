@@ -14,8 +14,8 @@ program test_multiproject_ui;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
-  aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -517,7 +517,8 @@ end;
 type
   { preenche a tela de duvida: primeiro grava vazio, depois completo }
   TDecisionAnswer = class
-    Question, Refused: Boolean;
+    What: Integer;       // 0 duvida, 1 resposta, 2 conferir, 3 aprovar
+    Refused: Boolean;
     Step: Integer;
     procedure Tick(Sender: TObject);
   end;
@@ -538,46 +539,64 @@ begin
       end;
       if Step > 2 then Exit;
       TTimer(Sender).Enabled := False;
-      if Question then
-      begin D.MainText.Text := 'Qual a temperatura máxima da carcaça?'; D.Origin.Text := 'Marcelo'; end
-      else
-      begin D.MainText.Text := '60 °C'; D.Evidence.Text := 'Ficha do PETG'; D.ApprovedBy.Text := 'Marcelo'; end;
-      if ShotPrefix <> '' then
-        if Question then Shot('10_duvida') else Shot('11_resposta');
+      case What of
+        0: begin D.MainText.Text := 'Qual a temperatura máxima da carcaça?'; D.Origin.Text := 'Marcelo'; end;
+        1: begin D.MainText.Text := '60 °C'; D.Evidence.Text := 'Ficha do PETG'; D.ApprovedBy.Text := 'Marcelo'; end;
+        2: begin D.Impact.ItemIndex := 0; D.MainText.Text := 'Não depende da temperatura'; end;
+        3: D.ApprovedBy.Text := 'Marcelo';
+      end;
+      if ShotPrefix <> '' then Shot('1' + IntToStr(What) + '_tela');
       D.SaveButton.Click;
       Exit;
     end;
 end;
 
-procedure AnswerDecision(AQuestion: Boolean);
+procedure AnswerDecision(AWhat: Integer);
 var A: TDecisionAnswer; T: TTimer;
 begin
   A := TDecisionAnswer.Create; T := TTimer.Create(nil);
   try
-    A.Question := AQuestion;
+    A.What := AWhat;
     T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
-    if AQuestion then F.DecisionAddClick(nil) else F.DecisionResolveClick(nil);
+    case AWhat of
+      0: F.DecisionAddClick(nil);
+      1: F.DecisionResolveClick(nil);
+      2: F.ReviewCheckClick(nil);
+      3: F.ReviewApproveClick(nil);
+    end;
     Check(A.Refused, 'campo vazio avisa sem fechar a tela');
   finally T.Free; A.Free; end;
   Pump;
 end;
 
 procedure TestDecisions;
+var N: Integer; Why: string;
 begin
   F.LoadExample; F.Doc.Mode := pmAssisted;
   F.SelectTask('T-0002'); F.ShowStep(5); Pump;
-  AnswerDecision(True);
+  AnswerDecision(0);
   Check((F.Doc.Decisions.Count = 1) and (F.Doc.Decisions[0].Ref = 'T-0002'), 'duvida ligada a tarefa selecionada');
   Check(F.Doc.Decisions[0].Question = 'Qual a temperatura máxima da carcaça?', 'acentos preservados');
   Check(F.DecisionList.Items.Count = 1, 'duvida aparece na lista');
   Check(Pos('parado', F.StatusText) > 0, 'rodape diz que parou: ' + F.StatusText);
   Shot('12_parado');
   F.DecisionList.ItemIndex := 0;
-  AnswerDecision(False);
-  Check((F.Doc.Decisions.OpenCount = 0) and (F.Doc.DecisionLock = ''), 'resposta libera');
+  AnswerDecision(1);
+  Check((F.Doc.Decisions.OpenCount = 0) and (F.Doc.Reviews.ActiveIndex = 0), 'resposta abre a revisao');
   Check(Pos('Ficha do PETG', F.DecisionMemo.Text) > 0, 'resposta e evidencia visiveis');
   Check(not F.DecisionResolveButton.Enabled, 'resolvida nao pode ser respondida de novo');
-  Shot('13_resolvida');
+  N := Length(PJReviewPending(F.Doc));
+  AnswerDecision(2);
+  Check(Length(PJReviewPending(F.Doc)) = N - 1, 'botao confere a proxima');
+  Check(not F.ReviewApproveButton.Enabled, 'aprovar apagado enquanto falta conferir');
+  F.PagesScrollForTest(5);
+  Shot('14_revisao');
+  while Length(PJReviewPending(F.Doc)) > 0 do
+    if not PJReviewCheck(F.Doc, PJReviewPending(F.Doc)[0], ariNone, 'conferida', Why) then Break;
+  F.RefreshAll; Pump;
+  Check(F.ReviewApproveButton.Enabled and not F.ReviewCheckButton.Enabled, 'tudo conferido acende o aprovar');
+  AnswerDecision(3);
+  Check((F.Doc.DecisionLock = '') and (F.Doc.Revision = 'B'), 'aprovacao libera na revisao B: ' + F.StatusText);
 end;
 
 procedure TestLayout;

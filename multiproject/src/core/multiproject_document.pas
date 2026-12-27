@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types;
 
 const
@@ -196,6 +196,7 @@ type
     FabricationGate: Boolean;
     Mode: TPJProjectMode;
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
+    Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
     EnabledRules: TPJStrings;
     CriticalSlack: Int64;          // minutos; critica = margem total <= limiar
     Raw: TJSONObject;
@@ -316,7 +317,8 @@ type
 
     { --- validacao (PJ-T10, PJ-T13, PJ-T15) --- }
     function Validate: TPJIssues;
-    { motivo do bloqueio, ou '': so o modo assistido bloqueia por duvida aberta }
+    { motivo do bloqueio, ou '': so o modo assistido bloqueia, por duvida aberta ou
+      por revisao em cascata ainda nao aprovada }
     function DecisionLock: string;
     function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
     function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
@@ -445,6 +447,7 @@ begin
   FResources := TFPObjectList.Create(True);
   FAssignments := TFPObjectList.Create(True);
   Decisions := TAIDecisionLog.Create;
+  Reviews := TAIReviewLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -458,6 +461,7 @@ begin
   FResources.Free;
   FHistory.Free;
   Decisions.Free;
+  Reviews.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -487,6 +491,7 @@ begin
   FabricationGate := True;
   Mode := pmManual;
   Decisions.Clear;
+  Reviews.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -2025,7 +2030,11 @@ end;
 function TPJProject.DecisionLock: string;
 begin
   Result := '';
-  if (Mode = pmAssisted) and (Decisions.OpenCount > 0) then
+  if Mode <> pmAssisted then Exit;
+  if (Decisions.OpenCount = 0) and (Reviews.ActiveIndex >= 0) then
+    Exit('Projeto assistido parado na revisão ' + Reviews[Reviews.ActiveIndex].Id +
+      '. Confira as tarefas e aprove na etapa 6.');
+  if Decisions.OpenCount > 0 then
     Result := 'Projeto assistido parado por dúvida aberta (' + Decisions.OpenIds +
       '). Resolva na etapa 6.';
 end;
@@ -2049,10 +2058,25 @@ end;
 
 function TPJProject.ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string;
   out Err: string): Boolean;
+var I: Integer; Work: Boolean; NewRev: string;
 begin
   BeginChange('Resolver duvida');
   try
     Result := Decisions.Resolve(AId, AAnswer, AEvidence, AApprovedBy, Now, Err);
+    { assistido: respondida a ultima duvida, tudo e conferido desde a primeira
+      tarefa. Uma revisao em andamento e substituida: a conferencia recomeca. }
+    if Result and (Mode = pmAssisted) and (Decisions.OpenCount = 0) then
+    begin
+      Work := False;
+      for I := 0 to Count - 1 do
+        if not (Tasks[I].State in [tsSuggested, tsCancelled]) then Work := True;
+      if Work then
+      begin
+        NewRev := AINextRevision(Revision);
+        Reviews.Start(AId, Revision, NewRev, Now);
+        Revision := NewRev;
+      end;
+    end;
   finally
     EndChange;
   end;

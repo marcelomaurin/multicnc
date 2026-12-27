@@ -21,7 +21,7 @@ unit multiproject_json;
 interface
 
 uses
-  Classes, SysUtils, fpjson, multiproject_types, multiproject_document;
+  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle;
 
 const
   PJ_FORMAT = 'MultiProject';
@@ -280,6 +280,7 @@ begin
   for I := 0 to P.AssignmentCount - 1 do Arr.Add(AssignmentToJSON(P.Assignments[I]));
   O.Add('assignments', Arr);
   O.Add('decisions', P.Decisions.ToJSON);
+  O.Add('reviews', P.Reviews.ToJSON);
   Result := AIJSONMergeKnown(P.Raw, O);
 end;
 
@@ -557,7 +558,7 @@ var
   NFrom: TPJScheduleFrom;
   NMpd, NMpw, NNext, NCrit: Int64;
   NCalName: string;
-  NGate: Boolean; NMode: TPJProjectMode; NRules: TPJStrings;
+  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NRules: TPJStrings;
   CalList: TFPObjectList;
   Cal: TAIWorkCalendar;
   K: Integer;
@@ -720,12 +721,27 @@ begin
     if G = nil then raise EPJFormat.Create('vinculos invalidos: ' + GErr);
     G.Free;
 
-    { LoadJSON confere tudo antes de trocar: se recusar, o documento fica como estava }
-    if (Obj.Find('decisions') <> nil) and not (Obj.Find('decisions') is TJSONArray) then
-      raise EPJFormat.Create('decisions deveria ser uma lista');
+    { os dois registros sao lidos a parte: se um for recusado, o documento fica como estava }
+    NDecisions := TAIDecisionLog.Create;
+    NReviews := TAIReviewLog.Create;
     try
-      P.Decisions.LoadJSON(AIJSONArr(Obj, 'decisions'));
-    except on E: EAIJSONFormat do raise EPJFormat.Create('decisions: ' + E.Message); end;
+      S := 'decisions';
+      try
+        if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONArray) then
+          raise EAIJSONFormat.Create('deveria ser uma lista');
+        NDecisions.LoadJSON(AIJSONArr(Obj, S));
+        S := 'reviews';
+        if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONArray) then
+          raise EAIJSONFormat.Create('deveria ser uma lista');
+        NReviews.LoadJSON(AIJSONArr(Obj, S));
+      except on E: EAIJSONFormat do raise EPJFormat.Create(S + ': ' + E.Message); end;
+    except
+      NDecisions.Free;
+      NReviews.Free;
+      raise;
+    end;
+    P.Decisions.Free; P.Decisions := NDecisions;
+    P.Reviews.Free; P.Reviews := NReviews;
 
     { tudo lido sem erro: substitui o conteudo do documento }
     P.Id := NId; P.Name := NName; P.Revision := NRev; P.Author := NAuthor;

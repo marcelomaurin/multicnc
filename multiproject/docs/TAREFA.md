@@ -561,7 +561,7 @@ Pendências da fase 7 (levantadas em 26/10):
 ### Pergunta Manual ou Assistido (27/12/2026)
 - **Novo** e **Novo a partir de modelo** perguntam Manual ou Assistido (`multiproject_newdlg.pas`). Cancelar mantém o projeto aberto.
 - A escolha fica em `options.mode` do `.mproj` e aparece no cabeçalho. Projetos anteriores abrem como manuais.
-- Falta no assistido: conversa com o analista, triagem de viabilidade e revisão em cascata.
+- Falta no assistido: conversa com o analista e triagem de viabilidade.
 - Testes (Linux): `test_multiproject_ui` 121, `test_multiproject_rules_ui` 34, IA com servidor simulado e os 9 de console aprovados. `test_multiproject_toolctx` (abre MultiCAD e MakePCB, sem código do MultiProject) não terminou no Linux. Falta compilar no Windows e atualizar `bin/`.
 
 ### Dúvidas e bloqueio do modo assistido (27/12/2026)
@@ -569,5 +569,13 @@ Pendências da fase 7 (levantadas em 26/10):
 - Etapa 6: **Nova dúvida** (da tarefa selecionada ou do projeto) e **Resolver** (resposta e quem aprovou são obrigatórios; evidência é opcional). Resolver não apaga. Fica em `decisions` no `.mproj`.
 - Manual: dúvida aberta é aviso. Assistido: com dúvida aberta, nenhuma tarefa vai para em andamento, revisão ou concluída, e não se geram nem se aceitam sugestões (regras ou IA). Voltar o estado, editar, recusar sugestão e abrir a ferramenta continuam livres.
 - Se a máquina terminar com o projeto parado, o resultado é registrado e avisado, mas a tarefa precisa ser concluída à mão depois.
-- **Diferença para a especificação:** resolver a última dúvida já libera o projeto, com aviso para conferir as tarefas. A revisão em cascata obrigatória é o próximo passo.
+- Resolver a última dúvida abre a revisão em cascata, descrita abaixo.
 - Testes (Linux): `test_multiproject_ui` 130, `test_multiproject_rules_ui` 34, `test_multiproject_states` 44, os 9 de console e a IA com servidor simulado; `test_aidecisionlog` 20 na CHATGPT. Falta compilar no Windows e atualizar `bin/`.
+
+### Revisão em cascata do modo assistido (27/12/2026)
+- Registro genérico `TAIReviewLog` (`aireviewcycle.pas`) criado na CHATGPT / AI Project Core; as regras do projeto ficam em `multiproject_review.pas`. Gravado em `reviews` no `.mproj`.
+- Responder a última dúvida aberta sobe a revisão do projeto (A para B) e abre a conferência de todas as tarefas e resumos, inclusive concluídos, na ordem das dependências. Sugeridas e canceladas ficam fora; tarefa criada no meio entra.
+- **Conferir** pede o impacto e o texto do que foi verificado, sem opção marcada de início. Sem impacto: só registra. Ajuste: tarefa pronta ou concluída fica desatualizada. Não vale mais: ela e o que depende dela e já começou ficam desatualizados, com os critérios pendentes.
+- Dúvida nova interrompe; ao ser respondida, a conferência recomeça da primeira tarefa e a anterior fica guardada. **Aprovar** exige tudo conferido e o nome de quem aprovou, e só então o projeto anda.
+- Falta da especificação: guardar uma cópia congelada da versão anterior do projeto (hoje ficam o registro da revisão e as letras) e conferir com ajuda da IA ou dos agentes.
+- Testes (Linux): `test_multiproject_states` 75, `test_multiproject_ui` 136, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aireviewcycle` 19 na CHATGPT. Falta compilar no Windows e atualizar `bin/`.
