@@ -1,10 +1,10 @@
 program test_simucnc_layout;
 {$mode objfpc}{$H+}
 uses Interfaces, Forms, SysUtils, Controls, ComCtrls, ExtCtrls,
-  simuform, multisuite_i18n, multisuite_controls;
+  simuform, simucnc_halot_form, multisuite_i18n, multisuite_controls;
 var F:TMainForm; Pages:TPageControl; MachineScroll:TScrollBox;
     SimulationPanel, TrafficPanel, Toolbar:TPanel; Header:TSuiteHeader;
-    View:TControl; L:TSuiteLang; I:Integer;
+    View:TControl; L:TSuiteLang; I:Integer; Resin:THalotSimForm;
 procedure Check(Condition:Boolean; const Msg:string);
 begin
   if not Condition then raise Exception.Create(Msg);
@@ -62,7 +62,14 @@ begin
           'Wide layout lost panels');
     Check(F.FindComponent('PrinterView')=View,'Resize replaced simulation state');
     CheckToolbar;
-    Writeln('PASS: compact/wide layouts, three reachable panes, 11 languages, toolbar bounds');
+    Resin:=THalotSimForm.Create(nil);
+    try
+      Resin.Show; Application.ProcessMessages;
+      Check(Assigned(Resin.FindComponent('HalotStart')),'HALOT start unavailable');
+      Check(Assigned(Resin.FindComponent('HalotView')),'HALOT view unavailable');
+      Check(Assigned(Resin.FindComponent('HalotState')),'HALOT status unavailable');
+    finally Resin.Free; end;
+    Writeln('PASS: compact/wide layouts, three reachable panes, 11 languages, toolbar bounds, HALOT window');
   finally
     F.Free;
   end;

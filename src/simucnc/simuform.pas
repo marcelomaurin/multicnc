@@ -3,13 +3,14 @@ unit simuform;
 interface
 uses multisuite_numfmt, Math, aitcpserver, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Dialogs,
   aimarlinserialdevice, aimarlinsimulator, aivirtualserialpair, multicnc_print3d_view, simu_table_config_form, Graphics, Spin,
-  multisuite_icons, multisuite_controls, multisuite_i18n, simucnc_i18n, simucnc_protocol;
+  multisuite_icons, multisuite_controls, multisuite_i18n, simucnc_i18n, simucnc_protocol, simucnc_halot_form;
 type
   TMainForm = class(TForm)
   private
     DeviceEdit, PeerEdit, BaudEdit, SetupEdit: TEdit;
     ConnectButton, PairButton, ClearButton, ResetButton: TSuiteButton;
-    ConfigButton: TSuiteButton;
+    ConfigButton, ResinButton: TSuiteButton;
+    procedure ResinClick(Sender:TObject);
     MachineButtons: array[0..2] of TSuiteButton;
     HeaderBar: TSuiteHeader;
     LeftScroll: TScrollBox;
@@ -300,7 +301,9 @@ begin
   MachineButtons[1].Hint := 'CNC Router (GRBL): portico, spindle e fresa entalhando madeira';
   MachineButtons[2].Hint := 'CNC Laser (GRBL): modulo laser gravando/cortando a chapa';
 
-  Y := 190;
+  ResinButton := SideButton(LeftBar, 'Simulador HALOT-R6', SB_X, 180, SB_IW, 40,
+    sbsOutline, clSuitePrimary, sikSlicer, @ResinClick);
+  Y := 232;
   SectionTitle(LeftBar, 'CONEXAO', sikPlug, Y);
   SideLabel(LeftBar, 'Comunicacao', SB_X, Y + 28, SB_HALF);
   ModeCombo := TComboBox.Create(Self); ModeCombo.Parent := LeftBar;
@@ -639,6 +642,15 @@ procedure TMainForm.ViewClick(Sender:TObject);
 begin case TControl(Sender).Tag of 0:View.ResetView;1:View.TopView;2:View.FrontView;end;end;
 procedure TMainForm.FrameChanged(Sender:TObject);
 begin View.ShowFrame:=FrameCheck.Checked;end;
+procedure TMainForm.ResinClick(Sender:TObject);
+var F:THalotSimForm;
+begin
+  if TCP.Active or Device.Serial.Active then Exit;
+  F:=THalotSimForm.Create(nil);
+  try F.ShowModal; finally F.Free; end;
+  HeaderBar.SyncLanguage;
+  LangChanged(Self);
+end;
 procedure TMainForm.ConfigClick(Sender:TObject);
 var X,Y,Z:Double;
 begin
@@ -729,6 +741,7 @@ begin
   ModeCombo.Enabled:=not Busy;
   ProtocolCombo.Enabled:=not Busy;
   ConfigButton.Enabled:=not Busy;
+  ResinButton.Enabled:=not Busy;
   for I:=Low(MachineButtons) to High(MachineButtons) do
     MachineButtons[I].Enabled:=not Busy;
   DeviceEdit.Enabled:=not Busy; BaudEdit.Enabled:=not Busy;

@@ -10,7 +10,7 @@ const HALOT_SIM_PASSWORD = 'abcdef';
 type
   THalotSimState = (hsWaiting, hsReceiving, hsReady, hsPrinting, hsPaused,
     hsDropped, hsRejected, hsFinished);
-  THalotSimFault = (hfNone, hfSlow, hfDropHalf, hfNoSpace, hfBusy);
+  THalotSimFault = (hfNone, hfSlow, hfDropHalf, hfNoSpace, hfBusy, hfWrongModel);
   THalotSimLayer = record
     Z, Exposure, LightOff, Lift, LiftSpeed, RetractSpeed, Duration: Double;
     RleAt, RleSize: Integer;
@@ -254,6 +254,7 @@ begin
     if FReceived=FExpected then
     begin
       Need(HalotUploadKey(FUpload)=FKey,'Chave de upload incorreta');
+      Need(FFault<>hfWrongModel,'Arquivo de outro modelo');
       FJob.Load(FUpload); FUpload:=nil; FState:=hsReady;
       Result:=Reply(['cmd','CHECK_DATA','checkstate',1,'key',FKey]);
     end
