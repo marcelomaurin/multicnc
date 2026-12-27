@@ -3,6 +3,7 @@
 - **Aberta em:** 09/10/2026
 - **Estado:** em implementação. Decisões D1 a D10 aprovadas pelo Marcelo em 09/10/2026, como
   propostas na tabela abaixo.
+- **Tarefas atuais:** [tarefas/README.md](tarefas/README.md) (27/12/2026). Este arquivo é histórico: as caixas abertas abaixo foram revistas lá, e parte já está pronta.
 - **Visão:** [../README.md](../README.md)
 - **Arquitetura:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Guia para IA:** [AI_GUIDE.md](AI_GUIDE.md)
@@ -30,7 +31,7 @@ documento, *feature* e *sketch*.
 | 5B Furo, padrões, espelho | concluída (11/10) | Desfazer/refazer (Ctrl+Z / Ctrl+Y), assistente de furo com tabelas ISO (`multicad_threads`, `multicad_hole`), padrão linear, padrão circular e espelhar (`multicad_pattern`), rosca cosmética na vista, filete/chanfro de esboço pela seleção com prévia (BUG-017). |
 | 6 Filete, chanfro, casca | concluída (11/10) | `multicad_blend` (Filete, Chanfro com distância igual, distância-distância e ângulo-distância, Casca para dentro/fora), `multicad_blendgeom` (arestas da malha entre faces rotuladas, ferramenta de seção tangente varrida na aresta reta ou revolucionada na circular, malha deslocada da casca), seleção de arestas na vista (perto da borda da face, destaque azul/laranja), PropertyManager com lista de itens e prévia do material tirado/acrescentado com o modelo antes da operação. Booleana: ordem da árvore BSP pelos planos de maior área (10x mais rápida), tentativas sem picar polígonos longe da interseção e com faces curvas planificadas. |
 | 5C Rosca, engrenagem, variáveis | concluída (31/10) | Pedido do usuário: rosca real em hélice (externa/interna, ISO 60°, automática pela face, folga para impressão), engrenagens (externa, interna, cremalheira; retas, helicoidais, espinha de peixe; furo e chaveta), eixo da revolução por clique (linha do esboço, aresta, eixo, face cilíndrica), medidas com conta (`35-10mm`) e variáveis nomeadas (`aresta=25`, `Cubo.aresta`), com recálculo dos campos das operações. Ponte OCCT v2 (`mcad_bool_ex`). 678 checks com OCCT, 659 Pascal, `test_thread_gear_ui`. |
-| 7 Desenho 2D | pendente | |
+| 7 Desenho 2D | primeira versão | `multicad_drawing`: folha A4/A3, quatro vistas, cotas gerais, carimbo, DXF e SVG; `test_drawing` com 10 conferências. O resto está em [tarefas](tarefas/README.md), CAD1 a CAD4. |
 | 8 OpenCascade | concluída (11/10) | Ponte C `occt/mcad_occt` (OCCT 7.6.3) carregada em tempo de execução; sem ela segue o núcleo Pascal. Corpos com sólido B-Rep exato e nome de cada face pelo histórico; extrusão, revolução, furos e padrões com ferramentas exatas (inclinação, recorte e tampas vão pela malha como sólido poliédrico); filete, chanfro e casca do OCCT em qualquer aresta; furos que se cruzam; volume exato; Importar/Exportar STEP; alternar núcleo em Ferramentas. 584 checks com OCCT (Linux e Win64 no Wine), 568 sem. `bin/mcad_occt.dll` (28 MB, OCCT estático, só DLLs do Windows) vai no instalador. |
 
 ## Decisões (aprovadas em 09/10/2026)

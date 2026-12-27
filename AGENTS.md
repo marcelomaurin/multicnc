@@ -255,6 +255,8 @@ O usuário autorizou em 21/12/2026 alterar a biblioteca CHATGPT.
 
 As listas de tarefas dos programas foram revisadas em 27/12/2026: `docs/REVISAO_DAS_TAREFAS.md` diz quais estão rasas ou velhas. Consulte antes de pegar uma tarefa delas.
 
+Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas: `multicad/docs/tarefas/README.md` (CAD0 a CAD5). Elas começam depois do MultiPhysics, salvo se o usuário disser outra coisa.
+
 - Tabela de idiomas do MakePCB.
 - Impressora de resina no SimuCNC.
 - Fluxo RouterArt -> MakeRouter -> MultiCNC (anotado em 22/12/2026 após projeto prático `projects/face_cristo/`):

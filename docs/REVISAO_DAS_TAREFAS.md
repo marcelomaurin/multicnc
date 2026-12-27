@@ -28,11 +28,18 @@ Pedido do usuário: ver se as tarefas dos outros programas estão rasas. Ficaram
 | MultiSlicer | 9 | `test_fdm_catalog` |
 | MultiCAD | 12 | `test_multicad`, `test_sketch_tools`, `test_sketch_trim` |
 
-`test_draft` do MultiCAD conta como aprovado, mas foi pulado por falta do OpenCascade. As causas das quatro falhas não foram investigadas; `test_sketch_tools` e `test_sketch_trim` falham ao gravar e ler o arquivo. Não rodei no Windows, nem os testes de tela, nem os dos outros programas.
+`test_draft` do MultiCAD conta como aprovado, mas foi pulado por falta do OpenCascade. Não rodei no Windows, nem os testes de tela, nem os dos outros programas.
+
+**Causas, achadas em 27/12/2026.** Nenhuma é defeito do programa; são dos testes no Linux. Quem corrige é a outra IA.
+
+| Teste | Causa | Conserto, provado numa cópia |
+| --- | --- | --- |
+| Os três do MultiCAD | Programa sem janela no Linux relê os acentos do JSON em dobro | [CAD0](../multicad/docs/tarefas/CAD0_TESTES_NO_LINUX.md) |
+| `test_fdm_catalog` do MultiSlicer, linha 40 | Compara `2.85` exato; no Linux a constante tem mais precisão que o campo `Double` | `Abs(C[...].FilamentDia-2.85)<1E-9` |
 
 ## Ordem sugerida para refazer
 
-1. **MultiCAD:** ver as três falhas e escrever as fichas do desenho 2D.
+1. **MultiCAD:** feito em 27/12/2026, em [multicad/docs/tarefas](../multicad/docs/tarefas/README.md).
 2. **MultiAssembly:** refazer a lista a partir do que existe; é a mais enganosa hoje.
 3. **MultiArm:** dizer o que resta de cada tarefa e descrever as telas.
 4. **MakeRouter e LaserArt:** juntos, porque pedem as mesmas ferramentas de desenho.
