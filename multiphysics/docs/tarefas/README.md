@@ -21,6 +21,7 @@ Programa instalado, Lazarus/Free Pascal, montado em código (`src/app/multiphysi
 | [PF0](PF0_LEVANTAMENTO.md) Levantamento | O que existe, testado e mapeado | |
 | [PF1.0](PF1_0_TESTES_NO_LINUX.md) Testes no Linux | Testes de placa e de tela passando | PF0 |
 | [PF1](PF1_EIXO_VIRTUAL.md) Eixo virtual | Motor de passo com massa, torque e perda de passo | PF0 |
+| [PF1.T](PF1_T_TRADUCAO.md) Tradução | O programa inteiro nos 11 idiomas | PF1 |
 | [PF2](PF2_CNC_TRES_EIXOS.md) CNC de três eixos | G-code seguido no tempo | PF1 |
 | [PF5](PF5_BRACO_ROBOTICO.md) Braço robótico | Juntas, alcance e torque | PF1 |
 | [PF3](PF3_OPERACAO_NO_TEMPO.md) Operação no tempo | O movimento inteiro, com diagnóstico | PF5 |
