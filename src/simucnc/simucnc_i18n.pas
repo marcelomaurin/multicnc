@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  SIMUCNC_I18N_TR: array[0..143] of TTrEntry = (
+  SIMUCNC_I18N_TR: array[0..145] of TTrEntry = (
     (S: (
       'SimuCNC - Simulador de equipamento CNC',
       'SimuCNC - CNC machine simulator',
@@ -1547,6 +1547,32 @@ const
       'HALOT-R6 सिम्युलेटर',
       'HALOT-R6 シミュレーター',
       'محاكي HALOT-R6'
+    )),
+    (S: (
+      'Impressora de resina',
+      'Resin printer',
+      'Impresora de resina',
+      'Stampante a resina',
+      'Imprimante résine',
+      'Harzdrucker',
+      'Фотополимерный принтер',
+      '光固化打印机',
+      'रेज़िन प्रिंटर',
+      'レジンプリンター',
+      'طابعة الراتنج'
+    )),
+    (S: (
+      'Abre o simulador da impressora de resina Creality HALOT-R6',
+      'Opens the Creality HALOT-R6 resin printer simulator',
+      'Abre el simulador de la impresora de resina Creality HALOT-R6',
+      'Apre il simulatore della stampante a resina Creality HALOT-R6',
+      'Ouvre le simulateur de l’imprimante résine Creality HALOT-R6',
+      'Öffnet den Simulator des Harzdruckers Creality HALOT-R6',
+      'Открывает симулятор фотополимерного принтера Creality HALOT-R6',
+      '打开 Creality HALOT-R6 光固化打印机仿真器',
+      'Creality HALOT-R6 रेज़िन प्रिंटर का सिम्युलेटर खोलता है',
+      'Creality HALOT-R6 レジンプリンターのシミュレーターを開きます',
+      'يفتح محاكي طابعة الراتنج Creality HALOT-R6'
     )),
     (S: (
       'Somente simulação local: 127.0.0.1:18188',

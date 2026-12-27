@@ -302,8 +302,9 @@ begin
   MachineButtons[1].Hint := 'CNC Router (GRBL): portico, spindle e fresa entalhando madeira';
   MachineButtons[2].Hint := 'CNC Laser (GRBL): modulo laser gravando/cortando a chapa';
 
-  ResinButton := SideButton(LeftBar, 'Simulador HALOT-R6', SB_X, 180, SB_IW, 40,
+  ResinButton := SideButton(LeftBar, 'Impressora de resina', SB_X, 180, SB_IW, 40,
     sbsOutline, clSuitePrimary, sikSlicer, @ResinClick);
+  ResinButton.Hint := 'Abre o simulador da impressora de resina Creality HALOT-R6';
   Y := 232;
   SectionTitle(LeftBar, 'CONEXAO', sikPlug, Y);
   SideLabel(LeftBar, 'Comunicacao', SB_X, Y + 28, SB_HALF);
