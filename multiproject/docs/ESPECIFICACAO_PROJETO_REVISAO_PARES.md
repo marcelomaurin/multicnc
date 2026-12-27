@@ -45,7 +45,7 @@ O documento de especificação, os pareceres e o documento de aprovação, **qua
 
 1. O solicitante conversa com o Analista e fornece necessidades e referências. O fluxo configura quais das três etapas documentais opcionais serão utilizadas.
 2. **Se habilitada a geração do DEP**, o Analista produz o documento preliminar, detalhado, com vínculos aos artefatos originais; caso contrário, mantém os requisitos e decisões registrados no projeto.
-3. Antes de submeter, executa triagem de viabilidade e incongruências, resolvendo dúvidas com o interlocutor e especialistas.
+3. Antes de submeter, executa triagem de viabilidade e incongruências, resolvendo dúvidas com o interlocutor, sem chamar os agentes das aplicações.
 4. **Se habilitada a revisão por pares**, envia a versão congelada do DEP ou o pacote de requisitos equivalente a revisores designados. Cada comentário aponta seção, requisito, evidência, gravidade, autor e data.
 5. O Analista consolida os pareceres, apresenta conflitos e negocia alterações; não elimina objeções técnicas por conta própria.
 6. Toda alteração gera nova revisão do DEP e, se aplicável, nova rodada de revisão por pares. Pareceres e respostas tornam-se artefatos permanentes.

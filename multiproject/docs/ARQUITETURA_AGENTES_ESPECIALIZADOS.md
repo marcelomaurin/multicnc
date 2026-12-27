@@ -4,7 +4,7 @@
 
 ## 1. Visão
 
-**Objetivo principal (27/12/2026):** a conversa é o centro do MultiProject, do início ao produto pronto. Ver `multiproject/docs/CONVERSA_COMO_CENTRO.md`.
+**Regra principal (usuário, 27/12/2026):** o analista não chama nenhum agente enquanto o projeto não estiver totalmente definido e aprovado. Tudo o que este documento descreve sobre agentes vale só depois disso, na produção. Ver `multiproject/docs/CONVERSA_COMO_CENTRO.md`.
 
 O demandante conversa prioritariamente com o **Analista de Projeto**, agente coordenador residente no MultiProject. O analista interpreta a necessidade, esclarece requisitos, cria e acompanha o plano, distribui trabalho para agentes especialistas residentes em cada aplicação e apresenta uma resposta consolidada ao demandante.
 
@@ -42,8 +42,8 @@ Evitar comunicação lateral não auditada. Transporte técnico direto entre ser
 
 ## 4. Fluxo conversacional e operacional
 
-1. **Concepção:** demandante descreve o objetivo em linguagem natural; analista pergunta apenas o necessário e registra requisitos, critérios de sucesso e hipóteses.
-2. **Planejamento:** analista gera proposta de EAP/tarefas e dependências, atribui domínio responsável e solicita aprovação do plano.
+1. **Concepção:** demandante descreve o objetivo em linguagem natural; analista conversa até entender tudo (requisitos, funcionamento, especificações, limites e critérios), valida com imagens, exemplos e referências e apresenta o entendimento para aprovação. **Nenhum agente é chamado e nenhuma tarefa é gerada nesta etapa.**
+2. **Planejamento:** com o entendimento aprovado e sem dúvida aberta, analista gera proposta de EAP/tarefas e dependências, atribui domínio responsável e solicita aprovação do plano.
 3. **Delegação:** analista envia tarefas com entradas versionadas, critérios de aceite, limites de autonomia e artefatos esperados.
 4. **Execução especializada:** cada agente usa ferramentas próprias e reporta progresso, dúvidas, evidências e resultados.
 5. **Mediação:** dúvidas interdisciplinares passam pelo analista; ele encaminha e consolida sem perder contexto.
@@ -114,6 +114,7 @@ Persistir histórico de conversas relevantes ao projeto, resumido e indexado, co
 ## 10. Critérios de aceite
 
 - O demandante pode iniciar um projeto por conversa e receber uma proposta revisável.
+- Com qualquer item do levantamento sem resposta, nenhum agente é chamado e nenhuma tarefa é gerada.
 - Um especialista pode perguntar a outro **via Analista**, sem perder tarefa, contexto, versão ou evidência.
 - O Analista encaminha a resposta ao agente de origem e registra a decisão.
 - Quando há conflito ou escolha relevante, o demandante recebe pergunta consolidada e consequências claras.

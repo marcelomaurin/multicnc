@@ -1,62 +1,86 @@
-# MultiProject: a conversa é o centro
+# MultiProject: primeiro entender, depois produzir
 
-**Estado:** objetivo principal do modo assistido, definido pelo usuário em 27/12/2026. Só a primeira conversa, sobre o objetivo, está pronta; o resto está por fazer.
+**Estado:** objetivo principal do modo assistido, definido pelo usuário em 27/12/2026 e corrigido por ele no mesmo dia. Onde outro documento permitir chamar agentes, criar tarefas ou simular antes da definição completa, vale este.
+
+## A regra principal
+
+**O analista não chama ninguém e não faz nada enquanto não estiver tudo definido.**
+
+Primeiro ele conversa até entender muito bem o projeto. Só quando não há nenhuma dúvida sobre **o que** vai ser feito, **como** vai funcionar e **quais** são as especificações, ele chama os outros agentes, gera as tarefas, documenta cada uma e começa a produção.
 
 ## O que o usuário quer
 
-Conversar com o MultiProject e, na conversa, usar os agentes para resolver problemas, gerar ideias, ter percepções novas e corrigir, **até ter o produto pronto**. O que importa é a fluência: pensar junto, e não preencher telas.
+Uma conversa fluente com o MultiProject, usando os agentes para resolver problemas, gerar ideias, perceber o que passou e corrigir, **até ter o produto pronto**. O programa é prático, sem personagem nem enredo de ficção.
 
-A inspiração é a cena de um engenheiro que resolve um problema conversando com o computador e simulando cada hipótese. É só referência: o programa é prático, sem personagem, nome ou enredo de ficção.
+## Fase 1: entender (só conversa)
 
-## Papel do MultiProject
+O analista fala com a pessoa e com mais ninguém. Ele levanta:
 
-Ele é o parceiro de engenharia do usuário. Conhece o projeto inteiro (objetivo, tarefas, peças, decisões, revisões e resultados), sustenta a conversa do começo ao fim e chama os outros programas quando precisa. O MultiPhysics é onde as hipóteses são testadas antes de ir para a máquina.
+- **O que é:** para que serve, quem usa, onde, o que já existe parecido.
+- **Funcionamento:** o que acontece do começo ao fim do uso, passo a passo, inclusive quando dá errado.
+- **Requisitos e especificações:** medidas, cargas, velocidade, energia, materiais, precisão, segurança, quantidade, prazo e custo.
+- **Limites:** o que fica de fora, e as máquinas e os recursos que a pessoa tem.
+- **Pronto quando:** como se vai conferir que ficou certo.
 
-## O ciclo da conversa
+**Ele mostra o que entendeu, para validar.** Apresenta imagens, exemplos e referências e pergunta se é aquilo. Cada uma traz a origem e avisa se é só ilustração. A pessoa confirma, recusa ou pede mudança. Confirmar uma imagem confirma a ideia, não as medidas que aparecem nela. O que foi confirmado fica guardado no projeto, ligado ao requisito.
 
-1. A pessoa conta o problema ou a ideia, do jeito que vier.
-2. O MultiProject responde com o que entendeu, uma hipótese ou alternativas, e a razão.
-3. Quando dá para testar, ele propõe o teste e o executa no programa certo.
-4. O resultado volta **para a conversa**, explicado: o que passou, o que falhou, onde e por quê.
-5. Os dois corrigem e repetem, até resolver.
-6. O que foi decidido fica registrado no projeto, com o motivo.
+Ele também dá ideias, aponta o que não combina e diz quando algo não é viável, sempre conversando. Não inventa: o que não sabe, pergunta.
+
+**Nesta fase são proibidos:** chamar os agentes dos outros programas, simular, desenhar peça ou placa, gerar tarefa, cronograma ou G-code.
+
+## Passagem: tudo definido
+
+O analista apresenta o entendimento completo: o que será feito, como funciona, as especificações, as referências confirmadas e como conferir. A fase 2 só começa quando, ao mesmo tempo:
+
+1. não há dúvida aberta nem item do levantamento sem resposta (o que não se aplica fica marcado assim, com o motivo);
+2. não há contradição entre requisitos, referências e limites;
+3. o projeto foi considerado viável;
+4. a pessoa aprovou esse entendimento, na versão apresentada.
+
+O analista nunca passa sozinho para a fase 2, nem com pressa, nem com "depois a gente vê". Se falta algo, ele diz o que falta.
+
+## Fase 2: produzir
+
+1. **Gera as tarefas** a partir do que foi aprovado, com dependências.
+2. **Documenta cada tarefa:** contexto, finalidade, entradas, especificação, procedimento, resultado esperado e como conferir.
+3. **Chama os agentes:** MultiCAD, MakePCB, MultiAssembly, MultiPhysics e os de fabricação, cada um na sua tarefa.
+4. **Acompanha na conversa:** traz os resultados, explica o que passou e o que falhou, propõe a correção e segue, até o produto pronto.
+
+**Dúvida nova na fase 2 para a produção.** O analista volta a conversar, a resposta é registrada e a revisão em cascata passa por tudo desde a primeira tarefa antes de continuar.
 
 ## Exemplo
 
-> **Pessoa:** O braço não está conseguindo levantar a peça.
-> **MultiProject:** Pode ser falta de torque no ombro. Com o braço esticado é o pior caso. Me falta o peso da peça. Você tem?
-> **Pessoa:** 80 gramas.
-> **MultiProject:** Simulei o movimento. O ombro passa do limite com o braço esticado; com o cotovelo dobrado, não passa. Duas saídas: mudar o trajeto ou encurtar o braço. A primeira não custa nada. Quer que eu simule o trajeto novo?
+> **Pessoa:** Quero um braço que pegue uma peça e coloque numa caixa.
+> **Analista:** Que peça é? Tamanho e peso, e de onde até onde ela vai?
+> **Pessoa:** Uma tampinha, coisa de 5 gramas. Uns 20 centímetros.
+> **Analista:** Achei três tipos de braço que fazem isso (mostra as imagens). Qual chega mais perto do que você imagina?
+> **Pessoa:** O segundo, mas sem o motor aparecendo.
+> **Analista:** Certo, motores escondidos. E se ele não conseguir pegar a tampinha: tenta de novo, para ou avisa?
 
-Os valores e o resultado do exemplo são ilustrativos. No programa, todo número vem de um cálculo feito ou de um dado informado.
+A conversa continua até não restar pergunta. Só então vêm as tarefas, o desenho e a simulação.
 
-## O que muda em relação ao que existe
+## Regras que continuam valendo
 
-- As telas deixam de ser o caminho e passam a servir para ver e conferir.
-- Dúvidas, viabilidade, revisão e tarefas continuam valendo, mas surgem **dentro da conversa**: o MultiProject percebe a dúvida, pergunta, registra a resposta e segue, sem mandar a pessoa a outra etapa.
-- A conversa fica aberta ao lado do projeto, e não numa janela que trava o resto.
-- A pessoa pode interromper, mudar de assunto e voltar; o que ficou em aberto não se perde.
-
-## Regras
-
-- **O que muda o projeto depende do sim da pessoa**, e esse sim pode ser dado na própria conversa. Consultar e simular numa cópia não precisa de aprovação.
-- **Máquina, laser e impressora só se movem com ação explícita** no programa da máquina. Nunca por mensagem da conversa.
-- **Nada é inventado.** Se um programa não sabe fazer o que foi pedido, o MultiProject diz. Resultado estimado é chamado de estimativa.
-- **Erro aparece na conversa**, com o que falhou e uma saída.
+- Máquina, laser e impressora só se movem com ação explícita no programa da máquina, nunca por mensagem da conversa.
+- Todo número vem de um cálculo feito ou de um dado informado. Estimativa é chamada de estimativa.
+- As telas servem para ver e conferir. Dúvidas, viabilidade, revisão e aprovações aparecem dentro da conversa.
 - O modo manual continua como está.
-- Onde outro documento descrever a mesma etapa como formulário, este vale para a experiência; as regras de registro e bloqueio continuam.
+
+## O que já existe e o que falta
+
+| Parte | Situação |
+| --- | --- |
+| Conversa que ajuda a escrever o objetivo | Pronta, primeira versão |
+| Dúvidas, bloqueio, viabilidade, revisão em cascata, cópia da versão anterior | Prontas, ainda em telas separadas |
+| **Diferença a corrigir:** hoje, com a viabilidade aceita e sem dúvida aberta, já dá para gerar tarefas, mesmo sem o levantamento completo | A corrigir na CV1 |
 
 ## Etapas
 
 | Etapa | O que entregar | Pronto quando |
 | --- | --- | --- |
-| **CV1** Conversa sobre o projeto todo | Painel ao lado do projeto; o MultiProject enxerga tarefas, decisões, revisões e resultados; ações propostas (criar tarefa, registrar resposta, mudar medida) aceitas na conversa | Um problema é discutido, decidido e registrado sem sair da conversa, e tudo se desfaz com Ctrl+Z |
-| **CV2** Primeira simulação de verdade | Um tipo de teste do MultiPhysics chamado pela conversa, numa cópia, com o resultado explicado e ligado à tarefa | O número da conversa é o mesmo da tela do MultiPhysics; dado que falta vira pergunta |
-| **CV3** Hipóteses comparadas | Duas ou mais alternativas simuladas e comparadas | A pessoa escolhe uma e a decisão fica registrada com os resultados |
-| **CV4** Peças e montagem | MultiCAD e MultiAssembly chamados pela conversa | Uma medida muda na conversa, a peça é refeita e a simulação repetida |
-| **CV5** Fabricação preparada | G-code gerado e conferido pelos programas de fabricação | O arquivo chega ao MultiCNC, e quem inicia é a pessoa |
-
-## A decidir com o usuário
-
-- Qual teste do MultiPhysics entra primeiro na CV2.
-- Se a conversa também será por voz.
+| **CV1** Levantamento completo | Roteiro do levantamento guardado no projeto (o que é, funcionamento, especificações, limites, conferência); o analista sabe o que falta e pergunta; entendimento apresentado e aprovado; nada é gerado antes disso | Com um item sem resposta, tarefas e agentes ficam bloqueados e o analista diz o que falta |
+| **CV2** Imagens, exemplos e referências | O analista apresenta referências com origem; a pessoa confirma, recusa ou pede mudança; as confirmadas ficam ligadas ao requisito | Uma referência recusada não aparece no entendimento aprovado |
+| **CV3** Contradições | Conferência entre requisitos, referências e limites antes da aprovação | Duas medidas que não cabem juntas impedem a aprovação e são explicadas |
+| **CV4** Tarefas geradas e documentadas | Plano criado do entendimento aprovado, cada tarefa ligada aos requisitos dela | Todo requisito tem tarefa e toda tarefa tem especificação e conferência |
+| **CV5** Primeiro agente | Uma tarefa executada por um agente de verdade, com o resultado na conversa | O resultado da conversa é o mesmo da tela do programa |
+| **CV6** Os outros agentes e a fabricação preparada | Um por vez | O arquivo chega ao MultiCNC, e quem inicia é a pessoa |

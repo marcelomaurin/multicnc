@@ -58,7 +58,7 @@ A análise deve buscar, pelo menos:
 - **Documental:** versões divergentes de desenhos, normas, catálogos ou instruções; duplicações conflitantes.
 - **Visual-semântica:** referências visuais sugerem atributos incompatíveis, mas sem assumir que uma foto prova dimensões ou propriedades não documentadas.
 
-A IA pode **sinalizar suspeitas** com explicação e evidências. Verificações determinísticas, cálculos e pareceres dos agentes especialistas devem confirmar conflitos técnicos quando aplicável. **Não declarar uma contradição como comprovada apenas por interpretação de imagem ou por inferência de IA.**
+A IA pode **sinalizar suspeitas** com explicação e evidências. Verificações determinísticas e cálculos devem confirmar conflitos técnicos quando aplicável; pareceres dos agentes especialistas, só na produção. **Não declarar uma contradição como comprovada apenas por interpretação de imagem ou por inferência de IA.**
 
 Cada achado deve indicar: IDs e versões dos itens envolvidos, descrição, categoria, gravidade, evidência, confiança, impacto e alternativas de resolução.
 
@@ -81,7 +81,7 @@ Guardar no projeto os vínculos e registros de aprovação; arquivos externos pe
 
 ## 8. Integração agêntica
 
-O Analista de Projeto no MultiProject é o interlocutor único do demandante. Se precisar confirmar incompatibilidade mecânica, elétrica, térmica ou fabril, consulta os agentes MultiCAD, MultiPhysics, MultiCNC ou outros por mensagens rastreáveis. Os especialistas devolvem evidências e limitações; o Analista consolida e pede decisão humana quando necessária.
+O Analista de Projeto no MultiProject é o interlocutor único do demandante. Durante o levantamento ele não chama agentes: resolve conversando, com referências e cálculos (ver `multiproject/docs/CONVERSA_COMO_CENTRO.md`). Na produção, se precisar confirmar incompatibilidade mecânica, elétrica, térmica ou fabril, consulta os agentes MultiCAD, MultiPhysics, MultiCNC ou outros por mensagens rastreáveis. Os especialistas devolvem evidências e limitações; o Analista consolida e pede decisão humana quando necessária.
 
 ## 9. Critérios de aceite
 

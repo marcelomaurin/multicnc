@@ -19,7 +19,7 @@ A revisão em cascata, quando feita, começa **na primeira tarefa do projeto** e
 
 Cada pendência recebe ID, descrição detalhada, origem, momento da detecção, tarefas e requisitos relacionados, classificação, responsável e estado. Estados propostos: aberta, em análise, resolvida aguardando revisão, revisão em andamento, encerrada após validação.
 
-A IA pode investigar, consultar agentes especialistas e propor alternativas, mas não inventa certezas nem toma decisões de escopo pelo demandante. A resolução deve conter: pergunta original, resposta acordada, evidências e referências, justificativa, alternativas consideradas, pessoa que aprovou, data, versões dos requisitos e artefatos envolvidos.
+A IA pode investigar, propor alternativas e, só durante a produção, consultar agentes especialistas, mas não inventa certezas nem toma decisões de escopo pelo demandante. A resolução deve conter: pergunta original, resposta acordada, evidências e referências, justificativa, alternativas consideradas, pessoa que aprovou, data, versões dos requisitos e artefatos envolvidos.
 
 **A resolução é um artefato permanente do projeto**, com histórico e rastreabilidade, não apenas uma mensagem de chat. Uma pendência não desaparece: fica registrada com a decisão e o efeito sobre o projeto.
 

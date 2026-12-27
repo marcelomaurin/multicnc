@@ -15,7 +15,7 @@ Não converter automaticamente o pedido em pesquisa, investigação científica,
 1. O usuário escolhe **Novo projeto** pelo fluxo existente.
 2. O programa **pergunta: Manual ou Assistido?** O modo manual preserva o funcionamento atual, sem triagem nem bloqueio; todo bloqueio deste documento vale só no assistido. A pergunta, a triagem e o bloqueio foram implementados em 27/12/2026, com a primeira versão da conversa com o analista. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
 3. No modo assistido, o Analista de Requisitos conversa com o demandante para compreender o que ele quer construir, qual resultado físico pretende obter e em quais condições.
-4. **Antes de gerar o plano**, realiza a **triagem de viabilidade prática**, consultando documentação técnica, limitações conhecidas e, se necessário, especialistas das aplicações, via Analista de Projeto.
+4. **Antes de gerar o plano**, realiza a **triagem de viabilidade prática**, consultando documentação técnica e limitações conhecidas. Os agentes das aplicações não são chamados nesta fase (ver `multiproject/docs/CONVERSA_COMO_CENTRO.md`).
 5. Se viável, registra justificativa e limites, prossegue com levantamento detalhado de requisitos e então apresenta plano proposto para aprovação.
 6. Se o escopo inicial for inviável, informa os impedimentos, registra o parecer e **não inicia o projeto**. Propõe alternativas de escopo praticáveis e negocia com o demandante, sem gerar tarefas, simulações ou cronograma de implementação.
 7. Cada alternativa negociada passa por **nova triagem de viabilidade**. Somente quando o demandante aprovar um escopo considerado viável o projeto poderá começar. Se nenhuma alternativa for aceita, encerra-se a demanda com justificativa e histórico das propostas.
@@ -62,7 +62,7 @@ A decisão deve guardar data, contexto, versão das restrições, razões, refer
 ## 7. Integração com arquitetura agêntica
 
 - **Analista de Requisitos / Analista de Projeto (MultiProject):** responsável pela conversa, consolidação de evidências e decisão de triagem.
-- **Agentes especializados (MultiCAD, MultiPhysics, MultiCNC etc.):** podem fornecer pareceres técnicos delimitados, mas não iniciar execução nem aprovar unilateralmente a demanda.
+- **Agentes especializados (MultiCAD, MultiPhysics, MultiCNC etc.):** não participam da triagem; só são chamados na produção, depois de tudo definido e aprovado.
 - **Demandante:** pode corrigir requisitos ou restrições para uma nova avaliação, mas uma declaração de desejo não substitui evidência técnica.
 - Nenhuma tarefa `suggested` de execução deve ser gerada antes da aprovação da viabilidade; manter o princípio atual de aprovação humana das propostas.
 

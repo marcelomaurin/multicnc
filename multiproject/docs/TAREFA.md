@@ -599,4 +599,4 @@ Pendências da fase 7 (levantadas em 26/10):
 - Testes (Linux): `test_multiproject_states` 132, `test_multiproject_ui` 160, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aichattranscript` 8 na CHATGPT. A conversa com um modelo real não foi ensaiada. Falta compilar no Windows e atualizar `bin/`.
 
 ### Próximo rumo: a conversa como centro (27/12/2026)
-- Objetivo principal do modo assistido em [CONVERSA_COMO_CENTRO.md](CONVERSA_COMO_CENTRO.md), etapas CV1 a CV5. A conversa atual cobre só a escrita do objetivo.
+- Objetivo principal do modo assistido em [CONVERSA_COMO_CENTRO.md](CONVERSA_COMO_CENTRO.md), etapas CV1 a CV6: primeiro entender tudo, com referências validadas e o entendimento aprovado; só depois gerar tarefas e chamar agentes. A conversa atual cobre só a escrita do objetivo, e o bloqueio por levantamento incompleto ainda não existe.
