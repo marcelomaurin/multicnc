@@ -1,6 +1,7 @@
 unit multiproject_newdlg;
 
-{ MultiProject - pergunta feita ao criar um projeto: Manual ou Assistido.
+{ MultiProject - pergunta feita ao criar um projeto: Assistido por IA ou
+  Tradicional (no arquivo, mode 'assisted' e 'manual').
   Regra: multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md, secao 1.
   Fechar ou cancelar nao escolhe nada: o projeto aberto fica como esta. }
 
@@ -20,7 +21,7 @@ type
     procedure CancelClick(Sender: TObject);
     procedure DialogKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   public
-    ManualButton, AssistedButton, CancelButton: TSuiteButton;
+    AssistedButton, ManualButton, CancelButton: TSuiteButton;
     Mode: TPJProjectMode;
     constructor CreateFor(AOwner: TComponent);
   end;
@@ -38,7 +39,7 @@ constructor TPJNewProjectDialog.CreateFor(AOwner: TComponent);
   begin
     Result := TSuiteButton.Create(Self);
     Result.Parent := Self;
-    Result.SetBounds(24, Y, 170, 44);
+    Result.SetBounds(24, Y, 230, 44);
     Result.Caption := ACaption;
     Result.SetLook(sbsSolid, clSuitePrimary, AIcon);
     Result.OnClick := AClick;
@@ -46,7 +47,7 @@ constructor TPJNewProjectDialog.CreateFor(AOwner: TComponent);
     L.Parent := Self;
     L.AutoSize := False;
     L.WordWrap := True;
-    L.SetBounds(212, Y, 344, 84);
+    L.SetBounds(272, Y, 344, 84);
     L.Font.Color := clSuiteText;
     L.Caption := AText;
   end;
@@ -60,25 +61,25 @@ begin
   Color := clWhite;
   KeyPreview := True;
   OnKeyDown := @DialogKeyDown;
-  ClientWidth := 580;
+  ClientWidth := 640;
   ClientHeight := 316;
   Mode := pmManual;
   L := TLabel.Create(Self);
   L.Parent := Self;
-  L.SetBounds(24, 20, 532, 24);
+  L.SetBounds(24, 20, 592, 24);
   L.Font.Style := [fsBold];
   L.Font.Size := 12;
   L.Font.Color := clSuiteText;
   L.Caption := PJT('Como você quer conduzir este projeto?');
-  ManualButton := Choice(PJT('Manual'),
-    PJT('Você monta as tarefas e decide tudo. Dúvidas e pendências não bloqueiam o projeto.'),
-    64, sikPen, @ManualClick);
-  AssistedButton := Choice(PJT('Assistido'),
+  AssistedButton := Choice(PJT('Assistido por IA'),
     PJT('O analista (IA) conversa com você e propõe o objetivo. O projeto só anda com a viabilidade aceita e as dúvidas resolvidas.'),
-    156, sikWand, @AssistedClick);
+    64, sikWand, @AssistedClick);
+  ManualButton := Choice(PJT('Tradicional'),
+    PJT('Você monta as tarefas e decide tudo. Dúvidas e pendências não bloqueiam o projeto.'),
+    156, sikPen, @ManualClick);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;
-  CancelButton.SetBounds(416, 262, 140, 34);
+  CancelButton.SetBounds(476, 262, 140, 34);
   CancelButton.Caption := PJT('Cancelar');
   CancelButton.OnClick := @CancelClick;
   PJFitDpi(Self);

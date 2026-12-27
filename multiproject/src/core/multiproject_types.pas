@@ -140,7 +140,7 @@ const
   PROJECT_MODE_NAMES: array[TPJProjectMode] of string = ('manual', 'assisted');
   CRITERION_CAPTIONS: array[TPJCriterionState] of string = ('pendente', 'aprovado',
     'reprovado', 'dispensado');
-  PROJECT_MODE_CAPTIONS: array[TPJProjectMode] of string = ('Manual', 'Assistido');
+  PROJECT_MODE_CAPTIONS: array[TPJProjectMode] of string = ('Tradicional', 'Assistido por IA');
 
 function KindName(K: TPJTaskKind): string;
 begin

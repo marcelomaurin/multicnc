@@ -26,7 +26,7 @@ em [TAREFA.md](docs/TAREFA.md).
 
 ## IA no projeto (19/12/2026)
 
-O menu **IA** reúne o trabalho com o modelo de linguagem da biblioteca CHATGPT:
+Os comandos de IA dos menus **Tarefas** e **Projetos** reúnem o trabalho com o modelo de linguagem da biblioteca CHATGPT:
 
 - **Configurar IA...** escolhe provedor (OpenAI, Claude, Gemini, Ollama, LM Studio e outros),
   modelo, endereço e chave. A configuração fica no `chatgpt.ini` do usuário, fora do `.mproj`,
@@ -197,8 +197,8 @@ A conexão usa `SQLDB` e `PQConnection` padrão do Free Pascal, que requer a bib
 
 **O modo de arquivos permanece independente e é o padrão.** Nenhum banco é necessário para criar, abrir e salvar projetos locais. Só há conexão PostgreSQL se existir `config/postgres.ini` com `enabled=true`, ou se a variável de ambiente do arquivo de configuração apontar para um INI habilitado.
 
-O desktop passou a oferecer, em **menu Banco de dados (opcional)**, operações explícitas para **listar/abrir projetos do banco, gravar um novo projeto ou atualizar o projeto já aberto, e excluir com confirmação**. A unidade `src/io/multiproject_pg_store.pas` conserva cada documento completo em `projects.document` (JSONB); `organizations` isola o contexto inicial e o banco comporta vários projetos, cada um com UUID próprio. A atualização verifica `revision`; conflito com outra sessão recusa sobrescrita silenciosa. A exclusão no banco não remove arquivos de disco.
+O desktop passou a oferecer, em **Projetos > Nuvem (opcional)**, operações explícitas para **listar/abrir projetos do banco, gravar um novo projeto ou atualizar o projeto já aberto, e excluir com confirmação**. A unidade `src/io/multiproject_pg_store.pas` conserva cada documento completo em `projects.document` (JSONB); `organizations` isola o contexto inicial e o banco comporta vários projetos, cada um com UUID próprio. A atualização verifica `revision`; conflito com outra sessão recusa sobrescrita silenciosa. A exclusão no banco não remove arquivos de disco.
 
-No MultiProject, os comandos da barra lateral Novo/Abrir trabalham com .mproj locais; quando um registro do banco estiver aberto, Salvar atualiza o banco, e Arquivo local > Salvar cópia em arquivo permite exportar o projeto para disco.
+No MultiProject, os comandos da barra lateral Novo/Abrir trabalham com .mproj locais; quando um registro do banco estiver aberto, Salvar atualiza o banco, e Projetos > Salvar cópia em arquivo permite exportar o projeto para disco.
 
 **Limites e segurança:** a integração publicada salva o **JSON completo** do projeto no campo JSONB; as tabelas relacionais de tarefas, dependências e recursos ainda não são alimentadas nem consultadas pelo desktop. Falta integrar buscas e indicadores nessas tabelas, implementar autenticação/autorizações por usuário, API HTTPS para uso em nuvem e interface web. A conexão direta PostgreSQL deve ficar restrita a ambiente local ou rede privada confiável; não exponha a porta PostgreSQL à internet. O instalador precisa disponibilizar o cliente `libpq` compatível com cada plataforma. Sem compilação ou teste com PostgreSQL real nesta revisão.

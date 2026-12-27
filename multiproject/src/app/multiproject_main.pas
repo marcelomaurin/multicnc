@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -92,13 +92,16 @@ type
     procedure TemplateClick(Sender: TObject);
     procedure LatheSheetClick(Sender: TObject);
     procedure BuildSidebar(S: TScrollBox);
-    procedure BuildDatabaseMenu;
+    procedure BuildMenu;
     function SaveDatabase: Boolean;
     procedure OpenDBClick(Sender: TObject);
     procedure SaveDBClick(Sender: TObject);
     procedure DeleteDBClick(Sender: TObject);
     procedure SaveLocalClick(Sender: TObject);
     procedure SaveCopyClick(Sender: TObject);
+    procedure SaveAsClick(Sender: TObject);
+    function ConfirmDiscard: Boolean;
+    procedure ShowTasks;
     procedure ChooseDBFolderClick(Sender: TObject);
     function ArtifactProjectFile: string;
     function EnsureArtifactWorkspace: Boolean;
@@ -176,6 +179,12 @@ type
     procedure FilterChange(Sender: TObject);
     procedure NewClick(Sender: TObject);
     procedure NewAIClick(Sender: TObject);
+    procedure NewPlainClick(Sender: TObject);
+    procedure NewMenuClick(Sender: TObject);
+    procedure NewTaskClick(Sender: TObject);
+    procedure FindTaskClick(Sender: TObject);
+    procedure AboutClick(Sender: TObject);
+    procedure ExitClick(Sender: TObject);
     procedure FilesDropped(Sender: TObject; const AFiles: array of string);
     procedure StartProject(AMode: TPJProjectMode);
     procedure OpenClick(Sender: TObject);
@@ -308,6 +317,7 @@ type
     SidebarBody, ActionsPanel: TPanel;
     SideAIButton, SideNowButton: TSuiteButton;
     FileButtons: array[0..3] of TSuiteButton;
+    NewMenu: TPopupMenu;           { do botao Novo: assistido ou tradicional }
     FilterCombo, GroupCombo: TComboBox;
     CriticalBox: TCheckBox;
     { objetivo }
@@ -372,6 +382,9 @@ type
     function ButtonShowsIcon(B: TSuiteButton): Boolean;
     { comandos da tela para o teste de interface (mesmo caminho dos botoes) }
     procedure NewClickForTest;
+    function AboutText: string;
+    { Tarefas > Buscar: mostra a tarefa, mesmo que o filtro da vista a esconda }
+    procedure GoToTask(const AId: string);
     procedure DecisionGo(Sender: TObject);
     procedure DecisionAddClick(Sender: TObject);
     procedure DecisionResolveClick(Sender: TObject);
@@ -570,7 +583,7 @@ begin
   Asker := TPJAsker.Create(Self);
   Asker.OnBusy := @AskBusy;
   BuildFooter;
-  BuildDatabaseMenu;
+  BuildMenu;
 
   Sidebar := TScrollBox.Create(Self);
   Sidebar.Parent := Self; Sidebar.Align := alLeft; Sidebar.Width := 214;
@@ -694,65 +707,66 @@ begin
   OpenToolButton.ShowHint := True;
 end;
 
-procedure TMultiProjectForm.BuildDatabaseMenu;
+{ Projetos, Tarefas, Sobre e Sair. O que era IA, Arquivo local, Nuvem e Exibir
+  mora dentro de Projetos ou de Tarefas. }
+procedure TMultiProjectForm.BuildMenu;
 var
   Main: TMainMenu;
-  MI, Item: TMenuItem;
+  Projects, Tasks, Sub: TMenuItem;
   I: Integer;
 const
   ViewNames: array[0..3] of string = (
     'Gráfico de Gantt', 'Diagrama de rede', 'Quadro', 'Equipe');
+
+  function Add(AParent: TMenuItem; const ACaption: string; AClick: TNotifyEvent = nil; AKey: Word = 0): TMenuItem;
+  begin
+    Result := TMenuItem.Create(Self);
+    Result.Caption := ACaption; Result.OnClick := AClick;
+    if AKey <> 0 then Result.ShortCut := ShortCut(AKey, [ssCtrl]);
+    AParent.Add(Result);
+  end;
+
+  procedure AddModes(AParent: TMenuItem);
+  begin
+    Add(AParent, 'Assistido por IA', @NewAIClick);
+    Add(AParent, 'Tradicional', @NewPlainClick);
+  end;
+
 begin
   Main := TMainMenu.Create(Self);
   Menu := Main;
-  MI := TMenuItem.Create(Main);
-  MI.Caption := '&IA';
-  Main.Items.Add(MI);
-  Item := TMenuItem.Create(MI); Item.Caption := 'Novo projeto com a IA...'; Item.OnClick := @NewAIClick; MI.Add(Item);
-  Item := TMenuItem.Create(MI); Item.Caption := 'Gerar tarefas com IA...'; Item.OnClick := @GenerateAIClick; MI.Add(Item);
-  SetLength(FAIItems, 2); FAIItems[0] := Item;
-  Item := TMenuItem.Create(MI); Item.Caption := 'O que faço agora?'; Item.ShortCut := ShortCut(VK_F1, [ssCtrl]);
-  Item.OnClick := @AssistantAIClick; MI.Add(Item); FAIItems[1] := Item;
-  Item := TMenuItem.Create(MI); Item.Caption := '-'; MI.Add(Item);
-  Item := TMenuItem.Create(MI); Item.Caption := 'Configurar IA...'; Item.OnClick := @ConfigureAIClick; MI.Add(Item);
-  MI := TMenuItem.Create(Main);
-  MI.Caption := '&Arquivo local';
-  Main.Items.Add(MI);
-  Item := TMenuItem.Create(Main);
-  Item.Caption := 'Salvar &cópia em arquivo...';
-  Item.OnClick := @SaveCopyClick;
-  MI.Add(Item);
-  MI := TMenuItem.Create(Main);
-  MI.Caption := '&Nuvem (opcional)';
-  Main.Items.Add(MI);
-  Item := TMenuItem.Create(Main);
-  Item.Caption := '&Abrir na nuvem...';
-  Item.OnClick := @OpenDBClick;
-  MI.Add(Item);
-  Item := TMenuItem.Create(Main);
-  Item.Caption := '&Salvar na nuvem...';
-  Item.OnClick := @SaveDBClick;
-  MI.Add(Item);
-  Item := TMenuItem.Create(Main);
-  Item.Caption := 'Definir pasta de artefatos...';
-  Item.OnClick := @ChooseDBFolderClick;
-  MI.Add(Item);
-  Item := TMenuItem.Create(Main);
-  Item.Caption := '&Excluir da nuvem...';
-  Item.OnClick := @DeleteDBClick;
-  MI.Add(Item);
-  MI := TMenuItem.Create(Main);
-  MI.Caption := '&Exibir';
-  Main.Items.Add(MI);
-  for I := 0 to 3 do
-  begin
-    Item := TMenuItem.Create(Main);
-    Item.Caption := ViewNames[I];
-    Item.Tag := I;
-    Item.ShortCut := ShortCut(VK_1 + I, [ssCtrl]);
-    Item.OnClick := @ViewMenuClick;
-    MI.Add(Item);
-  end;
+  Projects := Add(Main.Items, '&Projetos');
+  AddModes(Add(Projects, 'Novo'));
+  Add(Projects, 'Abrir...', @OpenClick, VK_O);
+  Add(Projects, 'Salvar', @SaveClick, VK_S);
+  Add(Projects, 'Salvar como...', @SaveAsClick);
+  Add(Projects, '-');
+  Add(Projects, 'Novo a partir de modelo...', @TemplateClick);
+  Add(Projects, 'Salvar &cópia em arquivo...', @SaveCopyClick);
+  Sub := Add(Projects, '&Nuvem (opcional)');
+  Add(Sub, '&Abrir na nuvem...', @OpenDBClick);
+  Add(Sub, '&Salvar na nuvem...', @SaveDBClick);
+  Add(Sub, 'Definir pasta de artefatos...', @ChooseDBFolderClick);
+  Add(Sub, '&Excluir da nuvem...', @DeleteDBClick);
+  Add(Projects, '-');
+  Add(Projects, 'Configurar IA...', @ConfigureAIClick);
+
+  Tasks := Add(Main.Items, '&Tarefas');
+  Add(Tasks, 'Buscar...', @FindTaskClick, VK_F);
+  Add(Tasks, 'Nova', @NewTaskClick);
+  Add(Tasks, '-');
+  SetLength(FAIItems, 2);
+  FAIItems[0] := Add(Tasks, 'Gerar tarefas com IA...', @GenerateAIClick);
+  FAIItems[1] := Add(Tasks, 'O que faço agora?', @AssistantAIClick, VK_F1);
+  Add(Tasks, '-');
+  Sub := Add(Tasks, '&Exibir');
+  for I := 0 to 3 do Add(Sub, ViewNames[I], @ViewMenuClick, VK_1 + I).Tag := I;
+
+  Add(Main.Items, '&Sobre', @AboutClick);
+  Add(Main.Items, 'Sai&r', @ExitClick);
+
+  NewMenu := TPopupMenu.Create(Self);
+  AddModes(NewMenu.Items);
 end;
 
 procedure TMultiProjectForm.BuildSidebar(S: TScrollBox);
@@ -770,7 +784,7 @@ begin
     end;
     Nav[I].Tag := I;
   end;
-  FileButtons[0] := Btn(S, 'Novo', 12, 332, 92, sikNew, @NewClick); FileButtons[0].Hint := 'Novo projeto (Ctrl+N)';
+  FileButtons[0] := Btn(S, 'Novo', 12, 332, 92, sikNew, @NewMenuClick); FileButtons[0].Hint := 'Novo projeto (Ctrl+N)';
   FileButtons[1] := Btn(S, 'Abrir', 110, 332, 92, sikFolder, @OpenClick); FileButtons[1].Hint := 'Abrir arquivo local .mproj (Ctrl+O)';
   FileButtons[2] := Btn(S, 'Salvar', 12, 372, 92, sikSave, @SaveClick); FileButtons[2].Hint := 'Salvar (Ctrl+S)';
   FileButtons[3] := Btn(S, 'Demo', 110, 372, 92, sikWand, @DemoClick); FileButtons[3].Hint := 'Abrir o exemplo do motor DC';
@@ -788,7 +802,7 @@ begin
   AcceptSuggestionButton.ClearIcon; RejectSuggestionButton.ClearIcon;
   AcceptSuggestionButton.Tag := NO_ICON; RejectSuggestionButton.Tag := NO_ICON;
   SideAIButton := Btn(Actions,'Gerar com IA',0,40,190,sikWand,@GenerateAIClick);
-  SideAIButton.Hint:='Gerar tarefas com IA (menu IA > Configurar IA para escolher o provedor)'; SideAIButton.ShowHint:=True;
+  SideAIButton.Hint:='Gerar tarefas com IA (menu Projetos > Configurar IA para escolher o provedor)'; SideAIButton.ShowHint:=True;
   SideNowButton := Btn(Actions,'O que faço agora?',0,78,190,sikFlag,@AssistantAIClick);
   SideNowButton.Hint:='O que faço agora: tarefas prontas, travas e, com IA, próximos passos e replanejamento'; SideNowButton.ShowHint:=True;
   LayoutActions;
@@ -1226,7 +1240,7 @@ begin
     if Doc.Mode = pmAssisted then
       DecisionMemo.Text := PJT('Projeto assistido: com dúvida aberta, nenhuma tarefa avança.')
     else
-      DecisionMemo.Text := PJT('Projeto manual: dúvida aberta é só um aviso.');
+      DecisionMemo.Text := PJT('Projeto tradicional: dúvida aberta é só um aviso.');
     Exit;
   end;
   D := Doc.Decisions[I];
@@ -1264,7 +1278,7 @@ begin
   RefreshAll;
   if Id = '' then SetStatus(Err, 3)
   else if Doc.DecisionLock <> '' then SetStatus(Format(PJT('%s registrada. %s'), [Id, Doc.DecisionLock]), 2)
-  else SetStatus(Format(PJT('%s registrada como aviso; o projeto manual continua.'), [Id]), 1);
+  else SetStatus(Format(PJT('%s registrada como aviso; o projeto tradicional continua.'), [Id]), 1);
 end;
 
 procedure TMultiProjectForm.DecisionResolveClick(Sender: TObject);
@@ -2308,20 +2322,100 @@ begin
   NewClick(nil);
 end;
 
+function TMultiProjectForm.ConfirmDiscard: Boolean;
+begin
+  Result := not Doc.Modified or (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
+    mtConfirmation, [mbYes, mbNo], 0) = mrYes);
+end;
+
+{ botao Novo: as duas opcoes abrem embaixo dele }
+procedure TMultiProjectForm.NewMenuClick(Sender: TObject);
+var P: TPoint;
+begin
+  P := FileButtons[0].ClientToScreen(Point(0, FileButtons[0].Height));
+  NewMenu.PopUp(P.X, P.Y);
+end;
+
+{ Ctrl+N: a mesma escolha, numa janela que explica cada opcao }
 procedure TMultiProjectForm.NewClick(Sender: TObject);
 var AMode: TPJProjectMode;
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  if not ConfirmDiscard then Exit;
   if PJAskProjectMode(Self, AMode) then StartProject(AMode);
 end;
 
 { direto para a conversa, sem perguntar o modo }
 procedure TMultiProjectForm.NewAIClick(Sender: TObject);
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  if not ConfirmDiscard then Exit;
   StartProject(pmAssisted);
+end;
+
+procedure TMultiProjectForm.NewPlainClick(Sender: TObject);
+begin
+  if ConfirmDiscard then StartProject(pmManual);
+end;
+
+procedure TMultiProjectForm.ShowTasks;
+begin
+  ChatTab := False;
+  ShowView(CurrentView);
+end;
+
+procedure TMultiProjectForm.NewTaskClick(Sender: TObject);
+begin
+  ShowTasks;
+  InsertClick(Sender);
+  ShowStep(PAGE_TASK);
+end;
+
+procedure TMultiProjectForm.FindTaskClick(Sender: TObject);
+var Id: string;
+begin
+  Id := PJFindTask(Self, Doc);
+  if Id <> '' then GoToTask(Id);
+end;
+
+procedure TMultiProjectForm.GoToTask(const AId: string);
+var I, Level: Integer;
+begin
+  if Doc.FindTask(AId) = nil then Exit;
+  ShowTasks;
+  { um filtro ligado esconderia a tarefa }
+  if Gantt.IndexOfId(AId) < 0 then begin FilterCombo.ItemIndex := 0; FilterChange(nil); end;
+  { e um resumo fechado tambem }
+  I := Gantt.IndexOfId(AId);
+  if I >= 0 then
+  begin
+    Level := Gantt.Row(I).Level;
+    while I > 0 do
+    begin
+      Dec(I);
+      if Gantt.Row(I).Level < Level then begin Level := Gantt.Row(I).Level; Gantt.SetCollapsed(I, False); end;
+    end;
+  end;
+  SelectTask(AId);
+  ShowStep(PAGE_TASK);
+  if Gantt.IndexOfId(AId) >= 0 then Gantt.ScrollToRow(Gantt.IndexOfId(AId));
+end;
+
+function TMultiProjectForm.AboutText: string;
+begin
+  Result := 'MultiProject · MultiSuite · Maurinsoft' + LineEnding +
+    PJT('Gestão de projetos mecânicos e eletrônicos') + LineEnding + LineEnding +
+    Format(PJT('Versão: %s'), [PJ_APP_VERSION]) + LineEnding +
+    Format(PJT('Compilação: %s'), [{$I %DATE%} + ' ' + {$I %TIME%}]) + LineEnding +
+    Format(PJT('Programa: %s'), [ParamStr(0)]);
+end;
+
+procedure TMultiProjectForm.AboutClick(Sender: TObject);
+begin
+  MessageDlg(PJT('Sobre o MultiProject'), AboutText, mtInformation, [mbOK], 0);
+end;
+
+procedure TMultiProjectForm.ExitClick(Sender: TObject);
+begin
+  Close;           { FormCloseQuery pergunta se ha o que salvar }
 end;
 
 procedure TMultiProjectForm.StartProject(AMode: TPJProjectMode);
@@ -2334,8 +2428,7 @@ end;
 procedure TMultiProjectForm.OpenClick(Sender: TObject);
 var D: TOpenDialog;
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  if not ConfirmDiscard then Exit;
   D := TOpenDialog.Create(Self);
   try
     D.Filter := PJT('MultiProject (*.mproj)|*.mproj|Todos os arquivos|*.*');
@@ -2423,7 +2516,7 @@ begin
     Gantt.FitToRows;
     Network.FitAll;
     Team.FitToBars;
-    SetStatus(Format(PJT('Projeto PostgreSQL aberto: %s. Defina a pasta de artefatos no menu Nuvem.'), [ProjectName]), 1);
+    SetStatus(Format(PJT('Projeto PostgreSQL aberto: %s. Defina a pasta de artefatos no menu Projetos > Nuvem.'), [ProjectName]), 1);
     ChooseDBFolderClick(nil);
   except
     on E: Exception do SetStatus(Format(PJT('Falha ao abrir do PostgreSQL: %s'), [PJTMsg(E.Message)]), 3);
@@ -2550,13 +2643,14 @@ begin
 end;
 
 procedure TMultiProjectForm.SaveLocalClick(Sender: TObject);
+begin
+  if FileName <> '' then SaveFile(FileName) else SaveAsClick(Sender);
+end;
+
+{ o projeto aberto passa a ser o arquivo novo; o antigo fica como estava }
+procedure TMultiProjectForm.SaveAsClick(Sender: TObject);
 var D: TSaveDialog;
 begin
-  if FileName <> '' then
-  begin
-    SaveFile(FileName);
-    Exit;
-  end;
   D := TSaveDialog.Create(Self);
   try
     D.Filter := PJT('MultiProject (*.mproj)|*.mproj');
@@ -2564,6 +2658,7 @@ begin
     D.Options := D.Options + [ofOverwritePrompt];
     if ArtifactProjectFile <> '' then D.InitialDir := ExtractFilePath(ArtifactProjectFile);
     D.FileName := StringReplace(Trim(Doc.Name), ' ', '_', [rfReplaceAll]) + '.mproj';
+    if FileName <> '' then D.FileName := ExtractFileName(FileName);
     if D.Execute then SaveFile(D.FileName);
   finally
     D.Free;
@@ -2572,8 +2667,7 @@ end;
 
 procedure TMultiProjectForm.DemoClick(Sender: TObject);
 begin
-  if Doc.Modified and (MessageDlg('MultiProject', PJT('Descartar as alterações do projeto atual?'),
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  if not ConfirmDiscard then Exit;
   LoadExample;
 end;
 
@@ -2661,6 +2755,7 @@ begin
   if (ssCtrl in Shift) and not (ssShift in Shift) then
     case Key of
       VK_N: begin NewClick(nil); Key := 0; end;
+      VK_F: begin FindTaskClick(nil); Key := 0; end;
       VK_O: begin OpenClick(nil); Key := 0; end;
       VK_S: begin SaveClick(nil); Key := 0; end;
       VK_J: if Doc.Mode = pmAssisted then begin ShowChat; Key := 0; end;

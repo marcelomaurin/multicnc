@@ -13,9 +13,9 @@ program test_multiproject_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
+  Interfaces, Classes, SysUtils, Forms, Menus, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -509,6 +509,101 @@ begin
   Check(F.Chat.Visible = (AWhich = 1), 'so o assistido abre a conversa');
 end;
 
+type
+  { escolhe na janela de busca }
+  TFindAnswer = class
+    Text: string;
+    Found: Integer;
+    procedure Tick(Sender: TObject);
+  end;
+
+procedure TFindAnswer.Tick(Sender: TObject);
+var I: Integer; D: TPJFindDialog;
+begin
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TPJFindDialog then
+    begin
+      TTimer(Sender).Enabled := False;
+      D := TPJFindDialog(Screen.Forms[I]);
+      D.Input.Text := Text; Found := D.List.Items.Count;
+      if Text <> 'nao existe' then Shot('08_buscar');
+      if Found > 0 then D.GoButton.Click else D.CancelButton.Click;
+      Exit;
+    end;
+end;
+
+{ caminho no menu, pelos textos em portugues e sem o & }
+function MenuAt(const APath: array of string; AFrom: TMenuItem = nil): TMenuItem;
+var K, I: Integer; Next: TMenuItem;
+begin
+  Result := AFrom; if Result = nil then Result := F.Menu.Items;
+  for K := 0 to High(APath) do
+  begin
+    Next := nil;
+    for I := 0 to Result.Count - 1 do
+      if StringReplace(Result[I].Caption, '&', '', [rfReplaceAll]) = APath[K] then Next := Result[I];
+    Result := Next;
+    if Result = nil then Exit;
+  end;
+end;
+
+procedure TestMenu;
+var I: Integer; S, FN: string; A: TFindAnswer; T: TTimer;
+
+  procedure Find(const AText: string; AFound: Integer; const AId, What: string);
+  begin
+    A.Text := AText; A.Found := -1; T.Enabled := True;
+    MenuAt(['Tarefas', 'Buscar...']).Click; Pump;
+    Check(A.Found = AFound, Format('busca "%s": %d', [AText, A.Found]));
+    Check((F.SelectedTask <> nil) and (F.SelectedTask.Id = AId), What);
+  end;
+
+  procedure Need(const APath: array of string);
+  begin
+    Check((MenuAt(APath) <> nil) and Assigned(MenuAt(APath).OnClick), 'menu: ' + APath[High(APath)]);
+  end;
+
+begin
+  F.LoadExample; F.Doc.Modified := False;
+  S := '';
+  for I := 0 to F.Menu.Items.Count - 1 do S := S + StringReplace(F.Menu.Items[I].Caption, '&', '', []) + ' ';
+  Check(S = 'Projetos Tarefas Sobre Sair ', 'a barra de menus: ' + S);
+  S := '';
+  for I := 0 to 3 do S := S + MenuAt(['Projetos'])[I].Caption + ' ';
+  Check(S = 'Novo Abrir... Salvar Salvar como... ', 'Projetos: ' + S);
+  Check((MenuAt(['Tarefas'])[0].Caption = 'Buscar...') and (MenuAt(['Tarefas'])[1].Caption = 'Nova'), 'Tarefas: Buscar e Nova');
+  Check((MenuAt(['Projetos', 'Novo']).Count = 2) and (F.NewMenu.Items.Count = 2) and (F.NewMenu.Items[0].Caption = 'Assistido por IA') and (F.NewMenu.Items[1].Caption = 'Tradicional'), 'Novo tem as duas opcoes, no menu e no botao');
+  { o que ja existia continua alcancavel }
+  Need(['Projetos', 'Novo a partir de modelo...']); Need(['Projetos', 'Salvar cópia em arquivo...']);
+  Need(['Projetos', 'Nuvem (opcional)', 'Abrir na nuvem...']); Need(['Projetos', 'Nuvem (opcional)', 'Salvar na nuvem...']);
+  Need(['Projetos', 'Nuvem (opcional)', 'Definir pasta de artefatos...']); Need(['Projetos', 'Nuvem (opcional)', 'Excluir da nuvem...']);
+  Need(['Projetos', 'Configurar IA...']); Need(['Tarefas', 'Gerar tarefas com IA...']); Need(['Tarefas', 'O que faço agora?']);
+  Need(['Sobre']); Need(['Sair']);
+  MenuAt(['Tarefas', 'Exibir', 'Quadro']).Click; Check(F.CurrentView = VIEW_BOARD, 'Exibir > Quadro');
+  Check(Pos(PJ_APP_VERSION, F.AboutText) > 0, 'Sobre mostra a versao');
+  { buscar }
+  A := TFindAnswer.Create; T := TTimer.Create(nil);
+  try
+    T.Interval := 150; T.OnTimer := @A.Tick;
+    F.ShowView(VIEW_GANTT); F.FilterCombo.ItemIndex := 3; F.FilterCombo.OnChange(nil);
+    Check(F.Gantt.IndexOfId('T-0009') < 0, 'o filtro esconde a tarefa');
+    Find('t-0009', 1, 'T-0009', 'acha pelo codigo');
+    Check((F.Gantt.IndexOfId('T-0009') >= 0) and (F.CurrentStep = PAGE_TASK) and (F.TName.Text = F.SelectedTask.Name), 'e mostra, mesmo escondida pelo filtro');
+    Find('nao existe', 0, 'T-0009', 'sem achado, fica onde estava');
+    Check(PJTaskMatches(F.Doc[1], AnsiUpperCase(F.Doc[1].Name)) and PJTaskMatches(F.Doc[1], '') and not PJTaskMatches(F.Doc[1], F.Doc[1].Name + ' zzz'), 'maiuscula nao importa e todas as palavras valem');
+  finally T.Free; A.Free; end;
+  { nova }
+  I := F.Doc.Count; MenuAt(['Tarefas', 'Nova']).Click; Pump;
+  Check((F.Doc.Count = I + 1) and (F.SelectedTask <> nil) and (F.CurrentStep = PAGE_TASK), 'Nova insere e abre a tarefa');
+  { novo pelas duas opcoes, e salvar no arquivo aberto }
+  F.Doc.Modified := False; F.NewMenu.Items[0].Click; Pump;
+  Check((F.Doc.Mode = pmAssisted) and F.Chat.Visible, 'Assistido por IA abre a conversa');
+  F.Doc.Modified := False; MenuAt(['Projetos', 'Novo', 'Tradicional']).Click; Pump;
+  Check((F.Doc.Mode = pmManual) and not F.Chat.Visible, 'Tradicional abre sem a conversa');
+  FN := GetTempFileName('', 'pjs') + '.mproj'; F.SaveFile(FN); F.Doc.Name := 'Outro nome'; F.Doc.Modified := True;
+  MenuAt(['Projetos', 'Salvar']).Click; F.OpenFile(FN); Check(F.Doc.Name = 'Outro nome', 'Salvar grava no arquivo aberto'); DeleteFile(FN);
+end;
+
 procedure TestNewProjectMode;
 var FN: string;
 begin
@@ -521,7 +616,7 @@ begin
   FN := GetTempFileName('', 'pjm') + '.mproj';
   F.SaveFile(FN);
   AnswerNew(0);
-  Check((F.Doc.Count = 0) and (F.Doc.Mode = pmManual), 'Manual cria projeto manual');
+  Check((F.Doc.Count = 0) and (F.Doc.Mode = pmManual), 'Tradicional cria projeto sem o assistente');
   F.OpenFile(FN);
   Check(F.Doc.Mode = pmAssisted, 'modo volta ao abrir o arquivo');
   DeleteFile(FN);
@@ -1419,6 +1514,7 @@ begin
   TestFile;
   TestDocumentStore;
   TestNewProjectMode;
+  TestMenu;
   TestAnalystUI;
   TestSurveyUI;
   TestDoubtCards;

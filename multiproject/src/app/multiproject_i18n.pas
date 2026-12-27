@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1307] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1322] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -249,19 +249,6 @@ const
       'مشروع مساعَد: مع وجود سؤال مفتوح لا تتقدم أي مهمة.'
     )),
     (S: (
-      'Projeto manual: dúvida aberta é só um aviso.',
-      'Manual project: an open question is only a warning.',
-      'Proyecto manual: una duda abierta es solo un aviso.',
-      'Progetto manuale: un dubbio aperto è solo un avviso.',
-      'Projet manuel : une question ouverte n''est qu''un avertissement.',
-      'Manuelles Projekt: Eine offene Frage ist nur ein Hinweis.',
-      'Ручной проект: открытый вопрос — только предупреждение.',
-      '手动项目：未决疑问只是提醒。',
-      'मैनुअल परियोजना: खुला प्रश्न केवल चेतावनी है।',
-      '手動プロジェクト: 未解決の疑問は警告だけです。',
-      'مشروع يدوي: السؤال المفتوح مجرد تنبيه.'
-    )),
-    (S: (
       'Tarefa: %s',
       'Task: %s',
       'Tarea: %s',
@@ -325,19 +312,6 @@ const
       '%s दर्ज। %s',
       '%s を登録しました。%s',
       'سُجّل %s. %s'
-    )),
-    (S: (
-      '%s registrada como aviso; o projeto manual continua.',
-      '%s recorded as a warning; the manual project goes on.',
-      '%s registrada como aviso; el proyecto manual continúa.',
-      '%s registrato come avviso; il progetto manuale continua.',
-      '%s enregistrée comme avertissement ; le projet manuel continue.',
-      '%s als Hinweis erfasst; das manuelle Projekt läuft weiter.',
-      '%s записан как предупреждение; ручной проект продолжается.',
-      '%s 已登记为提醒；手动项目继续。',
-      '%s चेतावनी के रूप में दर्ज; मैनुअल परियोजना जारी है।',
-      '%s を警告として登録しました。手動プロジェクトは続きます。',
-      'سُجّل %s كتنبيه؛ يستمر المشروع اليدوي.'
     )),
     (S: (
       'Selecione uma dúvida aberta.',
@@ -1133,17 +1107,17 @@ const
       'تجاهل التغييرات غير المحفوظة في المشروع الحالي؟'
     )),
     (S: (
-      'Projeto PostgreSQL aberto: %s. Defina a pasta de artefatos no menu Nuvem.',
-      'PostgreSQL project opened: %s. Set the artifact folder in the Cloud menu.',
-      'Proyecto PostgreSQL abierto: %s. Defina la carpeta de artefactos en el menú Nube.',
-      'Progetto PostgreSQL aperto: %s. Imposta la cartella degli artefatti nel menu Cloud.',
-      'Projet PostgreSQL ouvert : %s. Définissez le dossier des artefacts dans le menu Nuage.',
-      'PostgreSQL-Projekt geöffnet: %s. Legen Sie den Artefaktordner im Menü Cloud fest.',
-      'Открыт проект PostgreSQL: %s. Укажите папку артефактов в меню «Облако».',
-      '已打开 PostgreSQL 项目：%s。请在“云”菜单中设置文件夹。',
-      'PostgreSQL परियोजना खुली: %s। क्लाउड मेनू में आर्टिफ़ैक्ट फ़ोल्डर तय करें।',
-      'PostgreSQL のプロジェクトを開きました: %s。クラウドメニューで成果物フォルダーを設定してください。',
-      'فُتح مشروع PostgreSQL: %s. حدد مجلد الملفات من قائمة السحابة.'
+      'Projeto PostgreSQL aberto: %s. Defina a pasta de artefatos no menu Projetos > Nuvem.',
+      'PostgreSQL project opened: %s. Set the artifact folder in Projects > Cloud.',
+      'Proyecto PostgreSQL abierto: %s. Defina la carpeta de artefactos en el menú Proyectos > Nube.',
+      'Progetto PostgreSQL aperto: %s. Imposta la cartella degli artefatti nel menu Progetti > Cloud.',
+      'Projet PostgreSQL ouvert : %s. Définissez le dossier des artefacts dans le menu Projets > Nuage.',
+      'PostgreSQL-Projekt geöffnet: %s. Legen Sie den Artefaktordner im Menü Projekte > Cloud fest.',
+      'Открыт проект PostgreSQL: %s. Укажите папку артефактов в меню «Проекты > Облако».',
+      '已打开 PostgreSQL 项目：%s。请在“项目 > 云”菜单中设置文件夹。',
+      'PostgreSQL परियोजना खुली: %s। परियोजनाएँ > क्लाउड मेनू में आर्टिफ़ैक्ट फ़ोल्डर तय करें।',
+      'PostgreSQL のプロジェクトを開きました: %s。プロジェクト > クラウドメニューで成果物フォルダーを設定してください。',
+      'فُتح مشروع PostgreSQL: %s. حدد مجلد الملفات من قائمة المشاريع > السحابة.'
     )),
     (S: (
       'Falha ao abrir do PostgreSQL: %s',
@@ -3265,19 +3239,6 @@ const
       'اللوحة'
     )),
     (S: (
-      '&IA',
-      '&AI',
-      '&IA',
-      '&IA',
-      '&IA',
-      '&KI',
-      '&ИИ',
-      '&AI',
-      '&AI',
-      '&AI',
-      'الذكاء الاصطناعي'
-    )),
-    (S: (
       'Gerar tarefas com IA...',
       'Create tasks with AI...',
       'Generar tareas con IA...',
@@ -3302,19 +3263,6 @@ const
       'AI सेट करें...',
       'AI を設定...',
       'إعداد الذكاء الاصطناعي...'
-    )),
-    (S: (
-      '&Arquivo local',
-      '&Local file',
-      '&Archivo local',
-      '&File locale',
-      '&Fichier local',
-      '&Lokale Datei',
-      '&Локальный файл',
-      '本地文件(&L)',
-      'स्थानीय फ़ाइल',
-      'ローカルファイル(&L)',
-      'ملف محلي'
     )),
     (S: (
       'Salvar &cópia em arquivo...',
@@ -3551,17 +3499,17 @@ const
       'إنشاء بالذكاء الاصطناعي'
     )),
     (S: (
-      'Gerar tarefas com IA (menu IA > Configurar IA para escolher o provedor)',
-      'Create tasks with AI (AI menu > Set up AI chooses the provider)',
-      'Generar tareas con IA (menú IA > Configurar IA para elegir el proveedor)',
-      'Genera attività con l''IA (menu IA > Configura IA per scegliere il fornitore)',
-      'Générer des tâches avec l''IA (menu IA > Configurer l''IA pour choisir le fournisseur)',
-      'Aufgaben mit KI erzeugen (Menü KI > KI einrichten wählt den Anbieter)',
-      'Создать задачи с ИИ (меню ИИ > Настроить ИИ — выбор провайдера)',
-      '用 AI 生成任务（在 AI 菜单 > 设置 AI 中选择提供商）',
-      'AI से कार्य बनाएँ (AI मेनू > AI सेट करें में प्रदाता चुनें)',
-      'AI でタスクを作成 (AI メニュー > AI を設定 でプロバイダーを選択)',
-      'إنشاء مهام بالذكاء الاصطناعي (اختر المزوّد من القائمة > إعداد الذكاء الاصطناعي)'
+      'Gerar tarefas com IA (menu Projetos > Configurar IA para escolher o provedor)',
+      'Create tasks with AI (Projects menu > Set up AI chooses the provider)',
+      'Generar tareas con IA (menú Proyectos > Configurar IA para elegir el proveedor)',
+      'Genera attività con l''IA (menu Progetti > Configura IA per scegliere il fornitore)',
+      'Générer des tâches avec l''IA (menu Projets > Configurer l''IA pour choisir le fournisseur)',
+      'Aufgaben mit KI erzeugen (Menü Projekte > KI einrichten wählt den Anbieter)',
+      'Создать задачи с ИИ (меню Проекты > Настроить ИИ — выбор провайдера)',
+      '用 AI 生成任务（在 项目菜单 > 设置 AI 中选择提供商）',
+      'AI से कार्य बनाएँ (परियोजनाएँ मेनू > AI सेट करें में प्रदाता चुनें)',
+      'AI でタスクを作成 (プロジェクトメニュー > AI を設定 でプロバイダーを選択)',
+      'إنشاء مهام بالذكاء الاصطناعي (اختر المزوّد من قائمة المشاريع > إعداد الذكاء الاصطناعي)'
     )),
     (S: (
       'O que faço agora: tarefas prontas, travas e, com IA, próximos passos e replanejamento',
@@ -6370,19 +6318,6 @@ const
       'आप कार्य बनाते हैं और सब तय करते हैं। प्रश्न और लंबित बातें परियोजना नहीं रोकतीं।',
       'タスクの作成も決定もすべて自分で行います。疑問や保留があってもプロジェクトは止まりません。',
       'أنت تنشئ المهام وتقرر كل شيء. الأسئلة والأمور المعلقة لا توقف المشروع.'
-    )),
-    (S: (
-      'Assistido',
-      'Assisted',
-      'Asistido',
-      'Assistito',
-      'Assisté',
-      'Assistiert',
-      'С помощником',
-      '辅助',
-      'सहायक',
-      'アシスト',
-      'مساعَد'
     )),
     (S: (
       'O analista (IA) conversa com você e propõe o objetivo. O projeto só anda com a viabilidade aceita e as dúvidas resolvida' + 's.',
@@ -14042,19 +13977,6 @@ const
       'إنشاء بالذكاء الاصطناعي'
     )),
     (S: (
-      'Novo projeto com a IA...',
-      'New project with AI...',
-      'Nuevo proyecto con la IA...',
-      'Nuovo progetto con l''IA...',
-      'Nouveau projet avec l''IA...',
-      'Neues Projekt mit KI...',
-      'Новый проект с ИИ...',
-      '用 AI 新建项目...',
-      'AI के साथ नई परियोजना...',
-      'AI で新規プロジェクト...',
-      'مشروع جديد بالذكاء الاصطناعي...'
-    )),
-    (S: (
       'Novo projeto assistido: você conversa com a IA e ela vai montando o projeto',
       'New assisted project: you talk to the AI and it builds up the project',
       'Nuevo proyecto asistido: usted conversa con la IA y ella va armando el proyecto',
@@ -17017,6 +16939,279 @@ const
       'दस्तावेज़ लिखा जा रहा है',
       '文書を作成中',
       'جارٍ كتابة الوثائق'
+    )),
+    (S: (
+      'Projeto tradicional: dúvida aberta é só um aviso.',
+      'Traditional project: an open question is only a warning.',
+      'Proyecto tradicional: una duda abierta es solo un aviso.',
+      'Progetto tradizionale: un dubbio aperto è solo un avviso.',
+      'Projet traditionnel : une question ouverte n''est qu''un avertissement.',
+      'Klassisches Projekt: Eine offene Frage ist nur ein Hinweis.',
+      'Обычный проект: открытый вопрос — только предупреждение.',
+      '传统项目：未决疑问只是提醒。',
+      'पारंपरिक परियोजना: खुला प्रश्न केवल चेतावनी है।',
+      '従来型プロジェクト: 未解決の疑問は警告だけです。',
+      'مشروع تقليدي: السؤال المفتوح مجرد تنبيه.'
+    )),
+    (S: (
+      '%s registrada como aviso; o projeto tradicional continua.',
+      '%s recorded as a warning; the traditional project goes on.',
+      '%s registrada como aviso; el proyecto tradicional continúa.',
+      '%s registrato come avviso; il progetto tradizionale continua.',
+      '%s enregistrée comme avertissement ; le projet traditionnel continue.',
+      '%s als Hinweis erfasst; das klassische Projekt läuft weiter.',
+      '%s записан как предупреждение; обычный проект продолжается.',
+      '%s 已登记为提醒；传统项目继续。',
+      '%s चेतावनी के रूप में दर्ज; पारंपरिक परियोजना जारी है।',
+      '%s を警告として登録しました。従来型プロジェクトは続きます。',
+      'سُجّل %s كتنبيه؛ يستمر المشروع التقليدي.'
+    )),
+    (S: (
+      'Tradicional',
+      'Traditional',
+      'Tradicional',
+      'Tradizionale',
+      'Traditionnel',
+      'Klassisch',
+      'Обычный',
+      '传统',
+      'पारंपरिक',
+      '従来型',
+      'تقليدي'
+    )),
+    (S: (
+      'Assistido por IA',
+      'AI-assisted',
+      'Asistido por IA',
+      'Assistito dall''IA',
+      'Assisté par l''IA',
+      'KI-gestützt',
+      'С помощью ИИ',
+      'AI 辅助',
+      'AI की सहायता से',
+      'AI アシスト',
+      'بمساعدة الذكاء الاصطناعي'
+    )),
+    (S: (
+      '&Projetos',
+      '&Projects',
+      '&Proyectos',
+      '&Progetti',
+      '&Projets',
+      '&Projekte',
+      '&Проекты',
+      '项目(&P)',
+      'परियोजनाएँ',
+      'プロジェクト(&P)',
+      'المشاريع'
+    )),
+    (S: (
+      '&Tarefas',
+      '&Tasks',
+      '&Tareas',
+      '&Attività',
+      '&Tâches',
+      '&Aufgaben',
+      '&Задачи',
+      '任务(&T)',
+      'कार्य',
+      'タスク(&T)',
+      'المهام'
+    )),
+    (S: (
+      '&Sobre',
+      'A&bout',
+      '&Acerca de',
+      '&Informazioni',
+      'À p&ropos',
+      '&Über',
+      '&О программе',
+      '关于(&B)',
+      'परिचय',
+      'バージョン情報(&B)',
+      'حول البرنامج'
+    )),
+    (S: (
+      'Sai&r',
+      'E&xit',
+      '&Salir',
+      '&Esci',
+      '&Quitter',
+      '&Beenden',
+      'В&ыход',
+      '退出(&X)',
+      'बाहर निकलें',
+      '終了(&X)',
+      'خروج'
+    )),
+    (S: (
+      'Buscar...',
+      'Find...',
+      'Buscar...',
+      'Cerca...',
+      'Rechercher...',
+      'Suchen...',
+      'Найти...',
+      '查找...',
+      'खोजें...',
+      '検索...',
+      'بحث...'
+    )),
+    (S: (
+      'Nova',
+      'New',
+      'Nueva',
+      'Nuova',
+      'Nouvelle',
+      'Neu',
+      'Новая',
+      '新建',
+      'नया',
+      '新規',
+      'جديدة'
+    )),
+    (S: (
+      'MultiProject · Buscar tarefa',
+      'MultiProject · Find task',
+      'MultiProject · Buscar tarea',
+      'MultiProject · Cerca attività',
+      'MultiProject · Rechercher une tâche',
+      'MultiProject · Aufgabe suchen',
+      'MultiProject · Поиск задачи',
+      'MultiProject · 查找任务',
+      'MultiProject · कार्य खोजें',
+      'MultiProject · タスクを検索',
+      'MultiProject · البحث عن مهمة'
+    )),
+    (S: (
+      'Nome, código ou descrição da tarefa',
+      'Task name, code or description',
+      'Nombre, código o descripción de la tarea',
+      'Nome, codice o descrizione dell''attività',
+      'Nom, code ou description de la tâche',
+      'Name, Code oder Beschreibung der Aufgabe',
+      'Название, код или описание задачи',
+      '任务名称、编号或说明',
+      'कार्य का नाम, कोड या विवरण',
+      'タスクの名前、コード、説明',
+      'اسم المهمة أو رمزها أو وصفها'
+    )),
+    (S: (
+      'Ir para a tarefa',
+      'Go to task',
+      'Ir a la tarea',
+      'Vai all''attività',
+      'Aller à la tâche',
+      'Zur Aufgabe',
+      'Перейти к задаче',
+      '转到任务',
+      'कार्य पर जाएँ',
+      'タスクへ移動',
+      'الانتقال إلى المهمة'
+    )),
+    (S: (
+      'O projeto ainda não tem tarefas.',
+      'The project has no tasks yet.',
+      'El proyecto todavía no tiene tareas.',
+      'Il progetto non ha ancora attività.',
+      'Le projet n''a pas encore de tâches.',
+      'Das Projekt hat noch keine Aufgaben.',
+      'В проекте ещё нет задач.',
+      '项目还没有任务。',
+      'परियोजना में अभी कोई कार्य नहीं है।',
+      'プロジェクトにはまだタスクがありません。',
+      'لا توجد مهام في المشروع بعد.'
+    )),
+    (S: (
+      'Nenhuma tarefa encontrada.',
+      'No task found.',
+      'No se encontró ninguna tarea.',
+      'Nessuna attività trovata.',
+      'Aucune tâche trouvée.',
+      'Keine Aufgabe gefunden.',
+      'Задачи не найдены.',
+      '未找到任务。',
+      'कोई कार्य नहीं मिला।',
+      'タスクが見つかりません。',
+      'لم يُعثر على أي مهمة.'
+    )),
+    (S: (
+      'Tarefas encontradas: %d',
+      'Tasks found: %d',
+      'Tareas encontradas: %d',
+      'Attività trovate: %d',
+      'Tâches trouvées : %d',
+      'Gefundene Aufgaben: %d',
+      'Найдено задач: %d',
+      '找到的任务：%d',
+      'मिले कार्य: %d',
+      '見つかったタスク: %d',
+      'المهام التي عُثر عليها: %d'
+    )),
+    (S: (
+      'Sobre o MultiProject',
+      'About MultiProject',
+      'Acerca de MultiProject',
+      'Informazioni su MultiProject',
+      'À propos de MultiProject',
+      'Über MultiProject',
+      'О программе MultiProject',
+      '关于 MultiProject',
+      'MultiProject के बारे में',
+      'MultiProject について',
+      'حول MultiProject'
+    )),
+    (S: (
+      'Gestão de projetos mecânicos e eletrônicos',
+      'Mechanical and electronic project management',
+      'Gestión de proyectos mecánicos y electrónicos',
+      'Gestione di progetti meccanici ed elettronici',
+      'Gestion de projets mécaniques et électroniques',
+      'Verwaltung mechanischer und elektronischer Projekte',
+      'Управление механическими и электронными проектами',
+      '机械与电子项目管理',
+      'यांत्रिक और इलेक्ट्रॉनिक परियोजना प्रबंधन',
+      '機械・電子プロジェクトの管理',
+      'إدارة المشاريع الميكانيكية والإلكترونية'
+    )),
+    (S: (
+      'Versão: %s',
+      'Version: %s',
+      'Versión: %s',
+      'Versione: %s',
+      'Version : %s',
+      'Version: %s',
+      'Версия: %s',
+      '版本：%s',
+      'संस्करण: %s',
+      'バージョン: %s',
+      'الإصدار: %s'
+    )),
+    (S: (
+      'Compilação: %s',
+      'Build: %s',
+      'Compilación: %s',
+      'Compilazione: %s',
+      'Compilation : %s',
+      'Build: %s',
+      'Сборка: %s',
+      '编译时间：%s',
+      'बिल्ड: %s',
+      'ビルド: %s',
+      'تاريخ البناء: %s'
+    )),
+    (S: (
+      'Programa: %s',
+      'Program: %s',
+      'Programa: %s',
+      'Programma: %s',
+      'Programme : %s',
+      'Programm: %s',
+      'Программа: %s',
+      '程序：%s',
+      'प्रोग्राम: %s',
+      'プログラム: %s',
+      'البرنامج: %s'
     ))
   );
 

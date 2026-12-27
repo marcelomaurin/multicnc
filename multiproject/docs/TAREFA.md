@@ -492,7 +492,7 @@ Pendências da fase 7 (levantadas em 26/10):
   Os documentos CAM/slicer/laser continuam exigindo G-code verificado.
 - PostgreSQL: pasta de artefatos escolhida localmente e separada do destino de
   persistencia. Ao reabrir um projeto do banco, selecione a pasta original ou
-  use Nuvem > Definir pasta de artefatos. Sem pasta, planejamento continua
+  use Projetos > Nuvem > Definir pasta de artefatos. Sem pasta, planejamento continua
   disponivel, mas iniciacao, revisao e conclusao sao bloqueadas.
   Salvar copia em arquivo preserva o projeto ativo e recalcula caminhos relativos.
   A pasta e local a sessao; nao ha sincronizacao de arquivos pelo banco.

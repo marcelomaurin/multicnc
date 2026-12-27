@@ -18,7 +18,7 @@ uses
   Interfaces, Classes, SysUtils, StrUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Grids, Graphics, Menus,
   LCLIntf, LCLType, Types, Process, LazUTF8,
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog,
-  multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
+  multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
   multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
 
@@ -775,6 +775,8 @@ procedure ScanDialogs;
 var U, P: Boolean;
 begin
   Dialog('novo', TPJNewProjectDialog.CreateFor(F));
+  Dialog('buscar', TPJFindDialog.CreateFor(F, F.Doc));
+  CheckText('sobre', PJT('Sobre o MultiProject') + F.AboutText);
   Dialog('duvida', TPJDecisionDialog.CreateQuestion(F, 'T-0002'));
   Dialog('resposta', TPJDecisionDialog.CreateAnswer(F, F.Doc.Decisions[0]));
   Dialog('conferir', TPJDecisionDialog.CreateCheck(F, 'T-0002', ''));
