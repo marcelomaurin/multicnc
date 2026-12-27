@@ -81,6 +81,7 @@ models/multiproject/  modelos .mproj (Peça impressa, Placa, Motor DC, Máquina 
 | `calendar` | ID de calendário | calendário do projeto |
 | `options` | registro | `minutes_per_day`, `minutes_per_week` (inteiros), limiar crítico, recalcular automático, regras ativas, `fabrication_gate` (D6), `mode` (`manual` ou `assisted`; sem o campo, `manual`; valor desconhecido recusa o arquivo) |
 | `decisions` | lista | dúvidas e decisões: `id` (D-0001), `question`, `origin`, `ref` (tarefa), `state` (`open` ou `resolved`), `answer`, `evidence`, `approved_by`, `created_at`, `resolved_at` |
+| `references` | lista, só quando há alguma | imagens, endereços e ideias mostrados: `id` (RF-01), tipo, origem, estado (`shown`, `confirmed`, `rejected`, `changed`), arquivo ou endereço, SHA-256, o que a pessoa disse e a rodada de escolha. O arquivo fica na pasta do projeto, fora do `.mproj` |
 | `reviews` | lista | revisões em cascata: `id` (R-0001), `reason` (dúvida), `from_revision`, `to_revision`, `state` (`active`, `approved` ou `replaced`), datas, `approved_by`, `snapshot` (versão anterior compactada), `items[]` com `ref`, `impact` (`none`, `adjust` ou `invalid`), `note`, `checked_at` |
 | `feasibility` | lista | pareceres de viabilidade: `id` (V-0001), `scope_sha1`, `evidence_sha1`, `verdict` (`viable`, `unviable` ou `undetermined`), `reasons`, `limits`, `alternatives`, `references`, `assessed_by`, `accepted_by`, `assessed_at` |
 | `conversation` | lista | conversa com o analista: `role` (`user` ou `assistant`), `text`, `at` |

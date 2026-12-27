@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang, multiproject_survey;
 
 const
@@ -199,6 +199,7 @@ type
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
     Conversation: TAIChatTranscript; // conversa com o analista (idem)
     Survey: TAISurvey;             // o que ja sabemos e os requisitos (idem); ver multiproject_survey
+    Refs: TAIReferenceLog;         // imagens e referencias mostradas (idem); ver multiproject_refs
     Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
     EnabledRules: TPJStrings;
@@ -462,6 +463,7 @@ begin
   Feasibility := TAIFeasibilityLog.Create;
   Conversation := TAIChatTranscript.Create;
   Survey := TAISurvey.Create;
+  Refs := TAIReferenceLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -479,6 +481,7 @@ begin
   Feasibility.Free;
   Conversation.Free;
   Survey.Free;
+  Refs.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -512,6 +515,7 @@ begin
   Feasibility.Clear;
   Conversation.Clear;
   Survey.Clear; PJDefineSurvey(Survey);
+  Refs.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;

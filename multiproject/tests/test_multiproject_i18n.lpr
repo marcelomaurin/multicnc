@@ -19,7 +19,7 @@ uses
   LCLIntf, LCLType, Types, Process, LazUTF8,
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
-  multiproject_review, multiproject_feasibility, aidecisionlog, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
+  multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
   multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
 
 const
@@ -64,6 +64,7 @@ var
 procedure TFailFast.OnException(Sender: TObject; E: Exception);
 begin
   Writeln('EXCECAO NA TELA: ', E.ClassName, ': ', E.Message);
+  DumpExceptionBackTrace(Output); Flush(Output);
   Halt(2);
 end;
 
@@ -556,6 +557,7 @@ procedure PrepareProject; forward;
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }
 procedure ScanChat;
 var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string; Dr: TPJFeasibilityDraft; Opt: TAIDecisionOptions;
+  Up: TPJSurveyUpdates; FN: string; Png: TPortableNetworkGraphic;
 
   procedure One(const What: string);
   var I, J: Integer; X: TAIChatItem;
@@ -565,7 +567,9 @@ var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string;
     begin
       X := C.View.Item(I);
       if X.Kind in [cikUser] then Continue;
-      CheckText('conversa ' + What, X.Badge); CheckText('conversa ' + What, X.Title); CheckText('conversa ' + What, X.Text);
+      CheckText('conversa ' + What, X.Badge); CheckText('conversa ' + What, X.Title);
+      { a linha da referencia confirmada so tem o que a pessoa escreveu }
+      if Pos('✓ RF-', X.Text) <> 1 then CheckText('conversa ' + What, X.Text);
       CheckText('conversa ' + What, X.Detail); CheckText('conversa ' + What, X.Link);
       for J := 0 to High(X.Buttons) do CheckText('conversa ' + What, X.Buttons[J]);
     end;
@@ -628,6 +632,24 @@ begin
   C.NewDoubt(''); One('nova_duvida'); C.CancelEdit;
   C.AnswerDoubt(F.Doc.Decisions[0].Id); One('respondendo'); C.Input.Text := '~'; C.Send; One('registrar');
   CheckText('bloqueio', F.Doc.DecisionLock); CheckText('bloqueio', F.LockButton.Hint);
+  { imagens e referencias }
+  FN := GetTempDir + Format('mp_i18n_%d_%d.png', [GetProcessID, GetTickCount64]);
+  Png := TPortableNetworkGraphic.Create;
+  try Png.SetSize(60, 40); Png.Canvas.FillRect(0, 0, 60, 40); Png.SaveToFile(FN); finally Png.Free; end;
+  C.Attach(FN, '~'); One('anexada');
+  C.Input.Text := '~'; C.Send; One('imagem');
+  C.View.PressButton(C.View.IndexOfId('referencia'), 1); One('imagem_texto'); C.CancelEdit;
+  C.View.PressButton(C.View.IndexOfId('referencia'), 0); One('imagem_guardada');
+  C.Attach(FN, '~'); C.Input.Text := ''; C.Send; One('imagem_pergunta');
+  C.View.PressButton(C.View.IndexOfId('referencia'), 4); One('imagem_descartada');
+  C.GalleryButton.Click; One('galeria'); C.GalleryButton.Click;
+  R := Default(TPJAnalystReply); R.Message := '~'; SetLength(R.Choices, 2);
+  R.Choices[0].Title := '~'; R.Choices[1].Title := '~'; R.Choices[1].Detail := '~';
+  PJApplyAnalystTurn(F.Doc, '~', R, Up); One('escolha');
+  C.View.PressButton(C.View.IndexOfId('escolha'), 2); One('parecido'); C.CancelEdit;
+  C.View.PressButton(C.View.IndexOfId('escolha'), 3); One('nenhuma');
+  DeleteFile(PJRefFile(F.Doc, '', 0)); C.ForgetPictures; One('movida');
+  C.View.PressButton(C.View.IndexOfId('quebrada'), 1); DeleteFile(FN);
   for Side in Boolean do
   begin
     if Side then begin F.ShowStep(1); F.ChatTab := True; F.ShowView(F.CurrentView); Pump; end;

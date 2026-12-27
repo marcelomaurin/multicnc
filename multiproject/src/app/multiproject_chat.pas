@@ -12,11 +12,16 @@ unit multiproject_chat;
 interface
 
 uses
-  Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType,
-  aichatview, aichattranscript, aisurvey, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_dpi, multiproject_lang;
+  Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
+  aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_pics, multiproject_dpi, multiproject_lang;
+
+const
+  PJ_MAX_ATTACH = 3;
 
 type
+  { o arquivo do projeto aberto; '' = ainda nao salvo }
+  TPJFileOf = function: string of object;
   { resposta pronta, para teste }
   TPJChatReply = function(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean of object;
 
@@ -59,6 +64,14 @@ type
     FShown: Integer;                // falas mostradas, contando do fim
     FNarrow, FBuilding, FLaying: Boolean;
     FReadOnlyReason, FNoteConsent, FConsentGiven: string;
+    { imagens e referencias (MA05) }
+    FPics: TPJPicStore;
+    FAttached: array of record FileName, Title: string; Thumb: TBitmap; end;
+    FAttachPics: array[0..PJ_MAX_ATTACH - 1] of TImage;
+    FAttachDrops: array[0..PJ_MAX_ATTACH - 1] of TSuiteButton;
+    FRefId, FRefText: string;       // referencia que espera, e o que vai ser guardado dela
+    FRefMode: (rmNone, rmNote, rmLike);  // o campo esta com o que vale dela, ou com a diferenca
+    FGallery: Boolean;
     procedure StateChanged(Sender: TObject);
     procedure AskEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure AskCancelled(Sender: TObject);
@@ -87,6 +100,29 @@ type
     function Who: string;
     function Alternatives: TPJStrings;
     procedure LayoutBottom;
+    function ProjectFile: string;
+    function RefPicture(I: Integer; const ACaption: string): TAIChatImage;
+    { as opcoes que esperam a escolha; vazia = a primeira que espera e avulsa }
+    function OpenChoice: TPJIntArray;
+    function BrokenRef: Integer;
+    procedure DropAttachments;
+    procedure DetachClick(Sender: TObject);
+    procedure AttachClick(Sender: TObject);
+    procedure GalleryClick(Sender: TObject);
+    function PasteImage: Boolean;
+    function SendAttached: Boolean;
+    function PickOption(const AText: string): Boolean;
+    procedure RefDecide(AState: TAIReferenceState; const ANote: string);
+    procedure Choose(AOption: Integer; const AChange: string);
+    procedure RejectAll;
+    procedure RefButton(const S: string);
+    procedure ChoiceButton(AButton: Integer);
+    procedure BrokenButton(AButton: Integer);
+    procedure EditRef(const AText: string; ALike: Boolean);
+    { conta ao analista, se houver IA; sem IA a decisao ja esta guardada }
+    procedure Tell(const AText: string);
+    procedure ViewImage(Sender: TObject; AItem, AImage: Integer);
+    procedure ViewerClosed(Sender: TObject);
     procedure SetReadOnlyReason(const AValue: string);
     function BuildItems: TAIChatItems;
     function HasConsent(const ASpec: TPJAskSpec): Boolean;
@@ -96,11 +132,21 @@ type
   public
     View: TAIChatView;
     Input: TMemo;
-    SendButton, StripButton: TSuiteButton;
+    SendButton, StripButton, AttachButton, GalleryButton: TSuiteButton;
+    Viewer: TPJImageViewer;
+    OnProjectFile: TPJFileOf;
     OnReply: TPJChatReply;
     OnChanged: TNotifyEvent;        // o projeto mudou pela conversa
     OnConfigure: TNotifyEvent;
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
+    destructor Destroy; override;
+    { poe a imagem no campo, para ir com a proxima mensagem }
+    function Attach(const AFile, ATitle: string): Boolean;
+    function AttachCount: Integer;
+    { arquivos soltos na janela }
+    procedure DropFiles(const AFiles: array of string);
+    { o arquivo mudou de lugar: outra janela, imagem localizada }
+    procedure ForgetPictures;
     { outro projeto na tela }
     procedure ProjectOpened;
     { remonta a conversa sem mexer na rolagem nem no rascunho }
@@ -216,7 +262,8 @@ begin
   View.ColorText := clSuiteText; View.ColorMuted := clSuiteMuted; View.ColorUser := clSuitePrimary;
   View.ColorLink := clSuitePrimary; View.ColorDanger := clSuiteDanger;
   View.ScalePct := PJPx(100);
-  View.OnButton := @ViewButton; View.OnLink := @ViewLink;
+  View.OnButton := @ViewButton; View.OnLink := @ViewLink; View.OnImage := @ViewImage;
+  FPics := TPJPicStore.Create;
   FStrip := TPanel.Create(Self);
   FStrip.Parent := Self; FStrip.Align := alTop; FStrip.BevelOuter := bvNone; FStrip.Color := $00E1F0FE; FStrip.Visible := False;
   FStripLabel := TLabel.Create(Self); FStripLabel.Parent := FStrip; FStripLabel.AutoSize := False; FStripLabel.WordWrap := True;
@@ -240,6 +287,19 @@ begin
   SendButton := TSuiteButton.Create(Self);
   SendButton.Parent := FBottom; SendButton.SetLook(sbsSolid, clSuitePrimary, sikSend); SendButton.OnClick := @SendClick;
   SendButton.TabStop := True;
+  for I := 0 to PJ_MAX_ATTACH - 1 do
+  begin
+    FAttachPics[I] := TImage.Create(Self); FAttachPics[I].Parent := FBottom; FAttachPics[I].Proportional := True;
+    FAttachPics[I].Stretch := True; FAttachPics[I].Center := True; FAttachPics[I].Visible := False;
+    FAttachDrops[I] := TSuiteButton.Create(Self); FAttachDrops[I].Parent := FBottom; FAttachDrops[I].Tag := I;
+    FAttachDrops[I].SetLook(sbsSoft, clSuitePrimary); FAttachDrops[I].OnClick := @DetachClick; FAttachDrops[I].TabStop := True;
+    FAttachDrops[I].Visible := False;
+  end;
+  AttachButton := TSuiteButton.Create(Self); AttachButton.Parent := FBottom; AttachButton.SetLook(sbsSoft, clSuitePrimary, sikImage);
+  AttachButton.OnClick := @AttachClick; AttachButton.TabStop := True; AttachButton.ShowHint := True;
+  GalleryButton := TSuiteButton.Create(Self); GalleryButton.Parent := FBottom; GalleryButton.SetLook(sbsSoft, clSuitePrimary, sikEye);
+  GalleryButton.OnClick := @GalleryClick; GalleryButton.TabStop := True; GalleryButton.Visible := False;
+  Viewer := TPJImageViewer.Create(Self); Viewer.Parent := Self; Viewer.OnClosed := @ViewerClosed;
   FKeysLabel := TLabel.Create(Self);
   FKeysLabel.AutoSize := False;
   FKeysLabel.Parent := FBottom; FKeysLabel.Font.Color := clSuiteMuted; FKeysLabel.Font.Size := 9;
@@ -253,8 +313,17 @@ begin
   FState.OnChange := @StateChanged;
 end;
 
+destructor TPJChatPanel.Destroy;
+begin
+  DropAttachments;
+  FPics.Free;
+  inherited Destroy;
+end;
+
 procedure TPJChatPanel.Relabel;
 begin
+  AttachButton.Caption := PJT('Imagem');
+  AttachButton.Hint := PJT('Escolher uma imagem. Também dá para colar (Ctrl+V) ou arrastar para a janela');
   FKeysLabel.Caption := PJT('Enter envia, Shift+Enter pula linha');
   FReadOnlyLabel.Caption := PJT(FReadOnlyReason);
   View.NewText := PJT('Nova mensagem');
@@ -274,11 +343,12 @@ procedure TPJChatPanel.Resize;
 begin
   inherited Resize;
   if FReadOnlyLabel <> nil then begin LayoutBottom; LayoutStrip; end;
+  if Viewer <> nil then Viewer.SetBounds(0, 0, ClientWidth, ClientHeight);
 end;
 
 { campo de 2 a 6 linhas; no painel estreito o Enviar vai para baixo }
 procedure TPJChatPanel.LayoutBottom;
-var W, M, X, Y, I, H, BW, SW, Lines: Integer; Bmp: TBitmap; R: TRect;
+var W, M, X, Y, I, H, BW, SW, Lines: Integer; Bmp: TBitmap; S: string; R: TRect;
 begin
   if FLaying or (ClientWidth < 40) then Exit;
   FLaying := True;
@@ -288,6 +358,9 @@ begin
     W := ClientWidth - 2 * M; Y := PJPx(6);
     FReadOnlyLabel.Visible := FReadOnlyReason <> '';
     Input.Visible := FReadOnlyReason = ''; SendButton.Visible := Input.Visible; FKeysLabel.Visible := Input.Visible;
+    AttachButton.Visible := Input.Visible;
+    GalleryButton.Visible := Input.Visible and (FDoc.Refs.Count > 0);
+    if FReadOnlyReason <> '' then for I := 0 to PJ_MAX_ATTACH - 1 do begin FAttachPics[I].Visible := False; FAttachDrops[I].Visible := False; end;
     if FReadOnlyReason <> '' then
     begin
       FQuick.Visible := False;
@@ -316,12 +389,31 @@ begin
     begin
       if FNewDoubt then FEditLabel.Caption := PJT('Qual é a dúvida?')
       else if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
+      else if FRefMode = rmNote then FEditLabel.Caption := PJT('O que vale nela?')
+      else if FRefMode = rmLike then FEditLabel.Caption := PJT('Parecido com qual, e o que muda?')
       else if FAnswering <> '' then FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [FAnswering])
       else FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [PJTopicText(FDoc.Survey[FDoc.Survey.IndexOf(FEditing)])]);
       FEditLabel.SetBounds(M, Y, W, PJPx(36));
       Inc(Y, PJPx(38));
     end
     else FEditLabel.Caption := '';
+    { imagens que vao com a mensagem }
+    X := M; H := Length(FAttached);
+    for I := 0 to PJ_MAX_ATTACH - 1 do
+    begin
+      FAttachPics[I].Visible := I < H; FAttachDrops[I].Visible := I < H;
+      if I >= H then begin FAttachDrops[I].Caption := ''; FAttachDrops[I].Hint := ''; Continue; end;
+      FAttachDrops[I].Caption := '✕ ' + FAttached[I].Title;
+      BW := (W - PJPx(8) * (H - 1)) div H;
+      FAttachPics[I].SetBounds(X, Y, PJPx(44), PJPx(44));
+      { nome comprido e cortado; inteiro na dica }
+      while (PJButtonNeeds(FAttachDrops[I], False) + PJPx(8) > BW - PJPx(50)) and (UTF8Length(FAttachDrops[I].Caption) > 4) do
+        FAttachDrops[I].Caption := UTF8Copy(FAttachDrops[I].Caption, 1, UTF8Length(FAttachDrops[I].Caption) - 2) + '…';
+      FAttachDrops[I].Hint := Format(PJT('Tirar %s'), [FAttached[I].Title]); FAttachDrops[I].ShowHint := True;
+      FAttachDrops[I].SetBounds(X + PJPx(50), Y + PJPx(7), Min(BW - PJPx(50), PJButtonNeeds(FAttachDrops[I], False) + PJPx(8)), PJPx(30));
+      Inc(X, BW + PJPx(8));
+    end;
+    if H > 0 then Inc(Y, PJPx(50));
     { altura do campo pelo texto }
     { cada controle recebe a medida uma vez so: medida provisoria faz a LCL acusar laco }
     SW := PJButtonNeeds(SendButton, True) + PJPx(12);
@@ -350,8 +442,22 @@ begin
       Input.SetBounds(M, Y, W - SW - PJPx(8), H);
       Inc(Y, H + PJPx(4));
     end;
-    FKeysLabel.SetBounds(M, Y, W, PJPx(18));
-    Inc(Y, PJPx(22));
+    { a direita: imagem e as ja mostradas; o lembrete das teclas fica com o que sobrar }
+    X := M + W;
+    GalleryButton.Caption := Format(PJT('Ver imagens (%d)'), [FDoc.Refs.Count]);
+    if GalleryButton.Visible then
+    begin
+      BW := PJButtonNeeds(GalleryButton, True) + PJPx(8);
+      GalleryButton.SetBounds(X - BW, Y, BW, PJPx(28)); Dec(X, BW + PJPx(8));
+    end;
+    BW := PJButtonNeeds(AttachButton, True) + PJPx(8);
+    AttachButton.SetBounds(X - BW, Y, BW, PJPx(28)); Dec(X, BW + PJPx(8));
+    { esconder o rotulo a cada medida faria a tela se rearrumar sem parar: some so o texto }
+    S := PJT('Enter envia, Shift+Enter pula linha');
+    if FBottom.HandleAllocated and (X - M < FKeysLabel.Canvas.TextWidth(S)) then S := '';
+    if FKeysLabel.Caption <> S then FKeysLabel.Caption := S;
+    FKeysLabel.SetBounds(M, Y + PJPx(5), Max(1, X - M), PJPx(18));
+    Inc(Y, PJPx(34));
     FBottom.Height := Y;
   finally
     FLaying := False;
@@ -405,6 +511,8 @@ begin
       if FDoc.Survey[I].Group = G.Id then T := T + LineEnding + '• ' + PJTopicText(FDoc.Survey[I]) + ': ' + AnswerText(FDoc.Survey[I]);
     if T <> '' then Result := Result + LineEnding + LineEnding + PJGroupText(G.Id) + T;
   end;
+  T := PJRefsText(FDoc);
+  if T <> '' then Result := Result + LineEnding + LineEnding + PJT('Imagens e referências') + LineEnding + T;
   Result := Trim(Result);
 end;
 
@@ -516,6 +624,135 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
           if FReadOnlyReason = '' then M.Link := PJT('Mudar');
           Add(M);
         end;
+  end;
+
+  { as imagens desta fala, na propria fala }
+  procedure WithImages(ATurn: Integer);
+  var K: Integer;
+  begin
+    for K := 0 to FDoc.Refs.Count - 1 do
+      if (FDoc.Refs[K].Turn = ATurn) and (FDoc.Refs[K].Kind = arkImage) and (Length(M.Images) < 6) then
+      begin SetLength(M.Images, Length(M.Images) + 1); M.Images[High(M.Images)] := RefPicture(K, ''); end;
+  end;
+
+  { o que ja foi decidido do que apareceu nesta fala }
+  procedure AddDecided(ATurn: Integer);
+  var K, J: Integer; T: string; Used: Boolean;
+  begin
+    if FDoc.Mode <> pmAssisted then Exit;
+    for K := 0 to FDoc.Refs.Count - 1 do
+      with FDoc.Refs[K] do
+      begin
+        if (Turn <> ATurn) or (State = arsShown) then Continue;
+        T := '';
+        if FDoc.Refs.InUse(K) then
+        begin
+          T := '✓ ' + Id + ' ' + Title;
+          if Note <> '' then T := T + ': ' + Note else if Detail <> '' then T := T + ': ' + Detail;
+        end
+        else if Choice = '' then T := Format(PJT('%s descartada: %s'), [Id + ' ' + Title, Note])
+        else
+        begin
+          { grupo recusado inteiro: uma linha so, na primeira opcao }
+          Used := False;
+          for J := 0 to FDoc.Refs.Count - 1 do
+            if SameText(FDoc.Refs[J].Choice, Choice) then
+            begin
+              Used := Used or FDoc.Refs.InUse(J) or (J < K);
+              if T <> '' then T := T + ', ';
+              T := T + FDoc.Refs[J].Title;
+            end;
+          if Used then Continue;
+          T := Format(PJT('Nenhuma serviu: %s'), [T]);
+        end;
+        M := AIChatItem(cikNote, 'refd-' + Id, T);
+        if FReadOnlyReason = '' then M.Link := PJT('Mudar');
+        Add(M);
+      end;
+  end;
+
+  { a imagem, o endereco ou as opcoes que esperam a pessoa: um cartao por vez }
+  procedure AddReference;
+  var K, N: Integer; L: TPJIntArray;
+  begin
+    K := FDoc.Refs.FirstWaiting;
+    if K < 0 then Exit;
+    L := OpenChoice;
+    if Length(L) > 0 then
+    begin
+      M := AIChatItem(cikCard, 'escolha', '');
+      M.Title := PJT('Qual se parece com o que você imagina?'); M.Accent := clSuiteWarning;
+      for N := 0 to High(L) do
+      begin
+        M.Text := M.Text + LineEnding + Format('**%d. %s**', [N + 1, FDoc.Refs[L[N]].Title]);
+        if FDoc.Refs[L[N]].Detail <> '' then M.Text := M.Text + ': ' + FDoc.Refs[L[N]].Detail;
+        if FDoc.Refs[L[N]].Kind = arkImage then
+        begin SetLength(M.Images, Length(M.Images) + 1); M.Images[High(M.Images)] := RefPicture(L[N], IntToStr(N + 1)); end;
+        if FReadOnlyReason = '' then begin SetLength(M.Buttons, N + 1); M.Buttons[N] := Format(PJT('É a opção %d'), [N + 1]); end;
+      end;
+      M.Text := Trim(M.Text);
+      M.Detail := PJT('Só uma ideia de forma: não vale pelas medidas.');
+      if FReadOnlyReason = '' then
+      begin
+        N := Length(M.Buttons); SetLength(M.Buttons, N + 2);
+        M.Buttons[N] := PJT('Parecido, mas…'); M.Buttons[N + 1] := PJT('Nenhum destes');
+      end;
+      Add(M);
+      Exit;
+    end;
+    M := AIChatItem(cikCard, 'referencia', '');
+    M.Badge := FDoc.Refs[K].Id; M.Accent := clSuiteWarning; M.MainButton := FRefText <> '';
+    M.Title := FDoc.Refs[K].Title;
+    if FDoc.Refs[K].Kind = arkLink then M.Text := FDoc.Refs[K].Location else M.Text := PJT('Guardei a imagem.') + ' ' + PJT('A IA não enxerga a imagem: conte o que vale nela.');
+    if FRefText <> '' then
+    begin
+      M.Text := Trim(M.Text + LineEnding + Format(PJT('Vou guardar: %s. Certo?'), [FRefText]));
+      if FReadOnlyReason = '' then M.Buttons := [PJT('Guardar'), PJT('Mudar o texto'), PJT('Não usar')];
+    end
+    else if FReadOnlyReason = '' then
+      if FDoc.Refs[K].Kind = arkLink then M.Buttons := [PJT('Escrever o que vale'), PJT('Abrir a página'), PJT('Não usar')]
+      else M.Buttons := [PJT('A forma'), PJT('A cor'), PJT('O encaixe'), PJT('Outra coisa'), PJT('Não usar')];
+    if FDoc.Refs[K].Kind = arkImage then M.Detail := PJT('Medida tirada de foto não vale: diga o número, se souber.');
+    Add(M);
+  end;
+
+  { arquivo que sumiu ou foi trocado fora do programa }
+  procedure AddBroken;
+  var K: Integer;
+  begin
+    K := BrokenRef;
+    if K < 0 then Exit;
+    if FPics.State(FDoc, ProjectFile, K) = rfMissing then
+    begin
+      M := AIChatItem(cikCard, 'quebrada', PJT('Não achei o arquivo onde ele estava.'));
+      M.Title := Format(PJT('A imagem %s foi movida.'), [FDoc.Refs[K].Id + ' ' + FDoc.Refs[K].Title]);
+      if FReadOnlyReason = '' then M.Buttons := [PJT('Localizar'), PJT('Não usar mais')];
+    end
+    else
+    begin
+      M := AIChatItem(cikCard, 'quebrada', PJT('O arquivo não é mais o que você viu.'));
+      M.Title := Format(PJT('A imagem %s mudou.'), [FDoc.Refs[K].Id + ' ' + FDoc.Refs[K].Title]);
+      SetLength(M.Images, 1); M.Images[0] := RefPicture(K, '');
+      if FReadOnlyReason = '' then M.Buttons := [PJT('Usar o arquivo novo'), PJT('Não usar mais')];
+    end;
+    M.Accent := clSuiteWarning; M.MainButton := True;
+    Add(M);
+  end;
+
+  procedure AddGallery;
+  var K, N: Integer;
+  begin
+    M := AIChatItem(cikCard, 'galeria', PJRefsText(FDoc));
+    M.Title := PJT('Imagens e referências'); M.Accent := clSuitePrimary;
+    if M.Text = '' then M.Text := PJT('Nenhuma confirmada ainda.');
+    N := 0;
+    for K := 0 to FDoc.Refs.Count - 1 do
+      if FDoc.Refs[K].State = arsRejected then begin Inc(N); S := FDoc.Refs[K].Id + ' ' + FDoc.Refs[K].Title + ': ' + FDoc.Refs[K].Note; M.Detail := M.Detail + LineEnding + '• ' + S; end
+      else if (FDoc.Refs[K].Kind = arkImage) and (Length(M.Images) < 6) then
+      begin SetLength(M.Images, Length(M.Images) + 1); M.Images[High(M.Images)] := RefPicture(K, FDoc.Refs[K].Id); end;
+    if N > 0 then M.Detail := Format(PJT('Descartadas (%d)'), [N]) + M.Detail;
+    if Length(M.Images) > 0 then M.Buttons := [PJT('Ver maior'), PJT('Fechar')] else M.Buttons := [PJT('Fechar')];
+    Add(M);
   end;
 
   { uma por vez, a mais antiga primeiro }
@@ -639,8 +876,10 @@ begin
     { pergunta sem resposta: destacada }
     if (I = FDoc.Conversation.Count - 1) and (M.Kind = cikAssistant) and (FPending = '') and Asks(M.Text) then
       M.Accent := clSuiteWarning;
+    WithImages(I);
     Add(M);
     AddNotes(I);
+    AddDecided(I);
   end;
   AddAnswered(From, MaxDateTime);
   if FDoc.Mode = pmAssisted then for I := 0 to High(FWaiting) do AddWaiting(I);
@@ -691,7 +930,8 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddDoubt; AddFeasibility; end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; end;
+  if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
     I := FDoc.Survey.IndexOf(FTopic);
@@ -749,6 +989,13 @@ begin
   if FBuilding or (FDoc = nil) or (FReadOnlyLabel = nil) then Exit;
   FBuilding := True;
   try
+    { desfazer, ou outra decisao, tira a referencia que estava na vez }
+    if FRefId <> '' then
+      if (FDoc.Refs.FirstWaiting < 0) or not SameText(FDoc.Refs[FDoc.Refs.FirstWaiting].Id, FRefId) then
+      begin
+        FRefId := ''; FRefText := '';
+        if FRefMode <> rmNone then begin FRefMode := rmNone; FEditing := ''; Input.Text := FDraft; FDraft := ''; end;
+      end;
     FNeedConfig := (FReadOnlyReason = '') and not Assigned(OnReply) and not PJLoadAskSpec(S, Why);
     View.SetItems(BuildItems);
     { atalhos: exemplos no comeco; depois, a saida de quem nao sabe }
@@ -792,12 +1039,15 @@ begin
   FReply := Default(TPJAnalystReply); FObjectiveUsed := False; FDoubtsUsed := False;
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
   FWaiting := nil; FChosen := ''; FNewDoubt := False; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
+  FRefId := ''; FRefText := ''; FRefMode := rmNone; FGallery := False;
+  DropAttachments; Viewer.Close;
   Input.Clear;
   FState.Clear;
   if (FDoc.Mode = pmAssisted) and (FDoc.Conversation.Count > 0) then
     if FDoc.DecisionLock <> '' then FResume := PJT('Paramos aqui.') + ' ' + FDoc.DecisionLock
     else FResume := PJT('Paramos aqui. Nada está esperando você.');
   View.Clear;
+  FPics.Clear;     { depois da vista: as miniaturas sao dele }
   Rebuild;
 end;
 
@@ -805,7 +1055,7 @@ function TPJChatPanel.WaitsPerson: Boolean;
 begin
   if FConsentWait or (Length(FWaiting) > 0) then Exit(True);
   if FPending <> '' then Exit(False);
-  Result := (FDoc.DecisionLock <> '') or (FState.Mode = pmFailed);
+  Result := (FDoc.DecisionLock <> '') or (FState.Mode = pmFailed) or (FDoc.Refs.FirstWaiting >= 0);
   if not Result and (FDoc.Conversation.Count > 0) then
     Result := FDoc.Conversation[FDoc.Conversation.Count - 1].Role = acrAssistant;
 end;
@@ -814,6 +1064,7 @@ end;
 
 procedure TPJChatPanel.InputKey(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
+  if (ssCtrl in Shift) and (Key = VK_V) and PasteImage then begin Key := 0; Exit; end;
   if (Key = VK_RETURN) and not (ssShift in Shift) then
   begin
     Key := 0;
@@ -855,6 +1106,15 @@ begin
       RecordOpinion(afvViable, Err);
       Exit;
     end;
+    if FRefMode <> rmNone then
+    begin
+      if Err = '' then Exit;
+      if FRefMode = rmLike then begin if PickOption(Err) then Exit; FState.Note(PJT('Diga o número da opção. Exemplo: parecido com o 2, mas mais baixo.')); Exit; end;
+      FDraft := '';
+      CancelEdit;
+      RefDecide(arsConfirmed, Err);
+      Exit;
+    end;
     if FAnswering <> '' then
     begin
       { a resposta fica para sempre: primeiro mostra como vai ser gravada }
@@ -872,7 +1132,10 @@ begin
     if Assigned(OnChanged) then OnChanged(Self);
     Exit;
   end;
-  if FAsker.Busy or (FPending <> '') or (Trim(Input.Text) = '') or (FReadOnlyReason <> '') then Exit;
+  if FAsker.Busy or (FPending <> '') or (FReadOnlyReason <> '') then Exit;
+  if SendAttached then Exit;
+  if Trim(Input.Text) = '' then Exit;
+  if (Length(OpenChoice) > 0) and PickOption(Trim(Input.Text)) then Exit;
   if FNeedConfig then
   begin
     { o texto fica no campo; o cartao diz o que falta }
@@ -970,6 +1233,7 @@ end;
 
 function TPJChatPanel.CancelWait: Boolean;
 begin
+  if Viewer.Visible then begin Viewer.Close; Exit(True); end;
   if FEditing <> '' then begin CancelEdit; Exit(True); end;
   Result := (FState.Mode = pmWaiting) and Assigned(FState.OnCancel);
   if Result then FState.OnCancel(FState);
@@ -998,6 +1262,11 @@ begin
       else if S = PJT('Quero falar sobre isso') then
         SendText(Format(PJT('Quero falar sobre a dúvida %s: %s'), [FDoc.Decisions[FirstDoubt].Id, FDoc.Decisions[FirstDoubt].Question]))
       else AnswerDoubt(FDoc.Decisions[FirstDoubt].Id);
+    'referencia': RefButton(S);
+    'escolha': ChoiceButton(AButton);
+    'quebrada': BrokenButton(AButton);
+    'galeria':
+      if S = PJT('Fechar') then begin FGallery := False; Rebuild; FocusInput; end else ViewImage(Self, AItem, 0);
     'avaliar':
       if S = PJT('Avaliar com a IA') then AskFeasibility
       else
@@ -1069,6 +1338,13 @@ begin
     if K < 0 then Exit;
     FDoc.AddDecision(FDoc.Decisions[K].Question, Format(PJT('Mudança da %s'), [FDoc.Decisions[K].Id]), FDoc.Decisions[K].Ref, Err);
     Rebuild; GoToLock;
+    if Assigned(OnChanged) then OnChanged(Self);
+    Exit;
+  end;
+  if Pos('refd-', View.Item(AItem).Id) = 1 then
+  begin
+    PJReopenRef(FDoc, Copy(View.Item(AItem).Id, 6, MaxInt));
+    Rebuild; View.ScrollToEnd;
     if Assigned(OnChanged) then OnChanged(Self);
     Exit;
   end;
@@ -1240,7 +1516,7 @@ end;
 procedure TPJChatPanel.CancelEdit;
 begin
   if FEditing = '' then Exit;
-  FEditing := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False;
+  FEditing := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False; FRefMode := rmNone;
   Input.Text := FDraft; FDraft := '';
   Rebuild;
 end;
@@ -1299,7 +1575,7 @@ end;
 
 function TPJChatPanel.IsQuick(AButton: TControl): Boolean;
 begin
-  Result := (AButton.Parent = FQuick) or (AButton = StripButton);
+  Result := (AButton.Parent = FQuick) or (AButton = StripButton) or (AButton = FAttachDrops[0]) or (AButton = FAttachDrops[1]) or (AButton = FAttachDrops[2]);
 end;
 
 procedure TPJChatPanel.QuickPress(I: Integer);
@@ -1322,6 +1598,363 @@ procedure TPJChatPanel.FocusInput;
 begin
   if Input.CanFocus then Input.SetFocus;
   Input.SelStart := Length(Input.Text);
+end;
+
+{ ---------------- imagens e referencias (MA05) ---------------- }
+
+function TPJChatPanel.ProjectFile: string;
+begin
+  if Assigned(OnProjectFile) then Result := OnProjectFile() else Result := '';
+end;
+
+procedure TPJChatPanel.ForgetPictures;
+begin
+  View.Clear; FPics.Clear;
+  Rebuild;
+end;
+
+function TPJChatPanel.RefPicture(I: Integer; const ACaption: string): TAIChatImage;
+begin
+  Result.Picture := FPics.Thumb(FDoc, ProjectFile, I);
+  Result.Caption := ACaption; Result.Detail := '';
+end;
+
+function TPJChatPanel.OpenChoice: TPJIntArray;
+var I, K: Integer;
+begin
+  Result := nil;
+  if FDoc.Mode <> pmAssisted then Exit;
+  K := FDoc.Refs.FirstWaiting;
+  if (K < 0) or (FDoc.Refs[K].Choice = '') then Exit;
+  for I := 0 to FDoc.Refs.Count - 1 do
+    if (FDoc.Refs[I].State = arsShown) and SameText(FDoc.Refs[I].Choice, FDoc.Refs[K].Choice) and (Length(Result) < 3) then
+    begin SetLength(Result, Length(Result) + 1); Result[High(Result)] := I; end;
+end;
+
+{ so as que valem ou esperam a pessoa }
+function TPJChatPanel.BrokenRef: Integer;
+begin
+  for Result := 0 to FDoc.Refs.Count - 1 do
+    if (FDoc.Refs[Result].Kind = arkImage) and (FDoc.Refs[Result].State <> arsRejected) and
+      (FPics.State(FDoc, ProjectFile, Result) in [rfMissing, rfChanged]) then Exit;
+  Result := -1;
+end;
+
+function TPJChatPanel.AttachCount: Integer;
+begin
+  Result := Length(FAttached);
+end;
+
+procedure TPJChatPanel.DropAttachments;
+var I: Integer;
+begin
+  for I := 0 to High(FAttached) do begin FAttachPics[I].Picture.Clear; FAttached[I].Thumb.Free; end;
+  FAttached := nil;
+end;
+
+function TPJChatPanel.Attach(const AFile, ATitle: string): Boolean;
+var Bmp: TBitmap; Err: string; R: TSearchRec;
+begin
+  Result := False;
+  if (FDoc.Mode <> pmAssisted) or (FReadOnlyReason <> '') then Exit;
+  if FEditing <> '' then CancelEdit;
+  if Length(FAttached) >= PJ_MAX_ATTACH then begin FState.Note(PJT('Até 3 imagens por mensagem.')); Exit; end;
+  if FindFirst(AFile, faAnyFile, R) = 0 then
+  begin
+    FindClose(R);
+    if R.Size > PJ_REF_MAX_BYTES then
+    begin FState.Note(Format(PJT('%s passa de 20 MB. Envie uma cópia menor.'), [ExtractFileName(AFile)])); Exit; end;
+  end;
+  Bmp := PJLoadPicture(AFile, 200, Err);
+  if Bmp = nil then begin FState.Note(Err); Exit; end;
+  SetLength(FAttached, Length(FAttached) + 1);
+  FAttached[High(FAttached)].FileName := AFile; FAttached[High(FAttached)].Title := ATitle; FAttached[High(FAttached)].Thumb := Bmp;
+  FAttachPics[High(FAttached)].Picture.Assign(Bmp);
+  FState.Clear;
+  Rebuild; FocusInput;
+  Result := True;
+end;
+
+procedure TPJChatPanel.DropFiles(const AFiles: array of string);
+var F: string;
+begin
+  for F in AFiles do if not Attach(F, ChangeFileExt(ExtractFileName(F), '')) then Break;
+end;
+
+procedure TPJChatPanel.DetachClick(Sender: TObject);
+var I, K: Integer;
+begin
+  K := TSuiteButton(Sender).Tag;
+  if K > High(FAttached) then Exit;
+  FAttached[K].Thumb.Free;
+  for I := K to High(FAttached) - 1 do FAttached[I] := FAttached[I + 1];
+  SetLength(FAttached, Length(FAttached) - 1);
+  for I := 0 to PJ_MAX_ATTACH - 1 do
+    if I <= High(FAttached) then FAttachPics[I].Picture.Assign(FAttached[I].Thumb) else FAttachPics[I].Picture.Clear;
+  Rebuild; FocusInput;
+end;
+
+procedure TPJChatPanel.AttachClick(Sender: TObject);
+var D: TOpenDialog; L: array of string; I: Integer;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    D.Filter := PJT('Imagens (PNG, JPEG, BMP)|*.png;*.jpg;*.jpeg;*.bmp');
+    D.Options := D.Options + [ofFileMustExist, ofAllowMultiSelect];
+    if not D.Execute then Exit;
+    L := nil; SetLength(L, D.Files.Count);
+    for I := 0 to D.Files.Count - 1 do L[I] := D.Files[I];
+    DropFiles(L);
+  finally
+    D.Free;
+  end;
+end;
+
+{ imagem copiada de outro programa. Texto na area de transferencia tem a vez:
+  planilha e editor copiam os dois }
+function TPJChatPanel.PasteImage: Boolean;
+var Pic: TPicture; Png: TPortableNetworkGraphic; F: string;
+begin
+  Result := False;
+  if (FDoc.Mode <> pmAssisted) or Clipboard.HasFormat(CF_Text) or not Clipboard.HasPictureFormat then Exit;
+  Pic := TPicture.Create; Png := TPortableNetworkGraphic.Create;
+  try
+    try
+      Pic.Assign(Clipboard);
+      if (Pic.Graphic = nil) or Pic.Graphic.Empty then Exit;
+      Png.Assign(Pic.Graphic);
+      ForceDirectories(PJDraftFolder);
+      F := PJDraftFolder + 'colada-' + FormatDateTime('yyyymmdd"-"hhnnsszzz', Now) + '.png';
+      Png.SaveToFile(F);
+      Attach(F, PJT('Imagem colada'));
+      Result := True;
+    except
+      on E: Exception do begin FState.Note(Format(PJT('Não foi possível colar a imagem: %s'), [E.Message])); Result := True; end;
+    end;
+  finally
+    Pic.Free; Png.Free;
+  end;
+end;
+
+{ imagem, ou mensagem que comeca por um endereco: guarda e pergunta o que vale.
+  Nao depende de IA }
+function TPJChatPanel.SendAttached: Boolean;
+var Files, Titles: TPJStrings; I, N, First: Integer; Err, A, Rest: string;
+begin
+  Result := False;
+  if FDoc.Mode <> pmAssisted then Exit;
+  Rest := Trim(Input.Text); First := FDoc.Refs.Count;
+  if Length(FAttached) > 0 then
+  begin
+    Files := nil; Titles := nil; N := Length(FAttached);
+    SetLength(Files, N); SetLength(Titles, N);
+    for I := 0 to N - 1 do begin Files[I] := FAttached[I].FileName; Titles[I] := FAttached[I].Title; end;
+    N := PJAddImages(FDoc, ProjectFile, Rest, Files, Titles, Err);
+    Result := True;
+    { nada entrou: a imagem e o texto ficam no campo }
+    if N = 0 then begin FState.Note(Err); Exit; end;
+    DropAttachments;
+    if N <> Length(Files) then FState.Note(Err) else FState.Clear;
+    if N > 1 then Rest := '';       { o comentario vale para todas: pergunta de cada uma }
+  end
+  else if PJSplitAddress(Input.Text, A, Rest) then
+  begin
+    Result := True;
+    if PJAddAddress(FDoc, Input.Text, Err) = '' then begin FState.Note(Err); Exit; end;
+    FState.Clear;
+  end
+  else Exit;
+  Input.Clear; FResume := ''; FTopic := ''; FGallery := False;
+  if FDoc.Refs.FirstWaiting = First then
+  begin
+    FRefId := FDoc.Refs[First].Id;
+    FRefText := Trim(StringReplace(StringReplace(Rest, #13, '', [rfReplaceAll]), #10, ' ', [rfReplaceAll]));
+  end;
+  Rebuild;
+  I := View.IndexOfId('referencia');
+  if I >= 0 then begin View.ScrollToEnd; View.FocusCard(I); end;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.Tell(const AText: string);
+begin
+  if FNeedConfig or FAsker.Busy or (FPending <> '') then Exit;
+  SendText(AText);
+end;
+
+procedure TPJChatPanel.EditRef(const AText: string; ALike: Boolean);
+begin
+  if (FReadOnlyReason <> '') or (FDoc.Refs.FirstWaiting < 0) then Exit;
+  if FEditing = '' then FDraft := Input.Text;
+  FTopic := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False;
+  FRefId := FDoc.Refs[FDoc.Refs.FirstWaiting].Id; FEditing := FRefId;
+  if ALike then FRefMode := rmLike else FRefMode := rmNote;
+  Input.Text := AText;
+  Rebuild; FocusInput;
+end;
+
+procedure TPJChatPanel.RefDecide(AState: TAIReferenceState; const ANote: string);
+var K: Integer; Err, S, Note: string;
+begin
+  Note := ANote;       { pode ser o FRefText, que e limpo aqui dentro }
+  K := FDoc.Refs.FirstWaiting;
+  if K < 0 then Exit;
+  S := FDoc.Refs[K].Id + ' ' + FDoc.Refs[K].Title;
+  if not PJDecideRef(FDoc, FDoc.Refs[K].Id, AState, Note, Err) then begin FState.Note(Err); Exit; end;
+  FRefId := ''; FRefText := '';
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+  if AState = arsRejected then begin FocusInput; Exit; end;
+  { com outra esperando, o analista so entra depois da ultima }
+  if FDoc.Refs.FirstWaiting < 0 then Tell(Format(PJT('Na imagem ou página %s, vale: %s'), [S, Note]));
+  FocusInput;
+end;
+
+procedure TPJChatPanel.RefButton(const S: string);
+var K: Integer;
+begin
+  K := FDoc.Refs.FirstWaiting;
+  if K < 0 then Exit;
+  if S = PJT('Não usar') then RefDecide(arsRejected, PJT('Não usar'))
+  else if S = PJT('Guardar') then RefDecide(arsConfirmed, FRefText)
+  else if S = PJT('Mudar o texto') then EditRef(FRefText, False)
+  else if S = PJT('Abrir a página') then
+  begin
+    if AIIsWebAddress(FDoc.Refs[K].Location) and not OpenURL(FDoc.Refs[K].Location) then FState.Note(PJT('Este endereço não abre no navegador.'));
+  end
+  else if (S = PJT('Outra coisa')) or (S = PJT('Escrever o que vale')) then EditRef('', False)
+  else RefDecide(arsConfirmed, S);
+end;
+
+procedure TPJChatPanel.Choose(AOption: Integer; const AChange: string);
+var L: TPJIntArray; Err, S: string;
+begin
+  L := OpenChoice;
+  if (AOption < 0) or (AOption > High(L)) then Exit;
+  S := FDoc.Refs[L[AOption]].Title;
+  if FDoc.Refs[L[AOption]].Detail <> '' then S := S + ' (' + FDoc.Refs[L[AOption]].Detail + ')';
+  if not PJChooseRef(FDoc, FDoc.Refs[L[AOption]].Id, AChange, Err) then begin FState.Note(Err); Exit; end;
+  FRefId := '';
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+  if AChange = '' then Tell(Format(PJT('Escolhi: %s'), [S])) else Tell(Format(PJT('Escolhi: %s'), [S]) + '. ' + AChange);
+  FocusInput;
+end;
+
+procedure TPJChatPanel.RejectAll;
+var Err: string;
+begin
+  if Length(OpenChoice) = 0 then Exit;
+  if not PJRejectChoice(FDoc, FDoc.Refs[OpenChoice[0]].Choice, Err) then begin FState.Note(Err); Exit; end;
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+  Tell(PJT('Nenhum destes serve.'));
+  FocusInput;
+end;
+
+procedure TPJChatPanel.ChoiceButton(AButton: Integer);
+var N: Integer;
+begin
+  N := Length(OpenChoice);
+  if AButton < N then Choose(AButton, '')
+  else if AButton = N then EditRef(PJT('Parecido com o 1, mas') + ' ', True)
+  else RejectAll;
+end;
+
+{ "2", "o segundo", "nenhum destes" ou "parecido com o 2, mas mais baixo".
+  Qualquer outra frase vai para o analista }
+function TPJChatPanel.PickOption(const AText: string): Boolean;
+const
+  FIRST: array[0..2, 0..3] of string = (('1', 'o 1', 'o primeiro', 'a primeira'), ('2', 'o 2', 'o segundo', 'a segunda'), ('3', 'o 3', 'o terceiro', 'a terceira'));
+var S: string; I, K, N: Integer;
+begin
+  Result := False; N := Length(OpenChoice);
+  if N = 0 then Exit;
+  S := UTF8LowerCase(Trim(AText));
+  while (S <> '') and (S[Length(S)] in ['.', '!', ' ']) do SetLength(S, Length(S) - 1);
+  if FRefMode = rmLike then
+  begin
+    { o primeiro numero diz qual }
+    for I := 1 to Length(S) do
+      if S[I] in ['0'..'9'] then
+      begin
+        K := Ord(S[I]) - Ord('1');
+        if (K < 0) or (K >= N) or ((I < Length(S)) and (S[I + 1] in ['0'..'9'])) then Exit;
+        FDraft := ''; CancelEdit;
+        Choose(K, AText);
+        Exit(True);
+      end;
+    Exit;
+  end;
+  if (S = 'nenhum') or (S = 'nenhum destes') or (S = UTF8LowerCase(PJT('Nenhum destes'))) then begin Input.Clear; RejectAll; Exit(True); end;
+  for K := 0 to N - 1 do
+    for I := 0 to 3 do
+      if (S = FIRST[K, I]) or (S = UTF8LowerCase(Format(PJT('É a opção %d'), [K + 1]))) then begin Input.Clear; Choose(K, ''); Exit(True); end;
+end;
+
+procedure TPJChatPanel.BrokenButton(AButton: Integer);
+var K: Integer; D: TOpenDialog; Err, F: string;
+begin
+  K := BrokenRef;
+  if K < 0 then Exit;
+  Err := '';
+  if AButton = 1 then PJDecideRef(FDoc, FDoc.Refs[K].Id, arsRejected, PJT('Não usar mais'), Err)
+  else
+  begin
+    F := PJRefFile(FDoc, ProjectFile, K);
+    if FPics.State(FDoc, ProjectFile, K) = rfMissing then
+    begin
+      D := TOpenDialog.Create(Self);
+      try
+        D.Filter := PJT('Imagens (PNG, JPEG, BMP)|*.png;*.jpg;*.jpeg;*.bmp');
+        D.Options := D.Options + [ofFileMustExist];
+        if not D.Execute then Exit;
+        F := D.FileName;
+      finally
+        D.Free;
+      end;
+      if not PJIsPicture(F) then begin FState.Note(Format(PJT('%s não é PNG, JPEG nem BMP.'), [ExtractFileName(F)])); Exit; end;
+    end;
+    PJLocateRef(FDoc, ProjectFile, FDoc.Refs[K].Id, F, Err);
+  end;
+  if Err <> '' then FState.Note(Err) else FState.Clear;
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.GalleryClick(Sender: TObject);
+begin
+  FGallery := not FGallery;
+  Rebuild;
+  if View.IndexOfId('galeria') >= 0 then begin View.ScrollToItem(View.IndexOfId('galeria')); View.FocusCard(View.IndexOfId('galeria')); end;
+end;
+
+{ amplia, com as outras do mesmo lugar para comparar }
+procedure TPJChatPanel.ViewImage(Sender: TObject; AItem, AImage: Integer);
+var Id: string; I, K: Integer; L: TPJShownList; Mine: Boolean;
+begin
+  Id := View.Item(AItem).Id; L := nil;
+  for I := 0 to FDoc.Refs.Count - 1 do
+  begin
+    if (FDoc.Refs[I].Kind <> arkImage) or (PJRefFile(FDoc, ProjectFile, I) = '') then Continue;
+    if Id = 'galeria' then Mine := FDoc.Refs[I].State <> arsRejected
+    else if Id = 'escolha' then begin Mine := False; for K in OpenChoice do Mine := Mine or (K = I); end
+    else if Id = 'quebrada' then Mine := I = BrokenRef
+    else Mine := Id = 'f' + IntToStr(FDoc.Refs[I].Turn);
+    if not Mine then Continue;
+    SetLength(L, Length(L) + 1);
+    L[High(L)].FileName := PJRefFile(FDoc, ProjectFile, I);
+    L[High(L)].Title := FDoc.Refs[I].Id + ' ' + FDoc.Refs[I].Title;
+    L[High(L)].Detail := FDoc.Refs[I].Note;
+    if FDoc.Refs[I].Source = arfAI then L[High(L)].Detail := Trim(PJT('Desenho feito por IA') + '. ' + FDoc.Refs[I].Detail);
+  end;
+  Viewer.SetBounds(0, 0, ClientWidth, ClientHeight);
+  Viewer.Open(L, AImage);
+end;
+
+procedure TPJChatPanel.ViewerClosed(Sender: TObject);
+begin
+  if Visible then FocusInput;
 end;
 
 { ---------------- permissao, uma vez por projeto e provedor ---------------- }
