@@ -8,7 +8,7 @@ program test_multiproject_states;
 { cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
 uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, aisurvey, fpjson, multiproject_analyst, multiproject_projectdoc;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, aisurvey, fpjson, multiproject_analyst, multiproject_projectdoc, multiproject_approval;
 
 var
   Passed, Failed: Integer;
@@ -94,6 +94,9 @@ begin
   Check(P.DocumentLock <> '', 'sem documentacao, para');
   Why := PJWriteDoc(P);
   Check((Why = '') and PJConfirmDoc(P, 'Marcelo', Why), 'documentacao: ' + Why);
+  { MA08: e a escolha sobre a aprovacao }
+  Check(P.DecisionLock = P.ApprovalLock, 'documentado, so falta a aprovacao: ' + P.DecisionLock);
+  Check((P.ApprovalLock = '') or PJWaiveApproval(P, Why), 'dispensar: ' + Why);
 end;
 
 procedure FillSurvey(P: TPJProject);

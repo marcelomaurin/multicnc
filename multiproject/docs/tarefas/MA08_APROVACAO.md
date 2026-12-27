@@ -1,5 +1,7 @@
 # MA08: aprovação opcional
 
+> Entregue em 27/12/2026: [entrega](entregas/MA08/ENTREGA.md).
+
 **1. Contexto.** Fase Aprovar. Palavras do usuário: a aprovação é opcional; quem desenvolve pode não ser quem aprova; o projeto só começa depois que o aprovador aprovar; ele pode avisar que foi aprovado ou o aprovador entra no sistema. Esta tarefa faz tudo, menos a entrada direta do aprovador (MA12).
 
 **2. Finalidade.** Ninguém produz sem autorização quando ela é exigida, e ninguém fica travado quando não é.

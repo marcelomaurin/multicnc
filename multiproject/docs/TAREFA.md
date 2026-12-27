@@ -610,4 +610,5 @@ Pendências da fase 7 (levantadas em 26/10):
 - **MA04 entregue em 27/12/2026** (dúvidas e viabilidade em cartões, faixa no topo, botão Responder): [entrega](tarefas/entregas/MA04/ENTREGA.md).
 - **MA05 entregue em 27/12/2026** (imagens e endereços na conversa, escolha entre opções, desenho por IA): [entrega](tarefas/entregas/MA05/ENTREGA.md).
 - **MA06 entregue em 27/12/2026** (contradições por conta e por leitura da IA, resolvidas na conversa): [entrega](tarefas/entregas/MA06/ENTREGA.md).
-- **MA07 entregue em 27/12/2026** (documentação com versões, texto da IA conferido, Word): [entrega](tarefas/entregas/MA07/ENTREGA.md). Próxima: MA08.
+- **MA07 entregue em 27/12/2026** (documentação com versões, texto da IA conferido, Word): [entrega](tarefas/entregas/MA07/ENTREGA.md).
+- **MA08 entregue em 27/12/2026** (aprovação opcional: pedido, espera, resposta informada, regras): [entrega](tarefas/entregas/MA08/ENTREGA.md). Próxima: MA09.

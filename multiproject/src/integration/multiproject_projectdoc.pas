@@ -50,7 +50,7 @@ implementation
 
 uses
   jsonparser, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aiconflictlog, aiquantity, aiplancontract,
-  multiproject_survey, multiproject_conflicts, multiproject_ai_assist;
+  multiproject_survey, multiproject_conflicts, multiproject_ai_assist, multiproject_approval;
 
 function PJDocStateText(S: TAIDocState): string;
 const NAMES: array[TAIDocState] of string = ('Rascunho', 'Confirmada', 'Enviada para aprovação', 'Aprovada', 'Recusada', 'Substituída');
@@ -305,6 +305,7 @@ begin
   if (P.Docs.Last < 0) or not P.DocCurrent then begin Err := P.DocumentLock; Exit; end;
   P.BeginChange('Confirmar documentação');
   try Result := P.Docs.Confirm(AWho, Now, Err); finally P.EndChange; end;
+  if Result then PJCarryApproval(P);
 end;
 
 { ---------------- conferencia do que a IA escreveu ---------------- }

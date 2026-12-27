@@ -1,7 +1,7 @@
 unit multiproject_phase;
 
 { Fases do projeto assistido, num lugar so: Entender, Documentar, Aprovar,
-  Produzir e Pronto. A fase que o programa ainda nao faz nunca aparece como
+  Produzir e Pronto. A fase que o projeto pulou nunca aparece como
   feita. Sem tela. }
 
 {$mode objfpc}{$H+}
@@ -9,7 +9,7 @@ unit multiproject_phase;
 interface
 
 uses
-  SysUtils, multiproject_types, multiproject_document, multiproject_lang;
+  SysUtils, aiapprovallog, multiproject_types, multiproject_document, multiproject_lang;
 
 type
   TPJPhase = (phUnderstand, phDocument, phApprove, phProduce, phReady);
@@ -62,6 +62,7 @@ var Total, Open: Integer;
 begin
   if not PJUnderstood(P) then Exit(phUnderstand);
   if P.DocumentLock <> '' then Exit(phDocument);
+  if P.ApprovalLock <> '' then Exit(phApprove);
   Open := OpenTasks(P, Total);
   if Total = 0 then Exit(phProduce);
   if (Open = 0) and (P.DecisionLock = '') then Exit(phReady);
@@ -89,12 +90,19 @@ begin
       else Result.Hint := Format(PJT('Versão %d confirmada por %s.'), [P.Docs[P.Docs.Last].Number, P.Docs[P.Docs.Last].ConfirmedBy]);
     phApprove:
       begin
-        { ainda nao existe no programa: nunca aparece como feita }
-        if Result.State = psDone then Result.State := psMissing;
-        Result.Hint := PJT('Esta fase ainda não existe nesta versão.');
+        if Result.State = psFuture then Result.Hint := PJT('Só começa com a documentação confirmada.')
+        else if Result.State = psCurrent then
+        begin
+          Result.Hint := P.ApprovalLock;
+          { a vez e de outra pessoa }
+          if P.ApprovalStatus.State = aasWaiting then Result.State := psWaiting;
+        end
+        else if P.Docs.Count = 0 then begin Result.State := psMissing; Result.Hint := PJT('Este projeto começou sem documentação.'); end
+        else Result.Hint := P.ApprovalText;
       end;
     phProduce:
-      if Result.State = psFuture then Result.Hint := PJT('Só começa com a documentação confirmada.')
+      if (Result.State = psFuture) and (Current = phApprove) then Result.Hint := P.ApprovalLock
+      else if Result.State = psFuture then Result.Hint := PJT('Só começa com a documentação confirmada.')
       else if Total = 0 then Result.Hint := PJT('O projeto está documentado. Falta criar as tarefas.')
       else if (Result.State = psCurrent) and (P.DecisionLock <> '') then
       begin Result.State := psWaiting; Result.Hint := P.DecisionLock; end

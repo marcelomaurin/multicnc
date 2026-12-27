@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -76,6 +76,8 @@ type
     FGallery: Boolean;
     FDraw: TAIBackgroundAsk;        // desenho das opcoes
     FDrawFailed: Boolean;           // a falha na tela e do desenho
+    FTalk: TPJApprovalTalk;         // aprovacao (MA08)
+    FToAnalyst: Boolean;            // esta fala vai para a IA, mesmo falando de aprovacao
     procedure StateChanged(Sender: TObject);
     procedure AskEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure AskCancelled(Sender: TObject);
@@ -103,6 +105,8 @@ type
     procedure SendText(const AText: string);
     function Who: string;
     function Alternatives: TPJStrings;
+    { faz o que o cartao da aprovacao pediu }
+    procedure ApprovalWish(AWish: TPJApprovalWish);
     procedure LayoutBottom;
     function ProjectFile: string;
     function RefPicture(I: Integer; const ACaption: string): TAIChatImage;
@@ -157,6 +161,9 @@ type
     OnConfigure: TNotifyEvent;
     OnWriteDoc: procedure(AAI: Boolean) of object;
     OnReadDoc: TNotifyEvent;
+    OnSaveWord: TNotifyEvent;       // o Word da versao, para enviar a quem aprova
+    OnPrepare: TNotifyEvent;        // aprovado: preparar as tarefas
+    OnProof: function(out AFile: string): Boolean of object;   // comprovante, para teste
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
     destructor Destroy; override;
     { poe a imagem no campo, para ir com a proxima mensagem }
@@ -185,6 +192,9 @@ type
     procedure GoToLock;
     { trecho da documentacao no campo, para falar sobre ele }
     procedure Quote(const AText: string);
+    { informar a resposta de quem aprova, ou gerar o lembrete }
+    procedure InformApproval;
+    procedure RemindApproval;
     { de onde veio: assunto, RQ-01, RF-01 ou D-0001 }
     procedure ShowOrigin(const ARef: string);
     { responder uma duvida no proprio campo }
@@ -205,6 +215,8 @@ type
     procedure QuickPress(I: Integer);
     { atalho e botao so de texto }
     function IsQuick(AButton: TControl): Boolean;
+    { o que o campo esta perguntando; '' = fala comum }
+    function EditingLabel: string;
     property ReadOnlyReason: string read FReadOnlyReason write SetReadOnlyReason;
     property Pending: string read FPending;
     property Editing: string read FEditing;
@@ -287,6 +299,7 @@ begin
   View.ScalePct := PJPx(100);
   View.OnButton := @ViewButton; View.OnLink := @ViewLink; View.OnImage := @ViewImage;
   FPics := TPJPicStore.Create;
+  FTalk := TPJApprovalTalk.Create(ADoc);
   FDraw := TAIBackgroundAsk.Create(Self); FDraw.OnDone := @DrawDone;
   FStrip := TPanel.Create(Self);
   FStrip.Parent := Self; FStrip.Align := alTop; FStrip.BevelOuter := bvNone; FStrip.Color := $00E1F0FE; FStrip.Visible := False;
@@ -340,6 +353,7 @@ end;
 destructor TPJChatPanel.Destroy;
 begin
   DropAttachments;
+  FTalk.Free;
   FPics.Free;
   inherited Destroy;
 end;
@@ -411,7 +425,8 @@ begin
     FEditLabel.Visible := FEditing <> '';
     if FEditLabel.Visible then
     begin
-      if FNewDoubt then FEditLabel.Caption := PJT('Qual é a dúvida?')
+      if FEditing = 'aprovacao' then FEditLabel.Caption := FTalk.Asking
+      else if FNewDoubt then FEditLabel.Caption := PJT('Qual é a dúvida?')
       else if FConflictNote then FEditLabel.Caption := PJT('Por que não é problema?')
       else if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
       else if FRefMode = rmNote then FEditLabel.Caption := PJT('O que vale nela?')
@@ -1035,7 +1050,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; AddDocument; end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1145,7 +1160,7 @@ begin
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
   FWaiting := nil; FChosen := ''; FNewDoubt := False; FConflictNote := False; FReading := ''; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
   FRefId := ''; FRefText := ''; FRefMode := rmNone; FGallery := False;
-  FDraw.Cancel; FDrawFailed := False;
+  FDraw.Cancel; FDrawFailed := False; FTalk.Reset; FToAnalyst := False;
   DropAttachments; Viewer.Close;
   Input.Clear;
   FState.Clear;
@@ -1161,7 +1176,8 @@ function TPJChatPanel.WaitsPerson: Boolean;
 begin
   if FConsentWait or (Length(FWaiting) > 0) then Exit(True);
   if FPending <> '' then Exit(False);
-  Result := (FDoc.DecisionLock <> '') or (FState.Mode = pmFailed) or (FDoc.Refs.FirstWaiting >= 0);
+  { esperando a resposta de quem aprova, a vez nao e de quem esta aqui }
+  Result := (FDoc.DecisionLock <> '') and not ((FDoc.DecisionLock = FDoc.ApprovalLock) and (FDoc.ApprovalStatus.State = aasWaiting)) or (FState.Mode = pmFailed) or (FDoc.Refs.FirstWaiting >= 0);
   if not Result and (FDoc.Conversation.Count > 0) then
     Result := FDoc.Conversation[FDoc.Conversation.Count - 1].Role = acrAssistant;
 end;
@@ -1194,6 +1210,13 @@ begin
   if FEditing <> '' then
   begin
     if FReadOnlyReason <> '' then Exit;
+    if FEditing = 'aprovacao' then
+    begin
+      Why := Input.Text; Input.Text := FDraft; FDraft := ''; FEditing := '';
+      FState.Clear;
+      ApprovalWish(FTalk.Enter(StringReplace(Trim(Why), LineEnding, '; ', [rfReplaceAll])));
+      Exit;
+    end;
     Err := Trim(StringReplace(Input.Text, LineEnding, ' ', [rfReplaceAll]));
     if FNewDoubt then
     begin
@@ -1255,6 +1278,17 @@ begin
   if FDraw.Busy then Exit;
   if SendAttached then Exit;
   if Trim(Input.Text) = '' then Exit;
+  { "a Carla aprovou": fica entre a pessoa e o programa, com ou sem IA }
+  if not FToAnalyst and FTalk.Hear(Input.Text) then
+  begin
+    Why := FTalk.Note; if Why = '' then Why := PJT('Confira antes de eu registrar.');
+    PJAddAnalystTurn(FDoc, Trim(Input.Text), Why);
+    FReply := Default(TPJAnalystReply); FResume := ''; FTalk.Note := '';
+    Input.Clear; FState.Clear;
+    ApprovalWish(awNone);
+    Exit;
+  end;
+  FToAnalyst := False;
   if FNeedConfig then
   begin
     { o texto fica no campo; o cartao diz o que falta }
@@ -1362,13 +1396,18 @@ end;
 { ---------------- botoes ---------------- }
 
 procedure TPJChatPanel.ViewButton(Sender: TObject; AItem, AButton: Integer);
-var Id, S: string; I: Integer; Spec: TPJAskSpec; Why: string;
+var Id, S: string; I: Integer; Spec: TPJAskSpec; Why: string; Wish: TPJApprovalWish;
 begin
   Id := View.Item(AItem).Id; S := View.Item(AItem).Buttons[AButton];
   if Pos('espera-', Id) = 1 then
   begin
     for I := 0 to High(FWaiting) do
       if 'espera-' + FWaiting[I].Item = Id then begin DecideUpdate(I, AButton = 0); Break; end;
+    Exit;
+  end;
+  if FTalk.Press(Id, S, AButton, Wish) then
+  begin
+    if FReadOnlyReason = '' then ApprovalWish(Wish);
     Exit;
   end;
   case Id of
@@ -1594,7 +1633,74 @@ begin
   Rebuild;
   for Id in CARDS do
     if View.IndexOfId(Id) >= 0 then begin View.ScrollToItem(View.IndexOfId(Id)); if View.CanFocus then View.SetFocus; Exit; end;
+  for Id in PJ_APPROVAL_CARDS do
+    if View.IndexOfId(Id) >= 0 then begin View.ScrollToItem(View.IndexOfId(Id)); if View.CanFocus then View.SetFocus; Exit; end;
   if FDoc.Survey.FirstOpen >= 0 then ShowTopic(FDoc.Survey[FDoc.Survey.FirstOpen].Id);
+end;
+
+{ ---------------- aprovacao (MA08) ---------------- }
+
+procedure TPJChatPanel.ApprovalWish(AWish: TPJApprovalWish);
+var D: TOpenDialog; F, S, N: string; Ok: Boolean;
+begin
+  S := FTalk.WishText; N := FTalk.Note; FTalk.Note := '';
+  if AWish <> awAsk then FState.Clear;
+  if N <> '' then FState.Note(N);
+  case AWish of
+    awAsk:
+      begin
+        if FEditing = '' then FDraft := Input.Text;
+        FTopic := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False; FConflictNote := False; FRefMode := rmNone;
+        FEditing := 'aprovacao'; Input.Text := S;
+        Rebuild; View.ScrollToEnd; FocusInput;
+        if Assigned(OnChanged) then OnChanged(Self);
+        Exit;
+      end;
+    awCopy: Clipboard.AsText := S;
+    awWord: if Assigned(OnSaveWord) then OnSaveWord(Self);
+    awPrepare: if Assigned(OnPrepare) then begin OnPrepare(Self); Exit; end;
+    awProof:
+      begin
+        F := '';
+        if Assigned(OnProof) then Ok := OnProof(F)
+        else
+        begin
+          D := TOpenDialog.Create(Self);
+          try
+            D.Filter := PJT('Todos os arquivos|*.*'); D.Options := D.Options + [ofFileMustExist];
+            Ok := D.Execute; F := D.FileName;
+          finally D.Free; end;
+        end;
+        if Ok and FileExists(F) then FTalk.Proof(F, AISha256File(F));
+      end;
+    awSay:
+      begin
+        FToAnalyst := True;
+        SendText(S);
+        FToAnalyst := False;
+      end;
+  end;
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+function TPJChatPanel.EditingLabel: string;
+begin
+  if FEditing = '' then Result := '' else Result := FEditLabel.Caption;
+end;
+
+procedure TPJChatPanel.InformApproval;
+begin
+  if FReadOnlyReason <> '' then Exit;
+  if FEditing <> '' then CancelEdit;
+  FTalk.Inform;
+  Rebuild; GoToLock;
+end;
+
+procedure TPJChatPanel.RemindApproval;
+var W: TPJApprovalWish;
+begin
+  if (FReadOnlyReason = '') and FTalk.Press('aguarda', PJT('Lembrar'), 1, W) then ApprovalWish(W);
 end;
 
 procedure TPJChatPanel.Quote(const AText: string);
@@ -1674,6 +1780,7 @@ end;
 procedure TPJChatPanel.CancelEdit;
 begin
   if FEditing = '' then Exit;
+  if FEditing = 'aprovacao' then FTalk.CancelAsk;
   FEditing := ''; FAnswering := ''; FOpinionEdit := False; FNewDoubt := False; FConflictNote := False; FRefMode := rmNone;
   Input.Text := FDraft; FDraft := '';
   Rebuild;

@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Menus, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -58,6 +58,7 @@ var Why: string;
 begin
   Why := PJWriteDoc(F.Doc);
   if Why = '' then PJConfirmDoc(F.Doc, 'Marcelo', Why);
+  if (Why = '') and (F.Doc.ApprovalLock <> '') then PJWaiveApproval(F.Doc, Why);
   if Why <> '' then Writeln('documentacao: ', Why);
   F.RefreshAll;
 end;
@@ -1292,11 +1293,17 @@ type
   TSaver = class
     FileName: string;
     function Pick(var AFile: string): Boolean;
+    function Proof(out AFile: string): Boolean;
   end;
 
 function TSaver.Pick(var AFile: string): Boolean;
 begin
   FileName := GetTempDir(False) + AFile; AFile := FileName; Result := True;
+end;
+
+function TSaver.Proof(out AFile: string): Boolean;
+begin
+  AFile := FileName; Result := True;
 end;
 
 procedure TestDocument;
@@ -1365,7 +1372,7 @@ begin
   Check(FileExists(Saver.FileName) and (Pos('Documento salvo', D.Side.NoteText) > 0) and (Pos('ficaram de fora', D.Side.NoteText) = 0), 'salva em Word, com a imagem: ' + D.Side.NoteText);
   { confirmar }
   D.Side.Button(daConfirm).Click; Pump;
-  Check((F.Doc.Docs[0].State = adsConfirmed) and (F.Doc.Docs[0].ConfirmedBy = 'Marcelo') and (F.Doc.DecisionLock = '') and not F.LockButton.Visible and not D.Side.Button(daConfirm).Visible and
+  Check((F.Doc.Docs[0].State = adsConfirmed) and (F.Doc.Docs[0].ConfirmedBy = 'Marcelo') and (F.Doc.DecisionLock = F.Doc.ApprovalLock) and D.Side.Button(daApproval).IsVisible and not D.Side.Button(daConfirm).Visible and
     (F.StepBar.Step(Ord(phDocument)).State = aistepbar.assDone), 'confirmada: ' + F.Doc.DecisionLock);
   Shot('84_confirmada');
   { mudou uma medida: desatualizada na hora }
@@ -1398,6 +1405,116 @@ begin
   F.NewProject(pmAssisted); Pump; Check(not D.IsVisible and (F.Doc.Docs.Count = 0), 'projeto novo nao herda a folha');
   F.NewProject; Pump; Check(not D.IsVisible and (F.TabProps.Caption = 'Propriedades'), 'manual sem documentacao');
   Saver.Free;
+end;
+
+{ MA08: pedir, esperar, ouvir a resposta e soltar; tudo pelos cartoes }
+procedure TestApproval;
+var C: TPJChatPanel; D: TPJDocPanel; Why, S, Arq: string; I: Integer; Op: TAIFeasibilityOpinion; Saver: TSaver;
+
+  function Has(const AId: string): Boolean;
+  begin Result := C.View.IndexOfId(AId) >= 0; end;
+  procedure Press(const AId: string; AButton: Integer);
+  begin
+    Check(Has(AId), 'cartao ' + AId);
+    if Has(AId) then C.View.PressButton(C.View.IndexOfId(AId), AButton);
+    Pump;
+  end;
+  function Card(const AId: string): string;
+  var K: Integer;
+  begin
+    K := C.View.IndexOfId(AId); if K < 0 then Exit('(sem ' + AId + ')');
+    Result := C.View.Item(K).Title + '|' + C.View.Item(K).Text + '|' + C.View.Item(K).Detail + '|' + string.Join(' / ', C.View.Item(K).Buttons);
+  end;
+  procedure Say(const AText: string);
+  begin C.Input.Text := AText; C.Send; Pump; end;
+  procedure Ready;
+  begin
+    if not F.Doc.Survey.Confirmed then PJConfirmUnderstanding(F.Doc, Why);
+    if F.Doc.FeasibilityLock <> '' then
+    begin
+      Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'Peças comuns.'; Op.AssessedBy := 'IA'; Op.AcceptedBy := 'Marcelo'; F.Doc.AddFeasibility(Op, Why);
+    end;
+    Why := PJWriteDoc(F.Doc); if Why = '' then PJConfirmDoc(F.Doc, 'Marcelo', Why); Check(Why = '', 'versao confirmada: ' + Why);
+    F.RefreshAll; F.ShowChat; C.Rebuild; Pump;
+  end;
+
+begin
+  F.NewProject(pmAssisted); C := F.Chat; D := F.DocPanel; Saver := TSaver.Create;
+  F.Doc.Name := 'Braço para tampinhas'; F.Doc.Author := 'Marcelo'; F.Doc.ObjectiveShort := 'Pegar tampinhas e soltar numa caixa.';
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'sem preferência', '', 'x', -1, Now, Why);
+  F.Doc.Survey.SetItem('sizes', assAnswered, 'Alcance de 200 mm', '', 'x', -1, Now, Why);
+  F.Doc.Survey.AddRequirement('Alcance de 200 mm a partir da base', 'Régua', 'sizes', Now);
+  Ready;
+  { precisa ou nao: decisao da pessoa, nenhum botao em destaque }
+  Check(Has('aprovar') and not C.View.Item(C.View.IndexOfId('aprovar')).MainButton and F.LockButton.Visible and (F.StepBar.Step(Ord(phApprove)).State = aistepbar.assCurrent), 'pergunta sem sugerir: ' + Card('aprovar'));
+  Shot('90_precisa_aprovar');
+  { nao precisa: libera e diz quem dispensou; da para voltar atras }
+  Press('aprovar', 0);
+  Check((F.Doc.DecisionLock = '') and not F.LockButton.Visible and Has('preparar') and (Pos('dispensada por Marcelo', Card('preparar')) > 0), 'dispensada: ' + Card('preparar'));
+  Press('preparar', 2); Check((C.EditingLabel <> '') and (F.Doc.DecisionLock <> ''), 'precisa, sim: volta a travar e pergunta quem');
+  C.CancelEdit; Pump; Check(Has('quemaprova'), 'sem lista, o cartao continua pedindo quem'); Press('quemaprova', 0);
+  Say('Carla Souza (carla@exemplo.com), Bruno Lima');
+  Check((Length(F.Doc.Approval.Rules.Approvers) = 2) and Has('pedido') and (Pos('carla@exemplo.com', Card('pedido')) > 0) and (Pos('Todos precisam aprovar', Card('pedido')) > 0), 'quem aprova: ' + Card('pedido'));
+  Shot('91_pedido');
+  { antes de enviar nao ha resposta; a fala nao libera }
+  F.OnDocSaveAs := @Saver.Pick; Press('pedido', 0); F.OnDocSaveAs := nil;
+  Check(FileExists(Saver.FileName) and Has('pedido'), 'o Word sai daqui, e nada foi marcado como enviado'); DeleteFile(Saver.FileName);
+  Press('pedido', 1); Check((Pos('Peço a sua aprovação da versão 1', Clipboard.AsText) > 0) and (F.Doc.Approval.RequestCount = 0), 'texto copiado: ' + Clipboard.AsText);
+  Press('pedido', 2);
+  Check(Has('aguarda') and (F.Doc.Approval.RequestCount = 1) and not C.WaitsPerson and F.LockButton.Visible and (Pos('Carla Souza, Bruno Lima', F.Doc.ApprovalLock) > 0), 'esperando: ' + Card('aguarda'));
+  Shot('92_aguardando');
+  { nada e produzido }
+  Check((PJPhase(F.Doc) = phApprove) and not (F.StepBar.Step(Ord(phProduce)).State in [aistepbar.assDone, aistepbar.assCurrent]), 'produzir continua fechado');
+  { a folha mostra a mesma espera }
+  F.StepBar.OnStep(F.StepBar, Ord(phDocument)); Pump;
+  Check(D.Side.Button(daInform).IsVisible and D.Side.Button(daRemind).IsVisible and (Pos('aguardando', LowerCase(D.Side.StateText + D.Side.BodyText)) > 0) and (Pos('Carla Souza', D.Side.ApprovalText) > 0) and (Pos('PA-01', D.Side.ApprovalText) > 0), 'situacao na folha: ' + D.Side.StateText + '/' + D.Side.ApprovalText);
+  Shot('93_folha_aguardando');
+  D.Side.Button(daRemind).Click; Pump; Check(Pos('Lembrete', Clipboard.AsText) = 1, 'lembrete: ' + Clipboard.AsText);
+  { palpite nao vale }
+  I := F.Doc.Conversation.Count; Say('acho que a Carla aprovou');
+  Check(Has('certeza') and (F.Doc.Approval.AnswerCount = 0) and (F.Doc.DecisionLock <> '') and (F.Doc.Conversation.Count = I + 2) and not F.Asker.Busy, 'palpite vira pergunta, sem IA: ' + Card('certeza'));
+  Shot('94_palpite'); Press('certeza', 1); Check(not Has('certeza') and (F.Doc.Approval.AnswerCount = 0) and Has('aguarda'), 'ainda nao: segue esperando');
+  { nome de fora }
+  Say('o Pedro aprovou'); Check(Has('desconhecido') and (Pos('Pedro', Card('desconhecido')) > 0) and (F.Doc.Approval.AnswerCount = 0), 'quem nao esta na lista: ' + Card('desconhecido'));
+  Press('desconhecido', 1); Check(Has('quem') and (Pos('Carla Souza / Bruno Lima', Card('quem')) > 0), 'pergunta quem: ' + Card('quem')); Press('quem', 2);
+  Check(Has('aguarda') and (F.Doc.Approval.AnswerCount = 0), 'cancelar nao grava');
+  { a resposta, com comprovante }
+  Say('a Carla aprovou ontem por whatsapp');
+  Check(Has('resposta') and (Pos('Carla Souza aprovou a versão 1, ontem, por mensagem', Card('resposta')) > 0) and (Pos('informado por Marcelo', Card('resposta')) > 0) and (F.Doc.Approval.AnswerCount = 0), 'confere antes de gravar: ' + Card('resposta'));
+  Shot('95_registro_assim');
+  Arq := GetTempDir(False) + 'comprovante.txt'; with TStringList.Create do try Text := 'ok'; SaveToFile(Arq); finally Free; end;
+  Saver.FileName := Arq; C.OnProof := @Saver.Proof; Press('resposta', 2); C.OnProof := nil; Check(Pos('comprovante.txt', Card('resposta')) > 0, 'comprovante: ' + Card('resposta'));
+  Press('resposta', 0);
+  Check((F.Doc.Approval.AnswerCount = 1) and (F.Doc.Approval.Answers[0].ProofHash <> '') and Has('aguarda') and (Pos('Aguardando a aprovação de Bruno Lima', F.Doc.DecisionLock) > 0), 'falta o Bruno: ' + F.Doc.DecisionLock);
+  { recusa pede motivo }
+  Say('o Bruno recusou'); Check(Pos('Escrever o motivo', Card('resposta')) > 0, 'sem motivo nao registra: ' + Card('resposta'));
+  Press('resposta', 0); Say('O alcance tem de ser 210 mm'); Press('resposta', 0);
+  Check(Has('recusa') and (Pos('210 mm', Card('recusa')) > 0) and (F.Doc.DecisionLock <> ''), 'recusa com o motivo: ' + Card('recusa'));
+  F.RefreshAll; Shot('96_recusa');
+  { salvar e abrir no meio }
+  S := ProjectToJSONText(F.Doc); ProjectFromJSONText(F.Doc, S); F.RefreshAll; C.Rebuild; Pump; Check(Has('recusa') and (ProjectToJSONText(F.Doc) = S), 'abre no mesmo ponto');
+  { a versao nova pede de novo, com o que mudou }
+  PJCorrectItem(F.Doc, 'sizes', 'Alcance de 210 mm', Why); F.Doc.Survey.SwapRequirement('RQ-01', 'Alcance de 210 mm a partir da base', Now); Ready;
+  Check(Has('pedido') and (Pos('versão 2', F.Doc.DecisionLock) > 0) and (Pos('O que mudou desde a versão 1', Card('pedido')) > 0), 'versao 2 volta: ' + Card('pedido'));
+  Shot('97_versao_2');
+  { regras: nada muda antes de Guardar }
+  Press('pedido', 3); Press('regras', 2); Press('regras', 3); Check((F.Doc.Approval.Rules.Quorum = 0) and (Pos('Basta um aprovar', Card('regras')) > 0), 'regras em rascunho: ' + Card('regras'));
+  Press('regras', 5); Say('x'); Check(C.EditingLabel <> '', 'prazo pede numero'); Say('3'); Shot('98_regras'); Press('regras', 0);
+  Check((F.Doc.Approval.Rules.Quorum = 1) and (F.Doc.Approval.Rules.Days = 3) and Has('pedido'), 'regras guardadas');
+  Press('pedido', 2);
+  { a pergunta do painel, sem escrever nada }
+  F.StepBar.OnStep(F.StepBar, Ord(phDocument)); Pump; D.Side.Button(daInform).Click; Pump;
+  Press('quem', 1); Press('oque', 0); Press('resposta', 0);
+  Check((F.Doc.DecisionLock = '') and Has('preparar') and (Pos('Versão 2 aprovada: Bruno Lima, informado por Marcelo', Card('preparar')) > 0) and not F.LockButton.Visible, 'aprovada, e diz de que forma: ' + Card('preparar'));
+  Shot('99_aprovada');
+  F.StepBar.OnStep(F.StepBar, Ord(phDocument)); Pump; Check(Pos('informado por Marcelo', D.Side.StateText) > 0, 'a etiqueta diz a forma: ' + D.Side.StateText);
+  Shot('99b_folha_aprovada');
+  { desfazer nao mexe em quem aprovou }
+  F.Doc.Undo; F.Doc.Redo; Check((F.Doc.Approval.AnswerCount = 3) and (F.Doc.DecisionLock = ''), 'desfazer nao apaga a resposta');
+  F.ShowChat; C.Rebuild; Pump; Press('preparar', 0); Check(F.Gantt.IsVisible or F.Asker.Busy, 'preparar leva as tarefas');
+  { no Tradicional nada disto aparece }
+  F.NewProject; Pump; Check((F.Doc.ApprovalLock = '') and not Has('aprovar') and (Trim(D.Side.ApprovalText) = ''), 'tradicional nao pergunta nada');
+  DeleteFile(Arq); Saver.Free;
 end;
 
 procedure TestDecisions;
@@ -1521,6 +1638,7 @@ begin
   TestReferences;
   TestConflicts;
   TestDocument;
+  TestApproval;
   TestChatLife;
   TestFeasibilityUI;
   TestDecisions;

@@ -55,6 +55,8 @@ type
     OnProjectFile: TPJWhere;
     OnChanged: TNotifyEvent;
     OnTalk, OnOrigin: TPJRefEvent;
+    { 'informar', 'lembrar' ou '' para o cartao da vez }
+    OnApproval: TPJRefEvent;
     OnSaveAs: TPJSaveAs;
     OnStatus: TPJRefEvent;
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
@@ -80,13 +82,13 @@ type
     property ReadOnly: Boolean read FReadOnly write SetReadOnly;
   end;
 
-  TPJDocAction = (daConfirm, daWriteAI, daWrite, daTexts, daPause, daCompare, daWord);
+  TPJDocAction = (daConfirm, daWriteAI, daWrite, daTexts, daPause, daInform, daRemind, daApproval, daCompare, daWord);
 
   TPJDocSide = class(TPanel)
   private
     FPanel: TPJDocPanel;
     FBox: TScrollBox;
-    FState, FText, FNote, FCheckTitle, FChecks, FHistTitle, FHist: TLabel;
+    FState, FText, FNote, FApprTitle, FAppr, FApprHist, FCheckTitle, FChecks, FHistTitle, FHist: TLabel;
     FButtons: array[TPJDocAction] of TSuiteButton;
     FLaying: Boolean;
     procedure Click(Sender: TObject);
@@ -104,11 +106,13 @@ type
     function NoteText: string;
     function ChecksText: string;
     function HistoryText: string;
+    { quem aprova, a situacao de cada um e o que ja aconteceu }
+    function ApprovalText: string;
   end;
 
 implementation
 
-uses aiconflictlog, aireferencelog, multiproject_refs, multiproject_projectdoc, multiproject_worddoc;
+uses aiconflictlog, aireferencelog, aiapprovallog, multiproject_approval, multiproject_refs, multiproject_projectdoc, multiproject_worddoc;
 
 const
   KEPT = 'O que já foi escrito está guardado.';
@@ -420,7 +424,7 @@ end;
 
 const
   CAPTIONS: array[TPJDocAction] of string = ('Está certo, confirmar', 'Escrever com a IA', 'Escrever sem a IA',
-    'Escrever os textos com a IA', 'Pausar', '', 'Salvar em Word');
+    'Escrever os textos com a IA', 'Pausar', 'Informar a resposta…', 'Lembrar', 'Cuidar da aprovação', '', 'Salvar em Word');
 
 constructor TPJDocSide.CreateFor(AOwner: TComponent; APanel: TPJDocPanel);
 var A: TPJDocAction;
@@ -441,6 +445,7 @@ begin
   FBox.Parent := Self; FBox.Align := alClient; FBox.BorderStyle := bsNone; FBox.Color := clSuiteCard;
   FBox.HorzScrollBar.Visible := False; FBox.VertScrollBar.Tracking := True;
   FState := Text(True, False); FText := Text(False, False); FNote := Text(False, True);
+  FApprTitle := Text(True, False); FAppr := Text(False, False); FApprHist := Text(False, True);
   FCheckTitle := Text(True, False); FChecks := Text(False, False);
   FHistTitle := Text(True, False); FHist := Text(False, True);
   Ask := TPJAskPanel.Create(Self); Ask.Parent := FBox; Ask.OnChange := @AskChanged;
@@ -448,7 +453,7 @@ begin
   begin
     FButtons[A] := TSuiteButton.Create(Self);
     FButtons[A].Parent := FBox; FButtons[A].Tag := Ord(A); FButtons[A].TabStop := True; FButtons[A].OnClick := @Click;
-    if A in [daConfirm, daWriteAI] then FButtons[A].SetLook(sbsSolid, clSuitePrimary) else FButtons[A].SetLook(sbsOutline, clSuitePrimary);
+    if A in [daConfirm, daWriteAI, daInform, daApproval] then FButtons[A].SetLook(sbsSolid, clSuitePrimary) else FButtons[A].SetLook(sbsOutline, clSuitePrimary);
   end;
 end;
 
@@ -465,6 +470,9 @@ begin
     daWrite: FPanel.Write(False);
     daTexts: FPanel.WriteTexts;
     daPause: FPanel.Pause;
+    daInform: if Assigned(FPanel.OnApproval) then FPanel.OnApproval(FPanel, 'informar');
+    daRemind: if Assigned(FPanel.OnApproval) then FPanel.OnApproval(FPanel, 'lembrar');
+    daApproval: if Assigned(FPanel.OnApproval) then FPanel.OnApproval(FPanel, '');
     daCompare: FPanel.Compare;
     daWord: FPanel.SaveWord;
   end;
@@ -518,7 +526,27 @@ begin
       if AI and (Length(PJMissingProse(P)) > 0) then Include(On_, daTexts);
     end;
   end
-  else FText.Caption := Format(PJT('Versão %d confirmada por %s.'), [V.Number, V.ConfirmedBy]);
+  else
+  begin
+    FText.Caption := Format(PJT('Versão %d confirmada por %s.'), [V.Number, V.ConfirmedBy]);
+    if P.ApprovalLock <> '' then FText.Caption := FText.Caption + LineEnding + P.ApprovalLock;
+    if (P.ApprovalLock <> '') and Free_ and (P.DecisionLock = P.ApprovalLock) then
+      if P.ApprovalStatus.State = aasWaiting then begin Include(On_, daInform); Include(On_, daRemind); end else Include(On_, daApproval);
+    { a etiqueta sai da aprovacao, e diz de que forma ela veio }
+    case P.ApprovalStatus.State of
+      aasWaiting: FState.Caption := Format(PJT('Versão %d: %s'), [V.Number, PJDocStateText(adsSent)]);
+      aasRejected: FState.Caption := Format(PJT('Versão %d: %s'), [V.Number, PJDocStateText(adsRejected)]);
+      aasApproved, aasWaived: if P.Mode = pmAssisted then FState.Caption := P.ApprovalText;
+    end;
+  end;
+  { enquanto ninguem escolheu, a secao nem aparece }
+  FApprTitle.Caption := ''; FAppr.Caption := ''; FApprHist.Caption := '';
+  if (P.Mode = pmAssisted) and not P.Approval.Empty then
+  begin
+    FApprTitle.Caption := PJT('Aprovação');
+    if P.Approval.Rules.Need = aanNeeded then FAppr.Caption := PJApproversText(P, Now) + LineEnding + PJRulesText(P.Approval.Rules);
+    FApprHist.Caption := PJApprovalHistory(P);
+  end;
   if FPanel.FReadOnly then FNote.Caption := PJT('Este arquivo é só para leitura.');
   if (P.Docs.Last >= 0) and not FPanel.Writing then
   begin
@@ -586,6 +614,7 @@ begin
     for A := Low(A) to High(A) do
       if FButtons[A].Visible then begin FButtons[A].SetBounds(X, Y, W, PJPx(34)); Inc(Y, PJPx(42)); end;
     Inc(Y, PJPx(4)); Put(FNote, 14);
+    Put(FApprTitle, 6); Put(FAppr, 8); Put(FApprHist, 14);
     Put(FCheckTitle, 6); Put(FChecks, 14); Put(FHistTitle, 6); Put(FHist, 14);
   finally
     Bmp.Free; FLaying := False;
@@ -615,6 +644,11 @@ end;
 function TPJDocSide.ChecksText: string;
 begin
   Result := FChecks.Caption;
+end;
+
+function TPJDocSide.ApprovalText: string;
+begin
+  Result := FAppr.Caption + LineEnding + FApprHist.Caption;
 end;
 
 function TPJDocSide.HistoryText: string;

@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aidocversions, aisha256, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aidocversions, aiapprovallog, aisha256, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang, multiproject_survey;
 
 const
@@ -201,6 +201,7 @@ type
     Survey: TAISurvey;             // o que ja sabemos e os requisitos (idem); ver multiproject_survey
     Conflicts: TAIConflictLog;     // o que nao combina (idem); ver multiproject_conflicts
     Docs: TAIDocLog;               // documentacao do projeto, por versao (idem); ver multiproject_projectdoc
+    Approval: TAIApprovalLog;      // quem aprova, pedidos e respostas; desfazer nao mexe nele (ver ApprovalLock)
     Refs: TAIReferenceLog;         // imagens e referencias mostradas (idem); ver multiproject_refs
     Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
@@ -340,6 +341,12 @@ type
     { a versao mais nova foi escrita com os registros de agora }
     function DocCurrent: Boolean;
     function DocumentLock: string;
+    { a aprovacao da versao confirmada mais nova da documentacao (MA08) }
+    function ApprovalStatus: TAIApprovalStatus;
+    { '' = dispensada ou aprovada; senao, o que falta para produzir }
+    function ApprovalLock: string;
+    { como ela foi aprovada ou dispensada, sempre com a forma; '' = ainda nao }
+    function ApprovalText: string;
     function AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
     function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
     function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
@@ -475,6 +482,7 @@ begin
   Refs := TAIReferenceLog.Create;
   Conflicts := TAIConflictLog.Create;
   Docs := TAIDocLog.Create;
+  Approval := TAIApprovalLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -495,6 +503,7 @@ begin
   Refs.Free;
   Conflicts.Free;
   Docs.Free;
+  Approval.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -531,6 +540,7 @@ begin
   Refs.Clear;
   Conflicts.Clear;
   Docs.Clear;
+  Approval.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -697,17 +707,22 @@ begin
 end;
 
 procedure TPJProject.RestoreSnapshot(const Snap: string);
-var Keep: Boolean; HighWater: Integer;
+var Keep: Boolean; HighWater: Integer; Given: TJSONObject;
 begin
   { a leitura recria o documento; o historico fica intacto e nao grava fotos.
     O contador de IDs nunca volta: um ID desfeito pode ja ter dado nome a um
-    arquivo (T-0008_peca.mcad) e nao pode ser entregue a outra tarefa. }
+    arquivo (T-0008_peca.mcad) e nao pode ser entregue a outra tarefa.
+    A aprovacao tambem nao volta: resposta de outra pessoa nao se desfaz, corrige-se
+    com outra resposta. }
   FHistory.Suspend;
   Keep := FModified;
   HighWater := NextNumber;
+  Given := Approval.ToJSON;
   try
     ProjectFromJSONText(Self, Snap);
+    Approval.LoadJSON(Given);
   finally
+    Given.Free;
     FHistory.Resume;
     FModified := Keep;
     if NextNumber < HighWater then NextNumber := HighWater;
@@ -2102,6 +2117,7 @@ begin
     if Result = '' then Result := SurveyLock;
     if Result = '' then Result := FeasibilityLock;
     if Result = '' then Result := DocumentLock;
+    if Result = '' then Result := ApprovalLock;
   end;
 end;
 
@@ -2163,6 +2179,57 @@ begin
   end;
   if Docs[Docs.Last].State = adsDraft then
     Result := Format(PJT('Falta você ler e confirmar a versão %d da documentação.'), [Docs[Docs.Last].Number]);
+end;
+
+function TPJProject.ApprovalStatus: TAIApprovalStatus;
+begin
+  if Docs.Last < 0 then Result := Approval.Status(0, '')
+  else Result := Approval.Status(Docs[Docs.Last].Number, Docs[Docs.Last].Print);
+end;
+
+function TPJProject.ApprovalLock: string;
+var S: TAIApprovalStatus; N: Integer;
+begin
+  Result := '';
+  { sem documentacao so passa o projeto que ja produzia antes dela existir }
+  if (Mode <> pmAssisted) or (Docs.Count = 0) then Exit;
+  S := ApprovalStatus; N := Docs[Docs.Last].Number;
+  case S.State of
+    aasUnset: Result := PJT('Falta dizer se este projeto precisa de aprovação.');
+    aasNoApprover: Result := PJT('Falta dizer quem aprova este projeto.');
+    aasNoRequest: Result := Format(PJT('Falta pedir a aprovação da versão %d.'), [N]);
+    aasExpired: Result := Format(PJT('A aprovação valia para a versão %d. Falta pedir a da versão %d.'), [S.Previous, N]);
+    aasWaiting: Result := Format(PJT('Aguardando a aprovação de %s. A produção começa depois.'), [AIApproverNames(S.Missing)]);
+    aasRejected:
+      if Approval.Answers[S.Blocking].Decision = aadChanges then
+        Result := Format(PJT('%s pediu mudança na versão %d'), [Approval.Answers[S.Blocking].Name, N]) + ': ' + Approval.Answers[S.Blocking].Reason
+      else Result := Format(PJT('%s recusou a versão %d'), [Approval.Answers[S.Blocking].Name, N]) + ': ' + Approval.Answers[S.Blocking].Reason;
+  end;
+end;
+
+function TPJProject.ApprovalText: string;
+var S: TAIApprovalStatus; I, K: Integer; T: string;
+begin
+  Result := '';
+  if (Mode <> pmAssisted) or (Docs.Count = 0) then Exit;
+  S := ApprovalStatus;
+  if S.State = aasWaived then
+  begin
+    for I := 0 to Approval.EventCount - 1 do
+      if (Approval.Events[I].Kind = 'need') and (Approval.Events[I].ToText = 'no') then Result := Format(PJT('Aprovação dispensada por %s.'), [Approval.Events[I].By]);
+    Exit;
+  end;
+  if S.State <> aasApproved then Exit;
+  if S.Carried then Exit(Format(PJT('A aprovação da versão %d continua valendo, pela regra do projeto.'), [S.Previous]));
+  T := '';
+  for K in S.Answers do
+  begin
+    if (K < 0) or (Approval.Answers[K].Decision <> aadApproved) then Continue;
+    if T <> '' then T := T + '; ';
+    if Approval.Answers[K].Form = aafDirect then T := T + Format(PJT('%s, no sistema'), [Approval.Answers[K].Name])
+    else T := T + Format(PJT('%s, informado por %s'), [Approval.Answers[K].Name, Approval.Answers[K].By]);
+  end;
+  Result := Format(PJT('Versão %d aprovada: %s.'), [Docs[Docs.Last].Number, T]);
 end;
 
 function TPJProject.ScopeText: string;

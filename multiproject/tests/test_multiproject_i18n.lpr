@@ -20,7 +20,7 @@ uses
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
-  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
+  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_approval, aiapprovallog, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -29,7 +29,7 @@ const
     'PostgreSQL: %s', 'MultiProject (*.mproj)|*.mproj', 'CNC Router', 'Laser', '•  rev. %s  •  %s',
     '- %s [local]', '[local]', 'Total %s');
   { a palavra e a mesma nos dois idiomas; o espanhol fica no limite abaixo }
-  SAME_WORDS: array[0..16] of string = ('en=Manual', 'en=Material', 'de=Material', 'de=Autor',
+  SAME_WORDS: array[0..17] of string = ('it=Motivo: "%s"', 'en=Manual', 'en=Material', 'de=Material', 'de=Autor',
     'it=Tipo', 'it=Nome', 'it=E-mail', 'it=IA', 'it=IA %s', 'it=--- IA (%s) ---', 'it=&IA',
     'it=Analista', 'fr=IA', 'it=Requisito', 'it=Motivo', 'it=Data', 'de=Version');
   SAME_WORDS_FR: array[0..3] of string = ('fr=IA %s', 'fr=--- IA (%s) ---', 'fr=&IA', 'fr=ou');
@@ -563,7 +563,8 @@ procedure PrepareProject; forward;
 
 { MA07: cartoes, folha, coluna da direita e versoes }
 procedure ScanDocument;
-var C: TPJChatPanel; D: TPJDocPanel; I: Integer; Why: string; Op: TAIFeasibilityOpinion; R: TAIReference;
+const WAYS: array[0..3] of string = ('por mensagem', 'por e-mail', 'por telefone', 'pessoalmente');
+var Rl: TAIApprovalRules; H, Back: TPJHeard; Dec: TAIApprovalDecision; Line: string; C: TPJChatPanel; D: TPJDocPanel; I: Integer; Why: string; Op: TAIFeasibilityOpinion; R: TAIReference;
 
   procedure Card(const What: string);
   var I, J: Integer; X: TAIChatItem;
@@ -581,11 +582,19 @@ var C: TPJChatPanel; D: TPJDocPanel; I: Integer; Why: string; Op: TAIFeasibility
     for I := 0 to D.View.PieceCount - 1 do CheckText('folha ' + What, D.View.PieceText(I));
     CheckText('folha ' + What, D.View.TalkText); CheckText('folha ' + What, D.View.OriginText);
     CheckText('coluna ' + What, D.Side.StateText); CheckText('coluna ' + What, D.Side.BodyText); CheckText('coluna ' + What, D.Side.NoteText);
-    CheckText('coluna ' + What, D.Side.ChecksText); CheckText('coluna ' + What, D.Side.HistoryText);
+    CheckText('coluna ' + What, D.Side.ChecksText); CheckText('coluna ' + What, D.Side.HistoryText); CheckText('coluna ' + What, D.Side.ApprovalText);
     CheckText('fase', F.StepBar.Step(1).Hint); CheckText('fase', F.StepBar.Step(3).Hint); CheckText('bloqueio', F.Doc.DecisionLock);
     ScanControl('documento ' + What, F);
     if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then Shot(LangName + '_documento_' + What);
   end;
+  procedure Press(const What: string; N: Integer);
+  begin
+    C.Rebuild; Check(C.View.IndexOfId(What) >= 0, LangName + ' apertar ' + What);
+    if C.View.IndexOfId(What) >= 0 then C.View.PressButton(C.View.IndexOfId(What), N);
+    Pump;
+  end;
+  procedure Say(const S: string);
+  begin C.Input.Text := S; C.Send; Pump; end;
   procedure Accept;
   begin
     Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := '~'; Op.Limits := '~'; Op.AssessedBy := '~'; Op.AcceptedBy := '~';
@@ -611,6 +620,32 @@ begin
   F.OnDocSaveAs := @Peek.SaveAs; D.SaveWord; F.OnDocSaveAs := nil; Sheet('salvo'); DeleteFile(Peek.Saved);
   C.Quote('~'); CheckText('citar', C.Input.Text); C.Input.Text := '';
   D.ReadOnly := True; Sheet('leitura'); D.ReadOnly := False;
+  { MA08: a aprovacao inteira, e a frase da resposta entendida de volta }
+  D.Confirm; Card('aprovar'); Press('aprovar', 0); Card('preparar'); Press('preparar', 2); Check(C.EditingLabel <> '', LangName + ' pergunta quem'); CheckText('campo', C.EditingLabel);
+  Say('~ (~@~); ~~'); Card('pedido'); Sheet('pedir');
+  Press('pedido', 3);
+  for I := 1 to 3 do begin Card('regras'); Press('regras', 2); Press('regras', 3); Press('regras', 4); end;
+  Press('regras', 5); CheckText('campo', C.EditingLabel); Say('3'); Card('regras'); Press('regras', 1); CheckText('campo', C.EditingLabel); C.CancelEdit; Press('regras', 0);
+  Rl := F.Doc.Approval.Rules; Rl.Quorum := 0; Check(PJSetApprovalRules(F.Doc, Rl, Why), LangName + ' regras: ' + Why);
+  CheckText('pedido', PJRequestText(F.Doc)); Press('pedido', 4); Card('largar'); Press('largar', 1); Press('pedido', 2); Card('aguarda'); Sheet('aguardando');
+  CheckText('lembrete', PJRequestText(F.Doc, True)); Press('aguarda', 5); Card('largar'); Press('largar', 1);
+  Press('aguarda', 0); Card('quem'); Press('quem', 0); Card('oque');
+  Press('oque', 1); CheckText('campo', C.EditingLabel); C.CancelEdit; Card('resposta'); Press('resposta', 1); CheckText('campo', C.EditingLabel); C.CancelEdit; Press('resposta', 2);
+  for Dec := Low(Dec) to High(Dec) do
+    for I := 0 to 2 do
+    begin
+      H := Default(TPJHeard); H.Kind := hkAnswer; H.Decision := Dec; H.Approver := F.Doc.Approval.Rules.Approvers[1].Id; H.Version := 2; H.At := Now - I;
+      H.Through := PJT(WAYS[Ord(Dec) + I mod 2]);
+      Line := PJAnswerLine(F.Doc, H, Now); CheckText('resposta', Line);
+      Back := PJHear(F.Doc, Line, Now);
+      Check((Back.Kind = hkAnswer) and (Back.Decision = Dec) and (Back.Approver = H.Approver) and (Back.Version = 2) and (Trunc(Back.At) = Trunc(H.At)) and (Back.Through = H.Through),
+        LangName + ' frase entendida de volta: ' + Line + Format(' (%d %d %d "%s")', [Ord(Back.Kind), Ord(Back.Decision), Back.Version, Back.Through]));
+    end;
+  C.Input.Text := 'acho que ~~ aprovou'; C.Send; Pump; Card('certeza'); Press('certeza', 1);
+  C.Input.Text := 'o Zé aprovou'; C.Send; Pump; Card('desconhecido'); Press('desconhecido', 1); Press('quem', 2);
+  H.Decision := aadChanges; H.Reason := '~'; H.At := Now; Check(PJRecordAnswer(F.Doc, H, Why), LangName + ' registra: ' + Why); Card('recusa'); Sheet('recusada');
+  H.Decision := aadApproved; H.Reason := ''; PJRecordAnswer(F.Doc, H, Why); H.Approver := F.Doc.Approval.Rules.Approvers[0].Id; PJRecordAnswer(F.Doc, H, Why);
+  Check(F.Doc.DecisionLock = '', LangName + ' aprovada: ' + F.Doc.DecisionLock); Card('preparar'); Sheet('aprovada');
 end;
 
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }

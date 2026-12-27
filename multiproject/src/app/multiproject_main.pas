@@ -131,6 +131,9 @@ type
     procedure PlaceChat;
     procedure DocWrite(AAI: Boolean);
     procedure DocRead(Sender: TObject);
+    procedure DocWord(Sender: TObject);
+    procedure DocApproval(Sender: TObject; const ARef: string);
+    procedure PrepareTasks(Sender: TObject);
     procedure DocRetry(Sender: TObject);
     procedure DocTalk(Sender: TObject; const ARef: string);
     procedure DocOrigin(Sender: TObject; const ARef: string);
@@ -654,6 +657,7 @@ begin
   DocPanel.OnTalk := @DocTalk; DocPanel.OnOrigin := @DocOrigin; DocPanel.OnStatus := @DocStatus;
   DocPanel.Side.Ask.OnConfigure := @ConfigureAIClick; DocPanel.Side.Ask.OnRetry := @DocRetry;
   Chat.OnWriteDoc := @DocWrite; Chat.OnReadDoc := @DocRead;
+  Chat.OnSaveWord := @DocWord; Chat.OnPrepare := @PrepareTasks; DocPanel.OnApproval := @DocApproval;
   AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
@@ -2933,6 +2937,30 @@ begin
   ShowDoc;
 end;
 
+procedure TMultiProjectForm.DocWord(Sender: TObject);
+begin
+  DocPanel.SaveWord;
+end;
+
+{ da folha para o cartao da aprovacao }
+procedure TMultiProjectForm.DocApproval(Sender: TObject; const ARef: string);
+begin
+  ChatTab := True; PlaceChat;
+  if ARef = 'informar' then Chat.InformApproval
+  else if ARef = 'lembrar' then Chat.RemindApproval
+  else Chat.GoToLock;
+end;
+
+{ aprovado ou dispensado: com IA, ela propoe as tarefas; sem, a pessoa insere }
+procedure TMultiProjectForm.PrepareTasks(Sender: TObject);
+var Spec: TPJAskSpec; Why: string;
+begin
+  ShowTasks;
+  if PJLoadAskSpec(Spec, Why) then begin GenerateAIClick(Sender); Exit; end;
+  ShowStep(1);
+  SetStatus(PJT('Insira as tarefas, ou configure a IA para ela propor.'));
+end;
+
 procedure TMultiProjectForm.DocRetry(Sender: TObject);
 begin
   DocPanel.WriteTexts;
@@ -3094,6 +3122,7 @@ begin
     case TPJPhase(AStep) of
       phUnderstand: if StepBar.Step(AStep).State = assDone then ShowStep(0) else ShowChat;
       phDocument: if Doc.Docs.Count > 0 then ShowDoc else begin ShowChat; Chat.GoToLock; end;
+      phApprove: begin ShowChat; Chat.GoToLock; end;
       phProduce: ShowStep(5);
       phReady: ShowStep(6);
     end
