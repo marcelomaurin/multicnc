@@ -1,6 +1,7 @@
 # TAREFA: MakeRouter (projeto e usinagem de madeira na CNC Router)
 
 - **Aberta em:** 08/10/2026
+- **Tarefas atuais:** [tarefas/README.md](tarefas/README.md) (27/12/2026). Este arquivo é histórico: as fases 0, 1, 3, 4 e 5 estão prontas, apesar das caixas abaixo.
 - **Estado:** em implementação (08/10). As decisões D1 a D6 seguiram as propostas da tabela
   abaixo (o Marcelo pediu a implementação sem alterá-las).
 - **Tela provisória (08/10):** `src/app/makerouter_main.pas` (padrão da suíte, 6 etapas só

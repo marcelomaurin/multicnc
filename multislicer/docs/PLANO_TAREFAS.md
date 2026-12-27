@@ -1,5 +1,7 @@
 # MultiSlicer - Plano de etapas e tarefas
 
+**Tarefas atuais:** [tarefas/README.md](tarefas/README.md) (27/12/2026).
+
 Base: [REQUISITOS.md](REQUISITOS.md). Referencia funcional: UltiMaker Cura.
 Objetivo: posicionar a peca na mesa, ajustar temperatura e filamento, posicionar
 as hastes de apoio, gerar e salvar o G-code e despachar para o MultiCNC imprimir.

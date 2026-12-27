@@ -1,7 +1,7 @@
 # Plano de implementação — Fragmentação de modelos 3D no MultiSlicer
 
 - Data: 17/10/2026
-- Status: **especificação; recurso ainda não implementado**
+- Status: **primeira versão no código, sem teste**; o que falta está em [tarefas](tarefas/README.md), SL2 e SL3
 - Branch: `fila`
 - Aplicação: MultiSlicer, etapa 2 Modelo
 - Prioridade: P1 — peça maior que volume útil da impressora

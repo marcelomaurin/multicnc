@@ -71,6 +71,8 @@ potencia, saida, setas de ordem), com o visual da suite
 
 ## Falta / ideias
 
+Tarefas detalhadas: [tarefas/README.md](tarefas/README.md) (27/12/2026).
+
 - Teste fim a fim na maquina real (ou no SimuCNC em modo laser via TCP):
   LaserArt -> Enviar ao MultiCNC -> conectar -> Start.
 - Imagem ignora rotacao (o app avisa). Pode ser implementado reamostrando
