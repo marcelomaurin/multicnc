@@ -766,7 +766,7 @@ end;
 
 { levantamento na conversa: anotar, corrigir, trocar, estimar e confirmar }
 procedure TestSurveyUI;
-var A: TSurveyAnswer; I: Integer; U: string;
+var A: TSurveyAnswer; I: Integer; U: string; Key: Word;
 
   procedure Say(const AText, AJson: string);
   begin
@@ -797,7 +797,24 @@ begin
       '{"item":"sizes","state":"answered","value":"200 mm","quote":"200 mm de alcance"}],"requirements":[{"text":"Alcança 200 mm","item":"sizes"}],"asking":["users"],"quick_replies":["Só eu"]');
     Check(Pos('200 mm', ItemText('an-sizes')) > 0, 'a linha anotada aparece: ' + ItemText('an-sizes'));
     Check((F.Chat.QuickCaption(0) = 'Só eu') and (F.Chat.QuickCaption(1) = 'Não sei'), 'respostas prontas e a saida');
+    Check(F.Known.Visible and not F.Pages.Visible and (F.Known.CountText = '2 de 22') and not F.Known.SeeButton.Enabled, 'painel do que ja sabemos: ' + F.Known.CountText);
+    Check(Pos('Faltam 20', F.Known.HelpText) = 1, 'diz quantos faltam: ' + F.Known.HelpText);
+    Check((F.Known.List.RowCount = 27) and (F.Known.List.RowText(1) = 'Para que serve' + LineEnding + 'Pegar tampinhas') and
+      (F.Known.List.RowText(2) = 'Quem usa' + LineEnding + 'Perguntando agora') and F.Known.List.Lit('purpose'), 'linhas, a pergunta da vez e o recem-anotado aceso');
     Shot('40_anotado');
+    { pelo teclado: assunto respondido abre a resposta, com a origem }
+    Key := VK_F6; F.Chat.Input.SetFocus; F.OnKeyDown(F, Key, []);
+    Check(F.ActiveControl = F.Known.List, 'F6 chega na lista');
+    F.Known.List.OnItem(F.Known.List, 'sizes'); Pump;
+    Check(Pos('200 mm', ItemText('assunto')) > 0, 'clicar num assunto abre a resposta: ' + ItemText('assunto'));
+    Shot('44_assunto');
+    Press('assunto', 1);
+    Check(F.Chat.View.ScrollY <= 200, 'de onde veio rola ate a fala');
+    F.Known.List.OnItem(F.Known.List, 'users');
+    Check(Pos('Sem resposta', ItemText('assunto')) > 0, 'assunto aberto');
+    Press('assunto', 1);
+    Check(F.Chat.Editing = 'users', 'escrever a propria resposta, sem IA');
+    F.Chat.CancelEdit;
     { corrigir ali mesmo, sem perder o rascunho }
     F.Chat.Input.Text := 'rascunho';
     F.Chat.View.OnLink(F.Chat.View, F.Chat.View.IndexOfId('an-sizes'));
@@ -832,6 +849,8 @@ begin
     Check((Pos('Confira se entendi', ItemText('entendimento')) > 0) and (Pos('estimativa: tampinha', ItemText('entendimento')) > 0), 'o resumo mostra tudo e destaca a estimativa');
     Check(F.Doc.SurveyLock <> '', 'ainda parado ate a pessoa confirmar');
     Shot('43_entendimento');
+    Check(F.Known.SeeButton.Enabled and (F.Known.CountText = '22 de 22'), 'ver o entendimento acende');
+    F.Known.SeeButton.Click; Pump;
     Press('entendimento', 0);
     Check(F.Doc.Survey.Confirmed and (F.Doc.ObjectiveShort = 'Pegar tampinhas') and (F.OShort.Text = 'Pegar tampinhas'), 'esta certo fecha e escreve o objetivo');
     Check(Pos('viabilidade', ItemText('fechado')) > 0, 'diz o proximo passo: ' + ItemText('fechado'));

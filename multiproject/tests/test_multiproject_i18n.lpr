@@ -573,6 +573,7 @@ var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string;
       for J := 0 to High(X.Buttons) do CheckText('conversa ' + What, X.Buttons[J]);
     end;
     CheckText('conversa ' + What, C.View.NewText);
+    if F.Known.Visible then for I := 0 to F.Known.List.RowCount - 1 do CheckText('o que ja sabemos', F.Known.List.RowText(I));
     ScanControl('conversa ' + What, F);
     for I := 0 to F.StepBar.Count - 1 do
     begin
@@ -609,7 +610,10 @@ begin
   for I := 1 to 3 do
   begin
     C.Input.Text := '~'; C.Send; One('levantamento' + IntToStr(I));
-    if I = 1 then begin C.EditItem('sizes'); One('corrigir'); C.CancelEdit; end;
+    if I = 1 then
+    begin
+      C.ShowTopic('users'); One('assunto_aberto'); C.ShowTopic('sizes'); One('assunto');
+      C.EditItem('sizes'); One('corrigir'); C.CancelEdit; end;
   end;
   Check(C.View.IndexOfId('entendimento') >= 0, LangName + ' resumo do entendimento');
   CheckText('bloqueio', F.Doc.DecisionLock);

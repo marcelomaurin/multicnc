@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, multiproject_known, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -133,6 +133,8 @@ type
     procedure PhaseClick(Sender: TObject; AStep: Integer);
     procedure ChatChanged(Sender: TObject);
     procedure SplitterMoved(Sender: TObject);
+    procedure KnownItem(Sender: TObject; const AItem: string);
+    procedure KnownSee(Sender: TObject);
     function Consent(const ATitle, AText: string): Boolean;
     function Typing: Boolean;
     procedure DecisionSelect(Sender: TObject);
@@ -262,6 +264,7 @@ type
     ChatDot: TPJDot;
     StepBar: TAIStepBar;
     RightPanel, TabStrip: TPanel;
+    Known: TPJKnownPanel;          // o que ja sabemos, com a conversa no centro
     RightSplitter: TSplitter;
     Doc: TPJProject;
     Sched: TPJSchedule;
@@ -611,6 +614,9 @@ begin
   { a conversa calcula as proprias medidas: entra depois do ajuste }
   Chat := TPJChatPanel.CreateFor(Self, Doc, Asker);
   Chat.Visible := False; Chat.Parent := RightPanel; Chat.Align := alClient;
+  Known := TPJKnownPanel.CreateFor(Self, Doc);
+  Known.Visible := False; Known.Parent := RightPanel; Known.Align := alClient;
+  Known.List.OnItem := @KnownItem; Known.OnUnderstanding := @KnownSee;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
   Network.BoxWidth := PJPx(Network.BoxWidth); Network.BoxHeight := PJPx(Network.BoxHeight);
@@ -1516,7 +1522,7 @@ begin
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
   AskPanel.Relabel;
-  if Chat <> nil then begin Chat.Relabel; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; RefreshPhase; end;
   AskBusy(nil);
   for I := 0 to PAGE_TASK do ReflowPage(I);
 end;
@@ -2546,6 +2552,7 @@ var C: TWinControl; K: Integer;
   function FirstField: TWinControl;
   var L: TFPList; I: Integer;
   begin
+    if Known.Visible then Exit(Known.List);
     Result := nil;
     L := TFPList.Create;
     try
@@ -2707,6 +2714,7 @@ begin
   else Chat.ReadOnlyReason := '';
   if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
   Chat.ProjectOpened;
+  Known.ProjectOpened;
   PlaceChat;
 end;
 
@@ -2757,7 +2765,8 @@ begin
   Board.Visible := not Center and (CurrentView = VIEW_BOARD);
   Team.Visible := not Center and (CurrentView = VIEW_TEAM);
   TabStrip.Visible := Assisted and not Center;
-  Pages.Visible := not Assisted or Center or not ChatTab;
+  Known.Visible := Center;
+  Pages.Visible := not Assisted or (not Center and not ChatTab);
   Chat.Visible := Center or (Assisted and ChatTab);
   RightSplitter.Visible := Assisted;
   if Assisted then RightSplitter.Left := RightPanel.Left - 1 else RightPanel.Width := PJPx(336);
@@ -2780,6 +2789,16 @@ begin
   if ChatTab then Chat.FocusInput;
 end;
 
+procedure TMultiProjectForm.KnownItem(Sender: TObject; const AItem: string);
+begin
+  Chat.ShowTopic(AItem);
+end;
+
+procedure TMultiProjectForm.KnownSee(Sender: TObject);
+begin
+  Chat.ShowUnderstanding;
+end;
+
 procedure TMultiProjectForm.SplitterMoved(Sender: TObject);
 begin
   PJSetLocalInt('LarguraDaConversa', MulDiv(RightPanel.Width, 100, PJPx(100)));
@@ -2797,6 +2816,7 @@ begin
   end;
   if StepBar.Count = 0 then
     for Ph := Low(Ph) to High(Ph) do StepBar.Add('', assFuture);
+  if Known.Visible then Known.Rebuild;
   for Ph := Low(Ph) to High(Ph) do
   begin
     Info := PJPhaseInfo(Doc, Ph);

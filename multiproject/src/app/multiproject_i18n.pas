@@ -13836,7 +13836,7 @@ const
     (S: (
       '%d de %d',
       '%d of %d',
-      '%d de un total de %d',
+      '%d / %d',
       '%d di %d',
       '%d sur %d',
       '%d von %d',

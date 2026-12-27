@@ -39,6 +39,8 @@ type
     FObjectiveUsed, FDoubtsUsed: Boolean;
     FWaiting: TPJSurveyUpdates;     // anotacoes que esperam o sim
     FContext: string;               // falas e assuntos que foram com o pedido
+    FTopic: string;                 // assunto aberto pelo painel
+    FShowAll: Boolean;              // resumo pedido, mesmo ja confirmado
     FEditing, FDraft: string;       // assunto sendo corrigido e o rascunho guardado
     FEditLabel: TLabel;
     FPending: string;               // enviada, sem resposta ainda
@@ -61,6 +63,7 @@ type
     procedure Finish(AOk: Boolean; const AReply: TPJAnalystReply; const AReason: string);
     procedure DecideUpdate(AIndex: Integer; AUse: Boolean);
     procedure ConfirmClick;
+    procedure ShowSource(const AItem: string);
     function UnderstandingText: string;
     procedure UseObjective;
     procedure UseDoubts;
@@ -90,6 +93,10 @@ type
     { escrever ou corrigir a resposta de um assunto, no proprio campo }
     procedure EditItem(const AItem: string);
     procedure CancelEdit;
+    { leva a conversa para um assunto: cartao com o que da para fazer }
+    procedure ShowTopic(const AItem: string);
+    { mostra o resumo do que foi entendido }
+    procedure ShowUnderstanding;
     { resposta do analista com propostas, sem acrescentar fala }
     procedure ShowReply(const AReply: TPJAnalystReply);
     { a vez e da pessoa }
@@ -481,16 +488,29 @@ begin
   else if FResume <> '' then Add(AIChatItem(cikNote, 'volta', FResume));
   { tudo respondido: a pessoa confere e fecha }
   if (FDoc.Mode = pmAssisted) and (FPending = '') and (Length(FWaiting) = 0) then
-    if FDoc.Survey.Complete and not FDoc.Survey.Confirmed then
+    if FDoc.Survey.Complete and (not FDoc.Survey.Confirmed or FShowAll) then
     begin
       M := AIChatItem(cikCard, 'entendimento', UnderstandingText);
       M.Title := PJT('Não tenho mais dúvidas. Confira se entendi:'); M.Accent := clSuitePrimary;
-      if FDoc.Survey.Version > 0 then M.Badge := PJT('Mudou depois da última confirmação');
-      if FReadOnlyReason = '' then begin M.Buttons := [PJT('Está certo'), PJT('Quero corrigir')]; M.MainButton := True; end;
+      if (FDoc.Survey.Version > 0) and not FDoc.Survey.Confirmed then M.Badge := PJT('Mudou depois da última confirmação');
+      if FDoc.Survey.Confirmed then M.Title := PJT('Entendimento confirmado.')
+      else if FReadOnlyReason = '' then begin M.Buttons := [PJT('Está certo'), PJT('Quero corrigir')]; M.MainButton := True; end;
       Add(M);
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.') + ' ' + FDoc.FeasibilityLock));
+  if FDoc.Survey.IndexOf(FTopic) >= 0 then
+  begin
+    I := FDoc.Survey.IndexOf(FTopic);
+    if FDoc.Survey.Resolved(I) then S := AnswerText(FDoc.Survey[I]) else S := PJT('Sem resposta ainda.');
+    M := AIChatItem(cikCard, 'assunto', S);
+    M.Title := PJTopicText(FDoc.Survey[I]); M.Accent := clSuitePrimary;
+    if FReadOnlyReason = '' then
+      if FDoc.Survey.Resolved(I) then M.Buttons := [PJT('Mudar'), PJT('De onde veio')]
+      else begin M.Buttons := [PJT('Perguntar ao analista'), PJT('Escrever a resposta')]; M.MainButton := True; end
+    else if FDoc.Survey.Resolved(I) then M.Buttons := [PJT('De onde veio')];
+    Add(M);
+  end;
   if FNeedConfig then
   begin
     M := AIChatItem(cikCard, 'config', PJT('As mensagens, o objetivo e as dúvidas do projeto são enviados ao provedor que você escolher. Nenhum arquivo é enviado. Sem IA, o projeto continua pelas etapas.'));
@@ -577,7 +597,7 @@ procedure TPJChatPanel.ProjectOpened;
 begin
   FReply := Default(TPJAnalystReply); FObjectiveUsed := False; FDoubtsUsed := False;
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
-  FWaiting := nil; FEditing := ''; FDraft := '';
+  FWaiting := nil; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
   Input.Clear;
   FState.Clear;
   if (FDoc.Mode = pmAssisted) and (FDoc.Conversation.Count > 0) then
@@ -637,7 +657,7 @@ begin
     View.ScrollToEnd;
     Exit;
   end;
-  FPending := Trim(Input.Text);
+  FPending := Trim(Input.Text); FTopic := ''; FShowAll := False;
   FResume := '';
   Input.Clear;
   Go;
@@ -748,6 +768,19 @@ begin
   case Id of
     'objetivo': UseObjective;
     'duvidas': UseDoubts;
+    'assunto':
+      begin
+        I := FDoc.Survey.IndexOf(FTopic);
+        if I < 0 then Exit;
+        if S = PJT('De onde veio') then ShowSource(FTopic)
+        else if S = PJT('Perguntar ao analista') then
+        begin
+          S := Format(PJT('Vamos falar de: %s'), [PJTopicText(FDoc.Survey[I])]);
+          if Trim(Input.Text) <> '' then S := S + '. ' + Input.Text;
+          FTopic := ''; Input.Text := S; Send;
+        end
+        else EditItem(FTopic);
+      end;
     'entendimento':
       if AButton = 0 then ConfirmClick
       else begin FState.Note('Clique em Corrigir ao lado da resposta, ou escreva aqui o que mudar.'); FocusInput; end;
@@ -780,12 +813,41 @@ begin
   if View.Item(AItem).Id = 'antes' then begin Inc(FShown, 5 * PAGE); Rebuild; end;
 end;
 
+procedure TPJChatPanel.ShowTopic(const AItem: string);
+begin
+  if FEditing <> '' then CancelEdit;
+  FTopic := AItem;
+  Rebuild;
+  if View.IndexOfId('assunto') >= 0 then View.ScrollToItem(View.IndexOfId('assunto'));
+end;
+
+procedure TPJChatPanel.ShowUnderstanding;
+begin
+  FShowAll := True; FTopic := '';
+  Rebuild;
+  if View.IndexOfId('entendimento') >= 0 then View.ScrollToItem(View.IndexOfId('entendimento'));
+end;
+
+{ rola ate a fala que sustenta a resposta }
+procedure TPJChatPanel.ShowSource(const AItem: string);
+var K, N: Integer;
+begin
+  K := FDoc.Survey.IndexOf(AItem);
+  if K < 0 then Exit;
+  N := PJFindQuote(FDoc, FDoc.Survey[K].Quote);
+  if N < 0 then N := FDoc.Survey[K].Turn;
+  if N < 0 then Exit;
+  if FDoc.Conversation.Count - N > FShown then begin FShown := FDoc.Conversation.Count - N + 5; Rebuild; end;
+  if View.IndexOfId('f' + IntToStr(N)) >= 0 then View.ScrollToItem(View.IndexOfId('f' + IntToStr(N)));
+end;
+
 procedure TPJChatPanel.EditItem(const AItem: string);
 var K: Integer;
 begin
   K := FDoc.Survey.IndexOf(AItem);
   if (K < 0) or (FReadOnlyReason <> '') then Exit;
   if FEditing = '' then FDraft := Input.Text;
+  FTopic := '';
   FEditing := FDoc.Survey[K].Id;
   Input.Text := FDoc.Survey[K].Value;
   Rebuild;
@@ -816,6 +878,7 @@ end;
 procedure TPJChatPanel.ConfirmClick;
 var Err: string;
 begin
+  FShowAll := False;
   if not PJConfirmUnderstanding(FDoc, Err) then FState.Note(Err);
   Rebuild;
   View.ScrollToEnd;

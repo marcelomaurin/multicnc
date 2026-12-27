@@ -1,6 +1,6 @@
 # MA03: levantamento completo
 
-> **Situação em 27/12/2026.** Parte 1 enviada: `TAISurvey` (CHATGPT), `src/core/multiproject_survey.pas`, contrato v2 em `src/integration/multiproject_analyst.pas`, bloqueio (`SurveyLock`, dentro de `DecisionLock`), gravação no `.mproj` e a conversa inteira (Anotado/Corrigir, troca, valor sugerido, três saídas, resumo e "Está certo"). **Falta a parte 2:** o painel "O que já sabemos" à direita (com Mudar, De onde veio e Ver o entendimento), as capturas e a entrega. Os textos do painel já estão nos 11 idiomas.
+> **Entregue em 27/12/2026:** [entrega](entregas/MA03/ENTREGA.md).
 
 **1. Contexto.** É a fase Entender. Hoje o analista ajuda a escrever o objetivo e, com a viabilidade aceita, o programa já deixa gerar tarefas. O usuário corrigiu isso: **o analista não chama ninguém e não faz nada enquanto não estiver tudo definido.** A MA04, a MA05, a MA06 e a MA07 usam o que esta tarefa guarda.
 
