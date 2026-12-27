@@ -20,6 +20,7 @@ Peças paramétricas completas: esboço, extrusão, revolução, varredura, loft
 | [CAD3](CAD3_COTAS_E_TOLERANCIAS.md) | Cotas da peça, tolerâncias e acabamento | CAD1 |
 | [CAD4](CAD4_PDF_E_CONFERENCIA.md) | PDF em escala e conferência final | CAD2, CAD3 |
 | [CAD5](CAD5_VISTA_DA_PECA.md) | O que falta na vista 3D e no esboço | CAD0 |
+| [CAD6](CAD6_AGENTE_DO_MULTIPROJECT.md) | O MultiCAD faz a peça pedida pelo MultiProject | CAD5 |
 
 Uma por vez, nesta ordem. **Liberado em 27/12/2026**, ao mesmo tempo que o SimuCNC, que é de outra IA. CAD0, CAD1 e CAD2 foram revisadas em 27/12/2026. CAD1 e CAD2 estão **aceitas**. **Falta o teste que para no Linux**, descrito no começo de [REVISAO.md](entregas/CAD2/revisao_claude/REVISAO.md); **depois siga direto para a CAD3**, sem esperar a revisão.
 

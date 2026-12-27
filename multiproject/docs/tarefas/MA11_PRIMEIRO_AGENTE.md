@@ -1,5 +1,7 @@
 # MA11: primeiro agente, MultiCAD
 
+> Lado do MultiProject entregue em 27/12/2026: [entrega](entregas/MA11/ENTREGA.md). O lado do MultiCAD é a ficha [CAD6](../../../multicad/docs/tarefas/CAD6_AGENTE_DO_MULTIPROJECT.md).
+
 **1. Contexto.** Até aqui o MultiProject conversa e documenta. Agora um programa executa uma ficha de verdade. O MultiCAD foi o exemplo dado pelo usuário e já tem criação de peça por IA, documento paramétrico e leitura da tarefa.
 
 **2. Finalidade.** Provar o ciclo inteiro com um agente antes de levar aos outros dez.

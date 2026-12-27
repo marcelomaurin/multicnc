@@ -368,6 +368,10 @@ recurso fica com aviso e não é apagado.
 O MultiProject registra ali os artefatos que vincula (D2). Ele não usa as etapas do workspace
 como cronograma, mas atualiza o estado delas pelo estado agregado das tarefas de cada grupo.
 
+### O programa faz a tarefa (MA11)
+
+`multisuite_agentmsg` troca as mensagens; `multiproject_records` procura a resposta nos registros; `multiproject_agents` (`TPJAgentDesk`) guarda os trabalhos, confere o resultado e aceita; `multiproject_agentcards` mostra na conversa e olha a pasta a cada segundo enquanto há trabalho. O que se sabe de um trabalho é refeito lendo a pasta `<artefato>.agent`: no `.mproj` fica só o aceite, em `agent_result` da tarefa. Formato: `docs/MENSAGENS_ENTRE_PROGRAMAS.md`, na raiz.
+
 ## Contrato do plano da IA
 
 A IA devolve **somente** JSON neste esquema. O parser (`TPJAIPlanContract.ParsePlan`) é

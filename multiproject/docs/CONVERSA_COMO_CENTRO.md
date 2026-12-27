@@ -92,7 +92,7 @@ A conversa continua até não restar pergunta. Só então vêm as tarefas, o des
 | Dúvidas, bloqueio, viabilidade, revisão em cascata, cópia da versão anterior | Prontas, ainda em telas separadas |
 | Dúvida na produção: parar, responder, conferir atividade por atividade, subir a revisão e continuar | Pronto, com a dúvida registrada à mão no MultiProject |
 | Repactuar cada atividade (especificação, prazo, custo, recurso) dentro da revisão, com o antes e o depois | Pronto (MA10), sem ensaio com IA real |
-| Agente levantar a dúvida enquanto faz o artefato, com o MultiProject respondendo o que já sabe | Falta; depende do primeiro agente (CV5) |
+| Agente levantar a dúvida enquanto faz o artefato, com o MultiProject respondendo o que já sabe | Pronto no MultiProject (MA11), testado com um agente de mentira; falta o lado do MultiCAD (CAD6) |
 | Documentação completa do projeto e aprovação por outra pessoa | Falta |
 | **Diferença a corrigir:** hoje, com a viabilidade aceita e sem dúvida aberta, já dá para gerar tarefas, mesmo sem o levantamento completo | A corrigir na CV1 |
 

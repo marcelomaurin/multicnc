@@ -613,4 +613,5 @@ Pendências da fase 7 (levantadas em 26/10):
 - **MA07 entregue em 27/12/2026** (documentação com versões, texto da IA conferido, Word): [entrega](tarefas/entregas/MA07/ENTREGA.md).
 - **MA08 entregue em 27/12/2026** (aprovação opcional: pedido, espera, resposta informada, regras): [entrega](tarefas/entregas/MA08/ENTREGA.md).
 - **MA09 entregue em 27/12/2026** (lista com requisitos, ficha de 14 partes escrita uma por vez e conferida, exemplo do motor DC): [entrega](tarefas/entregas/MA09/ENTREGA.md).
-- **MA10 entregue em 27/12/2026** (revisão uma atividade por vez, com antes e depois, rascunho até aprovar, quem paga para refazer): [entrega](tarefas/entregas/MA10/ENTREGA.md). Próxima: MA11.
+- **MA10 entregue em 27/12/2026** (revisão uma atividade por vez, com antes e depois, rascunho até aprovar, quem paga para refazer): [entrega](tarefas/entregas/MA10/ENTREGA.md).
+- **MA11 entregue em 27/12/2026, lado do MultiProject** (pedir a peça ao MultiCAD, andamento, pergunta, resultado e aceite; o MultiCAD responde com a CAD6): [entrega](tarefas/entregas/MA11/ENTREGA.md). Próxima: MA12.
