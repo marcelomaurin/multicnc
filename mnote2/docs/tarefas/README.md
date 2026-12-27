@@ -35,7 +35,8 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 | [FW2](FW2_SIMULAR.md) | Rodar na placa simulada com um clique | FW1 |
 | [FW3](FW3_ESCREVER_COM_IA.md) | A IA escreve e corrige, com os pinos conferidos | FW1 |
 | [FW4](FW4_GRAVAR.md) | Gravar na placa com segurança | M3 |
-| [FW6](FW6_ANALISE_SERIAL.md) | Analisar a conversa serial da placa | FW2; a parte real, FW4 e S1 |
+| [PF7](../../../multiphysics/docs/tarefas/PF7_COMUNICACAO_EMULADA.md) | O MultiPhysics emula a comunicação a partir do firmware | FW2 |
+| [FW6](FW6_ANALISE_SERIAL.md) | Analisar a conversa serial da placa | PF7; a parte real, FW4 e S1 |
 | [FW5](FW5_AGENTE.md) | O MNote2 executa a ficha do MultiProject | FW1 a FW4, FW6 e MA11 do MultiProject |
 
 ## Regras

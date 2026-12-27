@@ -26,7 +26,14 @@
 | Reinício no meio | "A placa reiniciou aos 12,4 s: a mensagem de partida apareceu de novo" |
 | Ocupação da linha | "88% da capacidade a 9600. Pode atrasar" |
 
-**Três origens, a mesma tela:** simulação no MultiPhysics (primeira a fazer, sem risco), placa real pelo SSC, e arquivo gravado antes.
+**Três origens, a mesma tela:** emulação no MultiPhysics, com o firmware de verdade (primeira a fazer, sem risco; ver a [PF7](../../../multiphysics/docs/tarefas/PF7_COMUNICACAO_EMULADA.md)), placa real pelo SSC, e arquivo gravado antes.
+
+**O resultado serve para validar** (decisão do usuário em 27/12/2026). A conferência grava `<projeto>.serial-result.json`: roteiro, SHA-256 da imagem do firmware, origem (emulação ou placa real), mensagens, problemas e cada critério da ficha com "passou", "não passou" ou "não verificado".
+
+- Emulação e placa real são **duas provas diferentes**, e a tela mostra as duas: "Emulação: passou. Placa: ainda não testada".
+- Critério marcado na ficha como "conferir na placa" só fica cumprido com a placa real.
+- O firmware mudou: o resultado antigo fica vencido, e não some.
+- O MultiProject usa esse arquivo como evidência, com a conversa anexada. Não passou: abre uma dúvida.
 
 **Roteiro de teste:** enviar, esperar, conferir. Roda na simulação sozinho; na placa real, só com clique e com cada envio à vista.
 
@@ -59,6 +66,7 @@
 - trocar a velocidade para 115200 gera o aviso certo;
 - mensagem cortada em pedaços de 1 byte dá o mesmo resultado que inteira;
 - uma captura de 100 mil mensagens rola sem travar;
+- um resultado gravado com outra imagem aparece como vencido;
 - nenhum teste abre porta de verdade.
 
 **13. Parar e perguntar.** Protocolo binário ou de rede industrial: fica para outra ficha.

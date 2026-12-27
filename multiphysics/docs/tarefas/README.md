@@ -28,6 +28,8 @@ Programa instalado, Lazarus/Free Pascal, montado em código (`src/app/multiphysi
 | [PF4](PF4_CONTRATO_MULTIPROJECT.md) Pedido e resposta do MultiProject | Simular a pedido, com resultado rastreável | PF3 |
 | [PF6](PF6_AGENTE_LOCAL.md) Agente local | O MultiPhysics executa uma ficha | PF4 e a MA11 do MultiProject |
 
+A [PF7](PF7_COMUNICACAO_EMULADA.md), que emula a comunicação serial a partir do firmware, é feita junto com o projeto do MNote2.
+
 Uma por vez. A PF5 vem antes da PF3 porque o usuário escolheu o **braço robótico** como primeira referência: o braço do projeto Doctor, descrito em `projects/samples/robo/01_braco_doctor/README.md`. Ele pediu para fazer esse exemplo só depois das pendências atuais: a PF5 constrói a capacidade e não começa o projeto do braço.
 
 ## Regras
