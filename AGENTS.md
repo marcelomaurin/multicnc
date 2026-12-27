@@ -31,7 +31,7 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 - **Claude:** `multiproject/`, a documentação das tarefas (`*/docs/tarefas/`, `docs/REVISAO_DAS_TAREFAS.md`), este arquivo e a revisão das entregas.
 - **Outro agente:** o código de todos os outros programas (`multiphysics/`, `multicad/`, `multiassembly/`, `makerouter/`, `routerart/`, `routerpcb/`, `laserart/`, `laserpcb/`, `makepcb/`, `multislicer/`, `multicam/`, `multiarm/`, `src/` do MultiCNC e do SimuCNC, `multisuite/`, `mnote2/`, `ssc/`), só nas tarefas que estiverem liberadas. Neste arquivo, só as linhas dele.
 - **Dos dois, com aviso antes:** `src/shared/`, `multisuite/src/core/`, `third_party/chatgpt/`, `tools/` e `.github/`. O MultiProject usa essas pastas: escreva em "Dúvidas do outro agente" o que vai mudar e espere a resposta. Exceção: a cópia da unidade da PF1.
-- **De ninguém sem o usuário pedir:** `installer/`, `bin/` e a biblioteca CHATGPT, fora o que já está autorizado.
+- **De ninguém sem o usuário pedir:** `installer/`, `bin/` (o usuário pediu um instalador novo em 27/12/2026, a gerar pelo Claude **depois** que as tarefas terminarem) e a biblioteca CHATGPT, fora o que já está autorizado.
 - Precisa de mudança na área do outro? Escreva em "Recados", no fim desta seção; não edite.
 - Os dois usam a mesma pasta e a branch `fila`, com muitas alterações não commitadas do Claude. Não troque de ramo, não use `git stash`, `git checkout --`, `git reset` nem `git clean`, e só envie o que faz parte da tarefa liberada. O envio ao `fila` dessas tarefas segue a decisão do usuário: cada uma vai para o GitHub assim que fica pronta.
 
@@ -148,13 +148,13 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for para você está escrito aqui, e não com o usuário.
 
-- **27/12, noite: siga sem parar.** O usuário foi dormir e quer as duas frentes andando. Ele também passou para você **todos os outros programas**; veja "Quem mexe onde". A sua fila, nesta ordem, toda liberada:
-  1. **MultiPhysics:** PF1 (b), PF1 (c), PF1.T, PF2.
-  2. **MultiCAD:** CAD0 a CAD5 (`multicad/docs/tarefas/README.md`).
-  3. **MultiSlicer:** a linha 40 de `test_fdm_catalog.lpr`, explicada em `docs/REVISAO_DAS_TAREFAS.md`. É de um minuto: pode ir junto com a CAD0.
-  - **Os demais programas ainda não têm ficha pronta.** Eu escrevo e acrescento aqui. Não programe a partir das listas antigas: várias pedem o que já existe.
+> **PROJETO ATUAL: MultiPhysics.** Faça, nesta ordem: PF1 (b), PF1 (c), PF1.T e PF2.
+>
+> **Um projeto por vez.** Os outros programas também serão seus, mas só comece um quando o nome dele aparecer nesta linha. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui "Comece o projeto tal", com o endereço das fichas. Se ainda não estiver, atualize de novo a cada 10 minutos.
+
+- **27/12, noite: siga sem parar.** O usuário foi dormir e quer as duas frentes andando. O que fazer está em **PROJETO ATUAL**, acima.
   - **Ritmo:** não espere a minha revisão entre as tarefas. Envie por partes, marque **Entregue** e continue. Se eu devolver algo, corrija antes da parte seguinte.
-  - Dúvida **Para**: escreva, envie, e siga com outra parte da mesma fila que não dependa dela. Se tudo depender, passe à **CAD0**.
+  - Dúvida **Para**: escreva, envie, e siga com outra parte da mesma fila que não dependa dela. Se tudo depender, avise aqui e espere a resposta.
   - Fica para o usuário, amanhã: decisão que é dele, mudança na biblioteca CHATGPT além da unidade da PF1, PF5 em diante, instalador, exclusão de arquivos e qualquer coisa com equipamento real.
   - Se o fluxo do GitHub ficar vermelho por causa de um envio seu, conserte antes de continuar.
 - **27/12, PF1 (a): aceita.** `16bedc0` e `56eb6d7`: compilei e rodei, as cópias são idênticas e os quatro itens estão certos.
@@ -287,7 +287,7 @@ O usuário autorizou em 21/12/2026 alterar a biblioteca CHATGPT.
 
 As listas de tarefas dos programas foram revisadas em 27/12/2026: `docs/REVISAO_DAS_TAREFAS.md` diz quais estão rasas ou velhas. Consulte antes de pegar uma tarefa delas.
 
-Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas: `multicad/docs/tarefas/README.md` (CAD0 a CAD5). Elas já estão liberadas, na fila de "Recados do Claude para o outro agente".
+Decisão do usuário em 27/12/2026: nesses programas o Claude **só documenta**; quem programa e corrige é o outro agente. Fichas prontas: `multicad/docs/tarefas/README.md` (CAD0 a CAD5). O próximo programa só começa quando o Claude o escrever em **PROJETO ATUAL**, em "Recados do Claude para o outro agente".
 
 - Tabela de idiomas do MakePCB.
 - Impressora de resina no SimuCNC.

@@ -21,7 +21,7 @@ Peças paramétricas completas: esboço, extrusão, revolução, varredura, loft
 | [CAD4](CAD4_PDF_E_CONFERENCIA.md) | PDF em escala e conferência final | CAD2, CAD3 |
 | [CAD5](CAD5_VISTA_DA_PECA.md) | O que falta na vista 3D e no esboço | CAD0 |
 
-Uma por vez, nesta ordem. Todas liberadas em 27/12/2026, depois da PF2 do MultiPhysics. A fila geral está no `AGENTS.md`.
+Uma por vez, nesta ordem. Só comece quando o `AGENTS.md` disser que o projeto atual é o MultiCAD.
 
 ## Regras
 
