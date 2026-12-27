@@ -34,6 +34,7 @@ type
     FPlacingKind: TCadDrawViewKind;
     FToolViewId: Integer;
     FToolX1, FToolY1, FToolX2, FToolY2, FToolCurX, FToolCurY: Double;
+    FSnapped: Boolean;
     FPanning: Boolean;
     FDraggingView: Boolean;
     FDragUndoPushed: Boolean;
@@ -42,6 +43,7 @@ type
     FDragStartSheetX, FDragStartSheetY: Double;
     FOnSelectView: TCadSheetSelectEvent;
     FOnBeforeChange: TNotifyEvent;
+    FOnDragMove: TNotifyEvent;
     FOnChanged: TNotifyEvent;
     FOnPlaceView: TCadSheetPlaceEvent;
     FOnSectionCreate: TCadSheetSectionEvent;
@@ -50,6 +52,7 @@ type
     FOnZoomChanged: TNotifyEvent;
     procedure SheetToScreen(SX, SY: Double; out PX, PY: Integer);
     procedure ScreenToSheet(PX, PY: Integer; out SX, SY: Double);
+    function SnapToCenter(var SX, SY: Double): Boolean;
     procedure SetSelectedViewId(AId: Integer);
   protected
     procedure Paint; override;
@@ -74,6 +77,7 @@ type
     property PlacingKind: TCadDrawViewKind read FPlacingKind;
     property OnSelectView: TCadSheetSelectEvent read FOnSelectView write FOnSelectView;
     property OnBeforeChange: TNotifyEvent read FOnBeforeChange write FOnBeforeChange;
+    property OnDragMove: TNotifyEvent read FOnDragMove write FOnDragMove;
     property OnChanged: TNotifyEvent read FOnChanged write FOnChanged;
     property OnPlaceView: TCadSheetPlaceEvent read FOnPlaceView write FOnPlaceView;
     property OnSectionCreate: TCadSheetSectionEvent read FOnSectionCreate write FOnSectionCreate;
@@ -184,6 +188,48 @@ begin
   if FZoom <= 0.01 then Exit;
   SX := (PX - FOffsetX) / FZoom;
   SY := H - (PY - FOffsetY) / FZoom;
+end;
+
+function TCadSheetCanvas.SnapToCenter(var SX, SY: Double): Boolean;
+var
+  I, J: Integer;
+  Tol, BestD, CX, CY, D: Double;
+  L1, L2: TCadDrawLine;
+  DX1, DY1, DX2, DY2, Den, T, U: Double;
+begin
+  Result := False;
+  if FDrawing = nil then Exit;
+  Tol := 6.0 / Max(0.5, FZoom);
+  BestD := Tol;
+  for I := 0 to High(FDrawing.Lines) - 1 do
+  begin
+    L1 := FDrawing.Lines[I];
+    if L1.Layer <> 'CENTRO' then Continue;
+    DX1 := L1.X2 - L1.X1; DY1 := L1.Y2 - L1.Y1;
+    for J := I + 1 to High(FDrawing.Lines) do
+    begin
+      L2 := FDrawing.Lines[J];
+      if L2.Layer <> 'CENTRO' then Continue;
+      DX2 := L2.X2 - L2.X1; DY2 := L2.Y2 - L2.Y1;
+      Den := DX1 * DY2 - DY1 * DX2;
+      if Abs(Den) < 1e-6 then Continue;
+      T := ((L2.X1 - L1.X1) * DY2 - (L2.Y1 - L1.Y1) * DX2) / Den;
+      U := ((L2.X1 - L1.X1) * DY1 - (L2.Y1 - L1.Y1) * DX1) / Den;
+      if (T >= -0.05) and (T <= 1.05) and (U >= -0.05) and (U <= 1.05) then
+      begin
+        CX := L1.X1 + T * DX1;
+        CY := L1.Y1 + T * DY1;
+        D := Hypot(CX - SX, CY - SY);
+        if D < BestD then
+        begin
+          BestD := D;
+          SX := CX;
+          SY := CY;
+          Result := True;
+        end;
+      end;
+    end;
+  end;
 end;
 
 procedure TCadSheetCanvas.Resize;
@@ -343,6 +389,16 @@ begin
         Ellipse(X1 - PX, Y1 - PX, X1 + PX, Y1 + PX);
         Brush.Style := bsSolid;
       end;
+      if FSnapped and (FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter]) then
+      begin
+        SheetToScreen(FToolCurX, FToolCurY, X1, Y1);
+        Pen.Color := $00208020;
+        Pen.Style := psSolid;
+        Pen.Width := 2;
+        Brush.Style := bsClear;
+        Ellipse(X1 - 5, Y1 - 5, X1 + 5, Y1 + 5);
+        Brush.Style := bsSolid;
+      end;
 
       { textos }
       Brush.Style := bsClear;
@@ -370,6 +426,8 @@ var
   SX, SY: Double;
   HitId: Integer;
   V: TCadSheetView;
+  Sec: TCadSheetSection;
+  Det: TCadSheetDetail;
 begin
   inherited MouseDown(Button, Shift, X, Y);
   SetFocus;
@@ -394,6 +452,7 @@ begin
         end;
       stmSectionStart:
         begin
+          SnapToCenter(SX, SY);
           if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
           if HitId > 0 then
           begin
@@ -407,6 +466,7 @@ begin
         end;
       stmSectionEnd:
         begin
+          SnapToCenter(SX, SY);
           FToolX2 := SX; FToolY2 := SY;
           FToolMode := stmSectionPlace;
           if Assigned(FOnToolStatus) then FOnToolStatus(Self);
@@ -416,6 +476,7 @@ begin
       stmSectionPlace:
         begin
           FToolMode := stmSelect;
+          FSnapped := False;
           Cursor := crDefault;
           if Assigned(FOnSectionCreate) then
             FOnSectionCreate(Self, FToolViewId, FToolX1, FToolY1, FToolX2, FToolY2, SX, SY);
@@ -424,6 +485,7 @@ begin
         end;
       stmDetailCenter:
         begin
+          SnapToCenter(SX, SY);
           if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
           if HitId > 0 then
           begin
@@ -472,6 +534,34 @@ begin
         FDragStartSheetX := SX;
         FDragStartSheetY := SY;
         Cursor := crSizeAll;
+      end
+      else
+      begin
+        Sec := FSheet.FindSectionById(HitId);
+        if Sec <> nil then
+        begin
+          FDraggingView := True;
+          FDragUndoPushed := False;
+          FDragStartViewX := Sec.TargetX;
+          FDragStartViewY := Sec.TargetY;
+          FDragStartSheetX := SX;
+          FDragStartSheetY := SY;
+          Cursor := crSizeAll;
+        end
+        else
+        begin
+          Det := FSheet.FindDetailById(HitId);
+          if Det <> nil then
+          begin
+            FDraggingView := True;
+            FDragUndoPushed := False;
+            FDragStartViewX := Det.TargetX;
+            FDragStartViewY := Det.TargetY;
+            FDragStartSheetX := SX;
+            FDragStartSheetY := SY;
+            Cursor := crSizeAll;
+          end;
+        end;
       end;
     end;
   end;
@@ -482,9 +572,13 @@ var
   SX, SY, NX, NY: Double;
 begin
   inherited MouseMove(Shift, X, Y);
-  if FToolMode in [stmSectionEnd, stmDetailRadius] then
+  if FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter, stmDetailRadius] then
   begin
     ScreenToSheet(X, Y, FToolCurX, FToolCurY);
+    if FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter] then
+      FSnapped := SnapToCenter(FToolCurX, FToolCurY)
+    else
+      FSnapped := False;
     Invalidate;
     Exit;
   end;
@@ -510,7 +604,7 @@ begin
       NX := FDragStartViewX + (SX - FDragStartSheetX);
       NY := FDragStartViewY + (SY - FDragStartSheetY);
       FSheet.MoveViewWithAlignment(FSelectedViewId, NX, NY);
-      if Assigned(FOnChanged) then FOnChanged(Self);
+      if Assigned(FOnDragMove) then FOnDragMove(Self);
     end;
   end;
 end;
@@ -527,6 +621,11 @@ begin
   begin
     FDraggingView := False;
     Cursor := crDefault;
+    if FDragUndoPushed then
+    begin
+      FDragUndoPushed := False;
+      if Assigned(FOnChanged) then FOnChanged(Self);
+    end;
   end;
 end;
 

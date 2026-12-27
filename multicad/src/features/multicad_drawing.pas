@@ -48,6 +48,17 @@ type
     SheetA3: Boolean;
   end;
 
+  TCadDrawingCache = class
+  public
+    HSegs: array[TCadDrawViewKind, Boolean] of THlrSegs;
+    HComputed: array[TCadDrawViewKind, Boolean] of Boolean;
+    HMinX, HMinY, HMaxX, HMaxY: array[TCadDrawViewKind, Boolean] of Double;
+    SizeX, SizeY, SizeZ: Double;
+    HasOpenMesh: Boolean;
+    Valid: Boolean;
+    procedure Invalidate;
+  end;
+
   TCadDrawing = class
   public
     Lines: array of TCadDrawLine;
@@ -71,7 +82,8 @@ type
 
 { Monta o desenho das malhas (corpos) da peca. }
 function CadMakeDrawing(const Meshes: array of TCadMesh; const Info: TCadDrawingInfo): TCadDrawing; overload;
-function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet): TCadDrawing; overload;
+function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet;
+  Cache: TCadDrawingCache = nil): TCadDrawing; overload;
 function CadInitDefaultSheet(const Meshes: array of TCadMesh; Sheet: TCadSheet;
   const Title, Material: string): Boolean;
 
@@ -226,6 +238,18 @@ begin
   FS.DecimalSeparator := ',';
   if Abs(V - Round(V)) < 0.05 then Result := IntToStr(Round(V))
   else Result := FormatFloat('0.0', V, FS);
+end;
+
+procedure TCadDrawingCache.Invalidate;
+var
+  V: TCadDrawViewKind;
+begin
+  Valid := False;
+  for V := Low(TCadDrawViewKind) to High(TCadDrawViewKind) do
+  begin
+    HComputed[V, False] := False; HSegs[V, False] := nil;
+    HComputed[V, True] := False;  HSegs[V, True] := nil;
+  end;
 end;
 
 { ---------------- TCadDrawing ---------------- }
@@ -579,14 +603,14 @@ begin
   Result := True;
 end;
 
-function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet): TCadDrawing;
+function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet;
+  Cache: TCadDrawingCache): TCadDrawing;
 const
   MARGIN = 10;
   TB_H = 28;
 var
-  HSegs: array[TCadDrawViewKind, Boolean] of THlrSegs;
-  HComputed: array[TCadDrawViewKind, Boolean] of Boolean;
-  HMinX, HMinY, HMaxX, HMaxY: array[TCadDrawViewKind, Boolean] of Double;
+  LocalCache: TCadDrawingCache;
+  UseCache: TCadDrawingCache;
   VKind: TCadDrawViewKind;
   Box: TCadBox3;
   I, K, VI, SI, DI: Integer;
@@ -616,25 +640,35 @@ begin
   Result.Scale := Sheet.Scale;
   Result.ScaleText := CadFormatScale(Sheet.Scale);
 
-  Box := BoxEmpty;
-  Result.HasOpenMesh := False;
-  for I := 0 to High(Meshes) do
-    if Meshes[I] <> nil then
-    begin
-      BoxAdd(Box, Meshes[I].Bounds.Min);
-      BoxAdd(Box, Meshes[I].Bounds.Max);
-      if not Meshes[I].IsClosed then Result.HasOpenMesh := True;
-    end;
-  if Box.Empty then raise Exception.Create('A peça não tem corpo para desenhar.');
-  Result.SizeX := Box.Max.X - Box.Min.X;
-  Result.SizeY := Box.Max.Y - Box.Min.Y;
-  Result.SizeZ := Box.Max.Z - Box.Min.Z;
-
-  for VKind := Low(TCadDrawViewKind) to High(TCadDrawViewKind) do
+  LocalCache := nil;
+  if Cache <> nil then UseCache := Cache
+  else
   begin
-    HComputed[VKind, False] := False; HSegs[VKind, False] := nil;
-    HComputed[VKind, True] := False;  HSegs[VKind, True] := nil;
+    LocalCache := TCadDrawingCache.Create;
+    UseCache := LocalCache;
   end;
+  try
+  if not UseCache.Valid then
+  begin
+    Box := BoxEmpty;
+    UseCache.HasOpenMesh := False;
+    for I := 0 to High(Meshes) do
+      if Meshes[I] <> nil then
+      begin
+        BoxAdd(Box, Meshes[I].Bounds.Min);
+        BoxAdd(Box, Meshes[I].Bounds.Max);
+        if not Meshes[I].IsClosed then UseCache.HasOpenMesh := True;
+      end;
+    if Box.Empty then raise Exception.Create('A peça não tem corpo para desenhar.');
+    UseCache.SizeX := Box.Max.X - Box.Min.X;
+    UseCache.SizeY := Box.Max.Y - Box.Min.Y;
+    UseCache.SizeZ := Box.Max.Z - Box.Min.Z;
+    UseCache.Valid := True;
+  end;
+  Result.HasOpenMesh := UseCache.HasOpenMesh;
+  Result.SizeX := UseCache.SizeX;
+  Result.SizeY := UseCache.SizeY;
+  Result.SizeZ := UseCache.SizeZ;
 
   SetLength(Result.ViewBounds, Sheet.ViewCount);
   AllFit := True;
@@ -644,15 +678,16 @@ begin
     SV := Sheet.View(VI);
     VKind := SV.Kind;
     Hid := SV.ShowHidden;
-    if not HComputed[VKind, Hid] then
+    if not UseCache.HComputed[VKind, Hid] then
     begin
-      CadComputeViewHLR(Meshes, VKind, Hid, HSegs[VKind, Hid],
-        HMinX[VKind, Hid], HMinY[VKind, Hid], HMaxX[VKind, Hid], HMaxY[VKind, Hid]);
-      HComputed[VKind, Hid] := True;
+      CadComputeViewHLR(Meshes, VKind, Hid, UseCache.HSegs[VKind, Hid],
+        UseCache.HMinX[VKind, Hid], UseCache.HMinY[VKind, Hid],
+        UseCache.HMaxX[VKind, Hid], UseCache.HMaxY[VKind, Hid]);
+      UseCache.HComputed[VKind, Hid] := True;
     end;
     Sc := Sheet.EffectiveViewScale(SV);
-    VW := (HMaxX[VKind, Hid] - HMinX[VKind, Hid]) * Sc;
-    VH := (HMaxY[VKind, Hid] - HMinY[VKind, Hid]) * Sc;
+    VW := (UseCache.HMaxX[VKind, Hid] - UseCache.HMinX[VKind, Hid]) * Sc;
+    VH := (UseCache.HMaxY[VKind, Hid] - UseCache.HMinY[VKind, Hid]) * Sc;
     Ox := SV.X - VW * 0.5;
     Oy := SV.Y - VH * 0.5;
     Result.ViewBounds[VI].ViewId := SV.Id;
@@ -661,23 +696,23 @@ begin
     Result.ViewBounds[VI].MinY := Oy;
     Result.ViewBounds[VI].MaxX := Ox + VW;
     Result.ViewBounds[VI].MaxY := Oy + VH;
-    Result.ViewBounds[VI].OrigMinX := HMinX[VKind, Hid];
-    Result.ViewBounds[VI].OrigMinY := HMinY[VKind, Hid];
+    Result.ViewBounds[VI].OrigMinX := UseCache.HMinX[VKind, Hid];
+    Result.ViewBounds[VI].OrigMinY := UseCache.HMinY[VKind, Hid];
     Result.ViewBounds[VI].CenterX := SV.X;
     Result.ViewBounds[VI].CenterY := SV.Y;
-    Result.ViewBounds[VI].Valid := (Length(HSegs[VKind, Hid]) > 0) and not SV.FaceLost;
+    Result.ViewBounds[VI].Valid := (Length(UseCache.HSegs[VKind, Hid]) > 0) and not SV.FaceLost;
     if not ViewFits(Ox, Oy, Ox + VW, Oy + VH, Result.Width, Result.Height) then
       AllFit := False;
-    NeedW := Max(NeedW, HMaxX[VKind, Hid] - HMinX[VKind, Hid]);
-    NeedH := Max(NeedH, HMaxY[VKind, Hid] - HMinY[VKind, Hid]);
+    NeedW := Max(NeedW, UseCache.HMaxX[VKind, Hid] - UseCache.HMinX[VKind, Hid]);
+    NeedH := Max(NeedH, UseCache.HMaxY[VKind, Hid] - UseCache.HMinY[VKind, Hid]);
 
-    for K := 0 to High(HSegs[VKind, Hid]) do
+    for K := 0 to High(UseCache.HSegs[VKind, Hid]) do
       Result.AddLine(
-        Ox + (HSegs[VKind, Hid][K].X1 - HMinX[VKind, Hid]) * Sc,
-        Oy + (HSegs[VKind, Hid][K].Y1 - HMinY[VKind, Hid]) * Sc,
-        Ox + (HSegs[VKind, Hid][K].X2 - HMinX[VKind, Hid]) * Sc,
-        Oy + (HSegs[VKind, Hid][K].Y2 - HMinY[VKind, Hid]) * Sc,
-        HSegs[VKind, Hid][K].Layer, SV.Id);
+        Ox + (UseCache.HSegs[VKind, Hid][K].X1 - UseCache.HMinX[VKind, Hid]) * Sc,
+        Oy + (UseCache.HSegs[VKind, Hid][K].Y1 - UseCache.HMinY[VKind, Hid]) * Sc,
+        Ox + (UseCache.HSegs[VKind, Hid][K].X2 - UseCache.HMinX[VKind, Hid]) * Sc,
+        Oy + (UseCache.HSegs[VKind, Hid][K].Y2 - UseCache.HMinY[VKind, Hid]) * Sc,
+        UseCache.HSegs[VKind, Hid][K].Layer, SV.Id);
     Result.AddText(Ox, Oy - 5.5, 2.5, UpperCase(CAD_VIEW_KIND_NAMES[VKind]), 'FOLHA', 0, SV.Id);
   end;
 
@@ -690,14 +725,14 @@ begin
     VKind := SV.Kind;
     Hid := SV.ShowHidden;
     Sc := Sheet.EffectiveViewScale(SV);
-    VW := (HMaxX[VKind, Hid] - HMinX[VKind, Hid]) * Sc;
-    VH := (HMaxY[VKind, Hid] - HMinY[VKind, Hid]) * Sc;
+    VW := (UseCache.HMaxX[VKind, Hid] - UseCache.HMinX[VKind, Hid]) * Sc;
+    VH := (UseCache.HMaxY[VKind, Hid] - UseCache.HMinY[VKind, Hid]) * Sc;
     Ox := SV.X - VW * 0.5;
     Oy := SV.Y - VH * 0.5;
-    SX1 := Ox + (Sec.X1 - HMinX[VKind, Hid]) * Sc;
-    SY1 := Oy + (Sec.Y1 - HMinY[VKind, Hid]) * Sc;
-    SX2 := Ox + (Sec.X2 - HMinX[VKind, Hid]) * Sc;
-    SY2 := Oy + (Sec.Y2 - HMinY[VKind, Hid]) * Sc;
+    SX1 := Ox + (Sec.X1 - UseCache.HMinX[VKind, Hid]) * Sc;
+    SY1 := Oy + (Sec.Y1 - UseCache.HMinY[VKind, Hid]) * Sc;
+    SX2 := Ox + (Sec.X2 - UseCache.HMinX[VKind, Hid]) * Sc;
+    SY2 := Oy + (Sec.Y2 - UseCache.HMinY[VKind, Hid]) * Sc;
     Result.AddLine(SX1, SY1, SX2, SY2, 'CORTE', SV.Id);
     LLen := Hypot(SX2 - SX1, SY2 - SY1);
     if LLen > 1e-3 then
@@ -728,6 +763,17 @@ begin
           Oy + (PSegs[K].Y2 - SMinY) * Sc,
           PSegs[K].Layer, Sec.Id);
       Result.AddText(Ox, Oy - 5.5, 2.5, Format('CORTE %s-%s', [Sec.Name, Sec.Name]), 'FOLHA', 0, Sec.Id);
+      I := Length(Result.ViewBounds);
+      SetLength(Result.ViewBounds, I + 1);
+      Result.ViewBounds[I].ViewId := Sec.Id;
+      Result.ViewBounds[I].Kind := dvkFront;
+      Result.ViewBounds[I].MinX := Ox;
+      Result.ViewBounds[I].MinY := Oy;
+      Result.ViewBounds[I].MaxX := Ox + VW;
+      Result.ViewBounds[I].MaxY := Oy + VH;
+      Result.ViewBounds[I].CenterX := Sec.TargetX;
+      Result.ViewBounds[I].CenterY := Sec.TargetY;
+      Result.ViewBounds[I].Valid := True;
     end;
   end;
 
@@ -740,12 +786,12 @@ begin
     VKind := SV.Kind;
     Hid := SV.ShowHidden;
     Sc := Sheet.EffectiveViewScale(SV);
-    VW := (HMaxX[VKind, Hid] - HMinX[VKind, Hid]) * Sc;
-    VH := (HMaxY[VKind, Hid] - HMinY[VKind, Hid]) * Sc;
+    VW := (UseCache.HMaxX[VKind, Hid] - UseCache.HMinX[VKind, Hid]) * Sc;
+    VH := (UseCache.HMaxY[VKind, Hid] - UseCache.HMinY[VKind, Hid]) * Sc;
     Ox := SV.X - VW * 0.5;
     Oy := SV.Y - VH * 0.5;
-    SX1 := Ox + (Det.CenterX - HMinX[VKind, Hid]) * Sc;
-    SY1 := Oy + (Det.CenterY - HMinY[VKind, Hid]) * Sc;
+    SX1 := Ox + (Det.CenterX - UseCache.HMinX[VKind, Hid]) * Sc;
+    SY1 := Oy + (Det.CenterY - UseCache.HMinY[VKind, Hid]) * Sc;
     { circulo de 24 segmentos na vista pai }
     for K := 0 to 23 do
       Result.AddLine(
@@ -756,22 +802,53 @@ begin
         'CORTE', SV.Id);
     Result.AddText(SX1 + Det.Radius * Sc + 1.5, SY1 + Det.Radius * Sc * 0.5, 2.8, Det.Name, 'CORTE', 0, SV.Id);
 
-    { vista ampliada do detalhe }
-    for K := 0 to High(HSegs[VKind, Hid]) do
+    { vista ampliada do detalhe: recorta na borda do circulo }
+    for K := 0 to High(UseCache.HSegs[VKind, Hid]) do
     begin
-      DX := HSegs[VKind, Hid][K].X1 - Det.CenterX;
-      DY := HSegs[VKind, Hid][K].Y1 - Det.CenterY;
-      if (Hypot(DX, DY) <= Det.Radius * 1.15) or
-         (Hypot(HSegs[VKind, Hid][K].X2 - Det.CenterX, HSegs[VKind, Hid][K].Y2 - Det.CenterY) <= Det.Radius * 1.15) then
+      SX1 := UseCache.HSegs[VKind, Hid][K].X1 - Det.CenterX;
+      SY1 := UseCache.HSegs[VKind, Hid][K].Y1 - Det.CenterY;
+      SX2 := UseCache.HSegs[VKind, Hid][K].X2 - Det.CenterX;
+      SY2 := UseCache.HSegs[VKind, Hid][K].Y2 - Det.CenterY;
+      DX := SX2 - SX1; DY := SY2 - SY1;
+      LLen := DX * DX + DY * DY;
+      if LLen < 1e-8 then Continue;
+      { intersecao reta-circulo: t1..t2 em [0, 1] }
+      NX := 2.0 * (SX1 * DX + SY1 * DY);
+      NY := SX1 * SX1 + SY1 * SY1 - Det.Radius * Det.Radius;
+      Tx := NX * NX - 4.0 * LLen * NY;
+      if Tx < 0 then Continue;
+      Tx := Sqrt(Tx);
+      VW := Max(0.0, (-NX - Tx) / (2.0 * LLen));
+      VH := Min(1.0, (-NX + Tx) / (2.0 * LLen));
+      if VH > VW + 1e-4 then
         Result.AddLine(
-          Det.TargetX + DX * Det.Scale,
-          Det.TargetY + DY * Det.Scale,
-          Det.TargetX + (HSegs[VKind, Hid][K].X2 - Det.CenterX) * Det.Scale,
-          Det.TargetY + (HSegs[VKind, Hid][K].Y2 - Det.CenterY) * Det.Scale,
-          HSegs[VKind, Hid][K].Layer, Det.Id);
+          Det.TargetX + (SX1 + VW * DX) * Det.Scale,
+          Det.TargetY + (SY1 + VW * DY) * Det.Scale,
+          Det.TargetX + (SX1 + VH * DX) * Det.Scale,
+          Det.TargetY + (SY1 + VH * DY) * Det.Scale,
+          UseCache.HSegs[VKind, Hid][K].Layer, Det.Id);
     end;
+    { circulo de borda do detalhe ampliado }
+    for K := 0 to 23 do
+      Result.AddLine(
+        Det.TargetX + Det.Radius * Det.Scale * Cos(K * 2 * Pi / 24),
+        Det.TargetY + Det.Radius * Det.Scale * Sin(K * 2 * Pi / 24),
+        Det.TargetX + Det.Radius * Det.Scale * Cos((K + 1) * 2 * Pi / 24),
+        Det.TargetY + Det.Radius * Det.Scale * Sin((K + 1) * 2 * Pi / 24),
+        'FOLHA', Det.Id);
     Result.AddText(Det.TargetX - Det.Radius * Det.Scale, Det.TargetY - Det.Radius * Det.Scale - 5.5, 2.5,
       Format('DETALHE %s (%s)', [Det.Name, CadFormatScale(Det.Scale)]), 'FOLHA', 0, Det.Id);
+    I := Length(Result.ViewBounds);
+    SetLength(Result.ViewBounds, I + 1);
+    Result.ViewBounds[I].ViewId := Det.Id;
+    Result.ViewBounds[I].Kind := dvkFront;
+    Result.ViewBounds[I].MinX := Det.TargetX - Det.Radius * Det.Scale;
+    Result.ViewBounds[I].MinY := Det.TargetY - Det.Radius * Det.Scale;
+    Result.ViewBounds[I].MaxX := Det.TargetX + Det.Radius * Det.Scale;
+    Result.ViewBounds[I].MaxY := Det.TargetY + Det.Radius * Det.Scale;
+    Result.ViewBounds[I].CenterX := Det.TargetX;
+    Result.ViewBounds[I].CenterY := Det.TargetY;
+    Result.ViewBounds[I].Valid := True;
   end;
 
   Result.FitsSheet := AllFit;
@@ -817,6 +894,9 @@ begin
     Result.AddText(Tx + 135, Ty + 4, 2.5, '1º diedro', 'FOLHA');
   if Sheet.TitleBlock.Author <> '' then
     Result.AddText(Tx + 2, Ty + TB_H / 2 + 2, 2.5, Sheet.TitleBlock.Author, 'FOLHA');
+  finally
+    LocalCache.Free;
+  end;
 end;
 
 end.

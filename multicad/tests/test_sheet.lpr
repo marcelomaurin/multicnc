@@ -9,7 +9,7 @@ uses
   {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, Math,
   multicad_types, multicad_document, multicad_sketch, multicad_extrude,
-  multicad_rebuild, multicad_mesh, multicad_sheet, multicad_drawing;
+  multicad_rebuild, multicad_mesh, multicad_sheet, multicad_hlr, multicad_drawing, multicad_undo;
 
 var
   Passed, Failed: Integer;
@@ -40,6 +40,10 @@ var
   B1, B2: TCadViewBounds;
   Json, Err, SvgFn, DxfFn: string;
   OldX, OldY, OldLX, OldTY: Double;
+  Undo: TCadUndoStack;
+  Sec: TCadSheetSection;
+  EmptySegs: THlrSegs;
+  HArea, M1, M2, M3, M4: Double;
 begin
   D := TCadDocument.Create;
   D2 := TCadDocument.Create;
@@ -133,6 +137,29 @@ begin
     { 6. Escala fora da norma e detectada }
     Check(not CadIsStandardScale(1.0 / 3.0) and CadIsStandardScale(0.5),
       'detecta escala fora da norma');
+
+    { 7. Um Ctrl+Z desfaz todo o arraste em 1 passo }
+    Undo := TCadUndoStack.Create;
+    try
+      Undo.Reset(D.ToJSON);
+      OldX := VF.X;
+      Sh.MoveViewWithAlignment(VF.Id, OldX + 3, VF.Y);
+      Sh.MoveViewWithAlignment(VF.Id, OldX + 8, VF.Y);
+      Sh.MoveViewWithAlignment(VF.Id, OldX + 15, VF.Y);
+      Undo.Push(D.ToJSON);
+      Check(D2.LoadFromJSON(Undo.Undo, Err) and (Abs(D2.Sheet(0).View(0).X - OldX) < 1e-6),
+        'um Ctrl+Z desfaz todo o arraste em 1 passo');
+    finally
+      Undo.Free;
+    end;
+
+    { 8. Corte vazio nao gera segmentos; corte selecionado e movido }
+    CadComputeSectionCut(Ms, dvkFront, 0, -30, 100, -30, False, False, EmptySegs, HArea, M1, M2, M3, M4);
+    Check(Length(EmptySegs) = 0, 'corte fora da peca retorna vazio');
+    Sec := Sh.AddSection(VF.Id, 'A', 0, 25, 100, 25, 220, 140);
+    Sh.MoveViewWithAlignment(Sec.Id, 240, 150);
+    Check((Abs(Sec.TargetX - 240) < 1e-6) and (Abs(Sec.TargetY - 150) < 1e-6),
+      'corte selecionado e movido');
   finally
     RB.Free;
     D2.Free;

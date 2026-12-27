@@ -31,7 +31,9 @@ jobs:
           lazbuild --ws=nogui multicad/tests/test_draft.lpi
           lazbuild --ws=nogui multicad/tests/test_rib.lpi
           lazbuild --ws=nogui multicad/tests/test_drawing.lpi
-          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing
+          lazbuild --ws=nogui multicad/tests/test_sheet.lpi
+          lazbuild --ws=nogui multicad/tests/test_hlr.lpi
+          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && ./test_sheet && ./test_hlr
       - name: Build the application
         run: lazbuild --ws=gtk2 multicad/src/app/multicad.lpi
       - name: UI test (janela, vista 3D, esboco, PropertyManager)
@@ -50,19 +52,19 @@ jobs:
           lazbuild --ws=gtk2 multicad/tests/test_sketch_text_ui.lpi
           lazbuild --ws=gtk2 multicad/tests/test_thread_gear_ui.lpi
           lazbuild --ws=gtk2 multicad/tests/test_sketch_tools_ui.lpi
-          cd multicad/tests && xvfb-run -a -s "-screen 0 1600x1000x24" ./test_multicad_ui shots
-          xvfb-run -a ./test_extrude_ui
-          xvfb-run -a ./test_selection_ui
-          xvfb-run -a ./test_sketch_visibility_ui
-          xvfb-run -a ./test_cut_failure_ui
-          xvfb-run -a ./test_plane_cancel_ui
-          xvfb-run -a ./test_smart_dimension_ui
-          xvfb-run -a ./test_blend_sequence_ui
-          xvfb-run -a ./test_sketch_pattern_ui
-          xvfb-run -a ./test_sketch_trim_ui
-          xvfb-run -a ./test_sketch_text_ui
-          xvfb-run -a ./test_thread_gear_ui
-          xvfb-run -a ./test_sketch_tools_ui
+          cd multicad/tests && timeout 200 xvfb-run -a -s "-screen 0 1600x1000x24" ./test_multicad_ui shots
+          timeout 200 xvfb-run -a ./test_extrude_ui
+          timeout 200 xvfb-run -a ./test_selection_ui
+          timeout 200 xvfb-run -a ./test_sketch_visibility_ui
+          timeout 200 xvfb-run -a ./test_cut_failure_ui
+          timeout 200 xvfb-run -a ./test_plane_cancel_ui
+          timeout 200 xvfb-run -a ./test_smart_dimension_ui
+          timeout 200 xvfb-run -a ./test_blend_sequence_ui
+          timeout 200 xvfb-run -a ./test_sketch_pattern_ui
+          timeout 200 xvfb-run -a ./test_sketch_trim_ui
+          timeout 200 xvfb-run -a ./test_sketch_text_ui
+          timeout 200 xvfb-run -a ./test_thread_gear_ui
+          timeout 200 xvfb-run -a ./test_sketch_tools_ui
       - uses: actions/upload-artifact@v4
         if: always()
         with:

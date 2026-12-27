@@ -75,6 +75,9 @@ var
   DxfFn, Err: string;
   SL: TStringList;
   HasOculta, HasCentro, HasCorte, HasHachura: Boolean;
+  SvgFn: string;
+  DxfLineCnt, SvgLineCnt, K2: Integer;
+  H1, H2: Double;
 begin
   { 1. Cubo de frente: 4 linhas visiveis, nenhuma oculta }
   D := TCadDocument.Create;
@@ -112,34 +115,52 @@ begin
     SetLength(Ms, 1);
     Ms[0] := RB.Body(0).Mesh;
 
-    { Frontal: circulo visivel e centro }
+    { Frontal: circulo visivel e 2 linhas de centro exatas }
     CadComputeViewHLR(Ms, dvkFront, True, Segs, MinX, MinY, MaxX, MaxY);
     NVis := 0; NHid := 0; NCen := 0;
     for I := 0 to High(Segs) do
       if Segs[I].Layer = 'VISIVEL' then Inc(NVis)
       else if Segs[I].Layer = 'OCULTA' then Inc(NHid)
       else if Segs[I].Layer = 'CENTRO' then Inc(NCen);
-    Check((NVis > 10) and (NCen >= 2),
-      Format('bloco com furo frontal: visiveis=%d centro=%d', [NVis, NCen]));
+    Check((NVis > 10) and (NCen = 2),
+      Format('bloco com furo frontal: visiveis=%d centro=%d (esperado 2)', [NVis, NCen]));
 
-    { Superior: duas linhas ocultas a 10 mm uma da outra }
+    { Superior: exatas 2 ocultas a 10 mm e 1 linha de centro }
     CadComputeViewHLR(Ms, dvkTop, True, Segs, MinX, MinY, MaxX, MaxY);
-    NHid := 0; Dist := 0;
+    NHid := 0; NCen := 0; H1 := 0; H2 := 0;
     for I := 0 to High(Segs) do
       if Segs[I].Layer = 'OCULTA' then
       begin
         Inc(NHid);
-        if NHid = 1 then Dist := Segs[I].X1
-        else if NHid = 2 then Dist := Abs(Segs[I].X1 - Dist);
-      end;
-    Check((NHid >= 2), Format('superior tem linhas ocultas do furo (%d)', [NHid]));
+        if NHid = 1 then H1 := Segs[I].X1
+        else if NHid = 2 then H2 := Segs[I].X1;
+      end
+      else if Segs[I].Layer = 'CENTRO' then Inc(NCen);
+    Dist := Abs(H2 - H1);
+    Check((NHid = 2) and (Abs(Dist - 10.0) < 0.02) and (NCen = 1),
+      Format('superior: ocultas=%d (dist=%.3f mm) centro=%d', [NHid, Dist, NCen]));
 
-    { Lateral: linhas ocultas }
+    { Lateral: exatas 2 ocultas a 10 mm e 1 linha de centro }
     CadComputeViewHLR(Ms, dvkLeft, True, Segs, MinX, MinY, MaxX, MaxY);
-    NHid := 0;
+    NHid := 0; NCen := 0; H1 := 0; H2 := 0;
     for I := 0 to High(Segs) do
-      if Segs[I].Layer = 'OCULTA' then Inc(NHid);
-    Check(NHid >= 2, Format('lateral tem linhas ocultas do furo (%d)', [NHid]));
+      if Segs[I].Layer = 'OCULTA' then
+      begin
+        Inc(NHid);
+        if NHid = 1 then H1 := Segs[I].Y1
+        else if NHid = 2 then H2 := Segs[I].Y1;
+      end
+      else if Segs[I].Layer = 'CENTRO' then Inc(NCen);
+    Dist := Abs(H2 - H1);
+    Check((NHid = 2) and (Abs(Dist - 10.0) < 0.02) and (NCen = 1),
+      Format('lateral: ocultas=%d (dist=%.3f mm) centro=%d', [NHid, Dist, NCen]));
+
+    { Isometrica: 0 linhas de centro }
+    CadComputeViewHLR(Ms, dvkIso, False, Segs, MinX, MinY, MaxX, MaxY);
+    NCen := 0;
+    for I := 0 to High(Segs) do
+      if Segs[I].Layer = 'CENTRO' then Inc(NCen);
+    Check(NCen = 0, Format('isometrica: 0 centro (%d)', [NCen]));
 
     { 3. Corte horizontal pelo centro do furo: (60 - 10) x 20 = 1000 mm2 }
     CadComputeSectionCut(Ms, dvkFront, 0, 15, 60, 15, False, False,
@@ -171,9 +192,47 @@ begin
         SL.Free;
       end;
       DeleteFile(DxfFn);
+      SvgFn := GetTempDir + 'test_cad2_layers.svg';
+      Check(Dw.SaveSVG(SvgFn, Err) and FileExists(SvgFn), 'SVG CAD2 gravado: ' + Err);
+      SL := TStringList.Create;
+      try
+        SL.LoadFromFile(SvgFn);
+        SvgLineCnt := 0;
+        for K2 := 0 to SL.Count - 1 do
+          if Pos('<line ', SL[K2]) > 0 then Inc(SvgLineCnt);
+        Check(SvgLineCnt = Length(Dw.Lines),
+          Format('SVG tem exatamente as %d linhas da tela (obtido %d)', [Length(Dw.Lines), SvgLineCnt]));
+      finally
+        SL.Free;
+      end;
+      DeleteFile(SvgFn);
     finally
       Dw.Free;
     end;
+  finally
+    RB.Free;
+    D.Free;
+  end;
+
+  { 4b. Placa com 4 furos de 8 mm e 1 furo de 2,4 mm -> exatas 10 linhas de centro }
+  D := TCadDocument.Create;
+  RB := TCadRebuilder.Create(D);
+  try
+    S := D.AddSketch('plane:1', 'Placa5Furos');
+    S.AddLine(0, 0, 100, 0); S.AddLine(100, 0, 100, 60);
+    S.AddLine(100, 60, 0, 60); S.AddLine(0, 60, 0, 0);
+    S.AddCircle(15, 15, 4.0); S.AddCircle(85, 15, 4.0);
+    S.AddCircle(85, 45, 4.0); S.AddCircle(15, 45, 4.0);
+    S.AddCircle(50, 30, 1.2);
+    E := D.AddExtrude(S.Id, 10, False);
+    RB.Rebuild;
+    SetLength(Ms, 1);
+    Ms[0] := RB.Body(0).Mesh;
+    CadComputeViewHLR(Ms, dvkFront, True, Segs, MinX, MinY, MaxX, MaxY);
+    NCen := 0;
+    for I := 0 to High(Segs) do
+      if Segs[I].Layer = 'CENTRO' then Inc(NCen);
+    Check(NCen = 10, Format('placa com 5 furos: exatas 10 linhas de centro (%d)', [NCen]));
   finally
     RB.Free;
     D.Free;
@@ -185,10 +244,17 @@ begin
     SetLength(Ms, 1);
     Ms[0] := Cyl;
     CadComputeViewHLR(Ms, dvkFront, False, Segs, MinX, MinY, MaxX, MaxY);
-    NVis := 0;
+    NVis := 0; NCen := 0;
     for I := 0 to High(Segs) do
-      if Segs[I].Layer = 'VISIVEL' then Inc(NVis);
-    Check(NVis < 80, Format('cilindro sem linhas de faceta (visiveis=%d)', [NVis]));
+      if Segs[I].Layer = 'VISIVEL' then Inc(NVis)
+      else if Segs[I].Layer = 'CENTRO' then Inc(NCen);
+    Check((NVis < 80) and (NCen = 1),
+      Format('cilindro de lado: sem facetas (vis=%d) e 1 eixo de centro (%d)', [NVis, NCen]));
+    CadComputeViewHLR(Ms, dvkTop, False, Segs, MinX, MinY, MaxX, MaxY);
+    NCen := 0;
+    for I := 0 to High(Segs) do
+      if Segs[I].Layer = 'CENTRO' then Inc(NCen);
+    Check(NCen = 2, Format('cilindro de topo: 2 linhas de centro (%d)', [NCen]));
   finally
     Cyl.Free;
   end;

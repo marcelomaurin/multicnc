@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_sheet, multicad_sheetview, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_hlr, multicad_sheet, multicad_sheetview, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -82,6 +82,7 @@ type
     { desenho 2D na tela (CAD1) }
     FDrawingMode: Boolean;
     FDrawing: TCadDrawing;
+    FDrawCache: TCadDrawingCache;
     FSheetCanvas: TCadSheetCanvas;
     DrawRibbon, DrawBanner, DrawLeftPane, DrawRightPane: TPanel;
     DrawViewList: TListBox;
@@ -90,6 +91,7 @@ type
     DrawViewTitle: TLabel;
     DrawScaleCombo, DrawStyleCombo: TComboBox;
     DrawHiddenCheck: TCheckBox;
+    DrawFlipSecBtn, DrawMoveSecBtn: TSuiteButton;
     DrawRemoveBtn: TSuiteButton;
     AddViewMenu: TPopupMenu;
     FUpdatingDrawPanel: Boolean;
@@ -102,6 +104,7 @@ type
     procedure DrawAddViewItemClick(Sender: TObject);
     procedure DrawSheetPlaceView(Sender: TObject; SX, SY: Double);
     procedure DrawSheetSelectView(Sender: TObject; ViewId: Integer);
+    procedure DrawSheetDragMove(Sender: TObject);
     procedure DrawSheetChanged(Sender: TObject);
     procedure DrawBannerFixScaleClick(Sender: TObject);
     procedure DrawBannerFixSizeClick(Sender: TObject);
@@ -110,6 +113,8 @@ type
     procedure DrawExportClick(Sender: TObject);
     procedure DrawViewListClick(Sender: TObject);
     procedure DrawPropChange(Sender: TObject);
+    procedure DrawFlipSectionClick(Sender: TObject);
+    procedure DrawMoveSectionClick(Sender: TObject);
     procedure DrawRemoveViewClick(Sender: TObject);
     procedure DrawSectionClick(Sender: TObject);
     procedure DrawDetailClick(Sender: TObject);
@@ -360,6 +365,7 @@ begin
   View.SetPreview(nil, False);
   FreeAndNil(FBlendPreview);
   FreeAndNil(FDrawing);
+  FreeAndNil(FDrawCache);
   RB.Free;
   Doc.Free;
   FUndo.Free;
@@ -927,10 +933,11 @@ begin
   View.ModelChanged;
   RefreshTree;
   UpdatePartStatus;
+  if Assigned(FDrawCache) then FDrawCache.Invalidate;
   if FDrawingMode then
   begin
     RebuildDrawingSheet(False);
-    SetStatus(0, 'Atualizado com a peça');
+    SetStatus(0, CadTr('Atualizado com a peça'));
   end;
 end;
 
@@ -1475,10 +1482,11 @@ begin
   View.SetAppearance(Doc.AppearanceColor, CadTextureIndex(Doc.MaterialData.Texture));
   RefreshTree;
   UpdatePartStatus;
+  if Assigned(FDrawCache) then FDrawCache.Invalidate;
   if FDrawingMode then
   begin
     RebuildDrawingSheet(False);
-    SetStatus(0, 'Atualizado com a peça');
+    SetStatus(0, CadTr('Atualizado com a peça'));
   end;
 end;
 
@@ -1510,10 +1518,11 @@ begin
   View.SetAppearance(Doc.AppearanceColor, CadTextureIndex(Doc.MaterialData.Texture));
   RefreshTree;
   UpdatePartStatus;
+  if Assigned(FDrawCache) then FDrawCache.Invalidate;
   if FDrawingMode then
   begin
     RebuildDrawingSheet(False);
-    SetStatus(0, 'Atualizado com a peça');
+    SetStatus(0, CadTr('Atualizado com a peça'));
   end;
 end;
 
@@ -1530,10 +1539,11 @@ begin
   View.SetAppearance(Doc.AppearanceColor, CadTextureIndex(Doc.MaterialData.Texture));
   RefreshTree;
   UpdatePartStatus;
+  if Assigned(FDrawCache) then FDrawCache.Invalidate;
   if FDrawingMode then
   begin
     RebuildDrawingSheet(False);
-    SetStatus(0, 'Atualizado com a peça');
+    SetStatus(0, CadTr('Atualizado com a peça'));
   end;
 end;
 
@@ -3139,6 +3149,7 @@ begin
   DrawRibbon := TPanel.Create(Self);
   DrawRibbon.Parent := Self;
   DrawRibbon.Align := alTop;
+  DrawRibbon.Top := 200;
   DrawRibbon.Height := 96;
   DrawRibbon.BevelOuter := bvNone;
   DrawRibbon.Color := clSuiteSurface;
@@ -3169,6 +3180,7 @@ begin
   DrawBanner := TPanel.Create(Self);
   DrawBanner.Parent := Self;
   DrawBanner.Align := alTop;
+  DrawBanner.Top := 300;
   DrawBanner.Height := 36;
   DrawBanner.BevelOuter := bvNone;
   DrawBanner.Color := $00D8ECFF;
@@ -3211,7 +3223,7 @@ begin
   Lbl.Layout := tlCenter;
   Lbl.BorderSpacing.Left := 10;
   Lbl.Font.Style := [fsBold];
-  Lbl.Caption := 'VISTAS';
+  Lbl.Caption := CadTr('VISTAS');
 
   DrawViewList := TListBox.Create(DrawLeftPane);
   DrawViewList.Parent := DrawLeftPane;
@@ -3231,17 +3243,17 @@ begin
   DrawViewTitle.Parent := DrawRightPane;
   DrawViewTitle.SetBounds(12, 12, 226, 24);
   DrawViewTitle.Font.Style := [fsBold];
-  DrawViewTitle.Caption := 'Nenhuma vista selecionada';
+  DrawViewTitle.Caption := CadTr('Nenhuma vista selecionada');
 
   Lbl := TLabel.Create(DrawRightPane);
   Lbl.Parent := DrawRightPane;
   Lbl.SetBounds(12, 46, 226, 18);
-  Lbl.Caption := 'Escala da vista';
+  Lbl.Caption := CadTr('Escala da vista');
 
   DrawScaleCombo := TComboBox.Create(DrawRightPane);
   DrawScaleCombo.Parent := DrawRightPane;
   DrawScaleCombo.SetBounds(12, 66, 226, 26);
-  DrawScaleCombo.Items.Add('Folha');
+  DrawScaleCombo.Items.Add(CadTr('Folha'));
   DrawScaleCombo.Items.Add('2:1');
   DrawScaleCombo.Items.Add('1:1');
   DrawScaleCombo.Items.Add('1:2');
@@ -3252,26 +3264,41 @@ begin
   Lbl := TLabel.Create(DrawRightPane);
   Lbl.Parent := DrawRightPane;
   Lbl.SetBounds(12, 102, 226, 18);
-  Lbl.Caption := 'Estilo';
+  Lbl.Caption := CadTr('Estilo');
 
   DrawStyleCombo := TComboBox.Create(DrawRightPane);
   DrawStyleCombo.Parent := DrawRightPane;
   DrawStyleCombo.SetBounds(12, 122, 226, 26);
   DrawStyleCombo.Style := csDropDownList;
-  DrawStyleCombo.Items.Add('Linhas');
-  DrawStyleCombo.Items.Add('Sombreada');
+  DrawStyleCombo.Items.Add(CadTr('Linhas'));
   DrawStyleCombo.OnChange := @DrawPropChange;
 
   DrawHiddenCheck := TCheckBox.Create(DrawRightPane);
   DrawHiddenCheck.Parent := DrawRightPane;
   DrawHiddenCheck.SetBounds(12, 160, 226, 22);
-  DrawHiddenCheck.Caption := 'Mostrar linhas ocultas';
+  DrawHiddenCheck.Caption := CadTr('Mostrar linhas ocultas');
   DrawHiddenCheck.OnChange := @DrawPropChange;
+
+  DrawFlipSecBtn := TSuiteButton.Create(DrawRightPane);
+  DrawFlipSecBtn.Parent := DrawRightPane;
+  DrawFlipSecBtn.SetBounds(12, 196, 226, 30);
+  DrawFlipSecBtn.Caption := CadTr('Inverter setas do corte');
+  DrawFlipSecBtn.SetLook(sbsSoft, clSuitePrimary, sikUndo);
+  DrawFlipSecBtn.OnClick := @DrawFlipSectionClick;
+  DrawFlipSecBtn.Visible := False;
+
+  DrawMoveSecBtn := TSuiteButton.Create(DrawRightPane);
+  DrawMoveSecBtn.Parent := DrawRightPane;
+  DrawMoveSecBtn.SetBounds(12, 232, 226, 30);
+  DrawMoveSecBtn.Caption := CadTr('Mover linha do corte...');
+  DrawMoveSecBtn.SetLook(sbsSoft, clSuitePrimary, sikMove);
+  DrawMoveSecBtn.OnClick := @DrawMoveSectionClick;
+  DrawMoveSecBtn.Visible := False;
 
   DrawRemoveBtn := TSuiteButton.Create(DrawRightPane);
   DrawRemoveBtn.Parent := DrawRightPane;
-  DrawRemoveBtn.SetBounds(12, 198, 226, 32);
-  DrawRemoveBtn.Caption := 'Remover vista';
+  DrawRemoveBtn.SetBounds(12, 270, 226, 32);
+  DrawRemoveBtn.Caption := CadTr('Remover vista');
   DrawRemoveBtn.SetLook(sbsSoft, clSuiteDanger, sikTrash);
   DrawRemoveBtn.OnClick := @DrawRemoveViewClick;
 
@@ -3280,6 +3307,7 @@ begin
   FSheetCanvas.Align := alClient;
   FSheetCanvas.Visible := False;
   FSheetCanvas.OnSelectView := @DrawSheetSelectView;
+  FSheetCanvas.OnDragMove := @DrawSheetDragMove;
   FSheetCanvas.OnChanged := @DrawSheetChanged;
   FSheetCanvas.OnPlaceView := @DrawSheetPlaceView;
   FSheetCanvas.OnSectionCreate := @DrawSheetSectionCreate;
@@ -3364,9 +3392,10 @@ begin
   end;
   if (ErrOp = '') and (RB.BodyCount > 0) then
   begin
+    if FDrawCache = nil then FDrawCache := TCadDrawingCache.Create;
     SetLength(Ms, RB.BodyCount);
     for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
-    NewDw := CadMakeDrawing(Ms, Sh);
+    NewDw := CadMakeDrawing(Ms, Sh, FDrawCache);
     FDrawing.Free;
     FDrawing := NewDw;
     FSheetCanvas.SetData(Sh, FDrawing);
@@ -3381,30 +3410,30 @@ begin
   if ErrOp <> '' then
   begin
     DrawBanner.Color := $00B8DCFF;
-    DrawBannerLbl.Caption := Format('Erro na peça (%s): mantendo última folha válida.', [ErrOp]);
+    DrawBannerLbl.Caption := Format(CadTr('Erro na peça (%s): mantendo última folha válida.'), [ErrOp]);
     DrawBanner.Visible := True;
   end
   else if (FDrawing <> nil) and FDrawing.HasOpenMesh then
   begin
     DrawBanner.Color := $00B8DCFF;
-    DrawBannerLbl.Caption := 'Esta peça importada não é fechada; o corte pode sair incompleto.';
+    DrawBannerLbl.Caption := CadTr('Esta peça importada não é fechada; o corte pode sair incompleto.');
     DrawBanner.Visible := True;
   end
   else if (FDrawing <> nil) and not FDrawing.FitsSheet then
   begin
     DrawBanner.Color := $00D8ECFF;
-    DrawBannerLbl.Caption := Format('Não cabe em %s na escala %s.', [
+    DrawBannerLbl.Caption := Format(CadTr('Não cabe em %s na escala %s.'), [
       CAD_SHEET_SIZE_NAMES[Sh.Size], CadFormatScale(Sh.Scale)]);
-    DrawUseScaleBtn.Caption := 'Usar ' + CadFormatScale(FDrawing.SuggestedScale);
+    DrawUseScaleBtn.Caption := CadTr('Usar') + ' ' + CadFormatScale(FDrawing.SuggestedScale);
     DrawUseScaleBtn.Visible := FDrawing.SuggestedScale < Sh.Scale - 1e-6;
-    DrawUseSizeBtn.Caption := 'Usar ' + CAD_SHEET_SIZE_NAMES[FDrawing.SuggestedSize];
+    DrawUseSizeBtn.Caption := CadTr('Usar') + ' ' + CAD_SHEET_SIZE_NAMES[FDrawing.SuggestedSize];
     DrawUseSizeBtn.Visible := FDrawing.SuggestedSize > Sh.Size;
     DrawBanner.Visible := True;
   end
   else if not CadIsStandardScale(Sh.Scale) then
   begin
     DrawBanner.Color := $00D8ECFF;
-    DrawBannerLbl.Caption := Format('Escala %s fora da lista da norma.', [CadFormatScale(Sh.Scale)]);
+    DrawBannerLbl.Caption := Format(CadTr('Escala %s fora da lista da norma.'), [CadFormatScale(Sh.Scale)]);
     DrawBanner.Visible := True;
   end;
   RefreshDrawPanels;
@@ -3415,6 +3444,8 @@ var
   Sh: TCadSheet;
   I, SelIdx: Integer;
   V: TCadSheetView;
+  Sec: TCadSheetSection;
+  Det: TCadSheetDetail;
   S: string;
 begin
   if Doc.SheetCount = 0 then Exit;
@@ -3428,38 +3459,81 @@ begin
       for I := 0 to Sh.ViewCount - 1 do
       begin
         V := Sh.View(I);
-        S := CAD_VIEW_KIND_NAMES[V.Kind];
-        if V.AlignToId > 0 then S := S + ' (alinhada)'
+        S := CadTr(CAD_VIEW_KIND_NAMES[V.Kind]);
+        if V.FaceLost then S := S + ' (' + CadTr('face perdida') + ')'
+        else if V.AlignToId > 0 then S := S + ' (' + CadTr('alinhada') + ')'
         else S := S + ' (' + CadFormatScale(Sh.EffectiveViewScale(V)) + ')';
         DrawViewList.Items.AddObject(S, TObject(PtrInt(V.Id)));
-        if V.Id = FSheetCanvas.SelectedViewId then SelIdx := I;
+        if V.Id = FSheetCanvas.SelectedViewId then SelIdx := DrawViewList.Items.Count - 1;
+      end;
+      for I := 0 to Sh.SectionCount - 1 do
+      begin
+        Sec := Sh.Section(I);
+        DrawViewList.Items.AddObject(Format('%s %s-%s', [CadTr('Corte'), Sec.Name, Sec.Name]), TObject(PtrInt(Sec.Id)));
+        if Sec.Id = FSheetCanvas.SelectedViewId then SelIdx := DrawViewList.Items.Count - 1;
+      end;
+      for I := 0 to Sh.DetailCount - 1 do
+      begin
+        Det := Sh.Detail(I);
+        DrawViewList.Items.AddObject(Format('%s %s', [CadTr('Detalhe'), Det.Name]), TObject(PtrInt(Det.Id)));
+        if Det.Id = FSheetCanvas.SelectedViewId then SelIdx := DrawViewList.Items.Count - 1;
       end;
       DrawViewList.ItemIndex := SelIdx;
     finally
       DrawViewList.Items.EndUpdate;
     end;
 
+    DrawFlipSecBtn.Visible := False;
+    DrawMoveSecBtn.Visible := False;
     V := Sh.FindViewById(FSheetCanvas.SelectedViewId);
-    if V = nil then
+    Sec := Sh.FindSectionById(FSheetCanvas.SelectedViewId);
+    Det := Sh.FindDetailById(FSheetCanvas.SelectedViewId);
+    if V <> nil then
     begin
-      DrawViewTitle.Caption := 'Nenhuma vista selecionada';
+      DrawViewTitle.Caption := CadTr(CAD_VIEW_KIND_NAMES[V.Kind]);
+      DrawScaleCombo.Enabled := True;
+      DrawStyleCombo.Enabled := True;
+      DrawHiddenCheck.Enabled := True;
+      DrawHiddenCheck.Caption := CadTr('Mostrar linhas ocultas');
+      DrawRemoveBtn.Caption := CadTr('Remover vista');
+      DrawRemoveBtn.Enabled := Sh.ViewCount > 1;
+      if V.Scale <= 0 then DrawScaleCombo.Text := CadTr('Folha')
+      else DrawScaleCombo.Text := CadFormatScale(V.Scale);
+      DrawStyleCombo.ItemIndex := 0;
+      DrawHiddenCheck.Checked := V.ShowHidden;
+    end
+    else if Sec <> nil then
+    begin
+      DrawViewTitle.Caption := Format('%s %s-%s', [CadTr('Corte'), Sec.Name, Sec.Name]);
+      DrawScaleCombo.Enabled := True;
+      DrawStyleCombo.Enabled := False;
+      DrawHiddenCheck.Enabled := True;
+      DrawHiddenCheck.Caption := CadTr('Sem hachura');
+      DrawHiddenCheck.Checked := Sec.NoHatch;
+      DrawFlipSecBtn.Visible := True;
+      DrawMoveSecBtn.Visible := True;
+      DrawRemoveBtn.Caption := CadTr('Remover corte');
+      DrawRemoveBtn.Enabled := True;
+      if Sec.Scale <= 0 then DrawScaleCombo.Text := CadTr('Folha')
+      else DrawScaleCombo.Text := CadFormatScale(Sec.Scale);
+    end
+    else if Det <> nil then
+    begin
+      DrawViewTitle.Caption := Format('%s %s', [CadTr('Detalhe'), Det.Name]);
+      DrawScaleCombo.Enabled := True;
+      DrawStyleCombo.Enabled := False;
+      DrawHiddenCheck.Enabled := False;
+      DrawRemoveBtn.Caption := CadTr('Remover detalhe');
+      DrawRemoveBtn.Enabled := True;
+      DrawScaleCombo.Text := CadFormatScale(Det.Scale);
+    end
+    else
+    begin
+      DrawViewTitle.Caption := CadTr('Nenhuma vista selecionada');
       DrawScaleCombo.Enabled := False;
       DrawStyleCombo.Enabled := False;
       DrawHiddenCheck.Enabled := False;
       DrawRemoveBtn.Enabled := False;
-    end
-    else
-    begin
-      DrawViewTitle.Caption := CAD_VIEW_KIND_NAMES[V.Kind];
-      DrawScaleCombo.Enabled := True;
-      DrawStyleCombo.Enabled := True;
-      DrawHiddenCheck.Enabled := True;
-      DrawRemoveBtn.Enabled := Sh.ViewCount > 1;
-      if V.Scale <= 0 then DrawScaleCombo.Text := 'Folha'
-      else DrawScaleCombo.Text := CadFormatScale(V.Scale);
-      if V.Style = vsShaded then DrawStyleCombo.ItemIndex := 1
-      else DrawStyleCombo.ItemIndex := 0;
-      DrawHiddenCheck.Checked := V.ShowHidden;
     end;
   finally
     FUpdatingDrawPanel := False;
@@ -3499,6 +3573,11 @@ end;
 procedure TMainForm.DrawSheetSelectView(Sender: TObject; ViewId: Integer);
 begin
   RefreshDrawPanels;
+end;
+
+procedure TMainForm.DrawSheetDragMove(Sender: TObject);
+begin
+  RebuildDrawingSheet(False);
 end;
 
 procedure TMainForm.DrawSheetChanged(Sender: TObject);
@@ -3645,27 +3724,93 @@ procedure TMainForm.DrawPropChange(Sender: TObject);
 var
   Sh: TCadSheet;
   V: TCadSheetView;
+  Sec: TCadSheetSection;
+  Det: TCadSheetDetail;
   Sc: Double;
 begin
   if FUpdatingDrawPanel or (Doc.SheetCount = 0) then Exit;
   Sh := Doc.Sheet(0);
   V := Sh.FindViewById(FSheetCanvas.SelectedViewId);
-  if V = nil then Exit;
-  if SameText(Trim(DrawScaleCombo.Text), 'Folha') then V.Scale := 0
-  else if CadParseScale(DrawScaleCombo.Text, Sc) then V.Scale := Sc;
-  if DrawStyleCombo.ItemIndex = 1 then V.Style := vsShaded else V.Style := vsLines;
-  V.ShowHidden := DrawHiddenCheck.Checked;
-  Modified;
-  RebuildDrawingSheet(False);
+  if V <> nil then
+  begin
+    if SameText(Trim(DrawScaleCombo.Text), CadTr('Folha')) or SameText(Trim(DrawScaleCombo.Text), 'Folha') then V.Scale := 0
+    else if CadParseScale(DrawScaleCombo.Text, Sc) then V.Scale := Sc;
+    V.Style := vsLines;
+    V.ShowHidden := DrawHiddenCheck.Checked;
+    Modified;
+    RebuildDrawingSheet(False);
+    Exit;
+  end;
+  Sec := Sh.FindSectionById(FSheetCanvas.SelectedViewId);
+  if Sec <> nil then
+  begin
+    if SameText(Trim(DrawScaleCombo.Text), CadTr('Folha')) or SameText(Trim(DrawScaleCombo.Text), 'Folha') then Sec.Scale := 0
+    else if CadParseScale(DrawScaleCombo.Text, Sc) then Sec.Scale := Sc;
+    Sec.NoHatch := DrawHiddenCheck.Checked;
+    Modified;
+    RebuildDrawingSheet(False);
+    Exit;
+  end;
+  Det := Sh.FindDetailById(FSheetCanvas.SelectedViewId);
+  if Det <> nil then
+  begin
+    if CadParseScale(DrawScaleCombo.Text, Sc) then Det.Scale := Sc;
+    Modified;
+    RebuildDrawingSheet(False);
+  end;
+end;
+
+procedure TMainForm.DrawFlipSectionClick(Sender: TObject);
+var
+  Sec: TCadSheetSection;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sec := Doc.Sheet(0).FindSectionById(FSheetCanvas.SelectedViewId);
+  if Sec <> nil then
+  begin
+    Sec.FlipSide := not Sec.FlipSide;
+    Modified;
+    RebuildDrawingSheet(False);
+  end;
+end;
+
+procedure TMainForm.DrawMoveSectionClick(Sender: TObject);
+var
+  Sec: TCadSheetSection;
+  SVal: string;
+  DVal, DX, DY, LLen, NX, NY: Double;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sec := Doc.Sheet(0).FindSectionById(FSheetCanvas.SelectedViewId);
+  if Sec = nil then Exit;
+  SVal := '5';
+  if InputQuery(CadTr('Mover linha do corte'), CadTr('Deslocamento perpendicular (mm):'), SVal) and
+     TryStrToFloat(StringReplace(Trim(SVal), ',', '.', [rfReplaceAll]), DVal) then
+  begin
+    LLen := Hypot(Sec.X2 - Sec.X1, Sec.Y2 - Sec.Y1);
+    if LLen > 1e-4 then
+    begin
+      DX := (Sec.X2 - Sec.X1) / LLen; DY := (Sec.Y2 - Sec.Y1) / LLen;
+      NX := -DY * DVal; NY := DX * DVal;
+      Sec.X1 := Sec.X1 + NX; Sec.Y1 := Sec.Y1 + NY;
+      Sec.X2 := Sec.X2 + NX; Sec.Y2 := Sec.Y2 + NY;
+      Modified;
+      RebuildDrawingSheet(False);
+    end;
+  end;
 end;
 
 procedure TMainForm.DrawRemoveViewClick(Sender: TObject);
 var
   Sh: TCadSheet;
+  SelId: Integer;
 begin
   if Doc.SheetCount = 0 then Exit;
   Sh := Doc.Sheet(0);
-  if (Sh.ViewCount > 1) and Sh.RemoveView(FSheetCanvas.SelectedViewId) then
+  SelId := FSheetCanvas.SelectedViewId;
+  if ((Sh.ViewCount > 1) and Sh.RemoveView(SelId)) or
+     Sh.RemoveSection(SelId) or
+     Sh.RemoveDetail(SelId) then
   begin
     FSheetCanvas.SelectedViewId := 0;
     Modified;
@@ -3697,14 +3842,37 @@ begin
   end;
 end;
 
+function NextSheetLetter(Sh: TCadSheet): string;
+var
+  C: Char;
+  I: Integer;
+  Used: Boolean;
+begin
+  for C := 'A' to 'Z' do
+  begin
+    Used := False;
+    for I := 0 to Sh.SectionCount - 1 do
+      if SameText(Sh.Section(I).Name, C) then begin Used := True; Break; end;
+    if not Used then
+      for I := 0 to Sh.DetailCount - 1 do
+        if SameText(Sh.Detail(I).Name, C) then begin Used := True; Break; end;
+    if not Used then Exit(C);
+  end;
+  Result := 'A';
+end;
+
 procedure TMainForm.DrawSheetSectionCreate(Sender: TObject; ViewId: Integer;
   X1, Y1, X2, Y2, TargetX, TargetY: Double);
 var
   Sh: TCadSheet;
   VB: TCadViewBounds;
   V: TCadSheetView;
-  Sc, VX1, VY1, VX2, VY2: Double;
+  Sc, VX1, VY1, VX2, VY2, HArea, M1, M2, M3, M4: Double;
   Nm: string;
+  Ms: array of TCadMesh;
+  TestSegs: THlrSegs;
+  I: Integer;
+  Sec: TCadSheetSection;
 begin
   if (Doc.SheetCount = 0) or (FDrawing = nil) then Exit;
   Sh := Doc.Sheet(0);
@@ -3715,8 +3883,17 @@ begin
   { converte coordenadas da folha para coordenadas locais da vista }
   VX1 := VB.OrigMinX + (X1 - VB.MinX) / Sc; VY1 := VB.OrigMinY + (Y1 - VB.MinY) / Sc;
   VX2 := VB.OrigMinX + (X2 - VB.MinX) / Sc; VY2 := VB.OrigMinY + (Y2 - VB.MinY) / Sc;
-  Nm := Chr(Ord('A') + (Sh.SectionCount mod 26));
-  Sh.AddSection(ViewId, Nm, VX1, VY1, VX2, VY2, TargetX, TargetY);
+  SetLength(Ms, RB.BodyCount);
+  for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
+  CadComputeSectionCut(Ms, V.Kind, VX1, VY1, VX2, VY2, False, True, TestSegs, HArea, M1, M2, M3, M4);
+  if Length(TestSegs) = 0 then
+  begin
+    SetStatus(1, CadTr('A linha não passa pela peça.'));
+    Exit;
+  end;
+  Nm := NextSheetLetter(Sh);
+  Sec := Sh.AddSection(ViewId, Nm, VX1, VY1, VX2, VY2, TargetX, TargetY);
+  FSheetCanvas.SelectedViewId := Sec.Id;
   Modified;
   RebuildDrawingSheet(False);
 end;
@@ -3729,6 +3906,7 @@ var
   V: TCadSheetView;
   Sc, VCX, VCY, VR: Double;
   Nm: string;
+  Det: TCadSheetDetail;
 begin
   if (Doc.SheetCount = 0) or (FDrawing = nil) then Exit;
   Sh := Doc.Sheet(0);
@@ -3738,8 +3916,9 @@ begin
   if Sc <= 0 then Sc := 1.0;
   VCX := VB.OrigMinX + (CX - VB.MinX) / Sc; VCY := VB.OrigMinY + (CY - VB.MinY) / Sc;
   VR := Radius / Sc;
-  Nm := Chr(Ord('B') + (Sh.DetailCount mod 25));
-  Sh.AddDetail(ViewId, Nm, VCX, VCY, VR, Sc * 2.0, TargetX, TargetY);
+  Nm := NextSheetLetter(Sh);
+  Det := Sh.AddDetail(ViewId, Nm, VCX, VCY, VR, Sc * 2.0, TargetX, TargetY);
+  FSheetCanvas.SelectedViewId := Det.Id;
   Modified;
   RebuildDrawingSheet(False);
 end;

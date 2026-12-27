@@ -651,11 +651,20 @@ end;
 procedure TCadSheet.MoveViewWithAlignment(AViewId: Integer; NewX, NewY: Double);
 var
   V, ParentV, Child: TCadSheetView;
+  Sec: TCadSheetSection;
+  Det: TCadSheetDetail;
   DX, DY: Double;
   I: Integer;
 begin
   V := FindViewById(AViewId);
-  if V = nil then Exit;
+  if V = nil then
+  begin
+    Sec := FindSectionById(AViewId);
+    if Sec <> nil then begin Sec.TargetX := NewX; Sec.TargetY := NewY; Exit; end;
+    Det := FindDetailById(AViewId);
+    if Det <> nil then begin Det.TargetX := NewX; Det.TargetY := NewY; Exit; end;
+    Exit;
+  end;
   if V.AlignToId > 0 then
   begin
     ParentV := FindViewById(V.AlignToId);

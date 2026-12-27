@@ -133,7 +133,7 @@ var
   Right, Up, Fwd: TCadVec3;
   Tris: array of TProjTri;
   NTris: Integer;
-  RawEdges: array of record P1, P2: TCadVec3; end;
+  RawEdges: array of record P1, P2: TCadVec3; IsSharp: Boolean; end;
   NRaw: Integer;
   Grid: array of array of Integer;
   GMinU, GMinV, GMaxU, GMaxV, CellW, CellH, CosLim: Double;
@@ -240,6 +240,7 @@ var
         if NRaw >= Length(RawEdges) then SetLength(RawEdges, Max(256, NRaw * 2));
         RawEdges[NRaw].P1 := Edges[EI].P1;
         RawEdges[NRaw].P2 := Edges[EI].P2;
+        RawEdges[NRaw].IsSharp := (B < 0) or (Cs < CosLim);
         Inc(NRaw);
       end;
     end;
@@ -365,70 +366,250 @@ var
   end;
 
   procedure AddAutoCenterlines(var OutSegs: THlrSegs; var OutN: Integer);
-  { Detecta circulos completos em 2D (furos/cilindros) a partir de pares de
-    arestas circulares ou caixa de centro e gera linhas de centro (+3 mm). }
+  { Junta arestas 3D em lacos fechados e aceita como circulo somente se todos
+    os vertices forem coplanares e equidistantes do centro (tol 0,02 mm).
+    De frente: duas linhas cruzadas (+3 mm). De lado: um eixo (+3 mm).
+    Isometrica: nenhuma. }
   type
-    TCircleCand = record CX, CY, R: Double; end;
+    TCirc3D = record
+      Center, Axis: TCadVec3;
+      R: Double;
+    end;
+    TAxisPair = record
+      U1, V1, U2, V2: Double;
+    end;
   var
-    Cands: array of TCircleCand;
-    NC, CI, CJ, CK, Hit: Integer;
-    U1, V1, D1, U2, V2, D2, CX, CY, R, Dist: Double;
-    Dup: Boolean;
-  begin
-    { Procura centros de circulos a partir de 3 pontos de arestas curtas consecutivas }
-    NC := 0;
-    Cands := nil;
-    for CI := 0 to NRaw - 2 do
+    Used: array of Boolean;
+    LoopPts: array of TCadVec3;
+    Circs: array of TCirc3D;
+    Axes: array of TAxisPair;
+    NCirc, NAxes, EI, EJ, NPts, CK: Integer;
+    CurP, StartP, NextP, PrevDir, CandDir, Nrm3, C3, PA, PB, PC, AB, AC, N1, N2: TCadVec3;
+    BestScore, Score, R3, Den, U1, V1, D1, U2, V2, D2, DotFwd: Double;
+    FoundNext, IsCirc, Dup: Boolean;
+    AxisUsed: array of Boolean;
+    MinT, MaxT, TProj, AxisLen, CrossDist: Double;
+    C0, Ax: TCadVec3;
+    Buckets: array of array of Integer;
+    BCount, BIdx, BI: Integer;
+
+    function SamePt3(const A, B: TCadVec3): Boolean; inline;
     begin
-      ProjPt(RawEdges[CI].P1, Right, Up, Fwd, U1, V1, D1);
-      ProjPt(RawEdges[CI].P2, Right, Up, Fwd, U2, V2, D2);
-      Dist := Hypot(U2 - U1, V2 - V1);
-      if (Dist < 0.05) or (Dist > 15.0) then Continue;
-      { ponto medio + normal para centro aproximado nao basta sem 3 pontos;
-        verifica se existem arestas opostas formando diametro }
-      for CJ := CI + 1 to Min(NRaw - 1, CI + 96) do
+      Result := (Abs(A.X - B.X) < 1e-3) and (Abs(A.Y - B.Y) < 1e-3) and (Abs(A.Z - B.Z) < 1e-3);
+    end;
+
+    function PtHash(const P: TCadVec3): Integer; inline;
+    var
+      HX, HY, HZ: QWord;
+    begin
+      HX := QWord(Round(P.X * 100.0));
+      HY := QWord(Round(P.Y * 100.0));
+      HZ := QWord(Round(P.Z * 100.0));
+      Result := Integer(((HX * 73856093) xor (HY * 19349663) xor (HZ * 83492791)) and QWord(BCount - 1));
+    end;
+
+    procedure AddToBucket(const P: TCadVec3; EdgeIdx: Integer);
+    var
+      B, L: Integer;
+    begin
+      B := PtHash(P);
+      L := Length(Buckets[B]);
+      SetLength(Buckets[B], L + 1);
+      Buckets[B][L] := EdgeIdx;
+    end;
+
+  begin
+    if V = dvkIso then Exit;
+    if NRaw < 12 then Exit;
+    SetLength(Used, NRaw);
+    for EI := 0 to NRaw - 1 do Used[EI] := False;
+    BCount := 16;
+    while BCount < NRaw * 2 do BCount := BCount * 2;
+    SetLength(Buckets, BCount);
+    for EI := 0 to NRaw - 1 do
+      if RawEdges[EI].IsSharp then
       begin
-        ProjPt(RawEdges[CJ].P1, Right, Up, Fwd, CX, CY, D1);
-        if Abs(Hypot(CX - U1, CY - V1) - Hypot(CX - U2, CY - V2)) < 0.02 then
+        AddToBucket(RawEdges[EI].P1, EI);
+        AddToBucket(RawEdges[EI].P2, EI);
+      end;
+    NCirc := 0; Circs := nil;
+    LoopPts := nil;
+
+    for EI := 0 to NRaw - 1 do
+    begin
+      if Used[EI] or not RawEdges[EI].IsSharp then Continue;
+      Used[EI] := True;
+      StartP := RawEdges[EI].P1;
+      CurP := RawEdges[EI].P2;
+      PrevDir := VSub(CurP, StartP);
+      if VLen(PrevDir) < 1e-5 then Continue;
+      PrevDir := VNorm(PrevDir);
+
+      NPts := 2;
+      if Length(LoopPts) < 64 then SetLength(LoopPts, 64);
+      LoopPts[0] := StartP;
+      LoopPts[1] := CurP;
+
+      while not SamePt3(CurP, StartP) do
+      begin
+        FoundNext := False;
+        BestScore := -2.0;
+        NextP := CurP;
+        CK := -1;
+        BIdx := PtHash(CurP);
+        for BI := 0 to High(Buckets[BIdx]) do
         begin
-          R := Hypot(CX - U1, CY - V1) * 0.5;
-          if (R >= 1.5) and (R <= 200.0) then
+          EJ := Buckets[BIdx][BI];
+          if Used[EJ] or not RawEdges[EJ].IsSharp then Continue;
+          if SamePt3(RawEdges[EJ].P1, CurP) then
           begin
-            { centro candidato no ponto medio entre P1(CI) e P1(CJ) }
-            CX := 0.5 * (U1 + CX);
-            CY := 0.5 * (V1 + CY);
-            Dup := False;
-            for CK := 0 to NC - 1 do
-              if (Hypot(Cands[CK].CX - CX, Cands[CK].CY - CY) < 0.5) and (Abs(Cands[CK].R - R) < 0.5) then
-              begin Dup := True; Break; end;
-            if not Dup then
+            CandDir := VSub(RawEdges[EJ].P2, CurP);
+            if VLen(CandDir) > 1e-5 then
             begin
-              { valida que ha pelo menos 4 vertices de aresta no raio R }
-              Hit := 0;
-              for CK := 0 to NRaw - 1 do
+              Score := VDot(PrevDir, VNorm(CandDir));
+              if Score > BestScore then
               begin
-                ProjPt(RawEdges[CK].P1, Right, Up, Fwd, U1, V1, D1);
-                if Abs(Hypot(U1 - CX, V1 - CY) - R) < 0.15 then Inc(Hit);
-                if Hit >= 12 then Break;
+                BestScore := Score;
+                NextP := RawEdges[EJ].P2;
+                CK := EJ;
+                FoundNext := True;
               end;
-              if Hit >= 12 then
+            end;
+          end
+          else if SamePt3(RawEdges[EJ].P2, CurP) then
+          begin
+            CandDir := VSub(RawEdges[EJ].P1, CurP);
+            if VLen(CandDir) > 1e-5 then
+            begin
+              Score := VDot(PrevDir, VNorm(CandDir));
+              if Score > BestScore then
               begin
-                if NC >= Length(Cands) then SetLength(Cands, Max(16, NC * 2));
-                Cands[NC].CX := CX; Cands[NC].CY := CY; Cands[NC].R := R;
-                Inc(NC);
+                BestScore := Score;
+                NextP := RawEdges[EJ].P1;
+                CK := EJ;
+                FoundNext := True;
               end;
             end;
           end;
-          Break;
+        end;
+        if (not FoundNext) or (CK < 0) then Break;
+        Used[CK] := True;
+        PrevDir := VNorm(VSub(NextP, CurP));
+        CurP := NextP;
+        if SamePt3(CurP, StartP) then Break;
+        if NPts >= Length(LoopPts) then SetLength(LoopPts, NPts * 2);
+        LoopPts[NPts] := CurP;
+        Inc(NPts);
+        if NPts > NRaw then Break;
+      end;
+
+      if SamePt3(CurP, StartP) and (NPts >= 12) then
+      begin
+        { circuncentro 3D de 3 pontos bem espacados }
+        PA := LoopPts[0];
+        PB := LoopPts[NPts div 3];
+        PC := LoopPts[(2 * NPts) div 3];
+        AB := VSub(PB, PA);
+        AC := VSub(PC, PA);
+        Nrm3 := VCross(AB, AC);
+        Den := 2.0 * VDot(Nrm3, Nrm3);
+        if Den > 1e-10 then
+        begin
+          N1 := VScale(VCross(Nrm3, AB), VDot(AC, AC));
+          N2 := VScale(VCross(AC, Nrm3), VDot(AB, AB));
+          C3 := VAdd(PA, VScale(VAdd(N1, N2), 1.0 / Den));
+          R3 := VLen(VSub(PA, C3));
+          Nrm3 := VNorm(Nrm3);
+          IsCirc := (R3 >= 0.5) and (R3 <= 500.0);
+          if IsCirc then
+          begin
+            for CK := 0 to NPts - 1 do
+              if (Abs(VLen(VSub(LoopPts[CK], C3)) - R3) > 0.02) or
+                 (Abs(VDot(VSub(LoopPts[CK], C3), Nrm3)) > 0.02) then
+              begin
+                IsCirc := False;
+                Break;
+              end;
+          end;
+          if IsCirc then
+          begin
+            if NCirc >= Length(Circs) then SetLength(Circs, Max(16, NCirc * 2));
+            Circs[NCirc].Center := C3;
+            Circs[NCirc].Axis := Nrm3;
+            Circs[NCirc].R := R3;
+            Inc(NCirc);
+          end;
         end;
       end;
     end;
-    for CI := 0 to NC - 1 do
+
+    { De frente: 2 linhas cruzadas; de lado: agrupa pares colineares e gera 1 eixo }
+    SetLength(AxisUsed, NCirc);
+    for EI := 0 to NCirc - 1 do AxisUsed[EI] := False;
+    NAxes := 0; Axes := nil;
+
+    for EI := 0 to NCirc - 1 do
     begin
-      AddSeg(OutSegs, OutN, Cands[CI].CX - Cands[CI].R - 3.0, Cands[CI].CY,
-        Cands[CI].CX + Cands[CI].R + 3.0, Cands[CI].CY, 'CENTRO');
-      AddSeg(OutSegs, OutN, Cands[CI].CX, Cands[CI].CY - Cands[CI].R - 3.0,
-        Cands[CI].CX, Cands[CI].CY + Cands[CI].R + 3.0, 'CENTRO');
+      DotFwd := Abs(VDot(Circs[EI].Axis, Fwd));
+      if DotFwd > 0.99 then
+      begin
+        { circulo de frente na vista }
+        ProjPt(Circs[EI].Center, Right, Up, Fwd, U1, V1, D1);
+        Dup := False;
+        for CK := 0 to EI - 1 do
+          if Abs(VDot(Circs[CK].Axis, Fwd)) > 0.99 then
+          begin
+            ProjPt(Circs[CK].Center, Right, Up, Fwd, U2, V2, D2);
+            if Hypot(U1 - U2, V1 - V2) < 0.05 then begin Dup := True; Break; end;
+          end;
+        if not Dup then
+        begin
+          AddSeg(OutSegs, OutN, U1 - Circs[EI].R - 3.0, V1, U1 + Circs[EI].R + 3.0, V1, 'CENTRO');
+          AddSeg(OutSegs, OutN, U1, V1 - Circs[EI].R - 3.0, U1, V1 + Circs[EI].R + 3.0, 'CENTRO');
+        end;
+      end
+      else if (DotFwd < 0.05) and not AxisUsed[EI] then
+      begin
+        { circulo de lado: agrupa todos os circulos co-axiais para tracar 1 eixo }
+        AxisUsed[EI] := True;
+        C0 := Circs[EI].Center;
+        Ax := Circs[EI].Axis;
+        MinT := 0.0; MaxT := 0.0;
+        for EJ := EI + 1 to NCirc - 1 do
+        begin
+          if AxisUsed[EJ] then Continue;
+          if Abs(VDot(Circs[EJ].Axis, Ax)) > 0.99 then
+          begin
+            TProj := VDot(VSub(Circs[EJ].Center, C0), Ax);
+            CrossDist := VLen(VSub(VSub(Circs[EJ].Center, C0), VScale(Ax, TProj)));
+            if CrossDist < 0.05 then
+            begin
+              AxisUsed[EJ] := True;
+              MinT := Min(MinT, TProj);
+              MaxT := Max(MaxT, TProj);
+            end;
+          end;
+        end;
+        AxisLen := MaxT - MinT;
+        if AxisLen > 0.1 then
+        begin
+          ProjPt(VAdd(C0, VScale(Ax, MinT - 3.0)), Right, Up, Fwd, U1, V1, D1);
+          ProjPt(VAdd(C0, VScale(Ax, MaxT + 3.0)), Right, Up, Fwd, U2, V2, D2);
+          Dup := False;
+          for CK := 0 to NAxes - 1 do
+            if ((Hypot(Axes[CK].U1 - U1, Axes[CK].V1 - V1) < 0.05) and (Hypot(Axes[CK].U2 - U2, Axes[CK].V2 - V2) < 0.05)) or
+               ((Hypot(Axes[CK].U1 - U2, Axes[CK].V1 - V2) < 0.05) and (Hypot(Axes[CK].U2 - U1, Axes[CK].V2 - V1) < 0.05)) then
+            begin Dup := True; Break; end;
+          if not Dup then
+          begin
+            if NAxes >= Length(Axes) then SetLength(Axes, Max(16, NAxes * 2));
+            Axes[NAxes].U1 := U1; Axes[NAxes].V1 := V1;
+            Axes[NAxes].U2 := U2; Axes[NAxes].V2 := V2;
+            Inc(NAxes);
+            AddSeg(OutSegs, OutN, U1, V1, U2, V2, 'CENTRO');
+          end;
+        end;
+      end;
     end;
   end;
 
@@ -612,6 +793,49 @@ begin
   end;
 
   if NCut = 0 then Exit;
+
+  { Arestas visiveis atras do plano de corte (lado negativo de CutN, em direcao a CutN) }
+  for I := 0 to High(Meshes) do
+  begin
+    M := Meshes[I];
+    if M = nil then Continue;
+    for TrI := 0 to M.TriCount - 1 do
+    begin
+      Tr := M.Tris[TrI];
+      Pts[0] := M.Verts[Tr.A]; Pts[1] := M.Verts[Tr.B]; Pts[2] := M.Verts[Tr.C];
+      D0 := VDot(VSub(Pts[0], P0), CutN);
+      D1 := VDot(VSub(Pts[1], P0), CutN);
+      D2 := VDot(VSub(Pts[2], P0), CutN);
+      { soh inclui faces que apontam contra CutN (olhando na direcao de CutN) ou de lado }
+      if VDot(VCross(VSub(Pts[1], Pts[0]), VSub(Pts[2], Pts[0])), CutN) > 0 then Continue;
+      for J := 0 to 2 do
+      begin
+        K := (J + 1) mod 3;
+        if J = 0 then begin Ua := D0; Ub := D1; end
+        else if J = 1 then begin Ua := D1; Ub := D2; end
+        else begin Ua := D2; Ub := D0; end;
+        if (Ua > 1e-4) and (Ub > 1e-4) then Continue;
+        if (Ua <= 1e-4) and (Ub <= 1e-4) then
+          AddSeg(Segs, OutN,
+            VDot(VSub(Pts[J], P0), CutU), VDot(VSub(Pts[J], P0), CutV),
+            VDot(VSub(Pts[K], P0), CutU), VDot(VSub(Pts[K], P0), CutV), 'VISIVEL')
+        else
+        begin
+          T := Ua / (Ua - Ub);
+          if Ua <= 1e-4 then
+            AddSeg(Segs, OutN,
+              VDot(VSub(Pts[J], P0), CutU), VDot(VSub(Pts[J], P0), CutV),
+              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutU),
+              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutV), 'VISIVEL')
+          else
+            AddSeg(Segs, OutN,
+              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutU),
+              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutV),
+              VDot(VSub(Pts[K], P0), CutU), VDot(VSub(Pts[K], P0), CutV), 'VISIVEL');
+        end;
+      end;
+    end;
+  end;
 
   { Area e hachura a 45 graus via scanline rotacionada }
   XMin := MaxDouble; XMax := -MaxDouble; YMin := MaxDouble; YMax := -MaxDouble;
