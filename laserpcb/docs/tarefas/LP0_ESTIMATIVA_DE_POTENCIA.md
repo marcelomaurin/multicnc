@@ -14,7 +14,9 @@ Relato do usuário em 27/12/2026: a estimativa daqui também dá valor errado. �
 
 ## O caso do usuário: o laser remove o cobre, com spray
 
-Dado real de 27/12/2026: laser de **10 W**, **potência máxima**, spray **Laser Black**, laser passando **entre as trilhas**, **7 passadas**. Resultado: "chegou a corroer um pouco, mas não chegou a corroer tudo". Sem spray, nem marca. Lido como remoção pelo próprio laser, sem ácido; **confirmar com ele**. Faltam a velocidade e a espessura do cobre.
+Dado real de 27/12/2026: laser de **10 W**, **potência máxima**, spray **Laser Black**, laser passando **entre as trilhas**, **7 passadas**. Resultado: "chegou a corroer um pouco, mas não chegou a corroer tudo". Sem spray, nem marca. Lido como remoção pelo próprio laser, sem ácido; **confirmar com ele**. Velocidade: **60 mm/min**, de memória ("eu acho"). Falta a espessura do cobre.
+
+**A prova de que a conta atual está errada:** 10 W a 60 mm/min são 10 J/mm por passada, e 70 J/mm nas sete. O programa de hoje pede 8,2 J/mm para 35 micrometros: pela conta dele, **uma passada** bastaria. Foram sete, com 8 vezes a energia pedida, e o cobre não saiu todo. Energia somada não é o que falta: é potência. Este é o primeiro teste a escrever.
 
 Isso é o **processo C, remoção direta com aditivo**, e concorda com a conta da LA0: o caso está bem em cima do limite. Potência óptica mínima só para fundir, feixe de 0,1 mm, sem contar a perda para o FR4 (então o real é maior):
 
@@ -27,6 +29,7 @@ Isso é o **processo C, remoção direta com aditivo**, e concorda com a conta d
 
 - Com 10 W e spray: cobre de **18 é possível, no limite**; o de **35 não chega a fundir por inteiro**. O programa responde isso, e não um número de passadas.
 - **O spray some onde o laser passa.** Da segunda passada em diante o cobre volta a refletir, e repetir rende pouco: explica as 7 passadas sem terminar. O programa oferece **parar e reaplicar o spray** a cada N passadas, com pausa que só continua com clique, e N vindo do ensaio.
+- **Proteger a base da placa.** Onde o cobre já saiu, a passada seguinte bate direto no FR4, que absorve bem e **queima**: carvão conduz e pode dar curto entre trilhas, e a fumaça é tóxica. O programa avisa quando o pedido passa de um limite de energia sobre a base, e não sugere "mais passadas" para compensar potência que falta. O usuário perguntou exatamente isso em 27/12/2026.
 - Mais devagar ajuda pouco (de 600 para 100 mm/min, uns 20% menos potência) e aquece mais o FR4: avisar.
 - Quando o cobre afina, o limite cai junto; a conta é refeita com a espessura que resta, e o ensaio registra em quantas passadas furou.
 - Quando não der, a tela sugere o caminho que dá: "Com este laser, use o spray como máscara e termine no ácido" (processo A).

@@ -64,7 +64,7 @@ O programa promete algo que não acontece, com qualquer número de passadas. Val
 - **Grafite conduz eletricidade.** No LaserPCB, o resto entre duas trilhas pode causar fuga ou curto: a tela avisa para limpar a placa e medir o isolamento.
 - A tela mostra a diferença: "Limpo: não marca. Com grafite: 80% a 600 mm/min, ainda não ensaiado" (números de exemplo).
 
-No programa, este é o campo **Superfície**, que muda a absorção e o processo. A energia do spray depende da marca e entra pelo ensaio; sem ele, "ainda não ensaiado". Serve também para inox, latão e alumínio. Falta saber: a potência, a velocidade a velocidade e a espessura do cobre. Ele usa o spray para tirar o cobre **entre as trilhas**: ver a LP0.
+No programa, este é o campo **Superfície**, que muda a absorção e o processo. A energia do spray depende da marca e entra pelo ensaio; sem ele, "ainda não ensaiado". Serve também para inox, latão e alumínio. Falta saber só a espessura do cobre; o ensaio foi a 60 mm/min. Ele usa o spray para tirar o cobre **entre as trilhas**: ver a LP0.
 
 **Madeira.** A fuga de calor é desprezível (centésimos de watt), e então vale a energia por área. Ensaio publicado em faia, com CO2 (Forests 2024, 15(12), 2211), claridade L* de 75,6 sem gravar:
 
