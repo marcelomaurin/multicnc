@@ -6,7 +6,7 @@ function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFil
 procedure PJWriteTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string);
 procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
 implementation
-uses multiproject_artifacts, multiproject_types, multiproject_kinds, jsonparser;
+uses multiproject_artifacts, multiproject_types, multiproject_kinds, jsonparser, aitasksheet, multiproject_sheet;
 procedure PJAddTaskDocument(P: TPJProject; T: TPJTask; const ProjectFile, DocumentFile: string);
 var A: TJSONArray; I: Integer; S: string; J: TJSONData;
 begin
@@ -28,6 +28,29 @@ begin
     if A = nil then begin A := TJSONArray.Create; T.Raw.Add('attachments', A); end;
     A.Add(S);
   finally P.EndChange; end;
+end;
+
+{ MA09: a ficha inteira e o que e o produto, junto dos campos de sempre. As
+  ferramentas que leem a versao 1 ignoram estes dois campos }
+procedure AddSheet(P: TPJProject; T: TPJTask; O: TJSONObject);
+const STATES: array[TPJSheetState] of string = ('none', 'missing', 'unread', 'ready', 'released', 'outdated');
+var A: TJSONArray; S: TJSONObject; I: Integer; X: TAISheetItem; Cited: Boolean;
+begin
+  if T.Sheet.WrittenAt = 0 then Exit;
+  A := TJSONArray.Create;
+  O.Add('product', TJSONObject.Create(['name', P.Name, 'short', P.ObjectiveShort, 'long', P.ObjectiveLong, 'requirements', A]));
+  { so os requisitos que ela cita: o executor confere o resultado com eles }
+  for I := 0 to P.Survey.RequirementCount - 1 do
+  begin
+    Cited := False;
+    for X in T.Sheet.Parts[aspRequirements].Items do Cited := Cited or (X.Ref = P.Survey.Requirements[I].Id);
+    if Cited and P.Survey.InForce(I) then
+      A.Add(TJSONObject.Create(['id', P.Survey.Requirements[I].Id, 'text', P.Survey.Requirements[I].Text, 'check', P.Survey.Requirements[I].Check]));
+  end;
+  S := TJSONObject.Create(['state', STATES[PJSheetState(P, T)], 'sha256', PJSheetPrint(T), 'written_by', T.Sheet.WrittenBy, 'read_by', T.Sheet.ReadBy]);
+  O.Add('sheet', S);
+  if PJSheetState(P, T) = shReleased then S.Add('released_by', T.Sheet.ReleasedBy);
+  S.Add('parts', AISheetPartsToJSON(PJSheetParts(T)));
 end;
 
 function PJTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string): TJSONObject;
@@ -144,6 +167,7 @@ begin
       end;
     end;
   Result.Add('inputs', Inputs);
+  AddSheet(P, T, Result);
 end;
 procedure PJWriteTaskContext(P: TPJProject; T: TPJTask; const ProjectFile, ArtifactFile: string);
 var O: TJSONObject; L: TStringList;

@@ -53,6 +53,9 @@ multiproject/
                       multiproject_bom          lista de materiais do MultiAssembly -> material da compra
                       multiproject_equipment    máquinas de multicnc.json como recursos (somente leitura)
                       multiproject_taskctx      arquivo <artefato>.task.json para a ferramenta
+                      multiproject_sheet        ficha da tarefa: conferência, vizinhas, leitura, liberação
+                      multiproject_sheet_ai     três pedidos à IA: lista, ficha e segunda leitura
+                      multiproject_worddoc      documentação e fichas em Word
   src/ai/             multiproject_ai_contract  esquema e parser determinístico do plano
                       multiproject_ai_planner   montagem do prompt e chamada pela suíte CHATGPT
   src/view/           multiproject_gantt        tabela + barras (TCustomControl)
@@ -62,6 +65,7 @@ multiproject/
                       multiproject_calview      calendário e linha do tempo
   src/app/            multiproject.lpi/.lpr     Application.CreateForm(TMultiProjectForm)
                       multiproject_main         tela da suíte (ver LAYOUT.md)
+                      multiproject_sheetpanel   fichas na tela e a escrita uma por vez
                       multiproject_cli.lpr      --check / --export-xml / --export-csv
   tests/              test_multiproject_core, _graph, _calendar, _schedule, _rules, _io, _ui
   examples/           motor_dc.mproj (exemplo do README)
@@ -326,6 +330,12 @@ Regras do arquivo:
 
 `inputs` traz os artefatos das predecessoras com `artifact=true`. É assim que o
 MultiAssembly sabe quais peças importar e o MultiSlicer sabe qual STL abrir.
+
+Tarefa com ficha leva mais dois campos, que os leitores da versão 1 ignoram:
+
+- `product`: `name`, `short`, `long` e os `requirements` que a ficha cita (`id`, `text`, `check`);
+- `sheet`: `state` (`missing`, `unread`, `ready`, `released`, `outdated`), `sha256`, `written_by`,
+  `read_by`, `released_by` (só quando liberada) e `parts`, com as 14 partes.
 
 ### Detecção e validade (PJ-L04, PJ-L05)
 

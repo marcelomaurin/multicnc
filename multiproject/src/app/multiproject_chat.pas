@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -77,6 +77,8 @@ type
     FDraw: TAIBackgroundAsk;        // desenho das opcoes
     FDrawFailed: Boolean;           // a falha na tela e do desenho
     FTalk: TPJApprovalTalk;         // aprovacao (MA08)
+    FSheetLabel: string;            // o que as fichas perguntam (MA09)
+    FSheetEnd: TPJSheetEvent;
     FToAnalyst: Boolean;            // esta fala vai para a IA, mesmo falando de aprovacao
     procedure StateChanged(Sender: TObject);
     procedure AskEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
@@ -163,6 +165,7 @@ type
     OnReadDoc: TNotifyEvent;
     OnSaveWord: TNotifyEvent;       // o Word da versao, para enviar a quem aprova
     OnPrepare: TNotifyEvent;        // aprovado: preparar as tarefas
+    Sheets: TPJSheetPanel;          // cartao das tarefas e fichas
     OnProof: function(out AFile: string): Boolean of object;   // comprovante, para teste
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
     destructor Destroy; override;
@@ -184,6 +187,8 @@ type
     { escrever ou corrigir a resposta de um assunto, no proprio campo }
     procedure EditItem(const AItem: string);
     procedure CancelEdit;
+    { pergunta das fichas, respondida no proprio campo }
+    procedure AskSheet(const ALabel, AText: string; AEnd: TPJSheetEvent);
     { leva a conversa para um assunto: cartao com o que da para fazer }
     procedure ShowTopic(const AItem: string);
     { mostra o resumo do que foi entendido }
@@ -426,6 +431,7 @@ begin
     if FEditLabel.Visible then
     begin
       if FEditing = 'aprovacao' then FEditLabel.Caption := FTalk.Asking
+      else if FEditing = 'ficha' then FEditLabel.Caption := FSheetLabel
       else if FNewDoubt then FEditLabel.Caption := PJT('Qual é a dúvida?')
       else if FConflictNote then FEditLabel.Caption := PJT('Por que não é problema?')
       else if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
@@ -1050,7 +1056,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1218,6 +1224,13 @@ begin
       Exit;
     end;
     Err := Trim(StringReplace(Input.Text, LineEnding, ' ', [rfReplaceAll]));
+    if FEditing = 'ficha' then
+    begin
+      if Err = '' then Exit;
+      CancelEdit;
+      if Assigned(FSheetEnd) then FSheetEnd(Self, Err);
+      Exit;
+    end;
     if FNewDoubt then
     begin
       if Err = '' then Exit;
@@ -1449,6 +1462,7 @@ begin
         RecordOpinion(afvUnviable, FDraft4.Opinion.Reasons);
         SendText(Format(PJT('Vamos com esta alternativa: %s'), [S]));
       end;
+    'fichas': if Sheets <> nil then Sheets.CardPress(S);
     'documentar': if Assigned(OnWriteDoc) then OnWriteDoc(S = PJT('Escrever com a IA'));
     'documento': if Assigned(OnReadDoc) then OnReadDoc(Self);
     'assunto':
@@ -1493,6 +1507,7 @@ end;
 procedure TPJChatPanel.ViewLink(Sender: TObject; AItem: Integer);
 var K: Integer; Err: string;
 begin
+  if View.Item(AItem).Id = 'fichas' then begin if Sheets <> nil then Sheets.Open(''); Exit; end;
   if Pos('resp-', View.Item(AItem).Id) = 1 then
   begin
     { a resposta antiga nunca some: mudar abre outra duvida, ligada a ela }
@@ -1627,7 +1642,7 @@ end;
 procedure TPJChatPanel.GoToLock;
 { constante com tipo: num "for in" direto sobre a lista, o FPC 3.2.2 corta os
   textos no tamanho do primeiro }
-const CARDS: array[0..6] of string = ('duvida', 'conflito', 'entendimento', 'parecer', 'avaliar', 'documento', 'documentar');
+const CARDS: array[0..7] of string = ('duvida', 'conflito', 'entendimento', 'parecer', 'avaliar', 'documento', 'documentar', 'fichas');
 var Id: string;
 begin
   Rebuild;
@@ -1775,6 +1790,15 @@ begin
   Rebuild;
   FocusInput;
   Input.SelectAll;
+end;
+
+procedure TPJChatPanel.AskSheet(const ALabel, AText: string; AEnd: TPJSheetEvent);
+begin
+  if FReadOnlyReason <> '' then Exit;
+  if FEditing <> '' then CancelEdit;
+  FDraft := Input.Text; FTopic := '';
+  FEditing := 'ficha'; FSheetLabel := ALabel; FSheetEnd := AEnd; Input.Text := AText;
+  Rebuild; FocusInput;
 end;
 
 procedure TPJChatPanel.CancelEdit;

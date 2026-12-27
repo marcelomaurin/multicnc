@@ -46,11 +46,11 @@ type
       Picture: TGraphic;             // do dono
       PicRect: TRect;
       Note: Boolean;
-      Button: TRect;                 // do aviso
-      ButtonText: string;
+      Button, Button2: TRect;        // do aviso
+      ButtonText, ButtonText2: string;
       Top, Height: Integer;
     end;
-    TNote = record Text, Button: string; end;
+    TNote = record Text, Button, Button2: string; end;
   private
     FChapters: TAIDocChapters;
     FTitle, FSubtitle: string;
@@ -65,7 +65,7 @@ type
     FColorBackground, FColorPage, FColorBorder, FColorText, FColorMuted, FColorLink, FColorHot, FColorAdded, FColorRemoved: TColor;
     FOnPicture: TAIDocPictureEvent;
     FOnTalk, FOnOrigin: TAIDocPieceEvent;
-    FOnNote: TAIDocChapterEvent;
+    FOnNote, FOnNote2: TAIDocChapterEvent;
     function P(N: Integer): Integer;
     procedure Face(C: TCanvas; AFace: TFace);
     function TextW(const S: string; AFace: TFace): Integer;
@@ -100,11 +100,13 @@ type
     destructor Destroy; override;
     { troca o documento; a leitura continua no mesmo capitulo }
     procedure SetDoc(const AChapters: TAIDocChapters; const ATitle, ASubtitle: string);
-    procedure SetNote(const AChapter, AText: string; const AButton: string = '');
+    { aviso no comeco do capitulo; AButton2 e a outra saida, so com AButton }
+    procedure SetNote(const AChapter, AText: string; const AButton: string = ''; const AButton2: string = '');
     procedure ClearNotes;
     function NoteText(const AChapter: string): string;
-    procedure PressNote(const AChapter: string);
+    procedure PressNote(const AChapter: string; ASecond: Boolean = False);
     procedure ScrollToChapter(const AChapter: string);
+    procedure ScrollToTop;
     function CurrentChapter: Integer;
     function PieceCount: Integer;
     { capitulo, texto e origem de um trecho }
@@ -141,6 +143,7 @@ type
     property OnTalk: TAIDocPieceEvent read FOnTalk write FOnTalk;
     property OnOrigin: TAIDocPieceEvent read FOnOrigin write FOnOrigin;
     property OnNote: TAIDocChapterEvent read FOnNote write FOnNote;
+    property OnNote2: TAIDocChapterEvent read FOnNote2 write FOnNote2;
   end;
 
 implementation
@@ -325,16 +328,19 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
   end;
 
   procedure Columns(const K: TAIDocBlock);
-  var Want: array of Integer; I, N, Sum, Left_, Free_, Open_: Integer; L: TStringList; S: string;
+  var Want, Load: array of Integer; I, N, Sum, Left_, Free_, Open_, Base, Total: Integer; L: TStringList; S: string;
   begin
     L := TStringList.Create;
     try
-      L.StrictDelimiter := True; L.Delimiter := #9; L.QuoteChar := #0; Want := nil;
+      L.StrictDelimiter := True; L.Delimiter := #9; L.QuoteChar := #0; Want := nil; Load := nil;
       for S in K.Rows do
       begin
         L.DelimitedText := S;
-        if L.Count > Length(Want) then SetLength(Want, L.Count);
-        for I := 0 to L.Count - 1 do Want[I] := Max(Want[I], Min(W, TextW(L[I], dfBold) + P(18)));
+        if L.Count > Length(Want) then begin SetLength(Want, L.Count); SetLength(Load, L.Count); end;
+        for I := 0 to L.Count - 1 do
+        begin
+          N := TextW(L[I], dfBold) + P(18); Want[I] := Max(Want[I], Min(W, N)); Inc(Load[I], Min(20 * W, N));
+        end;
       end;
     finally L.Free; end;
     N := Length(Want);
@@ -342,7 +348,8 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
     if N = 0 then Exit;
     Sum := 0;
     for I := 0 to N - 1 do Inc(Sum, Want[I]);
-    { a coluna curta fica com o que precisa; as compridas dividem o resto }
+    { a coluna curta fica com o que precisa; as compridas dividem o resto: metade
+      em partes iguais e metade conforme o texto que cada uma tem }
     Left_ := W; Open_ := N;
     for I := 0 to N - 1 do Cols[I] := 0;
     if Sum <= W then begin for I := 0 to N - 1 do Cols[I] := Want[I]; Cols[N - 1] := Cols[N - 1] + W - Sum; Exit; end;
@@ -352,7 +359,10 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
         if (Cols[I] = 0) and (Want[I] <= Sum) then
         begin Cols[I] := Max(1, Want[I]); Dec(Left_, Cols[I]); Dec(Open_); Inc(Free_); end;
     until (Free_ = 0) or (Open_ = 0);
-    for I := 0 to N - 1 do if Cols[I] = 0 then Cols[I] := Left_ div Open_;
+    if Open_ = 0 then Exit;
+    Base := Left_ div (2 * Open_); Total := 0;
+    for I := 0 to N - 1 do if Cols[I] = 0 then Inc(Total, Load[I]);
+    for I := 0 to N - 1 do if Cols[I] = 0 then Cols[I] := Base + Round((Left_ - Base * Open_) * (Load[I] / Max(1, Total)));
   end;
 
   procedure Table(const K: TAIDocBlock);
@@ -403,7 +413,7 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
   end;
 
   procedure Note(const N: TNote);
-  var CY, BW: Integer;
+  var CY, BW, BX: Integer;
   begin
     if N.Text = '' then Exit;
     Start(C, -1, -1, N.Text); X.Note := True;
@@ -411,7 +421,14 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
     if N.Button <> '' then
     begin
       BW := TextW(N.Button, dfBold) + P(28);
-      X.ButtonText := N.Button; X.Button := Rect(P(12), CY + P(4), P(12) + BW, CY + P(36)); Inc(CY, P(42));
+      X.ButtonText := N.Button; X.Button := Rect(P(12), CY + P(4), P(12) + BW, CY + P(36));
+      if N.Button2 <> '' then
+      begin
+        BX := P(20) + BW; BW := TextW(N.Button2, dfBold) + P(28);
+        if BX + BW > W then begin BX := P(12); Inc(CY, P(42)); end;
+        X.ButtonText2 := N.Button2; X.Button2 := Rect(BX, CY + P(4), BX + BW, CY + P(36));
+      end;
+      Inc(CY, P(42));
     end;
     Done(CY + P(8), P(10));
   end;
@@ -503,12 +520,12 @@ begin
   Build;
 end;
 
-procedure TAIDocView.SetNote(const AChapter, AText: string; const AButton: string);
+procedure TAIDocView.SetNote(const AChapter, AText: string; const AButton, AButton2: string);
 var I: Integer;
 begin
   I := AIDocChapterIndex(FChapters, AChapter);
-  if (I < 0) or ((FNotes[I].Text = AText) and (FNotes[I].Button = AButton)) then Exit;
-  FNotes[I].Text := AText; FNotes[I].Button := AButton;
+  if (I < 0) or ((FNotes[I].Text = AText) and (FNotes[I].Button = AButton) and (FNotes[I].Button2 = AButton2)) then Exit;
+  FNotes[I].Text := AText; FNotes[I].Button := AButton; FNotes[I].Button2 := AButton2;
   Build;
 end;
 
@@ -526,8 +543,9 @@ begin
   if I < 0 then Result := '' else Result := FNotes[I].Text;
 end;
 
-procedure TAIDocView.PressNote(const AChapter: string);
+procedure TAIDocView.PressNote(const AChapter: string; ASecond: Boolean);
 begin
+  if ASecond then begin if Assigned(FOnNote2) then FOnNote2(Self, AChapter); Exit; end;
   if Assigned(FOnNote) then FOnNote(Self, AChapter);
 end;
 
@@ -537,6 +555,11 @@ begin
   C := AIDocChapterIndex(FChapters, AChapter);
   for I := 0 to High(FPieces) do
     if (FPieces[I].Chapter = C) and (C >= 0) then begin SetScrollY(FPieces[I].Top); Exit; end;
+end;
+
+procedure TAIDocView.ScrollToTop;
+begin
+  SetScrollY(0);
 end;
 
 function TAIDocView.CurrentChapter: Integer;
@@ -694,13 +717,15 @@ begin
     end;
     Canvas.Pen.Color := FColorBorder;
     for K := 0 to High(Rules) do Canvas.Line(R.Left, R.Top + Rules[K], R.Right, R.Top + Rules[K]);
-    if ButtonText <> '' then
+    for K := 0 to 1 do
     begin
-      B := Button; Types.OffsetRect(B, R.Left, R.Top);
+      if K = 0 then begin B := Button; S := ButtonText; end else begin B := Button2; S := ButtonText2; end;
+      if S = '' then Continue;
+      Types.OffsetRect(B, R.Left, R.Top);
       Canvas.Brush.Style := bsSolid; Canvas.Brush.Color := FColorPage; Canvas.Pen.Color := FColorLink;
       Canvas.RoundRect(B, P(8), P(8));
       Self.Face(Canvas, dfBold); Canvas.Font.Color := FColorLink; Canvas.Brush.Style := bsClear;
-      Canvas.TextOut(B.Left + P(14), B.Top + (B.Bottom - B.Top - Canvas.TextHeight('Ág')) div 2, ButtonText);
+      Canvas.TextOut(B.Left + P(14), B.Top + (B.Bottom - B.Top - Canvas.TextHeight('Ág')) div 2, S);
     end;
     if (I = FFocus) and Focused and Active(Block, Row) then
     begin
@@ -781,6 +806,8 @@ begin
   begin
     B := FPieces[K].Button; Types.OffsetRect(B, PieceRect(K).Left, PieceRect(K).Top);
     if PtInRect(B, Point(X, Y)) then Cursor := crHandPoint;
+    B := FPieces[K].Button2; Types.OffsetRect(B, PieceRect(K).Left, PieceRect(K).Top);
+    if PtInRect(B, Point(X, Y)) then Cursor := crHandPoint;
   end;
   if (N = FHotIndex) and (K = FHot) and (Part = FHotPart) then Exit;
   FHotIndex := N; FHot := K; FHotPart := Part; Invalidate;
@@ -805,7 +832,9 @@ begin
   if FPieces[K].ButtonText <> '' then
   begin
     B := FPieces[K].Button; Types.OffsetRect(B, PieceRect(K).Left, PieceRect(K).Top);
-    if PtInRect(B, Point(X, Y)) then PressNote(FChapters[FPieces[K].Chapter].Id);
+    if PtInRect(B, Point(X, Y)) then begin PressNote(FChapters[FPieces[K].Chapter].Id); Exit; end;
+    B := FPieces[K].Button2; Types.OffsetRect(B, PieceRect(K).Left, PieceRect(K).Top);
+    if PtInRect(B, Point(X, Y)) then PressNote(FChapters[FPieces[K].Chapter].Id, True);
     Exit;
   end;
   if not Active(FPieces[K].Block, FPieces[K].Row) then Exit;

@@ -55,6 +55,12 @@ function PJGoodParts(const L: TAISheetIssues): Integer;
 function PJAcceptIssue(P: TPJProject; T: TPJTask; const X: TAISheetIssue; const AReason, AWho: string): Boolean;
 { responde a pergunta I da segunda leitura: a frase entra na parte certa }
 function PJAnswerQuestion(P: TPJProject; T: TPJTask; I: Integer; const AAnswer, AWho: string): Boolean;
+{ a pessoa completa uma parte pela conversa: a frase, ou os RQ dos requisitos }
+function PJAddToPart(P: TPJProject; T: TPJTask; APart: TAISheetPart; const AText, AWho: string; out Err: string): Boolean;
+{ a pessoa troca a frase que o ponto aponta }
+function PJReplaceSentence(P: TPJProject; T: TPJTask; const X: TAISheetIssue; const AText, AWho: string; out Err: string): Boolean;
+{ comeca a ficha sem IA, com o que a tarefa ja tem }
+function PJStartSheet(P: TPJProject; T: TPJTask; const AWho: string; out Err: string): Boolean;
 { a segunda leitura terminou: AQuestions vazio = nada a perguntar }
 procedure PJSheetRead(P: TPJProject; T: TPJTask; const AQuestions: TAISheetQuestions; const AWho: string);
 { sem IA: a pessoa leu a ficha como se fosse executar }
@@ -443,24 +449,78 @@ begin
   Result := True;
 end;
 
+procedure PutText(var APart: TAISheetPartData; AIsTable: Boolean; const AText, AWho: string);
+var X: TAISheetItem;
+begin
+  if APart.NotApplicable then APart := Default(TAISheetPartData);
+  if AIsTable or (APart.Items = nil) then
+  begin
+    if APart.Text <> '' then APart.Text := APart.Text + LineEnding;
+    APart.Text := APart.Text + Trim(AText);
+    Exit;
+  end;
+  X := Default(TAISheetItem); X.Text := Trim(AText); X.Source := AWho; AISheetAdd(APart, X);
+end;
+
+function PJAddToPart(P: TPJProject; T: TPJTask; APart: TAISheetPart; const AText, AWho: string; out Err: string): Boolean;
+var A: TAISheetParts; I: Integer; X: TAISheetItem; S: string;
+begin
+  Result := False; Err := '';
+  if Trim(AText) = '' then Exit;
+  A := PJSheetParts(T); X := Default(TAISheetItem);
+  if APart = aspRequirements then
+  begin
+    S := UpperCase(AText);
+    for I := 0 to P.Survey.RequirementCount - 1 do
+      if P.Survey.InForce(I) and (Pos(P.Survey.Requirements[I].Id, S) > 0) then begin X.Ref := P.Survey.Requirements[I].Id; AISheetAdd(A[APart], X); end;
+    if X.Ref = '' then begin Err := PJT('Escreva o ID do requisito, como RQ-01.'); Exit; end;
+  end
+  else if APart = aspAcceptance then begin X.Text := Trim(AText); X.How := ''; I := Pos('|', AText); if I > 0 then begin X.Text := Trim(Copy(AText, 1, I - 1)); X.How := Trim(Copy(AText, I + 1, MaxInt)); end; AISheetAdd(A[APart], X); end
+  else if (APart = aspOutputs) and (A[APart].Items = nil) then begin X.Text := Trim(AText); AISheetAdd(A[APart], X); end
+  else PutText(A[APart], APart = aspSpec, AText, AWho);
+  Result := PJSetSheet(P, T, A, AWho, Err);
+end;
+
+function PJReplaceSentence(P: TPJProject; T: TPJTask; const X: TAISheetIssue; const AText, AWho: string; out Err: string): Boolean;
+var A: TAISheetParts; I: Integer;
+
+  procedure Change(var S: string);
+  begin
+    S := StringReplace(S, Trim(X.Sentence), Trim(AText), []);
+  end;
+
+begin
+  Result := False; Err := '';
+  if (Trim(AText) = '') or (Trim(X.Sentence) = '') then Exit;
+  A := PJSheetParts(T);
+  if X.Item < 0 then Change(A[X.Part].Text)
+  else
+  begin
+    I := X.Item; if I > High(A[X.Part].Items) then Exit;
+    SetLength(A[X.Part].Items, Length(A[X.Part].Items));
+    Change(A[X.Part].Items[I].Name); Change(A[X.Part].Items[I].Value); Change(A[X.Part].Items[I].Text); Change(A[X.Part].Items[I].How);
+  end;
+  Result := PJSetSheet(P, T, A, AWho, Err);
+end;
+
+function PJStartSheet(P: TPJProject; T: TPJTask; const AWho: string; out Err: string): Boolean;
+var A: TAISheetParts;
+begin
+  A := PJSheetParts(T);
+  if A[aspContext].Text = '' then A[aspContext].Text := Trim(P.ObjectiveShort + LineEnding + T.LongDesc);
+  if A[aspPurpose].Text = '' then A[aspPurpose].Text := T.ShortDesc;
+  Result := PJSetSheet(P, T, A, AWho, Err);
+end;
+
 function PJAnswerQuestion(P: TPJProject; T: TPJTask; I: Integer; const AAnswer, AWho: string): Boolean;
-var A: TAISheetParts; Q: TAISheetQuestions; Err, W, Src: string; At: TDateTime; X: TAISheetItem; R: string;
+var A: TAISheetParts; Q: TAISheetQuestions; Err, W, Src: string; At: TDateTime; R: string;
 begin
   Result := False;
   if (I < 0) or (I > High(T.Sheet.Questions)) or (Trim(AAnswer) = '') then Exit;
   Q := Copy(T.Sheet.Questions); A := PJSheetParts(T); W := T.Sheet.WrittenBy; At := T.Sheet.WrittenAt; Src := T.Sheet.Source; R := T.Sheet.ReadPrint;
   if R <> PJSheetPrint(T) then R := '';
-  if Q[I].Part in [aspSpec, aspAcceptance] then
-  begin
-    { nestas o texto entra como observacao da parte, abaixo da tabela }
-    if A[Q[I].Part].Text <> '' then A[Q[I].Part].Text := A[Q[I].Part].Text + LineEnding;
-    A[Q[I].Part].Text := A[Q[I].Part].Text + Trim(AAnswer);
-  end
-  else
-  begin
-    if A[Q[I].Part].NotApplicable then A[Q[I].Part] := Default(TAISheetPartData);
-    X := Default(TAISheetItem); X.Text := Trim(AAnswer); X.Source := AWho; AISheetAdd(A[Q[I].Part], X);
-  end;
+  { em tabela o texto entra como observacao da parte, abaixo dela }
+  PutText(A[Q[I].Part], Q[I].Part in [aspSpec, aspAcceptance], AAnswer, AWho);
   Q[I].Answer := Trim(AAnswer);
   P.BeginChange('Responder pergunta da ficha');
   try
@@ -624,7 +684,7 @@ begin
             B := AIDocTable(S);
             for X in A[Q].Items do
             begin
-              V := Joined(X.Value, X.UnitName, ' '); if X.Text <> '' then V := Joined(V, X.Text, '. ');
+              V := Joined(X.Value, X.UnitName, ' '); if X.Text <> '' then V := Joined(V, X.Text, '; ');
               S := X.Name; if S = '' then begin S := V; V := ''; end;
               S := StringReplace(S, #9, ' ', [rfReplaceAll]) + #9 + StringReplace(V, #9, ' ', [rfReplaceAll]);
               if Tol then S := S + #9 + X.Tolerance;

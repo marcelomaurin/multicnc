@@ -20,7 +20,7 @@ uses
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
-  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_approval, aiapprovallog, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
+  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, aitasksheet, multiproject_approval, aiapprovallog, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -561,6 +561,67 @@ end;
 
 procedure PrepareProject; forward;
 
+{ MA09: lista, ficha com e sem falta, liberada, cartoes. O texto da pessoa e "~" }
+procedure ScanSheets;
+var D: TPJSheetPanel; A, G: TAISheetParts; Q: TAISheetPart; K: TPJTaskKind; X: TAISheetIssue; Qs: TAISheetQuestions; T: TPJTask; Why, Cfg: string; L: TStringList;
+
+  procedure Look(const What: string);
+  var I: Integer; Q: TAISheetPart;
+  begin
+    F.RefreshAll; Pump;
+    for I := 0 to D.View.PieceCount - 1 do CheckText('ficha ' + What, D.View.PieceText(I));
+    for Q := Low(Q) to High(Q) do begin CheckText('aviso ' + What, D.View.NoteText(AI_SHEET_PARTS[Q])); if D.Side.Parts.Visible then CheckText('parte', D.Side.Parts.Missing[Q]); end;
+    CheckText('ficha ' + What, D.HeaderText); CheckText('ficha ' + What, D.BadgeText);
+    CheckText('coluna ' + What, D.Side.CountText); CheckText('coluna ' + What, D.Side.BodyText); CheckText('coluna ' + What, D.Side.NoteText); CheckText('estado', F.StatusText);
+    ScanControl('fichas ' + What, F);
+    if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then Shot(LangName + '_ficha_' + What);
+  end;
+  procedure Card(const What: string);
+  var M: TAIChatItem; J: Integer;
+  begin
+    if not D.Card(M) then begin Check(False, LangName + ' cartao das fichas ' + What); Exit; end;
+    CheckText('cartao ' + What, M.Title); CheckText('cartao ' + What, M.Text); CheckText('cartao ' + What, M.Detail); CheckText('cartao ' + What, M.Link);
+    for J := 0 to High(M.Buttons) do CheckText('cartao ' + What, M.Buttons[J]);
+  end;
+
+begin
+  D := F.SheetPanel; F.Doc.Author := '~'; D.Open(''); Look('vazia');
+  { sugestoes: a lista espera a pessoa }
+  T := F.Doc.AddTask('', tkGeneral, '~', '~'); T.State := tsSuggested; T.Origin.Rule := 'AITaskList'; T.Origin.By := 'ai'; Card('proposta'); Look('proposta'); D.Open(T.Id); Look('proposta_ficha'); T.State := tsPlanned;
+  T := F.Doc.AddTask('', tkGeneral, '~~', '~~'); Card('faltam'); D.Open(T.Id); Look('sem');
+  D.Side.Button(saByHand).Click; Look('em_branco'); Card('precisa');
+  { uma ficha inteira de "~", com medida, e depois liberada }
+  A := Default(TAISheetParts);
+  for Q := Low(Q) to High(Q) do A[Q].Text := '~ 1 mm ' + IntToStr(Ord(Q));
+  A[aspRequirements].Text := ''; AISheetAdd(A[aspRequirements], AISheetItem('', '', '', '')); A[aspRequirements].Items[0].Ref := F.Doc.Survey.Requirements[F.Doc.Survey.RequirementCount - 1].Id;
+  A[aspSpec].Text := ''; AISheetAdd(A[aspSpec], AISheetItem('~', '1', 'mm', PJ_ANALYST)); A[aspSpec].Items[0].Tolerance := '~1';
+  A[aspDecisions].Text := ''; AISheetAdd(A[aspDecisions], AISheetItem('~', '', '', PJ_ANALYST, '~'));
+  A[aspAcceptance].Text := ''; AISheetAdd(A[aspAcceptance], AISheetItem('', '', '', '', '~ 1 mm')); A[aspAcceptance].Items[0].How := '~';
+  A[aspOutputs].Text := ''; AISheetAdd(A[aspOutputs], AISheetItem('~', '', '', '', '~'));
+  A[aspReferences].Text := '~~~~~~~~~'; A[aspReferences].NotApplicable := True;
+  A[aspInputs].Text := ''; AISheetAdd(A[aspInputs], AISheetItem('~', '1', 'mm', PJ_ANALYST)); A[aspInterfaces] := A[aspInputs];
+  Check(PJSetSheet(F.Doc, T, A, '~', Why), LangName + ' ficha: ' + Why);
+  Check(PJSheetIssues(F.Doc, T) = nil, LangName + ' ficha sem falta');
+  Look('completa'); PJReadByPerson(F.Doc, T, '~'); Look('pronta'); PJReleaseSheet(F.Doc, T, '~', Why); Look('liberada'); D.Open(''); Look('lista');
+  { cada falta, em cada tipo de tarefa }
+  G := A; G[aspSpec].Items[0].UnitName := ''; G[aspSpec].Items[0].Source := ''; G[aspInputs].Items[0].Source := ''; G[aspAcceptance].Items[0].How := ''; G[aspRequirements].Items := nil;
+  G[aspRisks].Text := ''; G[aspReferences].Text := ''; G[aspContext].NotApplicable := True; G[aspLimits].Text := 'T-0099';
+  for K := Low(K) to High(K) do
+  begin
+    T := F.Doc.FindTask(F.Doc[F.Doc.Count - 1].Id); T.Kind := K;
+    for X in PJCheckParts(F.Doc, T, G) do CheckText('falta', PJSheetIssueText(X));
+  end;
+  T.Kind := tkGeneral; X := Default(TAISheetIssue); X.Quote := '~'; X.Sentence := '~'; X.Code := 'clash'; CheckText('falta', PJSheetIssueText(X)); X.Code := 'copied'; CheckText('falta', PJSheetIssueText(X)); X.Code := 'vague'; CheckText('falta', PJSheetIssueText(X));
+  Check(PJSetSheet(F.Doc, T, A, '~', Why), LangName + ' ficha: ' + Why);
+  Qs := nil; SetLength(Qs, 1); Qs[0].Part := aspRisks; Qs[0].Question := '~'; Qs[0].Suggestion := '~'; PJSheetRead(F.Doc, T, Qs, '~'); D.Open(T.Id); Look('pergunta'); Card('pergunta');
+  { com IA configurada mudam os botoes; nada e enviado }
+  Cfg := GetTempDir(False) + 'mp_i18n_ia.ini'; L := TStringList.Create;
+  L.Text := '[LLM]'#10'Provider=OpenAI-compatible'#10'Model=~'#10'Token=x'#10'URL=http://127.0.0.1:9/v1/chat/completions'; L.SaveToFile(Cfg); L.Free;
+  PJAIConfigFile := Cfg; Look('com_ia'); Card('com_ia'); D.Open(''); Look('lista_com_ia'); PJAIConfigFile := '-'; DeleteFile(Cfg);
+  F.OnDocSaveAs := @Peek.SaveAs; D.SaveWord; F.OnDocSaveAs := nil; CheckText('estado', F.StatusText); DeleteFile(Peek.Saved);
+  D.Open(''); PJAnswerQuestion(F.Doc, T, 0, '~', '~'); PJReadByPerson(F.Doc, T, '~'); Card('fim');
+end;
+
 { MA07: cartoes, folha, coluna da direita e versoes }
 procedure ScanDocument;
 const WAYS: array[0..3] of string = ('por mensagem', 'por e-mail', 'por telefone', 'pessoalmente');
@@ -646,6 +707,7 @@ begin
   H.Decision := aadChanges; H.Reason := '~'; H.At := Now; Check(PJRecordAnswer(F.Doc, H, Why), LangName + ' registra: ' + Why); Card('recusa'); Sheet('recusada');
   H.Decision := aadApproved; H.Reason := ''; PJRecordAnswer(F.Doc, H, Why); H.Approver := F.Doc.Approval.Rules.Approvers[0].Id; PJRecordAnswer(F.Doc, H, Why);
   Check(F.Doc.DecisionLock = '', LangName + ' aprovada: ' + F.Doc.DecisionLock); Card('preparar'); Sheet('aprovada');
+  ScanSheets;
 end;
 
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }

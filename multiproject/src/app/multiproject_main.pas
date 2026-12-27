@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -134,6 +134,10 @@ type
     procedure DocWord(Sender: TObject);
     procedure DocApproval(Sender: TObject; const ARef: string);
     procedure PrepareTasks(Sender: TObject);
+    procedure SheetShow(Sender: TObject);
+    procedure SheetAsk(const ALabel, AText: string; AEnd: TPJSheetEvent);
+    procedure SheetClick(Sender: TObject);
+    procedure PauseClick(Sender: TObject);
     procedure DocRetry(Sender: TObject);
     procedure DocTalk(Sender: TObject; const ARef: string);
     procedure DocOrigin(Sender: TObject; const ARef: string);
@@ -277,11 +281,14 @@ type
     OnConsent: TPJConsent;
     OnDocSaveAs: TPJSaveAs;        // para teste
     DocPanel: TPJDocPanel;
+    SheetPanel: TPJSheetPanel;     // fichas das tarefas (MA09)
+    FTaskTips: TLabel;
+    TaskSheetButton, PauseButton: TSuiteButton;     // a IA escrevendo fichas
     Asker: TPJAsker;
     AskPanel: TPJAskPanel;
     { conversa: um painel so, no centro ou ao lado (so no assistido) }
     Chat: TPJChatPanel;
-    ChatPlace: (cpSide, cpCenter, cpDoc);
+    ChatPlace: (cpSide, cpCenter, cpDoc, cpSheet);
     ChatTab: Boolean;                         // ao lado: conversa ou propriedades
     ChatButton, TabChat, TabProps, TabWide: TSuiteButton;
     AIProjectButton: TSuiteButton;   // no manual, no lugar da Conversa: comeca um projeto assistido
@@ -658,6 +665,13 @@ begin
   DocPanel.Side.Ask.OnConfigure := @ConfigureAIClick; DocPanel.Side.Ask.OnRetry := @DocRetry;
   Chat.OnWriteDoc := @DocWrite; Chat.OnReadDoc := @DocRead;
   Chat.OnSaveWord := @DocWord; Chat.OnPrepare := @PrepareTasks; DocPanel.OnApproval := @DocApproval;
+  SheetPanel := TPJSheetPanel.CreateFor(Self, Doc, Asker);
+  SheetPanel.Visible := False; SheetPanel.Parent := WorkPanel; SheetPanel.Align := alClient;
+  SheetPanel.Side.Visible := False; SheetPanel.Side.Parent := RightPanel; SheetPanel.Side.Align := alClient;
+  SheetPanel.OnChanged := @ChatChanged; SheetPanel.OnShow := @SheetShow; SheetPanel.OnSaveAs := @DocSaveAs; SheetPanel.OnConsent := @Consent;
+  SheetPanel.OnTalk := @DocTalk; SheetPanel.OnOrigin := @DocOrigin; SheetPanel.OnStatus := @DocStatus; SheetPanel.OnAsk := @SheetAsk;
+  SheetPanel.Side.Ask.OnConfigure := @ConfigureAIClick; SheetPanel.Side.Ask.OnRetry := @SheetPanel.Retry;
+  Chat.Sheets := SheetPanel;
   AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
@@ -701,6 +715,8 @@ begin
   ValidateButton := Btn(FooterPanel, 'Validar', 0, 15, 120, sikTests, @ValidateClick);
   LockButton := Btn(FooterPanel, 'Responder', 0, 15, 120, sikSend, @LockClick);
   LockButton.SetLook(sbsSolid, clSuiteWarning, sikSend); LockButton.Visible := False;
+  PauseButton := Btn(FooterPanel, 'Pausar', 0, 15, 110, sikClose, @PauseClick);
+  PauseButton.SetLook(sbsOutline, clSuitePrimary); PauseButton.Visible := False;
   GenerateButton := Btn(FooterPanel, 'Gerar tarefas', 0, 15, 150, sikWand, @GenerateClick);
   GenerateButton.Hint := 'Propor tarefas pelas especificações, estados e regras do projeto';
   GenerateButton.ShowHint := True;
@@ -984,9 +1000,12 @@ begin
   Section(S, 'EDIÇÃO', 350);
   Btn(S, 'Desfazer', 16, 376, 142, sikUndo, @UndoClick).Hint := 'Ctrl+Z';
   Btn(S, 'Refazer', 164, 376, 142, sikRedo, @RedoClick).Hint := 'Ctrl+Y';
-  Lbl(S, 'Na tabela: duplo clique (ou F2) edita nome, duração e predecessoras. ' +
+  FTaskTips := Lbl(S, 'Na tabela: duplo clique (ou F2) edita nome, duração e predecessoras. ' +
     'Duração: 30min, 4h, 2d, 1sem; decorrida 14eh; estimada 4h?. ' +
     'Predecessoras: T-0003;T-0004II+2h;T-0005TT-10%.', 16, 424, 290, 110);
+  TaskSheetButton := Btn(S, 'Ficha da tarefa', 16, 420, 290, sikEye, @SheetClick);
+  TaskSheetButton.Visible := False;
+  TaskSheetButton.Hint := 'Tudo o que quem vai fazer precisa saber'; TaskSheetButton.ShowHint := True;
 end;
 
 procedure TMultiProjectForm.BuildRelationsPage(S: TScrollBox);
@@ -1581,7 +1600,7 @@ begin
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
   AskPanel.Relabel;
-  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; DocPanel.Relabel; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; DocPanel.Relabel; SheetPanel.Relabel; RefreshPhase; end;
   AskBusy(nil);
   for I := 0 to PAGE_TASK do ReflowPage(I);
 end;
@@ -1749,7 +1768,9 @@ begin
   GenerateButton.Left := OpenToolButton.Left - GenerateButton.Width - 10;
   ValidateButton.Left := GenerateButton.Left - ValidateButton.Width - 10;
   LockButton.Left := ValidateButton.Left - LockButton.Width - 10;
-  if LockButton.Visible then StatusLabel.Width := Max(120, LockButton.Left - 30)
+  PauseButton.Left := ValidateButton.Left - PauseButton.Width - 10;
+  if PauseButton.Visible then StatusLabel.Width := Max(120, PauseButton.Left - 30)
+  else if LockButton.Visible then StatusLabel.Width := Max(120, LockButton.Left - 30)
   else StatusLabel.Width := Max(120, ValidateButton.Left - 30);
   InfoLabel.Width := StatusLabel.Width;
   { a tabela do Gantt cede espaco ao grafico em janelas estreitas }
@@ -2045,7 +2066,7 @@ begin
       PAGE_TASK: LoadTaskPage;
     end;
     ReflowPage(CurrentStep);
-    if (Chat <> nil) and (Doc.Mode = pmAssisted) then begin Chat.Rebuild; DocPanel.Rebuild; end;
+    if (Chat <> nil) and (Doc.Mode = pmAssisted) then begin SheetPanel.Rebuild; Chat.Rebuild; DocPanel.Rebuild; end;
     RefreshPhase;
   finally
     FUpdating := False;
@@ -2713,6 +2734,7 @@ var C: TWinControl; K: Integer;
   begin
     if Known.Visible then Exit(Known.List);
     if DocPanel.Side.Visible then Exit(DocPanel.Side);
+    if SheetPanel.Side.Visible then if SheetPanel.Side.Parts.Visible then Exit(SheetPanel.Side.Parts) else Exit(SheetPanel.Side);
     Result := nil;
     L := TFPList.Create;
     try
@@ -2729,6 +2751,7 @@ var C: TWinControl; K: Integer;
     C := nil;
     case A of
       0: if DocPanel.Visible then C := DocPanel.View
+         else if SheetPanel.Visible then C := SheetPanel.View
          else if Chat.Visible and (Chat.Parent = WorkPanel) then C := Chat.Input
          else case CurrentView of
            VIEW_NETWORK: C := Network;
@@ -2849,7 +2872,7 @@ begin
       Button.ShowHint := Button.Hint <> '';
     end;
   for I := 0 to High(FAIItems) do FAIItems[I].Enabled := not Wait;
-  if Chat <> nil then begin Chat.Rebuild; DocPanel.Rebuild; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Rebuild; DocPanel.Rebuild; SheetPanel.Rebuild; RefreshPhase; end;
   RefreshFeasibility;
 end;
 
@@ -2877,6 +2900,7 @@ begin
   Chat.ProjectOpened;
   Known.ProjectOpened;
   DocPanel.ReadOnly := Chat.ReadOnlyReason <> ''; DocPanel.ProjectOpened;
+  SheetPanel.ReadOnly := DocPanel.ReadOnly; SheetPanel.ProjectOpened;
   PlaceChat;
 end;
 
@@ -2955,10 +2979,38 @@ end;
 procedure TMultiProjectForm.PrepareTasks(Sender: TObject);
 var Spec: TPJAskSpec; Why: string;
 begin
+  if PJLoadAskSpec(Spec, Why) then begin SheetPanel.AskList; Exit; end;
   ShowTasks;
-  if PJLoadAskSpec(Spec, Why) then begin GenerateAIClick(Sender); Exit; end;
   ShowStep(1);
   SetStatus(PJT('Insira as tarefas, ou configure a IA para ela propor.'));
+end;
+
+{ ---------------- as fichas (MA09) ---------------- }
+
+procedure TMultiProjectForm.SheetShow(Sender: TObject);
+begin
+  if Doc.Mode <> pmAssisted then Exit;
+  ChatPlace := cpSheet; ChatTab := False;
+  PlaceChat;
+  if SheetPanel.View.CanFocus then SheetPanel.View.SetFocus;
+end;
+
+{ a ficha continua no centro; a pergunta vai para o campo da conversa, ao lado }
+procedure TMultiProjectForm.SheetAsk(const ALabel, AText: string; AEnd: TPJSheetEvent);
+begin
+  if ChatPlace <> cpCenter then begin ChatTab := True; PlaceChat; end;
+  Chat.AskSheet(ALabel, AText, AEnd);
+end;
+
+procedure TMultiProjectForm.SheetClick(Sender: TObject);
+begin
+  if Doc.Mode <> pmAssisted then begin SetStatus(PJT('As fichas são do modo assistido.'), 2); Exit; end;
+  SheetPanel.Open(FSelectedId);
+end;
+
+procedure TMultiProjectForm.PauseClick(Sender: TObject);
+begin
+  SheetPanel.Pause;
 end;
 
 procedure TMultiProjectForm.DocRetry(Sender: TObject);
@@ -3002,14 +3054,23 @@ begin
 end;
 
 procedure TMultiProjectForm.PlaceChat;
-var Assisted, Center, Reading: Boolean; I: Integer; Host: TWinControl;
+var Assisted, Center, Reading, Sheet: Boolean; I: Integer; Host: TWinControl;
 begin
   if Chat = nil then Exit;
   Assisted := Doc.Mode = pmAssisted;
   Center := Assisted and (ChatPlace = cpCenter);
-  Reading := Assisted and (ChatPlace = cpDoc);
+  Sheet := Assisted and (ChatPlace = cpSheet);
+  Reading := Assisted and (ChatPlace = cpDoc) or Sheet;
   StepBar.Visible := Assisted;
   if Assisted then StepBar.Top := Header.Height;
+  if TaskSheetButton.Visible <> Assisted then
+  begin
+    { a dica desce para dar lugar ao botao; no Tradicional fica onde sempre esteve }
+    TaskSheetButton.Visible := Assisted;
+    for I := 0 to High(FFlow) do
+      if FFlow[I].C = FTaskTips then if Assisted then Inc(FFlow[I].Top, PJPx(42)) else Dec(FFlow[I].Top, PJPx(42));
+    ReflowPage(1);
+  end;
   if ChatButton.Visible <> Assisted then begin ChatButton.Visible := Assisted; AIProjectButton.Visible := not Assisted; LayoutSidebar; end;
   { o que muda de lugar e o painel inteiro: rolagem, rascunho e espera vao junto }
   if Center then Host := WorkPanel else Host := RightPanel;
@@ -3019,8 +3080,9 @@ begin
   Network.Visible := not Center and not Reading and (CurrentView = VIEW_NETWORK);
   Board.Visible := not Center and not Reading and (CurrentView = VIEW_BOARD);
   Team.Visible := not Center and not Reading and (CurrentView = VIEW_TEAM);
-  DocPanel.Visible := Reading; DocPanel.Side.Visible := Reading and not ChatTab;
-  if Reading then TabProps.Caption := PJT('Documentação') else TabProps.Caption := PJT('Propriedades');
+  DocPanel.Visible := Reading and not Sheet; DocPanel.Side.Visible := Reading and not Sheet and not ChatTab;
+  SheetPanel.Visible := Sheet; SheetPanel.Side.Visible := Sheet and not ChatTab;
+  if Sheet then TabProps.Caption := PJT('Fichas') else if Reading then TabProps.Caption := PJT('Documentação') else TabProps.Caption := PJT('Propriedades');
   TabStrip.Visible := Assisted and not Center;
   Known.Visible := Center;
   Pages.Visible := not Assisted or (not Center and not Reading and not ChatTab);
@@ -3078,6 +3140,7 @@ begin
   if LockButton = nil then Exit;
   On_ := Doc.DecisionLock <> '';
   LockButton.Hint := Doc.DecisionLock; LockButton.ShowHint := True;
+  if (SheetPanel <> nil) and (PauseButton.Visible <> SheetPanel.Running) then begin PauseButton.Visible := SheetPanel.Running; FormResizeUI(nil); end;
   if On_ = LockButton.Visible then Exit;
   LockButton.Visible := On_;
   FormResizeUI(nil);
@@ -3904,6 +3967,8 @@ procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
 begin
   if Trim(Doc.ObjectiveShort) = '' then begin SetStatus(PJT('Defina e aplique primeiro o objetivo do projeto'),2); Exit; end;
   if Doc.DecisionLock <> '' then begin SetStatus(Doc.DecisionLock,2); Exit; end;
+  { no assistido a lista vem primeiro, e as fichas depois }
+  if Doc.Mode = pmAssisted then begin ShowChat; SheetPanel.AskList; Exit; end;
   PlanAsk(nil);
 end;
 
@@ -4016,7 +4081,8 @@ begin
   try
     SuggestList.Items.Clear;
     for I:=0 to Doc.Count-1 do if Doc[I].State=tsSuggested then
-      SuggestList.Items.AddObject(Doc[I].Id+' ['+Doc[I].Origin.Rule+'] '+Doc[I].Name,TObject(PtrInt(I)));
+      if Doc[I].Origin.By='ai' then SuggestList.Items.AddObject(Doc[I].Id+' ['+PJT('IA')+'] '+Doc[I].Name,TObject(PtrInt(I)))
+      else SuggestList.Items.AddObject(Doc[I].Id+' ['+Doc[I].Origin.Rule+'] '+Doc[I].Name,TObject(PtrInt(I)));
   finally SuggestList.Items.EndUpdate; end;
   SuggestList.Enabled:=SuggestList.Items.Count>0;
   AcceptSuggestionButton.Enabled:=SuggestList.Enabled; RejectSuggestionButton.Enabled:=SuggestList.Enabled;

@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Menus, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, aitasksheet, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -1608,6 +1608,70 @@ begin
   end;
 end;
 
+{ MA09: as fichas do motor DC, sem IA: ler, completar, aceitar, liberar }
+procedure TestSheets;
+var D: TPJSheetPanel; Saver: TSaver; I, K, N, R, L: Integer; T: TPJTask; S: string; Parts: TAISheetParts;
+
+  function Press(const ACaption: string): Boolean;
+  var B: Integer;
+  begin
+    Result := False; F.Chat.Rebuild; K := F.Chat.View.IndexOfId('fichas');
+    if K < 0 then Exit;
+    for B := 0 to High(F.Chat.View.Item(K).Buttons) do
+      if F.Chat.View.Item(K).Buttons[B] = ACaption then begin F.Chat.View.PressButton(K, B); Pump; Exit(True); end;
+  end;
+
+  function Card: string;
+  begin
+    F.Chat.Rebuild; K := F.Chat.View.IndexOfId('fichas');
+    if K < 0 then Result := '' else Result := F.Chat.View.Item(K).Title + LineEnding + F.Chat.View.Item(K).Text;
+  end;
+
+begin
+  Saver := TSaver.Create; D := F.SheetPanel;
+  F.Doc.Modified := False; F.OpenFile(ExpandFileName('../examples/motor_dc_assistido.mproj')); Pump;
+  Check((F.Doc.Count = 14) and (F.Doc.DecisionLock = ''), 'exemplo aberto: ' + F.Doc.DecisionLock);
+  F.ShowChat; Pump; Check(Pos('segunda leitura: 14', Card) > 0, 'cartao: ' + Card); Shot('90_ficha_cartao');
+  Check(Press('Ver as fichas') and D.IsVisible and D.Side.IsVisible and (D.OpenTask = '') and not F.Gantt.IsVisible, 'abre a lista no centro');
+  Check((D.View.PieceCount > 14) and not D.Side.Button(saWrite).Visible and not D.Side.Button(saPause).Visible and not F.PauseButton.Visible, 'sem IA nao oferece escrever'); Shot('91_ficha_lista');
+  D.Open('T-0001'); Pump; Shot('92_ficha');
+  Check((D.Side.CountText = '14 de 14') and D.Side.Parts.Visible and D.Side.Button(saRead).Visible and not D.ReleaseButton.Enabled and (D.BadgeText = 'Falta a segunda leitura'), 'completa, falta ler: ' + D.BadgeText);
+  D.Side.Parts.OnPart(nil, 'acceptance'); Pump; Shot('93_ficha_fim');
+  D.Side.Button(saRead).Click; Pump;
+  Check(D.ReleaseButton.Enabled and (D.BadgeText = 'Ficha pronta'), 'lida pela pessoa');
+  D.ReleaseButton.Click; Pump; PJSheetCount(F.Doc, N, R, L);
+  Check((L = 1) and (N = 14) and (D.BadgeText = 'Liberada') and not D.ReleaseButton.Enabled, 'liberada'); Shot('94_ficha_liberada');
+  { mudou depois: a liberacao cai }
+  F.Doc[0].Name := F.Doc[0].Name + ' '; F.Doc[0].Name := Trim(F.Doc[0].Name);
+  T := F.Doc.FindTask('T-0002'); Parts := PJSheetParts(T);
+  Parts[aspRisks].Text := ''; Parts[aspRisks].Items := nil; Parts[aspLimits].Text := 'Deve ser leve.';
+  Check(PJSetSheet(F.Doc, T, Parts, 'Marcelo', S), 'ficha com falhas: ' + S);
+  D.Open('T-0002'); Pump; Check(D.View.CurrentChapter = Ord(aspLimits), 'abre no que falta'); Shot('95_ficha_falta');
+  Check((D.BadgeText = 'Faltam 2 pontos') and (D.Side.CountText = '12 de 14') and (Pos('leve', D.View.NoteText('limits')) > 0) and (D.View.NoteText('risks') <> '') and not D.ReleaseButton.Enabled, 'aponta as duas: ' + D.BadgeText + ' ' + D.Side.CountText);
+  { completar escrevendo, sem IA }
+  D.View.PressNote('risks'); Pump; Check(F.Chat.IsVisible and D.IsVisible, 'pergunta ao lado, com a ficha no centro'); Shot('96_ficha_completar');
+  F.Chat.Input.Text := 'Sem contraponto, o meio sai 0,1 mm mais grosso.'; F.Chat.Send; Pump;
+  Check((Pos('contraponto', F.Doc.FindTask('T-0002').Sheet.Parts[aspRisks].Text) + Length(F.Doc.FindTask('T-0002').Sheet.Parts[aspRisks].Items) > 0) and (D.View.NoteText('risks') = ''), 'texto da pessoa entrou');
+  { aceitar como esta pede o motivo }
+  D.View.PressNote('limits'); Pump; Check(F.Chat.Input.Text = 'Deve ser leve.', 'a frase vem no campo'); F.Chat.Input.Text := 'Continua leve no eixo.'; F.Chat.Send; Pump;
+  Check((Pos('leve no eixo', F.Doc.FindTask('T-0002').Sheet.Parts[aspLimits].Text) > 0) and (D.View.NoteText('limits') <> ''), 'frase trocada, e continua sem numero');
+  D.View.PressNote('limits', True); Pump; F.Chat.Input.Text := 'O peso já está na especificação'; F.Chat.Send; Pump;
+  Check(D.View.NoteText('limits') = '', 'aceita com motivo: ' + D.View.NoteText('limits'));
+  D.Side.Button(saBack).Click; Pump; Check((D.OpenTask = '') and D.IsVisible, 'volta a lista');
+  F.OnDocSaveAs := @Saver.Pick; D.Side.Button(saWord).Click; Pump; F.OnDocSaveAs := nil;
+  Check(FileExists(Saver.FileName) and (Pos('Documento salvo', F.StatusLabel.Caption) > 0), 'todas em Word: ' + F.StatusLabel.Caption);
+  if ShotPrefix <> '' then CopyFile(Saver.FileName, ShotPrefix + 'fichas.docx');
+  { pelo botao da tarefa }
+  F.ShowStep(1); F.SelectTask('T-0003'); Pump; Check(F.TaskSheetButton.IsVisible, 'botao na pagina de tarefas'); Shot('97_pagina_tarefas');
+  F.TaskSheetButton.Click; Pump; Check((D.OpenTask = 'T-0003') and D.IsVisible, 'abre a ficha da tarefa escolhida');
+  F.SetBounds(0, 0, PJPx(1024), PJPx(700)); Pump; Shot('98_ficha_1024'); F.SetBounds(0, 0, PJPx(1360), PJPx(860)); Pump;
+  { no Tradicional nada disso aparece }
+  F.Doc.Modified := False; F.NewProject(pmManual); Pump;
+  Check(not D.IsVisible and not D.Side.IsVisible, 'Tradicional nao mostra fichas'); F.ShowStep(1); Pump;
+  Check(not F.TaskSheetButton.Visible and F.Gantt.IsVisible, 'Tradicional como sempre');
+  Saver.Free;
+end;
+
 var I: Integer;
 begin
   Passed := 0; Failed := 0;
@@ -1641,6 +1705,7 @@ begin
   TestDocument;
   TestApproval;
   TestChatLife;
+  TestSheets;
   TestFeasibilityUI;
   TestDecisions;
   TestButtonTexts;

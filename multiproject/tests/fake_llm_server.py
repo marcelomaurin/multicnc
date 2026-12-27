@@ -38,7 +38,71 @@ def capitulo(prompt, modelo):
     return {"format": "MultiProject.AIChapter", "schema_version": 1, "chapter": cap,
             "paragraphs": ["Este texto liga e explica o que os registros dizem."]}
 
+# ---- MA09: a lista, a ficha e a segunda leitura
+def lista():
+    def t(ref, name, kind, process, req, after):
+        return {"ref": ref, "name": name, "short": "Serve ao motor", "kind": kind, "process": process, "duration": "6h", "requirements": req, "after": after}
+    return {"format": "MultiProject.AITaskList", "schema_version": 1, "tasks": [
+        t("a1", "Carcaca do motor", "part", "none", ["RQ-01"], []), t("a2", "Tampa do motor", "part", "none", ["RQ-02"], ["a1"]),
+        t("a3", "Montagem do motor", "assembly", "none", ["RQ-01", "RQ-02"], ["a1", "a2"])]}
+
+# as conferencias recusam ficha copiada da vizinha: cada peca fala do que e so dela
+SO_DELA = {
+    "T-0001": ("segura os dois imas a distancia certa do rotor e recebe o mancal de tras", "Se deformar, os imas raspam no rotor e o motor nao gira",
+               ["Desenhar o corpo por revolucao, com o diametro numa medida so.", "Abrir os rebaixos dos imas depois do corpo pronto."],
+               "O PETG impresso fecha o furo do mancal em ate 0,2 mm: medir antes de encaixar.", "Se o ima comprado passar de 25 mm."),
+    "T-0002": ("fecha a frente do motor e guia a ponta do eixo de 5 mm", "Uma tampa inclinada prende o eixo na primeira volta",
+               ["Comecar pelo disco da frente e levantar a aba na mesma linha de centro.", "Furar o centro por ultimo, com 5,2 mm."],
+               "Impressa em pe, a aba sai oval: deitar a face lisa na mesa.", "Se o eixo recebido medir mais de 5 mm no paquimetro."),
+    "T-0003": ("junta carcaca, rotor e tampa num conjunto que gira", "Montagem fora de ordem deixa o rotor preso entre os imas",
+               ["Colar os imas com os polos opostos e esperar 24 h.", "Encaixar rotor e tampa, girando com a mao a cada parafuso."],
+               "Ima solto puxa a chave e pode prender o dedo: guardar as ferramentas a 30 cm.", "Se o rotor encostar nos imas depois de centrado.")}
+TOPICOS = [("Folgas", "0,4", "mm"), ("Parafusos e torque", "0,5", "N·m"), ("Movimento permitido", "360", "graus")]
+
+def ficha(prompt, modelo):
+    dados = json.JSONDecoder().raw_decode(prompt[prompt.index("DADOS:") + 6:].lstrip())[0]
+    t = dados["task"]; t["requirements"] = t["requirements"] or ["RQ-01"]; nome = t["name"]; tid = t["id"]
+    base = {"format": "MultiProject.AISheet", "schema_version": 1, "task": tid}
+    if modelo == "duvida" and tid == "T-0002":
+        return dict(base, doubts=[{"question": "O eixo pode ter 6 mm?", "options": [
+            {"answer": "Sim", "effect": "muda o rolamento"}, {"answer": "Nao", "effect": "procurar outro motor"}]}])
+    if modelo == "raso":
+        return dict(base, parts={"context": {"text": "Fazer " + nome}, "spec": {"text": "Deve ser resistente."}})
+    k = int(tid[-1])
+    serve, seNao, passos, risco, para = SO_DELA.get(tid, SO_DELA["T-0001"])
+    vaga = " Deve ser leve." if modelo == "vago" and "missing" not in dados and tid == "T-0001" else ""
+    pedido = " Pedido da pessoa: " + dados["wish"] if "wish" in dados else ""
+    parts = {
+        "context": {"text": "%s %s.%s" % (nome, serve, pedido)},
+        "purpose": {"text": "%s.%s" % (seNao, vaga)},
+        "requirements": {"items": [{"ref": r} for r in t["requirements"]]},
+        "inputs": {"items": [{"name": "Requisito de " + nome, "ref": t["requirements"][0], "text": "medida aprovada"}]},
+        "spec": {"items": [
+            {"name": "Diametro externo", "value": str(60 - 2 * k), "unit": "mm", "tolerance": "±0,3 mm", "source": t["requirements"][0]},
+            {"name": "Parede", "value": "3", "unit": "mm", "tolerance": "±0,2 mm", "source": "analista"},
+            {"name": "Furos", "value": "3,2", "unit": "mm", "source": "analista", "text": "quatro furos na face da frente"},
+            {"name": "Material", "value": "PETG", "source": "analista"},
+            {"name": "Massa maxima", "value": str(80 - k), "unit": "g", "source": "analista"}] +
+            ([{"name": n, "value": v, "unit": u, "source": "analista"} for n, v, u in TOPICOS] if t["kind"] == "assembly" else [])},
+        "interfaces": {"not_applicable": True, "text": "%s se fixa so pelos quatro furos." % nome},
+        "procedure": {"items": [{"text": p} for p in passos]},
+        "decisions": {"items": [{"name": "Material de " + nome, "source": "analista", "text": "PETG em vez de PLA, porque o motor passa de 55 graus."}]},
+        "limits": {"text": "Nao mudar o diametro externo de %d mm de %s." % (60 - 2 * k, nome)},
+        "risks": {"text": risco},
+        "outputs": {"items": [{"name": "peca%d.mcad" % k, "text": "Pasta pecas, medidas nomeadas."}]},
+        "acceptance": {"items": [{"text": "Diametro externo de %d mm, com 0,3 mm de tolerancia" % (60 - 2 * k), "how": "Paquimetro em tres pontos"}]},
+        "ask": {"text": para},
+        "references": {"not_applicable": True, "text": "Nenhuma imagem foi confirmada para %s." % nome}}
+    return dict(base, parts=parts)
+
+def releitura(prompt, modelo):
+    tid = re.search(r'"task":"(T-\d+)"', prompt)[1]
+    return {"format": "MultiProject.AISheetReview", "schema_version": 1, "task": tid, "questions": []}
+
 def certa(prompt, modelo=""):
+    if '"MultiProject.AITaskList"' in prompt: return lista()
+    if '"MultiProject.AISheetReview"' in prompt: return releitura(prompt, modelo)
+    if '"MultiProject.AISheet"' in prompt: return ficha(prompt, modelo)
     if "MultiProject.AIChapter" in prompt: return capitulo(prompt, modelo)
     if "MultiProject.AIAnalyst" in prompt:
         return {"format": "MultiProject.AIAnalyst", "schema_version": 1, "message": "Entendi. Qual a altura?",

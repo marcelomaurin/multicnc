@@ -5,7 +5,7 @@ uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, fpjson, aitaskgraph, multiproject_types,
   multiproject_document, multiproject_json, multiproject_states,
   multiproject_kinds, multiproject_artifacts, multiproject_checks,
-  multiproject_taskctx, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher, multisuite_taskrefs,
+  multiproject_taskctx, multiproject_sheet, multiproject_sheet_samples, multiproject_ai_contract, multiproject_rules, multisuite_context, multisuite_launcher, multisuite_taskrefs,
   multisuite_gcode_writer, multicad_document, multicad_rebuild, multicad_sketch,
   makepcb_model, makepcb_library, makepcb_gerber, multisuite_cxdlp, multisuite_taskresult;
 var Passed: Integer; Root: string;
@@ -194,7 +194,7 @@ begin
   RemoveDir(Root);
 end;
 procedure TestBrief;
-var P: TPJProject; A: TPJTask; FN, S: string;
+var P: TPJProject; A: TPJTask; FN, S, Why: string; O: TJSONObject;
 begin
   { o MultiCAD preenche "Modelar peca por IA" com o resumo da tarefa }
   FN := Root + 'suporte.mcad';
@@ -210,6 +210,22 @@ begin
     Check(Pos('NEMA 17', S) > 0, 'resumo: descricao longa');
     Check(Pos('espessura: 4 mm', S) > 0, 'resumo: especificacao tecnica');
     Check(Pos('Requisito: Furos de 3 mm', S) > 0, 'resumo: requisito');
+    { MA09: a ficha vai junto, e quem le a versao 1 nao percebe }
+    O := PJTaskContext(P, A, Root + 'brief.mproj', FN);
+    try Check((O.Find('sheet') = nil) and (O.Find('product') = nil), 'sem ficha, o arquivo e o de antes'); finally O.Free; end;
+    P.Survey.AddRequirement('Diâmetro externo de até 60 mm', 'Paquímetro', 'sizes', Now); P.Survey.AddRequirement('Eixo de 5 mm', 'Paquímetro', 'sizes', Now);
+    A.TechItems := nil; A.FuncSpec := nil; P.AddTask('', tkPart, 'Tampa', '');
+    Check(PJSetSheet(P, A, SheetParts(SHEET_BODY), 'modelo', Why), 'ficha: ' + Why); PJReadByPerson(P, A, 'Marcelo');
+    Check(PJReleaseSheet(P, A, 'Marcelo', Why), 'liberar: ' + Why);
+    PJWriteTaskContext(P, A, Root + 'brief.mproj', FN);
+    O := PJTaskContext(P, A, Root + 'brief.mproj', FN);
+    try
+      Check((O.Get('schema_version', 0) = 1) and (O.Objects['tech_spec'].Arrays['items'].Count > 3) and (O.Arrays['func_spec'].Count = 2), 'campos de sempre continuam preenchidos');
+      Check((O.Objects['sheet'].Get('state', '') = 'released') and (O.Objects['sheet'].Objects['parts'].Count = 14) and (O.Objects['sheet'].Get('released_by', '') = 'Marcelo'), 'ficha inteira, liberada');
+      Check((O.Objects['product'].Arrays['requirements'].Count = 1) and (O.Objects['product'].Arrays['requirements'].Objects[0].Get('id', '') = 'RQ-01'), 'so o requisito que ela cita');
+    finally O.Free; end;
+    S := SuiteTaskBrief(FN + '.task.json');
+    Check((Pos('Suporte de motor', S) = 1) and (Pos('Parede: 3 mm', S) > 0) and (Pos('Requisito: ', S) > 0), 'leitor atual abre igual: ' + S);
     Check(SuiteTaskBrief('') = '', 'resumo: sem tarefa fica vazio');
     Check(SuiteTaskBrief(Root + 'nao_existe.task.json') = '', 'resumo: arquivo ausente fica vazio');
   finally

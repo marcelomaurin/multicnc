@@ -1,5 +1,7 @@
 # MA09: tarefas com fichas detalhadas
 
+> Entregue em 27/12/2026: [entrega](entregas/MA09/ENTREGA.md).
+
 **1. Contexto.** Começo da fase Produzir. Hoje `PJAIPlanPrompt` pede todas as tarefas numa resposta só, com "descricao" e "criterio" de modelo. O usuário foi claro: **documentação pouco desenvolvida gera trabalho raso; seja extremamente detalhista.**
 
 **2. Finalidade.** Que um agente faça a tarefa certa só lendo a ficha.

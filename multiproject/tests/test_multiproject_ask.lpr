@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel;
+  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -60,7 +60,7 @@ end;
 
 procedure THeart.OnException(Sender: TObject; E: Exception);
 begin
-  Writeln('EXCECAO NA TELA: ', E.ClassName, ': ', E.Message);
+  Writeln('EXCECAO NA TELA: ', E.ClassName, ': ', E.Message); DumpExceptionBackTrace(Output);
   Halt(2);
 end;
 
@@ -381,6 +381,92 @@ begin
   Check((Length(PJMissingProse(F.Doc)) = 2) and not F.Asker.Busy, 'resposta de projeto que mudou nao entra');
 end;
 
+{ MA09: a lista, as fichas uma por vez, pausar e continuar }
+procedure TestSheets;
+var D: TPJSheetPanel; I, N: Integer; Why, S: string; Op: TAIFeasibilityOpinion;
+
+  function Ended(Ms: Integer): Boolean;
+  var T: QWord;
+  begin
+    T := GetTickCount64; while D.Running and (GetTickCount64 - T < Ms) do Pump(20);
+    Result := not D.Running and not F.Asker.Busy;
+  end;
+
+  function State(const AId: string): TPJSheetState;
+  begin
+    Result := PJSheetState(F.Doc, F.Doc.FindTask(AId));
+  end;
+
+  function Sum: string;
+  var A, B, C: Integer;
+  begin
+    PJSheetCount(F.Doc, A, B, C); Result := Format('%d/%d/%d', [B, A, C]);
+  end;
+
+  { o cartao da conversa: aperta o botao com esta legenda }
+  function Press(const ACaption: string): Boolean;
+  var K, B: Integer;
+  begin
+    Result := False; F.Chat.Rebuild; K := F.Chat.View.IndexOfId('fichas');
+    if K < 0 then Exit;
+    for B := 0 to High(F.Chat.View.Item(K).Buttons) do
+      if F.Chat.View.Item(K).Buttons[B] = ACaption then begin F.Chat.View.PressButton(K, B); Exit(True); end;
+  end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowChat; D := F.SheetPanel; F.Doc.Author := 'Marcelo'; F.Doc.Name := 'Motor DC';
+  Use('bom');
+  F.Doc.Survey.AddRequirement('Diâmetro externo de até 60 mm', 'Paquímetro', 'sizes', Now);
+  F.Doc.Survey.AddRequirement('Eixo de 5 mm', 'Paquímetro', 'sizes', Now);
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'Motor de 12 V', '', 'x', -1, Now, Why);
+  Check(PJConfirmUnderstanding(F.Doc, Why), 'entendimento: ' + Why);
+  Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'Existe pronto'; Op.AssessedBy := 'IA'; Op.AcceptedBy := 'Marcelo'; F.Doc.AddFeasibility(Op, Why);
+  F.RefreshAll; D.AskList;
+  Check((F.Doc.Count = 0) and not D.Running, 'antes da documentacao aprovada nao monta a lista: ' + F.Doc.DecisionLock);
+  Why := PJWriteDoc(F.Doc); Check((Why = '') and PJConfirmDoc(F.Doc, 'Marcelo', Why) and PJWaiveApproval(F.Doc, Why), 'documentacao: ' + Why);
+  F.RefreshAll; Check(F.Doc.DecisionLock = '', 'liberado: ' + F.Doc.DecisionLock);
+  D.AskList; Check(D.Running and (Pos('Montando', D.Progress) = 1), 'montando a lista');
+  Check(Ended(20000) and (Length(PJListWaiting(F.Doc)) = 3), 'tres tarefas propostas: ' + D.Side.Ask.Text);
+  D.Open(''); Pump(80); Shot('ficha_lista');
+  Check(D.IsVisible and D.Side.Button(saAccept).Visible and not D.Side.Button(saWrite).Visible, 'lista espera a pessoa');
+  Check(Press('Aceitar a lista') and (PJListWaiting(F.Doc) = nil) and (Sum = '0/3/0'), 'aceita pela conversa: ' + Sum);
+  { a palavra vaga e corrigida, e cada uma e relida }
+  Use('vago'); Check(Press('Escrever as fichas'), 'cartao oferece escrever');
+  Check(D.Running and (Pos('Escrevendo a ficha de Carcaca do motor, 1 de 3', D.Progress) = 1) and F.PauseButton.Visible, 'na ordem, com pausa a vista: ' + D.Progress);
+  Check(Ended(60000) and (Sum = '3/3/0'), 'as tres prontas: ' + Sum + ' ' + D.Side.Ask.Text);
+  if Sum <> '3/3/0' then for I := 0 to 2 do begin Writeln(I, ' ', PJSheetStateText(PJSheetState(F.Doc, F.Doc[I])), ' ', F.StatusLabel.Caption); for N := 0 to High(PJSheetIssues(F.Doc, F.Doc[I])) do Writeln('   ', PJSheetIssueText(PJSheetIssues(F.Doc, F.Doc[I])[N])); end;
+  Check((Pos('leve', F.Doc[0].Sheet.Parts[aspPurpose].Text) = 0) and (F.Doc[0].Sheet.ReadBy <> '') and not F.PauseButton.Visible, 'a palavra vaga saiu');
+  D.Open('T-0001'); Pump(80); Shot('ficha_pronta'); Check(D.BadgeText <> '', 'selo');
+  { pedir ajuste reescreve so ela }
+  S := PJSheetPrint(F.Doc[1]); Use('bom');
+  D.AdjustButton.Click; F.Chat.Input.Text := 'use nylon'; F.Chat.Send; 
+  Check(Ended(20000) and (Pos('use nylon', F.Doc[0].Sheet.Parts[aspContext].Text) > 0) and (PJSheetPrint(F.Doc[1]) = S), 'ajuste so nela');
+  { liberar }
+  Check(Press('Liberar todas as prontas') and (Sum = '3/3/3'), 'liberadas: ' + Sum);
+  { pausar guarda; reabrir continua na primeira que falta }
+  for I := 0 to 2 do F.Doc[I].Sheet.Clear;
+  Use('lento1'); D.Write; N := 0;
+  Pump(300); Shot('ficha_escrevendo');
+  while D.Running and (State('T-0001') <> shReady) and (N < 500) do begin Pump(20); Inc(N); end;
+  F.PauseButton.Click; Pump(50);
+  Check(not D.Running and not F.Asker.Busy and (Sum = '1/3/0') and not F.PauseButton.Visible, 'pausa guarda a pronta: ' + Sum);
+  S := GetTempDir + 'mp_pausa.mproj'; F.Doc.Modified := True; SaveProjectFile(F.Doc, S); F.OpenFile(S); DeleteFile(S);
+  Use('bom'); Check(Press('Continuar as fichas') and (Pos('2 de 3', D.Progress) > 0), 'no dia seguinte, continua na segunda: ' + D.Progress);
+  Check(Ended(40000) and (Sum = '3/3/0'), 'terminou: ' + Sum);
+  { rede: para, diz e guarda }
+  F.Doc[2].Sheet.Clear; Use('erro500'); D.Write;
+  Check(Ended(30000) and (D.Side.Ask.Mode = pmFailed) and (Sum = '2/3/0'), 'falha da rede: ' + D.Side.Ask.Text); Pump(50); Shot('ficha_falha');
+  { IA fraca: duas seguidas e ela para }
+  for I := 0 to 2 do F.Doc[I].Sheet.Clear;
+  D.Side.Ask.Clear; Use('raso'); D.Write;
+  Check(Ended(60000) and (Sum = '0/3/0'), 'rasa nao entra: ' + Sum);
+  F.Chat.Rebuild; I := F.Chat.View.IndexOfId('fichas');
+  Check((I >= 0) and (Pos('não está conseguindo', F.Chat.View.Item(I).Title) > 0), 'e a conversa diz'); F.ShowChat; Pump(80); Shot('ficha_fraca');
+  { duvida que so a pessoa resolve }
+  Use('duvida'); D.Write;
+  Check(Ended(40000) and (F.Doc.Decisions.OpenCount = 1) and (State('T-0001') = shReady) and (F.Doc[1].Sheet.WrittenAt = 0), 'duvida para a escrita: ' + F.Doc.DecisionLock);
+end;
+
 procedure TScript.Advice(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
@@ -508,6 +594,7 @@ begin
   TestFeasibility;
   TestCongruence;
   TestProjectDoc;
+  TestSheets;
   TestDialogs;
   TestDraw;
   TestLanguage;

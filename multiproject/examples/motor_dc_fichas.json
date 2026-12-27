@@ -1,0 +1,2796 @@
+{
+ "name": "Motor DC didático",
+ "author": "Exemplo",
+ "short": "Construir um motor DC escovado de 12 V para aula",
+ "long": "Carcaça impressa, eixo torneado, base em MDF e placa que inverte o sentido.",
+ "answers": {
+  "purpose": "Mostrar numa aula como um motor DC escovado funciona",
+  "users": "Alunos de curso técnico, com o professor ao lado",
+  "place": "Mesa da sala de aula, dentro de casa",
+  "similar": "Kits de motor didático com bobina à mostra",
+  "sequence": "Liga a fonte, o motor gira, o aluno muda a velocidade, inverte o sentido e para",
+  "roles": "O aluno liga e mexe nos dois sinais; o motor só gira",
+  "failure": "Se travar, a fonte corta em 2 A",
+  "control": "O interruptor da fonte de bancada desliga tudo",
+  "sizes": "Carcaça de até 60 mm de diâmetro e eixo de 5 x 80 mm",
+  "load": "Sem carga: só a fita do tacômetro",
+  "speed": "3000 rpm",
+  "power": "12 V, até 2 A",
+  "materials": "Carcaça em PETG, eixo de aço 1045 e base de MDF de 3 mm",
+  "precision": "Rolamentos sem folga no eixo de 5 mm",
+  "environment": "Sala fechada; a carcaça chega a 60 °C",
+  "looks": "Base com o nome do motor gravado",
+  "out_of_scope": "Enrolar o rotor",
+  "resources": "Impressora Ender-3, torno de bancada e laser de 10 W",
+  "quantity": "1 motor",
+  "deadline": "30 dias",
+  "cost": "Até R$ 400",
+  "done_when": "Gira a 3000 rpm nos dois sentidos, com 10% de tolerância"
+ },
+ "requirements": [
+  {
+   "text": "3000 rpm, 10% para mais ou para menos, a 12 V sem carga",
+   "check": "Tacômetro óptico com 12 V medidos no motor"
+  },
+  {
+   "text": "Diâmetro externo da carcaça de até 60 mm",
+   "check": "Paquímetro em três alturas"
+  },
+  {
+   "text": "A carcaça não deforma mais de 0,2 mm a 60 °C",
+   "check": "Simulação, e paquímetro depois de 20 minutos ligado"
+  },
+  {
+   "text": "Eixo de 5 mm de diâmetro e 80 mm de comprimento",
+   "check": "Micrômetro e paquímetro"
+  },
+  {
+   "text": "Acionamento em 12 V e até 2 A, com inversão pelo sinal DIR",
+   "check": "Trocar o sinal e olhar o sentido do eixo"
+  },
+  {
+   "text": "Base em MDF de 3 mm que prende o motor e a placa e identifica o motor",
+   "check": "Puxar com 10 N e ler o texto a 1 metro"
+  }
+ ],
+ "tasks": [
+  {
+   "name": "Carcaça do motor",
+   "short": "Corpo e tampa que seguram ímãs, rolamentos e escovas",
+   "kind": "part",
+   "process": "print3d",
+   "duration": "2d",
+   "after": [],
+   "parts": {
+    "context": {
+     "text": "O motor DC de 12 V mostra numa aula como a corrente vira rotação. A carcaça é a parte de fora: um corpo em forma de copo e uma tampa. Ela segura os dois ímãs, os dois rolamentos e as duas escovas, e fica presa na base (T-0003)."
+    },
+    "purpose": {
+     "text": "Mantém o eixo no centro e os ímãs a 1,5 mm do rotor. Se o corpo entorta, o rotor raspa no ímã e o motor trava."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-02"
+      },
+      {
+       "ref": "RQ-03"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Diâmetro externo máximo",
+       "ref": "RQ-02",
+       "text": "60 mm"
+      },
+      {
+       "name": "Rotor, ímãs, rolamentos e escovas",
+       "ref": "T-0005",
+       "text": "rotor de 40 x 30 mm, ímã de 25 x 10 x 5 mm, rolamento 625ZZ de 16 x 5 mm, escova de 5 x 5 x 10 mm"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Diâmetro externo do corpo e da tampa",
+       "value": "60",
+       "unit": "mm",
+       "tolerance": "+0/-0,3 mm",
+       "source": "RQ-02"
+      },
+      {
+       "name": "Parede do corpo",
+       "value": "3",
+       "unit": "mm",
+       "tolerance": "±0,2 mm",
+       "source": "analista",
+       "text": "diâmetro interno de 54 mm"
+      },
+      {
+       "name": "Comprimento do corpo",
+       "value": "60",
+       "unit": "mm",
+       "tolerance": "±0,3 mm",
+       "source": "T-0005",
+       "text": "fundo de 8 mm mais 52 mm de vão, para rotor de 30 mm, coletor e aba da tampa. Todas as posições contam da face de trás do fundo"
+      },
+      {
+       "name": "Furo do rolamento, no fundo e na tampa",
+       "value": "16",
+       "unit": "mm",
+       "tolerance": "+0,15/+0,10 mm",
+       "source": "T-0005",
+       "text": "5 mm de profundidade, aberto para dentro, no centro. Atrás dele, passagem de 8 mm para o eixo"
+      },
+      {
+       "name": "Assento dos ímãs",
+       "value": "25,4 x 10,4 x 0,8",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "T-0005",
+       "text": "dois rebaixos planos na parede de dentro, um de frente para o outro, de 22,3 a 47,7 mm da face de trás"
+      },
+      {
+       "name": "Janelas das escovas",
+       "value": "5,4 x 5,4",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "T-0005",
+       "text": "duas, atravessando a parede, com centro a 14 mm da face de trás e a 90° dos ímãs"
+      },
+      {
+       "name": "Aba da tampa",
+       "value": "53,8",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "cálculo: 54 mm do corpo menos 0,2 mm de folga",
+       "text": "8 mm de altura e 5 mm de parede. O disco da tampa tem 8 mm de espessura"
+      },
+      {
+       "name": "Furos dos parafusos da tampa",
+       "value": "3,2",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "analista",
+       "text": "três furos radiais no corpo, a 120°, a 4 mm da borda da frente. Na aba, furos de 2,5 mm na mesma posição, para parafuso M3 x 8"
+      },
+      {
+       "name": "Raio nos cantos de dentro do fundo",
+       "value": "1",
+       "unit": "mm",
+       "source": "analista"
+      },
+      {
+       "name": "Material",
+       "value": "PETG",
+       "source": "analista"
+      },
+      {
+       "name": "Massa máxima",
+       "value": "110",
+       "unit": "g",
+       "source": "cálculo: 79 cm³ x 1,27 g/cm³ = 100 g, mais 10%",
+       "text": "corpo e tampa somados"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Diâmetro de fora sobre a base",
+       "value": "60",
+       "unit": "mm",
+       "source": "T-0001",
+       "ref": "T-0003",
+       "text": "o corpo apoia deitado, preso por duas abraçadeiras"
+      },
+      {
+       "name": "Assento do rolamento no eixo",
+       "value": "5",
+       "unit": "mm",
+       "source": "T-0002",
+       "ref": "T-0002",
+       "text": "rolamento de trás de 3 a 8 mm e o da frente de 60 a 65 mm, contados da face de trás"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Criar as medidas nomeadas: externo, parede, comprimento, rolamento, ímã e escova."
+      },
+      {
+       "text": "Girar o perfil do corpo em volta do eixo do motor: fundo de 8 mm e tubo de 3 mm."
+      },
+      {
+       "text": "Cortar o furo do rolamento e a passagem do eixo no fundo."
+      },
+      {
+       "text": "Cortar os dois assentos dos ímãs e, a 90° deles, as duas janelas das escovas."
+      },
+      {
+       "text": "Fazer a tampa como segundo corpo do mesmo arquivo, com disco, aba e furo do rolamento."
+      },
+      {
+       "text": "Marcar os três furos radiais no corpo e na aba usando a mesma medida nomeada."
+      },
+      {
+       "text": "Conferir a peça com o verificador do MultiCAD e exportar um STL para cada corpo."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Material",
+       "source": "analista",
+       "text": "PETG no lugar do PLA: o PLA amolece perto de 55 °C e o RQ-03 pede 60 °C."
+      },
+      {
+       "name": "Tampa parafusada de lado",
+       "source": "analista",
+       "text": "Três parafusos radiais no lugar de orelhas: orelhas passariam dos 60 mm do RQ-02."
+      },
+      {
+       "name": "Carcaça sem aço por trás dos ímãs",
+       "source": "analista",
+       "text": "Fica mais simples de imprimir. O campo cai, e por isso o rotor é pedido já pronto para 3000 rpm."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não passar de 60 mm no diâmetro. Não mudar a distância entre os ímãs sem mudar o rotor da T-0005. Não fechar as janelas das escovas: elas são trocadas por fora."
+    },
+    "risks": {
+     "text": "O furo impresso em PETG fecha até 0,2 mm: imprimir antes um anel de teste de 16 mm. Se o centro da tampa e o do fundo ficarem fora mais de 0,1 mm, o eixo prende: os dois furos saem da mesma linha de centro."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_carcaca.mcad",
+       "text": "Corpo e tampa, com as medidas nomeadas"
+      },
+      {
+       "name": "motor_carcaca_corpo.stl",
+       "text": "Só o corpo, com o fundo em Z = 0"
+      },
+      {
+       "name": "motor_carcaca_tampa.stl",
+       "text": "Só a tampa, com o disco em Z = 0"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Diâmetro externo entre 59,7 e 60 mm no modelo",
+       "how": "Ferramenta de medida do MultiCAD, no corpo e na tampa"
+      },
+      {
+       "text": "Folga de 0,2 mm entre a aba e o corpo",
+       "how": "Diferença entre os dois diâmetros no modelo"
+      },
+      {
+       "text": "Os dois furos de rolamento na mesma linha de centro, com desvio de 0 mm",
+       "how": "Corte pelo eixo, com corpo e tampa montados"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se o ímã, o rolamento ou a escova da T-0005 vierem em outra medida. Se a massa passar de 110 g."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Eixo do rotor",
+   "short": "Eixo de aço que leva o rotor e sai pela frente",
+   "kind": "part",
+   "process": "lathe",
+   "duration": "4h",
+   "after": [],
+   "parts": {
+    "context": {
+     "text": "O eixo atravessa o motor de ponta a ponta. O rotor vai colado nele, dois rolamentos o seguram e 15 mm sobram na frente, onde a aula encosta o medidor de rotação."
+    },
+    "purpose": {
+     "text": "Leva a rotação do rotor para fora. Um eixo torto ou fora de medida vibra a 3000 rpm e gasta os rolamentos."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-04"
+      },
+      {
+       "ref": "RQ-01"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Diâmetro e comprimento",
+       "ref": "RQ-04",
+       "text": "5 mm e 80 mm"
+      },
+      {
+       "name": "Furo do rotor e do rolamento",
+       "ref": "T-0005",
+       "text": "5 mm nos dois"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Diâmetro",
+       "value": "5",
+       "unit": "mm",
+       "tolerance": "+0/-0,012 mm",
+       "source": "RQ-04",
+       "text": "ajuste h7, em todo o comprimento"
+      },
+      {
+       "name": "Comprimento",
+       "value": "80",
+       "unit": "mm",
+       "tolerance": "±0,2 mm",
+       "source": "RQ-04"
+      },
+      {
+       "name": "Chanfro das pontas",
+       "value": "0,5",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "analista",
+       "text": "45°, nas duas pontas"
+      },
+      {
+       "name": "Furo de centro",
+       "value": "1",
+       "unit": "mm",
+       "source": "analista",
+       "text": "broca de centro A1, nas duas pontas, com 2 mm de profundidade. A peça não tem outro furo nem rosca"
+      },
+      {
+       "name": "Rugosidade",
+       "value": "1,6",
+       "unit": "µm Ra",
+       "source": "analista",
+       "text": "nos trechos dos rolamentos e do rotor"
+      },
+      {
+       "name": "Batimento máximo",
+       "value": "0,03",
+       "unit": "mm",
+       "source": "analista",
+       "text": "medido no meio, apoiado nas pontas"
+      },
+      {
+       "name": "Material",
+       "value": "aço 1045",
+       "source": "analista"
+      },
+      {
+       "name": "Fabricação",
+       "value": "torno",
+       "source": "analista",
+       "text": "peça maciça, a partir de barra de 8 mm, com contraponto"
+      },
+      {
+       "name": "Massa",
+       "value": "12",
+       "unit": "g",
+       "tolerance": "±1 g",
+       "source": "cálculo: 1,57 cm³ x 7,85 g/cm³"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Assento do rolamento no eixo",
+       "value": "5",
+       "unit": "mm",
+       "source": "T-0002",
+       "ref": "T-0001",
+       "text": "de 0 a 5 mm e de 57 a 62 mm da ponta de trás"
+      },
+      {
+       "name": "Furo do rotor",
+       "value": "5",
+       "unit": "mm",
+       "source": "T-0005",
+       "ref": "T-0005",
+       "text": "rotor de 17 a 47 mm da ponta de trás, preso com adesivo de retenção"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Desenhar um cilindro de 5 x 80 mm, com a ponta de trás na origem."
+      },
+      {
+       "text": "Cortar os chanfros de 0,5 mm e os furos de centro nas duas pontas."
+      },
+      {
+       "text": "Escrever nas propriedades os trechos dos rolamentos e do rotor."
+      },
+      {
+       "text": "Conferir a massa calculada pelo programa com os 12 g desta ficha."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Aço 1045",
+       "source": "analista",
+       "text": "Barra comum em loja de ferragens, e fácil de tornear. O inox 304 endurece no corte."
+      },
+      {
+       "name": "Diâmetro único",
+       "source": "analista",
+       "text": "Sem degraus: os rolamentos e o rotor usam os mesmos 5 mm e a peça sai numa fixação só."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não fazer rasgo de chaveta nem face plana: a 5 mm, o rasgo tira resistência. Não mudar o diâmetro: rolamento e rotor já são de 5 mm."
+    },
+    "risks": {
+     "text": "Barra de 5 mm com 80 mm de comprimento flexiona no torno: sem contraponto, o meio sai até 0,1 mm mais grosso. Medir em três pontos."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_eixo.mcad",
+       "text": "Peça com as medidas nomeadas"
+      },
+      {
+       "name": "motor_eixo.step",
+       "text": "Para conferir em outro programa"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Diâmetro de 5 mm e comprimento de 80 mm no modelo",
+       "how": "Ferramenta de medida do MultiCAD"
+      },
+      {
+       "text": "Massa entre 11 e 13 g",
+       "how": "Propriedades da peça, com densidade de 7,85 g/cm³"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se a T-0005 trouxer rotor ou rolamento com furo diferente de 5 mm."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Base em MDF",
+   "short": "Chapa que segura o motor e a placa",
+   "kind": "part",
+   "process": "laser_cut",
+   "duration": "4h",
+   "after": [
+    1
+   ],
+   "parts": {
+    "context": {
+     "text": "A base é uma chapa de MDF que vai para a mesa da sala. O motor fica deitado do lado esquerdo, com o eixo para fora da borda, e a placa de acionamento (T-0004) fica do lado direito."
+    },
+    "purpose": {
+     "text": "Junta motor e placa num conjunto que se leva na mão. Se o motor escorrega, os fios das escovas arrebentam."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-06"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Diâmetro e comprimento do motor",
+       "ref": "T-0001",
+       "text": "60 mm de diâmetro e 68 mm de comprimento, já com a tampa"
+      },
+      {
+       "name": "Tamanho e furos da placa",
+       "ref": "T-0004",
+       "text": "50 x 60 mm, furos em 42 x 52 mm"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Tamanho",
+       "value": "160 x 100",
+       "unit": "mm",
+       "tolerance": "±0,3 mm",
+       "source": "analista",
+       "text": "origem no canto de baixo à esquerda, X no lado de 160 mm. Todas as posições contam dela"
+      },
+      {
+       "name": "Espessura",
+       "value": "3",
+       "unit": "mm",
+       "tolerance": "±0,2 mm",
+       "source": "RQ-06"
+      },
+      {
+       "name": "Rasgos das abraçadeiras",
+       "value": "6 x 2,5",
+       "unit": "mm",
+       "tolerance": "±0,2 mm",
+       "source": "analista",
+       "text": "quatro, com o lado de 6 mm em X, em (25; 18), (65; 18), (25; 82) e (65; 82)"
+      },
+      {
+       "name": "Furos da placa",
+       "value": "3,2",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "T-0004",
+       "text": "quatro, em (99; 24), (141; 24), (99; 76) e (141; 76)"
+      },
+      {
+       "name": "Furos dos pés",
+       "value": "3,2",
+       "unit": "mm",
+       "tolerance": "±0,1 mm",
+       "source": "analista",
+       "text": "quatro, a 6 mm das bordas em cada canto"
+      },
+      {
+       "name": "Raio dos cantos",
+       "value": "5",
+       "unit": "mm",
+       "source": "analista"
+      },
+      {
+       "name": "Área da gravação",
+       "value": "40 x 10",
+       "unit": "mm",
+       "source": "analista",
+       "text": "centro em (120; 91)"
+      },
+      {
+       "name": "Material",
+       "value": "MDF cru",
+       "source": "analista"
+      },
+      {
+       "name": "Fabricação",
+       "value": "corte a laser",
+       "source": "analista"
+      },
+      {
+       "name": "Massa",
+       "value": "36",
+       "unit": "g",
+       "tolerance": "±4 g",
+       "source": "cálculo: 160 x 100 x 3 mm x 0,75 g/cm³"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Diâmetro de fora sobre a base",
+       "value": "60",
+       "unit": "mm",
+       "source": "T-0001",
+       "ref": "T-0001",
+       "text": "centro do motor em Y = 50, corpo de X = 11 a X = 79, eixo saindo pela borda esquerda"
+      },
+      {
+       "name": "Distância entre os furos da placa",
+       "value": "42 x 52",
+       "unit": "mm",
+       "source": "T-0004",
+       "ref": "T-0004",
+       "text": "placa sobre espaçadores de 5 mm"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Desenhar o retângulo de 160 x 100 mm com cantos de 5 mm de raio."
+      },
+      {
+       "text": "Lançar os quatro rasgos e os oito furos pelas coordenadas da especificação."
+      },
+      {
+       "text": "Marcar a área da gravação numa camada separada, sem corte."
+      },
+      {
+       "text": "Conferir que nenhum rasgo fica a menos de 3 mm de outro corte ou da borda."
+      },
+      {
+       "text": "Exportar o contorno em DXF."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Abraçadeiras de nylon",
+       "source": "analista",
+       "text": "Prendem o corpo redondo sem furar a carcaça e saem com um corte de alicate."
+      },
+      {
+       "name": "Eixo para fora da borda",
+       "source": "analista",
+       "text": "Deixa livre a ponta de 15 mm para o medidor de rotação."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não usar chapa de outra espessura: os parafusos da T-0005 são para 3 mm. Não furar debaixo do motor."
+    },
+    "risks": {
+     "text": "O MDF estufa com água: manter seco. O corte a laser come 0,15 mm de cada lado, e o furo de 3,2 mm vira 3,5 mm se o programa não compensar."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_base.mcad",
+       "text": "Chapa com as medidas nomeadas"
+      },
+      {
+       "name": "motor_base.dxf",
+       "text": "Contorno em milímetros: camada CORTE e camada GRAVACAO"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Furos da placa a 42 x 52 mm, com 0,2 mm de tolerância",
+       "how": "Medida entre centros no modelo"
+      },
+      {
+       "text": "Contorno fechado, com 13 laços na camada CORTE",
+       "how": "Verificador do MultiCAD: 1 contorno, 4 rasgos e 8 furos"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se a placa da T-0004 mudar de tamanho ou de furos."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Placa de acionamento",
+   "short": "Liga, inverte e controla a velocidade do motor",
+   "kind": "electronics",
+   "process": "none",
+   "duration": "2d",
+   "after": [],
+   "parts": {
+    "context": {
+     "text": "A placa recebe 12 V de uma fonte de bancada e dois sinais de 5 V de um microcontrolador. Com eles, o aluno liga o motor, muda a velocidade e inverte o sentido."
+    },
+    "purpose": {
+     "text": "Entrega até 2 A ao motor nos dois sentidos. Se os dois lados da ponte ligarem juntos, a fonte entra em curto."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-05"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Tensão, corrente e sinal DIR",
+       "ref": "RQ-05",
+       "text": "12 V, 2 A, inversão pelo sinal DIR"
+      },
+      {
+       "name": "Folha de dados do L298N",
+       "ref": "RQ-05",
+       "text": "STMicroelectronics: 2 A contínuos por canal, queda total de até 4,9 V a 2 A"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Alimentação",
+       "value": "12",
+       "unit": "V",
+       "tolerance": "±10%",
+       "source": "RQ-05",
+       "text": "borne de 2 vias, passo de 5,08 mm. O 7805 gera os 5 V da lógica"
+      },
+      {
+       "name": "Corrente do motor",
+       "value": "2",
+       "unit": "A",
+       "source": "RQ-05",
+       "text": "trilhas de 2,5 mm de largura nos caminhos de 12 V, terra e motor; 0,8 mm nos sinais"
+      },
+      {
+       "name": "Componentes: ponte H",
+       "value": "L298N",
+       "source": "folha de dados do L298N",
+       "text": "encapsulamento Multiwatt15, canal A, com dissipador de 10 °C/W"
+      },
+      {
+       "name": "Componentes: diodos",
+       "value": "1N5822",
+       "source": "analista",
+       "text": "quatro, encapsulamento DO-201AD, da saída para 12 V e do terra para a saída"
+      },
+      {
+       "name": "Componentes: inversor do DIR",
+       "value": "BC547",
+       "source": "analista",
+       "text": "encapsulamento TO-92, base com 10 kΩ e coletor com 4,7 kΩ em 5 V"
+      },
+      {
+       "name": "Componentes: regulador",
+       "value": "LM7805",
+       "source": "analista",
+       "text": "encapsulamento TO-220"
+      },
+      {
+       "name": "Componentes: capacitores",
+       "value": "100 µF x 25 V e 100 nF",
+       "source": "analista",
+       "text": "um par na entrada de 12 V e um par nos 5 V. O eletrolítico tem passo de 2,5 mm e o cerâmico, de 5 mm"
+      },
+      {
+       "name": "Pinagem do conector de sinais",
+       "value": "1 GND, 2 DIR, 3 PWM, 4 +5 V",
+       "source": "analista",
+       "text": "barra de 4 pinos, passo de 2,54 mm. DIR vai ao IN1 e, invertido, ao IN2. PWM vai ao ENA"
+      },
+      {
+       "name": "Conectores do motor",
+       "value": "2",
+       "unit": "vias",
+       "source": "analista",
+       "text": "borne de 5,08 mm, marcado M+ e M-"
+      },
+      {
+       "name": "Tamanho da placa",
+       "value": "50 x 60",
+       "unit": "mm",
+       "tolerance": "±0,3 mm",
+       "source": "analista",
+       "text": "uma face de cobre de 35 µm, furos de fixação de 3,2 mm em 42 x 52 mm"
+      },
+      {
+       "name": "Isolação entre trilhas",
+       "value": "0,5",
+       "unit": "mm",
+       "source": "analista",
+       "text": "no mínimo, em toda a placa"
+      },
+      {
+       "name": "Calor",
+       "value": "6,4",
+       "unit": "W",
+       "source": "cálculo: 2 A x 3,2 V de queda típica",
+       "text": "no máximo 1 minuto seguido a 2 A"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Distância entre os furos da placa",
+       "value": "42 x 52",
+       "unit": "mm",
+       "source": "T-0004",
+       "ref": "T-0003",
+       "text": "mesma posição na base"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Desenhar o esquema: entrada, regulador, ponte, diodos, inversor e conectores."
+      },
+      {
+       "text": "Conferir cada pino do L298N com a folha de dados, um por um."
+      },
+      {
+       "text": "Pôr os bornes na borda de 50 mm e o dissipador na borda oposta."
+      },
+      {
+       "text": "Traçar primeiro 12 V, terra e motor, com 2,5 mm. Depois os sinais, com 0,8 mm."
+      },
+      {
+       "text": "Rodar a verificação de regras e corrigir até ficar em 0 erros."
+      },
+      {
+       "text": "Exportar os Gerbers e a furação."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "L298N",
+       "source": "analista",
+       "text": "Encapsulamento com pinos, que se solda à mão. Perde até 4,9 V a 2 A, e sem carga perde menos de 2 V."
+      },
+      {
+       "name": "Uma face só",
+       "source": "analista",
+       "text": "Cabe na fabricação a laser da T-0012, sem furo metalizado."
+      },
+      {
+       "name": "Inversor com BC547",
+       "source": "analista",
+       "text": "Garante IN1 e IN2 sempre opostos: um sinal DIR basta e os dois não ligam juntos."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não ligar o pino +5 V do conector a outra fonte de 5 V. Não usar trilha de 12 V com menos de 2,5 mm. Não encostar o dissipador em cobre."
+    },
+    "risks": {
+     "text": "Pino do L298N trocado queima a ponte: a numeração alterna entre as duas fileiras. Sem os diodos, a volta de tensão do motor queima a ponte na primeira inversão."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_driver.mpcb",
+       "text": "Esquema e placa no mesmo arquivo"
+      },
+      {
+       "name": "motor_driver_gerber",
+       "text": "Pasta com o Gerber do cobre, do contorno e a furação"
+      },
+      {
+       "name": "motor_driver_lista.csv",
+       "text": "Componentes com valor e quantidade, para a T-0005"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "0 erros na verificação de regras com isolação de 0,5 mm",
+       "how": "Verificador do MakePCB"
+      },
+      {
+       "text": "Furos de fixação em 42 x 52 mm",
+       "how": "Medida entre centros na placa"
+      },
+      {
+       "text": "DIR em 5 V dá IN1 alto e IN2 baixo; DIR em 0 V dá o contrário",
+       "how": "Seguir o caminho dos dois sinais no esquema"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se for preciso passar de 2 A. Se o L298N não for encontrado: outra ponte muda a pinagem inteira."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Comprar materiais e componentes",
+   "short": "O que não é feito na oficina",
+   "kind": "purchase",
+   "process": "none",
+   "duration": "5d",
+   "after": [
+    4
+   ],
+   "parts": {
+    "context": {
+     "text": "A oficina imprime, torneia, corta e solda. O resto vem de fora: rotor enrolado, ímãs, rolamentos, escovas, parafusos, barras, chapas e os componentes da placa."
+    },
+    "purpose": {
+     "text": "Põe tudo na bancada antes da montagem. Um rotor fora da medida para o projeto inteiro, porque a carcaça foi desenhada em volta dele."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-01"
+      },
+      {
+       "ref": "RQ-04"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Lista de componentes da placa",
+       "ref": "T-0004",
+       "text": "motor_driver_lista.csv"
+      },
+      {
+       "name": "Rotação sem carga",
+       "ref": "RQ-01",
+       "text": "3000 rpm a 12 V"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Rotor enrolado com coletor, quantidade",
+       "value": "1",
+       "unit": "unidade",
+       "source": "analista",
+       "text": "40 mm de diâmetro, 30 mm de pacote, furo de 5 mm, coletor de 12 x 10 mm. Pedir enrolado para 3000 rpm a 12 V com entreferro de 1,5 mm"
+      },
+      {
+       "name": "Ímã de neodímio N35, quantidade",
+       "value": "2",
+       "unit": "unidades",
+       "source": "analista",
+       "text": "25 x 10 x 5 mm, magnetizado na espessura de 5 mm"
+      },
+      {
+       "name": "Rolamento 625ZZ, quantidade",
+       "value": "3",
+       "unit": "unidades",
+       "source": "analista",
+       "text": "5 x 16 x 5 mm. Dois no motor e um de reserva"
+      },
+      {
+       "name": "Escova de carvão com mola, quantidade",
+       "value": "2",
+       "unit": "unidades",
+       "source": "analista",
+       "text": "5 x 5 x 10 mm, com fio de 60 mm"
+      },
+      {
+       "name": "Parafusos, quantidade",
+       "value": "11",
+       "unit": "unidades",
+       "source": "analista",
+       "text": "três M3 x 8 autoatarraxantes para a tampa e oito M3 x 12 com porca para placa e pés"
+      },
+      {
+       "name": "Espaçadores de nylon, quantidade",
+       "value": "4",
+       "unit": "unidades",
+       "source": "analista",
+       "text": "5 mm de altura, furo de 3,2 mm"
+      },
+      {
+       "name": "Abraçadeiras de nylon, quantidade",
+       "value": "4",
+       "unit": "unidades",
+       "source": "analista",
+       "text": "4,8 x 300 mm. Duas no motor e duas de reserva"
+      },
+      {
+       "name": "Barra de aço 1045, quantidade",
+       "value": "1",
+       "unit": "unidade",
+       "source": "T-0002",
+       "text": "8 mm de diâmetro, 150 mm de comprimento"
+      },
+      {
+       "name": "Chapa de MDF, quantidade",
+       "value": "1",
+       "unit": "unidade",
+       "source": "T-0003",
+       "text": "3 mm de espessura, 200 x 300 mm"
+      },
+      {
+       "name": "Filamento PETG, quantidade",
+       "value": "1",
+       "unit": "rolo",
+       "source": "T-0001",
+       "text": "1,75 mm, de 1 kg. O motor gasta 130 g"
+      },
+      {
+       "name": "Placa de fenolite cobreada, quantidade",
+       "value": "2",
+       "unit": "unidades",
+       "source": "T-0004",
+       "text": "uma face, 100 x 100 mm, cobre de 35 µm. Uma de reserva"
+      },
+      {
+       "name": "Equivalentes aceitos",
+       "value": "ímã N38 ou N42; rolamento 625-2RS",
+       "source": "analista",
+       "text": "mesma medida externa. Rotor e L298N não têm substituto"
+      },
+      {
+       "name": "Prazo de entrega",
+       "value": "5",
+       "unit": "dias",
+       "source": "analista",
+       "text": "o rotor é o mais demorado: pedir primeiro"
+      }
+     ]
+    },
+    "interfaces": {
+     "not_applicable": true,
+     "text": "A compra não se encaixa em outra peça. As medidas de encaixe estão nas fichas da carcaça, do eixo e da base."
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Pedir o rotor primeiro, com as medidas e a rotação por escrito."
+      },
+      {
+       "text": "Juntar a esta lista a motor_driver_lista.csv da placa."
+      },
+      {
+       "text": "Pedir três orçamentos e registrar o menor que cumpre o prazo de 5 dias."
+      },
+      {
+       "text": "Ao receber, medir cada item e separar o que não confere."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Rotor pronto",
+       "source": "analista",
+       "text": "Enrolar à mão pede bobinadeira e balanceamento. Comprado, a aula fica na montagem e no acionamento."
+      },
+      {
+       "name": "Peças de reserva",
+       "source": "analista",
+       "text": "Um rolamento, duas abraçadeiras e uma placa a mais: são os itens que se perdem na montagem."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não aceitar rotor com furo diferente de 5 mm. Não comprar ímã magnetizado no comprimento: o campo não chega ao rotor. Não pagar antes de o responsável aprovar o orçamento."
+    },
+    "risks": {
+     "text": "Vendedor de ímã costuma omitir o lado da magnetização: perguntar por escrito. Os dois ímãs se atraem com 20 N ou mais e quebram ao bater: manter separados por 30 mm."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "compras.csv",
+       "text": "Item, fornecedor, preço, data do pedido e data da chegada"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Conferir ao receber: rotor de 40 mm com 0,1 mm de tolerância e furo que entra no eixo de 5 mm",
+       "how": "Paquímetro e o próprio eixo"
+      },
+      {
+       "text": "Ímãs de 25 x 10 x 5 mm com 0,1 mm de tolerância, com polos nas faces de 25 x 10 mm",
+       "how": "Paquímetro e bússola"
+      },
+      {
+       "text": "Quantidades iguais às da lista",
+       "how": "Contar na chegada, com a lista na mão"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se o rotor não existir pronto nessa medida, ou se passar do prazo de 5 dias."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Montagem virtual",
+   "short": "Junta as peças na tela antes de fabricar",
+   "kind": "assembly",
+   "process": "none",
+   "duration": "1d",
+   "after": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "parts": {
+    "context": {
+     "text": "Antes de gastar material, o motor é montado na tela com a carcaça (T-0001), o eixo (T-0002), a base (T-0003) e a placa (T-0004). Rotor, ímãs e rolamentos entram como blocos simples, com as medidas da T-0005."
+    },
+    "purpose": {
+     "text": "Mostra as batidas e as folgas enquanto mudar ainda é de graça. Uma batida achada depois custa outra impressão de 9 horas."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-02"
+      },
+      {
+       "ref": "RQ-04"
+      },
+      {
+       "ref": "RQ-06"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Corpo e tampa",
+       "ref": "T-0001",
+       "text": "motor_carcaca.mcad"
+      },
+      {
+       "name": "Eixo",
+       "ref": "T-0002",
+       "text": "motor_eixo.mcad"
+      },
+      {
+       "name": "Base",
+       "ref": "T-0003",
+       "text": "motor_base.mcad"
+      },
+      {
+       "name": "Placa",
+       "ref": "T-0004",
+       "text": "motor_driver.mpcb"
+      },
+      {
+       "name": "Medidas dos comprados",
+       "ref": "T-0005",
+       "text": "rotor de 40 x 30 mm, ímã de 25 x 10 x 5 mm, rolamento de 16 x 5 mm"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Ordem de montagem",
+       "value": "corpo, ímãs, rolamento de trás, eixo com rotor, rolamento da frente, tampa, base, placa",
+       "source": "analista"
+      },
+      {
+       "name": "Vínculos",
+       "value": "concêntrico e face com face",
+       "source": "analista",
+       "text": "rolamentos nos furos de 16 mm; tampa encostada na borda do corpo; motor com centro em Y = 50 da base"
+      },
+      {
+       "name": "Folga entre rotor e ímã",
+       "value": "1,5",
+       "unit": "mm",
+       "tolerance": "±0,3 mm",
+       "source": "cálculo: (43 mm entre ímãs - 40 mm do rotor) / 2"
+      },
+      {
+       "name": "Folga entre rotor e aba da tampa",
+       "value": "2",
+       "unit": "mm",
+       "tolerance": "±0,5 mm",
+       "source": "cálculo: aba em 52 mm, fim do rotor em 50 mm"
+      },
+      {
+       "name": "Parafusos",
+       "value": "3 x M3 x 8 e 8 x M3 x 12",
+       "source": "T-0005",
+       "text": "torque de 0,3 N·m na tampa e 0,5 N·m na base"
+      },
+      {
+       "name": "Movimento permitido",
+       "value": "giro do eixo",
+       "source": "analista",
+       "text": "360°, sem deslizar mais de 0,3 mm"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Diâmetro de fora sobre a base",
+       "value": "60",
+       "unit": "mm",
+       "source": "T-0001",
+       "ref": "T-0003",
+       "text": "motor deitado na base"
+      },
+      {
+       "name": "Distância entre os furos da placa",
+       "value": "42 x 52",
+       "unit": "mm",
+       "source": "T-0004",
+       "ref": "T-0004",
+       "text": "placa sobre a base"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Fixar o corpo da carcaça na origem."
+      },
+      {
+       "text": "Pôr ímãs e rolamentos nos assentos e aplicar os vínculos."
+      },
+      {
+       "text": "Pôr eixo e rotor e testar o giro em passos de 30°."
+      },
+      {
+       "text": "Fechar com a tampa e pôr o conjunto na base, com a placa."
+      },
+      {
+       "text": "Rodar a verificação de interferência e anotar cada batida com o nome das duas peças."
+      },
+      {
+       "text": "Gerar a vista explodida para a T-0013."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Comprados como blocos simples",
+       "source": "analista",
+       "text": "Só as medidas de encaixe importam aqui. Modelar o enrolamento não muda nenhuma folga."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não corrigir peça dentro da montagem: a correção volta para a tarefa da peça. Não apagar vínculo para sumir com uma batida."
+    },
+    "risks": {
+     "text": "Rolamento encostado no lado errado do assento desloca o eixo 5 mm: conferir pela ponta de 15 mm que sobra na frente."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_montagem.massembly",
+       "text": "Conjunto com os vínculos"
+      },
+      {
+       "name": "motor_explodida.png",
+       "text": "Vista explodida com os nomes das peças"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "0 interferências com o eixo em 0°, 90°, 180° e 270°",
+       "how": "Verificador do MultiAssembly"
+      },
+      {
+       "text": "Ponta do eixo 15 mm para fora da tampa, com 0,5 mm de tolerância",
+       "how": "Medida na montagem"
+      },
+      {
+       "text": "Folga de 1,5 mm entre rotor e ímã, com 0,3 mm de tolerância",
+       "how": "Medida em corte"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se houver batida que só se resolve mudando uma medida de requisito."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Simular a carcaça a 60 °C",
+   "short": "Confere a deformação antes de imprimir",
+   "kind": "validation",
+   "process": "none",
+   "duration": "1d",
+   "after": [
+    6
+   ],
+   "parts": {
+    "context": {
+     "text": "A corrente aquece o rotor, e o calor chega à carcaça. O cálculo põe a carcaça a 60 °C, com a força dos ímãs e o aperto das abraçadeiras, e mede quanto ela entorta."
+    },
+    "purpose": {
+     "text": "Decide se a parede de 3 mm basta. Descobrir isso com o motor pronto custa outra impressão e outra montagem."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-03"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Corpo e tampa",
+       "ref": "T-0001",
+       "text": "motor_carcaca.mcad"
+      },
+      {
+       "name": "Posição das peças",
+       "ref": "T-0006",
+       "text": "motor_montagem.massembly"
+      },
+      {
+       "name": "Deformação máxima",
+       "ref": "RQ-03",
+       "text": "0,2 mm a 60 °C"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "O que se quer provar",
+       "value": "a carcaça não deforma mais de 0,2 mm a 60 °C",
+       "source": "RQ-03"
+      },
+      {
+       "name": "Carga dos ímãs",
+       "value": "5",
+       "unit": "N",
+       "source": "analista",
+       "text": "em cada assento, para dentro"
+      },
+      {
+       "name": "Carga das abraçadeiras",
+       "value": "20",
+       "unit": "N",
+       "source": "analista",
+       "text": "em cada uma, para baixo, em X = 25 e X = 65 da base"
+      },
+      {
+       "name": "Condição de apoio",
+       "value": "uma linha",
+       "source": "analista",
+       "text": "o corpo apoiado na base, travado em X e Y"
+      },
+      {
+       "name": "Temperatura",
+       "value": "60",
+       "unit": "°C",
+       "source": "RQ-03",
+       "text": "igual na peça toda"
+      },
+      {
+       "name": "Material",
+       "value": "PETG",
+       "source": "T-0001",
+       "text": "rigidez de 1400 MPa a 60 °C, reduzida dos 2100 MPa a 23 °C; Poisson de 0,38"
+      },
+      {
+       "name": "Limite de tensão",
+       "value": "15",
+       "unit": "MPa",
+       "source": "cálculo: 45 MPa a 23 °C dividido por 3"
+      },
+      {
+       "name": "Tamanho da malha",
+       "value": "1,5",
+       "unit": "mm",
+       "source": "analista",
+       "text": "duas camadas na parede de 3 mm"
+      },
+      {
+       "name": "O que a simulação não cobre",
+       "value": "camadas da impressão, uso por mais de 1 hora e batidas",
+       "source": "analista",
+       "text": "a T-0014 mede o motor quente"
+      }
+     ]
+    },
+    "interfaces": {
+     "not_applicable": true,
+     "text": "O cálculo só lê o modelo. Não cria encaixe com outra peça."
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Abrir o corpo da carcaça e aplicar o PETG a 60 °C."
+      },
+      {
+       "text": "Aplicar apoio, ímãs e abraçadeiras com os valores da especificação."
+      },
+      {
+       "text": "Calcular com malha de 3 mm e depois com 1,5 mm. Se o resultado mudar mais de 10%, usar 1 mm."
+      },
+      {
+       "text": "Anotar a maior deformação perto dos ímãs e do rolamento, e a maior tensão."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Rigidez reduzida para 1400 MPa",
+       "source": "analista",
+       "text": "O PETG amolece antes dos 80 °C. O valor de 23 °C daria uma resposta otimista."
+      },
+      {
+       "name": "Temperatura igual na peça toda",
+       "source": "analista",
+       "text": "É o caso mais desfavorável, e dispensa medir por onde o calor passa."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não mudar a peça dentro da simulação. Não chamar de aprovado com malha de uma camada na parede."
+    },
+    "risks": {
+     "text": "Apoio travado em todas as direções esconde a deformação: travar só o que a base segura. O aviso de força maior que 15 MPa num canto vivo pode ser só da malha: conferir a 1 mm do canto."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_carcaca_60c.mphys",
+       "text": "Caso com cargas, apoios e resultado"
+      },
+      {
+       "name": "motor_carcaca_60c.pdf",
+       "text": "Uma página com deformação, tensão e conclusão"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Deformação de até 0,2 mm perto dos ímãs e dos rolamentos",
+       "how": "Mapa de deslocamento do MultiPhysics"
+      },
+      {
+       "text": "Tensão de até 15 MPa",
+       "how": "Mapa de tensão, a 1 mm dos cantos"
+      },
+      {
+       "text": "Diferença de até 10% entre as duas últimas malhas",
+       "how": "Comparar os dois resultados"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se passar de 0,2 mm com a parede de 3 mm: a escolha entre parede maior e outro plástico é de quem conduz o projeto."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Imprimir a carcaça",
+   "short": "Corpo e tampa em PETG",
+   "kind": "print3d",
+   "process": "none",
+   "duration": "1d",
+   "after": [
+    1,
+    7
+   ],
+   "parts": {
+    "context": {
+     "text": "O corpo e a tampa saem da impressora em PETG, prontos para receber ímãs e rolamentos. A impressão só começa depois que o cálculo da T-0007 passou."
+    },
+    "purpose": {
+     "text": "Transforma o modelo em peça na medida. Um furo de rolamento apertado racha a carcaça na prensagem."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-02"
+      },
+      {
+       "ref": "RQ-03"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Malhas do corpo e da tampa",
+       "ref": "T-0001",
+       "text": "motor_carcaca_corpo.stl e motor_carcaca_tampa.stl"
+      },
+      {
+       "name": "Aprovação do cálculo",
+       "ref": "T-0007",
+       "text": "motor_carcaca_60c.pdf"
+      },
+      {
+       "name": "Filamento",
+       "ref": "T-0005",
+       "text": "PETG de 1,75 mm, 130 g"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Impressora",
+       "value": "Ender-3",
+       "source": "analista",
+       "text": "mesa de 220 x 220 mm"
+      },
+      {
+       "name": "Bico",
+       "value": "0,4",
+       "unit": "mm",
+       "source": "analista"
+      },
+      {
+       "name": "Material",
+       "value": "PETG",
+       "source": "T-0001",
+       "text": "seco por 4 horas a 65 °C"
+      },
+      {
+       "name": "Temperatura do bico",
+       "value": "240",
+       "unit": "°C",
+       "tolerance": "±5 °C",
+       "source": "analista"
+      },
+      {
+       "name": "Temperatura da mesa",
+       "value": "80",
+       "unit": "°C",
+       "tolerance": "±5 °C",
+       "source": "analista"
+      },
+      {
+       "name": "Altura da camada",
+       "value": "0,2",
+       "unit": "mm",
+       "source": "analista",
+       "text": "primeira camada de 0,28 mm"
+      },
+      {
+       "name": "Preenchimento",
+       "value": "40",
+       "unit": "%",
+       "source": "analista",
+       "text": "quatro paredes, cinco camadas em cima e embaixo"
+      },
+      {
+       "name": "Suportes",
+       "value": "só nas duas janelas das escovas",
+       "source": "analista",
+       "text": "o resto da peça não precisa"
+      },
+      {
+       "name": "Orientação",
+       "value": "fundo do corpo e disco da tampa na mesa",
+       "source": "analista",
+       "text": "os furos dos rolamentos ficam em pé e saem redondos"
+      },
+      {
+       "name": "Velocidade",
+       "value": "45",
+       "unit": "mm/s",
+       "source": "analista",
+       "text": "parede de fora a 30 mm/s"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Furo do rolamento impresso",
+       "value": "16",
+       "unit": "mm",
+       "source": "T-0001",
+       "ref": "T-0013",
+       "text": "+0,15/+0,10 mm, para entrar com a mão"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Imprimir um anel de teste com furo de 16,12 mm e encaixar um rolamento da T-0005."
+      },
+      {
+       "text": "Se entrar justo com a mão, seguir. Se não, mudar a expansão horizontal do fatiador em passos de 0,05 mm e repetir."
+      },
+      {
+       "text": "Imprimir o corpo e depois a tampa."
+      },
+      {
+       "text": "Esperar a mesa baixar de 40 °C antes de soltar."
+      },
+      {
+       "text": "Tirar o suporte das janelas e passar uma broca de 3,2 mm nos três furos do corpo."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Corpo e tampa em impressões separadas",
+       "source": "analista",
+       "text": "Se uma falhar, a outra está pronta. O corpo leva 6 horas e a tampa, 3."
+      },
+      {
+       "name": "Quatro paredes",
+       "source": "analista",
+       "text": "A parede de 3 mm sai quase toda maciça, como o cálculo supôs."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não corrigir medida mudando a escala: muda todos os encaixes. Não imprimir com a mesa abaixo de 75 °C."
+    },
+    "risks": {
+     "text": "O PETG gruda no vidro e arranca lasca: usar cola em bastão. Fios dentro do furo do rolamento apertam o encaixe: limpar com estilete antes de medir."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_carcaca_corpo.gcode",
+       "text": "Impressão do corpo"
+      },
+      {
+       "name": "motor_carcaca_tampa.gcode",
+       "text": "Impressão da tampa"
+      },
+      {
+       "name": "Corpo e tampa impressos",
+       "text": "Uma peça de cada, sem suporte"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Diâmetro externo entre 59,7 e 60 mm",
+       "how": "Paquímetro em três alturas"
+      },
+      {
+       "text": "Rolamento entra com a mão nos dois furos e não cai com a peça virada",
+       "how": "Encaixar e virar três vezes"
+      },
+      {
+       "text": "Aba da tampa entra no corpo com folga entre 0,1 e 0,4 mm",
+       "how": "Paquímetro nas duas peças"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se depois de três anéis de teste o rolamento ainda não entrar."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Tornear o eixo",
+   "short": "Eixo de 5 mm em aço",
+   "kind": "lathe",
+   "process": "none",
+   "duration": "4h",
+   "after": [
+    2,
+    5
+   ],
+   "parts": {
+    "context": {
+     "text": "O eixo sai de uma barra de aço 1045 de 8 mm. É a peça de medida mais apertada do motor: 0,012 mm de tolerância."
+    },
+    "purpose": {
+     "text": "Entrega o eixo que os dois rolamentos aceitam sem forçar. Um centésimo a mais, e o rolamento só entra batendo."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-04"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Modelo do eixo",
+       "ref": "T-0002",
+       "text": "motor_eixo.mcad, 5 x 80 mm"
+      },
+      {
+       "name": "Barra",
+       "ref": "T-0005",
+       "text": "aço 1045, 8 x 150 mm"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Máquina",
+       "value": "torno mecânico de bancada",
+       "source": "analista",
+       "text": "com placa de três castanhas e contraponto giratório"
+      },
+      {
+       "name": "Diâmetro da barra",
+       "value": "8",
+       "unit": "mm",
+       "source": "T-0005"
+      },
+      {
+       "name": "Fixação",
+       "value": "placa e contraponto",
+       "source": "analista",
+       "text": "95 mm para fora da placa, com furo de centro na ponta livre"
+      },
+      {
+       "name": "Zero da peça",
+       "value": "face da ponta livre",
+       "source": "analista",
+       "text": "X no centro, Z = 0 na face"
+      },
+      {
+       "name": "Ferramenta",
+       "value": "metal duro, ponta de 0,2 mm",
+       "source": "analista",
+       "text": "a mesma no desbaste e no acabamento; bedame de 2 mm para cortar"
+      },
+      {
+       "name": "Rotação",
+       "value": "1500",
+       "unit": "rpm",
+       "source": "analista",
+       "text": "800 rpm para facear e furar o centro"
+      },
+      {
+       "name": "Avanço",
+       "value": "0,08",
+       "unit": "mm/volta",
+       "source": "analista",
+       "text": "0,04 mm/volta no acabamento"
+      },
+      {
+       "name": "Profundidade de corte",
+       "value": "0,5",
+       "unit": "mm",
+       "source": "analista",
+       "text": "no raio. Último passe de 0,1 mm"
+      },
+      {
+       "name": "Segurança",
+       "value": "óculos e cabelo preso, sem luva",
+       "source": "analista",
+       "text": "parar o torno para medir"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Diâmetro do eixo pronto",
+       "value": "5",
+       "unit": "mm",
+       "source": "T-0002",
+       "ref": "T-0013",
+       "text": "+0/-0,012 mm, para rolamento e rotor"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Facear a ponta livre e fazer o furo de centro."
+      },
+      {
+       "text": "Encostar o contraponto e desbastar até 5,2 mm em 85 mm de comprimento."
+      },
+      {
+       "text": "Esperar a peça esfriar e medir em três pontos."
+      },
+      {
+       "text": "Dar o passe final e testar com o rolamento da T-0005."
+      },
+      {
+       "text": "Fazer o chanfro, cortar com 80,5 mm, virar, facear em 80 mm e chanfrar a outra ponta."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Metal duro de ponta fina",
+       "source": "analista",
+       "text": "A ponta de 0,2 mm empurra menos a barra fina. Uma ponta de 0,8 mm faria o meio flexionar."
+      },
+      {
+       "name": "Rolamento como calibre",
+       "source": "analista",
+       "text": "Mede direto o que importa: entrar com a mão e sem folga."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não usar lixa para chegar na medida nos trechos dos rolamentos: a peça sai oval. Não tornear sem contraponto."
+    },
+    "risks": {
+     "text": "O cavaco comprido enrola na peça: parar e tirar com gancho, nunca com a mão. Medir quente engana em 0,005 mm: esperar 5 minutos."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "Eixo pronto",
+       "text": "Uma peça, com óleo e embalada"
+      },
+      {
+       "name": "motor_eixo_medidas.csv",
+       "text": "Os três diâmetros, o comprimento e o batimento"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Diâmetro entre 4,988 e 5 mm",
+       "how": "Micrômetro a 5, 40 e 75 mm da ponta"
+      },
+      {
+       "text": "Comprimento entre 79,8 e 80,2 mm",
+       "how": "Paquímetro"
+      },
+      {
+       "text": "Batimento de até 0,03 mm no meio",
+       "how": "Relógio comparador, com a peça entre pontas"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se o diâmetro passar para menos de 4,988 mm: a peça se perde e a barra só dá mais uma."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Cortar a base",
+   "short": "Contorno, rasgos e furos no laser",
+   "kind": "laser_cut",
+   "process": "none",
+   "duration": "2h",
+   "after": [
+    3,
+    5
+   ],
+   "parts": {
+    "context": {
+     "text": "A base sai de uma chapa de MDF de 3 mm no laser. São 13 cortes: o contorno, quatro rasgos e oito furos."
+    },
+    "purpose": {
+     "text": "Dá a chapa com os furos no lugar. Um furo 0,5 mm fora impede de parafusar a placa."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-06"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Desenho",
+       "ref": "T-0003",
+       "text": "motor_base.dxf, camada CORTE"
+      },
+      {
+       "name": "Chapa",
+       "ref": "T-0005",
+       "text": "MDF de 3 mm, 200 x 300 mm"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Máquina",
+       "value": "laser de diodo de 10 W",
+       "source": "analista",
+       "text": "área de 400 x 400 mm, com sopro de ar"
+      },
+      {
+       "name": "Espessura da chapa",
+       "value": "3",
+       "unit": "mm",
+       "tolerance": "±0,2 mm",
+       "source": "T-0003"
+      },
+      {
+       "name": "Fixação",
+       "value": "quatro ímãs nas bordas",
+       "source": "analista",
+       "text": "chapa sobre colmeia, com 5 mm de vão embaixo"
+      },
+      {
+       "name": "Zero da peça",
+       "value": "canto de baixo à esquerda",
+       "source": "analista",
+       "text": "a 10 mm das bordas da chapa"
+      },
+      {
+       "name": "Lente e foco",
+       "value": "na face de cima",
+       "source": "analista",
+       "text": "0 mm, com o calço do fabricante"
+      },
+      {
+       "name": "Potência",
+       "value": "100",
+       "unit": "%",
+       "source": "analista"
+      },
+      {
+       "name": "Velocidade",
+       "value": "300",
+       "unit": "mm/min",
+       "source": "analista",
+       "text": "três passadas"
+      },
+      {
+       "name": "Compensação do corte",
+       "value": "0,075",
+       "unit": "mm",
+       "source": "analista",
+       "text": "metade dos 0,15 mm que o feixe come"
+      },
+      {
+       "name": "Segurança",
+       "value": "óculos para 450 nm, exaustão e extintor",
+       "source": "analista",
+       "text": "nunca deixar a máquina sozinha"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Chapa ainda presa na mesa",
+       "value": "0",
+       "unit": "mm",
+       "source": "T-0010",
+       "ref": "T-0011",
+       "text": "a gravação usa o mesmo zero"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Cortar um quadrado de teste de 20 x 20 mm com um furo de 3,2 mm e medir."
+      },
+      {
+       "text": "Ajustar a compensação até o furo aceitar um parafuso M3."
+      },
+      {
+       "text": "Cortar primeiro os furos, depois os rasgos e por último o contorno."
+      },
+      {
+       "text": "Deixar a chapa presa e o zero como está, para a T-0011."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Três passadas",
+       "source": "analista",
+       "text": "Uma só, mais lenta, queima a borda e alarga o corte."
+      },
+      {
+       "name": "Contorno por último",
+       "source": "analista",
+       "text": "A peça solta se mexe, e os furos sairiam do lugar."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não cortar MDF com verniz ou plástico colado: solta fumaça tóxica. Não ligar o laser sem o responsável da oficina ao lado."
+    },
+    "risks": {
+     "text": "Chapa empenada tira o foco num canto e o corte não atravessa: medir a altura nos quatro cantos, com diferença de até 0,5 mm."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_base.gcode",
+       "text": "Corte, na ordem furos, rasgos e contorno"
+      },
+      {
+       "name": "Base cortada",
+       "text": "Uma peça, ainda na mesa"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Parafuso M3 passa nos oito furos",
+       "how": "Um parafuso em cada furo"
+      },
+      {
+       "text": "Tamanho de 160 x 100 mm, com 0,3 mm de tolerância",
+       "how": "Paquímetro ou régua de aço"
+      },
+      {
+       "text": "Furos da placa a 42 x 52 mm, com 0,2 mm de tolerância",
+       "how": "Paquímetro entre as bordas dos furos"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se o quadrado de teste não soltar com três passadas."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Gravar o nome na base",
+   "short": "Texto que identifica o motor",
+   "kind": "laser_art",
+   "process": "none",
+   "duration": "1h",
+   "after": [
+    10
+   ],
+   "parts": {
+    "context": {
+     "text": "Com a base ainda na mesa do laser, a mesma máquina grava o texto MOTOR DC 12 V na área livre, acima da placa."
+    },
+    "purpose": {
+     "text": "Diz a tensão certa para quem liga o motor na sala. Ligar em 24 V queima o rotor."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-06"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Base na mesa",
+       "ref": "T-0010",
+       "text": "mesmo zero do corte"
+      },
+      {
+       "name": "Área da gravação",
+       "ref": "T-0003",
+       "text": "40 x 10 mm, centro em (120; 91)"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Máquina",
+       "value": "laser de diodo de 10 W",
+       "source": "T-0010"
+      },
+      {
+       "name": "Texto",
+       "value": "MOTOR DC 12 V",
+       "source": "analista",
+       "text": "letras maiúsculas sem serifa, com 5 mm de altura"
+      },
+      {
+       "name": "Espessura da chapa",
+       "value": "3",
+       "unit": "mm",
+       "source": "T-0003"
+      },
+      {
+       "name": "Fixação e zero",
+       "value": "os mesmos do corte",
+       "source": "T-0010"
+      },
+      {
+       "name": "Lente e foco",
+       "value": "na face de cima",
+       "source": "analista",
+       "text": "0 mm, igual ao corte"
+      },
+      {
+       "name": "Potência",
+       "value": "20",
+       "unit": "%",
+       "source": "analista"
+      },
+      {
+       "name": "Velocidade",
+       "value": "1500",
+       "unit": "mm/min",
+       "source": "analista",
+       "text": "linhas a cada 0,1 mm"
+      },
+      {
+       "name": "Segurança",
+       "value": "óculos para 450 nm e exaustão",
+       "source": "analista"
+      }
+     ]
+    },
+    "interfaces": {
+     "not_applicable": true,
+     "text": "A gravação não encosta em outra peça."
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Gravar um quadrado de 5 x 5 mm na sobra da chapa e escolher a potência entre 15% e 25% pelo contraste."
+      },
+      {
+       "text": "Passar o contorno da área com o laser em 1% para conferir a posição."
+      },
+      {
+       "text": "Gravar o texto e só então soltar a chapa."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Texto no lugar do logo",
+       "source": "analista",
+       "text": "O logo ainda não foi escolhido. O texto cabe na mesma área e informa a tensão."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não soltar a chapa entre o corte e a gravação. Não gravar com a potência do corte."
+    },
+    "risks": {
+     "text": "Fumaça do corte deixa a chapa amarela em volta: passar pano seco antes de gravar."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_base_texto.gcode",
+       "text": "Gravação do texto"
+      },
+      {
+       "name": "Base gravada",
+       "text": "Uma peça pronta para a montagem"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Texto lido a 1 metro",
+       "how": "Ler em pé, com a luz da sala"
+      },
+      {
+       "text": "Texto dentro da área de 40 x 10 mm, com 1 mm de tolerância",
+       "how": "Régua, a partir do canto de baixo à esquerda"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se quem conduz o projeto escolher um logo antes desta tarefa: o desenho entra no lugar do texto."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Fabricar a placa",
+   "short": "Corrói, fura, solda e testa",
+   "kind": "pcb_fab",
+   "process": "none",
+   "duration": "2d",
+   "after": [
+    4,
+    5
+   ],
+   "parts": {
+    "context": {
+     "text": "A placa de acionamento sai de uma fenolite cobreada pintada de preto. O laser tira a tinta entre as trilhas, o percloreto corrói o cobre e depois vêm furos e solda."
+    },
+    "purpose": {
+     "text": "Entrega a placa testada antes de encostar no motor. Um curto achado com o motor ligado queima a ponte e a fonte."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-05"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Gerber e furação",
+       "ref": "T-0004",
+       "text": "pasta motor_driver_gerber"
+      },
+      {
+       "name": "Componentes e placa cobreada",
+       "ref": "T-0005",
+       "text": "motor_driver_lista.csv, conferida na chegada"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Camadas",
+       "value": "1",
+       "unit": "face",
+       "source": "T-0004",
+       "text": "cobre de 35 µm embaixo"
+      },
+      {
+       "name": "Furos por broca",
+       "value": "0,8 / 1,0 / 1,3 / 3,2",
+       "unit": "mm",
+       "source": "analista",
+       "text": "resistores e transistor; diodos e L298N; bornes; fixação"
+      },
+      {
+       "name": "Isolação mínima",
+       "value": "0,5",
+       "unit": "mm",
+       "source": "T-0004"
+      },
+      {
+       "name": "Laser na tinta",
+       "value": "30",
+       "unit": "%",
+       "source": "analista",
+       "text": "1000 mm/min, linhas a cada 0,08 mm, espelhado"
+      },
+      {
+       "name": "Corrosão",
+       "value": "25",
+       "unit": "minutos",
+       "tolerance": "±10 minutos",
+       "source": "analista",
+       "text": "percloreto de ferro a 40 °C, mexendo a cada minuto"
+      },
+      {
+       "name": "Solda",
+       "value": "350",
+       "unit": "°C",
+       "tolerance": "±20 °C",
+       "source": "analista",
+       "text": "estanho de 0,8 mm"
+      },
+      {
+       "name": "Teste elétrico",
+       "value": "continuidade e tensão, sem o motor",
+       "source": "analista",
+       "text": "depois com um resistor de 10 Ω x 20 W no lugar dele"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Distância entre os furos da placa",
+       "value": "42 x 52",
+       "unit": "mm",
+       "source": "T-0004",
+       "ref": "T-0013",
+       "text": "furos de 3,2 mm"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Pintar o cobre com duas demãos e esperar 2 horas."
+      },
+      {
+       "text": "Queimar a tinta com o desenho espelhado e limpar com álcool."
+      },
+      {
+       "text": "Corroer, lavar e tirar a tinta com acetona."
+      },
+      {
+       "text": "Furar e medir continuidade entre 12 V, 5 V e terra: nenhum par pode apitar."
+      },
+      {
+       "text": "Soldar do mais baixo ao mais alto: resistores, diodos, transistor, bornes, 7805 e L298N com dissipador."
+      },
+      {
+       "text": "Ligar 12 V com limite de 0,1 A e medir 5 V. Só depois ligar o resistor de 10 Ω e testar DIR e PWM."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Laser e corrosão",
+       "source": "analista",
+       "text": "A oficina já tem o laser de 10 W. A fresa pediria fixação plana e broca em V."
+      },
+      {
+       "name": "Teste com resistor",
+       "source": "analista",
+       "text": "O resistor de 10 Ω puxa 1 A sem girar nada: o erro aparece sem estragar o motor."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não ligar 12 V antes do teste de continuidade. Não jogar percloreto usado na pia. Não corroer sem luva e óculos."
+    },
+    "risks": {
+     "text": "Desenho sem espelhar sai com o L298N ao contrário: conferir o texto da placa, que tem de aparecer invertido na tinta. Trilha fina demais some depois de 35 minutos no percloreto."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_driver_pintura.gcode",
+       "text": "Laser para tirar a tinta"
+      },
+      {
+       "name": "Placa montada",
+       "text": "Uma placa com dissipador"
+      },
+      {
+       "name": "motor_driver_teste.csv",
+       "text": "Continuidade, 5 V e as duas saídas"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "5 V no regulador, com 0,25 V de tolerância",
+       "how": "Multímetro, com 12 V na entrada"
+      },
+      {
+       "text": "Tensão no resistor troca de sinal quando DIR passa de 0 a 5 V",
+       "how": "Multímetro no borne do motor"
+      },
+      {
+       "text": "Consumo de até 0,1 A sem carga",
+       "how": "Amperímetro da fonte"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se a continuidade apitar entre 12 V e terra e o curto não aparecer com lupa."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Montagem do motor",
+   "short": "Junta todas as peças na bancada",
+   "kind": "physical_assembly",
+   "process": "none",
+   "duration": "1d",
+   "after": [
+    6,
+    8,
+    9,
+    11,
+    12
+   ],
+   "parts": {
+    "context": {
+     "text": "Com as peças prontas e medidas, o motor é montado na bancada na mesma ordem da tela. Leva perto de 3 horas de mão, mais 24 horas de cura do adesivo."
+    },
+    "purpose": {
+     "text": "Entrega o motor girando livre na mão. Um ímã com o polo trocado deixa tudo no lugar e o motor não parte."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-01"
+      },
+      {
+       "ref": "RQ-06"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Vista explodida",
+       "ref": "T-0006",
+       "text": "motor_explodida.png"
+      },
+      {
+       "name": "Corpo e tampa",
+       "ref": "T-0008",
+       "text": "peças impressas"
+      },
+      {
+       "name": "Eixo",
+       "ref": "T-0009",
+       "text": "5 x 80 mm"
+      },
+      {
+       "name": "Base",
+       "ref": "T-0011",
+       "text": "cortada e gravada"
+      },
+      {
+       "name": "Placa",
+       "ref": "T-0012",
+       "text": "testada com resistor"
+      },
+      {
+       "name": "Rotor, ímãs, rolamentos, escovas e parafusos",
+       "ref": "T-0005",
+       "text": "conferidos na chegada"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Ordem",
+       "value": "ímãs, rotor no eixo, rolamentos, tampa, escovas, base, placa, fios",
+       "source": "analista"
+      },
+      {
+       "name": "Vínculos por adesivo",
+       "value": "24",
+       "unit": "horas",
+       "source": "analista",
+       "text": "epóxi nos ímãs; adesivo anaeróbico entre rotor e eixo, de 17 a 47 mm da ponta de trás"
+      },
+      {
+       "name": "Folga entre rotor e ímã",
+       "value": "1,5",
+       "unit": "mm",
+       "tolerance": "±0,3 mm",
+       "source": "T-0006"
+      },
+      {
+       "name": "Torque dos parafusos da tampa",
+       "value": "0,3",
+       "unit": "N·m",
+       "tolerance": "±0,05 N·m",
+       "source": "analista",
+       "text": "M3 x 8 direto no PETG"
+      },
+      {
+       "name": "Torque dos parafusos da base",
+       "value": "0,5",
+       "unit": "N·m",
+       "tolerance": "±0,1 N·m",
+       "source": "analista",
+       "text": "M3 x 12 com porca"
+      },
+      {
+       "name": "Movimento permitido",
+       "value": "giro livre do eixo",
+       "source": "analista",
+       "text": "folga no comprimento entre 0,1 e 0,3 mm"
+      },
+      {
+       "name": "Fios do motor",
+       "value": "0,75",
+       "unit": "mm²",
+       "source": "analista",
+       "text": "vermelho em M+ e preto em M-, com 120 mm"
+      }
+     ]
+    },
+    "interfaces": {
+     "items": [
+      {
+       "name": "Diâmetro do eixo pronto",
+       "value": "5",
+       "unit": "mm",
+       "source": "T-0009",
+       "ref": "T-0009",
+       "text": "entra nos rolamentos com a mão"
+      },
+      {
+       "name": "Furo do rolamento impresso",
+       "value": "16",
+       "unit": "mm",
+       "source": "T-0008",
+       "ref": "T-0008",
+       "text": "entra com a mão"
+      }
+     ]
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Marcar a face norte de um ímã e a face sul do outro com a bússola: uma de cada fica virada para o rotor."
+      },
+      {
+       "text": "Colar os ímãs com epóxi e travar com um calço de 43 mm até curar."
+      },
+      {
+       "text": "Colar o rotor no eixo, com o coletor virado para trás, e esperar 24 horas."
+      },
+      {
+       "text": "Pôr o rolamento de trás, o eixo, o rolamento da frente e a tampa. Girar com a mão antes de apertar."
+      },
+      {
+       "text": "Apertar os três parafusos da tampa em duas voltas, girando o eixo entre elas."
+      },
+      {
+       "text": "Encaixar as escovas pelas janelas e soldar os fios."
+      },
+      {
+       "text": "Prender o motor na base com as duas abraçadeiras, e a placa com espaçadores e parafusos."
+      },
+      {
+       "text": "Tirar uma foto de cada etapa."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "Epóxi nos ímãs",
+       "source": "analista",
+       "text": "Aguenta 80 °C. A cola instantânea fica quebradiça e solta com a vibração."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não ligar na energia nesta tarefa. Não apertar além de 0,3 N·m no PETG: a rosca espana. Não bater no eixo para entrar no rolamento."
+    },
+    "risks": {
+     "text": "Os ímãs saltam da mão e prendem a pele: trabalhar com um de cada vez e o outro a 30 cm. Epóxi no caminho do rotor trava o motor: limpar com álcool antes de curar."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "Motor montado",
+       "text": "Conjunto na base, com a placa ligada"
+      },
+      {
+       "name": "fotos_montagem",
+       "text": "Uma foto por etapa"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "O eixo dá 3 voltas ou mais com um giro de dedo, sem raspar",
+       "how": "Girar e ouvir, com o motor deitado e em pé"
+      },
+      {
+       "text": "Resistência entre M+ e M- entre 1 e 20 Ω em toda a volta",
+       "how": "Multímetro, girando o eixo em passos de 30°"
+      },
+      {
+       "text": "O motor não se move na base com 10 N",
+       "how": "Puxar com dinamômetro, nos dois sentidos"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se o rotor raspar depois de centrado. Se a resistência passar de 20 Ω numa das 12 posições."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  },
+  {
+   "name": "Testar o motor",
+   "short": "Mede a rotação e a inversão",
+   "kind": "functional_test",
+   "process": "none",
+   "duration": "4h",
+   "after": [
+    13
+   ],
+   "parts": {
+    "context": {
+     "text": "O motor pronto é ligado pela primeira vez numa fonte com limite de corrente. O teste mede o que foi prometido: rotação, inversão e temperatura."
+    },
+    "purpose": {
+     "text": "Diz se o projeto cumpriu o objetivo, com números anotados. Sem registro, ninguém sabe se o motor piorou depois de um mês de aula."
+    },
+    "requirements": {
+     "items": [
+      {
+       "ref": "RQ-01"
+      },
+      {
+       "ref": "RQ-03"
+      },
+      {
+       "ref": "RQ-05"
+      }
+     ]
+    },
+    "inputs": {
+     "items": [
+      {
+       "name": "Motor montado",
+       "ref": "T-0013",
+       "text": "conjunto na base"
+      },
+      {
+       "name": "Rotação",
+       "ref": "RQ-01",
+       "text": "3000 rpm, 10% para mais ou para menos, a 12 V sem carga"
+      }
+     ]
+    },
+    "spec": {
+     "items": [
+      {
+       "name": "Tensão no borne do motor",
+       "value": "12",
+       "unit": "V",
+       "tolerance": "±0,1 V",
+       "source": "RQ-01",
+       "text": "subir a fonte até medir 12 V no motor: a ponte perde parte da tensão. Não passar de 15 V na entrada"
+      },
+      {
+       "name": "Limite de corrente da fonte",
+       "value": "2",
+       "unit": "A",
+       "source": "RQ-05"
+      },
+      {
+       "name": "Rotação esperada",
+       "value": "3000",
+       "unit": "rpm",
+       "tolerance": "±300 rpm",
+       "source": "RQ-01",
+       "text": "2700 a 3300 rpm"
+      },
+      {
+       "name": "Tempo de cada medida",
+       "value": "30",
+       "unit": "s",
+       "source": "analista",
+       "text": "depois de 1 minuto girando"
+      },
+      {
+       "name": "Tempo do teste de temperatura",
+       "value": "20",
+       "unit": "minutos",
+       "source": "analista",
+       "text": "sem carga, a 12 V"
+      },
+      {
+       "name": "Instrumentos",
+       "value": "tacômetro óptico, multímetro e termômetro infravermelho",
+       "source": "analista",
+       "text": "fita refletiva de 5 mm na ponta do eixo"
+      }
+     ]
+    },
+    "interfaces": {
+     "not_applicable": true,
+     "text": "O teste não acrescenta peça ao motor."
+    },
+    "procedure": {
+     "items": [
+      {
+       "text": "Prender a base na bancada com dois grampos e pôr uma tela de acrílico na frente do eixo."
+      },
+      {
+       "text": "Colar a fita refletiva na ponta do eixo."
+      },
+      {
+       "text": "Ligar com PWM em 20% e escutar por 10 segundos."
+      },
+      {
+       "text": "Subir a 100%, acertar 12 V no borne do motor e medir a rotação três vezes."
+      },
+      {
+       "text": "Desligar, esperar parar, trocar DIR e medir de novo."
+      },
+      {
+       "text": "Deixar 20 minutos ligado e medir a carcaça perto dos ímãs."
+      },
+      {
+       "text": "Anotar tudo na folha de resultados."
+      }
+     ]
+    },
+    "decisions": {
+     "items": [
+      {
+       "name": "12 V medidos no motor",
+       "source": "analista",
+       "text": "A ponte L298N perde até 2 V sem carga. Medir na fonte daria uma rotação menor sem culpa do motor."
+      },
+      {
+       "name": "Parar antes de inverter",
+       "source": "analista",
+       "text": "A inversão com o motor girando dobra a corrente e pode passar dos 2 A da ponte."
+      }
+     ]
+    },
+    "limits": {
+     "text": "Não ligar sem a tela de proteção e óculos. Não encostar no eixo girando. Não passar de 2 A."
+    },
+    "risks": {
+     "text": "Faísca nas escovas nos primeiros 5 minutos é o assentamento. Depois disso, parar e girar o porta-escova. Cheiro de verniz é rotor queimando: desligar."
+    },
+    "outputs": {
+     "items": [
+      {
+       "name": "motor_teste.csv",
+       "text": "Tensão, corrente, rotação nos dois sentidos e temperatura"
+      },
+      {
+       "name": "motor_teste.mp4",
+       "text": "Vídeo de 30 segundos com o tacômetro no quadro"
+      }
+     ]
+    },
+    "acceptance": {
+     "items": [
+      {
+       "text": "Rotação entre 2700 e 3300 rpm a 12 V, nos dois sentidos",
+       "how": "Tacômetro óptico, média de três medidas"
+      },
+      {
+       "text": "O sentido troca quando DIR passa de 0 a 5 V",
+       "how": "Olhar a ponta do eixo, com o motor parado entre as duas partidas"
+      },
+      {
+       "text": "Carcaça até 60 °C depois de 20 minutos",
+       "how": "Termômetro infravermelho perto dos ímãs"
+      }
+     ]
+    },
+    "ask": {
+     "text": "Se a rotação ficar fora de 2700 a 3300 rpm: mudar o rotor ou aceitar outro valor é decisão de quem conduz o projeto."
+    },
+    "references": {
+     "not_applicable": true,
+     "text": "Nenhuma imagem foi confirmada neste exemplo."
+    }
+   }
+  }
+ ]
+}
