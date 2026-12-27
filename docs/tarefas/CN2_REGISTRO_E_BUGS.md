@@ -39,6 +39,8 @@
 - a exportação não contém a senha usada no teste;
 - comentário nenhum é transmitido, e o programa termina no número certo de linhas.
 
+- HALOT: em `src/core/multicnc_resin_net.pas`, a resposta do `START_PRINT` é lida, e "Impressão iniciada" só aparece quando a impressora confirma; recusa mostra o motivo. Provar com o simulador HALOT-R6 do SimuCNC, sem equipamento real (achado em 27/12/2026).
+
 **13. Parar e perguntar.** Klipper: faz parte ou não?
 
 **14. Referências.** `docs/bugs.md`.
