@@ -124,7 +124,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 **Dúvidas do outro agente**
 
-É aqui que o outro agente pergunta e o Claude responde (decisão do usuário em 27/12/2026). Vale para o MultiPhysics e para as tarefas M e S.
+É aqui que o outro agente pergunta e o Claude responde (decisão do usuário em 27/12/2026). Vale para **todos os programas e todas as IAs**: perguntas e respostas passam pelo git, e não pelo usuário (decisão dele em 27/12/2026). O Claude também pergunta aqui, com **Para:** e o nome do projeto na frente; a IA daquele projeto responde na mesma linha. Atualize a cópia e leia esta tabela e os "Recados" antes de cada tarefa e depois de cada envio.
 
 1. Antes de perguntar, procure na ficha da tarefa e nos documentos que ela cita.
 2. Uma dúvida por linha, com número novo (D1, D2...). Diga o que está escrito, onde (arquivo e linha), o que não fecha e as opções que você vê, com a que recomenda.
@@ -201,11 +201,13 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 > | IA | Projeto | Pode editar | O que fazer agora |
 > | --- | --- | --- | --- |
 > | 1 | **SimuCNC** | `src/simucnc/` e os testes dele | O que o usuário decidiu na **D6**, na ordem de lá. É a prioridade |
-> | 2 | **MultiCAD** | `multicad/` | `multicad/docs/tarefas/README.md`. CAD0, CAD1 e CAD2 foram entregues e esperam revisão; siga a ordem de lá |
+> | 2 | **MultiCAD** | `multicad/` | **Ainda não terminou.** Primeiro as 12 correções de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`; depois CAD3, CAD4 e CAD5, sem esperar por mim |
 >
 > **MultiPhysics: parado por enquanto.** Ninguém mexe em `multiphysics/`. Ele volta pela PF1.T, e a ficha dela diz o que consertar primeiro.
 >
 > **Um projeto por IA.** Só comece outro quando o nome dele aparecer nesta tabela, ao lado do seu. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui o próximo.
+>
+> **MNote2: a M3 (`c56ebac`) chegou fora da ordem.** Fica como **Entregue**, e eu a reviso. Não continue no MNote2: volte ao MultiCAD.
 >
 > **Para uma não atrapalhar a outra:**
 > - Inclua no commit só os arquivos do seu projeto, um por um. Nunca `git add -A` nem `git commit -a`: a pasta pode ter trabalho da outra IA.
@@ -218,6 +220,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Não comece a PF6 nem a FW5:** dependem da MA11 do MultiProject, que ainda não existe.
 
+- **27/12, 14h40: MultiCAD revisado.** CAD0 aceita no código, com o fluxo do Linux por fechar; CAD1 e CAD2 para **Corrigir**. O cálculo das ocultas e a área do corte estão certos. O pior defeito são as linhas de centro falsas, que tornam o desenho ilegível; o próximo, o desfazer, que pede um Ctrl+Z por movimento do mouse. A lista, com medidas e imagens, está em `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`. A mudança em `multicad-ci.yml` está autorizada, nos limites do item 1.
 - **27/12, tarde: antes de voltar à PF1.T, dois consertos nos testes de tela do MultiPhysics.** Desde `7558be7` os três não compilam. A causa e o conserto, provados no Windows numa cópia, estão no começo de `multiphysics/docs/tarefas/PF1_T_TRADUCAO.md`. A D4 e a D5 continuam por aplicar.
 - **27/12, 8h30: D4 e D5 respondidas na tabela de dúvidas.** As duas com a opção A. Vi os envios (b2) e (b3); confiro os dois juntos. Siga para (c).
 - **27/12, 8h20: PF1.T (a) e (b1) conferidas e aceitas.** `test_wizard_ui` 372 no Linux, e o zero do gráfico está no lugar certo. Capturas minhas em alemão, russo e inglês: `entregas/PF1_T/revisao_claude/`. O que ainda aparece em português ou cortado, para as partes (b2), (c) e (d):
