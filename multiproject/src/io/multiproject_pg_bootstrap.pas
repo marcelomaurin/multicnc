@@ -61,8 +61,11 @@ end;
 procedure ExecOne(Q: TSQLQuery; const SQL: string);
 begin
   Q.Close;
+  { o texto das funcoes tem ":=" e "::", que nao sao parametros }
+  Q.ParamCheck := False;
   Q.SQL.Text := SQL;
   Q.ExecSQL;
+  Q.ParamCheck := True;
 end;
 
 function PJBootstrapPostgres(out AStatus: string): Boolean;
@@ -77,6 +80,7 @@ var
   Files, Source: TStringList;
   Search: TSearchRec;
   AlreadyApplied: Boolean;
+  Done: TStringList;
 begin
   Result := False;
   AStatus := 'Banco desabilitado: projetos locais continuam disponíveis';
@@ -116,6 +120,7 @@ begin
   Q := TSQLQuery.Create(nil);
   Files := TStringList.Create;
   Source := TStringList.Create;
+  Done := TStringList.Create;
   try
     Conn.HostName := Host;
     Conn.DatabaseName := DatabaseName;
@@ -131,6 +136,22 @@ begin
     Q.Transaction := Tx;
     Conn.Connected := True;
 
+    { quem conduz projetos nao e dono do banco: com tudo aplicado, so le }
+    Tx.StartTransaction;
+    Q.SQL.Text := 'SELECT 1 FROM pg_tables WHERE schemaname = :s AND tablename = ''schema_migrations''';
+    Q.Params.ParamByName('s').AsString := Schema;
+    Q.Open; AlreadyApplied := not Q.EOF; Q.Close;
+    if AlreadyApplied then
+    begin
+      Q.SQL.Text := 'SELECT version FROM ' + QuotedSchema + '.schema_migrations';
+      Q.Open;
+      while not Q.EOF do begin Done.Add(Q.Fields[0].AsString); Q.Next; end;
+      Q.Close;
+    end;
+    Tx.Commit;
+
+    if not AlreadyApplied then
+    begin
     Tx.StartTransaction;
     try
       ExecOne(Q, 'CREATE SCHEMA IF NOT EXISTS ' + QuotedSchema);
@@ -141,6 +162,7 @@ begin
     except
       if Tx.Active then Tx.Rollback;
       raise;
+    end;
     end;
 
     if FindFirst(IncludeTrailingPathDelimiter(DirectoryName) + '*.sql',
@@ -159,6 +181,7 @@ begin
     for I := 0 to Files.Count - 1 do
     begin
       Version := Files[I];
+      if Done.IndexOf(Version) >= 0 then Continue;
       Source.LoadFromFile(IncludeTrailingPathDelimiter(DirectoryName) + Version);
       SQL := Trim(StringReplace(Source.Text, '{{schema}}', QuotedSchema,
         [rfReplaceAll]));
@@ -191,7 +214,8 @@ begin
         on E: Exception do
         begin
           if Tx.Active then Tx.Rollback;
-          raise Exception.Create('Falha na migração ' + Version + ': ' + E.Message);
+          raise Exception.Create('Falha na migração ' + Version + ': ' + E.Message + LineEnding +
+            'Se este acesso não é o dono do banco, abra o MultiProject uma vez com o dono para atualizar as tabelas.');
         end;
       end;
     end;
@@ -199,6 +223,7 @@ begin
       [CountApplied]);
     Result := True;
   finally
+    Done.Free;
     Source.Free;
     Files.Free;
     Q.Free;
