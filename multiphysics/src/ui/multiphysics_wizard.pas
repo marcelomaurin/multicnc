@@ -92,7 +92,7 @@ const
   GROUP_NAMES: array[0..2] of string = ('Pecas e montagens', 'Ar e agua', 'Maquinas e eletronica');
   GROUP_KINDS: array[0..2] of set of TTestKind = (
     [tkStatic, tkContact, tkThermal, tkThermoMech, tkModal, tkLife], [tkCFD, tkDrag, tkFloat],
-    [tkMotor, tkCNC, tkBoard, tkNetlist]);
+    [tkMotor, tkCNC, tkBoard, tkNetlist, tkVirtualAxis]);
 
 function KindIcon(K: TTestKind): TSuiteIconKind;
 begin
@@ -106,7 +106,7 @@ begin
     tkDrag: Result := sikArrowRight;
     tkFloat: Result := sikArrowUp;
     tkMotor: Result := sikPower;
-    tkCNC: Result := sikCNC;
+    tkCNC, tkVirtualAxis: Result := sikCNC;
     tkBoard: Result := sikPCB;
     tkNetlist: Result := sikPlug;
     else Result := sikTarget;
@@ -352,7 +352,7 @@ begin
   F := TEST_INFO[AKind].Files <> '';
   LbFiles.Caption := TEST_INFO[AKind].FilesHint;
   LsFiles.Visible := F; BtAdd.Visible := F; BtRemove.Visible := F;
-  CkExample.Visible := F and ((AKind <> tkBoard) or BoardExample);
+  CkExample.Visible := (F or (AKind = tkVirtualAxis)) and ((AKind <> tkBoard) or BoardExample);
   CkExample.Checked := False;
   EdDate.Date := Date;
   ShowError('');

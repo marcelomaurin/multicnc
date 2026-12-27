@@ -11,7 +11,7 @@ uses SysUtils, multiphysics_types;
 
 type
   TTestKind = (tkNone, tkStatic, tkContact, tkThermal, tkThermoMech, tkModal, tkLife, tkCFD, tkDrag, tkFloat,
-    tkMotor, tkCNC, tkBoard, tkNetlist);
+    tkMotor, tkCNC, tkBoard, tkNetlist, tkVirtualAxis);
 
   TTestStep = (tsData, tsParts, tsContacts, tsMaterial, tsLoads, tsMesh, tsSolve, tsResults,
     tsLifeMaterial, tsLifeLoads, tsLifeResult,
@@ -19,7 +19,7 @@ type
     tsMotor, tsMotorRun,
     tsAxes, tsProgram, tsProgramCheck, tsMachine,
     tsBoardFile, tsBoardCheck, tsBoardRun,
-    tsNetlist, tsNetResult);
+    tsNetlist, tsNetResult, tsAxisLoad, tsAxisMotor, tsAxisMove, tsAxisResult);
   TTestSteps = array of TTestStep;
   TBoundaryKinds = set of TBoundaryKind;
 
@@ -59,7 +59,9 @@ const
     (Code: 'board'; Title: 'Placa eletronica'; Description: 'Ligacoes, correntes e o programa rodando na placa';
       Files: '.mpcb;.lpcb;.hex;.json'; FilesHint: 'Placa do MakePCB ou LaserPCB e o programa .hex'),
     (Code: 'netlist'; Title: 'Circuito (netlist)'; Description: 'Tensoes em DC, no tempo e na frequencia, no estilo SPICE';
-      Files: '.cir;.net;.sp;.txt'; FilesHint: 'Netlist (opcional: da para digitar depois)'));
+      Files: '.cir;.net;.sp;.txt'; FilesHint: 'Netlist (opcional: da para digitar depois)'),
+    (Code: 'virtual_axis'; Title: 'Eixo virtual'; Description: 'Simula motor de passo, carga, torque e perda de passos';
+      Files: ''; FilesHint: 'Este teste nao usa arquivo'));
 
 { MultiPart: a etapa Contatos entra quando ha mais de uma peca }
 function StepsOf(Kind: TTestKind; MultiPart: Boolean = False): TTestSteps;
@@ -107,6 +109,7 @@ begin
     tkCNC: Put([tsAxes, tsProgram, tsProgramCheck, tsMachine]);
     tkBoard: Put([tsBoardFile, tsBoardCheck, tsBoardRun]);
     tkNetlist: Put([tsNetlist, tsNetResult]);
+    tkVirtualAxis: Put([tsAxisLoad, tsAxisMotor, tsAxisMove, tsAxisResult]);
   end;
 end;
 
@@ -144,7 +147,10 @@ begin
     tsBoardCheck: Result := 'Ligacoes';
     tsBoardRun: Result := 'Rodar o programa';
     tsNetlist: Result := 'Netlist';
-    tsNetResult: Result := 'Resultado';
+    tsNetResult, tsAxisResult: Result := 'Resultado';
+    tsAxisLoad: Result := 'Eixo e carga';
+    tsAxisMotor: Result := 'Motor';
+    tsAxisMove: Result := 'Movimento';
   end;
 end;
 

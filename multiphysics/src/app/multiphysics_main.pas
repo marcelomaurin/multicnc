@@ -24,7 +24,7 @@ uses
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
   multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, multiphysics_tests,
   multiphysics_wizard, multiphysics_fatigue, multiphysics_degradation, multiphysics_components,
-  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process;
+  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, aimotionaxis, multiphysics_axis_input;
 
 const
   MAX_STEPS = 9;
@@ -63,6 +63,11 @@ type
     PendingHeat: Double;          { W do motor, para a primeira peca do teste termico }
     FResultText: string;          { resultado dos testes que nao sao de pecas }
     FCNC: TCNCProgramResult;
+    AxisResult: TAIAxisResult;
+    LbAxisResult: TLabel;
+    AxisLabels: array of record Key, Caption: string; LabelControl: TLabel; Step: TTestStep; end;
+    CbAxisTransmission: TComboBox;
+    CkAxisLocked: TCheckBox;
     { campos das etapas que nao sao de pecas, gravados em "inputs" }
     FInputs: array of record Key: string; Control: TControl; Step: TTestStep; end;
     DefaultInputs: TStringList;
@@ -87,6 +92,11 @@ type
     EdAxis: array[0..2, 0..7] of TFloatSpinEdit;
     MmGCode: TMemo;
     LsIssues: TListBox;
+    procedure BuildAxisPages;
+    procedure AxisTranslate;
+    procedure AxisInputChange(Sender: TObject);
+    function AxisProblem(Stage: Integer): string;
+    procedure AxisCalc;
     procedure Reg(Step: TTestStep; const Key: string; C: TControl);
     procedure CollectInputs(L: TStrings);
     procedure ApplyInputs(L: TStrings);
@@ -379,12 +389,12 @@ begin
     tsLoads, tsLifeLoads: Result := sikTarget;
     tsMesh: Result := sikPolygon;
     tsSolve, tsTunnel, tsMotorRun, tsBoardRun: Result := sikPlay;
-    tsResults, tsNetResult: Result := sikEye;
+    tsResults, tsNetResult, tsAxisResult: Result := sikEye;
     tsLifeResult: Result := sikGauge;
     tsFluid: Result := sikThermo;
     tsBody, tsFloat: Result := sikPulse;
-    tsMotor: Result := sikPower;
-    tsAxes: Result := sikCNC;
+    tsMotor, tsAxisMotor: Result := sikPower;
+    tsAxes, tsAxisLoad, tsAxisMove: Result := sikCNC;
     tsProgram, tsNetlist: Result := sikTerminal;
     tsProgramCheck, tsBoardCheck: Result := sikSearch;
     tsMachine: Result := sikFlame;
@@ -760,6 +770,7 @@ begin
   Reg(tsBoardFile, 'board_net_plus', TControl(Station.FindComponent('BoardPlus')));
   Reg(tsBoardFile, 'board_net_minus', TControl(Station.FindComponent('BoardMinus')));
   BuildNetPages;
+  BuildAxisPages;
 end;
 
 procedure TMultiPhysicsForm.ResetHistory;
@@ -1502,6 +1513,156 @@ begin
     'Modelo reduzido: ESTIMATIVA.', 16, 366, 290, 80);
 end;
 
+{ ---------------- eixo virtual ---------------- }
+procedure TMultiPhysicsForm.BuildAxisPages;
+var
+  S: TScrollBox;
+  E: TEdit;
+  M: TMemo;
+
+  procedure LabelField(St: TTestStep; const Key, Caption: string; X,Y,W,H: Integer);
+  var I: Integer;
+  begin
+    I := Length(AxisLabels);
+    SetLength(AxisLabels, I + 1);
+    AxisLabels[I].Step := St;
+    AxisLabels[I].Key := Key;
+    AxisLabels[I].Caption := Caption;
+    AxisLabels[I].LabelControl := Lbl(Boxes[St], Caption, X,Y,W,H);
+  end;
+
+  procedure Field(St: TTestStep; const Key, Caption: string; Index: Integer);
+  var X,Y: Integer;
+  begin
+    X := 16 + (Index mod 2) * 150;
+    Y := 44 + (Index div 2) * 65;
+    if St = tsAxisLoad then Inc(Y, 60);
+    LabelField(St, Key, Caption, X,Y,140,36);
+    E := TEdit.Create(Self); E.Parent := Boxes[St];
+    E.Name := Key; E.SetBounds(X,Y+36,140,26);
+    E.OnChange := @AxisInputChange;
+    Reg(St, Key, E);
+  end;
+begin
+  S := Boxes[tsAxisLoad];
+  LabelField(tsAxisLoad, 'axis_transmission', 'Transmissao', 16,44,290,20);
+  CbAxisTransmission := Combo(S, '', 16,64,290);
+  CbAxisTransmission.Name := 'axis_transmission';
+  CbAxisTransmission.OnChange := @AxisInputChange;
+  Reg(tsAxisLoad, 'axis_transmission', CbAxisTransmission);
+  Field(tsAxisLoad, 'axis_lead_mm', 'Passo do fuso (mm/volta)', 0);
+  Field(tsAxisLoad, 'axis_belt_pitch_mm', 'Passo da correia (mm)', 1);
+  Field(tsAxisLoad, 'axis_belt_teeth', 'Dentes da polia', 2);
+  Field(tsAxisLoad, 'axis_efficiency', 'Rendimento (0 a 1)', 3);
+  Field(tsAxisLoad, 'axis_mass_kg', 'Massa (kg)', 4);
+  Field(tsAxisLoad, 'axis_incline_deg', 'Inclinacao (graus)', 5);
+  Field(tsAxisLoad, 'axis_friction_n', 'Atrito (N)', 6);
+  Field(tsAxisLoad, 'axis_cut_n', 'Forca de corte (N)', 7);
+  Field(tsAxisLoad, 'axis_min_mm', 'Inicio do curso (mm)', 8);
+  Field(tsAxisLoad, 'axis_max_mm', 'Fim do curso (mm)', 9);
+  Field(tsAxisLoad, 'axis_transmission_inertia', 'Inercia da transmissao (kg m2)', 10);
+  Field(tsAxisMotor, 'axis_motor_inertia', 'Inercia do motor (kg m2)', 0);
+  Field(tsAxisMotor, 'axis_holding_nm', 'Torque parado (N m)', 1);
+  Field(tsAxisMotor, 'axis_steps_turn', 'Passos por volta', 2);
+  Field(tsAxisMotor, 'axis_no_load_mm_s', 'Velocidade sem torque (mm/s)', 3);
+  Field(tsAxisMove, 'axis_microsteps', 'Micropassos por passo', 0);
+  Field(tsAxisMove, 'axis_start_mm', 'Posicao inicial (mm)', 1);
+  Field(tsAxisMove, 'axis_target_mm', 'Posicao desejada (mm)', 2);
+  Field(tsAxisMove, 'axis_speed_mm_s', 'Velocidade (mm/s)', 3);
+  Field(tsAxisMove, 'axis_accel_mm_s2', 'Aceleracao (mm/s2)', 4);
+  Field(tsAxisMove, 'axis_dt_ms', 'Intervalo de simulacao (ms)', 5);
+  CkAxisLocked := TCheckBox.Create(Self); CkAxisLocked.Parent := S;
+  CkAxisLocked.Name := 'axis_locked'; CkAxisLocked.SetBounds(16,504,290,26);
+  CkAxisLocked.OnChange := @AxisInputChange;
+  Reg(tsAxisLoad, 'axis_locked', CkAxisLocked);
+  S := Boxes[tsAxisMotor];
+  LabelField(tsAxisMotor, 'axis_curve', 'Curva: rpm; N m (uma linha por ponto)', 16,180,290,38);
+  M := TMemo.Create(Self); M.Parent := S; M.Name := 'axis_curve';
+  M.SetBounds(16,220,290,140); M.ScrollBars := ssAutoVertical;
+  M.OnChange := @AxisInputChange; Reg(tsAxisMotor, 'axis_curve', M);
+  LabelField(tsAxisMotor, '', 'Sem curva, informe a velocidade sem torque. O resultado sera uma estimativa.', 16,370,290,60);
+  LabelField(tsAxisMove, '', 'Micropasso aumenta a resolucao, nao a forca.', 16,250,290,50);
+  LbAxisResult := Lbl(Boxes[tsAxisResult], '', 16,44,290,350);
+  LbAxisResult.Font.Color := clSuiteText;
+  AxisTranslate;
+end;
+
+procedure TMultiPhysicsForm.AxisTranslate;
+var I, K: Integer; Old: Boolean;
+begin
+  Old := FUpdating; FUpdating := True;
+  try
+  for I := 0 to High(AxisLabels) do
+    AxisLabels[I].LabelControl.Caption := SuiteTr(AxisLabels[I].Caption);
+  K := CbAxisTransmission.ItemIndex;
+  CbAxisTransmission.Items.Clear;
+  CbAxisTransmission.Items.Add(SuiteTr('Fuso'));
+  CbAxisTransmission.Items.Add(SuiteTr('Correia'));
+  CbAxisTransmission.ItemIndex := K;
+  CkAxisLocked.Caption := SuiteTr('Eixo travado');
+  finally FUpdating := Old; end;
+end;
+
+procedure TMultiPhysicsForm.AxisInputChange(Sender: TObject);
+begin
+  if FUpdating or (FKind <> tkVirtualAxis) then Exit;
+  FResultText := '';
+  AxisResult := Default(TAIAxisResult);
+  UpdateNav;
+end;
+
+function TMultiPhysicsForm.AxisProblem(Stage: Integer): string;
+var L: TStringList; C: TAIAxisConfig; M: TAIAxisCommand; Key: string; I: Integer;
+begin
+  Result := '';
+  L := TStringList.Create;
+  try
+    CollectInputs(L);
+    if Ord(FStep) = Ord(tsAxisLoad) + Stage - 1 then
+      for I := 0 to High(AxisLabels) do
+        if AxisLabels[I].Step = FStep then AxisLabels[I].LabelControl.Font.Color := clSuiteMuted;
+    if ReadAxisInputs(L, Stage, C, M, Key) then Exit;
+    for I := 0 to High(AxisLabels) do
+      if AxisLabels[I].Key = Key then
+      begin
+        AxisLabels[I].LabelControl.Font.Color := clSuiteDanger;
+        Exit(SuiteTr('Preencha ou corrija:') + ' ' + SuiteTr(AxisLabels[I].Caption));
+      end;
+    Result := SuiteTr('Preencha ou corrija:') + ' ' + Key;
+  finally L.Free; end;
+end;
+
+procedure TMultiPhysicsForm.AxisCalc;
+var L: TStringList; C: TAIAxisConfig; M: TAIAxisCommand; Key, Txt: string;
+begin
+  Chart.Clear;
+  L := TStringList.Create;
+  try
+    CollectInputs(L);
+    if not ReadAxisInputs(L, 3, C, M, Key) then
+    begin LbAxisResult.Caption := AxisProblem(3); Exit; end;
+    AxisResult := RunMotionAxis(C, M);
+    if not AxisResult.Valid then
+    begin
+      LbAxisResult.Caption := SuiteTr('Simulacao inconclusiva') + ': ' + SuiteTr(AxisResult.ErrorText);
+      FResultText := '';
+      Exit;
+    end;
+    if AxisResult.Stalled then
+      Txt := Format(SuiteTr('O eixo perde passo aos %.4f s'), [AxisResult.StallTimeS])
+    else if AxisResult.LimitReached then
+      Txt := Format(SuiteTr('Fim de curso aos %.4f s'), [AxisResult.LimitTimeS])
+    else Txt := SuiteTr('Movimento concluido sem perda de passos');
+    Txt := Txt + LineEnding + SuiteTr('ESTIMATIVA') + LineEnding +
+      Format(SuiteTr('Duracao: %.4f s; passos perdidos: %d'), [AxisResult.DurationS, AxisResult.LostSteps]);
+    if AxisResult.LoadMayFall then Txt := Txt + LineEnding + SuiteTr('Atencao: a carga pode cair');
+    Txt := Txt + LineEnding + SuiteTr('Nao simula ressonancia, corrente, elasticidade ou temperatura.');
+    LbAxisResult.Caption := Txt;
+    SetTestResult(Txt);
+    SetBadge(SuiteTr('Eixo virtual') + ': ' + SuiteTr('ESTIMATIVA'), clSuiteWarning);
+  finally L.Free; end;
+end;
+
 { ---------------- maquina CNC ---------------- }
 
 procedure TMultiPhysicsForm.BuildCNCPages;
@@ -1625,10 +1786,12 @@ begin
     C := FInputs[I].Control;
     if C is TFloatSpinEdit then V := FloatToStr(TFloatSpinEdit(C).Value, InvariantFS)
     else if C is TSpinEdit then V := IntToStr(TSpinEdit(C).Value)
+    else if C = CbAxisTransmission then V := IntToStr(CbAxisTransmission.ItemIndex)
     else if C is TComboBox then V := TComboBox(C).Text
     else if C is TCheckBox then V := IfThen(TCheckBox(C).Checked, '1', '0')
     else if C is TMemo then
       V := StringReplace(StringReplace(TrimRight(TMemo(C).Lines.Text), #13#10, #10, [rfReplaceAll]), #10, '\n', [rfReplaceAll])
+    else if C is TEdit then V := Trim(TEdit(C).Text)
     else Continue;
     L.Add(FInputs[I].Key + '=' + V);
   end;
@@ -1667,9 +1830,11 @@ begin
       C := FInputs[I].Control;
       if C is TFloatSpinEdit then begin if TryStrToFloat(V, D, InvariantFS) then TFloatSpinEdit(C).Value := D; end
       else if C is TSpinEdit then TSpinEdit(C).Value := StrToIntDef(V, TSpinEdit(C).Value)
+      else if C = CbAxisTransmission then CbAxisTransmission.ItemIndex := EnsureRange(StrToIntDef(V, -1), -1, 1)
       else if C is TComboBox then begin if TComboBox(C).Items.IndexOf(V) >= 0 then TComboBox(C).ItemIndex := TComboBox(C).Items.IndexOf(V); end
       else if C is TCheckBox then TCheckBox(C).Checked := V = '1'
-      else if C is TMemo then TMemo(C).Text := StringReplace(V, '\n', LineEnding, [rfReplaceAll]);
+      else if C is TMemo then TMemo(C).Text := StringReplace(V, '\n', LineEnding, [rfReplaceAll])
+      else if C is TEdit then TEdit(C).Text := V;
     end;
   finally
     FUpdating := Old;
@@ -1749,6 +1914,7 @@ begin
   Chart.Clear;
   Chart.Title := '';
   FResultText := '';
+  AxisResult := Default(TAIAxisResult);
   FillBCKinds;
   ShowWizard(False);
 end;
@@ -1827,6 +1993,7 @@ procedure TMultiPhysicsForm.LangChange(Sender: TObject);
 var
   S: TTestStep;
 begin
+  AxisTranslate;
   if FKind = tkNone then Exit;
   for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(FKind, S));
   LbKind.Caption := SuiteTr(TEST_INFO[FKind].Title) + LineEnding + SuiteTr(TEST_INFO[FKind].Description);
@@ -1908,6 +2075,7 @@ end;
 
 procedure TMultiPhysicsForm.LoadExample(Kind: TTestKind);
 var
+  AxisInputs: TStringList;
   Part: TPhysicsPart;
   B: TBoundaryCondition;
 
@@ -1955,6 +2123,16 @@ begin
       begin
         Add('CASCO', 'Bloco de madeira 1000 x 400 x 200 mm', 'Madeira generica', BoxPrim('b', V3(0, -0.2, 0), V3(1, 0.4, 0.2)));
         P.Settings.MeshSize := 0.05;
+      end;
+    tkVirtualAxis:
+      begin
+        AxisInputs := TStringList.Create;
+        try
+          AxisReferenceInputs(AxisInputs);
+          ApplyInputs(AxisInputs);
+        finally
+          AxisInputs.Free;
+        end;
       end;
     tkCNC: MmGCode.Text := DEMO_GCODE;
     tkNetlist: MmNetlist.Text := DEMO_NETLIST;
@@ -2080,6 +2258,9 @@ begin
     tsProgram: if Trim(MmGCode.Text) = '' then Result := 'abra ou digite o G-code';
     tsBoardFile: if not Station.HasBoard then Result := 'abra a placa';
     tsNetlist: if Trim(MmNetlist.Text) = '' then Result := 'abra ou digite a netlist';
+    tsAxisLoad: Result := AxisProblem(1);
+    tsAxisMotor: Result := AxisProblem(2);
+    tsAxisMove: Result := AxisProblem(3);
   end;
 end;
 
@@ -2212,6 +2393,7 @@ begin
     tsProgramCheck: CheckProgramClick(nil);
     tsMachine: if Machine.AxisCount = 0 then MachineCreateClick(nil);
     tsNetResult: CircuitSolveClick(nil);
+    tsAxisResult: AxisCalc;
     tsBoardCheck: if Station.HasBoard then begin Station.Analyze; SetBadge(TEST_INFO[FKind].Title + ': ESTIMATIVA', clSuiteWarning); end;
     tsMotorRun: if MotorTime = 0 then RuntimeStopClick(nil);
     tsMotor: MotorTime := 0;

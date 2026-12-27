@@ -137,6 +137,7 @@ begin
       Section(TEST_INFO[K].Title);
       Open(K, True); Click('WizStart');
       Check((F.TestKind = K) and (F.Step = F.Steps[1]) and (F.Steps[0] = tsData), 'abre na primeira etapa de trabalho');
+      if K = tkVirtualAxis then Check(TEdit(C('axis_mass_kg')).Text = '2', 'exemplo do eixo carregado');
       if K = tkCNC then Check(Pos('G1', TMemo(C('GCodeMemo')).Text) > 0, 'exemplo carregado');
       if K = tkCFD then TSpinEdit(C('CFDResolution')).Value := 32;
       Guard := 0;
@@ -147,6 +148,8 @@ begin
         Click('TestNext'); WaitSolve; Inc(Guard);
       end;
       Check(F.Step = F.Steps[High(F.Steps)], Format('Avancar chega ao fim em %d passos', [Guard]));
+      if K = tkVirtualAxis then
+        Check(Pos('O eixo perde passo', F.ResultText) > 0, 'eixo do exemplo perde passo');
       if K = tkMotor then
       begin
         ClickText('Ligar'); T0 := GetTickCount64;
