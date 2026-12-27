@@ -176,4 +176,10 @@ begin
   end;
 end;
 
+initialization
+  { os textos daqui sao UTF-8. Programa sem janela no Windows assume a pagina ANSI
+    e estraga os acentos ao juntar textos; com janela, a LCL ja faz isto }
+  SetMultiByteConversionCodePage(CP_UTF8);
+  SetMultiByteRTLFileSystemCodePage(CP_UTF8);
+
 end.

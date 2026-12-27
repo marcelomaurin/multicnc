@@ -9,7 +9,7 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_multiproject_ai"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/core;../src/integration;../../makepcb/src/core;../../makepcb/src/route;../../makepcb/src/export;../../multicad/src/core;../../multicad/src/features;../../multicad/src/kernel;../../multicad/src/sketch;../../multisuite/src/core;../src/io;../../../CHATGPT/pacote/AI Project Core;../../third_party/chatgpt/AIProjectCore;../../src/shared;../../src/core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_multiproject_ai"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../src/core;../src/integration;../../makepcb/src/core;../../makepcb/src/route;../../makepcb/src/export;../../multicad/src/core;../../multicad/src/features;../../multicad/src/kernel;../../multicad/src/sketch;../../multisuite/src/core;../src/io;../../third_party/chatgpt/AIProjectCore;../../src/shared;../../src/core;../../../CHATGPT/pacote/AI Project Core"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_multiproject_ai"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
   <CodeGeneration><Checks><IOChecks Value="True"/><RangeChecks Value="True"/><OverflowChecks Value="True"/><StackChecks Value="True"/></Checks></CodeGeneration>
  </CompilerOptions>
