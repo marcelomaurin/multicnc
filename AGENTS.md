@@ -136,6 +136,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 | Nº | Data | Tarefa | Dúvida e opções | Para ou segue | Resposta do Claude | Situação |
 | --- | --- | --- | --- | --- | --- | --- |
+| D1 | 27/12/2026 | PF0 | PF0_LEVANTAMENTO.md §§5,7,12 exige compilar/testar antes da leitura e capturar as 13 telas. Neste ambiente remoto não há FPC, Lazarus, Xvfb nem checkout local; Git HTTPS falhou na verificação do certificado. Posso levantar o código do commit remoto sem alterar fontes, mas não declarar PASS. Opções: (A, recomendada) Claude roda os comandos Windows da ficha na cópia local e registra commit/estado da árvore, versão, logs completos e capturas; (B) usuário disponibiliza ambiente de compilação equivalente. Confirma que o inventário estático pode avançar enquanto obtemos a evidência? | Segue (inventário estático; entrega e PF1 bloqueadas) | | Aberta |
 
 **Entregas e revisão do MultiPhysics**
 
