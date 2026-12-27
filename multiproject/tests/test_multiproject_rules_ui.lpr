@@ -2,7 +2,7 @@ program test_multiproject_rules_ui;
 {$mode objfpc}{$H+}
 uses Interfaces, Classes, SysUtils, Forms, Controls, Graphics,
   multiproject_types, multiproject_document, multiproject_json, multiproject_examples,
-  multiproject_rules, multiproject_main, multiproject_views;
+  multiproject_rules, multiproject_main, multiproject_ask, multiproject_views;
 var F: TMultiProjectForm; I,Passed: Integer; Why,Id,ModelFile,ShotDir: string;
 procedure Check(B: Boolean; const Msg: string);
 begin if not B then begin Writeln('FAIL: '+Msg); Flush(Output); Halt(1); end; Inc(Passed); end;

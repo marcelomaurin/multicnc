@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Menus, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -1614,6 +1614,7 @@ begin
   ShotPrefix := '';
   for I := 1 to ParamCount - 1 do
     if ParamStr(I) = '--shot' then ShotPrefix := ParamStr(I + 1);
+  PJAIConfigFile := '-';           { a IA configurada nesta maquina fica de fora }
   Application.Initialize;
   Application.OnException := @TFailFast(nil).OnException;
   Application.CreateForm(TMultiProjectForm, F);

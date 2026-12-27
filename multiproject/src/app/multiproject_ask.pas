@@ -123,6 +123,10 @@ type
 const
   PJ_ASK_RETRY = 'de novo';        // andamento: a resposta foi recusada e vai outra pergunta
 
+var
+  { os testes poem '-': nunca falam com a IA que a pessoa configurou }
+  PJAIConfigFile: string = '';
+
 { Configuracao gravada (MULTIPROJECT_AI_CONFIG, MultiProject ou ChatGPT). }
 function PJLoadAskSpec(out ASpec: TPJAskSpec; out AWhy: string): Boolean;
 function PJAskModel(const ASpec: TPJAskSpec): string;
@@ -161,8 +165,10 @@ begin
   ASpec := Default(TPJAskSpec);
   LLM := TAIUnifiedLLM.Create(nil);
   try
-    Config := GetEnvironmentVariable('MULTIPROJECT_AI_CONFIG');
-    if Config <> '' then Loaded := LLM.LoadFromIni(Config)
+    Config := PJAIConfigFile;
+    if Config = '' then Config := GetEnvironmentVariable('MULTIPROJECT_AI_CONFIG');
+    if Config = '-' then Loaded := False
+    else if Config <> '' then Loaded := LLM.LoadFromIni(Config)
     else
     begin
       Loaded := LLM.LoadConfigFromAppData(APP_CONFIG);

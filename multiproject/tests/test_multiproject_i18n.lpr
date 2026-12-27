@@ -890,6 +890,7 @@ begin
   LangName := 'pt';
   UserText := TStringList.Create;
   PtTexts := TStringList.Create; PtTexts.Sorted := True; PtTexts.Duplicates := dupIgnore;
+  PJAIConfigFile := '-';           { a IA configurada nesta maquina fica de fora }
   Application.Initialize;
   Application.OnException := @TFailFast(nil).OnException;
   Application.CreateForm(TMultiProjectForm, F);
