@@ -19,7 +19,7 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 | --- | --- |
 | Compilar AVR, ESP32, ARM e PIC | Existe: `src/services/mnote_firmware_build.pas`. ARM e PIC só com o comando conferido |
 | Ir à linha do erro, cancelar, escolher compilador | Existe |
-| Gravar `firmware.msfw.json` | **Falta**: é a tarefa M3 do `AGENTS.md`, e vem primeiro |
+| Gravar `firmware.msfw.json` | **Falta**: é a tarefa M3 do `AGENTS.md`, logo depois da FW0 |
 | MultiPhysics abrir o `firmware.msfw.json` | Existe, só para ATmega328P |
 | Receber a placa do MakePCB | Falta. O menu **Exportar > MNote2** do MakePCB está desligado, à espera disto |
 | IA no editor | Existe (`src/ai/`), sem ligação com a placa |
@@ -30,13 +30,13 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 | Tarefa | Entrega | Depende de |
 | --- | --- | --- |
 | [FW0](FW0_SUBPASTA.md) | O MNote2 da suíte na subpasta `mnote2/`, recebendo as novidades do original | |
-| M3 (`AGENTS.md`) | `firmware.msfw.json` depois de compilar | |
+| M3 (`AGENTS.md`) | `firmware.msfw.json` depois de compilar | FW0 |
 | [FW1](FW1_PINOS_DA_PLACA.md) | A placa vira projeto de firmware, com os pinos certos | M3 |
 | [FW2](FW2_SIMULAR.md) | Rodar na placa simulada com um clique | FW1 |
 | [FW3](FW3_ESCREVER_COM_IA.md) | A IA escreve e corrige, com os pinos conferidos | FW1 |
 | [FW4](FW4_GRAVAR.md) | Gravar na placa com segurança | M3 |
 | [PF7](../../../multiphysics/docs/tarefas/PF7_COMUNICACAO_EMULADA.md) | O MultiPhysics emula a comunicação a partir do firmware | FW2 |
-| [FW6](FW6_ANALISE_SERIAL.md) | Analisar a conversa serial da placa | PF7; a parte real, FW4 e as [SC1 a SC3](../../../ssc/docs/tarefas/README.md) do SSC |
+| [FW6](FW6_ANALISE_SERIAL.md) | Analisar a conversa serial da placa | PF7. Em duas partes: primeiro a emulação e a conferência; depois a placa real, com a FW4 e as [SC1 a SC3](../../../ssc/docs/tarefas/README.md) do SSC |
 | [FW5](FW5_AGENTE.md) | O MNote2 executa a ficha do MultiProject | FW1 a FW4, FW6 e MA11 do MultiProject |
 
 ## Regras

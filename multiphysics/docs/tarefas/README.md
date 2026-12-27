@@ -30,6 +30,8 @@ Programa instalado, Lazarus/Free Pascal, montado em código (`src/app/multiphysi
 
 A [PF7](PF7_COMUNICACAO_EMULADA.md), que emula a comunicação serial a partir do firmware, é feita junto com o projeto do MNote2.
 
+**Situação em 27/12/2026, à tarde:** PF0, PF1.0 e PF1 aceitas. O projeto está **parado** até o `AGENTS.md` dizer que voltou; a próxima é a PF1.T. A PF5 em diante espera o usuário.
+
 Uma por vez. A PF5 vem antes da PF3 porque o usuário escolheu o **braço robótico** como primeira referência: o braço do projeto Doctor, descrito em `projects/samples/robo/01_braco_doctor/README.md`. Ele pediu para fazer esse exemplo só depois das pendências atuais: a PF5 constrói a capacidade e não começa o projeto do braço.
 
 ## Regras
@@ -43,7 +45,7 @@ Uma por vez. A PF5 vem antes da PF3 porque o usuário escolheu o **braço robót
 - Cada conta tem a equação e as unidades num comentário curto e um teste com resposta conhecida e tolerância escrita.
 - Mesma entrada, mesmo resultado.
 - Campo novo de etapa entra com `Reg(...)`, para ser salvo no `.mphys`.
-- Trabalhe no ramo `fila`. O envio ao GitHub segue o `AGENTS.md`: só com autorização do usuário. Preserve o que não é seu.
+- Trabalhe no ramo `fila`. O envio ao GitHub segue o `AGENTS.md`: com o projeto liberado, envie por partes. Preserve o que não é seu.
 
 ## Interface: o que vale para todas
 
@@ -69,7 +71,7 @@ No Linux: `bash tests/run_all.sh multiphysics`, e os testes de tela (`test_wizar
 
 Em `multiphysics/docs/tarefas/entregas/<tarefa>/`: `ENTREGA.md` com o que mudou, os comandos e as linhas `PASS`, o que não foi testado e as diferenças da ficha; e as capturas dos estados pedidos, em 1024 x 768, 1360 x 880 e a 150%. Atualize `MANUAL.md` e `AI_GUIDE.md`. No Windows, recompile `bin/multiphysics.exe`.
 
-Preencha também a linha em **Entregas e revisão do MultiPhysics**, no `AGENTS.md`. O Claude revisa antes da próxima começar.
+Preencha também a linha em **Entregas e revisão do MultiPhysics**, no `AGENTS.md`. Não espere a revisão para seguir, a menos que o `AGENTS.md` diga; se algo for devolvido, corrija antes da parte seguinte.
 
 ## Quando parar e perguntar
 
