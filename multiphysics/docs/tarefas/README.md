@@ -19,6 +19,7 @@ Programa instalado, Lazarus/Free Pascal, montado em código (`src/app/multiphysi
 | Tarefa | O que entrega | Depende de |
 | --- | --- | --- |
 | [PF0](PF0_LEVANTAMENTO.md) Levantamento | O que existe, testado e mapeado | |
+| [PF1.0](PF1_0_TESTES_NO_LINUX.md) Testes no Linux | Testes de placa e de tela passando | PF0 |
 | [PF1](PF1_EIXO_VIRTUAL.md) Eixo virtual | Motor de passo com massa, torque e perda de passo | PF0 |
 | [PF2](PF2_CNC_TRES_EIXOS.md) CNC de três eixos | G-code seguido no tempo | PF1 |
 | [PF5](PF5_BRACO_ROBOTICO.md) Braço robótico | Juntas, alcance e torque | PF1 |
@@ -31,7 +32,7 @@ Uma por vez. A PF5 vem antes da PF3 porque o usuário escolheu o **braço robót
 ## Regras
 
 - **Não refaça o que funciona.** Os 13 tipos e os arquivos `.mphys` continuam abrindo com o mesmo resultado.
-- **Biblioteca CHATGPT primeiro.** O que servir a outros programas (motor de passo, perfil de velocidade, linha do tempo, gráfico de séries) nasce lá, com teste, e é copiado idêntico para `third_party/chatgpt`. Para a parte de robótica, no computador do usuário, use `C:\projetos\maurinsoft\CHATGPT-robotica`; não mexa em `C:\projetos\maurinsoft\CHATGPT`.
+- **Biblioteca CHATGPT primeiro.** O que servir a outros programas (motor de passo, perfil de velocidade, linha do tempo, gráfico de séries) nasce lá, com teste, e é copiado idêntico para `third_party/chatgpt`. Pelo GitHub, use o ramo `main` da biblioteca. No computador do usuário, a robótica fica em `C:\projetos\maurinsoft\CHATGPT-robotica`; não mexa em `C:\projetos\maurinsoft\CHATGPT`.
 - **Nunca comanda máquina,** porta serial ou laser.
 - **Fidelidade sempre à vista:** ESTIMATIVA, ENGENHARIA ou VALIDADO. VALIDADO só com comparação independente. O resultado herda a pior fidelidade dos dados que usou.
 - **Faltou dado, diga qual.** Nada de padrão silencioso. "Inconclusivo" nunca aparece como aprovado.
