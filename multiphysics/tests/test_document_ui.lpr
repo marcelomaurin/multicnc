@@ -1,6 +1,7 @@
 program test_document_ui;
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, Classes, SysUtils, StdCtrls, Spin,
+uses {$IFDEF UNIX}cthreads,{$ENDIF}
+  Interfaces, Forms, Classes, SysUtils, StdCtrls, Spin,
   multisuite_controls, multisuite_context, multiphysics_main,
   multiphysics_project, multiphysics_check;
 var

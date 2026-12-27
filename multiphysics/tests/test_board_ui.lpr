@@ -2,7 +2,8 @@ program test_board_ui;
 { Etapa Circuito: abre a placa, o programa do Arduino e aciona as entradas
   pela tela. --shots <pasta> grava capturas. }
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, ComCtrls, Types,
+uses {$IFDEF UNIX}cthreads,{$ENDIF}
+  Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, ComCtrls, Types,
   multisuite_controls, multisuite_context, makepcb_model, makepcb_library, makepcb_route, multiphysics_board,
   multiphysics_boardsim, multiphysics_boardstation, multiphysics_tests, multiphysics_main, multiphysics_check;
 type

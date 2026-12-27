@@ -1,10 +1,25 @@
 program test_board_faults;
 { 21 defeitos postos em placas certas: a analise tem de apontar cada um, e as
-  placas certas nao podem ter erro. Rode na raiz do repositorio. }
+  placas certas nao podem ter erro. Localiza as amostras a partir do executavel. }
 {$mode objfpc}{$H+}
 uses Classes, SysUtils, Math, makepcb_model, makepcb_library, makepcb_route, multiphysics_check, multiphysics_board, multiphysics_boardsim;
-const R='projects/samples/';
-var B: TSimBoard; S: TBoardSim; M: array of array of Integer; Found: string; Errors: Integer; Volt: Double = 5; NoSup: Boolean = False;
+var R: string;
+    B: TSimBoard; S: TBoardSim; M: array of array of Integer; Found: string; Errors: Integer; Volt: Double = 5; NoSup: Boolean = False;
+{ O runner executa na pasta do teste; a raiz pode estar varios niveis acima. }
+function FindSamplesRoot(const StartDir: string): string;
+var Dir, ParentDir: string;
+begin
+  Result := '';
+  Dir := IncludeTrailingPathDelimiter(ExpandFileName(StartDir));
+  repeat
+    if DirectoryExists(Dir + 'projects/samples') then
+      Exit(Dir + 'projects/samples/');
+    ParentDir := ExtractFilePath(ExcludeTrailingPathDelimiter(Dir));
+    if (ParentDir = '') or (ParentDir = Dir) then Exit;
+    Dir := IncludeTrailingPathDelimiter(ParentDir);
+  until False;
+end;
+
 procedure Load(const F: string);
 var I,J: Integer;
 begin
@@ -40,6 +55,9 @@ begin
 end;
 const SM='arduino/01_semaforo/semaforo'; DM='arduino/02_dimmer_serial/dimmer_serial'; F5='pcb/02_fonte_5v/fonte_5v.mpcb'; PT='pcb/01_pisca_transistores/pisca_transistores.mpcb';
 begin
+  R := FindSamplesRoot(ExtractFilePath(ExpandFileName(ParamStr(0))));
+  if R = '' then R := FindSamplesRoot(GetCurrentDir);
+  if R = '' then raise Exception.Create('Pasta projects/samples nao encontrada');
   Load(SM+'.mpcb'); Go('0 semaforo certo', '',SM+'.hex');
   Load(SM+'.mpcb'); Merge('TB1',1,'TB1',2); Go('1 VCC em curto com GND', 'Curto na alimentacao',SM+'.hex');
   Load(SM+'.mpcb'); Swap('D1'); Go('2 LED invertido', 'D1 esta invertido',SM+'.hex');

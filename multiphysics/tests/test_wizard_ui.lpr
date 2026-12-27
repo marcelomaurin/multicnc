@@ -2,7 +2,8 @@ program test_wizard_ui;
 { Tela inicial, assistente Novo teste e as etapas de todos os tipos, pelos
   botoes da janela. --shots <pasta> grava capturas. }
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn,
+uses {$IFDEF UNIX}cthreads,{$ENDIF}
+  Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn,
   multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
   multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_check;
 var
