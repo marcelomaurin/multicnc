@@ -12,6 +12,7 @@ Editor completo: SVG, texto com contorno de fonte, imagem, formas, engrenagem, c
 
 | Tarefa | Entrega | Depende de |
 | --- | --- | --- |
+| [LA0](LA0_ESTIMATIVA_DE_POTENCIA.md) | Potência sugerida que acerta (relato do usuário); junto com a LP0 |  |
 | [LA1](LA1_ACABAMENTO_E_IMAGEM.md) | Tela que cabe e imagem girada |  |
 | [MR2](../../../makerouter/docs/tarefas/MR2_FERRAMENTAS_DE_DESENHO.md) | Soldar, subtrair, afastar, repetir e compensar o corte | feita junto com o MakeRouter |
 | [LA2](LA2_TEXTO_EM_CURVA.md) | Texto em arco e em contorno | MR2 |

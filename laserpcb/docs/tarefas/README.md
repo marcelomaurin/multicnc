@@ -12,6 +12,7 @@ Importação, camadas, trilhas, componentes, furação, laser, prévia 3D, tradu
 
 | Tarefa | Entrega | Depende de |
 | --- | --- | --- |
+| [LP0](LP0_ESTIMATIVA_DE_POTENCIA.md) | Potência sugerida que acerta (relato do usuário); feita com a LA0 |  |
 | [LP1](LP1_ACABAMENTO.md) | Textos e campos no padrão |  |
 | [LP2](LP2_ENCAIXE_POR_FORMA.md) | Várias placas no material, pela forma real | LP1 |
 
