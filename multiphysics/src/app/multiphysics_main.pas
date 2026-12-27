@@ -2103,7 +2103,7 @@ begin
   Tree.Top := 60 + 37 * Length(FSteps) + 12;
   Tree.Height := Max(80, Sidebar.ClientHeight - Tree.Top - 12);
   LbTest.Caption := SuiteTr(TEST_INFO[FKind].Title);
-  LbTestDate.Caption := FormatDateTime('dd/mm/yyyy', P.TestDate);
+  LbTestDate.Caption := FormatDateTime('dd"/"mm"/"yyyy', P.TestDate);
   BackBtn.Enabled := (StepIndex > 0) and not FBusy;
   if FBusy then
   begin
@@ -3657,7 +3657,7 @@ begin
       'table{border-collapse:collapse}.fid{display:inline-block;padding:4px 10px;border-radius:6px;background:#f1f5f9;font-weight:600}pre{background:#f8fafc;padding:12px;white-space:pre-wrap}</style></head><body>');
     H.Add('<h1>' + Esc(P.Name) + '</h1>');
     H.Add('<table><tr><th>Tipo de teste</th><td>' + Esc(TEST_INFO[FKind].Title) + '</td></tr>');
-    H.Add('<tr><th>Data</th><td>' + FormatDateTime('dd/mm/yyyy', P.TestDate) + '</td></tr>');
+    H.Add('<tr><th>Data</th><td>' + FormatDateTime('dd"/"mm"/"yyyy', P.TestDate) + '</td></tr>');
     H.Add('<tr><th>Descricao</th><td>' + StringReplace(Esc(P.TestDescription), LineEnding, '<br>', [rfReplaceAll]) + '</td></tr>');
     Txt := '';
     for I := 0 to P.TestFiles.Count - 1 do Txt := Txt + Esc(P.TestFiles[I]) + '<br>';
