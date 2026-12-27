@@ -8,6 +8,7 @@ uses Classes, SysUtils, Math, aimotionaxis;
 function ReadAxisInputs(L: TStrings; Stage: Integer; out C: TAIAxisConfig;
   out M: TAIAxisCommand; out Problem: string): Boolean;
 procedure AxisReferenceInputs(L: TStrings);
+function AxisTravelTime(const M: TAIAxisCommand): Double;
 implementation
 uses multiphysics_units;
 
@@ -130,6 +131,15 @@ begin
   end;
   Problem := '';
   Result := True;
+end;
+
+function AxisTravelTime(const M: TAIAxisCommand): Double;
+var D: Double;
+begin
+  D := Abs(M.TargetM-M.StartM);
+  if (M.SpeedMS<=0) or (M.AccelMS2<=0) then Exit(0);
+  if D>=Sqr(M.SpeedMS)/M.AccelMS2 then Result := D/M.SpeedMS+M.SpeedMS/M.AccelMS2
+  else Result := 2*Sqrt(D/M.AccelMS2);
 end;
 
 procedure AxisReferenceInputs(L: TStrings);

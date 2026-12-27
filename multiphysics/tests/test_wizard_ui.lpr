@@ -146,7 +146,18 @@ begin
       Section(TEST_INFO[K].Title);
       Open(K, True); Click('WizStart');
       Check((F.TestKind = K) and (F.Step = F.Steps[1]) and (F.Steps[0] = tsData), 'abre na primeira etapa de trabalho');
-      if K = tkVirtualAxis then Check(TEdit(C('axis_mass_kg')).Text = '2', 'exemplo do eixo carregado');
+      if K = tkVirtualAxis then
+      begin
+        Check(TEdit(C('axis_mass_kg')).Text = '2', 'exemplo do eixo carregado');
+        Check(TControl(C('axis_lead_mm')).IsVisible, 'fuso visivel');
+        Check(not TControl(C('axis_belt_pitch_mm')).IsVisible, 'correia escondida com fuso');
+        TComboBox(C('axis_transmission')).ItemIndex := 1;
+        TComboBox(C('axis_transmission')).OnChange(C('axis_transmission'));
+        Check(not TControl(C('axis_lead_mm')).IsVisible, 'fuso escondido com correia');
+        Check(TControl(C('axis_belt_pitch_mm')).IsVisible, 'correia visivel');
+        TComboBox(C('axis_transmission')).ItemIndex := 0;
+        TComboBox(C('axis_transmission')).OnChange(C('axis_transmission'));
+      end;
       if K = tkCNC then Check(Pos('G1', TMemo(C('GCodeMemo')).Text) > 0, 'exemplo carregado');
       if K = tkCFD then TSpinEdit(C('CFDResolution')).Value := 32;
       Guard := 0;
@@ -154,6 +165,8 @@ begin
       begin
         if (Shots <> '') and (K in [tkStatic, tkContact, tkThermoMech, tkCFD, tkLife, tkMotor, tkCNC, tkBoard, tkNetlist, tkFloat, tkDrag]) then
           Shot(Format('%.2d_%s_%d', [10 + Ord(K), TEST_INFO[K].Code, Guard]));
+        if (K = tkVirtualAxis) and (F.Step = tsAxisMove) then
+          Check(Pos('Tempo ideal do percurso:',TLabel(C('VirtualAxisTime')).Caption)>0, 'tempo ideal enquanto edita');
         Click('TestNext'); WaitSolve; Inc(Guard);
       end;
       Check(F.Step = F.Steps[High(F.Steps)], Format('Avancar chega ao fim em %d passos', [Guard]));
@@ -161,6 +174,8 @@ begin
       begin
         Check(Pos('O eixo perde passo', F.ResultText) > 0, 'eixo do exemplo perde passo');
         Check(TControl(C('VirtualAxisChart')).IsVisible, 'graficos temporais visiveis');
+        Check(Pos('Nao atende',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'conclusao destacada');
+        Check(Pos('Posicao final real:', F.ResultText)>0, 'posicao real na conclusao');
         Check(TControl(C('VirtualAxisTry')).IsVisible, 'alternativa de velocidade verificada');
         Shot('eixo_estol');
         Click('VirtualAxisTry');

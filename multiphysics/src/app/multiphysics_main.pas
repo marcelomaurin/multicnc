@@ -67,7 +67,9 @@ type
     AxisChart: TVirtualAxisChart;
     AxisTryButton, AxisKeepButton, AxisEventButton: TSuiteButton;
     AxisChosenSpeedMS: Double;
-    LbAxisResult: TLabel;
+    LbAxisResult, LbAxisConclusion, LbAxisTime: TLabel;
+    AxisSketch: TPaintBox;
+    AxisFrictionButton, AxisMotorExample: TSuiteButton;
     AxisLabels: array of record Key, Caption: string; LabelControl: TLabel; Step: TTestStep; end;
     CbAxisTransmission: TComboBox;
     CkAxisLocked: TCheckBox;
@@ -98,6 +100,10 @@ type
     procedure BuildAxisPages;
     procedure AxisTranslate;
     procedure AxisInputChange(Sender: TObject);
+    procedure AxisRefreshInputs;
+    procedure AxisSketchPaint(Sender: TObject);
+    procedure AxisFrictionClick(Sender: TObject);
+    procedure AxisMotorExampleClick(Sender: TObject);
     function AxisProblem(Stage: Integer): string;
     procedure AxisCalc;
     procedure AxisKeepClick(Sender: TObject);
@@ -618,6 +624,8 @@ begin
   Chart.Visible := False;
   AxisChart := TVirtualAxisChart.Create(Self);
   AxisChart.Name := 'VirtualAxisChart'; AxisChart.Parent := Work; AxisChart.Align := alClient; AxisChart.Visible := False;
+  AxisSketch := TPaintBox.Create(Self); AxisSketch.Parent := Work; AxisSketch.Align := alClient;
+  AxisSketch.Visible := False; AxisSketch.OnPaint := @AxisSketchPaint;
   BuildPages;      { o teste de placa monta o desenho dentro de Work }
 
   Wizard := TTestWizard.Create(Self);
@@ -1583,15 +1591,22 @@ begin
   CkAxisLocked.Name := 'axis_locked'; CkAxisLocked.SetBounds(16,504,290,26);
   CkAxisLocked.OnChange := @AxisInputChange;
   Reg(tsAxisLoad, 'axis_locked', CkAxisLocked);
+  AxisFrictionButton := Btn(S, 'Atrito de exemplo: 5 N (estimativa)',16,536,290,32,sikCopy,@AxisFrictionClick);
   S := Boxes[tsAxisMotor];
   LabelField(tsAxisMotor, 'axis_curve', 'Curva: rpm; N m (uma linha por ponto)', 16,180,290,38);
   M := TMemo.Create(Self); M.Parent := S; M.Name := 'axis_curve';
   M.SetBounds(16,220,290,140); M.ScrollBars := ssAutoVertical;
   M.OnChange := @AxisInputChange; Reg(tsAxisMotor, 'axis_curve', M);
   LabelField(tsAxisMotor, '', 'Sem curva, informe a velocidade sem torque. O resultado sera uma estimativa.', 16,370,290,60);
+  AxisMotorExample := Btn(S, 'Motor do exemplo (estimativa)',16,440,290,32,sikCopy,@AxisMotorExampleClick);
   LabelField(tsAxisMove, '', 'Micropasso aumenta a resolucao, nao a forca.', 16,250,290,50);
+  LbAxisTime := Lbl(Boxes[tsAxisMove], '', 16,310,290,70);
+  LbAxisTime.Name := 'VirtualAxisTime';
   S := Boxes[tsAxisResult];
-  LbAxisResult := Lbl(S, '', 16,44,290,360);
+  LbAxisConclusion := Lbl(S, '', 16,44,290,74);
+  LbAxisConclusion.Name := 'VirtualAxisConclusion';
+  LbAxisConclusion.Font.Style := [fsBold]; LbAxisConclusion.Font.Size := 12;
+  LbAxisResult := Lbl(S, '', 16,124,290,280);
   LbAxisResult.Font.Color := clSuiteText;
   AxisEventButton := Btn(S, 'Ver instante da falha', 16,412,290,32,sikSearch,@AxisEventClick);
   AxisKeepButton := Btn(S, 'Guardar para comparar', 16,450,290,32,sikCopy,@AxisKeepClick);
@@ -1616,6 +1631,8 @@ begin
   CkAxisLocked.Caption := SuiteTr('Eixo travado');
   AxisKeepButton.Caption := SuiteTr('Guardar para comparar');
   AxisEventButton.Caption := SuiteTr('Ver instante da falha');
+  AxisFrictionButton.Caption := SuiteTr('Atrito de exemplo: 5 N (estimativa)');
+  AxisMotorExample.Caption := SuiteTr('Motor do exemplo (estimativa)');
   finally FUpdating := Old; end;
 end;
 
@@ -1624,7 +1641,124 @@ begin
   if FUpdating or (FKind <> tkVirtualAxis) then Exit;
   FResultText := '';
   AxisResult := Default(TAIAxisResult);
+  AxisRefreshInputs;
   UpdateNav;
+end;
+
+procedure TMultiPhysicsForm.AxisRefreshInputs;
+var I: Integer; K, HintKey: string; ShowField: Boolean;
+  L: TStringList; C: TAIAxisConfig; M: TAIAxisCommand; Problem: string;
+begin
+  if FKind <> tkVirtualAxis then Exit;
+  for I := 0 to High(AxisLabels) do
+  begin
+    K := AxisLabels[I].Key;
+    ShowField := True;
+    if K = 'axis_lead_mm' then ShowField := CbAxisTransmission.ItemIndex = 0;
+    if (K = 'axis_belt_pitch_mm') or (K = 'axis_belt_teeth') then ShowField := CbAxisTransmission.ItemIndex = 1;
+    AxisLabels[I].LabelControl.Visible := ShowField;
+  end;
+  for I := 0 to High(FInputs) do
+  begin
+    K := FInputs[I].Key;
+    if Pos('axis_',K) <> 1 then Continue;
+    if K = 'axis_lead_mm' then FInputs[I].Control.Visible := CbAxisTransmission.ItemIndex = 0;
+    if (K = 'axis_belt_pitch_mm') or (K = 'axis_belt_teeth') then
+      FInputs[I].Control.Visible := CbAxisTransmission.ItemIndex = 1;
+    HintKey := '';
+    if (K='axis_lead_mm') or (K='axis_belt_pitch_mm') or (K='axis_belt_teeth') then HintKey := 'Consulte as dimensoes do fabricante da transmissao.';
+    if (K='axis_efficiency') or (K='axis_transmission_inertia') then HintKey := 'Use dados da transmissao; informe zero apenas quando desprezivel.';
+    if (K='axis_mass_kg') or (K='axis_incline_deg') or (K='axis_friction_n') or (K='axis_cut_n') then HintKey := 'Use valores medidos da carga; zero deve ser uma escolha explicita.';
+    if (K='axis_min_mm') or (K='axis_max_mm') or (K='axis_start_mm') or (K='axis_target_mm') then HintKey := 'Posicoes na mesma referencia do eixo; confira o curso fisico.';
+    if (K='axis_holding_nm') or (K='axis_motor_inertia') or (K='axis_steps_turn') or (K='axis_no_load_mm_s') or (K='axis_curve') then HintKey := 'Consulte a ficha do motor e a curva do conjunto motor e acionamento.';
+    if (K='axis_speed_mm_s') or (K='axis_accel_mm_s2') or (K='axis_microsteps') or (K='axis_dt_ms') then HintKey := 'Use os valores do comando e do acionamento; o intervalo controla a resolucao temporal.';
+    if HintKey <> '' then begin FInputs[I].Control.Hint := SuiteTr(HintKey); FInputs[I].Control.ShowHint := True; end;
+  end;
+  AxisSketch.Invalidate;
+  L := TStringList.Create;
+  try
+    CollectInputs(L);
+    if ReadAxisInputs(L,3,C,M,Problem) then
+      LbAxisTime.Caption := Format(SuiteTr('Tempo ideal do percurso: %.3f s'),[AxisTravelTime(M)])
+    else LbAxisTime.Caption := SuiteTr('Preencha os dados para calcular o tempo.');
+    if FStep = tsAxisMotor then
+    begin
+      Chart.Clear;
+      Chart.Title := SuiteTr('Torque');
+      Chart.SetX('rpm','');
+      if ReadAxisInputs(L,2,C,M,Problem) then
+      begin
+        Chart.AddSeries(SuiteTr('Disponivel'),'N m',clSuitePrimary);
+        if Length(C.Curve)>0 then
+          for I := 0 to High(C.Curve) do
+            Chart.AddSample(RadSToRpm(C.Curve[I].SpeedRadS),[C.Curve[I].TorqueNm])
+        else
+        begin
+          Chart.Title := SuiteTr('Torque')+' - '+SuiteTr('ESTIMATIVA');
+          Chart.AddSample(0,[C.HoldingTorqueNm]);
+          Chart.AddSample(RadSToRpm(C.NoLoadSpeedRadS),[0]);
+        end;
+      end;
+      Chart.Invalidate;
+    end;
+  finally L.Free; end;
+end;
+
+procedure TMultiPhysicsForm.AxisSketchPaint(Sender: TObject);
+var CV: TCanvas; X0,X1,Y,I: Integer;
+begin
+  CV := AxisSketch.Canvas;
+  CV.Brush.Color := clSuiteCard; CV.FillRect(AxisSketch.ClientRect);
+  if (AxisSketch.Width<160) or (AxisSketch.Height<100) then Exit;
+  X0 := 50; X1 := AxisSketch.Width-50; Y := AxisSketch.Height div 2;
+  CV.Font.Color := clSuiteText;
+  CV.Pen.Color := clSuiteMuted;
+  CV.Brush.Color := clSuitePrimary;
+  CV.Rectangle(X0-25,Y-25,X0+25,Y+25);
+  CV.Brush.Color := clSuiteCard;
+  if CbAxisTransmission.ItemIndex=0 then
+  begin
+    CV.TextOut(X0,Y-80,SuiteTr('Fuso'));
+    CV.Rectangle(X0+25,Y-7,X1,Y+7);
+    for I := 0 to (X1-X0-30) div 12 do
+      CV.Line(X0+25+I*12,Y-7,X0+31+I*12,Y+7);
+  end
+  else if CbAxisTransmission.ItemIndex=1 then
+  begin
+    CV.TextOut(X0,Y-80,SuiteTr('Correia'));
+    CV.Ellipse(X0,Y-17,X0+34,Y+17); CV.Ellipse(X1-34,Y-17,X1,Y+17);
+    CV.Line(X0+17,Y-17,X1-17,Y-17); CV.Line(X0+17,Y+17,X1-17,Y+17);
+  end
+  else begin CV.TextOut(X0,Y-80,SuiteTr('Transmissao')); Exit; end;
+  CV.Brush.Color := clSuitePrimary;
+  I := (X0+X1) div 2;
+  CV.Rectangle(I-30,Y-50,I+30,Y-12);
+  CV.Brush.Color := clSuiteCard;
+  CV.TextOut(I-25,Y-74,SuiteTr('Massa (kg)'));
+  CV.Pen.Color := clSuiteDanger;
+  CV.Line(I,Y-12,I,Y+42); CV.Line(I,Y+42,I-6,Y+34); CV.Line(I,Y+42,I+6,Y+34);
+end;
+
+procedure TMultiPhysicsForm.AxisFrictionClick(Sender: TObject);
+var I: Integer;
+begin
+  for I := 0 to High(FInputs) do
+    if FInputs[I].Key='axis_friction_n' then
+    begin TEdit(FInputs[I].Control).Text := '5'; Break; end;
+end;
+
+procedure TMultiPhysicsForm.AxisMotorExampleClick(Sender: TObject);
+var I: Integer; L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    AxisReferenceInputs(L);
+    for I := L.Count-1 downto 0 do
+      if not (L.Names[I]='axis_motor_inertia') and not (L.Names[I]='axis_holding_nm') and
+        not (L.Names[I]='axis_steps_turn') and not (L.Names[I]='axis_no_load_mm_s') and not (L.Names[I]='axis_curve') then L.Delete(I);
+    ApplyInputs(L);
+    AxisInputChange(nil);
+  finally L.Free; end;
 end;
 
 function TMultiPhysicsForm.AxisProblem(Stage: Integer): string;
@@ -1650,21 +1784,25 @@ end;
 
 procedure TMultiPhysicsForm.AxisCalc;
 var L: TStringList; C: TAIAxisConfig; M, Candidate: TAIAxisCommand;
-  Trial: TAIAxisResult; Key, Txt: string; I: Integer; Margin, Available: Double;
+  Trial: TAIAxisResult; Key, Txt, Conclusion: string; I: Integer; Margin, Available: Double;
 begin
   Chart.Clear;
   AxisTryButton.Visible := False;
   AxisChosenSpeedMS := 0;
+  LbAxisConclusion.Caption := ''; LbAxisResult.Caption := '';
+  AxisEventButton.Enabled := False; AxisKeepButton.Enabled := False;
   L := TStringList.Create;
   try
     CollectInputs(L);
     if not ReadAxisInputs(L, 3, C, M, Key) then
-    begin LbAxisResult.Caption := AxisProblem(3); Exit; end;
+    begin LbAxisConclusion.Caption := AxisProblem(3); LbAxisConclusion.Font.Color := clSuiteDanger; SetStatus(LbAxisConclusion.Caption); Exit; end;
     AxisResult := RunMotionAxis(C, M);
     AxisChart.SetResult(AxisResult);
     if not AxisResult.Valid then
     begin
-      LbAxisResult.Caption := SuiteTr('Simulacao inconclusiva') + ': ' + SuiteTr(AxisResult.ErrorText);
+      LbAxisConclusion.Caption := SuiteTr('Simulacao inconclusiva'); LbAxisConclusion.Font.Color := clSuiteDanger;
+      LbAxisResult.Caption := SuiteTr(AxisResult.ErrorText);
+      SetStatus(LbAxisConclusion.Caption);
       FResultText := '';
       Exit;
     end;
@@ -1673,6 +1811,8 @@ begin
     else if AxisResult.LimitReached then
       Txt := Format(SuiteTr('Fim de curso aos %.4f s'), [AxisResult.LimitTimeS])
     else Txt := SuiteTr('Movimento concluido sem perda de passos');
+    Conclusion := Txt;
+    LbAxisConclusion.Font.Color := clSuiteDanger;
     Margin := 1;
     for I := 0 to High(AxisResult.Samples) do
     begin
@@ -1683,11 +1823,14 @@ begin
     end;
     if not (AxisResult.Stalled or AxisResult.LimitReached or AxisResult.LoadMayFall) then
     begin
-      if Margin < 0.30 then Txt := Txt + LineEnding + SuiteTr('Atende no limite')
-      else Txt := Txt + LineEnding + SuiteTr('Atende com folga');
-      Txt := Txt + ' (' + FormatFloat('0.0',100*Margin) + '%)';
+      if Margin < 0.30 then begin Conclusion := SuiteTr('Atende no limite'); LbAxisConclusion.Font.Color := clSuiteWarning; end
+      else begin Conclusion := SuiteTr('Atende com folga'); LbAxisConclusion.Font.Color := clSuiteSuccess; end;
+      Txt := Txt + LineEnding + Conclusion + ' (' + FormatFloat('0.0',100*Margin) + '%)';
     end;
-    if C.Locked then Txt := Txt + LineEnding + SuiteTr('Eixo travado');
+    if AxisResult.Stalled or AxisResult.LimitReached or AxisResult.LoadMayFall then Conclusion := SuiteTr('Nao atende') + ': ' + Conclusion;
+    if C.Locked and AxisResult.Stalled then Conclusion := SuiteTr('Eixo travado');
+    if Length(AxisResult.Samples)>0 then
+      Txt := Txt + LineEnding + Format(SuiteTr('Posicao final real: %.3f mm de %.3f mm'),[MToMm(AxisResult.Samples[High(AxisResult.Samples)].ActualM),MToMm(M.TargetM)]);
     if AxisResult.PeakSpeedMS < M.SpeedMS*(1-1e-8) then
       Txt := Txt + LineEnding + Format(SuiteTr('Chega a %.1f de %.1f mm/s; percurso curto'),[MToMm(AxisResult.PeakSpeedMS),MToMm(M.SpeedMS)]);
     Txt := Txt + LineEnding + SuiteTr('ESTIMATIVA') + LineEnding +
@@ -1706,7 +1849,11 @@ begin
         AxisTryButton.Visible := True;
       end;
     end;
+    LbAxisConclusion.Caption := Conclusion;
     LbAxisResult.Caption := Txt;
+    AxisEventButton.Enabled := AxisResult.Stalled or AxisResult.LimitReached;
+    AxisKeepButton.Enabled := True;
+    SetStatus(Conclusion);
     SetTestResult(Txt);
     SetBadge(SuiteTr('Eixo virtual') + ': ' + SuiteTr('ESTIMATIVA'), clSuiteWarning);
   finally L.Free; end;
@@ -2071,6 +2218,7 @@ begin
   AxisTranslate;
   AxisChart.Invalidate;
   if FKind = tkNone then Exit;
+  AxisRefreshInputs;
   if (FKind = tkVirtualAxis) and (FStep = tsAxisResult) then AxisCalc;
   for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(FKind, S));
   LbKind.Caption := SuiteTr(TEST_INFO[FKind].Title) + LineEnding + SuiteTr(TEST_INFO[FKind].Description);
@@ -2458,7 +2606,9 @@ begin
   Station.Center.Visible := FKind = tkBoard;
   View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
   AxisChart.Visible := S = tsAxisResult;
-  Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible;
+  AxisSketch.Visible := S = tsAxisLoad;
+  Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible and not AxisSketch.Visible;
+  if FKind = tkVirtualAxis then AxisRefreshInputs;
   ViewBar.Visible := View.Visible;
   if S <> tsMotorRun then RuntimeTimer.Enabled := False;
   if S <> tsBoardRun then Station.Pause;

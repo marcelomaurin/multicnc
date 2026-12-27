@@ -23,6 +23,10 @@ begin
     Check(Abs(C.ScrewLeadM - 0.008) < 1e-12, 'lead converted to SI');
     Check(Abs(M.SpeedMS - 0.1) < 1e-12, 'speed converted to SI');
     Check(Abs(M.DtS - 0.001) < 1e-12, 'interval converted to SI');
+    Check(Abs(AxisTravelTime(M)-1.1)<1e-12, 'trapezoid duration 1.1 s');
+    M.TargetM := M.StartM+0.001;
+    Check(Abs(AxisTravelTime(M)-2*Sqrt(0.001/M.AccelMS2))<1e-12, 'triangular duration');
+    Check(ReadAxisInputs(L, 3, C, M, Problem), 'restore reference');
     R := RunMotionAxis(C, M);
     Check(R.Valid and R.Stalled, 'reference stalls');
     Check(Abs(R.StallTimeS - 0.0586) < 0.000293, 'stall within 0.5 percent');
