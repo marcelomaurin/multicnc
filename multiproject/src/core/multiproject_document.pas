@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aidocversions, aiapprovallog, aisha256, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aidocversions, aiapprovallog, aitasksheet, aisha256, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang, multiproject_survey;
 
 const
@@ -93,6 +93,8 @@ type
     Level: Integer;
     { objeto JSON lido do arquivo: preserva campos que esta versao nao conhece }
     Raw: TJSONObject;
+    { ficha detalhada (MA09): as 14 partes, menos os valores de TechItems e FuncSpec }
+    Sheet: TAITaskSheet;
     constructor Create;
     destructor Destroy; override;
     procedure AddTechItem(const AKey, AValue, AUnit: string);
@@ -418,6 +420,7 @@ end;
 constructor TPJTask.Create;
 begin
   inherited Create;
+  Sheet := TAITaskSheet.Create;
   Artifact.Status := 'none'; Artifact.Size := -1; Artifact.MTime := -1;
   Kind := tkGeneral;
   Process := prNone;
@@ -435,6 +438,7 @@ end;
 
 destructor TPJTask.Destroy;
 begin
+  Sheet.Free;
   Raw.Free;
   inherited Destroy;
 end;

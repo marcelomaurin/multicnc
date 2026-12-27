@@ -160,7 +160,12 @@ begin
   Spec.Add('text', T.TechText);
   O.Add('tech_spec', Spec);
   O.Add('func_spec', CriteriaToJSON(T.FuncSpec));
+  if not T.Sheet.Empty or (T.Sheet.WrittenAt > 0) then O.Add('sheet', T.Sheet.ToJSON);
   O.Add('notes', T.Notes);
+  { a ficha e sempre regravada inteira: texto apagado nao volta pela copia do
+    arquivo lido }
+  if (T.Raw <> nil) and (T.Raw.IndexOfName('sheet') >= 0) then
+    if O.IndexOfName('sheet') < 0 then T.Raw.Delete('sheet') else T.Raw.Items[T.Raw.IndexOfName('sheet')] := TJSONNull.Create;
   Result := AIJSONMergeKnown(T.Raw, O);
 end;
 
@@ -441,6 +446,9 @@ begin
       Result.TechText := AIJSONStr(Spec, 'text');
     end;
     Result.FuncSpec := CriteriaFromJSON(AIJSONArr(O, 'func_spec'), Result.Id);
+    Spec := AIJSONObj(O, 'sheet');
+    if Spec <> nil then
+      try Result.Sheet.LoadJSON(Spec); except on E: EAIJSONFormat do raise EPJFormat.Create(Result.Id + ': ' + E.Message); end;
     Spec := AIJSONObj(O, 'artifact');
     if Spec <> nil then
     begin
