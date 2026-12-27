@@ -410,3 +410,7 @@ Ao distribuir ou instanciar um modelo, resultados, aprovações e arquivos de en
 ## Idiomas
 
 `src/core/multiproject_lang.pas`: `PJT(texto)` traduz o texto do código e `PJTMsg(mensagem)` traduz mensagens prontas (da biblioteca ou gravadas no projeto) pelo modelo em `PJ_MESSAGES`. O aplicativo liga `PJTranslator` à tabela da suíte; nos testes de console ele fica vazio e tudo sai em português. O que é gravado no `.mproj`, usado em comparação ou enviado à IA nunca passa por `PJT`. Texto novo entra em `src/app/multiproject_i18n.txt`. Ao trocar o idioma, `LangChange` refaz listas e desenhos e devolve o que estava digitado; `ReflowPage` aumenta o rótulo que não coube e desce o resto da página.
+
+## Perguntas à IA
+
+`src/app/multiproject_ask.pas`: toda pergunta à IA passa por `TPJAsker`, que roda `TPJAskWork` em segundo plano (`TAIBackgroundAsk`, da CHATGPT). O trabalho recebe cópia do pedido, da configuração e do projeto em JSON, e confere a resposta com uma função pura (`PJCheck...`). A outra linha nunca lê `TPJProject` nem a tela. O fim chega em `TPJAskEnd`, na linha principal, onde a resposta é conferida de novo contra o projeto atual. `TPJAskPanel` mostra espera, falha ou resposta pronta. Trocar de projeto chama `DropAsk`.

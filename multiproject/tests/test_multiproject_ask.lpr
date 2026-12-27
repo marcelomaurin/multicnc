@@ -1,0 +1,378 @@
+program test_multiproject_ask;
+
+{ MA01: a IA responde sem travar a janela, contra o servidor simulado.
+  Uso: xvfb-run -a python3 tests/fake_llm_server.py tests/test_multiproject_ask [--shot prefixo]
+  Mede o atraso de um temporizador durante a espera, cancela, troca de projeto,
+  provoca cada falha da tabela e fecha o programa no meio de um pedido. }
+
+{$mode objfpc}{$H+}{$codepage utf8}
+
+uses
+  {$IFDEF UNIX}cthreads,{$ENDIF}
+  Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
+  multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_main, multiproject_dpi,
+  multiproject_ask, multiproject_analystdlg, multiproject_feasibilitydlg;
+
+type
+  { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
+  THeart = class
+    Last: QWord;
+    Worst: Integer;
+    procedure Beat(Sender: TObject);
+    function Yes(const ATitle, AText: string): Boolean;
+    procedure OnException(Sender: TObject; E: Exception);
+  end;
+
+  TScript = class
+    Step: Integer;
+    Mark: QWord;
+    Finished: Boolean;
+    procedure Analyst(Sender: TObject);
+    procedure Feasibility(Sender: TObject);
+    procedure Advice(Sender: TObject);
+  end;
+
+const
+  SECRET = 'chave-secreta-123';
+
+var
+  Passed, Failed: Integer;
+  F: TMultiProjectForm;
+  Heart: THeart;
+  Beater: TTimer;
+  ShotPrefix, Port, Config: string;
+
+procedure Check(Cond: Boolean; const What: string);
+begin
+  if Cond then Inc(Passed) else begin Inc(Failed); Writeln('FALHOU: ', What); end;
+end;
+
+procedure THeart.Beat(Sender: TObject);
+var T: QWord;
+begin
+  T := GetTickCount64;
+  if (Last <> 0) and (T - Last > Worst) then Worst := T - Last;
+  Last := T;
+end;
+
+function THeart.Yes(const ATitle, AText: string): Boolean;
+begin
+  Result := Pos(SECRET, AText) = 0;
+end;
+
+procedure THeart.OnException(Sender: TObject; E: Exception);
+begin
+  Writeln('EXCECAO NA TELA: ', E.ClassName, ': ', E.Message);
+  Halt(2);
+end;
+
+procedure Pump(Ms: Integer);
+var T: QWord;
+begin
+  T := GetTickCount64;
+  repeat Application.ProcessMessages; Sleep(2); until GetTickCount64 - T >= Ms;
+end;
+
+procedure Shot(const AName: string);
+var Output: string;
+begin
+  if ShotPrefix = '' then Exit;
+  Pump(60);
+  RunCommand('import', ['-window', 'root', ShotPrefix + AName + '.png'], Output);
+end;
+
+procedure Use(const AModel: string; ATimeout: Integer = 20000; const APort: string = '');
+var Ini: TIniFile; P: string;
+begin
+  if APort = '' then P := Port else P := APort;
+  DeleteFile(Config);
+  if AModel = '' then Exit;
+  Ini := TIniFile.Create(Config);
+  try
+    Ini.WriteString('LLM', 'Provider', 'OpenAI-compatible');
+    Ini.WriteString('LLM', 'Model', AModel);
+    Ini.WriteString('LLM', 'Token', SECRET);
+    Ini.WriteString('LLM', 'URL', 'http://127.0.0.1:' + P + '/v1/chat/completions');
+    Ini.WriteInteger('LLM', 'Timeout', ATimeout);
+  finally
+    Ini.Free;
+  end;
+end;
+
+function WaitIdle(Ms: Integer): Boolean;
+var T: QWord;
+begin
+  T := GetTickCount64;
+  while F.Asker.Busy and (GetTickCount64 - T < Ms) do Pump(20);
+  Result := not F.Asker.Busy;
+end;
+
+procedure TestTexts;
+begin
+  Check(PJWaitText(300, 'Lendo', False) = '•  •  •', 'ate 1 s, os pontos');
+  Check(PJWaitText(2000, 'Lendo', False) = 'Lendo', 'ate 5 s, so a frase');
+  Check(PJWaitText(12000, 'Lendo', False) = 'Lendo  (12 s)', 'depois de 5 s, o tempo');
+  Check(Pos('incompleta', PJWaitText(8000, 'Lendo', True)) > 0, 'segunda tentativa');
+  Check(Pos('demorando', PJWaitText(46000, 'Lendo', False)) > 0, 'depois de 45 s');
+  Check(PJClassifyAsk('HTTP 401: x') = afKey, '401'); Check(PJClassifyAsk('HTTP 403: x') = afKey, '403');
+  Check(PJClassifyAsk('HTTP 429: x') = afLimit, '429'); Check(PJClassifyAsk('HTTP 500: x') = afOther, '500');
+  Check(PJClassifyAsk('Erro HTTP na requisicao AI: Connect to x:1 failed.') = afNetwork, 'rede');
+  Check(PJClassifyAsk('Erro HTTP na requisicao AI: Host name resolution failed') = afNetwork, 'endereco errado');
+end;
+
+procedure TestFluent;
+var I, N: Integer; T: QWord;
+begin
+  F.LoadExample;
+  N := F.Doc.Count;
+  Use('lento10');
+  Pump(100);
+  F.SideAIButton.Click;
+  Check(F.Asker.Busy and F.AskPanel.Visible and (F.AskPanel.Text = '•  •  •'), 'os pontos aparecem na hora: ' + F.AskPanel.Text);
+  Check(not F.SideAIButton.Enabled and not F.SideNowButton.Enabled and (F.SideAIButton.Hint = 'Aguardando a resposta'), 'o que usa a IA fica apagado, com o motivo');
+  Heart.Last := 0; Heart.Worst := 0; Beater.Enabled := True;
+  T := GetTickCount64;
+  for I := 1 to 8 do
+  begin
+    { um gesto de cada vez, como a pessoa faz }
+    F.ShowView(I mod 4); Pump(50);
+    F.ShowStep(1 + I mod 4); Pump(50);
+    F.SelectTask('T-0005'); Pump(50);
+    F.Repaint; Pump(50);
+  end;
+  Pump(400);
+  Check(F.AskPanel.Text = 'Montando as tarefas', 'uma frase verdadeira: ' + F.AskPanel.Text);
+  Check(not F.AskPanel.Button(0).Visible, 'sem Cancelar no comeco');
+  F.InsertClickForTest;
+  Check(F.Doc.Count = N + 1, 'editar a mao continua livre');
+  while GetTickCount64 - T < 6300 do Pump(50);
+  Check(Pos('Montando as tarefas  (6 s)', F.AskPanel.Text) = 1, 'com o tempo: ' + F.AskPanel.Text);
+  Check(F.AskPanel.Button(0).Visible and (F.AskPanel.Button(0).Caption = 'Cancelar'), 'Cancelar depois de 5 s');
+  Shot('espera');
+  F.ShowStep(4);
+  F.ActiveControl := nil;
+  Check(WaitIdle(9000), 'a resposta chega');
+  Pump(100);
+  Beater.Enabled := False;
+  Check(Heart.Worst <= 200, Format('a janela nunca parou mais de 200 ms durante 10 s: %d ms', [Heart.Worst]));
+  Check(F.Doc.Count = N + 3, Format('duas tarefas sugeridas entram: %d', [F.Doc.Count - N - 1]));
+  Check(not F.AskPanel.Visible and F.SideAIButton.Enabled, 'a faixa some e os botoes voltam');
+  Writeln(Format('  maior parada da janela: %d ms', [Heart.Worst]));
+end;
+
+procedure TestCancelAndSwitch;
+var N: Integer; T: QWord;
+begin
+  F.LoadExample; N := F.Doc.Count;
+  Use('lento10');
+  F.SideAIButton.Click;
+  Pump(5300);
+  T := GetTickCount64;
+  F.AskPanel.Button(0).Click;
+  Check((GetTickCount64 - T < 500) and not F.Asker.Busy and F.SideAIButton.Enabled, 'Cancelar libera na hora');
+  Check(F.AskPanel.Text = 'Envio cancelado.', 'linha cinza: ' + F.AskPanel.Text);
+  { projeto trocado com pedido no ar }
+  Use('lento2');
+  F.SideAIButton.Click; Pump(200);
+  F.NewProject;
+  Check(not F.Asker.Busy and not F.AskPanel.Visible, 'trocar de projeto cancela');
+  Pump(2600);
+  Check((F.Doc.Count = 0) and (F.AskPanel.Mode = pmHidden), 'resposta atrasada nao aparece no projeto seguinte');
+  F.LoadExample;
+  Pump(3000);
+  Check(F.Doc.Count = N, 'nem a cancelada');
+  { digitando na pagina da tarefa: espera o clique }
+  Use('bom');
+  F.SelectTask('T-0002'); F.ShowStep(PAGE_TASK); F.TName.Text := 'Nome em curso';
+  F.SideAIButton.Click;
+  Check(WaitIdle(5000), 'resposta com a pagina aberta'); Pump(50);
+  Check((F.TName.Text = 'Nome em curso') and (F.Doc.Count = N) and (F.AskPanel.Mode = pmReady), 'nao apaga o que esta sendo escrito');
+  Shot('pronta');
+  F.AskPanel.Button(0).Click; Pump(50);
+  Check((F.Doc.Count = N + 2) and not F.AskPanel.Visible, 'Ver as sugestoes traz as tarefas');
+end;
+
+procedure Fault(const AModel, AText, AButton0, AButton1, AName: string; ATimeout: Integer = 20000; const APort: string = '');
+var N: Integer;
+begin
+  F.LoadExample; N := F.Doc.Count;
+  Use(AModel, ATimeout, APort);
+  F.SideAIButton.Click;
+  Check(WaitIdle(15000), AName + ': terminou'); Pump(50);
+  Check((F.AskPanel.Mode = pmFailed) and (Pos(AText, F.AskPanel.Text) = 1), AName + ': ' + F.AskPanel.Text);
+  Check(Pos('Nada mudou no projeto.', F.AskPanel.Text) > 0, AName + ' diz que nada se perdeu');
+  Check((F.AskPanel.Button(0).Visible = (AButton0 <> '')) and ((AButton0 = '') or (F.AskPanel.Button(0).Caption = AButton0)), AName + ': botao ' + AButton0);
+  Check((F.AskPanel.Button(1).Visible = (AButton1 <> '')) and ((AButton1 = '') or (F.AskPanel.Button(1).Caption = AButton1)), AName + ': botao ' + AButton1);
+  Check(Pos(SECRET, F.AskPanel.Detail) = 0, AName + ': a chave nao aparece no detalhe: ' + F.AskPanel.Detail);
+  Check(F.AskPanel.WantedHeight <= F.AskPanel.Height, AName + ': o texto cabe na faixa');
+  Check((F.Doc.Count = N) and F.SideAIButton.Enabled, AName + ': projeto igual e botoes livres');
+  Shot('falha_' + AName);
+end;
+
+procedure TestFaults;
+begin
+  Fault('', 'Nenhuma IA configurada ainda.', '', 'Configurar', 'sem_config');
+  Fault('bom', 'Não consegui falar com a IA em 127.0.0.1:1.', 'Tentar de novo', 'Conferir a configuração', 'rede', 20000, '1');
+  Fault('erro401', 'A chave da IA foi recusada.', '', 'Conferir a chave', 'chave');
+  Check(Pos('401', F.AskPanel.Detail) > 0, 'o detalhe tecnico guarda o codigo: ' + F.AskPanel.Detail);
+  Fault('erro429', 'A IA pediu para esperar um pouco.', 'Tentar de novo', '', 'limite');
+  Fault('mudo', 'A IA não respondeu em 2 segundos.', 'Tentar de novo', '', 'tempo', 1000);
+  Fault('erro500', 'A IA devolveu um erro.', 'Tentar de novo', '', 'servidor');
+  Fault('ruim', 'A IA respondeu, mas não de um jeito que eu consiga usar.', 'Tentar de novo', '', 'contrato');
+  { tentar de novo, agora com a IA boa }
+  Use('bom');
+  F.AskPanel.Button(0).Click;
+  Check(WaitIdle(5000), 'tentou de novo'); Pump(50);
+  Check((F.AskPanel.Mode = pmReady) or (F.Doc.Count = 19), 'tentar de novo funciona');
+end;
+
+procedure TScript.Analyst(Sender: TObject);
+var D: TPJAnalystDialog;
+begin
+  D := F.AnalystDialog;
+  if D = nil then Exit;
+  case Step of
+    0: begin
+         Use('lento2');
+         D.Input.Text := 'Quero um suporte de celular';
+         D.SendButton.Click;
+         Check((Trim(D.Input.Text) = '') and (Pos('Você: Quero um suporte', D.Transcript.Text) > 0), 'a fala entra na conversa na hora');
+         Check(not D.SendButton.Enabled and D.Input.Enabled, 'so o envio fica apagado');
+         D.Input.Text := 'E tem mais uma coisa';
+         Shot('analista_espera');
+         Inc(Step);
+       end;
+    1: if not F.Asker.Busy then
+       begin
+         Check((F.Doc.Conversation.Count = 2) and (Pos('Qual a altura', D.Transcript.Text) > 0), 'resposta na conversa');
+         Check(D.Input.Text = 'E tem mais uma coisa', 'a proxima mensagem, digitada na espera, fica');
+         Use('erro429');
+         D.SendButton.Click;
+         Inc(Step);
+       end;
+    2: if not F.Asker.Busy then
+       begin
+         Check((D.AskPanel.Mode = pmFailed) and (Pos('Sua mensagem está guardada.', D.AskPanel.Text) > 0), 'falha na conversa: ' + D.AskPanel.Text);
+         Check((D.Input.Text = 'E tem mais uma coisa') and (F.Doc.Conversation.Count = 2) and D.SendButton.Enabled, 'o texto volta ao campo');
+         Shot('analista_falha');
+         Use('lento10');
+         D.AskPanel.Button(0).Click;       { tentar de novo }
+         Check(F.Asker.Busy, 'tentar de novo envia outra vez');
+         Mark := GetTickCount64;
+         Inc(Step);
+       end;
+    3: if GetTickCount64 - Mark > 5400 then
+       begin
+         D.AskPanel.Button(0).Click;       { cancelar }
+         Check(not F.Asker.Busy and (D.Input.Text = 'E tem mais uma coisa') and D.SendButton.Enabled, 'cancelar devolve o texto inteiro');
+         Check(D.AskPanel.Text = 'Envio cancelado.', 'diz que cancelou: ' + D.AskPanel.Text);
+         D.SendButton.Click;               { deixa um pedido no ar e fecha }
+         Finished := True;
+         TTimer(Sender).Enabled := False;
+         D.CloseButton.Click;
+       end;
+  end;
+end;
+
+procedure TScript.Feasibility(Sender: TObject);
+var D: TPJFeasibilityDialog;
+begin
+  D := F.FeasibilityDialog;
+  if D = nil then Exit;
+  case Step of
+    0: begin Use('lento1'); D.AIButton.Click; Check(not D.AIButton.Enabled, 'pedido do rascunho'); D.Reasons.Text := 'escrito na espera'; Inc(Step); end;
+    1: if not F.Asker.Busy then
+       begin
+         Check((D.Reasons.Text = 'escrito na espera') and (D.AskPanel.Mode = pmReady), 'rascunho nao apaga o que foi escrito: ' + D.AskPanel.Text);
+         Shot('viabilidade_pronta');
+         D.AskPanel.Button(0).Click;
+         Check((Trim(D.Reasons.Text) = 'Existe pronto') and (D.AcceptedBy.Text = '') and D.AIButton.Enabled, 'usar o rascunho');
+         Finished := True;
+         TTimer(Sender).Enabled := False;
+         D.CancelButton.Click;
+       end;
+  end;
+end;
+
+procedure TScript.Advice(Sender: TObject);
+var D: TCustomForm; I: Integer;
+begin
+  D := Screen.ActiveCustomForm;
+  if (D = nil) or (D = F) then Exit;
+  for I := 0 to D.ComponentCount - 1 do
+    if D.Components[I] is TMemo then
+      Check(Pos('Comece pela peca', TMemo(D.Components[I]).Text) > 0, 'orientacao da IA na janela');
+  Finished := True;
+  TTimer(Sender).Enabled := False;
+  D.ModalResult := mrCancel;
+end;
+
+procedure TestDialogs;
+var S: TScript; T: TTimer;
+begin
+  S := TScript.Create; T := TTimer.Create(nil); T.Interval := 60;
+  try
+    F.NewProject(pmAssisted); F.ShowStep(0); Pump(50);
+    T.OnTimer := @S.Analyst; T.Enabled := True;
+    F.AnalystClick(nil);
+    Check(S.Finished, 'conversa ate o fim');
+    Check(not F.Asker.Busy, 'fechar a conversa cancela o pedido');
+    F.OShort.Text := 'Suporte de celular'; F.ObjectiveApplyForTest;
+    S.Step := 0; S.Finished := False;
+    T.OnTimer := @S.Feasibility; T.Enabled := True;
+    F.FeasibilityClick(nil);
+    Check(S.Finished, 'viabilidade ate o fim');
+    F.LoadExample; Use('bom');
+    F.SideNowButton.Click;
+    Check(WaitIdle(5000), 'orientacao chegou'); Pump(50);
+    Check((F.AskPanel.Mode = pmReady) and (Screen.ActiveCustomForm = F), 'nenhuma janela abre sozinha');
+    S.Finished := False; T.OnTimer := @S.Advice; T.Enabled := True;
+    F.AskPanel.Button(0).Click;
+    Check(S.Finished, 'ver a orientacao');
+  finally
+    T.Free; S.Free;
+  end;
+end;
+
+procedure TestLanguage;
+begin
+  F.LoadExample; Use('erro401');
+  F.SideAIButton.Click; WaitIdle(5000); Pump(50);
+  SuiteSetLang(slDeDE, False); F.AskPanel.Relabel;
+  Check((Pos('Schlüssel', F.AskPanel.Text) > 0) and (Pos('chave', F.AskPanel.Text) = 0), 'a falha acompanha o idioma: ' + F.AskPanel.Text);
+  SuiteSetLang(slPtBR, False); F.AskPanel.Relabel;
+end;
+
+var I: Integer; T: QWord;
+begin
+  Passed := 0; Failed := 0; ShotPrefix := '';
+  for I := 1 to ParamCount - 1 do if ParamStr(I) = '--shot' then ShotPrefix := ParamStr(I + 1);
+  Port := GetEnvironmentVariable('MP_FAKE_LLM'); Config := GetEnvironmentVariable('MULTIPROJECT_AI_CONFIG');
+  if (Port = '') or (Config = '') then begin Writeln('FAIL: rode com tests/fake_llm_server.py'); Halt(1); end;
+  SuiteSetLang(slPtBR, False);
+  Heart := THeart.Create;
+  Application.Initialize;
+  Application.OnException := @Heart.OnException;
+  Application.CreateForm(TMultiProjectForm, F);
+  F.OnConsent := @Heart.Yes;
+  F.SetBounds(0, 0, PJPx(1360), PJPx(820));
+  F.Show; Pump(100);
+  Beater := TTimer.Create(nil); Beater.Enabled := False; Beater.Interval := 25; Beater.OnTimer := @Heart.Beat;
+  TestTexts;
+  TestFluent;
+  TestCancelAndSwitch;
+  TestFaults;
+  TestDialogs;
+  TestLanguage;
+  { fechar no meio de um pedido }
+  F.LoadExample; Use('lento10');
+  F.SideAIButton.Click; Pump(300);
+  F.Doc.Modified := False;
+  T := GetTickCount64;
+  F.Close; Pump(50);
+  FreeAndNil(F);
+  Check(GetTickCount64 - T < 3000, Format('fechar no meio espera pouco: %d ms', [GetTickCount64 - T]));
+  Beater.Free; Heart.Free;
+  if Failed = 0 then Writeln(Format('PASS: %d checks (espera sem travar, cancelar, trocar de projeto, falhas, conversa, viabilidade, fechar)', [Passed]))
+  else begin Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed])); Halt(1); end;
+end.

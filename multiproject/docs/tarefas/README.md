@@ -85,7 +85,7 @@ lazbuild --ws=nogui multiproject/tests/test_multiproject_ai_http.lpi
 python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ai_http
 ```
 
-Referência depois da MA00 (27/12/2026), no Linux: tela 187 verificações, regras na tela 34, ferramentas (`test_multiproject_toolctx`) 7, estados 132, núcleo 112, custos 154, grafo 88, vínculos 86, recursos 116, regras 145, cronograma 82, IA 24. Com a tradução, entrou `test_multiproject_i18n`, 313. Nenhum desses números pode cair. **Texto novo:** passa por `PJT`, entra em `src/app/multiproject_i18n.txt` nos 11 idiomas e a unidade é gerada de novo. Para testar a escala de 150%, use `-s '-screen 0 2100x1400x24 -dpi 144'`.
+Referência depois da MA00 (27/12/2026), no Linux: tela 187 verificações, regras na tela 34, ferramentas (`test_multiproject_toolctx`) 7, estados 132, núcleo 112, custos 154, grafo 88, vínculos 86, recursos 116, regras 145, cronograma 82, IA 24. Com a tradução, entrou `test_multiproject_i18n`, hoje 357; com a MA01, `test_multiproject_ask`, 110 (rode com `python3 tests/fake_llm_server.py tests/test_multiproject_ask`). Nenhum desses números pode cair. **Texto novo:** passa por `PJT`, entra em `src/app/multiproject_i18n.txt` nos 11 idiomas e a unidade é gerada de novo. Para testar a escala de 150%, use `-s '-screen 0 2100x1400x24 -dpi 144'`.
 
 ## Como testar a experiência
 

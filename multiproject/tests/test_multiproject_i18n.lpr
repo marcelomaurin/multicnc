@@ -20,7 +20,7 @@ uses
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analystdlg,
-  multiproject_aidlg, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
+  multiproject_aidlg, multiproject_ask, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -30,9 +30,9 @@ const
     '- %s [local]', '[local]', 'Total %s');
   { a palavra e a mesma nos dois idiomas; o espanhol fica no limite abaixo }
   SAME_WORDS: array[0..12] of string = ('en=Manual', 'en=Material', 'de=Material', 'de=Autor',
-    'it=Tipo', 'it=Nome', 'it=E-mail', 'it=IA', 'it=IA %s', 'it=--- IA (%s / %s) ---', 'it=&IA',
+    'it=Tipo', 'it=Nome', 'it=E-mail', 'it=IA', 'it=IA %s', 'it=--- IA (%s) ---', 'it=&IA',
     'it=Analista', 'fr=IA');
-  SAME_WORDS_FR: array[0..3] of string = ('fr=IA %s', 'fr=--- IA (%s / %s) ---', 'fr=&IA', 'fr=ou');
+  SAME_WORDS_FR: array[0..3] of string = ('fr=IA %s', 'fr=--- IA (%s) ---', 'fr=&IA', 'fr=ou');
   ES_SAME_MAX = 100;      { palavras espanholas iguais as portuguesas (Estado, Recursos, Aplicar...) }
 
 type
@@ -360,7 +360,7 @@ begin
     CheckText(Pth, TSuiteButton(C).Caption);
     if C.IsVisible and (TSuiteButton(C).Caption <> '') then
     begin
-      Icon := F.ButtonShowsIcon(TSuiteButton(C)) or (GetParentForm(C) <> F);
+      Icon := (F.ButtonShowsIcon(TSuiteButton(C)) or (GetParentForm(C) <> F)) and not (C.Parent is TPJAskPanel);
       Need := PJButtonNeeds(TSuiteButton(C), Icon);
       if C.Width < 90 then Dec(Need, 10);
       if Need > C.Width then
@@ -420,6 +420,8 @@ begin
   begin CheckText(Where + ' equipe', F.Team.Row(I).Title); CheckText(Where + ' equipe', F.Team.Row(I).Subtitle); end;
 end;
 
+procedure ScanAsk(const Where: string; P: TPJAskPanel; const AKept: string); forward;
+
 procedure ScanWindow;
 var N, I: Integer;
 begin
@@ -432,6 +434,7 @@ begin
     ScanDrawn('etapa ' + IntToStr(N + 1));
     if (SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA]) then Shot(Format('%s_etapa%d', [LangName, N + 1]));
   end;
+  ScanAsk('janela', F.AskPanel, 'Nada mudou no projeto.');
   for I := 0 to F.ComponentCount - 1 do
     if F.Components[I] is TMenu then ScanMenu('janela', TMenu(F.Components[I]).Items);
 end;
@@ -441,6 +444,31 @@ begin
   Result := '';
 end;
 
+{ a faixa da IA, em cada falha e na espera, com o texto inteiro }
+procedure ScanAsk(const Where: string; P: TPJAskPanel; const AKept: string);
+var A: TPJAskFault;
+
+  procedure One(const What: string);
+  begin
+    Application.ProcessMessages;
+    CheckText(Where, P.Text);
+    ScanControl(Where + ' ' + What, P);
+    if P.WantedHeight > P.Height then
+      Check(False, Format('%s, %s: a faixa corta o texto (%d em %d): %s', [LangName, Where, P.WantedHeight, P.Height, P.Text]));
+  end;
+
+begin
+  for A := Succ(afNone) to High(A) do
+  begin P.Failed(A, 'generativelanguage.googleapis.com', '~', AKept, 120); One('falha'); end;
+  P.Ready(PJT('O rascunho da IA chegou. Usar apaga o que você escreveu.'), PJT('Usar o rascunho')); One('pronta');
+  P.Ready(PJT('As tarefas propostas pela IA chegaram.'), PJT('Ver as sugestões')); One('pronta');
+  P.Note('Envio cancelado.'); One('nota');
+  P.Clear;
+  Check(LeftOver(PJWaitText(46000, PJT('Lendo a sua resposta'), False)) + LeftOver(PJWaitText(6000, PJT('Montando as tarefas'), False)) +
+    LeftOver(PJWaitText(6000, PJT('Lendo o andamento das tarefas'), False)) + LeftOver(PJWaitText(6000, PJT('Lendo o objetivo e os limites'), False)) +
+    LeftOver(PJWaitText(6000, '', True)) = '', LangName + ' frases de espera');
+end;
+
 procedure TPeek.Tick(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
@@ -448,6 +476,10 @@ begin
   if Seen or (D = nil) or (D = F) then Exit;
   Seen := True;
   ScanControl('dialogo ' + Name, D);
+  if D is TPJAnalystDialog then ScanAsk('conversa', TPJAnalystDialog(D).AskPanel, 'Sua mensagem está guardada.');
+  if D is TPJFeasibilityDialog then
+    Check(D.Height <= PJPx(730), Format('a janela da viabilidade cabe em 768: %d', [D.Height]));
+  if D is TPJFeasibilityDialog then ScanAsk('viabilidade', TPJFeasibilityDialog(D).AskPanel, 'O que você escreveu continua aqui.');
   if ShotPrefix <> '' then
     if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then
     begin

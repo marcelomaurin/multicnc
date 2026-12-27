@@ -49,3 +49,7 @@ jobs:
         run: |
           lazbuild -q --ws=nogui multiproject/tests/test_multiproject_ai_http.lpi
           python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ai_http
+      - name: Espera, cancelamento e falhas da IA na janela
+        run: |
+          lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_ask.lpi
+          xvfb-run -a python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ask

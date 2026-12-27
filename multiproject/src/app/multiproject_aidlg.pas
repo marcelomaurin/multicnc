@@ -5,10 +5,6 @@ unit multiproject_aidlg;
   - PJConfigureAI: provedor, endereco, modelo, chave e tempo limite, com botao
     de teste; grava em <AppData>/MultiProject/chatgpt.ini pelo proprio
     componente (SaveConfigToAppData). A chave fica nesse arquivo local.
-  - PJCreateLLM: carrega a configuracao (MULTIPROJECT_AI_CONFIG, MultiProject
-    ou ChatGPT, nessa ordem); sem nenhuma, abre a tela de configuracao.
-  - PJAskChecked: pergunta e confere a resposta; se o verificador recusar, pede
-    a IA para corrigir (ate 2 novas tentativas), mandando o motivo da recusa.
   - PJShowAdvice: mostra a orientacao da IA e pergunta o que aplicar. }
 
 {$mode objfpc}{$H+}
@@ -17,21 +13,14 @@ interface
 
 uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, Dialogs, ExtCtrls, aiunifiedllm, aillmproviders, multiproject_lang;
 
-type
-  { devolve True quando a resposta passa no verificador; Reason diz por que nao }
-  TPJAnswerCheck = function(const Text: string; out Reason: string): Boolean of object;
-
 function PJConfigureAI(AOwner: TComponent): Boolean;
-function PJCreateLLM(AOwner: TComponent; out LLM: TAIUnifiedLLM; out Why: string): Boolean;
-function PJAskChecked(LLM: TAIUnifiedLLM; const Prompt: string; Check: TPJAnswerCheck;
-  out Answer, Reason: string; out Tries: Integer): Boolean;
 { Updates/Plan: o que oferecer; devolve False se o usuario cancelar }
 function PJShowAdvice(AOwner: TComponent; const Title, Text: string; HasUpdates, HasPlan: Boolean;
   out ApplyUpdates, ImportPlan: Boolean): Boolean;
 
 implementation
 
-uses multiproject_ai_assist, multiproject_dpi;
+uses aibackgroundask, multiproject_dpi, multiproject_ask;
 
 const
   APP_CONFIG = 'MultiProject';
@@ -43,7 +32,10 @@ type
     FEndpoint, FModel, FToken, FTimeout: TEdit;
     FStatus: TLabel;
     FKinds: array of TAILLMProviderKind;
+    FAsk: TAIBackgroundAsk;
+    FTestButton: TButton;
     procedure TestClick(Sender: TObject);
+    procedure TestDone(Sender: TObject; AOk: Boolean; const AAnswer, AReason: string; ATries: Integer);
     function Apply(LLM: TAIUnifiedLLM): Boolean;
   public
     constructor CreateFor(AOwner: TComponent; LLM: TAIUnifiedLLM);
@@ -92,6 +84,10 @@ begin
   FStatus.WordWrap := True; FStatus.AutoSize := False;
   FStatus.Caption := PJT('A configuração e a chave ficam no seu computador, na pasta de configuração do MultiProject.');
   B := TButton.Create(Self); B.Parent := Self; B.SetBounds(12, 282, 120, 32); B.Caption := PJT('Testar');
+  FTestButton := B;
+  FAsk := TAIBackgroundAsk.Create(Self);
+  FAsk.ShutdownWaitMs := 0;       { fechar a janela nao espera a rede }
+  FAsk.OnDone := @TestDone;
   B.OnClick := @TestClick;
   B := TButton.Create(Self); B.Parent := Self; B.SetBounds(300, 282, 110, 32); B.Caption := PJT('Salvar');
   B.ModalResult := mrOK; B.Default := True;
@@ -113,26 +109,29 @@ begin
 end;
 
 procedure TPJAIConfigDialog.TestClick(Sender: TObject);
-var LLM: TAIUnifiedLLM;
+var LLM: TAIUnifiedLLM; Spec: TPJAskSpec; Why: string;
 begin
   LLM := TAIUnifiedLLM.Create(nil);
   try
     if not Apply(LLM) then Exit;
-    LLM.MaxTokens := 20; LLM.Temperature := 0; LLM.Stream := False;
-    FStatus.Caption := PJT('Testando...');
-    Screen.Cursor := crHourGlass;
-    Application.ProcessMessages;
-    try
-      if LLM.Ask('Responda apenas: OK') then
-        FStatus.Caption := Format(PJT('A IA respondeu: %s'), [Copy(Trim(LLM.LastResult), 1, 80)])
-      else
-        FStatus.Caption := Format(PJT('Falhou: %s'), [LLM.LastError]);
-    finally
-      Screen.Cursor := crDefault;
-    end;
+    Spec := Default(TPJAskSpec);
+    Spec.Provider := LLM.ProviderKind; Spec.Endpoint := LLM.Endpoint; Spec.Model := LLM.Model; Spec.Token := LLM.Token;
+    Spec.Timeout := LLM.Timeout; Spec.MaxTokens := 20; Spec.MaxTries := 1; Spec.Prompt := 'Responda apenas: OK';
   finally
     LLM.Free;
   end;
+  if not FAsk.Start(TPJAskWork.Create(Spec), Why) then Exit;
+  FTestButton.Enabled := False;
+  FStatus.Caption := PJT('Testando...');
+end;
+
+procedure TPJAIConfigDialog.TestDone(Sender: TObject; AOk: Boolean; const AAnswer, AReason: string; ATries: Integer);
+var W: TPJAskWork;
+begin
+  FTestButton.Enabled := True;
+  W := FAsk.Work as TPJAskWork;
+  if AOk then FStatus.Caption := Format(PJT('A IA respondeu: %s'), [Copy(Trim(AAnswer), 1, 80)])
+  else FStatus.Caption := PJAskFaultText(W.Fault, PJAskPlace(W.Spec), W.Seconds) + LineEnding + AReason;
 end;
 
 function PJConfigureAI(AOwner: TComponent): Boolean;
@@ -154,64 +153,6 @@ begin
     end;
   finally
     LLM.Free;
-  end;
-end;
-
-function PJCreateLLM(AOwner: TComponent; out LLM: TAIUnifiedLLM; out Why: string): Boolean;
-var Config: string; Loaded: Boolean;
-begin
-  Result := False; Why := '';
-  LLM := TAIUnifiedLLM.Create(nil);
-  Config := GetEnvironmentVariable('MULTIPROJECT_AI_CONFIG');
-  if Config <> '' then Loaded := LLM.LoadFromIni(Config)
-  else
-  begin
-    Loaded := LLM.LoadConfigFromAppData(APP_CONFIG);
-    if not Loaded then Loaded := LLM.LoadConfigFromAppData('ChatGPT');
-  end;
-  if not Loaded or (Trim(LLM.Model) = '') then
-  begin
-    if (AOwner = nil) or not PJConfigureAI(AOwner) then
-    begin
-      Why := PJT('IA não configurada');
-      FreeAndNil(LLM);
-      Exit;
-    end;
-    LLM.LoadConfigFromAppData(APP_CONFIG);
-  end;
-  if Pos('antigravity', LowerCase(AILLMProviderKindName(LLM.ProviderKind))) > 0 then
-  begin
-    Why := PJT('Provedor de agente de linha de comando não serve para planejar');
-    FreeAndNil(LLM);
-    Exit;
-  end;
-  if Trim(LLM.Model) = '' then
-  begin
-    Why := PJT('Configure o modelo da IA');
-    FreeAndNil(LLM);
-    Exit;
-  end;
-  Result := True;
-end;
-
-function PJAskChecked(LLM: TAIUnifiedLLM; const Prompt: string; Check: TPJAnswerCheck;
-  out Answer, Reason: string; out Tries: Integer): Boolean;
-var Ask: string;
-begin
-  Result := False; Answer := ''; Reason := ''; Tries := 0;
-  Ask := Prompt;
-  while Tries < 3 do
-  begin
-    Inc(Tries);
-    if not LLM.Ask(Ask) then
-    begin
-      Reason := Format(PJT('Falha do provedor de IA: %s'), [LLM.LastError]);
-      Exit;
-    end;
-    Answer := LLM.LastResult;
-    if Check(Answer, Reason) then Exit(True);
-    { pede para corrigir, com o motivo da recusa }
-    Ask := PJAIRepairPrompt(Prompt, Answer, Reason);
   end;
 end;
 

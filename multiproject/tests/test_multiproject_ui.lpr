@@ -584,15 +584,16 @@ type
   TFeasibilityAnswer = class
     Round, Step: Integer;
     Refused: Boolean;
+    Dialog: TPJFeasibilityDialog;
     procedure Tick(Sender: TObject);
-    function FakeAI(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
+    procedure FakeAI;
   end;
 
-function TFeasibilityAnswer.FakeAI(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
+procedure TFeasibilityAnswer.FakeAI;
+var Draft: TPJFeasibilityDraft; Reason: string;
 begin
-  AModel := 'teste/modelo';
-  Result := PJParseFeasibility('{"format":"MultiProject.AIFeasibility","schema_version":1,"verdict":"undetermined",' +
-    '"reasons":"Falta a tensão de alimentação.","questions":["Qual a tensão?","Qual a rotação?"]}', ADraft, AReason);
+  Dialog.Drafted(PJParseFeasibility('{"format":"MultiProject.AIFeasibility","schema_version":1,"verdict":"undetermined",' +
+    '"reasons":"Falta a tensão de alimentação.","questions":["Qual a tensão?","Qual a rotação?"]}', Draft, Reason), Draft, 'teste/modelo');
 end;
 
 procedure TFeasibilityAnswer.Tick(Sender: TObject);
@@ -613,7 +614,7 @@ begin
       TTimer(Sender).Enabled := False;
       if Round = 1 then
       begin
-        D.OnAskAI := @FakeAI;
+        Dialog := D; D.OnAskAI := @FakeAI;
         D.AIButton.Click;
         Check((D.AcceptedBy.Text = '') and (D.AssessedBy.Text = 'IA teste/modelo'), 'rascunho da IA nao aceita pelo usuario');
       end

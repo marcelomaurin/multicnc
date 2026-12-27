@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -43,6 +43,8 @@ const
   VIEW_GANTT = 0; VIEW_NETWORK = 1; VIEW_BOARD = 2; VIEW_TEAM = 3;
 
 type
+  TPJConsent = function(const ATitle, AText: string): Boolean of object;
+
   TMultiProjectForm = class(TForm)
   private
     FUpdating: Boolean;
@@ -62,6 +64,11 @@ type
     FButtons: array of record Button: TSuiteButton; Icon: TSuiteIconKind; Bare: Boolean; end;
     FRefreshQueued: Boolean;
     FSideWidth: Integer;
+    FAIButtons: array of record Button: TSuiteButton; HintText: string; end;
+    FAIItems: array of TMenuItem;
+    FCreateAIButton: TSuiteButton;
+    FAnalystText, FAskAnswer, FAskModel: string;
+    FAskTries: Integer;
     { lugar de projeto de cada controle das paginas: rotulo que cresce empurra os de baixo }
     FFlow: array of record C: TControl; Page, Top, Height: Integer; end;
     Header: TSuiteHeader;
@@ -76,8 +83,6 @@ type
     procedure GenerateAIClick(Sender: TObject);
     procedure AssistantAIClick(Sender: TObject);
     procedure ConfigureAIClick(Sender: TObject);
-    function CheckAIPlanAnswer(const AText: string; out Reason: string): Boolean;
-    function CheckAdviceAnswer(const AText: string; out Reason: string): Boolean;
     procedure RefreshSuggestions;
     procedure SuggestionOpen(Sender: TObject);
     procedure AcceptSuggestions(Sender: TObject);
@@ -108,13 +113,25 @@ type
     procedure BuildTrackPage(S: TScrollBox);
     procedure LoadTrackPage;
     procedure RefreshFeasibility;
-    function AnalystSend(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+    procedure AnalystSend(const AText: string);
+    procedure AnalystEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     function AnalystUseObjective(const AReply: TPJAnalystReply): string;
     function AnalystAddDoubts(const AReply: TPJAnalystReply): string;
     function AnalystHistory: string;
-    function CheckAnalystAnswer(const AText: string; out Reason: string): Boolean;
-    function AskFeasibility(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
-    function CheckFeasibilityAnswer(const AText: string; out Reason: string): Boolean;
+    procedure AskFeasibility;
+    procedure FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+    procedure PlanAsk(Sender: TObject);
+    procedure PlanEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+    procedure PlanUse(Sender: TObject);
+    procedure AdviceAsk(Sender: TObject);
+    procedure AdviceEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+    procedure AdviceUse(Sender: TObject);
+    procedure AskBusy(Sender: TObject);
+    procedure AddAIButton(B: TSuiteButton);
+    { projeto trocado: o pedido em andamento e a resposta pronta eram do outro }
+    procedure DropAsk;
+    function Consent(const ATitle, AText: string): Boolean;
+    function Typing: Boolean;
     procedure DecisionSelect(Sender: TObject);
     function SelectedDecision: Integer;
     procedure BuildReportsPage(S: TScrollBox);
@@ -230,6 +247,12 @@ type
   public
     { nil = provedor configurado; o teste troca por uma resposta pronta }
     OnAnalystSend: TPJAnalystSend;
+    { nil = pergunta na tela; o teste responde por aqui }
+    OnConsent: TPJConsent;
+    Asker: TPJAsker;
+    AskPanel: TPJAskPanel;
+    AnalystDialog: TPJAnalystDialog;          // so enquanto a janela esta aberta
+    FeasibilityDialog: TPJFeasibilityDialog;
     Doc: TPJProject;
     Sched: TPJSchedule;
     Options: TPJViewOptions;
@@ -344,9 +367,6 @@ var
 
 function TryParseBRDateTime(const S: string; out D: TDateTime): Boolean;
 function FormatBRDateTime(D: TDateTime): string;
-
-{ Largura que o botao precisa para mostrar o texto inteiro. }
-function PJButtonNeeds(B: TSuiteButton; HasIcon: Boolean): Integer;
 
 implementation
 
@@ -517,6 +537,8 @@ begin
   Header.OnLangChange := @LangChange;
   Header.Setup('MultiProject', PJT('Gestão de projetos mecânicos e eletrônicos  /  MultiSuite'), sikProject);
 
+  Asker := TPJAsker.Create(Self);
+  Asker.OnBusy := @AskBusy;
   BuildFooter;
   BuildDatabaseMenu;
 
@@ -531,6 +553,11 @@ begin
   WorkPanel.Parent := Self; WorkPanel.Align := alClient;
   WorkPanel.BevelOuter := bvNone; WorkPanel.Color := clSuiteSurface;
   BuildBar;
+
+  { em cima das vistas nao: embaixo delas, sem mexer na lateral nem no painel }
+  AskPanel := TPJAskPanel.Create(Self);
+  AskPanel.Parent := WorkPanel; AskPanel.Align := alBottom; AskPanel.Height := 42;
+  AskPanel.OnConfigure := @ConfigureAIClick;
 
   Gantt := TAIGanttView.Create(Self);
   Gantt.Parent := WorkPanel; Gantt.Align := alClient;
@@ -573,6 +600,7 @@ begin
   Board.CardHeight := PJPx(Board.CardHeight);
   Team.LabelWidth := PJPx(Team.LabelWidth); Team.LaneHeight := PJPx(Team.LaneHeight);
   OnResize := @FormResizeUI;
+  AddAIButton(SideAIButton); AddAIButton(SideNowButton); AddAIButton(FCreateAIButton);
   LocalizeLists;
   RememberFlow;
   ApplyLanguage;
@@ -587,6 +615,7 @@ var K: TPJTaskKind;
 begin
   ArtifactTimer.Enabled := False;
   OnActivate := nil;
+  FreeAndNil(Asker);       { cancela e espera pouco }
   Application.RemoveAsyncCalls(Self);
   for K := Low(K) to High(K) do FIcons[K].Free;
   Sched.Free;
@@ -629,8 +658,9 @@ begin
   MI.Caption := '&IA';
   Main.Items.Add(MI);
   Item := TMenuItem.Create(MI); Item.Caption := 'Gerar tarefas com IA...'; Item.OnClick := @GenerateAIClick; MI.Add(Item);
+  SetLength(FAIItems, 2); FAIItems[0] := Item;
   Item := TMenuItem.Create(MI); Item.Caption := 'O que faço agora?'; Item.ShortCut := ShortCut(VK_F1, [ssCtrl]);
-  Item.OnClick := @AssistantAIClick; MI.Add(Item);
+  Item.OnClick := @AssistantAIClick; MI.Add(Item); FAIItems[1] := Item;
   Item := TMenuItem.Create(MI); Item.Caption := '-'; MI.Add(Item);
   Item := TMenuItem.Create(MI); Item.Caption := 'Configurar IA...'; Item.OnClick := @ConfigureAIClick; MI.Add(Item);
   MI := TMenuItem.Create(Main);
@@ -827,7 +857,8 @@ begin
   FeasibilityButton := Btn(S, 'Checar viabilidade', 16, 952, 290, sikEye, @FeasibilityClick);
   AnalystButton := Btn(S, 'Conversar com o analista', 16, 912, 290, sikWand, @AnalystClick);
   Btn(S, 'Aplicar', 16, 644, 140, sikSave, @ObjectiveApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
-  with Btn(S, 'Criar tarefas com IA', 16, 684, 290, sikWand, @GenerateAIClick) do
+  FCreateAIButton := Btn(S, 'Criar tarefas com IA', 16, 684, 290, sikWand, @GenerateAIClick);
+  with FCreateAIButton do
   begin
     Hint := 'Propor tarefas, dependências, recursos e prazos com IA';
     ShowHint := True;
@@ -1437,6 +1468,8 @@ begin
   GenerateButton.Width := Max(PJPx(150), PJButtonNeeds(GenerateButton, True));
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
+  AskPanel.Relabel;
+  AskBusy(nil);
   for I := 0 to PAGE_TASK do ReflowPage(I);
 end;
 
@@ -1524,24 +1557,6 @@ begin
 end;
 
 { ---------------- layout ---------------- }
-
-function PJButtonNeeds(B: TSuiteButton; HasIcon: Boolean): Integer;
-var Bmp: TBitmap;
-begin
-  { mesma conta de TSuiteButton.Paint: texto, icone de 18 com 7 de folga e bordas }
-  Bmp := TBitmap.Create;
-  try
-    Bmp.SetSize(4, 4);
-    Bmp.Canvas.Font.Assign(B.Font);
-    if SUITE_FONT_SEMIBOLD <> 'default' then Bmp.Canvas.Font.Name := SUITE_FONT_SEMIBOLD
-    else Bmp.Canvas.Font.Style := [fsBold];
-    Bmp.Canvas.Font.Size := 9;
-    Result := Bmp.Canvas.TextWidth(B.Caption) + 20;
-    if HasIcon then Inc(Result, 25);
-  finally
-    Bmp.Free;
-  end;
-end;
 
 { Aceitar e Recusar ficam lado a lado quando o texto cabe inteiro; senao, um
   embaixo do outro. }
@@ -1684,6 +1699,7 @@ begin
   FDBRevision := 0;
   FDBArtifactProjectFile := '';
   FSelectedId := '';
+  DropAsk;
   RefreshAll;
   if AMode = pmAssisted then
     SetStatus(PJT('Projeto assistido criado. Converse com o analista ou escreva o objetivo na etapa 1, e depois cheque a viabilidade.'), 2)
@@ -1699,6 +1715,7 @@ begin
   FDBRevision := 0;
   FDBArtifactProjectFile := '';
   FSelectedId := '';
+  DropAsk;
   RefreshAll;
   Gantt.FitToRows;
   Network.FitAll;
@@ -1723,6 +1740,7 @@ begin
   FDBRevision := 0;
   FDBArtifactProjectFile := '';
   FSelectedId := '';
+  DropAsk;
   RefreshAll;
   Gantt.FitToRows;
   Team.FitToBars;
@@ -2276,6 +2294,7 @@ begin
     FDBArtifactProjectFile := '';
     FileName := '';
     FSelectedId := '';
+    DropAsk;
     RefreshAll;
     Gantt.FitToRows;
     Network.FitAll;
@@ -2527,8 +2546,8 @@ end;
 
 procedure TMultiProjectForm.RefreshFeasibility;
 begin
-  FeasibilityButton.Enabled := Doc.Mode = pmAssisted;
-  AnalystButton.Enabled := Doc.Mode = pmAssisted;
+  FeasibilityButton.Enabled := (Doc.Mode = pmAssisted) and not Asker.Busy;
+  AnalystButton.Enabled := FeasibilityButton.Enabled;
   if Doc.Mode <> pmAssisted then
     FeasibilityLabel.Caption := PJT('Só no modo assistido.')
   else if Doc.FeasibilityLock <> '' then
@@ -2537,43 +2556,98 @@ begin
     FeasibilityLabel.Caption := Format(PJT('Viável e aceito: %s.'), [Doc.Feasibility[Doc.Feasibility.Count - 1].Id]);
 end;
 
-function TMultiProjectForm.CheckAnalystAnswer(const AText: string; out Reason: string): Boolean;
-var R: TPJAnalystReply;
-begin
-  Result := PJParseAnalyst(AText, R, Reason);
-end;
-
 function TMultiProjectForm.AnalystHistory: string;
 begin
   Result := PJConversationText(Doc);
 end;
 
-function TMultiProjectForm.AnalystSend(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
-var LLM: TAIUnifiedLLM; Answer: string; Tries: Integer;
+{ ---------------- perguntas a IA em segundo plano ---------------- }
+
+procedure TMultiProjectForm.AskBusy(Sender: TObject);
+var I: Integer; Wait: Boolean; Tip: string;
 begin
-  Result := False; AReason := ''; AReply := Default(TPJAnalystReply);
+  Wait := Asker.Busy;
+  Tip := PJT('Aguardando a resposta');
+  for I := 0 to High(FAIButtons) do
+    with FAIButtons[I] do
+    begin
+      Button.Enabled := not Wait;
+      if Wait then Button.Hint := Tip else Button.Hint := PJT(HintText);
+      Button.ShowHint := Button.Hint <> '';
+    end;
+  for I := 0 to High(FAIItems) do FAIItems[I].Enabled := not Wait;
+  if FeasibilityDialog <> nil then FeasibilityDialog.AIButton.Enabled := not Wait;
+  RefreshFeasibility;
+end;
+
+procedure TMultiProjectForm.AddAIButton(B: TSuiteButton);
+begin
+  SetLength(FAIButtons, Length(FAIButtons) + 1);
+  FAIButtons[High(FAIButtons)].Button := B;
+  FAIButtons[High(FAIButtons)].HintText := B.Hint;
+end;
+
+procedure TMultiProjectForm.DropAsk;
+begin
+  if Asker = nil then Exit;
+  Asker.Cancel;
+  AskPanel.Clear;
+  FAskAnswer := '';
+end;
+
+{ nada vai a um provedor sem este sim }
+function TMultiProjectForm.Consent(const ATitle, AText: string): Boolean;
+begin
+  if Assigned(OnConsent) then Result := OnConsent(ATitle, AText)
+  else Result := MessageDlg(ATitle, AText, mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+end;
+
+function TMultiProjectForm.Typing: Boolean;
+begin
+  Result := Gantt.Editing or (CurrentStep = PAGE_TASK) or
+    ((ActiveControl is TCustomEdit) and not TCustomEdit(ActiveControl).ReadOnly) or (ActiveControl is TCustomGrid);
+end;
+
+procedure TMultiProjectForm.AnalystSend(const AText: string);
+var Spec: TPJAskSpec; R: TPJAnalystReply; Reason: string; Ok: Boolean;
+const KEPT = 'Sua mensagem está guardada.';
+begin
+  FAnalystText := AText;
   if Assigned(OnAnalystSend) then
-    Result := OnAnalystSend(AText, AReply, AReason)
-  else
   begin
-    if not PJCreateLLM(Self, LLM, AReason) then Exit;
-    try
-      if not FAnalystAllowed then
-      begin
-        FAnalystAllowed := MessageDlg(PJT('Conversa com o analista'), Format(PJT('As mensagens, o objetivo e as dúvidas do projeto vão para o provedor %s / %s. Nenhum arquivo será enviado. Continuar?'), [AILLMProviderKindName(LLM.ProviderKind), LLM.Model]),
-          mtConfirmation, [mbYes, mbNo], 0) = mrYes;
-        if not FAnalystAllowed then begin AReason := PJT('Envio cancelado.'); Exit; end;
-      end;
-      LLM.Stream := False; LLM.MaxTokens := 3000; LLM.Temperature := 0.3;
-      LLM.SystemPrompt := 'Você é o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
-      Screen.Cursor := crHourGlass;
-      try
-        Result := PJAskChecked(LLM, PJAnalystPrompt(Doc, AText), @CheckAnalystAnswer, Answer, AReason, Tries) and
-          PJParseAnalyst(Answer, AReply, AReason);
-      finally Screen.Cursor := crDefault; end;
-    finally LLM.Free; end;
+    Ok := OnAnalystSend(AText, R, Reason);
+    if Ok then PJAddAnalystTurn(Doc, AText, R.Message);
+    AnalystDialog.Answered(Ok, R, Reason);
+    Exit;
   end;
-  if Result then PJAddAnalystTurn(Doc, AText, AReply.Message);
+  R := Default(TPJAnalystReply);
+  AnalystDialog.AskPanel.OnRetry := @AnalystDialog.SendClick;
+  AnalystDialog.AskPanel.OnConfigure := @ConfigureAIClick;
+  if not Asker.Configured(Spec, AnalystDialog.AskPanel, KEPT) then
+  begin
+    AnalystDialog.Answered(False, R, '');
+    Exit;
+  end;
+  if not FAnalystAllowed then
+  begin
+    FAnalystAllowed := Consent(PJT('Conversa com o analista'), Format(PJT('As mensagens, o objetivo e as dúvidas do projeto vão para o provedor %s / %s. Nenhum arquivo será enviado. Continuar?'), [AILLMProviderKindName(Spec.Provider), Spec.Model]));
+    if not FAnalystAllowed then begin AnalystDialog.Answered(False, R, PJT('Envio cancelado.')); Exit; end;
+  end;
+  Spec.Temperature := 0.3;
+  Spec.System := 'Você é o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
+  Spec.Prompt := PJAnalystPrompt(Doc, AText);
+  Spec.Check := @PJCheckAnalyst;
+  Asker.OnCancelled := @AnalystDialog.Dropped;
+  Asker.Start(Spec, AnalystDialog.AskPanel, 'Lendo a sua resposta', KEPT, @AnalystEnd);
+end;
+
+procedure TMultiProjectForm.AnalystEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+var R: TPJAnalystReply; Reason: string;
+begin
+  R := Default(TPJAnalystReply); Reason := '';
+  if AOk then AOk := PJParseAnalyst(AAnswer, R, Reason);
+  if AOk then PJAddAnalystTurn(Doc, FAnalystText, R.Message);
+  if AnalystDialog <> nil then AnalystDialog.Answered(AOk, R, Reason);
 end;
 
 function TMultiProjectForm.AnalystUseObjective(const AReply: TPJAnalystReply): string;
@@ -2595,6 +2669,7 @@ end;
 procedure TMultiProjectForm.AnalystClick(Sender: TObject);
 var F: TPJAnalystDialog;
 begin
+  if Asker.Busy then begin SetStatus(PJT('Aguardando a resposta'), 2); Exit; end;
   if Doc.Mode <> pmAssisted then begin SetStatus(PJT('A conversa com o analista é do modo assistido.'), 2); Exit; end;
   FAnalystAllowed := False;
   F := TPJAnalystDialog.CreateFor(Self);
@@ -2604,35 +2679,41 @@ begin
     F.OnAddDoubts := @AnalystAddDoubts;
     F.OnHistory := @AnalystHistory;
     F.Start;
+    AnalystDialog := F;
     F.ShowModal;
-  finally F.Free; end;
+  finally
+    AnalystDialog := nil;
+    Asker.Cancel; Asker.OnCancelled := nil;
+    F.Free;
+  end;
   RefreshAll;
   RefreshFeasibility;
   if Doc.DecisionLock <> '' then SetStatus(Doc.DecisionLock, 2);
 end;
 
-function TMultiProjectForm.CheckFeasibilityAnswer(const AText: string; out Reason: string): Boolean;
-var D: TPJFeasibilityDraft;
+procedure TMultiProjectForm.AskFeasibility;
+var Spec: TPJAskSpec; P: TPJAskPanel;
+const KEPT = 'O que você escreveu continua aqui.';
 begin
-  Result := PJParseFeasibility(AText, D, Reason);
+  P := FeasibilityDialog.AskPanel;
+  P.OnRetry := @FeasibilityDialog.AIClick;
+  P.OnConfigure := @ConfigureAIClick;
+  if Asker.Busy or not Asker.Configured(Spec, P, KEPT) then Exit;
+  if not Consent(PJT('Checar viabilidade com IA'), Format(PJT('Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor %s? Nenhum arquivo será enviado.'), [PJAskModel(Spec)])) then Exit;
+  Spec.Temperature := 0.1;
+  Spec.System := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
+  Spec.Prompt := PJFeasibilityPrompt(Doc);
+  Spec.Check := @PJCheckFeasibility;
+  Asker.OnCancelled := nil;
+  Asker.Start(Spec, P, 'Lendo o objetivo e os limites', KEPT, @FeasibilityEnd);
 end;
 
-function TMultiProjectForm.AskFeasibility(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
-var LLM: TAIUnifiedLLM; Answer: string; Tries: Integer;
+procedure TMultiProjectForm.FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+var D: TPJFeasibilityDraft; Reason: string;
 begin
-  Result := False; AModel := ''; AReason := ''; ADraft := Default(TPJFeasibilityDraft);
-  if not PJCreateLLM(Self, LLM, AReason) then Exit;
-  try
-    AModel := AILLMProviderKindName(LLM.ProviderKind) + '/' + LLM.Model;
-    if MessageDlg(PJT('Checar viabilidade com IA'), Format(PJT('Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor %s? Nenhum arquivo será enviado.'), [AModel]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
-    LLM.Stream := False; LLM.MaxTokens := 3000; LLM.Temperature := 0.1;
-    LLM.SystemPrompt := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
-    Screen.Cursor := crHourGlass;
-    try
-      Result := PJAskChecked(LLM, PJFeasibilityPrompt(Doc), @CheckFeasibilityAnswer, Answer, AReason, Tries) and
-        PJParseFeasibility(Answer, ADraft, AReason);
-    finally Screen.Cursor := crDefault; end;
-  finally LLM.Free; end;
+  if FeasibilityDialog = nil then Exit;
+  if AOk then AOk := PJParseFeasibility(AAnswer, D, Reason);
+  FeasibilityDialog.Drafted(AOk, D, AModel);
 end;
 
 procedure TMultiProjectForm.FeasibilityClick(Sender: TObject);
@@ -2648,6 +2729,7 @@ begin
   F := TPJFeasibilityDialog.CreateFor(Self, Doc.ScopeText, PJFeasibilityText(Doc));
   try
     F.OnAskAI := @AskFeasibility;
+    FeasibilityDialog := F;
     if F.ShowModal <> mrOK then Exit;
     N := 0;
     Doc.BeginChange('Checar viabilidade');
@@ -2658,7 +2740,11 @@ begin
         for Q in F.Questions do
           if Doc.AddDecision(Q, Format(PJT('Checagem de viabilidade %s'), [Id]), '', DErr) <> '' then Inc(N);
     finally Doc.EndChange; end;
-  finally F.Free; end;
+  finally
+    FeasibilityDialog := nil;
+    Asker.Cancel;
+    F.Free;
+  end;
   RefreshAll;
   RefreshFeasibility;
   if Id = '' then SetStatus(Err, 3)
@@ -3404,90 +3490,114 @@ begin
   else if Why<>'' then SetStatus(Format(PJT('%d sugestões. %s'),[N,Why]),2)
   else SetStatus(Format(PJT('%d novas sugestões. Confira e aceite ou recuse na lateral.'),[N]),1);
 end;
-function TMultiProjectForm.CheckAIPlanAnswer(const AText: string; out Reason: string): Boolean;
-var Q: TPJProject;
-begin
-  { confere numa copia: o projeto so muda quando a resposta passa }
-  Q := TPJProject.Create;
-  try
-    ProjectFromJSONText(Q, ProjectToJSONText(Doc));
-    Result := PJImportAIPlan(Q, PJExtractJSON(AText), 'conferencia', Reason) >= 0;
-  finally
-    Q.Free;
-  end;
-end;
-
-function TMultiProjectForm.CheckAdviceAnswer(const AText: string; out Reason: string): Boolean;
-var A: TPJAdvice;
-begin
-  Result := PJParseAdvice(Doc, AText, A, Reason);
-end;
 
 procedure TMultiProjectForm.ConfigureAIClick(Sender: TObject);
 begin
-  if PJConfigureAI(Self) then SetStatus(PJT('Configuração da IA gravada'), 1);
+  if not PJConfigureAI(Self) then Exit;
+  SetStatus(PJT('Configuração da IA gravada'), 1);
+  if Sender is TPJAskPanel then TPJAskPanel(Sender).Note('Configuração da IA gravada');
 end;
 
+const
+  KEPT_PROJECT = 'Nada mudou no projeto.';
+
 procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
-var LLM: TAIUnifiedLLM; Answer, Reason: string; N, Tries: Integer;
 begin
   if Trim(Doc.ObjectiveShort) = '' then begin SetStatus(PJT('Defina e aplique primeiro o objetivo do projeto'),2); Exit; end;
   if Doc.DecisionLock <> '' then begin SetStatus(Doc.DecisionLock,2); Exit; end;
-  if not PJCreateLLM(Self, LLM, Reason) then begin SetStatus(Reason, 2); Exit; end;
-  try
-    try
-      if MessageDlg(PJT('Gerar tarefas com IA'), Format(PJT('Enviar objetivo, critérios, nomes/descrições de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor %s / %s? Nenhum arquivo ou credencial do projeto será enviado no prompt.'), [AILLMProviderKindName(LLM.ProviderKind), LLM.Model]),
-        mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
-      LLM.Stream := False; LLM.MaxTokens := 8000; LLM.Temperature := 0.2;
-      LLM.SystemPrompt := 'Você planeja projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
-      Screen.Cursor := crHourGlass;
-      try
-        if not PJAskChecked(LLM, PJAIPlanPrompt(Doc), @CheckAIPlanAnswer, Answer, Reason, Tries) then
-          raise Exception.Create(Format(PJT('Plano recusado depois de %d tentativa(s): %s'), [Tries, Reason]));
-        N := PJImportAIPlan(Doc, PJExtractJSON(Answer), AILLMProviderKindName(LLM.ProviderKind)+'/'+LLM.Model, Reason);
-      finally Screen.Cursor := crDefault; end;
-      if N < 0 then SetStatus(Format(PJT('Plano recusado: %s'), [Reason]),3)
-      else begin RefreshAll; SetStatus(Format(PJT('%d tarefas propostas pela IA%s; revise e aceite ou recuse'),
-        [N, IfThen(Tries > 1, ' ' + Format(PJT('(corrigido na %da tentativa)'), [Tries]), '')]),1); end;
-    except on E: Exception do SetStatus(E.Message,3); end;
-  finally LLM.Free; end;
+  PlanAsk(nil);
+end;
+
+procedure TMultiProjectForm.PlanAsk(Sender: TObject);
+var Spec: TPJAskSpec;
+begin
+  AskPanel.OnRetry := @PlanAsk;
+  if Asker.Busy or not Asker.Configured(Spec, AskPanel, KEPT_PROJECT) then Exit;
+  if Sender = nil then
+    if not Consent(PJT('Gerar tarefas com IA'), Format(PJT('Enviar objetivo, critérios, nomes/descrições de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor %s / %s? Nenhum arquivo ou credencial do projeto será enviado no prompt.'), [AILLMProviderKindName(Spec.Provider), Spec.Model])) then Exit;
+  Spec.MaxTokens := 8000;
+  Spec.System := 'Você planeja projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
+  Spec.Prompt := PJAIPlanPrompt(Doc);
+  Spec.Context := ProjectToJSONText(Doc);
+  Spec.Check := @PJCheckPlan;
+  Asker.OnCancelled := nil;
+  Asker.Start(Spec, AskPanel, 'Montando as tarefas', KEPT_PROJECT, @PlanEnd);
+end;
+
+procedure TMultiProjectForm.PlanEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+begin
+  if not AOk then Exit;
+  FAskAnswer := AAnswer; FAskModel := AModel; FAskTries := ATries;
+  { quem esta digitando nao perde o campo: as sugestoes esperam um clique }
+  if Typing then
+  begin
+    AskPanel.OnReady := @PlanUse;
+    AskPanel.Ready(PJT('As tarefas propostas pela IA chegaram.'), PJT('Ver as sugestões'));
+  end
+  else PlanUse(nil);
+end;
+
+procedure TMultiProjectForm.PlanUse(Sender: TObject);
+var N: Integer; Reason: string;
+begin
+  AskPanel.Clear;
+  { confere de novo: o projeto pode ter mudado durante a espera }
+  N := PJImportAIPlan(Doc, PJExtractJSON(FAskAnswer), FAskModel, Reason);
+  FAskAnswer := '';
+  if N < 0 then SetStatus(Format(PJT('Plano recusado: %s'), [Reason]), 3)
+  else
+  begin
+    RefreshAll;
+    SetStatus(Format(PJT('%d tarefas propostas pela IA%s; revise e aceite ou recuse'),
+      [N, IfThen(FAskTries > 1, ' ' + Format(PJT('(corrigido na %da tentativa)'), [FAskTries]), '')]), 1);
+  end;
 end;
 
 procedure TMultiProjectForm.AssistantAIClick(Sender: TObject);
-var
-  LLM: TAIUnifiedLLM; Local, Answer, Reason, Txt: string; Tries, N: Integer; A: TPJAdvice;
-  UseAI, ApplyUpd, ImportPlan: Boolean; Why: string;
 begin
   if Doc.Count = 0 then begin SetStatus(PJT('O projeto ainda não tem tarefas: use "Gerar com IA" ou crie as tarefas'), 2); Exit; end;
   CheckArtifacts(nil);
   Sched.Compute;
-  Local := PJLocalAdviceText(Doc, Sched);
-  A := Default(TPJAdvice); Txt := Local; UseAI := False; LLM := nil;
-  if MessageDlg(PJT('O que faço agora?'), Local + LineEnding + LineEnding + PJT('Pedir também a orientação da IA (próximos passos, travas, riscos, prazos e replanejamento)? Vão nomes, estados, datas e conferências das tarefas; nenhum arquivo ou contato.'),
-    mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+  if Consent(PJT('O que faço agora?'), PJLocalAdviceText(Doc, Sched) + LineEnding + LineEnding + PJT('Pedir também a orientação da IA (próximos passos, travas, riscos, prazos e replanejamento)? Vão nomes, estados, datas e conferências das tarefas; nenhum arquivo ou contato.')) then AdviceAsk(nil);
+end;
+
+procedure TMultiProjectForm.AdviceAsk(Sender: TObject);
+var Spec: TPJAskSpec;
+begin
+  AskPanel.OnRetry := @AdviceAsk;
+  if Asker.Busy or not Asker.Configured(Spec, AskPanel, KEPT_PROJECT) then Exit;
+  Spec.MaxTokens := 6000;
+  Spec.System := 'Você acompanha projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
+  Spec.Prompt := PJAIAdvicePrompt(Doc, Sched, Now);
+  Spec.Context := ProjectToJSONText(Doc);
+  Spec.Check := @PJCheckAdvice;
+  Asker.OnCancelled := nil;
+  Asker.Start(Spec, AskPanel, 'Lendo o andamento das tarefas', KEPT_PROJECT, @AdviceEnd);
+end;
+
+procedure TMultiProjectForm.AdviceEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+begin
+  if not AOk then Exit;
+  FAskAnswer := AAnswer; FAskModel := AModel;
+  { a janela com a orientacao so abre quando a pessoa pedir }
+  AskPanel.OnReady := @AdviceUse;
+  AskPanel.Ready(PJT('A orientação da IA chegou.'), PJT('Ver a orientação'));
+end;
+
+procedure TMultiProjectForm.AdviceUse(Sender: TObject);
+var A: TPJAdvice; Reason, Why: string; N: Integer; ApplyUpd, ImportPlan: Boolean;
+begin
+  AskPanel.Clear;
+  Sched.Compute;
+  if not PJParseAdvice(Doc, FAskAnswer, A, Reason) then
   begin
-    if not PJCreateLLM(Self, LLM, Reason) then SetStatus(Reason, 2)
-    else
-    try
-      LLM.Stream := False; LLM.MaxTokens := 6000; LLM.Temperature := 0.2;
-      LLM.SystemPrompt := 'Você acompanha projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
-      Screen.Cursor := crHourGlass;
-      try
-        if PJAskChecked(LLM, PJAIAdvicePrompt(Doc, Sched, Now), @CheckAdviceAnswer, Answer, Reason, Tries) and
-           PJParseAdvice(Doc, Answer, A, Reason) then
-        begin
-          UseAI := True;
-          Txt := Local + LineEnding + LineEnding + Format(PJT('--- IA (%s / %s) ---'), [AILLMProviderKindName(LLM.ProviderKind), LLM.Model]) + LineEnding + PJAdviceText(Doc, A);
-        end
-        else
-          Txt := Local + LineEnding + LineEnding + Format(PJT('A IA não respondeu de forma válida: %s'), [Reason]);
-      finally Screen.Cursor := crDefault; end;
-    finally
-      LLM.Free;
-    end;
+    { por exemplo, uma tarefa citada foi excluida enquanto a IA respondia }
+    SetStatus(Format(PJT('A IA não respondeu de forma válida: %s'), [Reason]), 3);
+    Exit;
   end;
-  if not PJShowAdvice(Self, PJT('O que faço agora?'), Txt, UseAI and (Length(A.Updates) > 0),
-    UseAI and (A.PlanJSON <> ''), ApplyUpd, ImportPlan) then Exit;
+  if not PJShowAdvice(Self, PJT('O que faço agora?'), PJLocalAdviceText(Doc, Sched) + LineEnding + LineEnding +
+    Format(PJT('--- IA (%s) ---'), [FAskModel]) + LineEnding + PJAdviceText(Doc, A),
+    Length(A.Updates) > 0, A.PlanJSON <> '', ApplyUpd, ImportPlan) then Exit;
   if ApplyUpd then
     if PJApplyDurationUpdates(Doc, A, N, Why) then SetStatus(Format(PJT('%d prazos atualizados pela IA (Ctrl+Z desfaz)'), [N]), 1)
     else SetStatus(Why, 3);

@@ -11,15 +11,19 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Graphics, LCLType,
-  multisuite_controls, multisuite_icons, aifeasibilitylog, multiproject_types, multiproject_feasibility, multiproject_dpi, multiproject_lang;
+  multisuite_controls, multisuite_icons, aifeasibilitylog, multiproject_types, multiproject_feasibility, multiproject_dpi, multiproject_lang, multiproject_ask;
 
 type
-  { devolve False e o motivo se a IA nao respondeu }
-  TPJAskFeasibility = function(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean of object;
+  { comeca o pedido; o rascunho volta em Drafted }
+  TPJAskFeasibility = procedure of object;
 
   TPJFeasibilityDialog = class(TForm)
   private
     FY: Integer;
+    FDraft: TPJFeasibilityDraft;
+    FModel, FAsked: string;
+    function Typed: string;
+    procedure UseDraft(Sender: TObject);
     function AddLabel(const ACaption: string): TLabel;
     function AddMemo(const ACaption: string; AHeight: Integer): TMemo;
     function AddEdit(const ACaption: string): TEdit;
@@ -33,9 +37,11 @@ type
     References, AssessedBy, AcceptedBy: TEdit;
     ErrorLabel: TLabel;
     AIButton, SaveButton, CancelButton: TSuiteButton;
+    AskPanel: TPJAskPanel;
     OnAskAI: TPJAskFeasibility;
     constructor CreateFor(AOwner: TComponent; const AScope, AHistory: string);
     procedure AIClick(Sender: TObject);
+    procedure Drafted(AOk: Boolean; const ADraft: TPJFeasibilityDraft; const AModel: string);
     function Opinion: TAIFeasibilityOpinion;
     { uma pergunta por linha; so valem no parecer indeterminado }
     function Questions: TPJStrings;
@@ -85,7 +91,7 @@ begin
   FY := 12;
   S := AScope;
   if AHistory <> '' then S := S + LineEnding + LineEnding + PJT('PARECERES ANTERIORES') + LineEnding + AHistory;
-  M := AddMemo(PJT('O que será avaliado (objetivo da etapa 1)'), 84);
+  M := AddMemo(PJT('O que será avaliado (objetivo da etapa 1)'), 60);
   M.Text := S;
   M.ReadOnly := True;
   AddLabel(PJT('Parecer'));
@@ -103,16 +109,21 @@ begin
   AIButton.SetLook(sbsSoft, clSuitePrimary, sikWand);
   AIButton.OnClick := @AIClick;
   Inc(FY, 38);
-  Reasons := AddMemo(PJT('Razões'), 64);
+  Reasons := AddMemo(PJT('Razões'), 52);
   Limits := AddMemo(PJT('Limites e condições (opcional)'), 40);
-  Alternatives := AddMemo(PJT('Alternativas (obrigatório se inviável)'), 48);
-  QuestionsMemo := AddMemo(PJT('O que falta saber, uma pergunta por linha (se indeterminado)'), 48);
+  Alternatives := AddMemo(PJT('Alternativas (obrigatório se inviável)'), 40);
+  QuestionsMemo := AddMemo(PJT('O que falta saber, uma pergunta por linha (se indeterminado)'), 40);
   References := AddEdit(PJT('Referências usadas (opcional)'));
   AssessedBy := AddEdit(PJT('Quem avaliou'));
   AcceptedBy := AddEdit(PJT('Quem aceita este escopo (só se viável)'));
   ErrorLabel := AddLabel('');
+  ErrorLabel.SetBounds(400, ErrorLabel.Top, 280, 40); ErrorLabel.WordWrap := True;
   ErrorLabel.Font.Color := clSuiteDanger;
   Inc(FY, 4);
+  AskPanel := TPJAskPanel.Create(Self);
+  AskPanel.Parent := Self; AskPanel.Color := Color;
+  AskPanel.SetBounds(20, FY - 20, 370, 100);
+  Inc(FY, 46);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;
   CancelButton.SetBounds(400, FY, 135, 34);
@@ -137,23 +148,42 @@ begin
 end;
 
 procedure TPJFeasibilityDialog.AIClick(Sender: TObject);
-var D: TPJFeasibilityDraft; Model, Reason, Q, T: string;
 begin
   ErrorLabel.Caption := '';
-  if not Assigned(OnAskAI) then Exit;
-  if not OnAskAI(D, Model, Reason) then
+  FAsked := Typed;
+  if Assigned(OnAskAI) then OnAskAI();
+end;
+
+function TPJFeasibilityDialog.Typed: string;
+begin
+  Result := IntToStr(Verdict.ItemIndex) + Reasons.Text + '|' + Limits.Text + '|' + Alternatives.Text + '|' + QuestionsMemo.Text + '|' + AssessedBy.Text;
+end;
+
+procedure TPJFeasibilityDialog.Drafted(AOk: Boolean; const ADraft: TPJFeasibilityDraft; const AModel: string);
+begin
+  if not AOk then Exit;
+  FDraft := ADraft; FModel := AModel;
+  { quem escreveu durante a espera decide se troca pelo rascunho }
+  if Typed = FAsked then UseDraft(nil)
+  else
   begin
-    ErrorLabel.Caption := Reason;
-    Exit;
+    AskPanel.OnReady := @UseDraft;
+    AskPanel.Ready(PJT('O rascunho da IA chegou. Usar apaga o que você escreveu.'), PJT('Usar o rascunho'));
   end;
-  Verdict.ItemIndex := Ord(D.Opinion.Verdict);
-  Reasons.Text := D.Opinion.Reasons;
-  Limits.Text := D.Opinion.Limits;
-  Alternatives.Text := D.Opinion.Alternatives;
+end;
+
+procedure TPJFeasibilityDialog.UseDraft(Sender: TObject);
+var Q, T: string;
+begin
+  AskPanel.Clear;
+  Verdict.ItemIndex := Ord(FDraft.Opinion.Verdict);
+  Reasons.Text := FDraft.Opinion.Reasons;
+  Limits.Text := FDraft.Opinion.Limits;
+  Alternatives.Text := FDraft.Opinion.Alternatives;
   T := '';
-  for Q in D.Questions do T := T + Q + LineEnding;
+  for Q in FDraft.Questions do T := T + Q + LineEnding;
   QuestionsMemo.Text := TrimRight(T);
-  AssessedBy.Text := Format(PJT('IA %s'), [Model]);
+  AssessedBy.Text := Format(PJT('IA %s'), [FModel]);
   VerdictChange(nil);
 end;
 

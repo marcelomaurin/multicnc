@@ -603,3 +603,4 @@ Pendências da fase 7 (levantadas em 26/10):
 - **Fichas detalhadas para execução, com telas:** [tarefas/README.md](tarefas/README.md) (MA00 a MA12). Este arquivo fica como histórico das entregas.
 - **MA00 entregue em 27/12/2026** (acentos, botões inteiros, escala do Windows, teste das ferramentas): [entrega](tarefas/entregas/MA00/ENTREGA.md).
 - **Tradução entregue em 27/12/2026** (11 idiomas, troca na hora, teste que varre a janela): [entrega](tarefas/entregas/TRADUCAO/ENTREGA.md).
+- **MA01 entregue em 27/12/2026** (IA sem travar a tela, com cancelar e falhas explicadas): [entrega](tarefas/entregas/MA01/ENTREGA.md).
