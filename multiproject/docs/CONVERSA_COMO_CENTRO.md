@@ -46,7 +46,18 @@ O analista nunca passa sozinho para a fase 2, nem com pressa, nem com "depois a 
 3. **Chama os agentes:** MultiCAD, MakePCB, MultiAssembly, MultiPhysics e os de fabricação, cada um na sua tarefa.
 4. **Acompanha na conversa:** traz os resultados, explica o que passou e o que falhou, propõe a correção e segue, até o produto pronto.
 
-**Dúvida nova na fase 2 para a produção.** O analista volta a conversar, a resposta é registrada e a revisão em cascata passa por tudo desde a primeira tarefa antes de continuar.
+### Quando a dúvida aparece no meio da produção
+
+É normal: no levantamento não havia dúvida nenhuma, e ela só aparece na hora de fazer um artefato. O caminho é sempre este:
+
+1. **Parar e voltar para o projeto.** Quem está fazendo o artefato (a pessoa ou o agente) não decide sozinho nem segue com um palpite. A dúvida sobe para o analista, ligada à tarefa e ao artefato onde surgiu, e a produção para.
+2. **Levantar a dúvida.** O analista conversa com a pessoa até a resposta ficar clara e aprovada, com o motivo registrado.
+3. **Verificar o impacto, atividade por atividade.** Desde a primeira, inclusive as concluídas: não muda nada, precisa de ajuste ou o resultado não vale mais.
+4. **Repactuar as atividades atingidas.** O analista propõe, para cada uma, o que muda na especificação, no resultado esperado, no prazo, no custo, no recurso e nas dependências. A pessoa aceita, recusa ou ajusta. Pode ser uma, várias ou todas; pode surgir atividade nova ou sair alguma.
+5. **Revisionar o projeto.** Sobe a revisão, a versão anterior fica guardada e o novo combinado é aprovado, com o antes e o depois de prazo e custo.
+6. **Continuar** de onde parou. Só é refeito o que perdeu a validade.
+
+Se aparecer outra dúvida durante a verificação, ela é resolvida primeiro e a verificação recomeça.
 
 ## Exemplo
 
@@ -72,6 +83,9 @@ A conversa continua até não restar pergunta. Só então vêm as tarefas, o des
 | --- | --- |
 | Conversa que ajuda a escrever o objetivo | Pronta, primeira versão |
 | Dúvidas, bloqueio, viabilidade, revisão em cascata, cópia da versão anterior | Prontas, ainda em telas separadas |
+| Dúvida na produção: parar, responder, conferir atividade por atividade, subir a revisão e continuar | Pronto, com a dúvida registrada à mão no MultiProject |
+| Repactuar cada atividade (especificação, prazo, custo, recurso) dentro da revisão, com o antes e o depois | Falta |
+| Agente levantar a dúvida enquanto faz o artefato | Falta; depende do primeiro agente (CV5) |
 | **Diferença a corrigir:** hoje, com a viabilidade aceita e sem dúvida aberta, já dá para gerar tarefas, mesmo sem o levantamento completo | A corrigir na CV1 |
 
 ## Etapas
@@ -81,6 +95,7 @@ A conversa continua até não restar pergunta. Só então vêm as tarefas, o des
 | **CV1** Levantamento completo | Roteiro do levantamento guardado no projeto (o que é, funcionamento, especificações, limites, conferência); o analista sabe o que falta e pergunta; entendimento apresentado e aprovado; nada é gerado antes disso | Com um item sem resposta, tarefas e agentes ficam bloqueados e o analista diz o que falta |
 | **CV2** Imagens, exemplos e referências | O analista apresenta referências com origem; a pessoa confirma, recusa ou pede mudança; as confirmadas ficam ligadas ao requisito | Uma referência recusada não aparece no entendimento aprovado |
 | **CV3** Contradições | Conferência entre requisitos, referências e limites antes da aprovação | Duas medidas que não cabem juntas impedem a aprovação e são explicadas |
+| **CV3b** Repactuação | Na revisão, a atividade atingida recebe proposta de nova especificação, prazo, custo e recurso; a aprovação mostra o antes e o depois | Uma dúvida que muda o prazo de uma atividade muda o cronograma só depois do aceite, e tudo fica na revisão |
 | **CV4** Tarefas geradas e documentadas | Plano criado do entendimento aprovado, cada tarefa ligada aos requisitos dela | Todo requisito tem tarefa e toda tarefa tem especificação e conferência |
-| **CV5** Primeiro agente | Uma tarefa executada por um agente de verdade, com o resultado na conversa | O resultado da conversa é o mesmo da tela do programa |
+| **CV5** Primeiro agente | Uma tarefa executada por um agente de verdade, com o resultado na conversa; o agente devolve a dúvida e para em vez de supor | O resultado da conversa é o mesmo da tela do programa; uma dúvida no artefato para o projeto e chega à conversa |
 | **CV6** Os outros agentes e a fabricação preparada | Um por vez | O arquivo chega ao MultiCNC, e quem inicia é a pessoa |

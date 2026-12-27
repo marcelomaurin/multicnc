@@ -40,7 +40,7 @@ Obrigatória no modo assistido; opcional no manual. Após resolver uma dúvida:
 2. Retornar à **primeira tarefa da estrutura**, inclusive tarefas já concluídas. Ordenar por dependências e, dentro de cada nível, por sequência definida e rastreável. Em caso de múltiplas tarefas iniciais paralelas, todas entram na revisão.
 3. Para cada tarefa e subtarefa, verificar: requisitos, especificação narrativa, entradas, decisões, artefatos, versões, critérios de aceitação, vínculos, dependências, recursos, custos, duração, riscos, validações e entregas.
 4. Classificar impacto: sem impacto (registrar verificação e evidência); requer ajuste (alterar e versionar); invalida resultado (reabrir tarefa/artefato e reexecutar verificações); ou nova pendência (interromper revisão e resolver antes de avançar).
-5. Aplicar ajustes, propagar consequências às tarefas dependentes e **continuar a inspeção até a última tarefa**, mesmo quando não for encontrado impacto em etapas intermediárias.
+5. **Repactuar cada atividade atingida:** propor o que muda em especificação, resultado esperado, prazo, custo, recurso e dependências, e aplicar só o que a pessoa aceitar (ver `multiproject/docs/CONVERSA_COMO_CENTRO.md`). Aplicar ajustes, propagar consequências às tarefas dependentes e **continuar a inspeção até a última tarefa**, mesmo quando não for encontrado impacto em etapas intermediárias.
 6. Reavaliar o conjunto: viabilidade, coerência entre requisitos e artefatos, cobertura de requisitos, grafo de dependências, prazos, recursos e critérios de aceite.
 7. Apresentar relatório comparativo da revisão, alterações e decisões; solicitar aprovação necessária do demandante e, no modo assistido, liberar retomada somente após passar todas as verificações.
 
