@@ -1,4 +1,4 @@
-# MultiProject — triagem obrigatória de viabilidade prática
+# MultiProject — triagem de viabilidade prática (modo assistido)
 
 **Estado:** especificação de requisito e experiência de usuário, ainda não implementada. **Escopo:** modo assistido de criação de projeto no MultiProject. **Decisão de produto:** o MultiProject é um sistema de projetos de engenharia, **não um sistema de pesquisa**.
 
@@ -13,7 +13,7 @@ Não converter automaticamente o pedido em pesquisa, investigação científica,
 ## 2. Experiência de usuário
 
 1. O usuário escolhe **Novo projeto** pelo fluxo existente.
-2. Seleciona **Manual** ou **Assistido**. O modo manual preserva o funcionamento atual; não se deve afirmar que essa seleção já está implementada.
+2. O programa **pergunta: Manual ou Assistido?** O modo manual preserva o funcionamento atual, sem triagem nem bloqueio; todo bloqueio deste documento vale só no assistido. Essa pergunta ainda não está implementada. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
 3. No modo assistido, o Analista de Requisitos conversa com o demandante para compreender o que ele quer construir, qual resultado físico pretende obter e em quais condições.
 4. **Antes de gerar o plano**, realiza a **triagem de viabilidade prática**, consultando documentação técnica, limitações conhecidas e, se necessário, especialistas das aplicações, via Analista de Projeto.
 5. Se viável, registra justificativa e limites, prossegue com levantamento detalhado de requisitos e então apresenta plano proposto para aprovação.
@@ -83,7 +83,7 @@ A decisão deve guardar data, contexto, versão das restrições, razões, refer
 3. Falta de dados bloqueia planejamento e gera pergunta específica, não aprovação fictícia.
 4. Nenhum agente contorna o bloqueio de viabilidade.
 5. O parecer pode ser consultado posteriormente com fontes e condições usadas.
-6. O modo manual mantém o comportamento existente; mudanças de governança nesse modo exigem decisão de produto separada.
+6. O modo manual mantém o comportamento existente, sem bloqueio por viabilidade ou pendências (decisão do usuário, 26/12/2026).
 7. O MultiProject não inicia pesquisa automaticamente.
 8. O analista negocia alternativas sem ativar projeto inviável e reavalia tecnicamente cada escopo proposto.
 9. Somente escopo **viável e explicitamente aceito pelo demandante** libera o início do projeto.

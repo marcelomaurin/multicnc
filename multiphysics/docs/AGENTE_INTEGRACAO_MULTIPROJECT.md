@@ -8,7 +8,7 @@ Agente residente no MultiPhysics, especializado em **simulação e validação**
 
 receber modelos e critérios físicos; preparar materiais, condições de contorno, cargas e malha; executar simulações disponíveis e verificar limites; registrar hipóteses, parâmetros, séries temporais quando suportadas e relatórios; salvar `.mphys`.
 
-**Restrições específicas:** não afirmar validação física além do solver efetivamente disponível; hipóteses sem validação bloqueiam avanço.
+**Restrições específicas:** não afirmar validação física além do solver efetivamente disponível; hipóteses sem validação geram aviso e, no modo assistido, bloqueiam o avanço.
 
 ## Contrato comum com o MultiProject
 
@@ -16,7 +16,7 @@ O **Analista de Projeto** é o único interlocutor central com o demandante e co
 
 **Modo agente local:** não basta conversar ou produzir texto; o agente deve chamar **operações reais da aplicação por uma API interna tipada**, com validação de parâmetros, transações/desfazer quando possível, logs e testes. Operações não implementadas devem ser reportadas como indisponíveis, jamais simuladas como concluídas. O agente pode propor suas atividades internas, mas não modificar escopo ou aprovações do MultiProject unilateralmente.
 
-**Bloqueio e revisão:** não iniciar nem continuar com dúvidas ou decisões pendentes. Uma dúvida suspende o avanço do projeto; sua resolução gera artefato e nova versão. O MultiProject revisa desde a primeira tarefa e subtarefa, em cascata, inclusive trabalhos concluídos, e só retoma após validação e aprovação. O agente deve invalidar resultados afetados e colaborar com a revisão, preservando versões anteriores.
+**Pendências e revisão:** depende do modo escolhido ao criar o projeto. No **manual**, o agente registra e avisa as dúvidas e decisões pendentes, sem bloquear o projeto. No **assistido**, uma dúvida suspende o avanço do projeto, sua resolução gera artefato e nova versão, e o MultiProject revisa desde a primeira tarefa e subtarefa, em cascata, inclusive trabalhos concluídos, antes de retomar. Nos dois modos o agente marca os resultados afetados, colabora com a revisão, preserva versões anteriores e não inventa o dado que falta. Regra completa em `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
 
 **Documentação obrigatória:** cada atividade e subatividade deve conter contexto, finalidade, justificativa, entradas, procedimento detalhado, parâmetros, saídas, restrições, dependências, critérios mensuráveis, evidências e versão. Nenhuma descrição vaga pode substituir especificação técnica.
 
@@ -26,7 +26,7 @@ O **Analista de Projeto** é o único interlocutor central com o demandante e co
 2. Expor adaptador de comandos internos com catálogo de capacidades e verificação de parâmetros.
 3. Implementar recebimento de contexto versionado e planejamento de subatividades locais.
 4. Implementar execução supervisionada, coleta de artefatos, logs e tratamento de erros.
-5. Integrar bloqueio por pendências, invalidação, reprocessamento e revisão integral coordenada.
+5. Integrar pendências conforme o modo do projeto (bloqueio só no assistido), invalidação, reprocessamento e revisão integral coordenada.
 6. Criar testes de contrato, testes funcionais de operações reais, falhas, cancelamento e retomada.
 7. Integrar com o MultiProject e validar cenário completo com aprovação humana.
 

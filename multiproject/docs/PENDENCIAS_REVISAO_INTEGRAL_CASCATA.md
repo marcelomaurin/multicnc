@@ -2,11 +2,18 @@
 
 **Estado:** especificação proposta; documentação apenas, sem alteração de código. **Aplicação:** criação assistida, planejamento e execução de projetos.
 
-## 1. Princípio obrigatório
+## 1. Princípio: o modo escolhido define se há bloqueio
 
-**Não iniciar nem continuar um projeto com dúvidas, hipóteses não validadas, decisões pendentes ou incongruências em aberto.** A ocorrência de nova dúvida durante a execução **suspende o avanço do projeto**, não apenas a tarefa onde surgiu. A dúvida deve ser resolvida, documentada como artefato, e a revisão deve começar **na primeira tarefa do projeto**, percorrendo todas as tarefas e subtarefas na sequência lógica, reavaliando impactos em cascata, antes de liberar a retomada.
+**Decisão do usuário (26/12/2026): o MultiProject não é travado.** Ao criar um projeto, o programa pergunta: **Manual** ou **Assistido**?
 
-Não presumir que uma dúvida afeta apenas tarefas próximas. A revisão começa do início mesmo que o impacto inicialmente pareça localizado.
+- **Modo manual:** funciona como hoje, sem bloqueio por dúvidas, viabilidade, incongruências ou pendências. O usuário monta e conduz o projeto. Pendências podem ser registradas e aparecem como aviso; a revisão em cascata é opcional.
+- **Modo assistido:** o Analista de Projeto conduz a conversa e valem as regras deste documento. O projeto não começa nem continua com dúvidas, hipóteses não validadas, decisões pendentes ou incongruências em aberto. Uma nova dúvida suspende o projeto inteiro, e a retomada exige a revisão em cascata.
+
+Vale para todas as especificações do MultiProject e dos agentes: onde um texto falar em bloquear, impedir ou suspender o projeto, trata-se do modo assistido. Projetos existentes continuam no modo manual.
+
+**Nos dois modos:** nada é marcado como resolvido, aprovado ou validado sem ter sido; as verificações de artefato que o programa já faz continuam; e movimento de máquina, laser ou impressora depende de ação explícita do usuário e dos intertravamentos do MultiCNC.
+
+A revisão em cascata, quando feita, começa **na primeira tarefa do projeto** e percorre todas as tarefas e subtarefas na sequência lógica, mesmo que o impacto pareça localizado.
 
 ## 2. Captura e resolução de pendências
 
@@ -16,7 +23,9 @@ A IA pode investigar, consultar agentes especialistas e propor alternativas, mas
 
 **A resolução é um artefato permanente do projeto**, com histórico e rastreabilidade, não apenas uma mensagem de chat. Uma pendência não desaparece: fica registrada com a decisão e o efeito sobre o projeto.
 
-## 3. Bloqueio de início e continuidade
+## 3. Bloqueio de início e continuidade (somente no modo assistido)
+
+No modo manual, as situações abaixo geram aviso e registro, sem impedir o usuário de prosseguir.
 
 - **Antes da abertura executiva:** verificar viabilidade, escopo e requisitos aprovados, referências e incongruências; qualquer pendência aberta impede liberação do projeto.
 - **Durante o trabalho:** uma nova dúvida, hipótese não comprovada, contradição ou decisão relevante suspende novas execuções e aprovações. Registrar o estado dos trabalhos em andamento e colocar a execução em condição segura; a implementação concreta deve prever parada segura de máquinas sem desligamentos perigosos ou perda de dados.
@@ -25,7 +34,7 @@ A IA pode investigar, consultar agentes especialistas e propor alternativas, mas
 
 ## 4. Revisão em cascata desde a primeira tarefa
 
-Após resolver uma dúvida:
+Obrigatória no modo assistido; opcional no manual. Após resolver uma dúvida:
 
 1. Congelar a versão anterior como histórico, registrar a resolução e criar uma **nova revisão do projeto**.
 2. Retornar à **primeira tarefa da estrutura**, inclusive tarefas já concluídas. Ordenar por dependências e, dentro de cada nível, por sequência definida e rastreável. Em caso de múltiplas tarefas iniciais paralelas, todas entram na revisão.
@@ -33,7 +42,7 @@ Após resolver uma dúvida:
 4. Classificar impacto: sem impacto (registrar verificação e evidência); requer ajuste (alterar e versionar); invalida resultado (reabrir tarefa/artefato e reexecutar verificações); ou nova pendência (interromper revisão e resolver antes de avançar).
 5. Aplicar ajustes, propagar consequências às tarefas dependentes e **continuar a inspeção até a última tarefa**, mesmo quando não for encontrado impacto em etapas intermediárias.
 6. Reavaliar o conjunto: viabilidade, coerência entre requisitos e artefatos, cobertura de requisitos, grafo de dependências, prazos, recursos e critérios de aceite.
-7. Apresentar relatório comparativo da revisão, alterações e decisões; solicitar aprovação necessária do demandante e liberar retomada somente após passar todas as verificações.
+7. Apresentar relatório comparativo da revisão, alterações e decisões; solicitar aprovação necessária do demandante e, no modo assistido, liberar retomada somente após passar todas as verificações.
 
 A inspeção é **integral**, mas a reexecução física ou digital só é exigida para o que realmente foi invalidado; tarefas sem impacto ficam registradas como verificadas, não são refeitas sem necessidade.
 
@@ -41,7 +50,7 @@ A inspeção é **integral**, mas a reexecução física ou digital só é exigi
 
 O Analista e os agentes especializados devem produzir documentação **rica e suficientemente narrativa** para projeto, tarefas e subtarefas: contexto, finalidade, justificativa, descrição técnica, procedimento, entradas, saídas, premissas validadas, limites, referências, riscos, dependências, critérios mensuráveis de aceitação e evidências de conclusão.
 
-Não usar apenas títulos genéricos ou resumos insuficientes. Detalhe não autoriza invenção: lacunas relevantes são pendências bloqueantes que devem ser resolvidas antes de começar ou continuar o projeto.
+Não usar apenas títulos genéricos ou resumos insuficientes. Detalhe não autoriza invenção: lacunas relevantes viram pendências registradas, que só bloqueiam o projeto no modo assistido.
 
 ## 6. Artefatos de revisão e rastreabilidade
 
@@ -55,16 +64,16 @@ Todos os documentos e referências relevantes devem ser vinculados ao `.mproj` p
 
 ## 7. Agentes especializados
 
-O Analista de Projeto coordena a revisão e media consultas aos agentes das aplicações. Um agente MultiCAD, por exemplo, pode precisar reavaliar dimensões, geometria e arquivos gerados; MultiPhysics pode revalidar simulações; MultiCNC pode reavaliar fabricação. O parecer técnico deve apontar artefatos e evidências. Nenhum agente ignora o bloqueio global ou libera unilateralmente o projeto.
+O Analista de Projeto coordena a revisão e media consultas aos agentes das aplicações. Um agente MultiCAD, por exemplo, pode precisar reavaliar dimensões, geometria e arquivos gerados; MultiPhysics pode revalidar simulações; MultiCNC pode reavaliar fabricação. O parecer técnico deve apontar artefatos e evidências. No modo assistido, nenhum agente ignora o bloqueio global; em nenhum caso um agente libera unilateralmente o projeto.
 
-## 8. Exemplo
+## 8. Exemplo (no modo assistido)
 
 Durante a construção de um motor, surge uma dúvida sobre a temperatura máxima do material da carcaça. O MultiProject suspende o avanço, investiga com agentes apropriados e solicita aprovação da decisão. A resposta e as evidências tornam-se artefato. Cria-se uma nova revisão e o sistema percorre **desde a primeira tarefa**, inclusive especificações já aprovadas: requisitos do motor, desenho da carcaça, peças relacionadas, montagem, simulação, fabricação e testes. Em cada tarefa registra se houve impacto e corrige o que for necessário. Somente após percorrer toda a estrutura, revalidar e aprovar a nova versão o projeto é retomado.
 
 ## 9. Critérios de aceite
 
-1. Não é possível iniciar projeto com pendência aberta.
-2. Nova pendência bloqueia o avanço do projeto inteiro até resolução e revisão.
+1. Ao criar um projeto, o programa pergunta Manual ou Assistido. No modo manual, o projeto inicia e continua com pendência aberta, mostrando aviso. Os itens 2, 4, 7 e 8 valem no modo assistido.
+2. No modo assistido, não é possível iniciar projeto com pendência aberta, e nova pendência bloqueia o avanço do projeto inteiro até resolução e revisão.
 3. Resolução gera artefato versionado com pergunta, resposta, evidências, responsável e aprovação.
 4. Toda resolução relevante cria revisão nova e **inspeciona todas as tarefas e subtarefas desde a primeira**, inclusive concluídas.
 5. A revisão documenta explicitamente ausência ou presença de impacto por tarefa.

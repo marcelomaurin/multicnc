@@ -32,7 +32,7 @@ Quando o agente A precisa de informação de domínio B:
 3. B responde com conclusão, evidências, premissas, nível de confiança, limites e eventuais perguntas.
 4. O Analista valida consistência, registra a decisão e devolve a resposta a A.
 5. Se a resposta depende de escolha de objetivo, custo, prazo, risco ou alteração de requisito, o Analista consulta o demandante **uma vez**, com alternativas e consequências.
-6. A execução só prossegue depois de satisfeitas as dependências e autorizações pertinentes.
+6. No modo assistido, a execução só prossegue depois de satisfeitas as dependências e autorizações pertinentes; no manual, o Analista avisa o que está em aberto e o demandante decide. Ação física em máquina sempre exige autorização explícita. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
 
 **Exemplo:** MultiCAD pergunta qual temperatura de trabalho deve considerar para uma folga de pistão. O Analista consulta MultiPhysics, que informa uma faixa calculada, condições e incertezas; o Analista retorna os dados ao MultiCAD. Se houver duas alternativas de projeto com custos e riscos diferentes, apresenta a decisão ao demandante.
 

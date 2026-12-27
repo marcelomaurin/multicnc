@@ -4,6 +4,8 @@
 
 ## 1. Princípio
 
+**Os bloqueios deste documento valem somente no modo assistido.** Ao criar o projeto, o programa pergunta Manual ou Assistido; no manual, incongruências são aviso e o usuário decide. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
+
 Durante a conversa com o demandante, o Analista de Requisitos deve **apresentar visualmente** propostas de requisitos, coletar e organizar referências, documentar processos de funcionamento e fabricação e **obter aprovação explícita** antes de converter propostas em requisitos contratuais do projeto.
 
 **Antes de iniciar o projeto, o MultiProject deve identificar e resolver contradições entre requisitos, referências, artefatos e restrições.** Um conjunto contraditório não pode ser liberado para planejamento executivo.
@@ -12,7 +14,7 @@ Esta etapa complementa a **triagem de viabilidade prática**: viabilidade e cong
 
 ## 2. Fluxo conversacional e visual
 
-1. O demandante inicia novo projeto e escolhe modo manual ou assistido, conforme a evolução prevista da interface.
+1. O demandante inicia novo projeto e o programa pergunta: Manual ou Assistido? Os passos seguintes são do modo assistido.
 2. O Analista de Requisitos conversa para compreender a demanda e verificar viabilidade prática; se inviável, negocia alternativas, sem iniciar projeto.
 3. Durante a captura, a pessoa pode fornecer fotos, exemplos de produtos, desenhos, vídeos, manuais, especificações, descrições de operação, fluxos de fabricação e outros materiais relevantes ao contrato.
 4. A IA pode **pesquisar ou gerar uma referência visual** para esclarecer a intenção: “É desse jeito que você quer?”. Exibir origem, licença/condições de uso quando conhecidas, e avisar se é referência ilustrativa ou representação técnica.

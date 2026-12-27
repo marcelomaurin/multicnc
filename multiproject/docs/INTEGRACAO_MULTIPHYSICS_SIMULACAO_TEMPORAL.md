@@ -4,7 +4,7 @@
 
 ## 1. Objetivo e experiência
 
-O usuário cria um projeto no MultiProject, modela peças no MultiCAD, monta no MultiAssembly e define a operação pretendida. Na tarefa **Validação — Simulação completa**, aciona **Simular operação**. O MultiProject coleta os artefatos vinculados, prepara um cenário versionado e solicita ao MultiPhysics a análise temporal das físicas aplicáveis. O usuário pode inspecionar e aprovar hipóteses e parâmetros ausentes. O MultiPhysics calcula, registra eventos e retorna um diagnóstico estruturado. O MultiProject mostra os problemas relevantes e condiciona a liberação às evidências.
+O usuário cria um projeto no MultiProject, modela peças no MultiCAD, monta no MultiAssembly e define a operação pretendida. Na tarefa **Validação — Simulação completa**, aciona **Simular operação**. O MultiProject coleta os artefatos vinculados, prepara um cenário versionado e solicita ao MultiPhysics a análise temporal das físicas aplicáveis. O usuário pode inspecionar e aprovar hipóteses e parâmetros ausentes. O MultiPhysics calcula, registra eventos e retorna um diagnóstico estruturado. O MultiProject mostra os problemas relevantes e, no modo assistido, condiciona a liberação às evidências.
 
 O comportamento esperado é semelhante a um diagnóstico de computador de bordo: resultados normais permanecem disponíveis, mas não dominam o resumo; anomalias são destacadas com **instante, componente, grandeza, limite, causa provável, evidências e consequências**. Não afirmar causalidade sem evidência.
 
@@ -18,7 +18,7 @@ O comportamento esperado é semelhante a um diagnóstico de computador de bordo:
 
 ## 3. Separação de responsabilidades
 
-**MultiProject:** fonte do objetivo, requisitos, tarefas, revisões, proveniência, cenários e critérios de aceite; prepara a solicitação e acompanha seu estado; decide o gate de liberação.
+**MultiProject:** fonte do objetivo, requisitos, tarefas, revisões, proveniência, cenários e critérios de aceite; prepara a solicitação e acompanha seu estado; aplica o bloqueio de liberação no modo assistido.
 
 **MultiCAD / MakePCB / MultiAssembly:** fontes dos modelos geométricos, eletrônicos e da montagem, inclusive identificação persistente de componentes, materiais, conexões e transformações.
 
@@ -104,7 +104,9 @@ Na tarefa de validação do MultiProject: botão **Simular operação**, editor 
 
 ## 9. Liberação e revisão
 
-A tarefa `tkValidation` só pode ser concluída com resultado associado ao **mesmo hash/revisão** das entradas e cenário, status `passed`, cobertura de todos os critérios obrigatórios e aprovação humana quando exigida. `failed`, `inconclusive` e `unsupported` bloqueiam a liberação automática. Mudanças em peças, montagem, parâmetros ou critérios invalidam o resultado e as tarefas consumidoras. Registrar exceções como dispensa explícita, com justificativa e responsável, sem falsificar aprovação técnica.
+**Regra do modo assistido.** No modo manual, o usuário pode prosseguir com resultado ausente, `failed`, `inconclusive` ou `unsupported`: o aviso e o estado real ficam registrados e nunca viram `passed`. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
+
+No modo assistido, a tarefa `tkValidation` só pode ser concluída com resultado associado ao **mesmo hash/revisão** das entradas e cenário, status `passed`, cobertura de todos os critérios obrigatórios e aprovação humana quando exigida. `failed`, `inconclusive` e `unsupported` bloqueiam a liberação automática. Mudanças em peças, montagem, parâmetros ou critérios invalidam o resultado e as tarefas consumidoras. Registrar exceções como dispensa explícita, com justificativa e responsável, sem falsificar aprovação técnica.
 
 ## 10. Etapas de implementação
 
@@ -124,7 +126,7 @@ A tarefa `tkValidation` só pode ser concluída com resultado associado ao **mes
 - Uma entrada obrigatória ausente bloqueia o pré-voo com mensagem específica.
 - Os resultados identificam instante físico em segundos, componente, unidade, limite e evidência.
 - Um caso conhecido reproduz resultados dentro de tolerâncias previamente estabelecidas; conservação e convergência são registradas.
-- Uma falha física comprovada bloqueia liberação; simulação não suportada ou inconclusiva não é tratada como sucesso.
+- Uma falha física comprovada bloqueia a liberação no modo assistido e gera aviso no manual; simulação não suportada ou inconclusiva não é tratada como sucesso.
 - Alterar artefato de origem invalida a simulação e a liberação dependente.
 - Um cenário idêntico com a mesma versão de solver e configuração produz resultado reprodutível dentro da tolerância.
 - Nenhum resultado estimado é rotulado como engenharia validada sem teste de referência.
