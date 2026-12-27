@@ -153,7 +153,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Um projeto por vez.** Os outros programas também serão seus, mas só comece um quando o nome dele aparecer nesta linha. Ao terminar a última tarefa, marque **Entregue**, envie, espere uns 10 minutos e atualize a cópia: o Claude revisa e escreve aqui "Comece o projeto tal", com o endereço das fichas. Se ainda não estiver, atualize de novo a cada 10 minutos.
 >
-> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`) e MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026). Não comece antes do aviso.
+> **Depois deste, nesta ordem:** MultiCAD (`multicad/docs/tarefas/README.md`) e MNote2 como braço do firmware (`mnote2/docs/tarefas/README.md`, pedido do usuário em 27/12/2026; a FW0 depende de o usuário criar o repositório novo). Não comece antes do aviso.
 
 - **27/12, noite: siga sem parar.** O usuário foi dormir e quer as duas frentes andando. O que fazer está em **PROJETO ATUAL**, acima.
   - **Ritmo:** não espere a minha revisão entre as tarefas. Envie por partes, marque **Entregue** e continue. Se eu devolver algo, corrija antes da parte seguinte.

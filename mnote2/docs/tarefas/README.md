@@ -8,7 +8,7 @@ Fichas para a outra IA. Padrão: [DOCUMENTACAO_DAS_TAREFAS.md](../../../multipro
 
 ```
 MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
-     -> MultiPhysics simula -> MNote2 entrega ao MultiProject -> a pessoa grava na placa
+     -> MultiPhysics simula -> MNote2 entrega ao MultiProject -> a pessoa grava na placa -> análise da serial
 ```
 
 ## O que existe, conferido no código em 27/12/2026
@@ -27,18 +27,20 @@ MultiProject (ficha) -> MNote2 lê a placa do MakePCB -> escreve -> compila
 
 | Tarefa | Entrega | Depende de |
 | --- | --- | --- |
+| [FW0](FW0_SUBMODULO.md) | O MNote2 da suíte num repositório próprio, como submódulo | Repositório novo, criado pelo usuário |
 | M3 (`AGENTS.md`) | `firmware.msfw.json` depois de compilar | |
 | [FW1](FW1_PINOS_DA_PLACA.md) | A placa vira projeto de firmware, com os pinos certos | M3 |
 | [FW2](FW2_SIMULAR.md) | Rodar na placa simulada com um clique | FW1 |
 | [FW3](FW3_ESCREVER_COM_IA.md) | A IA escreve e corrige, com os pinos conferidos | FW1 |
 | [FW4](FW4_GRAVAR.md) | Gravar na placa com segurança | M3 |
+| [FW6](FW6_ANALISE_SERIAL.md) | Analisar a conversa serial da placa | FW2; a parte real, FW4 e S1 |
 | [FW5](FW5_AGENTE.md) | O MNote2 executa a ficha do MultiProject | FW2, FW3, MA11 do MultiProject |
 
 ## Regras
 
 - **Gravar e abrir porta serial só com clique da pessoa.** Nenhum agente, teste ou tarefa grava sozinho.
 - Os testes não usam porta nem placa de verdade.
-- O MNote2 original, no computador do usuário, não é alterado: trabalhe só em `mnote2/`.
+- O MNote2 original, no computador do usuário, não é alterado: trabalhe só no MNote2 da suíte. As novidades do original entram por junção, como está na FW0.
 - Senha, rede sem fio e chave de IA nunca vão para o código gerado nem para o GitHub. Ficam em `segredos.h`, ignorado pelo git, com um `segredos.exemplo.h`.
 - Compilador ausente é dito com o nome. Não instale nada sem o usuário.
 - Textos em português e na tradução do programa. Interface conforme o [guia](../../../multiproject/docs/tarefas/GUIA_DE_INTERFACE.md).
