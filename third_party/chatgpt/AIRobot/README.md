@@ -17,7 +17,7 @@ component upstream first, then synchronize this copy.
 ## Motion axis (MultiPhysics PF1)
 
 `aimotionaxis.pas` is copied byte-for-byte from CHATGPT main commit
-`77516baee5dfe4f3b32b76e47791448dc0574cbc`, under `pacote/AI Industrial`.
+`16bedc010b9ad6d529cd2538a49a97b52a176787`, under `pacote/AI Industrial`.
 It uses only SysUtils and Math, with SI quantities, and no physical I/O.
 The regression `multiphysics/tests/test_aimotionaxis.lpr` is the same as the
 upstream test. Build and execution are pending CI verification.
