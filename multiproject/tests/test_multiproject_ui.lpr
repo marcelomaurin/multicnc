@@ -13,11 +13,18 @@ program test_multiproject_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Classes, SysUtils, Forms, Controls, Process, FileUtil,
+  Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
   aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
+  { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
+  TModeAnswer = class
+    Which: Integer;     // 0 manual, 1 assistido, 2 cancelar
+    Seen: Boolean;
+    procedure Tick(Sender: TObject);
+  end;
+
   TFailFast = class
     procedure OnException(Sender: TObject; E: Exception);
   end;
@@ -456,6 +463,57 @@ begin
   finally L.Free; Q.Free; P.Free; DeleteDirectory(Root,False); end;
 end;
 
+procedure TModeAnswer.Tick(Sender: TObject);
+var D: TPJNewProjectDialog; I: Integer; B: TSuiteButton;
+begin
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TPJNewProjectDialog then
+    begin
+      TTimer(Sender).Enabled := False;
+      D := TPJNewProjectDialog(Screen.Forms[I]);
+      Seen := True;
+      if (ShotPrefix <> '') and (Which = 0) then Shot('06_novo');
+      case Which of
+        0: B := D.ManualButton;
+        1: B := D.AssistedButton;
+      else B := D.CancelButton;
+      end;
+      B.Click;
+      Exit;
+    end;
+end;
+
+procedure AnswerNew(AWhich: Integer);
+var A: TModeAnswer; T: TTimer;
+begin
+  A := TModeAnswer.Create; T := TTimer.Create(nil);
+  try
+    A.Which := AWhich;
+    T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
+    F.NewClickForTest;
+    Check(A.Seen, Format('Novo pergunta o modo (resposta %d)', [AWhich]));
+  finally T.Free; A.Free; end;
+  Pump;
+end;
+
+procedure TestNewProjectMode;
+var FN: string;
+begin
+  F.LoadExample; F.Doc.Modified := False;
+  AnswerNew(2);
+  Check(F.Doc.Count = 17, 'cancelar mantem o projeto aberto');
+  AnswerNew(1);
+  Check((F.Doc.Count = 0) and (F.Doc.Mode = pmAssisted), 'Assistido cria projeto assistido');
+  Check(Pos('ainda esta em construcao', F.StatusText) > 0, 'assistido avisa o que falta');
+  FN := GetTempFileName('', 'pjm') + '.mproj';
+  F.SaveFile(FN);
+  AnswerNew(0);
+  Check((F.Doc.Count = 0) and (F.Doc.Mode = pmManual), 'Manual cria projeto manual');
+  F.OpenFile(FN);
+  Check(F.Doc.Mode = pmAssisted, 'modo volta ao abrir o arquivo');
+  DeleteFile(FN);
+end;
+
 procedure TestLayout;
 begin
   F.SetBounds(0, 0, 1024, 768);
@@ -490,6 +548,7 @@ begin
   TestCostsAndWork;
   TestFile;
   TestDocumentStore;
+  TestNewProjectMode;
   TestLayout;
   { fechar a janela principal encerra o aplicativo }
   F.Doc.Modified := False;

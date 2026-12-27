@@ -257,6 +257,7 @@ begin
   O.Add('calendar', P.ProjectCalendarName);
   Opt := TJSONObject.Create;
   Opt.Add('fabrication_gate', P.FabricationGate);
+  Opt.Add('mode', ProjectModeName(P.Mode));
   Opt.Add('rules', StringsToJSON(P.EnabledRules));
   Opt.Add('minutes_per_day', P.MinutesPerDay);
   Opt.Add('minutes_per_week', P.MinutesPerWeek);
@@ -555,7 +556,7 @@ var
   NFrom: TPJScheduleFrom;
   NMpd, NMpw, NNext, NCrit: Int64;
   NCalName: string;
-  NGate: Boolean; NRules: TPJStrings;
+  NGate: Boolean; NMode: TPJProjectMode; NRules: TPJStrings;
   CalList: TFPObjectList;
   Cal: TAIWorkCalendar;
   K: Integer;
@@ -596,6 +597,14 @@ begin
   Opt := AIJSONObj(Obj, 'options');
   NGate := True;
   if Opt<>nil then NGate := AIJSONBool(Opt, 'fabrication_gate', True);
+  { arquivo sem o campo e projeto anterior a pergunta: segue manual }
+  NMode := pmManual;
+  if Opt <> nil then
+  begin
+    S := AIJSONStr(Opt, 'mode', 'manual');
+    if not TryProjectModeFromName(S, NMode) then
+      raise EPJFormat.CreateFmt('options.mode desconhecido "%s"', [S]);
+  end;
   NRules := ['A01','A02','A03','A04','A05','A06','A07'];
   if (Opt <> nil) and (Opt.Find('rules') <> nil) then NRules := StringsFromJSON(AIJSONArr(Opt, 'rules'));
   if Opt <> nil then
@@ -718,7 +727,7 @@ begin
     P.MinutesPerDay := NMpd; P.MinutesPerWeek := NMpw;
     P.NextNumber := NNext;
     P.ProjectCalendarName := NCalName;
-    P.FabricationGate := NGate; P.EnabledRules := NRules;
+    P.FabricationGate := NGate; P.Mode := NMode; P.EnabledRules := NRules;
     P.CriticalSlack := NCrit;
     if CalList <> nil then P.AdoptCalendars(CalList) else P.ResetCalendars;
     P.Raw.Free;

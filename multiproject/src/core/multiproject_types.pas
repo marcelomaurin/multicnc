@@ -41,6 +41,8 @@ type
   TPJCriterionState = (csPending, csPassed, csFailed, csWaived);
 
   TPJScheduleFrom = (sfStart, sfFinish);
+  { conducao do projeto, escolhida ao criar: so o assistido bloqueia por pendencias }
+  TPJProjectMode = (pmManual, pmAssisted);
 
   { item da especificacao tecnica: chave / valor / unidade }
   TPJSpecItem = record
@@ -91,6 +93,9 @@ function CriterionStateName(C: TPJCriterionState): string;
 function TryCriterionStateFromName(const S: string; out C: TPJCriterionState): Boolean;
 function ScheduleFromName(S: TPJScheduleFrom): string;
 function TryScheduleFromFromName(const S: string; out V: TPJScheduleFrom): Boolean;
+function ProjectModeName(M: TPJProjectMode): string;
+function TryProjectModeFromName(const S: string; out V: TPJProjectMode): Boolean;
+function ProjectModeCaption(M: TPJProjectMode): string;
 
 procedure AddIssue(var Issues: TPJIssues; const ATaskId: string;
   ASeverity: TPJSeverity; const AMessage: string);
@@ -127,6 +132,8 @@ const
   CRITERION_NAMES: array[TPJCriterionState] of string = ('pending', 'passed',
     'failed', 'waived');
   FROM_NAMES: array[TPJScheduleFrom] of string = ('start', 'finish');
+  PROJECT_MODE_NAMES: array[TPJProjectMode] of string = ('manual', 'assisted');
+  PROJECT_MODE_CAPTIONS: array[TPJProjectMode] of string = ('Manual', 'Assistido');
 
 function KindName(K: TPJTaskKind): string;
 begin
@@ -286,6 +293,25 @@ begin
     if SameText(S, FROM_NAMES[I]) then begin V := I; Exit(True); end;
   V := sfStart;
   Result := False;
+end;
+
+function ProjectModeName(M: TPJProjectMode): string;
+begin
+  Result := PROJECT_MODE_NAMES[M];
+end;
+
+function TryProjectModeFromName(const S: string; out V: TPJProjectMode): Boolean;
+var I: TPJProjectMode;
+begin
+  for I := Low(I) to High(I) do
+    if SameText(S, PROJECT_MODE_NAMES[I]) then begin V := I; Exit(True); end;
+  V := pmManual;
+  Result := False;
+end;
+
+function ProjectModeCaption(M: TPJProjectMode): string;
+begin
+  Result := PROJECT_MODE_CAPTIONS[M];
 end;
 
 procedure AddIssue(var Issues: TPJIssues; const ATaskId: string;

@@ -558,3 +558,8 @@ Pendências da fase 7 (levantadas em 26/10):
 - Testes: `test_multiproject_ai` (24), `test_multiproject_ai_http` com servidor falso,
   `test_multiproject_links` (86) e `multicam/tests/test_multicam_task` (14).
 
+### Pergunta Manual ou Assistido (27/12/2026)
+- **Novo** e **Novo a partir de modelo** perguntam Manual ou Assistido (`multiproject_newdlg.pas`). Cancelar mantém o projeto aberto.
+- A escolha fica em `options.mode` do `.mproj` e aparece no cabeçalho. Projetos anteriores abrem como manuais.
+- Falta no assistido: conversa com o analista, triagem de viabilidade, pendências, bloqueio e revisão em cascata. A tela avisa isso.
+- Testes (Linux): `test_multiproject_ui` 121, `test_multiproject_rules_ui` 34, IA com servidor simulado e os 9 de console aprovados. `test_multiproject_toolctx` (abre MultiCAD e MakePCB, sem código do MultiProject) não terminou no Linux. Falta compilar no Windows e atualizar `bin/`.

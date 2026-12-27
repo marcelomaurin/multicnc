@@ -79,7 +79,7 @@ models/multiproject/  modelos .mproj (Peça impressa, Placa, Motor DC, Máquina 
 | `objective` | Objetivo | `short`, `long`, `scope`, `success` (critérios do objetivo) |
 | `start`, `status_date` | data ISO | `schedule_from`: `start` ou `finish` |
 | `calendar` | ID de calendário | calendário do projeto |
-| `options` | registro | `minutes_per_day`, `minutes_per_week` (inteiros), limiar crítico, recalcular automático, regras ativas, `fabrication_gate` (D6) |
+| `options` | registro | `minutes_per_day`, `minutes_per_week` (inteiros), limiar crítico, recalcular automático, regras ativas, `fabrication_gate` (D6), `mode` (`manual` ou `assisted`; sem o campo, `manual`; valor desconhecido recusa o arquivo) |
 | `next_task_number` | inteiro | gera `T-0001…`, nunca reaproveitado |
 | `tasks`, `links`, `resources`, `assignments`, `calendars`, `baselines`, `custom_fields` | listas | |
 
@@ -249,7 +249,7 @@ de cada tipo de vínculo e restrição.
   "calendar": "padrao",
   "calendar": "padrao",
   "options": { "minutes_per_day": 480, "minutes_per_week": 2400, "critical_slack": 0,
-               "fabrication_gate": true, "rules": ["A01","A02","A03","A04","A05","A06","A07"] },
+               "fabrication_gate": true, "mode": "manual", "rules": ["A01","A02","A03","A04","A05","A06","A07"] },
   "next_task_number": 33,
   "tasks": [
     { "id": "T-0002", "name": "Carcaça do estator", "short": "Carcaça que fixa os ímãs",

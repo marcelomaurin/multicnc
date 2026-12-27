@@ -194,6 +194,7 @@ type
     NextNumber: Integer;
     ProjectCalendarName: string;
     FabricationGate: Boolean;
+    Mode: TPJProjectMode;
     EnabledRules: TPJStrings;
     CriticalSlack: Int64;          // minutos; critica = margem total <= limiar
     Raw: TJSONObject;
@@ -477,6 +478,7 @@ begin
   NextNumber := 1;
   ProjectCalendarName := PJ_CAL_STANDARD;
   FabricationGate := True;
+  Mode := pmManual;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;

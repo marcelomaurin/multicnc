@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, aiunifiedllm, aillmproviders;
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, aiunifiedllm, aillmproviders;
 
 const
   PJ_APP_VERSION = '0.2.0.0';
@@ -267,10 +267,10 @@ type
     TTechGrid, TFuncGrid: TStringGrid;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    procedure NewProject;
+    procedure NewProject(AMode: TPJProjectMode = pmManual);
     procedure LoadExample;
     procedure OpenFile(const AFileName: string);
-    procedure CreateFromTemplateFile(const AFileName: string);
+    procedure CreateFromTemplateFile(const AFileName: string; AMode: TPJProjectMode = pmManual);
     procedure SaveFile(const AFileName: string);
     procedure RefreshAll;
     procedure ShowStep(N: Integer);
@@ -279,6 +279,7 @@ type
     function SelectedTask: TPJTask;
     function StatusText: string;
     { comandos da tela para o teste de interface (mesmo caminho dos botoes) }
+    procedure NewClickForTest;
     procedure TaskApplyForTest;
     procedure InsertClickForTest;
     procedure IndentClickForTest;
@@ -1035,11 +1036,12 @@ end;
 
 { ---------------- documento ---------------- }
 
-procedure TMultiProjectForm.NewProject;
+procedure TMultiProjectForm.NewProject(AMode: TPJProjectMode);
 var D: TDateTime;
 begin
   Doc.Clear;
   Doc.Name := 'Novo projeto';
+  Doc.Mode := AMode;
   D := Date + 1;
   while DayOfWeek(D) in [1, 7] do D := D + 1;
   Doc.StartDate := D + EncodeTime(8, 0, 0, 0);
@@ -1052,7 +1054,10 @@ begin
   FDBArtifactProjectFile := '';
   FSelectedId := '';
   RefreshAll;
-  SetStatus('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).');
+  if AMode = pmAssisted then
+    SetStatus('Projeto assistido criado. A conversa com o analista ainda esta em construcao: defina o objetivo (etapa 1).', 2)
+  else
+    SetStatus('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).');
 end;
 
 procedure TMultiProjectForm.LoadExample;
@@ -1155,7 +1160,7 @@ var S: string;
 begin
   S := Doc.Name;
   if S = '' then S := 'Sem nome';
-  S := S + '  •  rev. ' + Doc.Revision;
+  S := S + '  •  rev. ' + Doc.Revision + '  •  ' + ProjectModeCaption(Doc.Mode);
   if Doc.Modified then S := S + '  •  alterado';
   Header.Setup('MultiProject', S + '  /  MultiSuite', sikProject);
   Header.Invalidate;
@@ -1518,11 +1523,18 @@ begin
   if FilterCombo.ItemIndex = 4 then FilterChange(Sender);
 end;
 
+procedure TMultiProjectForm.NewClickForTest;
+begin
+  NewClick(nil);
+end;
+
 procedure TMultiProjectForm.NewClick(Sender: TObject);
+var AMode: TPJProjectMode;
 begin
   if Doc.Modified and (MessageDlg('MultiProject', 'Descartar as alteracoes do projeto atual?',
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
-  NewProject;
+  if not PJAskProjectMode(Self, AMode) then Exit;
+  NewProject(AMode);
 end;
 
 procedure TMultiProjectForm.OpenClick(Sender: TObject);
@@ -2729,19 +2741,19 @@ procedure TMultiProjectForm.AcceptSuggestions(Sender: TObject);
 begin DecideSuggestions(True); end;
 procedure TMultiProjectForm.RejectSuggestions(Sender: TObject);
 begin DecideSuggestions(False); end;
-procedure TMultiProjectForm.CreateFromTemplateFile(const AFileName: string);
+procedure TMultiProjectForm.CreateFromTemplateFile(const AFileName: string; AMode: TPJProjectMode);
 var Model: TPJProject;
 begin
   Model:=TPJProject.Create;
   try
-    LoadProjectFile(Model,AFileName); PJCreateFromTemplate(Doc,Model);
+    LoadProjectFile(Model,AFileName); PJCreateFromTemplate(Doc,Model); Doc.Mode:=AMode;
     FileName:=''; FDBProjectId:=''; FDBRevision:=0; FDBArtifactProjectFile:='';
     FSelectedId:=''; RefreshAll; ShowStep(0);
     SetStatus('Novo projeto criado do modelo. Salve em sua pasta de trabalho.',1);
   finally Model.Free; end;
 end;
 procedure TMultiProjectForm.TemplateClick(Sender: TObject);
-var D: TOpenDialog; Root: string;
+var D: TOpenDialog; Root: string; AMode: TPJProjectMode;
 begin
   if Doc.Modified and (MessageDlg('MultiProject','Descartar as alteracoes do projeto atual?',mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
   D:=TOpenDialog.Create(Self);
@@ -2750,8 +2762,8 @@ begin
     D.InitialDir:=Root+'models'+DirectorySeparator+'multiproject';
     if not DirectoryExists(D.InitialDir) then D.InitialDir:=Root+'documentation'+DirectorySeparator+'models'+DirectorySeparator+'multiproject';
     D.Filter:='Modelos MultiProject|*.mproj;*.mpt';
-    if D.Execute then
-      try CreateFromTemplateFile(D.FileName); except on E: Exception do SetStatus(E.Message,3); end;
+    if D.Execute and PJAskProjectMode(Self,AMode) then
+      try CreateFromTemplateFile(D.FileName,AMode); except on E: Exception do SetStatus(E.Message,3); end;
   finally D.Free; end;
 end;
 procedure TMultiProjectForm.LatheSheetClick(Sender: TObject);

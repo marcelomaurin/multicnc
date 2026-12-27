@@ -13,7 +13,7 @@ Não converter automaticamente o pedido em pesquisa, investigação científica,
 ## 2. Experiência de usuário
 
 1. O usuário escolhe **Novo projeto** pelo fluxo existente.
-2. O programa **pergunta: Manual ou Assistido?** O modo manual preserva o funcionamento atual, sem triagem nem bloqueio; todo bloqueio deste documento vale só no assistido. Essa pergunta ainda não está implementada. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
+2. O programa **pergunta: Manual ou Assistido?** O modo manual preserva o funcionamento atual, sem triagem nem bloqueio; todo bloqueio deste documento vale só no assistido. A pergunta foi implementada em 27/12/2026; a conversa, a triagem e o bloqueio do assistido ainda não. Ver `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
 3. No modo assistido, o Analista de Requisitos conversa com o demandante para compreender o que ele quer construir, qual resultado físico pretende obter e em quais condições.
 4. **Antes de gerar o plano**, realiza a **triagem de viabilidade prática**, consultando documentação técnica, limitações conhecidas e, se necessário, especialistas das aplicações, via Analista de Projeto.
 5. Se viável, registra justificativa e limites, prossegue com levantamento detalhado de requisitos e então apresenta plano proposto para aprovação.

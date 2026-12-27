@@ -330,6 +330,30 @@ begin
   end;
 end;
 
+procedure TestMode;
+var P, Q: TPJProject; S: string;
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  try
+    Check(P.Mode = pmManual, 'projeto nasce manual');
+    P.Mode := pmAssisted;
+    S := ProjectToJSONText(P);
+    Check(Pos('"mode" : "assisted"', S) > 0, 'modo gravado em options.mode');
+    ProjectFromJSONText(Q, S);
+    Check(Q.Mode = pmAssisted, 'modo assistido volta do arquivo');
+    { projeto antigo, sem o campo, abre manual mesmo por cima de um assistido }
+    ProjectFromJSONText(Q, '{ "schema_version": 1, "format": "MultiProject", "options": {"fabrication_gate": true} }');
+    Check(Q.Mode = pmManual, 'projeto antigo abre manual');
+    Q.Mode := pmAssisted;
+    ProjectFromJSONText(Q, '{ "schema_version": 1, "format": "MultiProject" }');
+    Check(Q.Mode = pmManual, 'projeto sem options abre manual');
+    P.BeginChange('Nome'); P.Name := 'x'; P.EndChange; P.Undo;
+    Check(P.Mode = pmAssisted, 'desfazer preserva o modo');
+    P.Clear;
+    Check(P.Mode = pmManual, 'limpar volta ao manual');
+  finally P.Free; Q.Free; end;
+end;
+
 procedure TestBadFiles;
 var P: TPJProject; FN, Original: string; Raised: Boolean;
 begin
@@ -347,6 +371,8 @@ begin
     'data invalida', 'data no formato brasileiro');
   ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "tasks": [ {"id":"T-0001","duration":"8h"} ] }',
     'numero', 'duracao em texto');
+  ExpectFormatError('{ "schema_version": 1, "format": "MultiProject", "options": {"mode":"turbo"} }',
+    'options.mode desconhecido', 'modo desconhecido');
   { arquivo de versao futura no disco nao e alterado ao tentar abrir }
   FN := TmpDir + 'futuro.mproj';
   Original := '{ "schema_version": 9, "format": "MultiProject", "id": "X" }';
@@ -394,6 +420,7 @@ begin
   TestValidate;
   TestJSONRoundTrip;
   TestUnknownFields;
+  TestMode;
   TestBadFiles;
   TestRegional;
   DeleteFile(TmpDir + 'motor.mproj');
