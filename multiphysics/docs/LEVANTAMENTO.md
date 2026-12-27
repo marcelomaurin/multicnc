@@ -281,3 +281,17 @@ A seção 1 descreve a ausência de compilador **neste ambiente** e o estado ant
 `test_board_faults.lpr:3,6,11,35,43`: o teste exige rodar na raiz e usa constante relativa `projects/samples/` para placa e firmware. `tools/verify_suite.py:117` executa os binários com `cwd=source.parent` (a pasta de testes). A mesma fixture `projects/samples/arduino/01_semaforo/semaforo.mpcb` existe na base (blob `bc505338fb4916775a5129756169465f68aa759d`); `test_samples` PASS 131 verificações e resolve a raiz de outra forma. Portanto a falha real é compatível com incompatibilidade de diretório de trabalho, não evidência de falha física dos 21 defeitos do teste. Recomendação: resolver ancestral da raiz a partir do diretório de execução e/ou binário, mantendo a falha explícita se a fixture faltar, e preservando todos os checks; validar da raiz e da pasta de teste. Alternativa: Claude executar binário na raiz como diagnóstico. Como PF0 §9 proíbe alteração de código e §13 manda parar se teste falhar, nenhuma correção foi aplicada sem revisão. D2 registrada em `AGENTS.md`.
 
 A compilação GUI e capturas continuam sem evidência nesta atualização; a CI dos outros módulos tem falhas fora da nossa área, não alteradas.
+
+### Compilação gráfica — CI concluída
+
+Mesmo run e commit, job `lazarus-build` 160945950446, Lazarus 4.4 (`4.4+dfsg-4`), comando `python3 tools/verify_suite.py gui --run`. O log comprova compilação dos quatro projetos MultiPhysics:
+
+```text
+2026-12-27T03:55:13.8687184Z OK multiphysics/src/app/multiphysics.lpi
+2026-12-27T03:55:13.8687417Z OK multiphysics/tests/test_board_ui.lpi
+2026-12-27T03:55:13.8687673Z OK multiphysics/tests/test_document_ui.lpi
+2026-12-27T03:55:13.8687852Z OK multiphysics/tests/test_wizard_ui.lpi
+2026-12-27T03:55:13.8705778Z ##[error]Process completed with exit code 1.
+```
+
+O exit 1 é do comando global (há falhas de compilação em outros módulos). Nenhum PASS de execução dos três testes GUI MultiPhysics foi localizado neste job; logo a compilação do app e dos testes é comprovada, não a execução visual nem o build Windows. Permanecem pendentes as capturas dos 13 tipos.
