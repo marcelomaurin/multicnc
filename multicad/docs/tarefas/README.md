@@ -21,7 +21,7 @@ Peças paramétricas completas: esboço, extrusão, revolução, varredura, loft
 | [CAD4](CAD4_PDF_E_CONFERENCIA.md) | PDF em escala e conferência final | CAD2, CAD3 |
 | [CAD5](CAD5_VISTA_DA_PECA.md) | O que falta na vista 3D e no esboço | CAD0 |
 
-Uma por vez, nesta ordem. **Liberado em 27/12/2026**, ao mesmo tempo que o SimuCNC, que é de outra IA. CAD0, CAD1 e CAD2 foram revisadas em 27/12/2026. **Faça agora as correções** de [REVISAO.md](entregas/CAD2/revisao_claude/REVISAO.md); **depois siga direto para a CAD3**, sem esperar a revisão.
+Uma por vez, nesta ordem. **Liberado em 27/12/2026**, ao mesmo tempo que o SimuCNC, que é de outra IA. CAD0, CAD1 e CAD2 foram revisadas em 27/12/2026. **Faça agora as quatro correções da segunda revisão**, no começo de [REVISAO.md](entregas/CAD2/revisao_claude/REVISAO.md); **depois siga direto para a CAD3**, sem esperar a revisão.
 
 O MultiPhysics compila com unidades de `core`, `sketch`, `features` e `kernel` daqui: não renomeie nem tire o que já é público sem perguntar.
 

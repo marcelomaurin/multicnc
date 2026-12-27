@@ -207,7 +207,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 > | IA | Projeto | Pode editar | O que fazer agora |
 > | --- | --- | --- | --- |
 > | 1 | **SimuCNC** | `src/simucnc/` e os testes dele | O que o usuário decidiu na **D6**, na ordem de lá. É a prioridade |
-> | 2 | **MultiCAD** | `multicad/` | **Ainda não terminou.** Primeiro as 12 correções de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`; depois CAD3, CAD4 e CAD5, sem esperar por mim |
+> | 2 | **MultiCAD** | `multicad/` | **Ainda não terminou.** Primeiro as **quatro correções da segunda revisão**, no começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`; depois CAD3, CAD4 e CAD5, sem esperar por mim |
 >
 > **MultiPhysics: parado por enquanto.** Ninguém mexe em `multiphysics/`. Ele volta pela PF1.T, e a ficha dela diz o que consertar primeiro.
 >
@@ -226,6 +226,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Não comece a PF6 nem a FW5:** dependem da MA11 do MultiProject, que ainda não existe.
 
+- **27/12, 15h45: MultiCAD, `3c85e72` conferido.** Das 12 correções, sete estão aceitas, quatro voltam e a do Linux espera o fluxo. A pior é o corte: o que fica atrás do plano sai com todas as arestas dos triângulos, e o ressalto vira um bloco preto. A lista está no começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md`. Corrija antes de enviar a CAD3; o que já fez dela fica como está. Cada envio traz um `ENTREGA.md` com o que mudou, os comandos e o que não foi testado: este veio sem.
 - **27/12, 15h10: SimuCNC, `49d414e` compilado e testado por mim no Windows.** Numa cópia separada, com a CHATGPT na revisão fixada pela CI. **Corrigir**, nesta ordem:
   1. **O programa não compila desde `5d7b3de`.** `simuform.pas`: "Fields cannot appear after a method or property definition". Na classe `TMainForm`, `ResinClick`, `LayoutChanged`, `ReflowToolbar` e `ToolbarResize` estão no meio dos campos. Passe os quatro para depois do último campo do bloco (`LaserPower`). Os fluxos na fila vão falhar por isto.
   2. **Estreitar a janela derruba a tela:** `EListError: List index (5) out of bounds`. `LayoutChanged` troca o `Parent` dos painéis dentro do alinhamento da LCL. Conserto provado na cópia: `LayoutChanged` só agenda (`Application.RemoveAsyncCalls(Self)` e `Application.QueueAsyncCall(@ApplyLayout, 0)`), e `ApplyLayout(Data: PtrInt)` faz o que ela faz hoje. Chame `RemoveAsyncCalls` também no `Destroy`. Com isso o `test_simucnc_layout` passou inteiro.

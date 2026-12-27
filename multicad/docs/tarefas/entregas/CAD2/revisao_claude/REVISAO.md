@@ -1,4 +1,28 @@
-# Revisão do Claude: CAD0, CAD1 e CAD2 (27/12/2026)
+# Revisão do Claude: CAD0, CAD1 e CAD2
+
+## Segunda revisão (27/12/2026, `3c85e72`)
+
+Melhorou muito: a folha está legível. Medido de novo no Windows, numa cópia: `test_hlr` 14, `test_sheet` 22, `test_drawing` 10.
+
+| Itens da primeira revisão | Situação |
+| --- | --- |
+| 2, 3, 4, 7, 8 e 11 | **Aceitos.** Centros exatos (2, 1 e 1 no bloco; 10 na placa), um Ctrl+Z por arraste, 12 movimentos em 0,1 a 0,2 s (eram 11,5 s), aviso de corte vazio, corte que se seleciona e arrasta, detalhe recortado |
+| 5 | **Aceito.** `FaceLost` ainda não é ligado por nada; fica para quando uma vista nascer de uma face |
+| 1 | Limites de tempo aceitos. Falta o fluxo terminar verde no Linux |
+| 6, 9, 10 e 12 | **Corrigir**, abaixo |
+
+![Segunda revisão](segunda_corte_preto.png)
+
+Corrija nesta ordem, antes de enviar a CAD3. O que já fez dela no computador fica como está:
+
+1. **Corte (item 9), o mais grave.** O que está atrás do plano sai com todas as arestas dos triângulos e sem esconder nada: o ressalto vira um bloco preto e aparecem diagonais na base. Em `CadComputeSectionCut`, o corte do bloco com furo tem 253 linhas visíveis. Recorte a malha pelo plano, feche a face cortada e passe o resultado pelo mesmo cálculo das outras vistas (arestas vivas, silhuetas e linhas escondidas). Prova: no corte do bloco pelo centro do furo não há diagonal nem linha dentro da hachura; no suporte cortado perto da borda, o ressalto mostra só o contorno; e virar as setas numa peça assimétrica mostra o que está do outro lado.
+2. **Tradução (item 6).** Os textos passam por `CadTr`, mas faltam na tabela: "Inverter setas do corte", "Mostrar linhas ocultas" e "A linha não passa pela peça." só existem em `multicad_main.pas`. Confira todos os textos novos, inclua os que faltarem nos 11 idiomas e faça um teste que falhe quando faltar um. Na folha, "ISOMéTRICA" sai com o "é" minúsculo: `UpperCase` não trata acento, use `UTF8UpperCase`.
+3. **Prévia (item 10).** A captura no centro está certa. Falta a prévia do corte acompanhando o mouse antes do clique que o põe na folha: em `stmSectionPlace`, `MouseMove` não faz nada.
+4. **Teste da tela (item 12).** O teste novo do desfazer monta a pilha por conta própria e passaria também com o defeito antigo. `test_multicad_ui` não mudou. Teste a janela nele: arrastar com vários movimentos e um só desfazer; corte vazio não cria; corte criado é selecionado e movido.
+
+---
+
+## Primeira revisão (27/12/2026)
 
 Base: `8831b97`, numa cópia separada, no Windows. O código não foi alterado.
 
