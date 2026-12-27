@@ -33,19 +33,27 @@ Os papéis e permissões devem ser configuráveis por projeto, com identificaç�
 
 A redação deve ser extensa o suficiente para eliminar ambiguidades relevantes, com linguagem técnica clara, contexto e justificativas; evitar apenas tópicos telegráficos. **Não inventar fatos:** lacunas geram perguntas e impedem aprovação até resolução.
 
+## Configuração de etapas opcionais
+
+**Correção de escopo acordada:** geração formal do Documento de Especificação do Projeto, revisão por pares e emissão de Documento de Aprovação são **três etapas independentes e opcionais**, configuráveis no fluxo de cada projeto. Não são requisitos obrigatórios de todos os projetos. Ao habilitar cada etapa, o MultiProject cria as tarefas e subtarefas correspondentes, com responsáveis, dependências, artefatos, critérios de aceite e vínculos aos requisitos. Ao dispensá-la, registra a escolha, autor e justificativa, sem gerar tarefas dessa etapa. A seleção pode ser revisada mediante controle de mudanças.
+
+O documento de especificação, os pareceres e o documento de aprovação, **quando produzidos**, tornam-se artefatos versionados vinculados ao projeto e à sua matriz de rastreabilidade. O documento de aprovação formal atesta apenas o que foi efetivamente aprovado por autoridade designada; nunca deve ser fabricado para um fluxo que dispensou aprovação formal. A aprovação de conteúdo e escopo pelo responsável aplicável ao fluxo continua necessária para liberar execução, mesmo quando os documentos formais são dispensados.
+
+**Invariante independente das opções:** não iniciar ou continuar projeto com dúvidas, hipóteses não validadas, decisões pendentes ou incongruências em aberto. Mudanças e dúvidas posteriores seguem bloqueio e revisão integral em cascata.
+
 ## Fluxo de elaboração, revisão e aprovação
 
-1. O solicitante conversa com o Analista e fornece necessidades e referências.
-2. O Analista produz o DEP preliminar, detalhado, com vínculos aos artefatos originais.
+1. O solicitante conversa com o Analista e fornece necessidades e referências. O fluxo configura quais das três etapas documentais opcionais serão utilizadas.
+2. **Se habilitada a geração do DEP**, o Analista produz o documento preliminar, detalhado, com vínculos aos artefatos originais; caso contrário, mantém os requisitos e decisões registrados no projeto.
 3. Antes de submeter, executa triagem de viabilidade e incongruências, resolvendo dúvidas com o interlocutor e especialistas.
-4. Envia uma **versão congelada** do DEP a revisores por pares designados. Cada comentário aponta seção, requisito, evidência, gravidade, autor e data.
+4. **Se habilitada a revisão por pares**, envia a versão congelada do DEP ou o pacote de requisitos equivalente a revisores designados. Cada comentário aponta seção, requisito, evidência, gravidade, autor e data.
 5. O Analista consolida os pareceres, apresenta conflitos e negocia alterações; não elimina objeções técnicas por conta própria.
 6. Toda alteração gera nova revisão do DEP e, se aplicável, nova rodada de revisão por pares. Pareceres e respostas tornam-se artefatos permanentes.
-7. O(s) aprovador(es) formal(is), que podem ser diferentes do interlocutor, aprovam **a versão específica** do documento e do escopo.
-8. Só então o MultiProject libera o planejamento assistido e propõe automaticamente tarefas e subtarefas; o plano gerado também passa pela revisão e aprovação pertinente antes da execução.
+7. **Se habilitada a etapa de documento de aprovação**, o(s) aprovador(es) formal(is), que podem ser diferentes do interlocutor, aprovam uma versão específica e o sistema emite o documento correspondente. Se dispensada, registra-se a decisão/autorização aplicável ao fluxo sem emitir documento formal.
+8. Somente após resolver todas as pendências e concluir as etapas habilitadas o MultiProject libera o planejamento assistido e propõe automaticamente tarefas e subtarefas; o plano gerado também passa pela revisão e aprovação pertinente antes da execução.
 9. Uma nova dúvida ou mudança posterior bloqueia o avanço, gera artefato de resolução, nova versão e revisão integral em cascata **desde a primeira tarefa**, conforme a política já documentada.
 
-**Estados sugeridos:** em elaboração → em revisão por pares → devolvido para ajustes / revisado → aguardando aprovação formal → aprovado / rejeitado / substituído. Não permitir execução com DEP sem aprovação vigente ou parecer bloqueante aberto.
+**Estados sugeridos:** em elaboração → em revisão por pares → devolvido para ajustes / revisado → aguardando aprovação formal → aprovado / rejeitado / substituído. Não permitir execução com parecer bloqueante aberto, decisão pendente ou falta de aprovação exigida pelo fluxo configurado. Não exigir DEP ou documento formal quando a respectiva etapa foi dispensada.
 
 ## Requisitos de interface
 
@@ -57,12 +65,12 @@ A redação deve ser extensa o suficiente para eliminar ambiguidades relevantes,
 
 ## Critérios de aceite
 
-- O DEP é gerado a partir de informações confirmadas e pode ser compreendido por revisor externo à conversa.
+- Quando habilitada, a geração do DEP produz texto baseado em informações confirmadas, compreensível por revisor externo à conversa.
 - Interlocutor e aprovador são papéis separados; nenhuma aprovação é presumida.
-- Revisores por pares conseguem comentar, solicitar mudanças e emitir parecer sobre versão específica.
+- Quando habilitada, a revisão por pares permite comentar, solicitar mudanças e emitir parecer sobre versão específica.
 - Uma objeção bloqueante ou dúvida não resolvida impede aprovação e início/continuidade.
 - Toda revisão conserva versões, pareceres, evidências e aprovações anteriores.
-- O gerador de tarefas usa somente o escopo formalmente aprovado.
+- O gerador de tarefas usa somente escopo validado e autorizado conforme o fluxo configurado, sem exigir documentos formais dispensados.
 - Mudanças após aprovação acionam revisão de impacto integral em cascata.
 
 ## Relação com outras especificações
@@ -71,3 +79,11 @@ A redação deve ser extensa o suficiente para eliminar ambiguidades relevantes,
 - `multiproject/docs/VIABILIDADE_PRATICA_TRIAGEM_PROJETO.md`
 - `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`
 - `multiproject/docs/ARQUITETURA_AGENTES_ESPECIALIZADOS.md`
+
+## Testes das opções de fluxo
+
+- Projeto simples com as três etapas dispensadas: registra escolhas, não cria documentos formais e ainda bloqueia pendências.
+- Projeto com somente especificação: gera DEP, mas não presume revisão por pares nem emite documento de aprovação.
+- Projeto com revisão por pares e sem documento de aprovação: registra pareceres e decisão de liberação, sem inventar certificado.
+- Projeto com todas as etapas: gera documentos, tarefas e aprovações vinculados à versão correta.
+- Mudança após liberação: suspende avanço, resolve dúvida, registra artefato e revisa desde a primeira tarefa.
