@@ -129,7 +129,7 @@ end;
 
 procedure TestServer;
 var O: TPJApprovalOwner; C, B: TPJApprover; P: TPJProject; Id, Id2, Code, S, Out_: string; Rev: Int64; St: TPJServerState; L: TPJApprovalItems; It: TPJApprovalItem;
-    New_, Old: TAIDocVersion; Img, Lines: TStringList; Notes: TPJApprovalNotes; People: TPJInvitedList; J: TJSONArray; I: Integer; T: string; R: TAIApprovalRules;
+    New_, Old: TAIDocVersion; Img, Lines: TStringList; Notes: TPJApprovalNotes; People: TPJInvitedList; Reply: TJSONObject; J: TJSONArray; I: Integer; T: string; R: TAIApprovalRules;
 begin
   Direct(Owner, OwnerKey, 'DROP SCHEMA IF EXISTS mp_teste CASCADE');
   Config(Owner, 'MP_TESTE_DONO');
@@ -148,6 +148,11 @@ begin
     Check((O.Invite(Id, 'Bruno Lima', 'bruno@exemplo.org', AIInviteCode, False) = ssInvited) and (O.Invite(Id, '', 'x', Code, False) = ssRefused), 'convite sem nome ou e-mail e recusado');
     Check((O.People(Id, People) = ssOk) and (Length(People) = 2) and not People[1].Registered, 'lista de convidados');
     Check(O.Send(P, Id, nil) = ssOk, 'pedido no banco');
+    with Link('multiproject_projeto', 'teste') do
+      try
+        Reply := Call('owner_people', [Id]);
+        Check(PJReadPeople(Reply, People, I, T) and (I = 1) and (T = P.Docs[P.Docs.Last].Print), 'quem conduz ve a versao que espera'); Reply.Free;
+      finally Free; end;
 
     { a primeira vez }
     Check((C.Join('carla@exemplo.org', 'AAAA-AAAA-AAAA', PW) = ssWrong) and not C.Inside, 'codigo errado');

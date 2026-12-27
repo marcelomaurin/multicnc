@@ -65,6 +65,8 @@ type
     function Read(AId: string; out AItem: TPJApprovalItem; out ANew, AOld: TAIDocVersion; AImages: TStrings): TPJServerState;
     function Answer(var AItem: TPJApprovalItem; ADecision: TAIApprovalDecision; const AReason: string; const ANotes: TPJApprovalNotes): TPJServerState;
     function Inside: Boolean;
+    { para perguntar a lista fora da linha da tela }
+    property Token: string read FToken;
   end;
 
   TPJInvited = record Name, Email: string; Registered, Expired: Boolean; end;
@@ -92,6 +94,11 @@ const
   { o que passa disso nao vai no pedido, e a leitura diz que falta }
   PJ_IMAGES_MAX = 12 * 1024 * 1024;
 
+{ a resposta de owner_people: os convidados e a versao que espera resposta la }
+function PJReadPeople(O: TJSONObject; out AList: TPJInvitedList; out AVersion: Integer; out APrint: string): Boolean;
+function PJSamePeople(const A, B: TPJInvitedList): Boolean;
+{ a resposta de approver_list. False = nao e a lista }
+function PJReadList(O: TJSONObject; out AItems: TPJApprovalItems): Boolean;
 { '' = serve }
 function PJPasswordProblem(const APassword, AEmail: string): string;
 { o que dizer em cada situacao }
@@ -277,17 +284,22 @@ begin
   if N is TJSONObject then begin Result.NewerId := TJSONObject(N).Get('id', ''); Result.NewerVersion := TJSONObject(N).Get('version', 0); end;
 end;
 
+function PJReadList(O: TJSONObject; out AItems: TPJApprovalItems): Boolean;
+var A: TJSONArray; I: Integer;
+begin
+  AItems := nil; Result := StateOf(O) = ssOk;
+  if not Result then Exit;
+  A := O.Get('items', TJSONArray(nil));
+  if A = nil then Exit(False);
+  SetLength(AItems, A.Count);
+  for I := 0 to A.Count - 1 do AItems[I] := ReadItem(A.Objects[I]);
+end;
+
 function TPJApprover.List(out AItems: TPJApprovalItems): TPJServerState;
-var O: TJSONObject; A: TJSONArray; I: Integer;
+var O: TJSONObject;
 begin
   AItems := nil; O := Ask('approver_list', [FToken], Result);
-  try
-    if Result <> ssOk then Exit;
-    A := O.Get('items', TJSONArray(nil));
-    if A = nil then Exit;
-    SetLength(AItems, A.Count);
-    for I := 0 to A.Count - 1 do AItems[I] := ReadItem(A.Objects[I]);
-  finally O.Free; end;
+  try if (Result = ssOk) and not PJReadList(O, AItems) then Result := ssRefused; finally O.Free; end;
 end;
 
 function TPJApprover.Read(AId: string; out AItem: TPJApprovalItem; out ANew, AOld: TAIDocVersion; AImages: TStrings): TPJServerState;
@@ -350,19 +362,33 @@ begin
   try Result := StateOf(O); finally O.Free; end;
 end;
 
+function PJReadPeople(O: TJSONObject; out AList: TPJInvitedList; out AVersion: Integer; out APrint: string): Boolean;
+var A: TJSONArray; I: Integer;
+begin
+  AList := nil; AVersion := 0; APrint := ''; Result := StateOf(O) = ssOk; A := O.Get('items', TJSONArray(nil));
+  if not Result or (A = nil) then Exit(False);
+  if O.Find('open') is TJSONObject then begin AVersion := O.Objects['open'].Get('version', 0); APrint := O.Objects['open'].Get('print', ''); end;
+  SetLength(AList, A.Count);
+  for I := 0 to A.Count - 1 do
+  begin
+    AList[I].Name := A.Objects[I].Get('name', ''); AList[I].Email := A.Objects[I].Get('email', '');
+    AList[I].Registered := A.Objects[I].Get('state', '') = 'registered'; AList[I].Expired := A.Objects[I].Get('state', '') = 'expired';
+  end;
+end;
+
+function PJSamePeople(const A, B: TPJInvitedList): Boolean;
+var I: Integer;
+begin
+  Result := Length(A) = Length(B);
+  if Result then for I := 0 to High(A) do Result := Result and (A[I].Email = B[I].Email) and (A[I].Registered = B[I].Registered) and (A[I].Expired = B[I].Expired);
+end;
+
 function TPJApprovalOwner.People(const AProjectId: string; out AList: TPJInvitedList): TPJServerState;
-var O: TJSONObject; A: TJSONArray; I: Integer;
+var O: TJSONObject; V: Integer; P: string;
 begin
   AList := nil; O := FLink.Call('owner_people', [AProjectId]);
   try
-    Result := StateOf(O); A := O.Get('items', TJSONArray(nil));
-    if (Result <> ssOk) or (A = nil) then Exit;
-    SetLength(AList, A.Count);
-    for I := 0 to A.Count - 1 do
-    begin
-      AList[I].Name := A.Objects[I].Get('name', ''); AList[I].Email := A.Objects[I].Get('email', '');
-      AList[I].Registered := A.Objects[I].Get('state', '') = 'registered'; AList[I].Expired := A.Objects[I].Get('state', '') = 'expired';
-    end;
+    Result := StateOf(O); if (Result = ssOk) and not PJReadPeople(O, AList, V, P) then Result := ssRefused;
   finally O.Free; end;
 end;
 
@@ -457,7 +483,7 @@ begin
         A.Reason := A.Reason + S;
       end;
     K := P.Docs.IndexOf(A.Version); Err := '';
-    if A.Approver = '' then Err := PJT('quem respondeu nao esta entre os aprovadores')
+    if A.Approver = '' then Err := PJT('quem respondeu não está entre os aprovadores')
     else if (K < 0) or (P.Docs[K].Print <> O.Get('print', '')) then Err := PJT('a versão respondida não é a que está neste projeto')
     else if P.Approval.Respond(A, P.Author, Now, Err) then
     begin

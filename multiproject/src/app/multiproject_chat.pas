@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -167,6 +167,7 @@ type
     OnPrepare: TNotifyEvent;        // aprovado: preparar as tarefas
     Sheets: TPJSheetPanel;          // cartao das tarefas e fichas
     Review: TPJReviewPanel;         // cartao da revisao
+    Sync: TPJApprovalSync;          // aprovar pelo sistema (MA12)
     Agents: TPJAgentCards;          // cartoes dos programas trabalhando (MA11)
     OnProof: function(out AFile: string): Boolean of object;   // comprovante, para teste
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
@@ -1065,7 +1066,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); if Agents <> nil then for M in Agents.Cards(FReadOnlyReason <> '') do Add(M); end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sync <> nil) and not FTalk.Busy and Sync.Card(FReadOnlyReason <> '', M) then Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); if Agents <> nil then for M in Agents.Cards(FReadOnlyReason <> '') do Add(M); end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1428,6 +1429,7 @@ begin
     Exit;
   end;
   if (Agents <> nil) and Agents.Press(Id, S) then Exit;
+  if (Sync <> nil) and Sync.Press(Id, S) then Exit;
   if FTalk.Press(Id, S, AButton, Wish) then
   begin
     if FReadOnlyReason = '' then ApprovalWish(Wish);

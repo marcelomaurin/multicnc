@@ -44,6 +44,8 @@ type
     WishText: string;              // texto para copiar, dizer ou comecar o campo
     Note: string;                  // aviso curto para a pessoa
     constructor Create(ADoc: TPJProject);
+    { no meio de uma pergunta daqui: nada mais sobre aprovacao aparece }
+    function Busy: Boolean;
     { outro projeto na tela }
     procedure Reset;
     { cartoes da vez }
@@ -269,6 +271,11 @@ begin
         Add;
       end;
   end;
+end;
+
+function TPJApprovalTalk.Busy: Boolean;
+begin
+  Result := FHas or FDropping or FEditing or (FAsking <> akNone);
 end;
 
 { com quem e o que, falta talvez o motivo }

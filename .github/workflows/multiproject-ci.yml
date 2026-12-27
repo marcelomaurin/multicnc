@@ -37,12 +37,14 @@ jobs:
           lazbuild -q --ws=gtk2 multiproject/src/app/multiproject.lpi
           lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_ui.lpi
           lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_rules_ui.lpi
+          lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_approverui.lpi
           lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_toolctx.lpi
           lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_i18n.lpi
       - name: Run UI regressions without hardware
         run: |
           xvfb-run -a multiproject/tests/test_multiproject_ui
           xvfb-run -a multiproject/tests/test_multiproject_rules_ui
+          MULTISUITE_CONFIG_DIR=/tmp/multiproject-approver timeout 180 xvfb-run -a multiproject/tests/test_multiproject_approverui
           xvfb-run -a multiproject/tests/test_multiproject_toolctx
           timeout 300 xvfb-run -a multiproject/tests/test_multiproject_i18n
       - name: IA pela biblioteca CHATGPT contra servidor simulado

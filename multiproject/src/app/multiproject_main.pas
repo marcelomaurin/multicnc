@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -283,6 +283,7 @@ type
     DocPanel: TPJDocPanel;
     SheetPanel: TPJSheetPanel;     // fichas das tarefas (MA09)
     ReviewPanel: TPJReviewPanel;   // a revisao, uma atividade por vez (MA10)
+    Sync: TPJApprovalSync;         // aprovar pelo sistema (MA12)
     Agents: TPJAgentCards;         // os programas que fazem a tarefa sozinhos (MA11)
     FTaskTips: TLabel;
     TaskSheetButton, PauseButton: TSuiteButton;     // a IA escrevendo fichas
@@ -403,6 +404,8 @@ type
     procedure ReviewCheckClick(Sender: TObject);
     procedure ReviewShow(Sender: TObject);
     procedure ReviewApproved(Sender: TObject);
+    procedure ApproverClick(Sender: TObject);
+    function DatabaseId: string;
     function AgentTool(T: TPJTask; out ATool: TSuiteToolInfo): Boolean;
     function AgentProgram(T: TPJTask): string;
     function AgentArtifact(T: TPJTask): string;
@@ -695,6 +698,10 @@ begin
   Agents.OnChanged := @ChatChanged; Agents.OnProgress := @AgentProgress; Agents.OnOpenTool := @AgentOpenTool;
   Agents.OnStatus := @DocStatus; Agents.OnAsk := @SheetAsk; Agents.Desk.OnLaunch := @AgentLaunch;
   Chat.Agents := Agents;
+  Sync := TPJApprovalSync.CreateFor(Self, Doc);
+  Sync.OnProjectId := @DatabaseId; Sync.OnProjectFile := @ArtifactProjectFile; Sync.OnSaveDatabase := @SaveDatabase;
+  Sync.OnChanged := @ChatChanged; Sync.OnProgress := @AgentProgress; Sync.OnStatus := @DocStatus;
+  Chat.Sync := Sync;
   AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
@@ -793,6 +800,7 @@ begin
   Add(Sub, '&Excluir da nuvem...', @DeleteDBClick);
   Add(Projects, '-');
   Add(Projects, 'Configurar IA...', @ConfigureAIClick);
+  Add(Projects, 'Entrar para aprovar...', @ApproverClick);
 
   Tasks := Add(Main.Items, '&Tarefas');
   Add(Tasks, 'Buscar...', @FindTaskClick, VK_F);
@@ -2908,7 +2916,7 @@ begin
     if (FileExists(FileName) and FileIsReadOnly(FileName)) then Chat.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.' else Chat.ReadOnlyReason := ''
   else Chat.ReadOnlyReason := '';
   if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
-  Agents.ReadOnly := Chat.ReadOnlyReason <> ''; Agents.ProjectOpened;
+  Agents.ReadOnly := Chat.ReadOnlyReason <> ''; Agents.ProjectOpened; Sync.ProjectOpened;
   Chat.ProjectOpened;
   Known.ProjectOpened;
   DocPanel.ReadOnly := Chat.ReadOnlyReason <> ''; DocPanel.ProjectOpened;
@@ -4243,6 +4251,17 @@ begin
     SetStatus(Format(PJT('%d documentos organizados; %d indisponíveis'), [N, Pending]), 1);
     RefreshAll;
   except on E: Exception do SetStatus(E.Message, 3); end;
+end;
+
+{ quem aprova usa o mesmo programa, numa janela so dele (MA12) }
+function TMultiProjectForm.DatabaseId: string;
+begin
+  Result := FDBProjectId;
+end;
+
+procedure TMultiProjectForm.ApproverClick(Sender: TObject);
+begin
+  PJShowApprover(Self);
 end;
 
 { ---------------- o programa faz a tarefa (MA11) ---------------- }
