@@ -1223,7 +1223,7 @@ begin
       end;
   else
     begin
-      Pos := Format('Laser  X %.2f   Y %.2f mm', [FCurrent.X, FCurrent.Y], InvariantFS);
+      Pos := Format(SuiteTr('Laser  X %.2f   Y %.2f mm'), [FCurrent.X, FCurrent.Y], InvariantFS);
       if (FToolPower > 0) and not FRapid then
       begin
         ToolTxt := Format(SuiteTr('Laser LIGADO  S%.0f (%.0f%%)'), [FToolPower, FToolPower / 10], InvariantFS);
@@ -1267,7 +1267,7 @@ begin
   if (FKind = smkRouter) and (FCrashCount > 0) then
   begin
     ACanvas.Font.Style := [fsBold];
-    Title := Format('COLISAO: fresa entrou na peca com o spindle desligado (%d trechos)', [FCrashCount]);
+    Title := Format(SuiteTr('COLISAO: fresa entrou na peca com o spindle desligado (%d trechos)'), [FCrashCount]);
     W := ACanvas.TextWidth(Title) + 28;
     R := Rect((ClientWidth - W) div 2, ClientHeight - 82, (ClientWidth + W) div 2, ClientHeight - 52);
     ACanvas.Brush.Style := bsSolid;

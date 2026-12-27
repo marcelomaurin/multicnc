@@ -1,0 +1,69 @@
+program test_simucnc_layout;
+{$mode objfpc}{$H+}
+uses Interfaces, Forms, SysUtils, Controls, ComCtrls, ExtCtrls,
+  simuform, multisuite_i18n, multisuite_controls;
+var F:TMainForm; Pages:TPageControl; MachineScroll:TScrollBox;
+    SimulationPanel, TrafficPanel, Toolbar:TPanel; Header:TSuiteHeader;
+    View:TControl; L:TSuiteLang; I:Integer;
+procedure Check(Condition:Boolean; const Msg:string);
+begin
+  if not Condition then raise Exception.Create(Msg);
+end;
+procedure CheckToolbar;
+var J:Integer; C:TControl;
+begin
+  for J:=0 to Toolbar.ControlCount-1 do
+  begin
+    C:=Toolbar.Controls[J];
+    Check((C.Left>=0) and (C.Top>=0) and (C.Left+C.Width<=Toolbar.ClientWidth) and
+          (C.Top+C.Height<=Toolbar.ClientHeight),'Toolbar control outside bounds: '+C.Caption);
+  end;
+end;
+begin
+  Application.Initialize;
+  F:=TMainForm.Create(nil);
+  try
+    F.Show; Application.ProcessMessages;
+    Pages:=F.FindComponent('CompactPages') as TPageControl;
+    MachineScroll:=F.FindComponent('MachineScroll') as TScrollBox;
+    SimulationPanel:=F.FindComponent('SimulationPanel') as TPanel;
+    TrafficPanel:=F.FindComponent('TrafficPanel') as TPanel;
+    Toolbar:=F.FindComponent('ViewToolbar') as TPanel;
+    Header:=F.FindComponent('SimuHeader') as TSuiteHeader;
+    View:=F.FindComponent('PrinterView') as TControl;
+    F.SetBounds(0,0,1024,690); Application.ProcessMessages;
+    Check(F.Width<=1024,'Form minimum width exceeds 1024');
+    Check(Pages.Visible and (Pages.PageCount=3),'Compact layout lacks three pages');
+    Check(MachineScroll.Parent=Pages.Pages[0],'Machine settings not reachable');
+    Check(SimulationPanel.Parent=Pages.Pages[1],'Simulation not reachable');
+    Check(TrafficPanel.Parent=Pages.Pages[2],'Traffic not reachable');
+    for I:=0 to 2 do
+    begin
+      Pages.ActivePageIndex:=I; Application.ProcessMessages;
+      Check(Pages.Pages[I].ClientWidth>0,'Page has no visible content');
+    end;
+    Pages.ActivePageIndex:=1; Application.ProcessMessages; CheckToolbar;
+    { 680 logical pixels aproximam a area util em 1024 px a escala 150%;
+      nao substitui um teste real de DPI do sistema operacional. }
+    F.SetBounds(0,0,680,500); Application.ProcessMessages; CheckToolbar;
+    for L:=Low(TSuiteLang) to High(TSuiteLang) do
+    begin
+      Header.LangCombo.ItemIndex:=Ord(L);
+      if Assigned(Header.LangCombo.OnChange) then Header.LangCombo.OnChange(Header.LangCombo);
+      Application.ProcessMessages;
+      Check(Pages.Pages[0].Caption=SuiteTr('EQUIPAMENTO'),'Untranslated machine tab');
+      Check(Pages.Pages[1].Caption=SuiteTr('Simulação'),'Untranslated simulation tab');
+      Check(Pages.Pages[2].Caption=SuiteTr('REGISTRO'),'Untranslated traffic tab');
+      CheckToolbar;
+    end;
+    F.SetBounds(0,0,1400,780); Application.ProcessMessages;
+    Check(not Pages.Visible,'Wide layout not restored');
+    Check((MachineScroll.Parent=F) and (SimulationPanel.Parent=F) and (TrafficPanel.Parent=F),
+          'Wide layout lost panels');
+    Check(F.FindComponent('PrinterView')=View,'Resize replaced simulation state');
+    CheckToolbar;
+    Writeln('PASS: compact/wide layouts, three reachable panes, 11 languages, toolbar bounds');
+  finally
+    F.Free;
+  end;
+end.

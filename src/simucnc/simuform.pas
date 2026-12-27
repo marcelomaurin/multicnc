@@ -12,6 +12,15 @@ type
     ConfigButton: TSuiteButton;
     MachineButtons: array[0..2] of TSuiteButton;
     HeaderBar: TSuiteHeader;
+    LeftScroll: TScrollBox;
+    LeftBar, RightBar, Toolbar, Dro, Center: TPanel;
+    CompactPages: TPageControl;
+    ControlsPage, ViewPage, LogPage: TTabSheet;
+    LayoutReady, LayoutBusy, Compact: Boolean;
+    ViewButtons: array[0..2] of TSuiteButton;
+    procedure LayoutChanged(Sender: TObject);
+    procedure ReflowToolbar;
+    procedure ToolbarResize(Sender: TObject);
     StateBadge: TSuiteBadge;
     FrameCheck:TCheckBox;
     RealPositionLabel, RefPositionLabel, RefIconLabel, HomeStatusLabel, LaserStatus:TLabel;
@@ -136,6 +145,7 @@ end;
 procedure TMainForm.HeaderResize(Sender: TObject);
 begin
   if (HeaderBar = nil) or (StateBadge = nil) then Exit;
+  StateBadge.Visible := not Compact;
   StateBadge.AnchorRight := HeaderBar.RightEdge - 8;
   StateBadge.AutoFit;
 end;
@@ -173,8 +183,34 @@ procedure TMainForm.LangChanged(Sender: TObject);
 begin
   { traduz a janela e refaz os textos que o programa monta (estado, status) }
   SuiteTranslateForm(Self);
+  if Assigned(CompactPages) then
+  begin
+    ControlsPage.Caption := SuiteTr('EQUIPAMENTO');
+    ViewPage.Caption := SuiteTr('Simulação');
+    LogPage.Caption := SuiteTr('REGISTRO');
+  end;
+  if TCP.Active then
+    if TCP.Connected then Status.SimpleText:=SuiteTr('TCP conectado')
+    else Status.SimpleText:=SuiteTr('Servidor TCP escutando - aguardando controladora')
+  else if Device.Serial.Active then
+    if IsMarlin then Status.SimpleText:=SuiteTr('Marlin virtual ativo em')+' '+DeviceEdit.Text
+    else Status.SimpleText:=SuiteTr('Serial ativa em')+' '+DeviceEdit.Text
+  else Status.SimpleText:=SuiteTr('Porta virtual desligada');
+  if TCP.Active then
+  begin
+    TCPButton.Caption:=SuiteTr('Parar TCP');
+    TCPButton.Hint:=SuiteTr('Para o servidor TCP e desconecta a controladora');
+  end
+  else
+  begin
+    TCPButton.Caption:=SuiteTr('Iniciar TCP');
+    TCPButton.Hint:=SuiteTr('Inicia o servidor TCP de G-code');
+  end;
+  if Device.Serial.Active then ConnectButton.Caption:=SuiteTr('Parar serial')
+  else ConnectButton.Caption:=SuiteTr('Iniciar serial');
   UpdateStateBadge;
   UpdateViewTitle;
+  if LayoutReady then LayoutChanged(Self);
   if View <> nil then View.Invalidate;
 end;
 
@@ -209,22 +245,22 @@ end;
 constructor TMainForm.Create(AOwner: TComponent);
 var
   Header: TSuiteHeader;
-  LeftBar, RightBar, Toolbar, Dro, Center, LogHead: TPanel;
+  LogHead: TPanel;
   L: TLabel; B: TSuiteButton; I, Y: Integer;
 begin
   inherited CreateNew(AOwner);
   Caption := 'SimuCNC - Simulador de equipamento CNC';
   Position := poScreenCenter;
-  SetBounds(0, 0, 1300, 820);
-  Constraints.MinWidth := 1200;
-  Constraints.MinHeight := 700;
+  SetBounds(0, 0, Min(1300,Screen.Width-32), Min(820,Screen.Height-80));
+  Constraints.MinWidth := 540;
+  Constraints.MinHeight := 440;
   Font.Name := 'Segoe UI';
   Font.Size := 10;
   Color := clSuiteSurface;
   ShowHint := True;
 
   { Cabecalho }
-  Header := TSuiteHeader.Create(Self);
+  Header := TSuiteHeader.Create(Self); Header.Name := 'SimuHeader';
   Header.Parent := Self;
   Header.Align := alTop;
   Header.Height := 72;
@@ -241,8 +277,12 @@ begin
   Status.SimplePanel := True; Status.SimpleText := 'Porta virtual desligada';
 
   { ---------------- Barra esquerda: equipamento, conexao, temperatura }
-  LeftBar := TPanel.Create(Self); LeftBar.Parent := Self; LeftBar.Align := alLeft;
-  LeftBar.Width := SB_W; LeftBar.BevelOuter := bvNone; LeftBar.Color := clSuiteCard;
+  LeftScroll := TScrollBox.Create(Self); LeftScroll.Name := 'MachineScroll';
+  LeftScroll.Parent := Self; LeftScroll.Align := alLeft; LeftScroll.Width := SB_W+24;
+  LeftScroll.AutoScroll := True; LeftScroll.BorderStyle := bsNone;
+  LeftScroll.Color := clSuiteCard; LeftScroll.ParentColor := False;
+  LeftBar := TPanel.Create(Self); LeftBar.Parent := LeftScroll;
+  LeftBar.SetBounds(0,0,SB_W,690); LeftBar.BevelOuter := bvNone; LeftBar.Color := clSuiteCard;
   LeftBar.ParentColor := False; LeftBar.OnPaint := @CardPaint;
 
   SectionTitle(LeftBar, 'EQUIPAMENTO', sikGear, 14);
@@ -355,7 +395,7 @@ begin
   LblSimTempStatus.Hint := 'Estado do sistema termico simulado';
 
   { ---------------- Barra direita: G-code recebido e registro }
-  RightBar := TPanel.Create(Self); RightBar.Parent := Self; RightBar.Align := alRight;
+  RightBar := TPanel.Create(Self); RightBar.Name := 'TrafficPanel'; RightBar.Parent := Self; RightBar.Align := alRight;
   RightBar.Width := SB_W; RightBar.BevelOuter := bvNone; RightBar.Color := clSuiteCard;
   RightBar.ParentColor := False; RightBar.OnPaint := @CardPaint;
   LogHead := TPanel.Create(Self); LogHead.Parent := RightBar; LogHead.Align := alTop; LogHead.Height := 40;
@@ -376,10 +416,10 @@ begin
   CodeList.Hint := 'Fluxo de G-code recebido (ultima linha destacada)';
 
   { ---------------- Centro: barra de vista, 3D e leitura de posicao }
-  Center := TPanel.Create(Self); Center.Parent := Self; Center.Align := alClient;
+  Center := TPanel.Create(Self); Center.Name := 'SimulationPanel'; Center.Parent := Self; Center.Align := alClient;
   Center.BevelOuter := bvNone; Center.Color := clSuiteSurface; Center.ParentColor := False;
 
-  Toolbar := TPanel.Create(Self); Toolbar.Parent := Center; Toolbar.Align := alTop; Toolbar.Height := 52;
+  Toolbar := TPanel.Create(Self); Toolbar.Name := 'ViewToolbar'; Toolbar.Parent := Center; Toolbar.Align := alTop; Toolbar.Height := 52;
   Toolbar.BevelOuter := bvNone; Toolbar.Color := clSuiteCard; Toolbar.ParentColor := False;
   Toolbar.OnPaint := @CardPaint;
   for I := 0 to 2 do
@@ -391,6 +431,7 @@ begin
       B := SideButton(Toolbar, 'Frente', 216, 10, 86, 32, sbsOutline, clSuitePrimary, sikFrame, @ViewClick);
     end;
     B.Tag := I;
+    ViewButtons[I] := B;
     case I of
       0: B.Hint := 'Vista em perspectiva (isometrica)';
       1: B.Hint := 'Vista de topo (plano XY)';
@@ -404,8 +445,9 @@ begin
   ConfigButton.Hint := 'Dimensoes da mesa e limites de trabalho (X, Y, Z)';
   ResetButton := SideButton(Toolbar, 'Limpar peca', 484, 10, 120, 32, sbsOutline, clSuiteDanger, sikTrash, @ResetClick);
   ResetButton.Hint := 'Limpa a peca 3D, o historico de trajetoria e reinicia o simulador';
+  Toolbar.OnResize := @ToolbarResize;
 
-  Dro := TPanel.Create(Self); Dro.Parent := Center; Dro.Align := alBottom; Dro.Height := 66;
+  Dro := TPanel.Create(Self); Dro.Name := 'PositionPanel'; Dro.Parent := Center; Dro.Align := alBottom; Dro.Height := 66;
   Dro.BevelOuter := bvNone; Dro.Color := clSuiteNavy; Dro.ParentColor := False;
   RealPositionLabel := TLabel.Create(Self); RealPositionLabel.Parent := Dro; RealPositionLabel.SetBounds(16, 9, 560, 22);
   RealPositionLabel.Font.Size := 11; RealPositionLabel.Font.Name := 'Consolas'; RealPositionLabel.Font.Style := [fsBold];
@@ -421,18 +463,27 @@ begin
   HomeStatusLabel.Font.Size := 9; HomeStatusLabel.Font.Style := [fsBold];
   HomeStatusLabel.Caption := 'HOME G28: nao definido'; HomeStatusLabel.Font.Color := clSuiteFaint;
   HomeStatusLabel.Hint := 'Referencia HOME armazenada (G28.1)';
-  HomeStatusLabel.Anchors := [akTop, akRight];
+  HomeStatusLabel.Anchors := [akTop, akLeft];
   RefIconLabel := TLabel.Create(Self); RefIconLabel.Parent := Dro; RefIconLabel.SetBounds(560, 35, 260, 22);
   RefIconLabel.Font.Size := 9; RefIconLabel.Font.Style := [fsBold];
   RefIconLabel.Caption := 'Origem: zero fisico'; RefIconLabel.Font.Color := clSuiteFaint;
   RefIconLabel.Hint := 'Origem fisica da maquina ativa (sem deslocamento G92)';
-  RefIconLabel.Anchors := [akTop, akRight];
+  RefIconLabel.Anchors := [akTop, akLeft];
   LaserStatus := TLabel.Create(Self); LaserStatus.Parent := Dro; LaserStatus.SetBounds(560, 22, 120, 22);
   LaserStatus.Visible := False;
   LaserStatus.Caption := 'Laser: 0'; LaserStatus.Hint := 'Potencia simulada do laser/spindle (S0..S1000)';
   Dro.OnResize := @DroResize;
 
   View := TPrint3DView.Create(Self); View.Name := 'PrinterView'; View.Parent := Center; View.Align := alClient;
+
+  { Em telas pequenas, as mesmas instancias passam a abas. Nenhum estado
+    de conexao, G-code ou peca 3D e descartado ao redimensionar. }
+  CompactPages := TPageControl.Create(Self); CompactPages.Name := 'CompactPages';
+  CompactPages.Parent := Self; CompactPages.Align := alClient; CompactPages.Visible := False;
+  ControlsPage := TTabSheet.Create(Self); ControlsPage.PageControl := CompactPages; ControlsPage.Caption := 'EQUIPAMENTO';
+  ViewPage := TTabSheet.Create(Self); ViewPage.PageControl := CompactPages; ViewPage.Caption := 'Simulação';
+  LogPage := TTabSheet.Create(Self); LogPage.PageControl := CompactPages; LogPage.Caption := 'REGISTRO';
+  CompactPages.ActivePage := ControlsPage;
 
   PairManager:=TAIVirtualSerialPair.Create(Self);
   Device:=TAIMarlinSerialDevice.Create(Self); Device.OnTraffic:=@Traffic; Device.Simulator.OnMotion:=@Motion;
@@ -456,16 +507,94 @@ begin
   UpdateViewTitle;
   UpdateStateBadge;
   UpdateConnectionControls;
-  HeaderResize(nil);
+  LayoutReady := True;
+  OnResize := @LayoutChanged;
+  LangChanged(Self);
+  LayoutChanged(Self);
+end;
+
+procedure TMainForm.LayoutChanged(Sender: TObject);
+var Small: Boolean;
+begin
+  if not LayoutReady or LayoutBusy then Exit;
+  LayoutBusy := True;
+  try
+    Small := ClientWidth < 1180 * HeaderBar.Height div 72;
+    if Small <> Compact then
+    begin
+      Compact := Small;
+      if Compact then
+      begin
+        LeftScroll.Parent := ControlsPage; LeftScroll.Align := alClient;
+        Center.Parent := ViewPage; Center.Align := alClient;
+        RightBar.Parent := LogPage; RightBar.Align := alClient;
+        CompactPages.Visible := True;
+        HeaderBar.Setup('SimuCNC','',sikCNC);
+      end
+      else
+      begin
+        CompactPages.Visible := False;
+        LeftScroll.Parent := Self; LeftScroll.Align := alLeft;
+        LeftScroll.Width := (SB_W+24)*HeaderBar.Height div 72;
+        RightBar.Parent := Self; RightBar.Align := alRight;
+        RightBar.Width := SB_W*HeaderBar.Height div 72;
+        Center.Parent := Self; Center.Align := alClient;
+        HeaderBar.Setup('SimuCNC','Simulador de equipamentos: impressora 3D, CNC router e CNC laser',sikCNC);
+      end;
+    end;
+    HeaderResize(nil);
+    ReflowToolbar;
+    DroResize(Dro);
+  finally
+    LayoutBusy := False;
+  end;
+end;
+
+procedure TMainForm.ToolbarResize(Sender: TObject);
+begin
+  if LayoutReady and not LayoutBusy then LayoutChanged(Self);
+end;
+
+procedure TMainForm.ReflowToolbar;
+var X, Y, H, Gap, I: Integer;
+    Items: array[0..5] of TControl;
+begin
+  if not Assigned(ResetButton) then Exit;
+  Items[0]:=ViewButtons[0]; Items[1]:=ViewButtons[1]; Items[2]:=ViewButtons[2];
+  Items[3]:=FrameCheck; Items[4]:=ConfigButton; Items[5]:=ResetButton;
+  Gap:=Max(6,HeaderBar.Height div 9); X:=Gap; Y:=Gap; H:=0;
+  for I:=Low(Items) to High(Items) do
+  begin
+    if (X>Gap) and (X+Items[I].Width+Gap>Toolbar.ClientWidth) then
+    begin X:=Gap; Inc(Y,H+Gap); H:=0; end;
+    Items[I].Left:=X; Items[I].Top:=Y;
+    Inc(X,Items[I].Width+Gap); H:=Max(H,Items[I].Height);
+  end;
+  Toolbar.Height:=Y+H+Gap;
 end;
 
 procedure TMainForm.DroResize(Sender: TObject);
-var
-  X: Integer;
+var Pad, LineH, SecondX, TargetH: Integer;
 begin
-  X := Max(400, TPanel(Sender).ClientWidth - 270);
-  HomeStatusLabel.Left := X;
-  RefIconLabel.Left := X;
+  if not LayoutReady or not Assigned(Dro) then Exit;
+  Pad:=Max(8,HeaderBar.Height div 5);
+  LineH:=Max(22,RealPositionLabel.Height+4);
+  SecondX:=Max(RealPositionLabel.Width,RefPositionLabel.Width)+2*Pad;
+  RealPositionLabel.Left:=Pad; RealPositionLabel.Top:=Pad div 2;
+  RefPositionLabel.Left:=Pad; RefPositionLabel.Top:=Pad div 2+LineH;
+  if (SecondX+Max(HomeStatusLabel.Width,RefIconLabel.Width)+Pad)<=Dro.ClientWidth then
+  begin
+    HomeStatusLabel.Left:=SecondX; HomeStatusLabel.Top:=RealPositionLabel.Top;
+    RefIconLabel.Left:=SecondX; RefIconLabel.Top:=RefPositionLabel.Top;
+    TargetH:=Pad+2*LineH;
+  end
+  else
+  begin
+    HomeStatusLabel.Left:=Pad; HomeStatusLabel.Top:=Pad div 2+2*LineH;
+    RefIconLabel.Left:=Pad; RefIconLabel.Top:=Pad div 2+3*LineH;
+    TargetH:=Pad+4*LineH;
+  end;
+  if Dro.Height<>TargetH then Dro.Height:=TargetH;
 end;
 
 { Mesa padrao de cada equipamento (igual aos perfis do MultiCNC):
@@ -542,7 +671,9 @@ begin
 end;
 procedure TMainForm.UpdateLaserStatus;
 begin
-  if Assigned(LaserStatus) then LaserStatus.Caption:=Format('Laser: %.0f',[LaserPower],InvariantFS);
+  if Assigned(LaserStatus) then
+    if LaserPower>0 then LaserStatus.Caption:=Format(SuiteTr('Laser LIGADO  S%.0f (%.0f%%)'),[LaserPower,LaserPower/10],InvariantFS)
+    else LaserStatus.Caption:=SuiteTr('Laser desligado');
 end;
 function TMainForm.IsMarlin:Boolean;
 begin Result:=(ProtocolCombo.ItemIndex>=0) and (ProtocolCombo.Items[ProtocolCombo.ItemIndex]='Marlin'); end;
@@ -761,7 +892,12 @@ begin
     end;
   finally ProtocolCombo.Items.EndUpdate; end;
   LaserPower:=0;
-  if Assigned(TemperaturePanel) then TemperaturePanel.Visible := MachineCombo.ItemIndex = 0;
+  if Assigned(TemperaturePanel) then
+  begin
+    TemperaturePanel.Visible := MachineCombo.ItemIndex = 0;
+    if TemperaturePanel.Visible then LeftBar.Height:=TemperaturePanel.Top+TemperaturePanel.Height+16
+    else LeftBar.Height:=SerialPanel.Top+SerialPanel.Height+16;
+  end;
   if Assigned(View) then begin
     View.MachineKind:=TSimMachineKind(MachineCombo.ItemIndex); View.Invalidate;
     if Assigned(TCPMarlin) then TCPMarlin.AllowZ:=MachineCombo.ItemIndex<>2;
@@ -900,35 +1036,35 @@ begin
      ((TCP.Connected and (StateBadge.DotColor <> clSuiteSuccess)) or
       ((not TCP.Connected) and (StateBadge.DotColor = clSuiteSuccess))) then
     UpdateStateBadge;
-  RealPositionLabel.Caption := Format('MPos  X %8.3f   Y %8.3f   Z %8.3f mm',
+  RealPositionLabel.Caption := Format('MPos X %.3f  Y %.3f  Z %.3f mm',
     [RealPos.X, RealPos.Y, RealPos.Z], InvariantFS);
-  RefPositionLabel.Caption := Format('WPos  X %8.3f   Y %8.3f   Z %8.3f mm',
+  RefPositionLabel.Caption := Format('WPos X %.3f  Y %.3f  Z %.3f mm',
     [RefPos.X, RefPos.Y, RefPos.Z], InvariantFS);
   if Sim.G28HomeSet then
   begin
     HomeStatusLabel.Caption := Format('HOME G28: %.1f, %.1f, %.1f',
       [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
     HomeStatusLabel.Font.Color := RGBToColor(125, 211, 252);
-    HomeStatusLabel.Hint := Format('Stored HOME reference point (G28.1): X=%.3f, Y=%.3f, Z=%.3f',
+    HomeStatusLabel.Hint := SuiteTr('Referencia HOME armazenada (G28.1)') + Format(': X=%.3f, Y=%.3f, Z=%.3f',
       [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
   end
   else
   begin
     HomeStatusLabel.Caption := SuiteTr('HOME G28: nao definido');
     HomeStatusLabel.Font.Color := clSuiteFaint;
-    HomeStatusLabel.Hint := 'Stored HOME reference point not yet set with G28.1 (defaults to 0,0,0).';
+    HomeStatusLabel.Hint := SuiteTr('HOME G28: nao definido');
   end;
   if Sim.G92Active then
   begin
     RefIconLabel.Caption := SuiteTr('Origem: G92 ativa (zero da peca)');
     RefIconLabel.Font.Color := RGBToColor(74, 222, 128);
-    RefIconLabel.Hint := 'Workpiece coordinate origin set (G92 active). Machine referenced to work zero.';
+    RefIconLabel.Hint := SuiteTr('Origem: G92 ativa (zero da peca)');
   end
   else
   begin
     RefIconLabel.Caption := SuiteTr('Origem: zero fisico');
     RefIconLabel.Font.Color := clSuiteFaint;
-    RefIconLabel.Hint := 'Standard machine physical origin active (no G92 work offset applied).';
+    RefIconLabel.Hint := SuiteTr('Origem fisica da maquina ativa (sem deslocamento G92)');
   end;
   if Assigned(TemperaturePanel) and TemperaturePanel.Visible then
   begin
@@ -981,5 +1117,6 @@ begin
       LblSimTempStatus.Font.Color := clSuiteMuted;
     end;
   end;
+  DroResize(Dro);
 end;
 end.

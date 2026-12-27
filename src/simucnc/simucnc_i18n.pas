@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  SIMUCNC_I18N_TR: array[0..113] of TTrEntry = (
+  SIMUCNC_I18N_TR: array[0..116] of TTrEntry = (
     (S: (
       'SimuCNC - Simulador de equipamento CNC',
       'SimuCNC - CNC machine simulator',
@@ -1495,6 +1495,45 @@ const
       'रद्द करें',
       'キャンセル',
       'إلغاء'
+    )),
+    (S: (
+      'Simulação',
+      'Simulation',
+      'Simulación',
+      'Simulazione',
+      'Simulation',
+      'Simulation',
+      'Симуляция',
+      '仿真',
+      'सिमुलेशन',
+      'シミュレーション',
+      'المحاكاة'
+    )),
+    (S: (
+      'COLISAO: fresa entrou na peca com o spindle desligado (%d trechos)',
+      'COLLISION: tool entered stock with spindle off (%d segments)',
+      'COLISIÓN: la fresa entró en la pieza con el husillo apagado (%d tramos)',
+      'COLLISIONE: utensile entrato nel pezzo con mandrino spento (%d segmenti)',
+      'COLLISION : outil entré dans la pièce avec broche arrêtée (%d segments)',
+      'KOLLISION: Fräser drang bei ausgeschalteter Spindel ins Werkstück ein (%d Segmente)',
+      'СТОЛКНОВЕНИЕ: фреза вошла в заготовку при выключенном шпинделе (%d сегментов)',
+      '碰撞：主轴停止时刀具进入工件（%d 段）',
+      'टक्कर: स्पिंडल बंद रहते हुए उपकरण सामग्री में घुसा (%d खंड)',
+      '衝突：主軸停止中に工具が材料に進入（%d 区間）',
+      'تصادم: دخلت الأداة قطعة العمل والمغزل متوقف (%d مقاطع)'
+    )),
+    (S: (
+      'Laser  X %.2f   Y %.2f mm',
+      'Laser  X %.2f   Y %.2f mm',
+      'Láser  X %.2f   Y %.2f mm',
+      'Laser  X %.2f   Y %.2f mm',
+      'Laser  X %.2f   Y %.2f mm',
+      'Laser  X %.2f   Y %.2f mm',
+      'Лазер  X %.2f   Y %.2f мм',
+      '激光  X %.2f   Y %.2f mm',
+      'लेज़र  X %.2f   Y %.2f mm',
+      'レーザー  X %.2f   Y %.2f mm',
+      'الليزر  X %.2f   Y %.2f مم'
     ))
   );
 
