@@ -39,6 +39,9 @@ function PJDecideRef(P: TPJProject; const AId: string; AState: TAIReferenceState
 function PJChooseRef(P: TPJProject; const AId, AChange: string; out Err: string): Boolean;
 { nenhuma das opcoes serve }
 function PJRejectChoice(P: TPJProject; const AChoice: string; out Err: string): Boolean;
+{ desenhos prontos das opcoes, um passo so; devolve quantos entraram. Opcao que ja
+  foi decidida enquanto desenhava fica como esta }
+function PJIllustrate(P: TPJProject; const AProjectFile: string; const AIds, AFiles: TPJStrings; ACount: Integer; out Err: string): Integer;
 { volta a perguntar; a opcao de um grupo traz o grupo inteiro }
 procedure PJReopenRef(P: TPJProject; const AId: string);
 { a pessoa mostrou onde esta o arquivo; arquivo diferente volta a perguntar }
@@ -246,6 +249,25 @@ begin
     P.Refs.Reopen(AId);
     if P.Refs[K].Choice <> '' then
       for I := 0 to P.Refs.Count - 1 do if SameText(P.Refs[I].Choice, P.Refs[K].Choice) then P.Refs.Reopen(P.Refs[I].Id);
+  finally
+    P.EndChange;
+  end;
+end;
+
+function PJIllustrate(P: TPJProject; const AProjectFile: string; const AIds, AFiles: TPJStrings; ACount: Integer; out Err: string): Integer;
+var I, K: Integer; F: string;
+begin
+  Result := 0; Err := '';
+  P.BeginChange('Desenhar opções');
+  try
+    for I := 0 to ACount - 1 do
+    begin
+      K := P.Refs.IndexOf(AIds[I]);
+      if (K < 0) or (P.Refs[K].State <> arsShown) then Continue;
+      F := CopyIn(P, AProjectFile, AFiles[I], Err);
+      if F = '' then Exit;
+      if P.Refs.Illustrate(AIds[I], Stored(F, AProjectFile), AISha256File(F)) then Inc(Result);
+    end;
   finally
     P.EndChange;
   end;

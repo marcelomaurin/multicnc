@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, aisurvey, multiproject_feasibility;
+  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -338,6 +338,69 @@ begin
   end;
 end;
 
+{ MA05: desenho das opcoes, so com o clique, sem travar }
+procedure TestDraw;
+var R: TPJAnalystReply; U: TPJSurveyUpdates; Ini: TIniFile;
+
+  procedure Offer(const A, B: string);
+  begin
+    F.NewProject(pmAssisted); F.Doc.ObjectiveShort := 'Pegar tampinhas'; F.ShowChat;
+    R := Default(TPJAnalystReply); R.Message := 'Qual?'; SetLength(R.Choices, 2);
+    R.Choices[0].Title := A; R.Choices[1].Title := B;
+    PJApplyAnalystTurn(F.Doc, 'e a forma?', R, U); F.Chat.Rebuild; Pump(50);
+  end;
+
+  function Card: TAIChatItem;
+  begin
+    Check(F.Chat.View.IndexOfId('escolha') >= 0, 'cartao de escolha aberto');
+    Result := F.Chat.View.Item(F.Chat.View.IndexOfId('escolha'));
+  end;
+
+  procedure Draw;
+  begin F.Chat.View.PressButton(F.Chat.View.IndexOfId('escolha'), 4); end;
+
+  procedure WaitDraw(Ms: Integer);
+  var T: QWord;
+  begin
+    T := GetTickCount64;
+    while (F.Chat.State.Mode = pmWaiting) and (GetTickCount64 - T < Ms) do Pump(10);
+    Pump(50);
+  end;
+
+begin
+  Use('bom'); Offer('Pinça', 'Concha');
+  Check(Length(Card.Buttons) = 4, 'provedor sem desenho nao oferece');
+  Ini := TIniFile.Create(Config);
+  try Ini.WriteString('LLM', 'Provider', 'OpenAI'); Ini.UpdateFile; finally Ini.Free; end;
+  F.Chat.Rebuild; Pump(50);
+  Check((Length(Card.Buttons) = 5) and (Pos('cobra por imagem', Card.Detail) > 0), 'com chave da OpenAI oferece e avisa que cobra: ' + Card.Detail);
+  Draw;
+  Check((F.Chat.State.Mode = pmWaiting) and (F.Doc.Refs[0].Kind = arkIdea), 'espera sem mudar o projeto');
+  WaitDraw(5000);
+  Check((F.Doc.Refs[0].Kind = arkImage) and (F.Doc.Refs[1].Kind = arkImage) and (F.Doc.Refs[0].Source = arfAI) and F.Doc.Refs[0].Illustrative and
+    (F.Doc.Refs[0].State = arsShown), 'as duas desenhadas, ainda sem escolha: ' + F.Chat.State.Text);
+  Check((Length(Card.Images) = 2) and (Card.Images[0].Picture <> nil) and (Pos('Desenho feito por IA', Card.Images[1].Caption) > 0) and (Length(Card.Buttons) = 4), 'com etiqueta, e nao oferece de novo');
+  Shot('67_desenhos');
+  F.Doc.Undo; Check((F.Doc.Refs[0].Kind = arkIdea) and (F.Doc.Refs[1].Kind = arkIdea) and (F.Doc.Refs.Count = 2), 'um passo de desfazer');
+  { falha da primeira: nada muda, a chave nao aparece }
+  Offer('Opção recusada', 'Concha'); Draw; WaitDraw(5000);
+  Check((F.Chat.State.Mode = pmFailed) and (Pos('por escrito', F.Chat.State.Text) > 0) and (Pos(SECRET, F.Chat.State.Text + F.Chat.State.Detail) = 0) and
+    (F.Doc.Refs[0].Kind = arkIdea), 'falhou e a conversa segue: ' + F.Chat.State.Text + ' / ' + F.Chat.State.Detail);
+  { falha da segunda: a primeira fica }
+  Offer('Pinça', 'Opção recusada'); Draw; WaitDraw(5000);
+  Check((F.Doc.Refs[0].Kind = arkImage) and (F.Doc.Refs[1].Kind = arkIdea) and (Pos('Nem todos', F.Chat.State.Text) > 0), 'aproveita o que ficou pronto: ' + F.Chat.State.Text);
+  { cancelar e decidir antes }
+  Offer('Opção demorada', 'Concha'); Draw;
+  Check(F.Chat.CancelWait and (Pos('cancelado', F.Chat.State.Text) > 0), 'Esc cancela: ' + F.Chat.State.Text);
+  Offer('Opção demorada', 'Concha'); Draw;
+  F.Chat.Input.Text := '2'; F.Chat.Send; Pump(100);
+  Check((F.Doc.Refs[1].State = arsConfirmed) and (F.Doc.Refs[1].Kind = arkIdea), 'escolher nao espera o desenho');
+  F.Chat.CancelWait; WaitIdle(5000);
+  { trocar de projeto no meio }
+  Offer('Opção demorada', 'Concha'); Draw; F.LoadExample; Pump(100);
+  Check(F.Doc.Refs.Count = 0, 'desenho atrasado nao cai em outro projeto');
+end;
+
 procedure TestLanguage;
 begin
   F.LoadExample; Use('erro401');
@@ -369,6 +432,7 @@ begin
   TestChat;
   TestFeasibility;
   TestDialogs;
+  TestDraw;
   TestLanguage;
   { fechar no meio de um pedido }
   F.LoadExample; Use('lento10');

@@ -1,7 +1,5 @@
 # MA05: entrega (Claude, 27/12/2026)
 
-**Partes 1 a 3 de 4.** Falta a geração de desenho por IA.
-
 ## Feito
 
 - **Registro `references` no `.mproj`** (`TAIReferenceLog`, CHATGPT): imagem, endereço ou ideia, com origem, estado, o que vale, SHA-256, rodada de escolha e datas. Só é gravado quando há alguma; projeto antigo abre igual.
@@ -13,14 +11,16 @@
 - **Mudar** reabre qualquer decisão. Recusar guarda o motivo. Cada ação é um passo de desfazer.
 - **Ver imagens** mostra as que valem e as descartadas. Clicar amplia, com setas; Esc volta.
 - **Arquivo que sumiu ou mudou** é avisado na conversa, com Localizar, Usar o arquivo novo ou Não usar mais.
-- Tudo isso funciona sem IA configurada. As confirmadas entram no entendimento; as recusadas, não.
+- **Desenhar as opções:** aparece quando a IA configurada é OpenAI ou Gemini com chave. Só desenha no clique, e o cartão avisa antes o que é enviado e que a chave é cobrada por imagem. A janela não trava, dá para cancelar ou escolher sem esperar. O desenho leva a etiqueta "Desenho feito por IA". Se falhar, as opções continuam por escrito; se só parte ficar pronta, ela é aproveitada.
+- O resto funciona sem IA configurada. As confirmadas entram no entendimento; as recusadas, não.
 
-Testes (Linux): `test_multiproject_refs` `PASS: 41` (novo), `test_multiproject_ui` `PASS: 340`, `test_multiproject_i18n` `PASS: 404` com 1.147 textos, `test_multiproject_ask` 119, `test_multiproject_aiconfig` 136, `test_multiproject_rules_ui` 34, `test_multiproject_toolctx` 7, console 9 de 9, CHATGPT `test_aireferencelog` `PASS: 32`.
+Testes (Linux): `test_multiproject_refs` `PASS: 41` (novo), `test_multiproject_ui` `PASS: 340`, `test_multiproject_i18n` `PASS: 404` com 1.154 textos, `test_multiproject_ask` `PASS: 138` com desenho em servidor simulado, `test_multiproject_aiconfig` 136, `test_multiproject_rules_ui` 34, `test_multiproject_toolctx` 7, console 9 de 9, CHATGPT `test_aireferencelog` `PASS: 34`.
 
 ## Limites
 
-- **A imagem nunca é enviada à IA.** Vai só o que a pessoa escreveu sobre ela.
-- **Sem desenho por IA** ainda: precisa de um provedor de imagem na tela Configurar IA. As opções do cartão são só texto.
+- **A imagem da pessoa nunca é enviada à IA.** Vai só o que a pessoa escreveu sobre ela.
+- **Desenho com a conta do ChatGPT ou do Google, ou com modelo local, não existe:** só com chave. O modelo de imagem é o padrão do catálogo, sem tela para trocar. Nenhum desenho real foi gerado, para não gastar a chave de ninguém.
 - Os exemplos da suíte não são oferecidos sozinhos. WebP não é aceito.
 - Ligar a referência a um item do levantamento existe no registro, mas não tem tela.
+- `test_multiproject_refs` ainda não está no CI (`.github/` é compartilhado).
 - O analista com IA real, o Windows (colar e arrastar, em especial) e o tempo de 30 s com uma pessoa não foram testados.

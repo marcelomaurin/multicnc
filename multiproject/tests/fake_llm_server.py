@@ -8,10 +8,11 @@ O nome do modelo escolhe o comportamento:
   ruim            sempre fora do contrato
   erroNNN         recusa com o codigo HTTP NNN
   mudo            nunca responde (tempo esgotado)
+/v1/images/generations devolve um PNG; "recusada" ou "demorada" no texto da opcao mudam o comportamento.
 O pedido diz o contrato (MultiProject.AIPlan, AIAnalyst, AIFeasibility ou AIAdvice) e a resposta segue ele.
 Passa ao teste MP_FAKE_LLM=porta e MULTIPROJECT_AI_CONFIG=arquivo, que o teste escreve.
 """
-import json, os, re, subprocess, sys, tempfile, threading, time
+import base64, json, os, re, struct, subprocess, sys, tempfile, threading, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 pedidos = []
@@ -43,6 +44,13 @@ def certa(prompt):
     refs = [r for r in re.findall(r'"objective_ref"\s*:\s*"([^"]*)"', prompt) if r != "id do objetivo"]
     return plano(refs[0] if refs else "")
 
+def png(tom):
+    def bloco(tipo, dados):
+        return struct.pack(">I", len(dados)) + tipo + dados + struct.pack(">I", zlib.crc32(tipo + dados))
+    linhas = b"".join(b"\0" + bytes([tom, 120, 200]) * 96 for _ in range(64))
+    return (b"\x89PNG\r\n\x1a\n" + bloco(b"IHDR", struct.pack(">IIBBBBB", 96, 64, 8, 2, 0, 0, 0)) +
+            bloco(b"IDAT", zlib.compress(linhas)) + bloco(b"IEND", b""))
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def envia(self, codigo, corpo):
@@ -54,6 +62,14 @@ class H(BaseHTTPRequestHandler):
             pass      # o cliente desistiu
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        if self.path.endswith("/images/generations"):
+            # a palavra no texto da opcao escolhe o comportamento
+            pedido = body.get("prompt", "")
+            with trava: pedidos.append(body)
+            if "recusada" in pedido:
+                return self.envia(401, {"error": {"message": "recusado para " + self.headers.get("Authorization", "")}})
+            if "demorada" in pedido: time.sleep(8)
+            return self.envia(200, {"data": [{"b64_json": base64.b64encode(png(len(pedidos) * 40 % 256)).decode()}]})
         modelo = body.get("model", "")
         with trava:
             pedidos.append(body)

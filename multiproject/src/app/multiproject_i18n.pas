@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1146] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1153] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -14924,6 +14924,97 @@ const
       'चित्र ढूँढें',
       '画像の場所を指定',
       'تحديد مكان الصورة'
+    )),
+    (S: (
+      'Desenhar as opções',
+      'Draw the options',
+      'Dibujar las opciones',
+      'Disegna le opzioni',
+      'Dessiner les options',
+      'Optionen zeichnen',
+      'Нарисовать варианты',
+      '绘制选项',
+      'विकल्प बनाकर दिखाएँ',
+      '案を絵にする',
+      'ارسم الخيارات'
+    )),
+    (S: (
+      'Desenhar opções',
+      'Draw options',
+      'Dibujar opciones',
+      'Disegna opzioni',
+      'Dessin des options',
+      'Optionen gezeichnet',
+      'Рисование вариантов',
+      '选项绘图',
+      'विकल्पों के चित्र',
+      '案の作画',
+      'رسم الخيارات'
+    )),
+    (S: (
+      'Desenhar envia as opções e o objetivo ao provedor %s, que cobra por imagem na sua chave.',
+      'Drawing sends the options and the objective to provider %s, which charges your key per image.',
+      'Dibujar envía las opciones y el objetivo al proveedor %s, que cobra por imagen en su clave.',
+      'Il disegno invia le opzioni e l''obiettivo al fornitore %s, che addebita ogni immagine sulla tua chiave.',
+      'Le dessin envoie les options et l''objectif au fournisseur %s, qui facture chaque image sur votre clé.',
+      'Das Zeichnen sendet die Optionen und das Ziel an den Anbieter %s, der pro Bild über Ihren Schlüssel abrechnet.',
+      'Для рисования варианты и цель отправляются провайдеру %s, он берёт плату за каждое изображение по вашему ключу.',
+      '绘图会将选项和目标发送给提供商 %s，并按图片数量从您的密钥计费。',
+      'चित्र बनाने पर विकल्प और उद्देश्य प्रदाता %s को जाते हैं, जो आपकी कुंजी पर प्रति चित्र शुल्क लेता है।',
+      '作画では案と目的がプロバイダー %s に送られ、画像ごとにお使いのキーに課金されます。',
+      'الرسم يرسل الخيارات والهدف إلى المزوّد %s الذي يحاسب مفتاحك عن كل صورة.'
+    )),
+    (S: (
+      'Desenhando as opções',
+      'Drawing the options',
+      'Dibujando las opciones',
+      'Sto disegnando le opzioni',
+      'Dessin des options en cours',
+      'Optionen werden gezeichnet',
+      'Рисую варианты',
+      '正在绘制选项',
+      'विकल्प बनाए जा रहे हैं',
+      '案を描いています',
+      'جارٍ رسم الخيارات'
+    )),
+    (S: (
+      'As opções continuam aqui, por escrito.',
+      'The options are still here, in writing.',
+      'Las opciones siguen aquí, por escrito.',
+      'Le opzioni sono ancora qui, per iscritto.',
+      'Les options restent ici, par écrit.',
+      'Die Optionen stehen weiterhin hier, in Worten.',
+      'Варианты остались здесь, в виде текста.',
+      '选项的文字说明仍在这里。',
+      'विकल्प यहाँ लिखे हुए हैं।',
+      '案は文章のまま残っています。',
+      'الخيارات ما زالت هنا مكتوبة.'
+    )),
+    (S: (
+      'Nem todos os desenhos ficaram prontos. As opções sem desenho valem pelo texto.',
+      'Not all drawings were finished. Options without a drawing stand by their text.',
+      'No todos los dibujos quedaron listos. Las opciones sin dibujo valen por el texto.',
+      'Non tutti i disegni sono pronti. Per le opzioni senza disegno vale il testo.',
+      'Certains dessins manquent. Pour ces options, c''est le texte qui compte.',
+      'Nicht alle Zeichnungen wurden fertig. Optionen ohne Zeichnung gelten nach ihrem Text.',
+      'Готовы не все рисунки. Для вариантов без рисунка верен текст.',
+      '并非所有图都已完成。没有图的选项以文字为准。',
+      'सभी चित्र नहीं बने। बिना चित्र वाले विकल्प लिखे अनुसार मानें।',
+      '一部の絵は完成しませんでした。絵のない案は文章を参考にしてください。',
+      'لم تكتمل كل الرسوم. الخيارات بلا رسم يُعتمد فيها النص.'
+    )),
+    (S: (
+      'Desenho cancelado. O que já foi pedido pode ser cobrado.',
+      'Drawing cancelled. What was already requested may be charged.',
+      'Dibujo cancelado. Lo ya pedido puede cobrarse.',
+      'Disegno annullato. Quanto già richiesto può essere addebitato.',
+      'Dessin annulé. Ce qui a déjà été demandé peut être facturé.',
+      'Zeichnen abgebrochen. Bereits Angefordertes kann berechnet werden.',
+      'Рисование отменено. За уже запрошенное могут взять плату.',
+      '绘图已取消。已提交的请求可能会收费。',
+      'चित्र बनाना रद्द हुआ। जो माँगा जा चुका है उसका शुल्क लग सकता है।',
+      '作画を中止しました。依頼済みの分は課金されることがあります。',
+      'أُلغي الرسم. قد تُحتسب تكلفة ما طُلب بالفعل.'
     ))
   );
 
