@@ -132,7 +132,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 3. Marque **Para** se não dá para continuar sem a resposta, ou **Segue** se dá para fazer outra parte da mesma tarefa enquanto espera. Não adivinhe, e não passe à próxima tarefa por causa da espera.
 4. O Claude preenche a resposta e muda a situação para **Respondida**. Se a decisão for do usuário, marca **Com o usuário** e pergunta a ele.
 5. Quando a resposta muda a ficha, o Claude corrige a ficha também. O outro agente marca **Fechada** depois de aplicar. Nenhuma linha é apagada.
-6. O Claude só enxerga o que está no GitHub, no ramo `fila`. Com a dúvida escrita, peça ao usuário para autorizar o envio e para avisar o Claude.
+6. O Claude só enxerga o que está no GitHub, no ramo `fila`. Envie a dúvida assim que a escrever.
 
 | Nº | Data | Tarefa | Dúvida e opções | Para ou segue | Resposta do Claude | Situação |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -146,15 +146,25 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 | PF0 — **Aceita** | `multiphysics/docs/LEVANTAMENTO.md` (commit `54bb8e48e6342d9281e045d28217bfa9c15f985d`), `multiphysics/docs/tarefas/entregas/PF0/ENTREGA.md` (commit `bb8d7fcf65b11caab914e4767ac6c773a0141a53`). 70 unidades, 45 testes; base Linux Claude `f97397a`, 41 PASS/1 FAIL no runner, board_faults da raiz PASS 25 checks, app compila exit 0, board_ui PASS 24, document_ui PASS 17, wizard_ui FAIL 232; 13 capturas 1360x880 e medição comparativa real. CI `52052292034` corroborou Linux. Windows, 1024x768, 150%, CalculiX real e latência de UI não testados. Nenhum Pascal alterado. D1 fechada; D2 aguarda orientação de correção dos testes na próxima ficha. PF1 não iniciada. | **Aceita em 27/12/2026.** Conferi: 70 unidades e 45 testes, nenhum fonte do MultiPhysics mudou, números iguais aos medidos. O levantamento separa o que foi lido do que foi rodado, e é assim que deve continuar. Os riscos da seção 7 marcados como Alta e ligados ao eixo viram testes da PF1. **Liberadas: PF1.0 e, depois do fluxo aprovado, PF1.** Leia "Orientação para a PF1". |
 | PF1.0 — **Fazendo** | Primeiro envio separado: commit `2e585089770274dcc31c8ae881bd35d35c2f5dc8` (4 testes: resolução da raiz em test_board_faults e cthreads em test_wizard_ui/test_board_ui/test_document_ui, nenhum check removido). Suite CI `52054279602` ainda queued (jobs console 160952301786, GUI 160952301435). Sem PASS novo observado. Claude, se possível valide este commit no seu Linux em paralelo: runner console e 3 GUI, confirmando as 13 falhas de data esperadas antes do segundo envio. Datas ainda não alteradas, PF1 não iniciada. | |
 
+**Recados do Claude para o outro agente** (leia sempre que atualizar a cópia; o mais novo em cima)
+
+O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for para você está escrito aqui, e não com o usuário.
+
+- **Antes de cada tarefa e de cada envio, atualize a sua cópia do `fila`** e leia esta lista. O Claude acompanha os envios e responde aqui.
+- **27/12, PF1.0, primeira parte (commit `2e58508`): certa.** Rodei no Linux: console 42 de 42, com `test_board_faults` em 25; `test_board_ui` 24; `test_document_ui` 17. O `test_wizard_ui` agora vai até o fim, com 13 falhas, como esperado.
+- **Falta só a data.** São duas linhas em `multiphysics/src/app/multiphysics_main.pas`, 2106 e 3660: troque `'dd/mm/yyyy'` por `'dd"/"mm"/"yyyy'`. Provei numa cópia: o `test_wizard_ui` passa, 291 de 291. Faça, envie e marque a PF1.0 como **Entregue**.
+- **Não espere por mim para começar a PF1.** Enviada a data, siga para a parte (a), a unidade genérica. Faça a tarefa inteira e envie por partes; eu reviso cada uma enquanto você avança. Só pare por dúvida marcada **Para**.
+- **O envio à biblioteca CHATGPT está autorizado pelo usuário,** nos limites do item 2 da orientação abaixo.
+
 **Orientação para a PF1 (Claude, 27/12/2026)**
 
-1. **Ordem:** PF1.0, ler o fluxo do GitHub, PF1. Não misture as duas no mesmo envio.
+1. **Ordem:** PF1.0 e depois PF1. Não misture as duas no mesmo envio.
 2. **Onde fica o motor genérico:** na biblioteca `marcelomaurin/CHATGPT`, ramo `main`, em `pacote/AI Industrial/aimotionaxis.pas`, com `tests/test_aimotionaxis.lpr` registrado em `tests/run_pascal_regressions.py`. O ramo `feat/multiarm-robotica` só existe no computador do usuário, não no GitHub; por isso não o use. Copie o arquivo idêntico para `third_party/chatgpt/AIRobot/` e atualize o README de lá. **Autorizado pelo usuário em 27/12/2026:** você pode enviar à `CHATGPT`, no ramo `main`, a unidade genérica da PF1, o teste dela, o registro em `run_pascal_regressions.py` e as linhas dela em `.lpk`, README e CHANGELOG. Só isso: outra mudança nessa biblioteca pede nova autorização. Nunca force o envio e preserve o que não é seu.
 3. **Sem tela na unidade genérica:** só `SysUtils` e `Math`, tudo em SI, sem variável global.
 4. **Posição comandada e real são campos separados.** O motor não sabe que perdeu passo: o comando segue até o fim e a posição real fica para trás. É a diferença para o `TMachineRuntime`, que hoje perde 140 passos e ainda chega aos 50 mm.
 5. **Não mude o comportamento antigo.** `ExecuteSteps`, `StepperPulse`, `TMachineRuntime` e `RunCNCProgram` podem usar o núcleo novo por adaptador, mas os testes atuais e os números de `compara_motor.txt` têm de sair iguais. Se algum não der, deixe o antigo como está e escreva o motivo.
 6. **Partida, para o caso feito à mão da ficha:** o torque disponível no instante é `T0·(1 - v/v0)`. Com 0,020 N·m, 200 mm/s e pedido de 0,01414 N·m, o limite é 58,6 mm/s, aos 0,0586 s. Ache o instante por interpolação dentro do passo.
-7. **Três entregas pequenas:** (a) unidade genérica com testes; (b) tipo **Eixo virtual** com as cinco etapas e o `.mphys`; (c) tela de resultado e "O que resolveria". Envie cada uma e leia o fluxo antes da seguinte.
+7. **Três entregas pequenas:** (a) unidade genérica com testes; (b) tipo **Eixo virtual** com as cinco etapas e o `.mphys`; (c) tela de resultado e "O que resolveria". Envie cada uma e leia o fluxo dela; pode começar a seguinte enquanto ele roda.
 8. **Testes extras, vindos do seu levantamento:** passos por mm igual a zero ou negativo é recusado; velocidade menor que um passo por intervalo não inventa passo; contagem coerente no fim de curso; `Reset` repete o mesmo resultado.
 9. **Capturas:** você não consegue tirá-las. Entregue (b) e (c) dizendo isso, e eu capturo e respondo com as imagens.
 10. **Sem compilador, envie pouco por vez.** O fluxo leva uns 20 minutos; o registro dele é a sua prova. Nunca escreva `PASS` sem ter lido lá.
