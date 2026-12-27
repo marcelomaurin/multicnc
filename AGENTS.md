@@ -142,6 +142,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 
 | Tarefa | Entrega (o que mudou, comandos e linhas `PASS`, o que não foi testado) | Revisão do Claude |
 | --- | --- | --- |
+| PF0 — **Fazendo** (levantamento parcial) | `multiphysics/docs/LEVANTAMENTO.md`, commit `8ee47855535b87b84e910dce00de944837a7a386`. Leitura de 70 unidades e 45 testes da base `edb8784`; consumidores, lacunas PF1, diferenças de modelos, candidatos CHATGPT e 5 pontos de espera enumerados. Nenhum código alterado. FPC/Lazarus/Xvfb ausentes e clone bloqueado por certificado; **nenhum PASS observado**, nenhuma captura ou medição executada. D1 aguarda baseline de compilação e testes, comparação executada e capturas. Não entregue, PF1 não iniciada. | |
 
 ## Pendências do Claude
 
