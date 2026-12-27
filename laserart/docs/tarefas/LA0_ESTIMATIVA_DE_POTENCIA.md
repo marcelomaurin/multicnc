@@ -43,6 +43,14 @@ O usuário pediu em 27/12/2026: "é uma coisa de engenharia, tem que rever o cá
 
 O programa promete algo que não acontece, com qualquer número de passadas. Valores aproximados: propriedades constantes, cobre limpo. Cobre pintado ou oxidado absorve mais. O resultado certo é: "Este laser não remove cobre. Remova a tinta e corroa."
 
+**Caso real do usuário, 27/12/2026.** Laser de **10 W**: no cobre limpo **não marca**, o que concorda com a conta. Com um spray (ou gel) de marcação por cima, **marca**. São dois processos diferentes, e o programa precisa separar:
+
+- **Cobre limpo:** a superfície reflete metade da luz ou mais, e a folha espalha o resto. Resultado: não marca.
+- **Cobre com spray:** quem recebe a luz é a camada. Ela absorve quase tudo, esquenta e muda de cor ou adere ao metal, sem precisar derreter a folha. É marcação, com a energia da **camada**, e não a do cobre.
+- **O spray não vira remoção.** Mesmo absorvendo 90%, fundir a folha inteira de 35 micrometros pede de 13 a 16 W na conta acima. Com 10 W, marcar sim, atravessar não. Se um ensaio do usuário mostrar o contrário, vale o ensaio.
+
+No programa: um campo **Superfície**, com "limpa", "com spray de marcação" e "pintada", que muda a absorção e o processo. A energia do spray depende da marca e entra pelo ensaio; sem ele, "ainda não ensaiado". Serve também para inox, latão e alumínio. Falta saber: o nome do spray, a potência, a velocidade e se o usuário quer a marca ou usa o spray para depois corroer a placa.
+
 **Madeira.** A fuga de calor é desprezível (centésimos de watt), e então vale a energia por área. Ensaio publicado em faia, com CO2 (Forests 2024, 15(12), 2211), claridade L* de 75,6 sem gravar:
 
 | Energia por área | Claridade L* | Aparência |
@@ -87,6 +95,7 @@ O programa promete algo que não acontece, com qualquer número de passadas. Val
 
 **12. Pronto quando.**
 
+- **caso do usuário:** 10 W em cobre limpo responde "não marca"; com spray de marcação, dá uma sugestão, e remover o cobre continua "não";
 - cobre de 35 micrometros com diodo de 5, 10 e 20 W responde "não remove", com o motivo; a potência mínima calculada bate com a tabela acima, com até 5%;
 - faia com CO2, tom escuro, pede de 55 a 75 J/cm2;
 - com um ensaio informado de 60% a 1500 mm/min, pedir o mesmo trabalho devolve 60% a 1500, com até 1% de diferença;
