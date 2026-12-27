@@ -28,3 +28,10 @@ xvfb-run -a multiphysics/tests/test_wizard_ui --shots <pasta>
 O ambiente deste agente não dispõe de FPC/Lazarus/Xvfb local. Os envios recentes e o teste de cancelamento/unidades precisam ser compilados e executados em CI e pelo Claude. Faltam capturas 1024x768, 1360x880 e 150%, verificação de usabilidade em onze idiomas e Windows. A fidelidade permanece ESTIMATIVA, antiga API e runtimes mantidos; não se promete ensaio físico, marca de motor ou unificação que altere resultado legado. O caso de metade da velocidade é calculado, não uma garantia universal; não há sugestão numérica se a alternativa não passar.
 
 Próxima tarefa somente após a validação da PF1: PF1.T.
+
+## Atualização de CI
+
+- `25c8ba6`: unidade de torque e documentação publicadas.
+- [52074044808](https://github.com/marcelomaurin/multicnc/actions/runs/52074044808), [52074354441](https://github.com/marcelomaurin/multicnc/actions/runs/52074354441): 44/44 PASS console do MultiPhysics no commit de correção e no commit de interface. Build Lazarus ainda em andamento. Não são evidências do novo cancelamento/unidades.
+- [52074720178](https://github.com/marcelomaurin/multicnc/actions/runs/52074720178), [52074992822](https://github.com/marcelomaurin/multicnc/actions/runs/52074992822): aguardar resultados do fluxo de thread e do mais recente.
+- CHATGPT [52074460768](https://github.com/marcelomaurin/CHATGPT/actions/runs/52074460768) compilou a unidade genérica atualizada, falha externa fpStatFS repetida; [52074460757](https://github.com/marcelomaurin/CHATGPT/actions/runs/52074460757) falhou nos mesmos samples antes do teste Pascal. Cópias conferidas por SHA e conteúdo: núcleo `ebb4dc8d7a9869e076ab2b571b1fae283855c06d`; teste `d2c5766109f9221120b3cf8b8a7fa13f3a7d5d7c`.
