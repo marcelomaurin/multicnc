@@ -35,7 +35,7 @@ function PJSheetParts(T: TPJTask): TAISheetParts;
 function PJSetSheet(P: TPJProject; T: TPJTask; const AParts: TAISheetParts; const AWho: string; out Err: string): Boolean;
 { impressao do conteudo, e dos registros usados }
 function PJSheetPrint(T: TPJTask): string;
-function PJSheetSource(P: TPJProject): string;
+function PJSheetSource(P: TPJProject; T: TPJTask): string;
 
 { resumo, marco e tarefa cancelada ou sugerida nao tem ficha }
 function PJNeedsSheet(T: TPJTask): Boolean;
@@ -88,7 +88,7 @@ const
 implementation
 
 uses
-  aisurvey, aireferencelog, aidecisionlog, aiconflictlog, aiquantity, aisha256, multisuite_paths, multiproject_kinds;
+  fpjson, aisurvey, aireferencelog, aidecisionlog, aiconflictlog, aiquantity, aisha256, multisuite_paths, multiproject_kinds;
 
 const
   {$I multiproject_vague.inc}
@@ -281,7 +281,7 @@ begin
       with N[aspAcceptance].Items[High(N[aspAcceptance].Items)] do begin Ref := T.FuncSpec[High(T.FuncSpec)].Id; Text := ''; if Name = Ref then Name := ''; end;
     end;
     T.Sheet.Parts := N; T.Sheet.Questions := nil;
-    T.Sheet.WrittenBy := AWho; T.Sheet.WrittenAt := Now; T.Sheet.Source := PJSheetSource(P);
+    T.Sheet.WrittenBy := AWho; T.Sheet.WrittenAt := Now; T.Sheet.Source := PJSheetSource(P, T);
     Result := True;
   finally P.EndChange; end;
 end;
@@ -295,10 +295,26 @@ begin
   Result := T.Sheet.Print(S);
 end;
 
-{ a documentacao de que a ficha nasceu }
-function PJSheetSource(P: TPJProject): string;
+{ as respostas do levantamento, que valem para todas, e so os registros que esta
+  ficha cita: uma duvida respondida em outra tarefa nao envelhece esta }
+function PJSheetSource(P: TPJProject; T: TPJTask): string;
+var S, F: string; O: TJSONObject; I: Integer;
+
+  procedure Put(const AId, AText: string);
+  begin
+    if (AId = '') or (Pos(AId, F) > 0) then S := S + IntToStr(Length(AId + AText)) + ':' + AId + AText + #10;
+  end;
+
 begin
-  if P.Docs.Last >= 0 then Result := P.Docs[P.Docs.Last].Source else Result := '';
+  S := ''; O := AISheetPartsToJSON(PJSheetParts(T));
+  try F := O.AsJSON; finally O.Free; end;
+  for I := 0 to P.Survey.Count - 1 do if P.Survey.Resolved(I) then Put('', P.Survey[I].Id + '=' + P.Survey[I].Value + '/' + P.Survey[I].Basis);
+  for I := 0 to P.Survey.RequirementCount - 1 do
+    if P.Survey.InForce(I) then Put(P.Survey.Requirements[I].Id, P.Survey.Requirements[I].Text + '/' + P.Survey.Requirements[I].Check);
+  for I := 0 to P.Decisions.Count - 1 do Put(P.Decisions[I].Id, P.Decisions[I].Answer);
+  for I := 0 to P.Refs.Count - 1 do Put(P.Refs[I].Id, P.Refs[I].Note + '/' + P.Refs[I].Hash);
+  for I := 0 to P.Conflicts.Count - 1 do Put(P.Conflicts[I].Id, P.Conflicts[I].Resolution);
+  Result := AISha256Text(S);
 end;
 
 { ---------------- situacao ---------------- }
@@ -357,7 +373,7 @@ function PJSheetState(P: TPJProject; T: TPJTask): TPJSheetState;
 var S: string;
 begin
   if T.Sheet.WrittenAt = 0 then Exit(shNone);
-  if T.Sheet.Source <> PJSheetSource(P) then Exit(shOutdated);
+  if T.Sheet.Source <> PJSheetSource(P, T) then Exit(shOutdated);
   if PJSheetIssues(P, T) <> nil then Exit(shMissing);
   S := PJSheetPrint(T);
   if T.Sheet.ReleasedPrint = S then Exit(shReleased);
