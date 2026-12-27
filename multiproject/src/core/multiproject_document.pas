@@ -24,8 +24,8 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aitaskgraph,
-  aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang;
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aitaskgraph,
+  aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang, multiproject_survey;
 
 const
   PJ_UNDO_LIMIT = 100;
@@ -198,6 +198,7 @@ type
     Mode: TPJProjectMode;
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
     Conversation: TAIChatTranscript; // conversa com o analista (idem)
+    Survey: TAISurvey;             // o que ja sabemos e os requisitos (idem); ver multiproject_survey
     Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
     EnabledRules: TPJStrings;
@@ -327,6 +328,8 @@ type
     function ScopeText: string;
     function EvidenceText: string;
     function FeasibilityLock: string;
+    { falta saber alguma coisa, ou a pessoa ainda nao confirmou o entendimento }
+    function SurveyLock: string;
     function AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
     function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
     function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
@@ -458,6 +461,7 @@ begin
   Reviews := TAIReviewLog.Create;
   Feasibility := TAIFeasibilityLog.Create;
   Conversation := TAIChatTranscript.Create;
+  Survey := TAISurvey.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -474,6 +478,7 @@ begin
   Reviews.Free;
   Feasibility.Free;
   Conversation.Free;
+  Survey.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -506,6 +511,7 @@ begin
   Reviews.Clear;
   Feasibility.Clear;
   Conversation.Clear;
+  Survey.Clear; PJDefineSurvey(Survey);
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -2070,7 +2076,10 @@ begin
   if Decisions.OpenCount > 0 then
     Result := Format(PJT('Projeto assistido parado por dúvida aberta (%s). Resolva na etapa 6.'), [Decisions.OpenIds])
   else
-    Result := FeasibilityLock;
+  begin
+    Result := SurveyLock;
+    if Result = '' then Result := FeasibilityLock;
+  end;
 end;
 
 function TPJProject.ScopeText: string;
@@ -2092,6 +2101,16 @@ begin
     if Decisions[I].State = adsResolved then
       Result := Result + Decisions[I].Id + ' ' + Decisions[I].Question + ' = ' + Decisions[I].Answer +
         ' (' + Decisions[I].Evidence + ')' + #10;
+end;
+
+function TPJProject.SurveyLock: string;
+var I: Integer;
+begin
+  Result := '';
+  if (Mode <> pmAssisted) or Survey.Confirmed then Exit;
+  I := Survey.FirstOpen;
+  if I >= 0 then Result := Format(PJT('Projeto assistido parado: falta saber "%s". Continue a conversa com o analista.'), [PJTopicText(Survey[I])])
+  else Result := PJT('Projeto assistido parado: falta você confirmar o entendimento, na conversa.');
 end;
 
 function TPJProject.FeasibilityLock: string;

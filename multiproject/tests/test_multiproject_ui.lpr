@@ -14,7 +14,7 @@ program test_multiproject_ui;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil,
-  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, LCLType,
+  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, LCLType,
   multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
@@ -636,10 +636,17 @@ begin
   Pump;
 end;
 
+procedure FillSurvey;
+var I: Integer; Why: string;
+begin
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'x', '', 'x', -1, Now, Why);
+  Check(F.Doc.Survey.Confirm(Now, Why), 'entendimento pronto: ' + Why);
+end;
+
 procedure TestFeasibilityUI;
 var Why: string;
 begin
-  F.LoadExample; F.Doc.Mode := pmAssisted; F.ShowStep(0); Pump;
+  F.LoadExample; F.Doc.Mode := pmAssisted; FillSurvey; F.ShowStep(0); Pump;
   Check(F.FeasibilityButton.Enabled and (Pos('falta', F.FeasibilityLabel.Caption) > 0), 'etapa 1 pede a checagem');
   AnswerFeasibility(1);
   Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Decisions.OpenCount = 2), 'perguntas da IA viram duvidas');
@@ -745,6 +752,96 @@ begin
     'manual nao tem analista nem barra de fases');
 end;
 
+type
+  { IA de mentira que segue o contrato v2 }
+  TSurveyAnswer = class
+    Json: string;
+    function Send(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+  end;
+
+function TSurveyAnswer.Send(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+begin
+  Result := PJParseAnalyst('{"format":"MultiProject.AIAnalyst","schema_version":2,' + Json + '}', AReply, AReason, PJAnalystContext(F.Doc, AText));
+end;
+
+{ levantamento na conversa: anotar, corrigir, trocar, estimar e confirmar }
+procedure TestSurveyUI;
+var A: TSurveyAnswer; I: Integer; U: string;
+
+  procedure Say(const AText, AJson: string);
+  begin
+    A.Json := AJson; F.Chat.Input.Text := AText; F.Chat.SendButton.Click; Pump;
+    Check(F.Chat.View.IndexOfId('falha') < 0, 'resposta aceita: ' + F.Chat.State.Text);
+  end;
+
+  function ItemText(const AId: string): string;
+  var K: Integer;
+  begin
+    K := F.Chat.View.IndexOfId(AId);
+    if K < 0 then Result := '' else Result := F.Chat.View.Item(K).Title + ' ' + F.Chat.View.Item(K).Text;
+  end;
+
+  procedure Press(const AId: string; AButton: Integer);
+  begin F.Chat.View.PressButton(F.Chat.View.IndexOfId(AId), AButton); Pump; end;
+
+  function Value(const AId: string): string;
+  begin Result := F.Doc.Survey[F.Doc.Survey.IndexOf(AId)].Value; end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowChat;
+  A := TSurveyAnswer.Create;
+  try
+    F.Chat.OnReply := @A.Send; F.Chat.Rebuild;
+    Say('Quero um braço para pegar tampinhas, com 200 mm de alcance',
+      '"message":"Certo. Quem vai usar?","survey_updates":[{"item":"purpose","state":"answered","value":"Pegar tampinhas","quote":"pegar tampinhas"},' +
+      '{"item":"sizes","state":"answered","value":"200 mm","quote":"200 mm de alcance"}],"requirements":[{"text":"Alcança 200 mm","item":"sizes"}],"asking":["users"],"quick_replies":["Só eu"]');
+    Check(Pos('200 mm', ItemText('an-sizes')) > 0, 'a linha anotada aparece: ' + ItemText('an-sizes'));
+    Check((F.Chat.QuickCaption(0) = 'Só eu') and (F.Chat.QuickCaption(1) = 'Não sei'), 'respostas prontas e a saida');
+    Shot('40_anotado');
+    { corrigir ali mesmo, sem perder o rascunho }
+    F.Chat.Input.Text := 'rascunho';
+    F.Chat.View.OnLink(F.Chat.View, F.Chat.View.IndexOfId('an-sizes'));
+    Check((TrimRight(F.Chat.Input.Text) = '200 mm') and (F.Chat.SendButton.Caption = 'Anotar'), 'corrigir abre o valor');
+    Shot('41_corrigir');
+    F.Chat.Input.Text := '250 mm'; F.Chat.SendButton.Click; Pump;
+    Check((Value('sizes') = '250 mm') and (Pos('250 mm', ItemText('an-sizes')) > 0) and (TrimRight(F.Chat.Input.Text) = 'rascunho'), 'corrigido na linha, no item e com o rascunho de volta');
+    Check(F.Doc.Survey.Requirements[1].Text = 'Alcança 250 mm', 'requisito corrigido');
+    F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
+    Check((Value('sizes') = '200 mm') and (Pos('200 mm', ItemText('an-sizes')) > 0), 'um desfazer volta tudo');
+    { a pessoa muda de ideia: espera o sim }
+    Say('Melhor 300 mm', '"message":"Anotei?","survey_updates":[{"item":"sizes","state":"answered","value":"300 mm","quote":"300 mm"}]');
+    Check((Value('sizes') = '200 mm') and (Pos('Isso muda', ItemText('espera-sizes')) = 1), 'troca pergunta antes');
+    Shot('42_troca');
+    Press('espera-sizes', 0);
+    Check((Value('sizes') = '300 mm') and (F.Chat.View.IndexOfId('espera-sizes') < 0), 'usar o novo');
+    { nao sei: tres saidas; valor sugerido so com o aceite }
+    Say('Não sei', '"message":"Quer ajuda com o peso?","asking":["load"]');
+    Check((F.Chat.QuickCaption(0) = 'Me ajude a medir') and (F.Chat.QuickCaption(2) = 'Volto nisso depois'), 'tres saidas para quem nao sabe');
+    Say('Sugira um valor', '"message":"Sugiro 3 g.","survey_updates":[{"item":"load","state":"estimated","value":"3 g","basis":"tampinha comum"}]');
+    Check((Value('load') = '') and (Pos('Valor sugerido', ItemText('espera-load')) = 1), 'sugestao espera');
+    Press('espera-load', 0);
+    Check(F.Doc.Survey[F.Doc.Survey.IndexOf('load')].State = assEstimated, 'estimativa aceita');
+    U := '';
+    for I := 0 to F.Doc.Survey.Count - 1 do
+      if not F.Doc.Survey.Resolved(I) then
+      begin
+        if U <> '' then U := U + ',';
+        U := U + '{"item":"' + F.Doc.Survey[I].Id + '","state":"answered","value":"já resolvido","quote":"o resto está resolvido"}';
+      end;
+    Say('O resto está resolvido', '"message":"Não tenho mais dúvidas.","survey_updates":[' + U + ']');
+    Check((Pos('Confira se entendi', ItemText('entendimento')) > 0) and (Pos('estimativa: tampinha', ItemText('entendimento')) > 0), 'o resumo mostra tudo e destaca a estimativa');
+    Check(F.Doc.SurveyLock <> '', 'ainda parado ate a pessoa confirmar');
+    Shot('43_entendimento');
+    Press('entendimento', 0);
+    Check(F.Doc.Survey.Confirmed and (F.Doc.ObjectiveShort = 'Pegar tampinhas') and (F.OShort.Text = 'Pegar tampinhas'), 'esta certo fecha e escreve o objetivo');
+    Check(Pos('viabilidade', ItemText('fechado')) > 0, 'diz o proximo passo: ' + ItemText('fechado'));
+    F.Chat.EditItem('sizes'); F.Chat.Input.Text := '310 mm'; F.Chat.SendButton.Click; Pump;
+    Check(not F.Doc.Survey.Confirmed and (F.Chat.View.IndexOfId('entendimento') > 0), 'mudar depois reabre e pede para conferir');
+  finally
+    F.Chat.OnReply := nil; A.Free;
+  end;
+end;
+
 { sem mouse, voltar no outro dia, so leitura, conversa muito longa }
 procedure TestChatLife;
 var FN: string; I, H, Way: Integer; Key: Word; T: QWord;
@@ -822,7 +919,7 @@ end;
 procedure TestDecisions;
 var N: Integer; Why: string; Op: TAIFeasibilityOpinion;
 begin
-  F.LoadExample; F.Doc.Mode := pmAssisted;
+  F.LoadExample; F.Doc.Mode := pmAssisted; FillSurvey;
   Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'x'; Op.AssessedBy := 'M'; Op.AcceptedBy := 'M';
   F.Doc.AddFeasibility(Op, Why);
   F.SelectTask('T-0002'); F.ShowStep(5); Pump;
@@ -922,6 +1019,7 @@ begin
   TestDocumentStore;
   TestNewProjectMode;
   TestAnalystUI;
+  TestSurveyUI;
   TestChatLife;
   TestFeasibilityUI;
   TestDecisions;

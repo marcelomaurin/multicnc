@@ -8,7 +8,7 @@ program test_multiproject_states;
 { cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
 uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, multiproject_analyst;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, aisurvey, fpjson, multiproject_analyst;
 
 var
   Passed, Failed: Integer;
@@ -87,9 +87,19 @@ begin
 end;
 
 { os testes de duvida e revisao partem de um escopo ja aceito }
+procedure FillSurvey(P: TPJProject);
+var Why: string; I: Integer;
+begin
+  Check((P.Decisions.OpenCount > 0) or (Pos('falta saber "Para que serve"', P.DecisionLock) > 0), 'sem levantamento o assistido fica parado: ' + P.DecisionLock);
+  for I := 0 to P.Survey.Count - 1 do P.Survey.SetItem(P.Survey[I].Id, assAnswered, 'x', '', 'x', -1, Now, Why);
+  Check((P.Decisions.OpenCount > 0) or (Pos('confirmar o entendimento', P.DecisionLock) > 0), 'respondido nao basta: falta a pessoa confirmar');
+  Check(P.Survey.Confirm(Now, Why) and (P.SurveyLock = ''), 'entendimento confirmado');
+end;
+
 procedure ClearScope(P: TPJProject);
 var Why: string;
 begin
+  FillSurvey(P);
   Check(P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) <> '', 'escopo aceito: ' + Why);
 end;
 
@@ -138,6 +148,100 @@ begin
   finally P.Free; Q.Free; end;
 end;
 
+{ da conversa vazia ao "Esta certo", com respostas gravadas de uma IA de mentira }
+procedure TestSurvey;
+const
+  V2 = '{"format":"MultiProject.AIAnalyst","schema_version":2,"message":"%s","survey_updates":[%s],"new_items":[%s],"requirements":[%s],' +
+    '"asking":[%s],"quick_replies":["Uns 200 mm"],"objective":null,"doubts":[]}';
+var P, Q: TPJProject; R: TPJAnalystReply; W: TPJSurveyUpdates; Why, A, FN, Before: string; I, N: Integer; J: TJSONObject;
+
+  function Up(const AItem, AState, AValue, AQuote, ABasis: string): string;
+  begin
+    Result := Format('{"item":"%s","state":"%s","value":"%s","quote":"%s","basis":"%s"}', [AItem, AState, AValue, AQuote, ABasis]);
+  end;
+
+  function Turn(const AUser, AUpdates, ANew, AReqs, AAsk: string): Boolean;
+  begin
+    Result := PJParseAnalyst(Format(V2, ['ok', AUpdates, ANew, AReqs, AAsk]), R, Why, PJAnalystContext(P, AUser));
+    if Result then PJApplyAnalystTurn(P, AUser, R, W);
+  end;
+
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  FN := GetTempFileName('', 'pjv') + '.mproj';
+  try
+    Check(Pos('"survey"', ProjectToJSONText(P)) = 0, 'projeto manual continua com o arquivo de sempre');
+    P.Mode := pmAssisted;
+    Check((P.Survey.Count = 22) and (P.Survey.FirstOpen = 0), 'os assuntos de sempre');
+    { cinco caminhos param, com o nome do item }
+    A := 'Para que serve';
+    Check(Pos(A, P.DecisionLock) > 0, 'o bloqueio diz o que falta: ' + P.DecisionLock);
+    Check((PJGenerateSuggestions(P, Why, FN) < 0) and (Pos(A, Why) > 0), 'regras paradas: ' + Why);
+    P.AddTask('', tkGeneral, 'Peca', '');
+    Check(not CanSetState(P, P[0].Id, tsInProgress, Why) and (Pos(A, Why) > 0), 'tarefa nao avanca: ' + Why);
+    P.Undo;
+    Before := ProjectToJSONText(P);
+    { a IA so anota o que a pessoa disse }
+    Check(not Turn('Quero um braço para tampinhas', Up('purpose', 'answered', 'Pegar tampinhas', 'quero um guindaste', ''), '', '', ''), 'trecho inventado');
+    Check((Pos('guindaste', Why) > 0) and (P.Conversation.Count = 0), 'recusa com o motivo, sem mudar nada: ' + Why);
+    Check(not Turn('oi', Up('purpose', 'answered', 'x', '', ''), '', '', ''), 'resposta sem trecho');
+    Check(not Turn('oi', Up('nada', 'answered', 'x', 'oi', ''), '', '', ''), 'assunto desconhecido');
+    Check(not Turn('oi', Up('purpose', 'not_applicable', '', '', 'acho'), '', '', ''), 'obrigatorio nao sai sem a fala');
+    Check(not Turn('oi', Up('purpose', 'asking', 'x', 'oi', ''), '', '', ''), 'estado que a IA nao pode dar');
+    Check(not Turn('oi', '', '', '', '"users","place","sizes"'), 'no maximo duas perguntas');
+    Check(not PJParseAnalyst(Format(V2, ['ok', Up('purpose', 'answered', 'x', 'oi', ''), '', '', '']), R, Why), 'sem as falas nada e aceito');
+    Check(Turn('Quero um braço que pegue uma tampinha, com uns 200 mm de alcance',
+      Up('purpose', 'answered', 'Pegar tampinhas', 'pegue uma tampinha', '') + ',' + Up('reach', 'answered', '200 mm', 'uns 200 MM', ''),
+      '{"id":"reach","group":"spec","caption":"Alcance"}', '{"text":"Alcança 200 mm","check":"régua","item":"reach"}', '"users"'), 'anota: ' + Why);
+    N := P.Survey.IndexOf('reach');
+    Check((P.Survey.ResolvedCount = 2) and (P.Survey[N].Value = '200 mm') and (P.Survey[N].Turn = 1) and (P.Survey.RequirementCount = 1), 'item proprio, resposta e requisito');
+    Check((P.Survey[P.Survey.IndexOf('users')].State = assAsking) and (R.Quick[0] = 'Uns 200 mm'), 'perguntando agora');
+    Check(PJFindQuote(P, P.Survey[N].Quote) = 0, 'de onde veio');
+    P.Undo; Check(ProjectToJSONText(P) = Before, 'conversa e anotacoes num passo de desfazer'); P.Redo;
+    { muda o que ja foi dito: espera o sim }
+    Check(Turn('Pensando melhor, 300 mm', Up('reach', 'answered', '300 mm', '300 mm', ''), '', '', '') and (Length(W) = 1) and
+      (P.Survey[P.Survey.IndexOf('reach')].Value = '200 mm'), 'troca de resposta espera');
+    Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('reach')].Value = '300 mm'), 'troca aceita');
+    Check((P.Survey.Requirements[0].State = arqReplaced) and (P.Survey.Requirements[1].Text = 'Alcança 300 mm'), 'o requisito acompanha');
+    { estimativa so vale com o aceite }
+    Check(Turn('Não sei o peso', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 1) and
+      not P.Survey.Resolved(P.Survey.IndexOf('load')), 'valor sugerido espera o aceite');
+    Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('load')].State = assEstimated), 'estimativa aceita');
+    { corrigir: item e requisito num desfazer }
+    Before := ProjectToJSONText(P);
+    Check(PJCorrectItem(P, 'reach', '250 mm', Why) and (P.Survey.Requirements[2].Text = 'Alcança 250 mm'), 'corrigir');
+    P.Undo; Check(ProjectToJSONText(P) = Before, 'corrigir num desfazer so'); P.Redo;
+    Check(not PJConfirmUnderstanding(P, Why) and (Pos('Quem usa', Why) > 0), 'nao confirma com item aberto: ' + Why);
+    A := '';
+    for I := 0 to P.Survey.Count - 1 do
+      if not P.Survey.Resolved(I) then
+      begin
+        if A <> '' then A := A + ',';
+        if P.Survey[I].Needed then A := A + Up(P.Survey[I].Id, 'answered', 'pega em 5 s; solta na caixa', 'resolvido', '')
+        else A := A + Up(P.Survey[I].Id, 'not_applicable', '', '', 'não muda este projeto');
+      end;
+    Check(Turn('O resto está resolvido', A, '', '', '') and P.Survey.Complete, 'tudo respondido: ' + Why);
+    Check(Pos('confirmar', P.DecisionLock) > 0, 'falta o sim');
+    Check(PJConfirmUnderstanding(P, Why) and (P.SurveyLock = '') and (P.ObjectiveShort = 'Pegar tampinhas'), 'esta certo: ' + Why);
+    Check((Length(P.ObjectiveSuccess) = 3) and (P.ObjectiveSuccess[2].Text = 'Alcança 250 mm') and (Pos('Alcance: 250 mm', P.ObjectiveLong) > 0) and
+      (Pos('estimativa: tampinha comum', P.ObjectiveLong) > 0) and (Pos('Prazo', P.ObjectiveScope) > 0), 'o objetivo sai do levantamento');
+    A := ProjectToJSONText(P);
+    ProjectFromJSONText(Q, A);
+    Check((ProjectToJSONText(Q) = A) and Q.Survey.Confirmed, 'ida e volta no arquivo');
+    J := GetJSON(A) as TJSONObject;
+    try
+      J.Objects['survey'].Arrays['items'].Objects[0].Strings['state'] := 'talvez';
+      try ProjectFromJSONText(Q, J.AsJSON); Check(False, 'estado desconhecido abriu'); except on E: Exception do Check(ProjectToJSONText(Q) = A, 'recusado sem mexer: ' + E.Message); end;
+    finally
+      J.Free;
+    end;
+    Check(PJCorrectItem(P, 'reach', '260 mm', Why) and not P.Survey.Confirmed and (P.SurveyLock <> ''), 'mudar depois de fechado reabre');
+    PJCreateFromTemplate(Q, P); Check(Q.Survey.ResolvedCount = 0, 'modelo nao leva o levantamento');
+  finally
+    P.Free; Q.Free; DeleteFile(FN);
+  end;
+end;
+
 procedure TestSnapshot;
 var P, Q: TPJProject; Why, Id, Before, FN, Before2, Text: string; I: Integer;
 begin
@@ -180,7 +284,7 @@ begin
     BuildMotorExample(P);
     Check((P.FeasibilityLock = '') and SetTaskState(P, 'T-0003', tsInProgress, Why), 'manual nao pede viabilidade');
     P.Undo;
-    P.Mode := pmAssisted;
+    P.Mode := pmAssisted; FillSurvey(P);
     Check(Pos('falta a checagem', P.DecisionLock) > 0, 'assistido pede a checagem');
     Check((PJImportAIPlan(P, '{}', 'x', Why) = -1) and (Pos('viabilidade', Why) > 0), 'sem parecer a IA nao planeja');
     Check(PJGenerateSuggestions(P, Why) = -1, 'nem as regras');
@@ -389,6 +493,7 @@ begin
   TestFeasibility;
   TestSnapshot;
   TestAnalyst;
+  TestSurvey;
   TestDecisionLock;
   TestReview;
   if Failed = 0 then

@@ -41,7 +41,7 @@ end;
 
 function PJUnderstood(P: TPJProject): Boolean;
 begin
-  Result := (Trim(P.ObjectiveShort) <> '') and (P.FeasibilityLock = '');
+  Result := (Trim(P.ObjectiveShort) <> '') and (P.SurveyLock = '') and (P.FeasibilityLock = '');
 end;
 
 { tarefas de trabalho ainda abertas; ATotal conta todas }

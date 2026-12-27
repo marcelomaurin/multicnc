@@ -19,7 +19,7 @@ uses
   LCLIntf, LCLType, Types, Process, LazUTF8,
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
-  multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aichattranscript, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
+  multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
   multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
 
 const
@@ -42,6 +42,8 @@ type
   TPeek = class
     Name: string;
     Seen: Boolean;
+    Step: Integer;
+    function Reply(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
     procedure Tick(Sender: TObject);
   end;
 
@@ -495,6 +497,29 @@ begin
     LeftOver(PJWaitText(6000, '', True)) = '', LangName + ' frases de espera');
 end;
 
+{ analista de mentira: anota um pouco, sugere e troca, depois responde tudo }
+function TPeek.Reply(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+
+  procedure Put(const AItem: string; AState: TAISurveyState; const AValue: string);
+  begin
+    SetLength(AReply.Updates, Length(AReply.Updates) + 1);
+    with AReply.Updates[High(AReply.Updates)] do begin Item := AItem; State := AState; Value := AValue; Basis := '~'; Quote := '~'; end;
+  end;
+
+var I: Integer;
+begin
+  Result := True; AReason := ''; AReply := Default(TPJAnalystReply); AReply.Message := '~?';
+  Inc(Step);
+  case Step of
+    1: begin Put('purpose', assAnswered, '~'); Put('sizes', assAnswered, '~'); end;
+    2: begin Put('sizes', assAnswered, '~~'); Put('load', assEstimated, '~'); end;
+    else
+      for I := 0 to F.Doc.Survey.Count - 1 do
+        if not F.Doc.Survey.Resolved(I) then
+          if F.Doc.Survey[I].Needed then Put(F.Doc.Survey[I].Id, assAnswered, '~') else Put(F.Doc.Survey[I].Id, assNotApplicable, '');
+  end;
+end;
+
 procedure TPeek.Tick(Sender: TObject);
 var D: TCustomForm; I: Integer;
 begin
@@ -578,6 +603,19 @@ begin
   C.View.PressButton(C.View.IndexOfId('objetivo'), 0);
   C.View.PressButton(C.View.IndexOfId('duvidas'), 0);
   One('usadas');
+  { levantamento: anotado, corrigindo, valor sugerido, troca e o resumo }
+  C.OnReply := @Peek.Reply;
+  Peek.Step := 0; C.Rebuild;
+  for I := 1 to 3 do
+  begin
+    C.Input.Text := '~'; C.Send; One('levantamento' + IntToStr(I));
+    if I = 1 then begin C.EditItem('sizes'); One('corrigir'); C.CancelEdit; end;
+  end;
+  Check(C.View.IndexOfId('entendimento') >= 0, LangName + ' resumo do entendimento');
+  CheckText('bloqueio', F.Doc.DecisionLock);
+  C.View.PressButton(C.View.IndexOfId('entendimento'), 1); One('quero_corrigir');
+  C.View.PressButton(C.View.IndexOfId('entendimento'), 0); One('confirmado');
+  C.OnReply := nil;
   for Side in Boolean do
   begin
     if Side then begin F.ShowStep(1); F.ChatTab := True; F.ShowView(F.CurrentView); Pump; end;
@@ -688,12 +726,14 @@ begin
 end;
 
 procedure PrepareProject;
-var Op: TAIFeasibilityOpinion; Why: string;
+var Op: TAIFeasibilityOpinion; Why: string; I: Integer;
 begin
   F.LoadExample;
   Op := Default(TAIFeasibilityOpinion);
   Op.Verdict := afvViable; Op.Reasons := '~'; Op.AssessedBy := '~'; Op.AcceptedBy := '~';
   F.Doc.Mode := pmAssisted;
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, '~', '', '~', -1, Now, Why);
+  F.Doc.Survey.Confirm(Now, Why);
   F.Doc.AddFeasibility(Op, Why);
   F.Doc.AddDecision('Pergunta da pessoa', '~', 'T-0002', Why);
   F.Doc.ResolveDecision('D-0001', 'Resposta da pessoa', '~', '~', Why);

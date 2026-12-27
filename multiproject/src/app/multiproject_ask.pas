@@ -273,7 +273,7 @@ end;
 function PJCheckAnalyst(const AText, AContext: string; out Reason: string): Boolean;
 var R: TPJAnalystReply;
 begin
-  Result := PJParseAnalyst(AText, R, Reason);
+  Result := PJParseAnalyst(AText, R, Reason, AContext);
 end;
 
 function PJCheckFeasibility(const AText, AContext: string; out Reason: string): Boolean;
