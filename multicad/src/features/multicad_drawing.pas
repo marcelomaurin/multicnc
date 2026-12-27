@@ -19,7 +19,7 @@ unit multicad_drawing;
 
 interface
 
-uses Classes, SysUtils, Math, multicad_types, multicad_mesh, multicad_sheet;
+uses Classes, SysUtils, Math, multicad_types, multicad_mesh, multicad_sheet, multicad_hlr;
 
 type
   TCadDrawLine = record
@@ -38,6 +38,7 @@ type
     ViewId: Integer;
     Kind: TCadDrawViewKind;
     MinX, MinY, MaxX, MaxY: Double; { mm na folha }
+    OrigMinX, OrigMinY: Double;     { origem em mm no espaco da vista }
     CenterX, CenterY: Double;
     Valid: Boolean;
   end;
@@ -57,6 +58,7 @@ type
     ScaleText: string;
     SizeX, SizeY, SizeZ: Double;{ dimensoes gerais da peca (mm) }
     FitsSheet: Boolean;
+    HasOpenMesh: Boolean;
     SuggestedScale: Double;
     SuggestedSize: TCadSheetSize;
     procedure AddLine(X1, Y1, X2, Y2: Double; const ALayer: string; AViewId: Integer = 0);
@@ -336,9 +338,13 @@ begin
     L.Add('<g fill="none" stroke-linecap="round">');
     for I := 0 to High(Lines) do
     begin
-      if Lines[I].Layer = 'VISIVEL' then W := 'stroke="black" stroke-width="0.35"'
-      else if Lines[I].Layer = 'COTA' then W := 'stroke="#1f4fa0" stroke-width="0.18"'
-      else W := 'stroke="black" stroke-width="0.5"';
+      if Lines[I].Layer = 'VISIVEL' then W := 'stroke="black" stroke-width="0.5"'
+      else if Lines[I].Layer = 'OCULTA' then W := 'stroke="black" stroke-width="0.25" stroke-dasharray="3,1.5"'
+      else if Lines[I].Layer = 'CENTRO' then W := 'stroke="#b02020" stroke-width="0.25" stroke-dasharray="5,1.2,1,1.2"'
+      else if Lines[I].Layer = 'CORTE' then W := 'stroke="#1f4fa0" stroke-width="0.5" stroke-dasharray="6,1.5,1,1.5"'
+      else if Lines[I].Layer = 'HACHURA' then W := 'stroke="#404040" stroke-width="0.18"'
+      else if Lines[I].Layer = 'COTA' then W := 'stroke="#1f4fa0" stroke-width="0.25"'
+      else W := 'stroke="black" stroke-width="0.25"';
       L.Add(Format('<line x1="%s" y1="%s" x2="%s" y2="%s" %s/>',
         [F6(Lines[I].X1), F6(Height - Lines[I].Y1), F6(Lines[I].X2), F6(Height - Lines[I].Y2), W]));
     end;
@@ -578,15 +584,20 @@ const
   MARGIN = 10;
   TB_H = 28;
 var
-  S: array[TCadDrawViewKind] of TSegs;
-  N: array[TCadDrawViewKind] of Integer;
-  MinX, MinY, MaxX, MaxY: array[TCadDrawViewKind] of Double;
+  HSegs: array[TCadDrawViewKind, Boolean] of THlrSegs;
+  HComputed: array[TCadDrawViewKind, Boolean] of Boolean;
+  HMinX, HMinY, HMaxX, HMaxY: array[TCadDrawViewKind, Boolean] of Double;
   VKind: TCadDrawViewKind;
   Box: TCadBox3;
-  I, K, VI: Integer;
+  I, K, VI, SI, DI: Integer;
   SV: TCadSheetView;
+  Sec: TCadSheetSection;
+  Det: TCadSheetDetail;
+  PSegs: THlrSegs;
+  HArea, SMinX, SMinY, SMaxX, SMaxY: Double;
   Sc, VW, VH, Ox, Oy, Tx, Ty: Double;
-  AllFit: Boolean;
+  SX1, SY1, SX2, SY2, DX, DY, LLen, NX, NY: Double;
+  AllFit, Hid: Boolean;
   NeedW, NeedH, AreaW, AreaH: Double;
   Sz: TCadSheetSize;
 
@@ -606,11 +617,13 @@ begin
   Result.ScaleText := CadFormatScale(Sheet.Scale);
 
   Box := BoxEmpty;
+  Result.HasOpenMesh := False;
   for I := 0 to High(Meshes) do
     if Meshes[I] <> nil then
     begin
       BoxAdd(Box, Meshes[I].Bounds.Min);
       BoxAdd(Box, Meshes[I].Bounds.Max);
+      if not Meshes[I].IsClosed then Result.HasOpenMesh := True;
     end;
   if Box.Empty then raise Exception.Create('A peça não tem corpo para desenhar.');
   Result.SizeX := Box.Max.X - Box.Min.X;
@@ -619,17 +632,8 @@ begin
 
   for VKind := Low(TCadDrawViewKind) to High(TCadDrawViewKind) do
   begin
-    S[VKind] := nil; N[VKind] := 0;
-  end;
-  for VI := 0 to Sheet.ViewCount - 1 do
-  begin
-    VKind := Sheet.View(VI).Kind;
-    if N[VKind] = 0 then
-    begin
-      for I := 0 to High(Meshes) do
-        if Meshes[I] <> nil then MeshSegments(Meshes[I], VKind, S[VKind], N[VKind]);
-      Bounds(S[VKind], N[VKind], MinX[VKind], MinY[VKind], MaxX[VKind], MaxY[VKind]);
-    end;
+    HComputed[VKind, False] := False; HSegs[VKind, False] := nil;
+    HComputed[VKind, True] := False;  HSegs[VKind, True] := nil;
   end;
 
   SetLength(Result.ViewBounds, Sheet.ViewCount);
@@ -639,9 +643,16 @@ begin
   begin
     SV := Sheet.View(VI);
     VKind := SV.Kind;
+    Hid := SV.ShowHidden;
+    if not HComputed[VKind, Hid] then
+    begin
+      CadComputeViewHLR(Meshes, VKind, Hid, HSegs[VKind, Hid],
+        HMinX[VKind, Hid], HMinY[VKind, Hid], HMaxX[VKind, Hid], HMaxY[VKind, Hid]);
+      HComputed[VKind, Hid] := True;
+    end;
     Sc := Sheet.EffectiveViewScale(SV);
-    VW := (MaxX[VKind] - MinX[VKind]) * Sc;
-    VH := (MaxY[VKind] - MinY[VKind]) * Sc;
+    VW := (HMaxX[VKind, Hid] - HMinX[VKind, Hid]) * Sc;
+    VH := (HMaxY[VKind, Hid] - HMinY[VKind, Hid]) * Sc;
     Ox := SV.X - VW * 0.5;
     Oy := SV.Y - VH * 0.5;
     Result.ViewBounds[VI].ViewId := SV.Id;
@@ -650,22 +661,117 @@ begin
     Result.ViewBounds[VI].MinY := Oy;
     Result.ViewBounds[VI].MaxX := Ox + VW;
     Result.ViewBounds[VI].MaxY := Oy + VH;
+    Result.ViewBounds[VI].OrigMinX := HMinX[VKind, Hid];
+    Result.ViewBounds[VI].OrigMinY := HMinY[VKind, Hid];
     Result.ViewBounds[VI].CenterX := SV.X;
     Result.ViewBounds[VI].CenterY := SV.Y;
-    Result.ViewBounds[VI].Valid := (N[VKind] > 0) and not SV.FaceLost;
+    Result.ViewBounds[VI].Valid := (Length(HSegs[VKind, Hid]) > 0) and not SV.FaceLost;
     if not ViewFits(Ox, Oy, Ox + VW, Oy + VH, Result.Width, Result.Height) then
       AllFit := False;
-    NeedW := Max(NeedW, MaxX[VKind] - MinX[VKind]);
-    NeedH := Max(NeedH, MaxY[VKind] - MinY[VKind]);
+    NeedW := Max(NeedW, HMaxX[VKind, Hid] - HMinX[VKind, Hid]);
+    NeedH := Max(NeedH, HMaxY[VKind, Hid] - HMinY[VKind, Hid]);
 
-    for K := 0 to N[VKind] - 1 do
+    for K := 0 to High(HSegs[VKind, Hid]) do
       Result.AddLine(
-        Ox + (S[VKind][K].A.X - MinX[VKind]) * Sc,
-        Oy + (S[VKind][K].A.Y - MinY[VKind]) * Sc,
-        Ox + (S[VKind][K].B.X - MinX[VKind]) * Sc,
-        Oy + (S[VKind][K].B.Y - MinY[VKind]) * Sc,
-        'VISIVEL', SV.Id);
+        Ox + (HSegs[VKind, Hid][K].X1 - HMinX[VKind, Hid]) * Sc,
+        Oy + (HSegs[VKind, Hid][K].Y1 - HMinY[VKind, Hid]) * Sc,
+        Ox + (HSegs[VKind, Hid][K].X2 - HMinX[VKind, Hid]) * Sc,
+        Oy + (HSegs[VKind, Hid][K].Y2 - HMinY[VKind, Hid]) * Sc,
+        HSegs[VKind, Hid][K].Layer, SV.Id);
     Result.AddText(Ox, Oy - 5.5, 2.5, UpperCase(CAD_VIEW_KIND_NAMES[VKind]), 'FOLHA', 0, SV.Id);
+  end;
+
+  { Cortes (A-A) }
+  for SI := 0 to Sheet.SectionCount - 1 do
+  begin
+    Sec := Sheet.Section(SI);
+    SV := Sheet.FindViewById(Sec.ParentViewId);
+    if SV = nil then Continue;
+    VKind := SV.Kind;
+    Hid := SV.ShowHidden;
+    Sc := Sheet.EffectiveViewScale(SV);
+    VW := (HMaxX[VKind, Hid] - HMinX[VKind, Hid]) * Sc;
+    VH := (HMaxY[VKind, Hid] - HMinY[VKind, Hid]) * Sc;
+    Ox := SV.X - VW * 0.5;
+    Oy := SV.Y - VH * 0.5;
+    SX1 := Ox + (Sec.X1 - HMinX[VKind, Hid]) * Sc;
+    SY1 := Oy + (Sec.Y1 - HMinY[VKind, Hid]) * Sc;
+    SX2 := Ox + (Sec.X2 - HMinX[VKind, Hid]) * Sc;
+    SY2 := Oy + (Sec.Y2 - HMinY[VKind, Hid]) * Sc;
+    Result.AddLine(SX1, SY1, SX2, SY2, 'CORTE', SV.Id);
+    LLen := Hypot(SX2 - SX1, SY2 - SY1);
+    if LLen > 1e-3 then
+    begin
+      DX := (SX2 - SX1) / LLen; DY := (SY2 - SY1) / LLen;
+      NX := -DY; NY := DX;
+      if Sec.FlipSide then begin NX := -NX; NY := -NY; end;
+      Result.AddLine(SX1, SY1, SX1 + NX * 6, SY1 + NY * 6, 'CORTE', SV.Id);
+      Result.AddLine(SX2, SY2, SX2 + NX * 6, SY2 + NY * 6, 'CORTE', SV.Id);
+      Result.AddText(SX1 + NX * 7 - 1.5, SY1 + NY * 7, 3.0, Sec.Name, 'CORTE', 0, SV.Id);
+      Result.AddText(SX2 + NX * 7 - 1.5, SY2 + NY * 7, 3.0, Sec.Name, 'CORTE', 0, SV.Id);
+    end;
+
+    CadComputeSectionCut(Meshes, VKind, Sec.X1, Sec.Y1, Sec.X2, Sec.Y2,
+      Sec.FlipSide, Sec.NoHatch, PSegs, HArea, SMinX, SMinY, SMaxX, SMaxY);
+    if Length(PSegs) > 0 then
+    begin
+      if Sec.Scale > 0 then Sc := Sec.Scale else Sc := Sheet.Scale;
+      VW := (SMaxX - SMinX) * Sc;
+      VH := (SMaxY - SMinY) * Sc;
+      Ox := Sec.TargetX - VW * 0.5;
+      Oy := Sec.TargetY - VH * 0.5;
+      for K := 0 to High(PSegs) do
+        Result.AddLine(
+          Ox + (PSegs[K].X1 - SMinX) * Sc,
+          Oy + (PSegs[K].Y1 - SMinY) * Sc,
+          Ox + (PSegs[K].X2 - SMinX) * Sc,
+          Oy + (PSegs[K].Y2 - SMinY) * Sc,
+          PSegs[K].Layer, Sec.Id);
+      Result.AddText(Ox, Oy - 5.5, 2.5, Format('CORTE %s-%s', [Sec.Name, Sec.Name]), 'FOLHA', 0, Sec.Id);
+    end;
+  end;
+
+  { Detalhes }
+  for DI := 0 to Sheet.DetailCount - 1 do
+  begin
+    Det := Sheet.Detail(DI);
+    SV := Sheet.FindViewById(Det.ParentViewId);
+    if SV = nil then Continue;
+    VKind := SV.Kind;
+    Hid := SV.ShowHidden;
+    Sc := Sheet.EffectiveViewScale(SV);
+    VW := (HMaxX[VKind, Hid] - HMinX[VKind, Hid]) * Sc;
+    VH := (HMaxY[VKind, Hid] - HMinY[VKind, Hid]) * Sc;
+    Ox := SV.X - VW * 0.5;
+    Oy := SV.Y - VH * 0.5;
+    SX1 := Ox + (Det.CenterX - HMinX[VKind, Hid]) * Sc;
+    SY1 := Oy + (Det.CenterY - HMinY[VKind, Hid]) * Sc;
+    { circulo de 24 segmentos na vista pai }
+    for K := 0 to 23 do
+      Result.AddLine(
+        SX1 + Det.Radius * Sc * Cos(K * 2 * Pi / 24),
+        SY1 + Det.Radius * Sc * Sin(K * 2 * Pi / 24),
+        SX1 + Det.Radius * Sc * Cos((K + 1) * 2 * Pi / 24),
+        SY1 + Det.Radius * Sc * Sin((K + 1) * 2 * Pi / 24),
+        'CORTE', SV.Id);
+    Result.AddText(SX1 + Det.Radius * Sc + 1.5, SY1 + Det.Radius * Sc * 0.5, 2.8, Det.Name, 'CORTE', 0, SV.Id);
+
+    { vista ampliada do detalhe }
+    for K := 0 to High(HSegs[VKind, Hid]) do
+    begin
+      DX := HSegs[VKind, Hid][K].X1 - Det.CenterX;
+      DY := HSegs[VKind, Hid][K].Y1 - Det.CenterY;
+      if (Hypot(DX, DY) <= Det.Radius * 1.15) or
+         (Hypot(HSegs[VKind, Hid][K].X2 - Det.CenterX, HSegs[VKind, Hid][K].Y2 - Det.CenterY) <= Det.Radius * 1.15) then
+        Result.AddLine(
+          Det.TargetX + DX * Det.Scale,
+          Det.TargetY + DY * Det.Scale,
+          Det.TargetX + (HSegs[VKind, Hid][K].X2 - Det.CenterX) * Det.Scale,
+          Det.TargetY + (HSegs[VKind, Hid][K].Y2 - Det.CenterY) * Det.Scale,
+          HSegs[VKind, Hid][K].Layer, Det.Id);
+    end;
+    Result.AddText(Det.TargetX - Det.Radius * Det.Scale, Det.TargetY - Det.Radius * Det.Scale - 5.5, 2.5,
+      Format('DETALHE %s (%s)', [Det.Name, CadFormatScale(Det.Scale)]), 'FOLHA', 0, Det.Id);
   end;
 
   Result.FitsSheet := AllFit;

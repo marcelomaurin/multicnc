@@ -16,6 +16,12 @@ uses
 type
   TCadSheetSelectEvent = procedure(Sender: TObject; ViewId: Integer) of object;
   TCadSheetPlaceEvent = procedure(Sender: TObject; SheetX, SheetY: Double) of object;
+  TCadSheetToolMode = (stmSelect, stmPlaceView, stmSectionStart, stmSectionEnd, stmSectionPlace,
+    stmDetailCenter, stmDetailRadius, stmDetailPlace);
+  TCadSheetSectionEvent = procedure(Sender: TObject; ViewId: Integer;
+    X1, Y1, X2, Y2, TargetX, TargetY: Double) of object;
+  TCadSheetDetailEvent = procedure(Sender: TObject; ViewId: Integer;
+    CX, CY, Radius, TargetX, TargetY: Double) of object;
 
   TCadSheetCanvas = class(TCustomControl)
   private
@@ -24,8 +30,10 @@ type
     FZoom: Double;              { pixels por mm }
     FOffsetX, FOffsetY: Double; { canto superior-esquerdo da folha na tela }
     FSelectedViewId: Integer;
-    FPlacing: Boolean;
+    FToolMode: TCadSheetToolMode;
     FPlacingKind: TCadDrawViewKind;
+    FToolViewId: Integer;
+    FToolX1, FToolY1, FToolX2, FToolY2, FToolCurX, FToolCurY: Double;
     FPanning: Boolean;
     FDraggingView: Boolean;
     FDragUndoPushed: Boolean;
@@ -36,6 +44,9 @@ type
     FOnBeforeChange: TNotifyEvent;
     FOnChanged: TNotifyEvent;
     FOnPlaceView: TCadSheetPlaceEvent;
+    FOnSectionCreate: TCadSheetSectionEvent;
+    FOnDetailCreate: TCadSheetDetailEvent;
+    FOnToolStatus: TNotifyEvent;
     FOnZoomChanged: TNotifyEvent;
     procedure SheetToScreen(SX, SY: Double; out PX, PY: Integer);
     procedure ScreenToSheet(PX, PY: Integer; out SX, SY: Double);
@@ -53,15 +64,21 @@ type
     procedure SetData(ASheet: TCadSheet; ADrawing: TCadDrawing);
     procedure FitToView;
     procedure BeginPlaceView(AKind: TCadDrawViewKind);
+    procedure BeginSectionTool;
+    procedure BeginDetailTool;
     procedure CancelPlaceView;
+    function IsPlacing: Boolean;
     function ZoomPercent: Integer;
+    property ToolMode: TCadSheetToolMode read FToolMode;
     property SelectedViewId: Integer read FSelectedViewId write SetSelectedViewId;
-    property IsPlacing: Boolean read FPlacing;
     property PlacingKind: TCadDrawViewKind read FPlacingKind;
     property OnSelectView: TCadSheetSelectEvent read FOnSelectView write FOnSelectView;
     property OnBeforeChange: TNotifyEvent read FOnBeforeChange write FOnBeforeChange;
     property OnChanged: TNotifyEvent read FOnChanged write FOnChanged;
     property OnPlaceView: TCadSheetPlaceEvent read FOnPlaceView write FOnPlaceView;
+    property OnSectionCreate: TCadSheetSectionEvent read FOnSectionCreate write FOnSectionCreate;
+    property OnDetailCreate: TCadSheetDetailEvent read FOnDetailCreate write FOnDetailCreate;
+    property OnToolStatus: TNotifyEvent read FOnToolStatus write FOnToolStatus;
     property OnZoomChanged: TNotifyEvent read FOnZoomChanged write FOnZoomChanged;
   end;
 
@@ -117,17 +134,37 @@ begin
   Result := Max(10, Round(FZoom / 3.78 * 100));
 end;
 
+function TCadSheetCanvas.IsPlacing: Boolean;
+begin
+  Result := FToolMode <> stmSelect;
+end;
+
 procedure TCadSheetCanvas.BeginPlaceView(AKind: TCadDrawViewKind);
 begin
-  FPlacing := True;
+  FToolMode := stmPlaceView;
   FPlacingKind := AKind;
   Cursor := crCross;
 end;
 
+procedure TCadSheetCanvas.BeginSectionTool;
+begin
+  FToolMode := stmSectionStart;
+  Cursor := crCross;
+  if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+end;
+
+procedure TCadSheetCanvas.BeginDetailTool;
+begin
+  FToolMode := stmDetailCenter;
+  Cursor := crCross;
+  if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+end;
+
 procedure TCadSheetCanvas.CancelPlaceView;
 begin
-  FPlacing := False;
+  FToolMode := stmSelect;
   Cursor := crDefault;
+  Invalidate;
 end;
 
 procedure TCadSheetCanvas.SheetToScreen(SX, SY: Double; out PX, PY: Integer);
@@ -242,7 +279,30 @@ begin
             Pen.Color := $00A04010
           else
             Pen.Color := clBlack;
-          Pen.Width := Max(1, Min(3, Round(0.35 * FZoom)));
+          Pen.Width := Max(1, Min(3, Round(0.50 * FZoom)));
+        end
+        else if L.Layer = 'OCULTA' then
+        begin
+          Pen.Color := $00505050;
+          Pen.Style := psDash;
+          Pen.Width := Max(1, Round(0.25 * FZoom));
+        end
+        else if L.Layer = 'CENTRO' then
+        begin
+          Pen.Color := $002020B0;
+          Pen.Style := psDashDot;
+          Pen.Width := Max(1, Round(0.25 * FZoom));
+        end
+        else if L.Layer = 'CORTE' then
+        begin
+          Pen.Color := $00A04F1F;
+          Pen.Style := psDashDot;
+          Pen.Width := Max(1, Min(3, Round(0.50 * FZoom)));
+        end
+        else if L.Layer = 'HACHURA' then
+        begin
+          Pen.Color := $00707070;
+          Pen.Width := 1;
         end
         else if L.Layer = 'COTA' then
         begin
@@ -256,6 +316,32 @@ begin
         end;
         MoveTo(X1, Y1);
         LineTo(X2, Y2);
+      end;
+
+      { previa da linha de corte / circulo de detalhe }
+      if FToolMode in [stmSectionEnd, stmSectionPlace] then
+      begin
+        SheetToScreen(FToolX1, FToolY1, X1, Y1);
+        if FToolMode = stmSectionEnd then
+          SheetToScreen(FToolCurX, FToolCurY, X2, Y2)
+        else
+          SheetToScreen(FToolX2, FToolY2, X2, Y2);
+        Pen.Color := $00A04F1F;
+        Pen.Style := psDashDot;
+        Pen.Width := 2;
+        MoveTo(X1, Y1);
+        LineTo(X2, Y2);
+      end
+      else if FToolMode = stmDetailRadius then
+      begin
+        SheetToScreen(FToolX1, FToolY1, X1, Y1);
+        PX := Round(Hypot(FToolCurX - FToolX1, FToolCurY - FToolY1) * FZoom);
+        Pen.Color := $00A04F1F;
+        Pen.Style := psDash;
+        Pen.Width := 1;
+        Brush.Style := bsClear;
+        Ellipse(X1 - PX, Y1 - PX, X1 + PX, Y1 + PX);
+        Brush.Style := bsSolid;
       end;
 
       { textos }
@@ -298,12 +384,74 @@ begin
   if Button = mbLeft then
   begin
     ScreenToSheet(X, Y, SX, SY);
-    if FPlacing then
-    begin
-      FPlacing := False;
-      Cursor := crDefault;
-      if Assigned(FOnPlaceView) then FOnPlaceView(Self, SX, SY);
-      Exit;
+    case FToolMode of
+      stmPlaceView:
+        begin
+          FToolMode := stmSelect;
+          Cursor := crDefault;
+          if Assigned(FOnPlaceView) then FOnPlaceView(Self, SX, SY);
+          Exit;
+        end;
+      stmSectionStart:
+        begin
+          if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
+          if HitId > 0 then
+          begin
+            FToolViewId := HitId;
+            FToolX1 := SX; FToolY1 := SY;
+            FToolCurX := SX; FToolCurY := SY;
+            FToolMode := stmSectionEnd;
+            if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          end;
+          Exit;
+        end;
+      stmSectionEnd:
+        begin
+          FToolX2 := SX; FToolY2 := SY;
+          FToolMode := stmSectionPlace;
+          if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          Invalidate;
+          Exit;
+        end;
+      stmSectionPlace:
+        begin
+          FToolMode := stmSelect;
+          Cursor := crDefault;
+          if Assigned(FOnSectionCreate) then
+            FOnSectionCreate(Self, FToolViewId, FToolX1, FToolY1, FToolX2, FToolY2, SX, SY);
+          if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          Exit;
+        end;
+      stmDetailCenter:
+        begin
+          if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
+          if HitId > 0 then
+          begin
+            FToolViewId := HitId;
+            FToolX1 := SX; FToolY1 := SY;
+            FToolCurX := SX; FToolCurY := SY;
+            FToolMode := stmDetailRadius;
+            if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          end;
+          Exit;
+        end;
+      stmDetailRadius:
+        begin
+          FToolX2 := Max(3.0, Hypot(SX - FToolX1, SY - FToolY1));
+          FToolMode := stmDetailPlace;
+          if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          Invalidate;
+          Exit;
+        end;
+      stmDetailPlace:
+        begin
+          FToolMode := stmSelect;
+          Cursor := crDefault;
+          if Assigned(FOnDetailCreate) then
+            FOnDetailCreate(Self, FToolViewId, FToolX1, FToolY1, FToolX2, SX, SY);
+          if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          Exit;
+        end;
     end;
     if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
     if HitId <> FSelectedViewId then
@@ -334,6 +482,12 @@ var
   SX, SY, NX, NY: Double;
 begin
   inherited MouseMove(Shift, X, Y);
+  if FToolMode in [stmSectionEnd, stmDetailRadius] then
+  begin
+    ScreenToSheet(X, Y, FToolCurX, FToolCurY);
+    Invalidate;
+    Exit;
+  end;
   if FPanning then
   begin
     FOffsetX := FOffsetX + (X - FLastMX);
@@ -403,7 +557,7 @@ begin
     FitToView;
     Key := 0;
   end
-  else if (Key = VK_ESCAPE) and FPlacing then
+  else if (Key = VK_ESCAPE) and IsPlacing then
   begin
     CancelPlaceView;
     Key := 0;

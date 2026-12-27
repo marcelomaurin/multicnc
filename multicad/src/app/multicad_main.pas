@@ -111,6 +111,13 @@ type
     procedure DrawViewListClick(Sender: TObject);
     procedure DrawPropChange(Sender: TObject);
     procedure DrawRemoveViewClick(Sender: TObject);
+    procedure DrawSectionClick(Sender: TObject);
+    procedure DrawDetailClick(Sender: TObject);
+    procedure DrawSheetSectionCreate(Sender: TObject; ViewId: Integer;
+      X1, Y1, X2, Y2, TargetX, TargetY: Double);
+    procedure DrawSheetDetailCreate(Sender: TObject; ViewId: Integer;
+      CX, CY, Radius, TargetX, TargetY: Double);
+    procedure DrawSheetToolStatus(Sender: TObject);
     procedure UpdateSketchPanel;
     procedure ResetUndo;
     procedure RestoreState(const AState: string);
@@ -3138,6 +3145,8 @@ begin
   DrawRibbon.Visible := False;
   X := 8;
   DrawBtn('Adicionar vista', sikLayers, @DrawAddViewClick, 118);
+  DrawBtn('Corte', sikTrim, @DrawSectionClick, 86);
+  DrawBtn('Detalhe', sikZoomIn, @DrawDetailClick, 92);
   DrawBtn('Tamanho e escala', sikFit, @DrawSizeScaleClick, 128);
   DrawBtn('Carimbo', sikFile, @DrawTitleBlockClick, 100);
   DrawBtn('DXF / SVG', sikExport, @DrawExportClick, 106).SetLook(sbsSolid, clSuitePrimary, sikExport);
@@ -3273,6 +3282,9 @@ begin
   FSheetCanvas.OnSelectView := @DrawSheetSelectView;
   FSheetCanvas.OnChanged := @DrawSheetChanged;
   FSheetCanvas.OnPlaceView := @DrawSheetPlaceView;
+  FSheetCanvas.OnSectionCreate := @DrawSheetSectionCreate;
+  FSheetCanvas.OnDetailCreate := @DrawSheetDetailCreate;
+  FSheetCanvas.OnToolStatus := @DrawSheetToolStatus;
 end;
 
 procedure TMainForm.EnterDrawingMode;
@@ -3370,6 +3382,12 @@ begin
   begin
     DrawBanner.Color := $00B8DCFF;
     DrawBannerLbl.Caption := Format('Erro na peça (%s): mantendo última folha válida.', [ErrOp]);
+    DrawBanner.Visible := True;
+  end
+  else if (FDrawing <> nil) and FDrawing.HasOpenMesh then
+  begin
+    DrawBanner.Color := $00B8DCFF;
+    DrawBannerLbl.Caption := 'Esta peça importada não é fechada; o corte pode sair incompleto.';
     DrawBanner.Visible := True;
   end
   else if (FDrawing <> nil) and not FDrawing.FitsSheet then
@@ -3653,6 +3671,77 @@ begin
     Modified;
     RebuildDrawingSheet(False);
   end;
+end;
+
+procedure TMainForm.DrawSectionClick(Sender: TObject);
+begin
+  FSheetCanvas.BeginSectionTool;
+end;
+
+procedure TMainForm.DrawDetailClick(Sender: TObject);
+begin
+  FSheetCanvas.BeginDetailTool;
+end;
+
+procedure TMainForm.DrawSheetToolStatus(Sender: TObject);
+begin
+  case FSheetCanvas.ToolMode of
+    stmSectionStart: SetStatus(0, 'Corte: clique no início da linha de corte numa vista (Esc cancela).');
+    stmSectionEnd: SetStatus(0, 'Clique no fim da linha de corte.');
+    stmSectionPlace: SetStatus(0, 'Clique na folha para posicionar a vista de corte.');
+    stmDetailCenter: SetStatus(0, 'Detalhe: clique no centro da região numa vista (Esc cancela).');
+    stmDetailRadius: SetStatus(0, 'Clique para definir o raio do detalhe.');
+    stmDetailPlace: SetStatus(0, 'Clique na folha para posicionar o detalhe.');
+  else
+    SetStatus(0, 'Pronto');
+  end;
+end;
+
+procedure TMainForm.DrawSheetSectionCreate(Sender: TObject; ViewId: Integer;
+  X1, Y1, X2, Y2, TargetX, TargetY: Double);
+var
+  Sh: TCadSheet;
+  VB: TCadViewBounds;
+  V: TCadSheetView;
+  Sc, VX1, VY1, VX2, VY2: Double;
+  Nm: string;
+begin
+  if (Doc.SheetCount = 0) or (FDrawing = nil) then Exit;
+  Sh := Doc.Sheet(0);
+  V := Sh.FindViewById(ViewId);
+  if (V = nil) or not FDrawing.FindViewBounds(ViewId, VB) then Exit;
+  Sc := Sh.EffectiveViewScale(V);
+  if Sc <= 0 then Sc := 1.0;
+  { converte coordenadas da folha para coordenadas locais da vista }
+  VX1 := VB.OrigMinX + (X1 - VB.MinX) / Sc; VY1 := VB.OrigMinY + (Y1 - VB.MinY) / Sc;
+  VX2 := VB.OrigMinX + (X2 - VB.MinX) / Sc; VY2 := VB.OrigMinY + (Y2 - VB.MinY) / Sc;
+  Nm := Chr(Ord('A') + (Sh.SectionCount mod 26));
+  Sh.AddSection(ViewId, Nm, VX1, VY1, VX2, VY2, TargetX, TargetY);
+  Modified;
+  RebuildDrawingSheet(False);
+end;
+
+procedure TMainForm.DrawSheetDetailCreate(Sender: TObject; ViewId: Integer;
+  CX, CY, Radius, TargetX, TargetY: Double);
+var
+  Sh: TCadSheet;
+  VB: TCadViewBounds;
+  V: TCadSheetView;
+  Sc, VCX, VCY, VR: Double;
+  Nm: string;
+begin
+  if (Doc.SheetCount = 0) or (FDrawing = nil) then Exit;
+  Sh := Doc.Sheet(0);
+  V := Sh.FindViewById(ViewId);
+  if (V = nil) or not FDrawing.FindViewBounds(ViewId, VB) then Exit;
+  Sc := Sh.EffectiveViewScale(V);
+  if Sc <= 0 then Sc := 1.0;
+  VCX := VB.OrigMinX + (CX - VB.MinX) / Sc; VCY := VB.OrigMinY + (CY - VB.MinY) / Sc;
+  VR := Radius / Sc;
+  Nm := Chr(Ord('B') + (Sh.DetailCount mod 25));
+  Sh.AddDetail(ViewId, Nm, VCX, VCY, VR, Sc * 2.0, TargetX, TargetY);
+  Modified;
+  RebuildDrawingSheet(False);
 end;
 
 procedure TMainForm.Drawing2DClick(Sender: TObject);

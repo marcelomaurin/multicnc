@@ -43,9 +43,42 @@ type
     ScaleNote: string;
   end;
 
+  TCadSheetSection = class
+  public
+    Id: Integer;
+    ParentViewId: Integer;
+    Name: string;               { A, B, ... }
+    X1, Y1, X2, Y2: Double;     { em mm no espaco da vista pai (antes da escala) }
+    FlipSide: Boolean;
+    NoHatch: Boolean;
+    TargetX, TargetY: Double;   { centro da vista de corte na folha (mm) }
+    Scale: Double;              { <= 0 = mesma escala da folha }
+    constructor Create;
+    procedure Assign(ASource: TCadSheetSection);
+    function ToJSON: TJSONObject;
+    procedure LoadJSON(AObj: TJSONObject);
+  end;
+
+  TCadSheetDetail = class
+  public
+    Id: Integer;
+    ParentViewId: Integer;
+    Name: string;               { B, C, ... }
+    CenterX, CenterY: Double;   { em mm no espaco da vista pai }
+    Radius: Double;
+    Scale: Double;              { ex: 2.0 = 2:1 }
+    TargetX, TargetY: Double;   { centro do detalhe na folha (mm) }
+    constructor Create;
+    procedure Assign(ASource: TCadSheetDetail);
+    function ToJSON: TJSONObject;
+    procedure LoadJSON(AObj: TJSONObject);
+  end;
+
   TCadSheet = class
   private
     FViews: TFPList;
+    FSections: TFPList;
+    FDetails: TFPList;
     FNextViewId: Integer;
   public
     Name: string;
@@ -65,6 +98,18 @@ type
     function AddView(AKind: TCadDrawViewKind; AX, AY: Double;
       AAlignToId: Integer = 0): TCadSheetView;
     function RemoveView(AId: Integer): Boolean;
+    function SectionCount: Integer;
+    function Section(AIndex: Integer): TCadSheetSection;
+    function FindSectionById(AId: Integer): TCadSheetSection;
+    function AddSection(AParentViewId: Integer; const AName: string;
+      AX1, AY1, AX2, AY2, ATargetX, ATargetY: Double): TCadSheetSection;
+    function RemoveSection(AId: Integer): Boolean;
+    function DetailCount: Integer;
+    function Detail(AIndex: Integer): TCadSheetDetail;
+    function FindDetailById(AId: Integer): TCadSheetDetail;
+    function AddDetail(AParentViewId: Integer; const AName: string;
+      ACenterX, ACenterY, ARadius, AScale, ATargetX, ATargetY: Double): TCadSheetDetail;
+    function RemoveDetail(AId: Integer): Boolean;
     procedure PaperSizeMM(out W, H: Double);
     function EffectiveViewScale(V: TCadSheetView): Double;
     procedure MoveViewWithAlignment(AViewId: Integer; NewX, NewY: Double);
@@ -268,12 +313,104 @@ begin
   FaceLost := False;
 end;
 
+{ ---------------- TCadSheetSection ---------------- }
+
+constructor TCadSheetSection.Create;
+begin
+  inherited Create;
+  Id := 0; ParentViewId := 0; Name := 'A';
+  X1 := 0; Y1 := 0; X2 := 0; Y2 := 0;
+  FlipSide := False; NoHatch := False;
+  TargetX := 0; TargetY := 0; Scale := 0;
+end;
+
+procedure TCadSheetSection.Assign(ASource: TCadSheetSection);
+begin
+  if ASource = nil then Exit;
+  Id := ASource.Id; ParentViewId := ASource.ParentViewId; Name := ASource.Name;
+  X1 := ASource.X1; Y1 := ASource.Y1; X2 := ASource.X2; Y2 := ASource.Y2;
+  FlipSide := ASource.FlipSide; NoHatch := ASource.NoHatch;
+  TargetX := ASource.TargetX; TargetY := ASource.TargetY; Scale := ASource.Scale;
+end;
+
+function TCadSheetSection.ToJSON: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.Add('id', Id);
+  Result.Add('parentViewId', ParentViewId);
+  Result.Add('name', Name);
+  Result.Add('x1', X1); Result.Add('y1', Y1);
+  Result.Add('x2', X2); Result.Add('y2', Y2);
+  Result.Add('flipSide', FlipSide);
+  Result.Add('noHatch', NoHatch);
+  Result.Add('targetX', TargetX); Result.Add('targetY', TargetY);
+  Result.Add('scale', Scale);
+end;
+
+procedure TCadSheetSection.LoadJSON(AObj: TJSONObject);
+begin
+  if AObj = nil then Exit;
+  Id := JInt(AObj, 'id', 0);
+  ParentViewId := JInt(AObj, 'parentViewId', 0);
+  Name := JStr(AObj, 'name', 'A');
+  X1 := JNum(AObj, 'x1', 0); Y1 := JNum(AObj, 'y1', 0);
+  X2 := JNum(AObj, 'x2', 0); Y2 := JNum(AObj, 'y2', 0);
+  FlipSide := JBool(AObj, 'flipSide', False);
+  NoHatch := JBool(AObj, 'noHatch', False);
+  TargetX := JNum(AObj, 'targetX', 0); TargetY := JNum(AObj, 'targetY', 0);
+  Scale := JNum(AObj, 'scale', 0);
+end;
+
+{ ---------------- TCadSheetDetail ---------------- }
+
+constructor TCadSheetDetail.Create;
+begin
+  inherited Create;
+  Id := 0; ParentViewId := 0; Name := 'B';
+  CenterX := 0; CenterY := 0; Radius := 10;
+  Scale := 2.0; TargetX := 0; TargetY := 0;
+end;
+
+procedure TCadSheetDetail.Assign(ASource: TCadSheetDetail);
+begin
+  if ASource = nil then Exit;
+  Id := ASource.Id; ParentViewId := ASource.ParentViewId; Name := ASource.Name;
+  CenterX := ASource.CenterX; CenterY := ASource.CenterY; Radius := ASource.Radius;
+  Scale := ASource.Scale; TargetX := ASource.TargetX; TargetY := ASource.TargetY;
+end;
+
+function TCadSheetDetail.ToJSON: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.Add('id', Id);
+  Result.Add('parentViewId', ParentViewId);
+  Result.Add('name', Name);
+  Result.Add('centerX', CenterX); Result.Add('centerY', CenterY);
+  Result.Add('radius', Radius);
+  Result.Add('scale', Scale);
+  Result.Add('targetX', TargetX); Result.Add('targetY', TargetY);
+end;
+
+procedure TCadSheetDetail.LoadJSON(AObj: TJSONObject);
+begin
+  if AObj = nil then Exit;
+  Id := JInt(AObj, 'id', 0);
+  ParentViewId := JInt(AObj, 'parentViewId', 0);
+  Name := JStr(AObj, 'name', 'B');
+  CenterX := JNum(AObj, 'centerX', 0); CenterY := JNum(AObj, 'centerY', 0);
+  Radius := JNum(AObj, 'radius', 10);
+  Scale := JNum(AObj, 'scale', 2.0);
+  TargetX := JNum(AObj, 'targetX', 0); TargetY := JNum(AObj, 'targetY', 0);
+end;
+
 { ---------------- TCadSheet ---------------- }
 
 constructor TCadSheet.Create;
 begin
   inherited Create;
   FViews := TFPList.Create;
+  FSections := TFPList.Create;
+  FDetails := TFPList.Create;
   FNextViewId := 1;
   Name := 'Folha 1';
   Size := ssA4;
@@ -292,6 +429,8 @@ destructor TCadSheet.Destroy;
 begin
   ClearViews;
   FViews.Free;
+  FSections.Free;
+  FDetails.Free;
   inherited;
 end;
 
@@ -302,6 +441,12 @@ begin
   for I := FViews.Count - 1 downto 0 do
     TObject(FViews[I]).Free;
   FViews.Clear;
+  for I := FSections.Count - 1 downto 0 do
+    TObject(FSections[I]).Free;
+  FSections.Clear;
+  for I := FDetails.Count - 1 downto 0 do
+    TObject(FDetails[I]).Free;
+  FDetails.Clear;
   FNextViewId := 1;
 end;
 
@@ -357,8 +502,103 @@ begin
   Result.Kind := AKind;
   Result.X := AX;
   Result.Y := AY;
+  Result.ShowHidden := AKind <> dvkIso;
   Result.AlignToId := AAlignToId;
   FViews.Add(Result);
+end;
+
+function TCadSheet.SectionCount: Integer;
+begin
+  Result := FSections.Count;
+end;
+
+function TCadSheet.Section(AIndex: Integer): TCadSheetSection;
+begin
+  Result := TCadSheetSection(FSections[AIndex]);
+end;
+
+function TCadSheet.FindSectionById(AId: Integer): TCadSheetSection;
+var I: Integer;
+begin
+  for I := 0 to FSections.Count - 1 do
+    if TCadSheetSection(FSections[I]).Id = AId then
+      Exit(TCadSheetSection(FSections[I]));
+  Result := nil;
+end;
+
+function TCadSheet.AddSection(AParentViewId: Integer; const AName: string;
+  AX1, AY1, AX2, AY2, ATargetX, ATargetY: Double): TCadSheetSection;
+begin
+  Result := TCadSheetSection.Create;
+  Result.Id := FNextViewId;
+  Inc(FNextViewId);
+  Result.ParentViewId := AParentViewId;
+  Result.Name := AName;
+  Result.X1 := AX1; Result.Y1 := AY1;
+  Result.X2 := AX2; Result.Y2 := AY2;
+  Result.TargetX := ATargetX; Result.TargetY := ATargetY;
+  FSections.Add(Result);
+end;
+
+function TCadSheet.RemoveSection(AId: Integer): Boolean;
+var I: Integer; S: TCadSheetSection;
+begin
+  Result := False;
+  for I := 0 to FSections.Count - 1 do
+    if TCadSheetSection(FSections[I]).Id = AId then
+    begin
+      S := TCadSheetSection(FSections[I]);
+      FSections.Delete(I);
+      S.Free;
+      Exit(True);
+    end;
+end;
+
+function TCadSheet.DetailCount: Integer;
+begin
+  Result := FDetails.Count;
+end;
+
+function TCadSheet.Detail(AIndex: Integer): TCadSheetDetail;
+begin
+  Result := TCadSheetDetail(FDetails[AIndex]);
+end;
+
+function TCadSheet.FindDetailById(AId: Integer): TCadSheetDetail;
+var I: Integer;
+begin
+  for I := 0 to FDetails.Count - 1 do
+    if TCadSheetDetail(FDetails[I]).Id = AId then
+      Exit(TCadSheetDetail(FDetails[I]));
+  Result := nil;
+end;
+
+function TCadSheet.AddDetail(AParentViewId: Integer; const AName: string;
+  ACenterX, ACenterY, ARadius, AScale, ATargetX, ATargetY: Double): TCadSheetDetail;
+begin
+  Result := TCadSheetDetail.Create;
+  Result.Id := FNextViewId;
+  Inc(FNextViewId);
+  Result.ParentViewId := AParentViewId;
+  Result.Name := AName;
+  Result.CenterX := ACenterX; Result.CenterY := ACenterY;
+  Result.Radius := ARadius; Result.Scale := AScale;
+  Result.TargetX := ATargetX; Result.TargetY := ATargetY;
+  FDetails.Add(Result);
+end;
+
+function TCadSheet.RemoveDetail(AId: Integer): Boolean;
+var I: Integer; Dt: TCadSheetDetail;
+begin
+  Result := False;
+  for I := 0 to FDetails.Count - 1 do
+    if TCadSheetDetail(FDetails[I]).Id = AId then
+    begin
+      Dt := TCadSheetDetail(FDetails[I]);
+      FDetails.Delete(I);
+      Dt.Free;
+      Exit(True);
+    end;
 end;
 
 function TCadSheet.RemoveView(AId: Integer): Boolean;
@@ -482,6 +722,20 @@ begin
   for I := 0 to FViews.Count - 1 do
     Arr.Add(TCadSheetView(FViews[I]).ToJSON);
   Result.Add('views', Arr);
+  if FSections.Count > 0 then
+  begin
+    Arr := TJSONArray.Create;
+    for I := 0 to FSections.Count - 1 do
+      Arr.Add(TCadSheetSection(FSections[I]).ToJSON);
+    Result.Add('sections', Arr);
+  end;
+  if FDetails.Count > 0 then
+  begin
+    Arr := TJSONArray.Create;
+    for I := 0 to FDetails.Count - 1 do
+      Arr.Add(TCadSheetDetail(FDetails[I]).ToJSON);
+    Result.Add('details', Arr);
+  end;
 end;
 
 procedure TCadSheet.LoadJSON(AObj: TJSONObject);
@@ -491,6 +745,8 @@ var
   D: TJSONData;
   I, MaxId: Integer;
   V: TCadSheetView;
+  Sec: TCadSheetSection;
+  Det: TCadSheetDetail;
 begin
   if AObj = nil then Exit;
   ClearViews;
@@ -525,6 +781,34 @@ begin
         if V.Id <= 0 then V.Id := MaxId + 1;
         if V.Id > MaxId then MaxId := V.Id;
         FViews.Add(V);
+      end;
+  end;
+  D := AObj.Find('sections');
+  if D is TJSONArray then
+  begin
+    Arr := TJSONArray(D);
+    for I := 0 to Arr.Count - 1 do
+      if Arr.Items[I] is TJSONObject then
+      begin
+        Sec := TCadSheetSection.Create;
+        Sec.LoadJSON(TJSONObject(Arr.Items[I]));
+        if Sec.Id <= 0 then Sec.Id := MaxId + 1;
+        if Sec.Id > MaxId then MaxId := Sec.Id;
+        FSections.Add(Sec);
+      end;
+  end;
+  D := AObj.Find('details');
+  if D is TJSONArray then
+  begin
+    Arr := TJSONArray(D);
+    for I := 0 to Arr.Count - 1 do
+      if Arr.Items[I] is TJSONObject then
+      begin
+        Det := TCadSheetDetail.Create;
+        Det.LoadJSON(TJSONObject(Arr.Items[I]));
+        if Det.Id <= 0 then Det.Id := MaxId + 1;
+        if Det.Id > MaxId then MaxId := Det.Id;
+        FDetails.Add(Det);
       end;
   end;
   FNextViewId := MaxId + 1;
