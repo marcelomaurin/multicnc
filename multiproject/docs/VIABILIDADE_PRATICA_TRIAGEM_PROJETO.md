@@ -6,7 +6,7 @@
 
 **Antes de decompor uma demanda em tarefas, propor soluções CAD, convocar agentes especialistas ou gerar cronograma, o Analista de Requisitos deve determinar se existe um caminho de execução prática tecnicamente fundamentado.**
 
-Uma solicitação bem formulada não implica viabilidade. O sistema não deve transformar ideias sem base demonstrada em planos ficticiamente executáveis. Quando não houver caminho prático justificável, deve declarar **“Projeto inviável”**, explicar por quê e **encerrar o fluxo de criação do projeto**.
+Uma solicitação bem formulada não implica viabilidade. O sistema não deve transformar ideias sem base demonstrada em planos ficticiamente executáveis. Quando não houver caminho prático justificável, deve declarar **“Escopo atual inviável”**, explicar por quê e **bloquear o início do projeto**, abrindo uma conversa de negociação de alternativas viáveis. A demanda somente será encerrada se não houver alternativa viável aceita pelo demandante.
 
 Não converter automaticamente o pedido em pesquisa, investigação científica, prova de conceito ou lista de tarefas exploratórias. Um eventual sistema de pesquisa é assunto futuro, fora do escopo atual.
 
@@ -17,8 +17,9 @@ Não converter automaticamente o pedido em pesquisa, investigação científica,
 3. No modo assistido, o Analista de Requisitos conversa com o demandante para compreender o que ele quer construir, qual resultado físico pretende obter e em quais condições.
 4. **Antes de gerar o plano**, realiza a **triagem de viabilidade prática**, consultando documentação técnica, limitações conhecidas e, se necessário, especialistas das aplicações, via Analista de Projeto.
 5. Se viável, registra justificativa e limites, prossegue com levantamento detalhado de requisitos e então apresenta plano proposto para aprovação.
-6. Se inviável, informa a conclusão e a justificativa de forma objetiva, registra o resultado da triagem e **encerra o fluxo**, sem gerar tarefas, simulações ou cronograma de implementação.
-7. Se faltam dados essenciais, pergunta somente o necessário para concluir a triagem; não inventa premissas para aprovar. Se a evidência continuar insuficiente, **não aprova a viabilidade** nem abre plano executivo.
+6. Se o escopo inicial for inviável, informa os impedimentos, registra o parecer e **não inicia o projeto**. Propõe alternativas de escopo praticáveis e negocia com o demandante, sem gerar tarefas, simulações ou cronograma de implementação.
+7. Cada alternativa negociada passa por **nova triagem de viabilidade**. Somente quando o demandante aprovar um escopo considerado viável o projeto poderá começar. Se nenhuma alternativa for aceita, encerra-se a demanda com justificativa e histórico das propostas.
+8. Se faltam dados essenciais, pergunta somente o necessário para concluir a triagem; não inventa premissas para aprovar. Se a evidência continuar insuficiente, **não aprova a viabilidade** nem abre plano executivo.
 
 ## 3. Critérios de viabilidade
 
@@ -35,7 +36,7 @@ A segurança permanece um requisito transversal importante **após e durante** a
 ## 4. Resultado da triagem
 
 - **VIAVEL:** existe caminho prático fundamentado dentro das restrições informadas; prosseguir para requisitos e planejamento.
-- **INVIAVEL:** não existe caminho prático fundamentado nas condições atuais, ou restrições essenciais tornam a execução inviável; **encerrar o projeto/fluxo de criação** com motivo.
+- **INVIAVEL:** não existe caminho prático fundamentado nas condições atuais, ou restrições essenciais tornam a execução inviável; **bloquear o início do projeto e negociar alternativas viáveis**; encerrar a demanda somente se nenhuma alternativa viável for aceita.
 - **INDETERMINADO:** faltam dados ou evidências para decisão responsável; pedir esclarecimentos e manter o planejamento bloqueado. Não tratar como aprovação, nem iniciar pesquisa automaticamente.
 
 A decisão deve guardar data, contexto, versão das restrições, razões, referências, limites e grau de confiança. “Inviável” refere-se às condições e evidências atuais, não necessariamente a uma impossibilidade eterna.
@@ -46,7 +47,7 @@ A decisão deve guardar data, contexto, versão das restrições, razões, refer
 
 **Avaliação:** não existe tecnologia demonstrada de propulsão por dobra espacial apta à construção e operação como equipamento real. Conceitos teóricos especulativos não equivalem a uma solução de engenharia fabricável.
 
-**Resposta esperada:** “Este projeto não tem viabilidade prática demonstrada com a tecnologia atual. Não há um método comprovado de construir e operar um motor de dobra como o solicitado. Por isso, não vou gerar um plano de fabricação ou simulação como se a tecnologia existisse. A criação do projeto será encerrada.”
+**Resposta esperada:** “Este projeto não tem viabilidade prática demonstrada com a tecnologia atual. Não há um método comprovado de construir e operar um motor de dobra como o solicitado. Por isso, não vou gerar um plano de fabricação ou simulação como se a tecnologia existisse. O projeto não será iniciado nesse escopo. Podemos avaliar alternativas tecnicamente viáveis; somente uma alternativa aceita e validada poderá virar projeto.”
 
 **Não fazer:** gerar lista de peças imaginárias, atribuir prazos arbitrários, aprovar o projeto, nem abrir um programa de pesquisa por conta própria.
 
@@ -70,20 +71,23 @@ A decisão deve guardar data, contexto, versão das restrições, razões, refer
 - Adicionar etapa explícita de **Triagem de viabilidade** ao fluxo assistido, antes do gerador de plano da IA.
 - Persistir resultado e justificativa com status versionado, separado de estados de tarefa existentes, evitando quebrar compatibilidade do `.mproj`.
 - Impedir chamada de geração de plano enquanto status não for `VIAVEL`.
-- Ao concluir `INVIAVEL`, finalizar o assistente sem criar tarefas ou artefatos executivos; oferecer visualização do parecer.
+- Ao concluir `INVIAVEL`, manter a criação bloqueada e iniciar negociação de escopo, sem criar tarefas ou artefatos executivos; mostrar parecer, alternativas e respectivos impactos. Encerrar a demanda apenas se nenhuma alternativa viável for aceita.
 - Permitir reavaliação somente quando o usuário modificar demanda, condições ou evidências; registrar histórico sem sobrescrever a conclusão anterior.
 - Exibir distinção entre inviabilidade comprovada por restrições específicas e ausência de caminho tecnológico demonstrado.
 - Não adicionar fluxo de pesquisa ao MultiProject atual.
 
 ## 9. Critérios de aceite
 
-1. Uma demanda de motor de dobra é recusada como projeto executável com justificativa objetiva e **sem plano ou tarefas**.
+1. Uma demanda de motor de dobra é recusada como projeto executável com justificativa objetiva e **sem plano ou tarefas**, mas o analista pode propor objetivos alternativos realizáveis, claramente distintos do motor de dobra.
 2. Uma demanda tecnicamente estabelecida, como motor de combustão, pode seguir após avaliação das restrições concretas.
 3. Falta de dados bloqueia planejamento e gera pergunta específica, não aprovação fictícia.
 4. Nenhum agente contorna o bloqueio de viabilidade.
 5. O parecer pode ser consultado posteriormente com fontes e condições usadas.
 6. O modo manual mantém o comportamento existente; mudanças de governança nesse modo exigem decisão de produto separada.
 7. O MultiProject não inicia pesquisa automaticamente.
+8. O analista negocia alternativas sem ativar projeto inviável e reavalia tecnicamente cada escopo proposto.
+9. Somente escopo **viável e explicitamente aceito pelo demandante** libera o início do projeto.
+10. Se não houver alternativa aceita, encerra a demanda com histórico das propostas e motivos.
 
 ## 10. Documentos relacionados
 
@@ -91,3 +95,13 @@ A decisão deve guardar data, contexto, versão das restrições, razões, refer
 - `multiproject/docs/INTEGRACAO_MULTIPHYSICS_SIMULACAO_TEMPORAL.md`
 
 **Esta entrega é somente documentação. Não há implementação, compilação nem testes executados.**
+
+## 11. Regra de negociação de escopo (decisão posterior)
+
+**Nunca começar um projeto inviável; negociar a demanda até chegar a um escopo viável aprovado, ou encerrar a demanda se não houver acordo.** A negociação ocorre **antes do início do projeto**, sem criar tarefas executivas e sem confundir alternativa com pesquisa.
+
+O Analista de Requisitos deve: (1) explicar concretamente por que o escopo original é inviável; (2) propor uma ou mais alternativas realizáveis, indicando diferenças de objetivo, resultado, custo, prazo e limitações; (3) perguntar ao demandante qual alternativa atende sua necessidade; (4) reavaliar a viabilidade da alternativa escolhida; (5) registrar a aprovação explícita do novo escopo; e só então (6) permitir o planejamento e a execução. Se a pessoa não aceitar nenhuma alternativa, encerrar a demanda e registrar os motivos.
+
+**Estados conceituais da demanda:** em análise → inviável/em negociação → alternativa em avaliação → viável/aguardando aprovação → aprovado/liberado para projeto; ou encerrado sem projeto. Esses estados são uma proposta de UX, não enums já implementados.
+
+**Exemplo:** “motor de dobra” não se torna executável por negociação verbal. Uma alternativa como um simulador educacional de conceitos de propulsão só pode ser proposta como **outro objetivo**, explicitamente diferenciado e sujeito à aceitação do demandante e à própria análise de viabilidade. Não converter o pedido em pesquisa.
