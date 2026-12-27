@@ -465,4 +465,4 @@ Limites do MultiPhysics 0.2:
 
 Conferência: os testes automáticos da Central de Testes comparam o FEM com soluções analíticas (barra em tração, viga em balanço, parede térmica, aleta, tensão térmica, frequências e massa efetiva), o contato colado com peças inteiras, a montagem importada com o peso total, o circuito RC, os modelos do motor e da CNC e a flutuação de um casco em caixa.
 
-Mais detalhes técnicos em `multiphysics/docs/MANUAL.md`, `multiphysics/docs/RUNTIME.md` e `multiphysics/docs/TAREFA.md`.
+Mais detalhes técnicos em `multiphysics/docs/MANUAL.md`, `multiphysics/docs/RUNTIME.md` e `multiphysics/docs/CONFERENCIA_E_DECISOES.md`.

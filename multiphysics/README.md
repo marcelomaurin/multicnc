@@ -1,6 +1,6 @@
 # MultiPhysics 0.2.2
 Ferramenta da suite MultiSuite para simular fisicamente uma montagem proveniente do MultiAssembly.
-Manual do usuario: [manual ilustrado (PDF)](../docs/Manuals/Manual_do_Usuario_MultiPhysics_0.2.0.0_PT-BR.pdf) · [resumo tecnico](docs/MANUAL.md). Plano, tarefas e progresso: [docs/TAREFA.md](docs/TAREFA.md).
+Manual do usuario: [manual ilustrado (PDF)](../docs/Manuals/Manual_do_Usuario_MultiPhysics_0.2.0.0_PT-BR.pdf) · [resumo tecnico](docs/MANUAL.md). Tarefas atuais: [docs/tarefas](docs/tarefas/README.md); casos de conferência e decisões: [docs/CONFERENCIA_E_DECISOES.md](docs/CONFERENCIA_E_DECISOES.md).
 Exemplos: [models/multiphysics](../models/multiphysics/README.md).
 
 ## O que faz (e com que fidelidade)

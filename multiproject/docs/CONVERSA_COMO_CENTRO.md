@@ -1,5 +1,7 @@
 # MultiProject: primeiro entender, depois produzir
 
+**Execução:** as fichas detalhadas, com telas, estão em [tarefas/README.md](tarefas/README.md) (MA00 a MA12). Valem no lugar das etapas resumidas deste documento.
+
 **Estado:** objetivo principal do modo assistido, definido pelo usuário em 27/12/2026 e corrigido por ele no mesmo dia. Onde outro documento permitir chamar agentes, criar tarefas ou simular antes da definição completa, vale este.
 
 ## A regra principal

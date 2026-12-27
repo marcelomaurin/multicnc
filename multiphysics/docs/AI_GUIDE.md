@@ -1,6 +1,6 @@
 # MultiPhysics - Guia para IA
 
-Plano de trabalho em andamento: [TAREFA.md](TAREFA.md) (fases, tarefas MP-x.y, benchmarks e progresso).
+Tarefas atuais: [tarefas/README.md](tarefas/README.md). Casos com resposta conhecida e decisões: [CONFERENCIA_E_DECISOES.md](CONFERENCIA_E_DECISOES.md).
 
 ## Finalidade
 Simulacao fisica multidominio de uma montagem vinda do MultiAssembly: eletrica/eletronica,
@@ -36,7 +36,7 @@ maquina real.
 - src/instruments/: instrumentos virtuais (medicao) da simulacao e da maquina.
 - src/examples/: referencias de CNC (stepper, maquina de referencia).
 - src/app/: executavel `multiphysics`.
-- docs/: `MANUAL.md` (usuario), `TAREFA.md` (plano e progresso), `RUNTIME.md` e
+- docs/: `MANUAL.md` (usuario), `tarefas/` (fichas atuais), `CONFERENCIA_E_DECISOES.md`, `RUNTIME.md` e
   `INTEGRATION_ROADMAP.md`.
 - tests/: um `.lpr` por assunto, todos registrados no catalogo da Central de Testes
   (`multisuite/src/testing/multisuite_test_catalog.pas`); `tests/run_all.ps1` roda todos.
