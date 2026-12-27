@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -283,6 +283,7 @@ type
     DocPanel: TPJDocPanel;
     SheetPanel: TPJSheetPanel;     // fichas das tarefas (MA09)
     ReviewPanel: TPJReviewPanel;   // a revisao, uma atividade por vez (MA10)
+    Agents: TPJAgentCards;         // os programas que fazem a tarefa sozinhos (MA11)
     FTaskTips: TLabel;
     TaskSheetButton, PauseButton: TSuiteButton;     // a IA escrevendo fichas
     Asker: TPJAsker;
@@ -402,6 +403,12 @@ type
     procedure ReviewCheckClick(Sender: TObject);
     procedure ReviewShow(Sender: TObject);
     procedure ReviewApproved(Sender: TObject);
+    function AgentTool(T: TPJTask; out ATool: TSuiteToolInfo): Boolean;
+    function AgentProgram(T: TPJTask): string;
+    function AgentArtifact(T: TPJTask): string;
+    function AgentLaunch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+    procedure AgentOpenTool(Sender: TObject; const AId: string);
+    procedure AgentProgress(Sender: TObject);
     function InReview: Boolean;
     procedure ReviewApproveClick(Sender: TObject);
     procedure ReviewSnapshotClick(Sender: TObject);
@@ -683,6 +690,11 @@ begin
   ReviewPanel.OnTalk := @DocTalk; ReviewPanel.OnStatus := @DocStatus; ReviewPanel.OnAsk := @SheetAsk;
   ReviewPanel.Side.Ask.OnConfigure := @ConfigureAIClick; ReviewPanel.Side.Ask.OnRetry := @ReviewPanel.Retry;
   Chat.Review := ReviewPanel;
+  Agents := TPJAgentCards.CreateFor(Self, Doc);
+  Agents.OnProjectFile := @ArtifactProjectFile; Agents.OnProgram := @AgentProgram; Agents.OnArtifact := @AgentArtifact;
+  Agents.OnChanged := @ChatChanged; Agents.OnProgress := @AgentProgress; Agents.OnOpenTool := @AgentOpenTool;
+  Agents.OnStatus := @DocStatus; Agents.OnAsk := @SheetAsk; Agents.Desk.OnLaunch := @AgentLaunch;
+  Chat.Agents := Agents;
   AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
@@ -2896,6 +2908,7 @@ begin
     if (FileExists(FileName) and FileIsReadOnly(FileName)) then Chat.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.' else Chat.ReadOnlyReason := ''
   else Chat.ReadOnlyReason := '';
   if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
+  Agents.ReadOnly := Chat.ReadOnlyReason <> ''; Agents.ProjectOpened;
   Chat.ProjectOpened;
   Known.ProjectOpened;
   DocPanel.ReadOnly := Chat.ReadOnlyReason <> ''; DocPanel.ProjectOpened;
@@ -4230,6 +4243,54 @@ begin
     SetStatus(Format(PJT('%d documentos organizados; %d indisponíveis'), [N, Pending]), 1);
     RefreshAll;
   except on E: Exception do SetStatus(E.Message, 3); end;
+end;
+
+{ ---------------- o programa faz a tarefa (MA11) ---------------- }
+
+function TMultiProjectForm.AgentTool(T: TPJTask; out ATool: TSuiteToolInfo): Boolean;
+var R: TSuiteRegistry; N: Integer;
+begin
+  R := TSuiteRegistry.Create;
+  try
+    N := R.Find(PJKindInfo(T.Kind).Tool); Result := N >= 0;
+    if Result then ATool := R.Tool(N);
+  finally R.Free; end;
+end;
+
+function TMultiProjectForm.AgentProgram(T: TPJTask): string;
+var Tool: TSuiteToolInfo;
+begin
+  Result := '';
+  if AgentTool(T, Tool) then Result := ToolExecutable(Tool, SuiteRootForExecutable(ParamStr(0)), ExtractFilePath(ParamStr(0)));
+  if not FileExists(Result) then Result := '';
+end;
+
+function TMultiProjectForm.AgentArtifact(T: TPJTask): string;
+begin
+  if not EnsureArtifactWorkspace then Exit('');
+  Result := PJArtifactFile(T, ArtifactProjectFile);
+  if Result = '' then Result := ExtractFilePath(ExpandFileName(ArtifactProjectFile)) + PJDefaultArtifact(T.Kind, T.Id, T.Name);
+end;
+
+function TMultiProjectForm.AgentLaunch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+var Tool: TSuiteToolInfo; Root: string;
+begin
+  AErr := PJT('Ferramenta não cadastrada'); Result := False;
+  if not AgentTool(T, Tool) then Exit;
+  Root := ExtractFilePath(ExpandFileName(ArtifactProjectFile));
+  if FileExists(AArtifact) then Result := TSuiteLauncher.LaunchArtifact(Tool, SuiteRootForExecutable(ParamStr(0)), Root, AArtifact, AErr, AArtifact + '.task.json')
+  else Result := TSuiteLauncher.LaunchNew(Tool, SuiteRootForExecutable(ParamStr(0)), Root, AArtifact, AArtifact + '.task.json', AErr);
+end;
+
+procedure TMultiProjectForm.AgentOpenTool(Sender: TObject; const AId: string);
+begin
+  SelectTask(AId); OpenToolClick(Sender);
+end;
+
+{ so o andamento mudou: a conversa se refaz, o resto da tela nao }
+procedure TMultiProjectForm.AgentProgress(Sender: TObject);
+begin
+  Chat.Rebuild;
 end;
 
 procedure TMultiProjectForm.OpenToolClick(Sender: TObject);

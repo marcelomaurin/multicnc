@@ -28,6 +28,7 @@ type
     Wrong: string;                 // esta medida sai 1 a mais
     Skip: string;                  // e esta ele nao mede
     Difference: string;
+    Picture: string;               // imagem que entrega junto, na pasta da peca
     BadHash, Waiting, Cancelled, Done: Boolean;
     LastAnswer, LastOrigin, LastAdjust, Refused: string;
     constructor Create(const AArtifact, ATask: string);
@@ -110,6 +111,7 @@ begin
   finally Doc.Free; end;
   H := AISha256File(FArtifact); if BadHash then H := StringOfChar('0', 64);
   F := TJSONArray.Create([TJSONObject.Create(['path', ExtractFileName(FArtifact), 'sha256', H, 'role', 'primary'])]);
+  if Picture <> '' then F.Add(TJSONObject.Create(['path', Picture, 'sha256', AISha256File(ExtractFilePath(FArtifact) + Picture), 'role', 'image']));
   M := TJSONArray.Create; D := TJSONArray.Create;
   if Difference <> '' then D.Add(Difference);
   A := nil; if FLast.Find('spec') is TJSONObject then A := FLast.Objects['spec'].Get('items', TJSONArray(nil));

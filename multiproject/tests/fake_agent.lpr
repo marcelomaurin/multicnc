@@ -20,6 +20,7 @@ begin
   for I := 1 to ParamCount - 1 do
     if (ParamStr(I) = '--new') or (ParamStr(I) = '--file') then F := ParamStr(I + 1)
     else if ParamStr(I) = '--task' then T := ParamStr(I + 1);
+  if ParamCount = 0 then begin Writeln('uso: fake_agent --new <artefato> --task <artefato>.task.json'); Exit; end;
   if (F = '') or (T = '') then Halt(2);
   A := TFakeAgent.Create(F, SuiteTaskIdFromContext(T));
   A.Subject := GetEnvironmentVariable('FAKE_AGENT_ASK'); A.Question := 'Qual é o valor de: ' + A.Subject + '?';

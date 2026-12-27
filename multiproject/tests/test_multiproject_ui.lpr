@@ -15,7 +15,8 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Menus, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, multiproject_revpanel, multiproject_repactdlg, multiproject_servo_sample, aitasksheet, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_ask, multiproject_dpi, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_approval, multiproject_docpanel, multiproject_sheet, multiproject_sheetpanel, multiproject_revpanel, multiproject_repactdlg, multiproject_servo_sample, aitasksheet, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson,
+  multiproject_agentcards, multiproject_agents, multiproject_agent_sample, multiproject_fake_agent, multisuite_agentmsg;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -33,6 +34,8 @@ var
   Passed, Failed: Integer;
   F: TMultiProjectForm;
   ShotPrefix: string;
+  Real: Boolean;                   // --agente-real
+  Only: Boolean;                   // --agentes: so a parte da MA11
 
 procedure TFailFast.OnException(Sender: TObject; E: Exception);
 begin
@@ -1692,6 +1695,170 @@ begin
 end;
 
 { nenhum botao com o texto cortado, em todas as etapas, em tres janelas (a ultima e a minima) }
+type
+  { no lugar do MultiCAD: o teste manda no tempo }
+  TAgentHost = class
+    A: TFakeAgent;
+    Exe, Err: string;
+    function Program_(T: TPJTask): string;
+    function Launch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+  end;
+
+function TAgentHost.Program_(T: TPJTask): string;
+begin
+  Result := Exe;
+end;
+
+function TAgentHost.Launch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+begin
+  AErr := Err; Result := Err = '';
+  if Result and (A = nil) then A := TFakeAgent.Create(AArtifact, T.Id);
+end;
+
+{ a imagem que o agente entrega }
+procedure DrawPlate(const AFile: string);
+var B: TBitmap; P: TPortableNetworkGraphic; I: Integer;
+begin
+  B := TBitmap.Create; P := TPortableNetworkGraphic.Create;
+  try
+    B.SetSize(400, 260); B.Canvas.Brush.Color := $00F4F0EC; B.Canvas.FillRect(0, 0, 400, 260);
+    B.Canvas.Brush.Color := $00C8A878; B.Canvas.Rectangle(50, 40, 350, 220); B.Canvas.Brush.Color := $00F4F0EC;
+    for I := 0 to 3 do B.Canvas.Ellipse(74 + 240 * (I mod 2), 64 + 120 * (I div 2), 86 + 240 * (I mod 2), 76 + 120 * (I div 2));
+    P.Assign(B); P.SaveToFile(AFile);
+  finally P.Free; B.Free; end;
+end;
+
+procedure TestAgents;
+var H: TAgentHost; Base, Id, Why: string; Launch: TPJLaunchAgent; Prog: TPJAgentProgram; Parts: TAISheetParts; J: TPJAgentJob; K: Integer; L: TStringList;
+
+  { cartao cujo id comeca assim }
+  function Card(const AId: string): string;
+  var I: Integer; B: string;
+  begin
+    F.Chat.Rebuild; K := -1; Result := '';
+    for I := 0 to F.Chat.View.Count - 1 do if Pos(AId, F.Chat.View.Item(I).Id) = 1 then K := I;
+    if K < 0 then Exit;
+    with F.Chat.View.Item(K) do
+    begin
+      Result := Badge + ' | ' + Title + ' | ' + Text + ' | ' + Detail + ' | ' + Link;
+      for B in Rows do Result := Result + ' | ' + StringReplace(B, #9, ' ; ', [rfReplaceAll]);
+      for B in Buttons do Result := Result + ' [' + B + ']';
+    end;
+  end;
+
+  procedure Press(const AId, ACaption: string);
+  var I: Integer;
+  begin
+    if Card(AId) = '' then begin Check(False, 'sem o cartao ' + AId); Exit; end;
+    for I := 0 to High(F.Chat.View.Item(K).Buttons) do
+      if F.Chat.View.Item(K).Buttons[I] = ACaption then begin F.Chat.View.PressButton(K, I); Pump; Exit; end;
+    Check(False, 'sem o botao ' + ACaption + ': ' + Card(AId));
+  end;
+
+  procedure Run(N: Integer);
+  begin
+    while N > 0 do begin H.A.Tick; F.Agents.Look; Dec(N); end;
+    Pump;
+  end;
+
+  procedure Show_(const AId, AShot: string);
+  begin
+    Card(AId); if K >= 0 then F.Chat.View.ScrollToItem(K); Pump; Shot(AShot);
+  end;
+
+begin
+  Base := IncludeTrailingPathDelimiter(GetTempDir) + 'mp_ui_agente_' + IntToStr(GetProcessID) + DirectorySeparator;
+  ForceDirectories(Base + 'pecas'); DrawPlate(Base + 'pecas' + DirectorySeparator + 'placa.png');
+  H := TAgentHost.Create; H.Exe := Base + 'multicad_antigo'; L := TStringList.Create;
+  L.Text := 'um programa sem agente'; L.SaveToFile(Base + 'multicad_antigo');
+  L.Text := 'um programa com ' + SUITE_AGENT_FORMAT; L.SaveToFile(Base + 'multicad_novo'); L.Free;
+  Prog := F.Agents.OnProgram; Launch := F.Agents.Desk.OnLaunch;
+  F.Doc.Modified := False; F.NewProject(pmAssisted); BuildPlate(F.Doc); SaveProjectFile(F.Doc, Base + 'suporte.mproj'); F.Doc.Modified := False;
+  F.Agents.OnProgram := @H.Program_; F.Agents.Desk.OnLaunch := @H.Launch;
+  F.OpenFile(Base + 'suporte.mproj'); F.ShowChat; F.Agents.Timer.Interval := 600000; Pump;
+  Check((Pos('ainda não trabalha sozinho', Card('ago-')) > 0) and (Pos('Abrir no MultiCAD', Card('ago-')) > 0), 'versao antiga: ' + Card('ago-')); Show_('ago-', '120_agente_antigo');
+  H.Exe := ''; Check(Pos('não está instalado', Card('ago-')) > 0, 'sem o programa: ' + Card('ago-'));
+  H.Exe := Base + 'multicad_novo';
+  Check((Pos('O MultiCAD pode fazer a T-0001 Placa.', Card('ago-')) > 0) and (Pos('[Pedir ao MultiCAD] [Fazer eu mesmo]', Card('ago-')) > 0), 'oferta: ' + Card('ago-')); Show_('ago-', '121_agente_oferta');
+  Press('ago-', 'Pedir ao MultiCAD');
+  Check((F.Agents.Desk.Count = 1) and F.Agents.Timer.Enabled and (H.A <> nil), 'pedido feito: ' + F.StatusText);
+  if H.A = nil then Exit;
+  J := F.Agents.Desk[0];
+  Check((Pos('Abrindo o MultiCAD', Card('ag-')) > 0) and (Card('ago-') = ''), 'abrindo: ' + Card('ag-'));
+  H.A.Picture := 'placa.png'; H.A.AskAt := 5; H.A.Subject := 'Raio dos cantos externos'; H.A.Question := 'Qual é o raio dos cantos externos?';
+  Run(4); Check(Pos('Passo 4 de 7: corte', Card('ag-')) > 0, 'andamento: ' + Card('ag-')); Show_('ag-', '122_agente_andamento');
+  Run(1);
+  Check((Pos('Já estava no projeto (RQ-02): **3 mm**', Card('agn-')) > 0) and (Pos('Corrigir', Card('agn-')) > 0) and (F.Doc.DecisionLock = ''), 'resposta do projeto: ' + Card('agn-')); Show_('agn-', '123_agente_resposta');
+  { parar pergunta antes }
+  Press('ag-', 'Parar'); Check((J.State = jsWorking) and (Pos('está no passo 4. O que ele fez até agora fica guardado.', Card('ag-')) > 0), 'parar avisa: ' + Card('ag-')); Show_('ag-', '124_agente_parar');
+  Press('ag-', 'Deixar continuar'); Check(Pos('Passo 4 de 7', Card('ag-')) > 0, 'continua: ' + Card('ag-'));
+  Press('ag-', 'Parar'); Press('ag-', 'Parar mesmo'); Check((J.State = jsStopped) and (Pos('parou no passo 4 de 7', Card('ag-')) > 0) and (Pos('Parado por você.', Card('ag-')) > 0), 'parou: ' + Card('ag-'));
+  Show_('ag-', '125_agente_parado');
+  { a pergunta que so a pessoa responde }
+  H.A.AskAt := 3; H.A.Subject := 'Raio dos cantos internos'; H.A.Question := 'Qual é o raio dos cantos internos?';
+  Press('ag-', 'Pedir de novo'); Run(3);
+  Check((Pos('MultiCAD, T-0001, parado', Card('duvida')) > 0) and (Pos('Sem isso não fecho o contorno.', Card('duvida')) > 0) and (Pos('[2 mm] [5 mm]', Card('duvida')) > 0) and (Card('ag-') = ''), 'pergunta: ' + Card('duvida'));
+  Check(Pos('Parado na T-0001', F.StatusText) > 0, 'rodape diz por que parou: ' + F.StatusText); Show_('duvida', '126_agente_pergunta');
+  Press('duvida', '2 mm'); Press('duvida', 'Registrar'); F.Agents.Look;
+  Check((J.State = jsAnswered) and (Pos('assim que a revisão for aprovada', Card('ag-')) > 0), 'respondida, ainda nao liberada: ' + Card('ag-')); Show_('ag-', '127_agente_respondida');
+  ApprovePlate(F.Doc); F.RefreshAll; F.Agents.Look; Run(7);
+  Check((J.State = jsDone) and (H.A.LastAnswer = '2 mm') and (Pos('terminou a T-0001 Placa.', Card('ag-')) > 0) and (Pos('Raio dos cantos internos ; 2 mm ; 2 mm ; certo', Card('ag-')) > 0) and (Pos('[Aceitar] [Pedir ajuste…] [Abrir no MultiCAD]', Card('ag-')) > 0),
+    'pronta, tudo certo: ' + Card('ag-'));
+  Check(Pos('terminou a T-0001', F.StatusText) > 0, 'rodape acompanha: ' + F.StatusText);
+  Check(Length(F.Chat.View.Item(K).Images) = 1, 'com a imagem'); Show_('ag-', '128_agente_pronta');
+  { ajuste, e volta diferente do pedido }
+  Press('ag-', 'Pedir ajuste…'); Check(F.Chat.Input.Focused or F.Chat.Input.IsVisible, 'campo aberto para o ajuste');
+  F.Chat.Input.Text := 'Arredonde as bordas'; F.Chat.Send; Pump;
+  H.A.AskAt := 0; H.A.Wrong := 'Largura'; H.A.Difference := 'Filete de 2 mm não coube no canto do furo'; Run(8);
+  Check((H.A.LastAdjust = 'Arredonde as bordas') and (Pos('diferente do pedido', Card('ag-')) > 0) and (Pos('✗ Largura: pedido 60 mm', Card('ag-')) > 0) and (Pos('Filete de 2 mm', Card('ag-')) > 0) and (Pos('; FORA', Card('ag-')) > 0) and
+    (Pos('[Pedir ajuste…] [Aceitar assim mesmo…]', Card('ag-')) > 0), 'fora do pedido, escrito: ' + Card('ag-')); Show_('ag-', '129_agente_fora');
+  Press('ag-', 'Aceitar assim mesmo…'); F.Chat.Input.Text := 'Cabe na bancada'; F.Chat.Send; Pump;
+  Check((J.State = jsAccepted) and (F.Doc.FindTask('T-0001').State = tsReview) and (Pos('aceita. Falta conferir', Card('ag-')) > 0), 'aceita com motivo: ' + Card('ag-') + ' ' + F.StatusText); Show_('ag-', '130_agente_aceita');
+  F.Doc.Undo; F.RefreshAll; F.Agents.Look; Check(J.State = jsDone, 'desfazer volta a esperar');
+  { arquivo mexido depois: nao da para aceitar }
+  H.A.BadHash := True; H.A.Wrong := ''; H.A.Difference := '';
+  Press('ag-', 'Pedir ajuste…'); F.Chat.Input.Text := 'De novo'; F.Chat.Send; Pump; Run(8);
+  Check((Pos('o arquivo não confere', Card('ag-')) > 0) and (Pos('Aceitar', Card('ag-')) = 0), 'nao confere: ' + Card('ag-')); Show_('ag-', '131_agente_nao_confere');
+  { fechou no meio }
+  Press('ag-', 'Pedir de novo'); Run(3); H.A.Close; F.Agents.Look;
+  Check((Pos('fechou no passo 3 de 7', Card('ag-')) > 0) and (Pos('[Continuar] [Recomeçar] [Fazer eu mesmo]', Card('ag-')) > 0), 'fechou: ' + Card('ag-')); Show_('ag-', '132_agente_fechou');
+  { estreito }
+  F.SetBounds(0, 0, PJPx(1024), PJPx(700)); Pump; Show_('ag-', '133_agente_1024'); F.SetBounds(0, 0, PJPx(1360), PJPx(860)); Pump;
+  F.Agents.ReadOnly := True; F.Chat.ReadOnlyReason := 'so leitura'; Check(Pos('[', Card('ag-')) = 0, 'so leitura nao tem botao: ' + Card('ag-')); F.Chat.ReadOnlyReason := ''; F.Agents.ReadOnly := False;
+  { dois ao mesmo tempo: um quadro so }
+  F.Doc.AddTask('', tkPart, 'Tampa', 'Tampa com quatro furos');
+  Parts := PJSheetParts(F.Doc.FindTask('T-0001'));
+  Parts[aspContext].Text := 'A tampa fecha a caixa do motor por cima.'; Parts[aspPurpose].Text := 'Impede que entre poeira no motor.'; Parts[aspRisks].Text := 'A tampa empena se for impressa em pé.'; Parts[aspLimits].Text := 'Não passar da borda da caixa.'; Parts[aspAsk].Text := 'Se a caixa mudar.';
+  Parts[aspSpec].Items[0].Value := '90'; Parts[aspProcedure].Items[0].Text := 'Desenhar o contorno da tampa e extrudar.'; Parts[aspAcceptance].Items[0].Text := 'Comprimento de 90 mm, com tolerância de 0,3 mm';
+  Check(PJSetSheet(F.Doc, F.Doc.FindTask('T-0003'), Parts, 'IA', Why), 'segunda ficha: ' + Why); PJSheetRead(F.Doc, F.Doc.FindTask('T-0003'), nil, 'IA');
+  Check(PJReleaseSheet(F.Doc, F.Doc.FindTask('T-0003'), 'Marcelo', Why), 'liberada: ' + Why);
+  Press('ag-', 'Recomeçar'); Press('ago-', 'Pedir ao MultiCAD'); Run(2);
+  Check((Pos('Trabalhando agora', Card('ag-')) > 0) and (Pos('T-0001 Placa ; MultiCAD ; ', Card('ag-')) > 0) and (Pos('T-0003 Tampa ; MultiCAD ; abrindo', Card('ag-')) > 0) and (Pos('[Parar a T-0001] [Parar a T-0003]', Card('ag-')) > 0), 'quadro dos dois: ' + Card('ag-') + ' ' + F.StatusText);
+  Show_('ag-', '134_agente_quadro');
+  Press('ag-', 'Parar a T-0003'); Press('ag-T-0003', 'Parar mesmo'); Check((F.Agents.Desk.Find('T-0003').State = jsStopped) and F.Agents.Desk.Find('T-0001').Busy, 'para so aquele');
+  F.Doc.Modified := False; F.NewProject(pmManual); Pump; Check((Card('ag') = '') and not F.Agents.Timer.Enabled, 'Tradicional nao mostra nem olha pasta');
+  F.Agents.OnProgram := Prog; F.Agents.Desk.OnLaunch := Launch; F.Agents.Timer.Interval := 1000;
+  H.A.Free; H.Free;
+end;
+
+{ com um programa de verdade aberto ao lado: copie tests/fake_agent com o nome do
+  MultiCAD para a pasta deste teste e use --agente-real }
+procedure TestRealAgent;
+var Base: string; J: TPJAgentJob; I, K: Integer; Until_: QWord;
+begin
+  Base := IncludeTrailingPathDelimiter(GetTempDir) + 'mp ui real ' + IntToStr(GetProcessID) + DirectorySeparator; ForceDirectories(Base);
+  F.Doc.Modified := False; F.NewProject(pmAssisted); BuildPlate(F.Doc); SaveProjectFile(F.Doc, Base + 'suporte.mproj'); F.Doc.Modified := False;
+  F.OpenFile(Base + 'suporte.mproj'); F.ShowChat; Pump; K := -1;
+  for I := 0 to F.Chat.View.Count - 1 do if Pos('ago-', F.Chat.View.Item(I).Id) = 1 then K := I;
+  if (K < 0) or (Length(F.Chat.View.Item(K).Buttons) = 0) then begin Check(False, 'sem oferta'); Exit; end;
+  F.Chat.View.PressButton(K, 0); J := F.Agents.Desk.Find('T-0001');
+  if J = nil then begin Check(False, 'nao pediu: ' + F.StatusText); Exit; end;
+  Until_ := GetTickCount64 + 30000;
+  while (GetTickCount64 < Until_) and not (J.State in [jsDone, jsFell, jsMute]) do Pump;
+  Check((J.State = jsDone) and (J.Result.Problems = nil) and not F.Agents.Desk.Differs(J), 'o programa abriu, trabalhou e entregou: ' + F.StatusText);
+  Check(FileExists(Base + 'pecas' + DirectorySeparator + 'T-0001_Placa.mcad'), 'com o arquivo da peca');
+end;
+
 procedure TestButtonTexts;
 const Sizes: array[0..2, 0..1] of Integer = ((1360, 860), (1024, 768), (1024, 680));
 var Z, N, I, Need: Integer; B: TSuiteButton; Cut: string; Icon: Boolean;
@@ -1795,6 +1962,7 @@ begin
   ShotPrefix := '';
   for I := 1 to ParamCount - 1 do
     if ParamStr(I) = '--shot' then ShotPrefix := ParamStr(I + 1);
+  for I := 1 to ParamCount do if ParamStr(I) = '--agentes' then Only := True else if ParamStr(I) = '--agente-real' then Real := True;
   PJAIConfigFile := '-';           { a IA configurada nesta maquina fica de fora }
   Application.Initialize;
   Application.OnException := @TFailFast(nil).OnException;
@@ -1802,6 +1970,7 @@ begin
   F.SetBounds(0, 0, PJPx(1360), PJPx(860));
   F.Show;
   Pump;
+  if Real then TestRealAgent else if Only then TestAgents else begin
   TestExample;
   TestSelectionAndTaskPage;
   TestGanttEditing;
@@ -1828,6 +1997,8 @@ begin
   TestReview;
   TestButtonTexts;
   TestLayout;
+  TestAgents;
+  end;
   { fechar a janela principal encerra o aplicativo }
   F.Doc.Modified := False;
   F.Close;

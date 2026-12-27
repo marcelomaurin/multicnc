@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -167,6 +167,7 @@ type
     OnPrepare: TNotifyEvent;        // aprovado: preparar as tarefas
     Sheets: TPJSheetPanel;          // cartao das tarefas e fichas
     Review: TPJReviewPanel;         // cartao da revisao
+    Agents: TPJAgentCards;          // cartoes dos programas trabalhando (MA11)
     OnProof: function(out AFile: string): Boolean of object;   // comprovante, para teste
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
     destructor Destroy; override;
@@ -814,7 +815,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
 
   { uma por vez, a mais antiga primeiro }
   procedure AddDoubt;
-  var K, N, V: Integer;
+  var K, N, V: Integer; Why: string;
   begin
     K := FirstDoubt;
     if K < 0 then Exit;
@@ -826,6 +827,13 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     if S <> '' then
       if FDoc.FindTask(S) <> nil then M.Text := Format(PJT('Tarefa: %s'), [S + ' ' + FDoc.FindTask(S).Name])
       else M.Text := Format(PJT('A tarefa %s foi excluída.'), [S]);
+    if Agents <> nil then
+    begin
+      { quem perguntou foi um programa, que esta parado esperando }
+      S := Agents.DoubtBadge(FDoc.Decisions[K].Id, Why);
+      if S <> '' then M.Badge := S;
+      if Why <> '' then M.Text := Trim(M.Text + LineEnding + Why);
+    end;
     if FProposal <> '' then
     begin
       M.Text := Trim(M.Text + LineEnding + Format(PJT('Vou registrar: %s. Certo?'), [FProposal]));
@@ -1057,7 +1065,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); if Agents <> nil then for M in Agents.Cards(FReadOnlyReason <> '') do Add(M); end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1419,6 +1427,7 @@ begin
       if 'espera-' + FWaiting[I].Item = Id then begin DecideUpdate(I, AButton = 0); Break; end;
     Exit;
   end;
+  if (Agents <> nil) and Agents.Press(Id, S) then Exit;
   if FTalk.Press(Id, S, AButton, Wish) then
   begin
     if FReadOnlyReason = '' then ApprovalWish(Wish);
@@ -1509,6 +1518,7 @@ end;
 procedure TPJChatPanel.ViewLink(Sender: TObject; AItem: Integer);
 var K: Integer; Err: string;
 begin
+  if (Agents <> nil) and Agents.PressLink(View.Item(AItem).Id) then Exit;
   if View.Item(AItem).Id = 'fichas' then begin if Sheets <> nil then Sheets.Open(''); Exit; end;
   if Pos('resp-', View.Item(AItem).Id) = 1 then
   begin
@@ -2408,6 +2418,7 @@ begin
     L[High(L)].Detail := FDoc.Refs[I].Note;
     if FDoc.Refs[I].Source = arfAI then L[High(L)].Detail := Trim(PJT('Desenho feito por IA') + '. ' + FDoc.Refs[I].Detail);
   end;
+  if (Agents <> nil) and (L = nil) then L := Agents.Shown(Id);
   Viewer.SetBounds(0, 0, ClientWidth, ClientHeight);
   Viewer.Open(L, AImage);
 end;

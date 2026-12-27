@@ -98,6 +98,7 @@ type
     procedure StopOthers(AExcept: TPJAgentJob; const AReason: string);
   public
     OnLaunch: TPJLaunchAgent;
+    Touched: Boolean;              // o projeto mudou, e nao so o andamento; quem le apaga
     { quanto esperar o programa abrir e dizer a primeira coisa }
     OpenMs: Integer;
     SilentMs: Integer;
@@ -126,6 +127,7 @@ type
     function JobOfDoubt(const AId: string): TPJAgentJob;
     { algum trabalho espera sinal: vale a pena olhar a pasta }
     function Watching: Boolean;
+    property ProjectFile: string read FFile;
     property Count: Integer read GetCount;
     property Jobs[I: Integer]: TPJAgentJob read GetJob; default;
   end;
@@ -459,6 +461,7 @@ begin
   if not AISheetPartFromId(J.Question.Part, Part) then Part := aspSpec;
   if (Kind = rfFound) and PJCompleteSheet(FDoc, T, Part, J.Question.Subject, L[0]) then
   begin
+    Touched := True;
     if SendAnswer(J, T, PJRecordValue(L[0]), L[0].Ref, 'record') then
     begin
       N := Default(TPJJobNote); N.QuestionId := J.Question.Id; N.Question := J.Question.Text; N.Answer := PJRecordValue(L[0]); N.Ref := L[0].Ref; N.Text := L[0].Text;
@@ -482,6 +485,7 @@ begin
     for I := 0 to High(Op) do begin Op[I].Answer := PJRecordValue(AFound[I]); Op[I].Effect := AFound[I].Ref + ': ' + AFound[I].Text; end;
   end
   else Op := J.Question.Options;
+  Touched := True;
   FDoc.BeginChange('Pergunta do programa');
   try
     Id := FDoc.AddDecision(J.Question.Text, J.App, T.Id, Err);
@@ -549,7 +553,7 @@ begin
           if PJDecisionRecord(FDoc.Decisions[N], R) and (Trim(J.Question.Subject) <> '') then
           begin
             if not AISheetPartFromId(J.Question.Part, Part) then Part := aspSpec;
-            PJCompleteSheet(FDoc, T, Part, J.Question.Subject, R);
+            PJCompleteSheet(FDoc, T, Part, J.Question.Subject, R); Touched := True;
           end;
           SendAnswer(J, T, FDoc.Decisions[N].Answer, FDoc.Decisions[N].Id, 'developer');
         end
