@@ -19,7 +19,7 @@ var
   A: TStringList;
   V, W: Double;
   I, J: Integer;
-  S: string;
+  S, TorqueUnit: string;
 
   function Parse(const S: string; out D: Double): Boolean;
   begin
@@ -81,7 +81,14 @@ begin
   if Stage >= 2 then
   begin
     if not Number('axis_motor_inertia', C.MotorInertiaKgM2, 0, 1e12) then Exit;
-    if not Number('axis_holding_nm', C.HoldingTorqueNm, 0, 1e12) then Exit;
+    { Chave historica axis_holding_nm: valor do campo na unidade declarada.
+      Arquivos virtuais da primeira versao sem unidade sempre eram N m. }
+    TorqueUnit := L.Values['axis_torque_unit'];
+    if L.IndexOfName('axis_torque_unit')<0 then TorqueUnit := 'N m';
+    Problem := 'axis_torque_unit';
+    if not TryTorqueToNm(0,TorqueUnit,V) then Exit;
+    if not Number('axis_holding_nm', V, 0, 1e12) then Exit;
+    if not TryTorqueToNm(V,TorqueUnit,C.HoldingTorqueNm) then Exit;
     if not Whole('axis_steps_turn', C.StepsPerTurn) then Exit;
     S := Trim(L.Values['axis_curve']);
     if S = '' then
@@ -106,7 +113,7 @@ begin
           if (V < 0) or (W < 0) then Exit;
           if (I = 0) and (V <> 0) then Exit;
           C.Curve[I].SpeedRadS := RpmToRadS(V);
-          C.Curve[I].TorqueNm := W;
+          if not TryTorqueToNm(W,TorqueUnit,C.Curve[I].TorqueNm) then Exit;
           if I > 0 then
             if C.Curve[I].SpeedRadS <= C.Curve[I-1].SpeedRadS then Exit;
         end;
@@ -157,6 +164,7 @@ begin
   L.Add('axis_transmission_inertia=0');
   L.Add('axis_locked=0');
   L.Add('axis_motor_inertia=0.0000054');
+  L.Add('axis_torque_unit=N m');
   L.Add('axis_holding_nm=0.020');
   L.Add('axis_steps_turn=200');
   L.Add('axis_no_load_mm_s=200');

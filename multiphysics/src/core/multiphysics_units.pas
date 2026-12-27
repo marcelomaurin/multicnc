@@ -15,6 +15,7 @@ function CToK(V: Double): Double; inline;
 function KToC(V: Double): Double; inline;
 function RpmToRadS(V: Double): Double; inline;
 function RadSToRpm(V: Double): Double; inline;
+function TryTorqueToNm(V: Double; const AUnit: string; out Nm: Double): Boolean;
 { texto com unidade e numero de casas adequado: FormatSI(0.0023, 'm') = '2,3 mm' }
 function FormatLength(Meters: Double): string;
 function FormatStress(Pa: Double): string;
@@ -32,6 +33,16 @@ function CToK(V: Double): Double; begin Result := V + 273.15; end;
 function KToC(V: Double): Double; begin Result := V - 273.15; end;
 function RpmToRadS(V: Double): Double; begin Result := V * 2 * Pi / 60; end;
 function RadSToRpm(V: Double): Double; begin Result := V * 60 / (2 * Pi); end;
+
+function TryTorqueToNm(V: Double; const AUnit: string; out Nm: Double): Boolean;
+begin
+  { 1 N cm = 0.01 N m; 1 kgf cm = 9.80665 N * 0.01 m. }
+  Result := True;
+  if AUnit = 'N m' then Nm := V
+  else if AUnit = 'N cm' then Nm := V*0.01
+  else if AUnit = 'kgf cm' then Nm := V*0.0980665
+  else begin Nm := 0; Result := False; end;
+end;
 
 function Num(V: Double): string;
 var

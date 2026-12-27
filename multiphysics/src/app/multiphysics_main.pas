@@ -80,7 +80,7 @@ type
     AxisSketch: TPaintBox;
     AxisFrictionButton, AxisMotorExample: TSuiteButton;
     AxisLabels: array of record Key, Caption: string; LabelControl: TLabel; Step: TTestStep; end;
-    CbAxisTransmission: TComboBox;
+    CbAxisTransmission, CbAxisTorqueUnit: TComboBox;
     CkAxisLocked: TCheckBox;
     { campos das etapas que nao sao de pecas, gravados em "inputs" }
     FInputs: array of record Key: string; Control: TControl; Step: TTestStep; end;
@@ -1589,7 +1589,7 @@ begin
   Field(tsAxisLoad, 'axis_max_mm', 'Fim do curso (mm)', 9);
   Field(tsAxisLoad, 'axis_transmission_inertia', 'Inercia da transmissao (kg m2)', 10);
   Field(tsAxisMotor, 'axis_motor_inertia', 'Inercia do motor (kg m2)', 0);
-  Field(tsAxisMotor, 'axis_holding_nm', 'Torque parado (N m)', 1);
+  Field(tsAxisMotor, 'axis_holding_nm', 'Torque parado (unidade abaixo)', 1);
   Field(tsAxisMotor, 'axis_steps_turn', 'Passos por volta', 2);
   Field(tsAxisMotor, 'axis_no_load_mm_s', 'Velocidade sem torque (mm/s)', 3);
   Field(tsAxisMove, 'axis_microsteps', 'Micropassos por passo', 0);
@@ -1604,12 +1604,19 @@ begin
   Reg(tsAxisLoad, 'axis_locked', CkAxisLocked);
   AxisFrictionButton := Btn(S, 'Atrito de exemplo: 5 N (estimativa)',16,536,290,32,sikCopy,@AxisFrictionClick);
   S := Boxes[tsAxisMotor];
-  LabelField(tsAxisMotor, 'axis_curve', 'Curva: rpm; N m (uma linha por ponto)', 16,180,290,38);
+  LabelField(tsAxisMotor, 'axis_torque_unit', 'Unidade do torque (parado e curva)', 16,180,290,20);
+  CbAxisTorqueUnit := Combo(S,'',16,200,290);
+  CbAxisTorqueUnit.Name := 'axis_torque_unit';
+  CbAxisTorqueUnit.Items.Add('N m'); CbAxisTorqueUnit.Items.Add('N cm'); CbAxisTorqueUnit.Items.Add('kgf cm');
+  CbAxisTorqueUnit.ItemIndex := 0;
+  CbAxisTorqueUnit.OnChange := @AxisInputChange;
+  Reg(tsAxisMotor, 'axis_torque_unit', CbAxisTorqueUnit);
+  LabelField(tsAxisMotor, 'axis_curve', 'Curva: rpm; torque (uma linha por ponto)', 16,250,290,38);
   M := TMemo.Create(Self); M.Parent := S; M.Name := 'axis_curve';
-  M.SetBounds(16,220,290,140); M.ScrollBars := ssAutoVertical;
+  M.SetBounds(16,290,290,130); M.ScrollBars := ssAutoVertical;
   M.OnChange := @AxisInputChange; Reg(tsAxisMotor, 'axis_curve', M);
-  LabelField(tsAxisMotor, '', 'Sem curva, informe a velocidade sem torque. O resultado sera uma estimativa.', 16,370,290,60);
-  AxisMotorExample := Btn(S, 'Motor do exemplo (estimativa)',16,440,290,32,sikCopy,@AxisMotorExampleClick);
+  LabelField(tsAxisMotor, '', 'Sem curva, informe a velocidade sem torque. O resultado sera uma estimativa.', 16,430,290,60);
+  AxisMotorExample := Btn(S, 'Motor do exemplo (estimativa)',16,495,290,32,sikCopy,@AxisMotorExampleClick);
   LabelField(tsAxisMove, '', 'Micropasso aumenta a resolucao, nao a forca.', 16,250,290,50);
   LbAxisTime := Lbl(Boxes[tsAxisMove], '', 16,310,290,70);
   LbAxisTime.Name := 'VirtualAxisTime';
@@ -1766,7 +1773,7 @@ begin
     AxisReferenceInputs(L);
     for I := L.Count-1 downto 0 do
       if not (L.Names[I]='axis_motor_inertia') and not (L.Names[I]='axis_holding_nm') and
-        not (L.Names[I]='axis_steps_turn') and not (L.Names[I]='axis_no_load_mm_s') and not (L.Names[I]='axis_curve') then L.Delete(I);
+        not (L.Names[I]='axis_steps_turn') and not (L.Names[I]='axis_no_load_mm_s') and not (L.Names[I]='axis_curve') and not (L.Names[I]='axis_torque_unit') then L.Delete(I);
     ApplyInputs(L);
     AxisInputChange(nil);
   finally L.Free; end;
@@ -2073,6 +2080,7 @@ begin
       if C is TFloatSpinEdit then begin if TryStrToFloat(V, D, InvariantFS) then TFloatSpinEdit(C).Value := D; end
       else if C is TSpinEdit then TSpinEdit(C).Value := StrToIntDef(V, TSpinEdit(C).Value)
       else if C = CbAxisTransmission then CbAxisTransmission.ItemIndex := EnsureRange(StrToIntDef(V, -1), -1, 1)
+      else if C = CbAxisTorqueUnit then CbAxisTorqueUnit.ItemIndex := CbAxisTorqueUnit.Items.IndexOf(V)
       else if C is TComboBox then begin if TComboBox(C).Items.IndexOf(V) >= 0 then TComboBox(C).ItemIndex := TComboBox(C).Items.IndexOf(V); end
       else if C is TCheckBox then TCheckBox(C).Checked := V = '1'
       else if C is TMemo then TMemo(C).Text := StringReplace(V, '\n', LineEnding, [rfReplaceAll])

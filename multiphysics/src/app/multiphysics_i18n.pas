@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPHYSICS_I18N_TR: array[0..143] of TTrEntry = (
+  MULTIPHYSICS_I18N_TR: array[0..146] of TTrEntry = (
     (S: (
       'O que voce quer testar?',
       'What do you want to test?',
@@ -1885,6 +1885,45 @@ const
       'अनुकरण रद्द हो रहा है...',
       'シミュレーションを中止中…',
       'جارٍ إلغاء المحاكاة...'
+    )),
+    (S: (
+      'Torque parado (unidade abaixo)',
+      'Holding torque (unit below)',
+      'Par de retención (unidad abajo)',
+      'Coppia di mantenimento (unità sotto)',
+      'Couple de maintien (unité ci-dessous)',
+      'Haltemoment (Einheit unten)',
+      'Удерживающий момент (единица ниже)',
+      '保持扭矩（单位如下）',
+      'धारण बलाघूर्ण (इकाई नीचे)',
+      '保持トルク（単位は下）',
+      'عزم التثبيت (الوحدة أدناه)'
+    )),
+    (S: (
+      'Unidade do torque (parado e curva)',
+      'Torque unit (holding and curve)',
+      'Unidad de par (retención y curva)',
+      'Unità di coppia (mantenimento e curva)',
+      'Unité de couple (maintien et courbe)',
+      'Drehmomenteinheit (Halten und Kennlinie)',
+      'Единица момента (удержание и кривая)',
+      '扭矩单位（保持和曲线）',
+      'बलाघूर्ण इकाई (धारण और वक्र)',
+      'トルク単位（保持と曲線）',
+      'وحدة العزم (التثبيت والمنحنى)'
+    )),
+    (S: (
+      'Curva: rpm; torque (uma linha por ponto)',
+      'Curve: rpm; torque (one line per point)',
+      'Curva: rpm; par (una línea por punto)',
+      'Curva: rpm; coppia (una riga per punto)',
+      'Courbe : tr/min ; couple (une ligne par point)',
+      'Kennlinie: U/min; Drehmoment (eine Zeile pro Punkt)',
+      'Кривая: об/мин; момент (одна строка на точку)',
+      '曲线：rpm；扭矩（每点一行）',
+      'वक्र: rpm; बलाघूर्ण (प्रति बिंदु एक पंक्ति)',
+      '曲線：rpm；トルク（1点1行）',
+      'المنحنى: دورة/دقيقة؛ العزم (سطر لكل نقطة)'
     ))
   );
 

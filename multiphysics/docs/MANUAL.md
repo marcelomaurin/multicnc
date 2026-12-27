@@ -16,7 +16,7 @@ Os exemplos citados abaixo ficam em `documentation/models/multiphysics` na insta
 
 - **Cabeçalho:** nome do programa e, à direita, o selo do último resultado (análise e fidelidade).
 - **Ao abrir:** só **Novo teste** e **Abrir teste**.
-- **Novo teste:** escolha um dos 13 tipos, depois a data, a descrição e os arquivos usados. Alguns tipos trazem um exemplo pronto.
+- **Novo teste:** escolha um dos 14 tipos, depois a data, a descrição e os arquivos usados. Alguns tipos trazem um exemplo pronto.
 - **Lateral esquerda:** as etapas do teste escolhido, e só elas. Verde é etapa cumprida, azul cheio é a atual e branco ainda está preso por uma etapa anterior.
 - **Barra de cima:** Novo teste, Abrir, Salvar, Desfazer, Refazer e Relatório.
 - **Centro:** a vista 3D, a placa ou o gráfico, e o registro embaixo.
@@ -130,3 +130,15 @@ O CalculiX (ccx) é um solver FEM gratuito que serve de comparação. Ele não v
 ## 7. Conferência automática
 
 Os testes de console em `multiphysics/tests` (Central de Testes da suíte) conferem o FEM contra soluções analíticas (barra, viga, parede térmica, aleta, tensão térmica, frequências, massa efetiva), o contato colado, a importação da montagem, o projeto `.mphys`, o CalculiX (deck e leitor), circuitos, modelos de sistema, flutuação e o escoamento externo (`test_cfd`). Para rodar: `powershell -ExecutionPolicy Bypass -File multiphysics\tests\run_all.ps1`.
+
+## Eixo virtual (PF1)
+
+Escolha **Novo teste > Eixo virtual**. O exemplo pronto reproduz a conta de referência da ficha PF1; não são especificações de um motor comercial.
+
+1. **Dados:** identifique o teste e descreva os dados reais ou estimados.
+2. **Eixo e carga:** escolha fuso ou correia, informe dimensões, massa, inclinação, atrito e força de corte, rendimento, inércia e curso. O desenho é esquemático. O botão de atrito preenche 5 N apenas como exemplo didático, não como medição.
+3. **Motor:** informe o torque de retenção, inércia, passos por volta e curva de torque. Selecione N m, N cm ou kgf cm para o torque parado e todos os pontos da curva. Cole uma linha por ponto, no formato `rpm;torque`, começando a 0 rpm e com rotações crescentes. Sem curva, informe a velocidade de eixo sem torque; o programa usa uma reta, identificada como estimativa. O botão de exemplo apenas preenche os dados do caso da ficha.
+4. **Movimento:** posição inicial, destino, velocidade, aceleração, micropasso e intervalo temporal. A previsão de tempo é ideal (perfil triangular/trapezoidal), antes de eventuais perdas de passos.
+5. **Resultado:** a simulação ocorre em segundo plano, sem comunicação física. Cancelar descarta o resultado parcial; Simular repete. Os gráficos têm o mesmo eixo de tempo: posição real tracejada, posição comandada contínua, velocidade real média de 20 ms, torque pedido/disponível. O cursor inspeciona os três gráficos, e a linha vermelha indica a falha. A comparação em cinza é do ensaio anterior guardado na sessão. O relatório inclui posição real final, passos perdidos, duração e risco de queda. Quando o ensaio alternativo a metade da velocidade passa, é possível testá-lo com o botão.
+
+O modelo é **ESTIMATIVA**, não valida resistência ou segurança física: não modela corrente, ressonância, elasticidade, temperatura ou queda efetiva da carga. O eixo pode estolar e a posição real deixa de acompanhar o comando. Em movimento inclinado, não interprete a posição congelada como garantia de sustentação. Nenhum comando é transmitido à máquina.

@@ -1,0 +1,30 @@
+# PF1 — registro de implementação e validação (em andamento)
+
+Data: 27/12/2026. Não equivale a Aceita nem a Entregue final.
+
+## Envios
+
+- PF1(a): CHATGPT `77516ba`, correções `16bedc0`; MultiCNC `56eb6d7`. Núcleo determinístico com unidades SI, torque, pulsos, posição real/comandada, limites e risco de queda. Claude aceitou a parte (a).
+- PF1(b): MultiCNC `2d490b1`. Tipo virtual_axis e cinco etapas com .mphys. Claude aceitou (b), compilou e executou em Linux.
+- PF1(c): `364c175`, gráficos e sugestão simulada de metade da velocidade; `7a3ad0f`, correção da compilação (identificador local Caption); `79af741`, cinco ajustes de interface do Claude; CHATGPT `1e00285`, cancelamento cooperativo; MultiCNC `29d589b`, sincronização; `d68c895`, thread, cancelamento/repetição e testes.
+- Este envio acrescenta unidade de torque explícita, conversão centralizada para SI, testes de N cm/kgf cm, compatibilidade dos arquivos virtual_axis anteriores e documentação. Todas as novas frases possuem 11 colunas de tradução. Nenhum instalador ou equipamento foi acionado.
+
+## Evidências já lidas
+
+- Claude, PF1(b): 44/44 console, test_wizard_ui 311, test_board_ui 24, test_document_ui 17. Caso de referência: falha aos 0,0586 s, 39.315 passos perdidos. Captura: [b_resultado.png](capturas/b_resultado.png).
+- CI [52056251232](https://github.com/marcelomaurin/multicnc/actions/runs/52056251232): 44 PASS do MultiPhysics; quatro projetos Lazarus OK. Outros projetos tiveram falhas fora da PF1.
+- CI [52056596762](https://github.com/marcelomaurin/multicnc/actions/runs/52056596762), console job 160959743013: `PASS multiphysics/test_aimotionaxis PASS aimotionaxis: 2180 verificacoes`, `PASS multiphysics/test_virtual_axis_inputs PASS test_virtual_axis_inputs`, 44/44 do MultiPhysics. Job 160959743479 falhou ao compilar o gráfico por `Duplicate identifier "Caption"`, corrigido em 7a3ad0f; a correção ainda aguarda prova.
+- CI CHATGPT Samples Linux x64 52055453720 compilou a unidade aimotionaxis, mas falhou em aidisk.pas:142 (fpStatFS); guardas Linux/Windows 52055037811 falharam por samples não classificados, antes das regressões Pascal. Fora do escopo autorizado.
+
+## Validação pendente (não afirmar PASS)
+
+```sh
+python tools/verify_suite.py console multiphysics
+lazbuild --ws=gtk2 multiphysics/src/app/multiphysics.lpi
+lazbuild --ws=gtk2 multiphysics/tests/test_wizard_ui.lpi
+xvfb-run -a multiphysics/tests/test_wizard_ui --shots <pasta>
+```
+
+O ambiente deste agente não dispõe de FPC/Lazarus/Xvfb local. Os envios recentes e o teste de cancelamento/unidades precisam ser compilados e executados em CI e pelo Claude. Faltam capturas 1024x768, 1360x880 e 150%, verificação de usabilidade em onze idiomas e Windows. A fidelidade permanece ESTIMATIVA, antiga API e runtimes mantidos; não se promete ensaio físico, marca de motor ou unificação que altere resultado legado. O caso de metade da velocidade é calculado, não uma garantia universal; não há sugestão numérica se a alternativa não passar.
+
+Próxima tarefa somente após a validação da PF1: PF1.T.

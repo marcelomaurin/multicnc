@@ -60,3 +60,10 @@ MultiCNC continua sendo o unico dono da execucao fisica.
 
 ## Nao pertence aqui
 Controle de porta serial/protocolo, geracao de G-code, CAD de pecas e projeto de PCB.
+
+## Eixo virtual PF1
+
+- `virtual_axis`: cinco etapas; campos `axis_*` registrados via `Reg` e gravados no .mphys. `multiphysics_axis_input` exige entradas explícitas, converte mm/ms/graus/rpm e torque para SI. `axis_torque_unit` declara N m, N cm ou kgf cm; a chave histórica `axis_holding_nm` contém o valor digitado nessa unidade. Ausência da unidade no arquivo da primeira versão significa N m, preservando seu resultado. Curva usa a mesma unidade.
+- `aimotionaxis` é genérica, da biblioteca CHATGPT, com cópia idêntica no AIRobot. Não usa runtime físico; `RunMotionAxis` aceita callback opcional de cancelamento e retorna inválido/cancelado sem amostras parciais. Runtimes antigos foram preservados por orientação do Claude.
+- `TVirtualAxisChart`: tempo comum, escala por grandeza, curva real tracejada, comparação em cinza, velocidade real média causal de 20 ms baseada em deslocamento, não em velocidade comandada.
+- `TSolveThread.CreateAxis`: calcula ensaio e alternativa, verifica cancelamento, publica apenas na thread da janela após WaitFor. `test_aimotionaxis`, `test_virtual_axis_inputs` e `test_wizard_ui` cobrem contrato, caso calculado à mão, conversões e fluxo. Consulte a entrega para evidências atuais antes de declarar testes aprovados.
