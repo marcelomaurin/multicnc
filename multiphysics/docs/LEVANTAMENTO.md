@@ -1,0 +1,224 @@
+# PF0 — Levantamento do MultiPhysics (parcial, aguardando execução)
+
+Data: 27/12/2026. Agente: ChatGPT. Ramo: fila. Base de leitura imutável: `edb8784b6837794ec46194a8bdbf598191fadc3f`. Estado: **Fazendo / não entregue / não aceito**. Nenhuma alteração em código executável; nenhuma declaração de PASS. O inventário abaixo é análise estática da revisão publicada, não da cópia ainda não commitada do Windows.
+
+## 1. Compilação, testes e reprodutibilidade
+
+Ambiente remoto Linux, sem cópia local do repositório, FPC, Lazarus nem Xvfb. Consultas `command -v fpc`, `command -v lazbuild` e `command -v xvfb-run` não localizaram ferramentas. `git ls-remote https://github.com/marcelomaurin/multicnc.git refs/heads/fila` terminou com erro de verificação de certificado, sem checkout. Leitura de fonte realizada pelo conector autorizado GitHub no commit acima. Sem contornar TLS. Os comandos abaixo devem ser executados pelo Claude no ambiente de desenvolvimento disponível. Registrar sistema, FPC/Lazarus/WS, commit, status e diff, comandos exatos, saída integral e exit code. Não usar saídas históricas para aprovar a revisão atual.
+
+| Comando previsto na ficha | Resultado |
+| --- | --- |
+| `C:\lazarus\lazbuild.exe --cpu=x86_64 --os=win64 --ws=win32 multiphysics\src\app\multiphysics.lpi` | não executado |
+| `python tools/verify_suite.py console multiphysics` | não executado |
+| `bash tests/run_all.sh multiphysics` (Linux, raiz do repo; conferir existência do script) | não executado |
+| `lazbuild --ws=gtk2` e execução sob `xvfb-run` dos testes GUI conforme ficha | não executado |
+
+Foram inventariados 70 arquivos Pascal e 45 programas de teste. As frases PASS da tabela são literais encontradas nos fontes, **não logs produzidos**. Para testes com múltiplos checks, preservar as linhas individuais e a conclusão. A lista não substitui o inventário de testes feito pelo runner.
+
+| Teste | Execução | Literal PASS encontrado no fonte (não comprovado) |
+| --- | --- | --- |
+| `tests/test_actuator_scheduler.lpr` | Não executado | `'PASS actuator scheduler pos='` |
+| `tests/test_assembly_contact.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_avr.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_board.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_board_faults.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_board_ui.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_buoyancy.lpr` | Não executado | `'PASS buoyancy'` |
+| `tests/test_ccx.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_cfd.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_circuit_netlist.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_cnc_cycle.lpr` | Não executado | `'PASS CNC X=100mm, lost-step, limit and protection'` |
+| `tests/test_common_electronics.lpr` | Não executado | `'PASS common electronics'` |
+| `tests/test_degradation_faults.lpr` | Não executado | `'PASS degradation corrosion oxidation short circuit'` |
+| `tests/test_digital_power.lpr` | Não executado | `'PASS digital and power electronics'` |
+| `tests/test_document_ui.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_document_workflow.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_electromagnetics.lpr` | Não executado | `'PASS electromagnetics'` |
+| `tests/test_energy_chemistry.lpr` | Não executado | `'PASS energy and chemistry'` |
+| `tests/test_environment.lpr` | Não executado | `'PASS environment'` |
+| `tests/test_extended_models.lpr` | Não executado | `'PASS extended component models'` |
+| `tests/test_fem_benchmarks.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_geometry_mesh.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_graph_runtime.lpr` | Não executado | `'PASS graph runtime components='` |
+| `tests/test_hydro.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_integration_suite.lpr` | Não executado | `'PASS integrated CNC machine components='` |
+| `tests/test_machine_faults.lpr` | Não executado | `'PASS machine faults'` |
+| `tests/test_machine_xyz.lpr` | Não executado | `'PASS CNC XYZ + spindle'` |
+| `tests/test_materials.lpr` | Não executado | `'PASS expanded materials library'` |
+| `tests/test_mcu.lpr` | Não executado | `'PASS MCU peripherals and program'` |
+| `tests/test_mcu_graph.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_mcu_stepper.lpr` | Não executado | `'PASS ESP32 -> STEP/DIR = '` |
+| `tests/test_mechanics.lpr` | Não executado | `'PASS gravity traction friction motion'` |
+| `tests/test_mna.lpr` | Não executado | `'PASS MNA divider Vmid='` |
+| `tests/test_newton_ode.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_physical_devices.lpr` | Não executado | `'PASS physical devices'` |
+| `tests/test_project_analysis.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_rigidbody.lpr` | Não executado | `'PASS rigidbody 6DOF'` |
+| `tests/test_runtime.lpr` | Não executado | `'PASS coupled runtime t='` |
+| `tests/test_samples.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_scheduler.lpr` | Não executado | `'PASS scheduler V='` |
+| `tests/test_studies.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_system_models.lpr` | Não executado | Consultar saída de execução (não presumida) |
+| `tests/test_transient_nonlinear.lpr` | Não executado | `'PASS transient and nonlinear models'` |
+| `tests/test_unified_merge.lpr` | Não executado | `'PASS Assembly + electrical unified contract'` |
+| `tests/test_wizard_ui.lpr` | Não executado | Consultar saída de execução (não presumida) |
+
+## 2. Mapa das unidades
+
+Consumidores e testes indicam referência textual direta ao identificador da unidade nos arquivos .pas/.lpr lidos (comentários removidos); não garantem cobertura de cada método, nem ausência de consumidor fora do módulo. Prefixos omitidos nas duas últimas colunas: `multiphysics_` e `test_`. Linhas contam a quebra final. Unidades sem consumidor nem teste interno direto: marcar para triagem, **não remover**. O ponto de entrada `src/app/multiphysics.lpr` carrega main/i18n e contexto de tarefa da suíte.
+
+| Unidade | Linhas | Responsabilidade | Consumidores internos diretos | Testes com referência direta |
+| --- | ---: | --- | --- | --- |
+| `src/app/multiphysics_i18n.pas` | 777 | Tabela traduzida da interface | app/multiphysics.lpr | wizard_ui |
+| `src/app/multiphysics_main.pas` | 4581 | Janela principal, fluxo, documentos, execução e visualização | app/multiphysics.lpr | board_ui, document_ui, wizard_ui |
+| `src/ccx/multiphysics_ccx.pas` | 644 | Exportação e leitura do resultado CalculiX | main, analysis | ccx, document_workflow |
+| `src/core/multiphysics_board.pas` | 725 | Importação de placa e diagnóstico de rede | boardsim, boardstation | board, board_faults, board_ui, samples |
+| `src/core/multiphysics_energy_chemistry.pas` | 38 | Combustíveis, baterias e energia química | nenhum interno localizado | energy_chemistry, system_models |
+| `src/core/multiphysics_environment.pas` | 27 | Parâmetros de ambiente e presets | main, scenario, buoyancy | buoyancy, environment |
+| `src/core/multiphysics_history.pas` | 74 | Histórico de snapshots JSON | main | document_workflow |
+| `src/core/multiphysics_materials.pas` | 106 | Biblioteca e propriedades de materiais | main, assembly_import | assembly_contact, degradation_faults, materials, project_analysis, studies |
+| `src/core/multiphysics_project.pas` | 690 | Documento .mphys, geometria, cargas e parâmetros | main, analysis, assembly_import, coupling, solver | assembly_contact, document_ui, document_workflow, project_analysis, studies, system_models, wizard_ui |
+| `src/core/multiphysics_scenario.pas` | 17 | Tipo de cenário e nível de fidelidade | main, analysis | assembly_contact, project_analysis, studies |
+| `src/core/multiphysics_tests.pas` | 217 | Catálogo de 13 análises e etapas | main, wizard | board_ui, studies, wizard_ui |
+| `src/core/multiphysics_types.pas` | 44 | Tipos de material e física | main, energy_chemistry, environment, materials, project, tests, analysis, assembly_import, degradation, fatigue, coupling, solver | assembly_contact, degradation_faults, document_workflow, materials, project_analysis, studies, system_models, wizard_ui |
+| `src/core/multiphysics_units.pas` | 69 | Conversões SI e interface | main | project_analysis |
+| `src/dynamics/multiphysics_buoyancy.pas` | 14 | Empuxo de corpo rígido | main | buoyancy |
+| `src/dynamics/multiphysics_cfd.pas` | 1158 | CFD por Lattice Boltzmann D3Q19 | main | cfd |
+| `src/dynamics/multiphysics_hydro.pas` | 303 | Atmosfera, arrasto e estabilidade hidrostática | main | hydro, studies |
+| `src/dynamics/multiphysics_mechanics.pas` | 36 | Atrito e movimento linear | nenhum interno localizado | mechanics |
+| `src/dynamics/multiphysics_rigidbody.pas` | 17 | Estado de corpo rígido | main, buoyancy, mechanics | buoyancy, rigidbody |
+| `src/dynamics/multiphysics_vector.pas` | 15 | Vetores tridimensionais | main, ccx, project, buoyancy, cfd, hydro, mechanics, rigidbody, analysis, fem, sparse, assembly_import, geometry, stl, contact, mesh, view3d | assembly_contact, buoyancy, ccx, cfd, fem_benchmarks, geometry_mesh, hydro, mechanics, project_analysis, rigidbody, studies |
+| `src/examples/multiphysics_cnc_reference.pas` | 9 | Grafo de CNC de referência | nenhum interno localizado | integration_suite |
+| `src/examples/multiphysics_cnc_stepper.pas` | 9 | Grafo de CNC com motores de passo | nenhum interno localizado | nenhum direto localizado |
+| `src/fem/multiphysics_analysis.pas` | 553 | Orquestração da análise FEM | main | assembly_contact, project_analysis, studies |
+| `src/fem/multiphysics_fem.pas` | 1271 | Elementos TET4/TET10, térmica, modal | ccx, analysis | ccx, fem_benchmarks |
+| `src/fem/multiphysics_sparse.pas` | 1078 | Álgebra esparsa, Cholesky e PCG | main, ccx, analysis, fem | ccx, fem_benchmarks |
+| `src/geometry/multiphysics_assembly_import.pas` | 260 | Importa peças do MultiAssembly | main | assembly_contact, studies |
+| `src/geometry/multiphysics_geometry.pas` | 371 | Primitivas e transformações | main, project, cfd, hydro, analysis, fem, assembly_import, stl, contact, mesh, view3d | assembly_contact, ccx, cfd, fem_benchmarks, geometry_mesh, hydro, project_analysis, studies |
+| `src/geometry/multiphysics_stl.pas` | 157 | Superfície STL para inspeção | main | document_workflow |
+| `src/instruments/multiphysics_instruments.pas` | 15 | Instrumentação de snapshots | nenhum interno localizado | integration_suite, system_models |
+| `src/instruments/multiphysics_machine_instruments.pas` | 9 | Instrumentação do runtime CNC | nenhum interno localizado | nenhum direto localizado |
+| `src/mesh/multiphysics_contact.pas` | 390 | Contato colado por amarração | ccx, analysis, fem | assembly_contact, ccx |
+| `src/mesh/multiphysics_mesh.pas` | 1284 | Malhador tetraédrico e qualidade | main, ccx, cfd, hydro, analysis, fem, sparse, stl, contact, view3d | assembly_contact, ccx, cfd, document_workflow, fem_benchmarks, geometry_mesh, hydro, studies |
+| `src/runtime/multiphysics_avr.pas` | 1348 | Simulador de instruções ATmega328P | boardsim | avr, board, samples |
+| `src/runtime/multiphysics_axis_control.pas` | 17 | Comandos de eixo, limites e proteção | machine_runtime | cnc_cycle |
+| `src/runtime/multiphysics_boardsim.pas` | 706 | Integra AVR e circuito | boardstation | board, board_faults, board_ui, samples |
+| `src/runtime/multiphysics_circuit_models.pas` | 26 | Modelos elétricos reduzidos | nenhum interno localizado | extended_models |
+| `src/runtime/multiphysics_cnc_program.pas` | 370 | Parser e verificador G-code | main | studies |
+| `src/runtime/multiphysics_common_electronics.pas` | 33 | Modelos de componentes eletrônicos | nenhum interno localizado | common_electronics |
+| `src/runtime/multiphysics_component_library.pas` | 143 | Fábrica de componentes de grafo | cnc_reference, cnc_stepper, graph_runtime, unified_import | actuator_scheduler, mcu_graph, scheduler |
+| `src/runtime/multiphysics_components.pas` | 44 | Fonte, motor DC, carga, PID e térmica | main, faults, runtime | studies, system_models |
+| `src/runtime/multiphysics_degradation.pas` | 19 | Corrosão e degradação | main, fatigue | degradation_faults, studies |
+| `src/runtime/multiphysics_digital_power.pas` | 36 | Portas lógicas, temporizador e potência | nenhum interno localizado | digital_power, mcu_stepper, system_models |
+| `src/runtime/multiphysics_electrical_faults.pas` | 15 | Modela falhas elétricas | nenhum interno localizado | degradation_faults |
+| `src/runtime/multiphysics_electromagnetics.pas` | 34 | Campos magnéticos e bobinas | nenhum interno localizado | electromagnetics, system_models |
+| `src/runtime/multiphysics_fatigue.pas` | 182 | Vida útil, curva S-N e Miner | main | studies |
+| `src/runtime/multiphysics_faults.pas` | 11 | Injeção de falhas no runtime DC | nenhum interno localizado | nenhum direto localizado |
+| `src/runtime/multiphysics_graph.pas` | 70 | Grafo de componentes e conexões | main, cnc_reference, cnc_stepper, component_library, graph_runtime, machine_runtime, scheduler, unified_import | actuator_scheduler, graph_runtime, integration_suite, mcu_graph, scheduler, unified_merge |
+| `src/runtime/multiphysics_graph_runtime.pas` | 19 | Executa grafo no runtime DC | main | graph_runtime, integration_suite, mcu_graph |
+| `src/runtime/multiphysics_machine_faults.pas` | 80 | Injeta falhas no eixo CNC | main | machine_faults, system_models |
+| `src/runtime/multiphysics_machine_runtime.pas` | 316 | Runtime CNC com rampas e proteção | main, machine_instruments, machine_faults | machine_faults, machine_xyz, system_models |
+| `src/runtime/multiphysics_mcu.pas` | 31 | Perfis de microcontrolador virtual | mcu_program | mcu, mcu_graph, mcu_stepper |
+| `src/runtime/multiphysics_mcu_program.pas` | 147 | Sequência de instruções/eventos de MCU | nenhum interno localizado | mcu, mcu_graph |
+| `src/runtime/multiphysics_motion_models.pas` | 28 | Motor de passo por pulso, servo, BLDC e transmissão | scheduler | extended_models |
+| `src/runtime/multiphysics_physical_devices.pas` | 31 | Atuadores e motores reduzidos | nenhum interno localizado | physical_devices |
+| `src/runtime/multiphysics_runtime.pas` | 25 | Simulação de motor e controle | main, graph_runtime | runtime, studies, system_models |
+| `src/runtime/multiphysics_runtime_types.pas` | 13 | Relógio e snapshots eletromecânicos | main, instruments, components, faults, graph_runtime, runtime, scheduler, coupling | actuator_scheduler, graph_runtime, integration_suite, runtime, scheduler, studies, system_models |
+| `src/runtime/multiphysics_scheduler.pas` | 29 | Agendador de fases do grafo | nenhum interno localizado | actuator_scheduler, scheduler |
+| `src/runtime/multiphysics_stepper_physics.pas` | 10 | Contagem de passos e perda por torque | machine_runtime | cnc_cycle |
+| `src/runtime/multiphysics_unified_import.pas` | 35 | Conversão de componentes de montagem em grafo | nenhum interno localizado | unified_merge |
+| `src/solver/multiphysics_circuit_newton.pas` | 877 | MNA não linear e Newton global | boardsim, netlist | board, newton_ode |
+| `src/solver/multiphysics_coupling.pas` | 86 | Acoplamento runtime para FEM | main | integration_suite, system_models |
+| `src/solver/multiphysics_mna.pas` | 78 | MNA linear DC | scheduler | mna, system_models, transient_nonlinear |
+| `src/solver/multiphysics_netlist.pas` | 550 | Parser netlist e estudos de circuito | main | circuit_netlist |
+| `src/solver/multiphysics_nonlinear.pas` | 15 | Newton isolado para diodo e MOSFET | nenhum interno localizado | transient_nonlinear |
+| `src/solver/multiphysics_ode.pas` | 193 | Integradores RK4 e Dormand-Prince | nenhum interno localizado | newton_ode |
+| `src/solver/multiphysics_solver.pas` | 18 | Interface de solver alternativo | nenhum interno localizado | nenhum direto localizado |
+| `src/testing/multiphysics_check.pas` | 64 | Asserções e encerramento dos testes | nenhum interno localizado | assembly_contact, avr, board, board_faults, board_ui, ccx, cfd, circuit_netlist, document_ui, document_workflow, fem_benchmarks, geometry_mesh, hydro, mcu_graph, project_analysis, samples, studies, system_models, wizard_ui |
+| `src/ui/multiphysics_boardstation.pas` | 1054 | Interface de bancada de placa | main | board_ui |
+| `src/ui/multiphysics_chart.pas` | 249 | Gráfico de séries temporais | main | nenhum direto localizado |
+| `src/ui/multiphysics_view3d.pas` | 922 | Visualização de malha e resultados | main | nenhum direto localizado |
+| `src/ui/multiphysics_wizard.pas` | 462 | Assistente Novo teste | main | wizard_ui |
+
+## 3. Cálculos repetidos: comportamento atual e recomendação preliminar
+
+| Caminho | Modelo | Critério legado |
+| --- | --- | --- |
+| runtime/multiphysics_stepper_physics.pas, ExecuteSteps | Passo discreto, capacidade constante | Capacidade RunningTorque; se <=0 usa HoldingTorque. Carga absoluta acima da capacidade perde todo o lote. |
+| runtime/multiphysics_motion_models.pas, StepperPulse | Cinemática ideal de pulso, ângulo em radianos | Incremento direção × 2π/(passos por volta × max(1,micropassos)); MaxTorque e Inertia não entram na decisão. |
+| runtime/multiphysics_machine_runtime.pas, AvailableTorque e StepAxis | Rampa temporal e curva linear | T = Tbase × max(0,1−abs(v)/v0), carga fixa. Ao estolar zera velocidade e acumulador, mas tenta de novo. |
+| runtime/multiphysics_cnc_program.pas, MoveTo | Avaliação por segmento de G-code | Curva linear em mm/min; carga + torque de aceleração constantes, verificação com velocidade do trecho. Ponto final é nominal, mesmo quando perde passos. |
+
+Comparação por substituição algébrica manual (não executada nos modelos Pascal): motor 1,2 N·m, 80 passos/mm, fuso 10 mm/volta, 200 passos/volta, micropasso 4, v0=100 mm/s, v=75 mm/s, carga 0,5 N·m, 10 passos pedidos. ExecuteSteps conserva 1,2 N·m e aceita 10 (0,125 mm). StepperPulse acumula 10×2π/800 = 0,0785398 rad (0,125 mm no fuso), sem considerar carga. AvailableTorque = 0,3 N·m e StepAxis rejeita lote de 10, se é esse o lote produzido pela rampa. MoveTo com 4500 mm/min e v0=6000 mm/min, AccelTorque=0, encontra 0,3 N·m, emite ciLostSteps, mas segue para o alvo nominal. Confirmar esta comparação com execução real; não usar o número como baseline homologado.
+
+O perfil legado também aparece em axis_control.StepDemand (velocidade constante, arredonda e força pelo menos um passo), machine_runtime.StepAxis (rampa e resto fracionário) e cnc_program.MoveTo (tempo estimado por trecho, sem série real). Conservar a semântica através de adaptadores de compatibilidade e usar um núcleo genérico único para o tipo novo; não trocar silenciosamente o significado de RunningTorque=0 nem a política de estol. O modelo PF1 exige estol persistente até novo comando; oferecer tal semântica apenas ao modelo novo até que equivalência legada seja demonstrada.
+
+Outras duplicações relevantes: history.TPhysicsHistory vs CHATGPT.TAIUndoHistory (fotos antes/depois e pilhas diferentes); MNA linear simplificada vs MNA global não linear; motor DC reduzido vs BLDC e dispositivos rotativos (não são modelos intercambiáveis). Auditoria quantitativa por execução fica pendente. Não recomendar apagar solvers simplesmente por semelhança.
+
+## 4. Biblioteca CHATGPT (cópia vendorizada, não alterada)
+
+- `third_party/chatgpt/AIProjectCore/aiundohistory.pas`: snapshots, transações aninhadas, suspensão e redo. Reutilização futura exige adaptador e prova de Undo/Redo, estado modificado e restauração de JSON; risco de perder semântica de snapshots atuais.
+- `AIProjectCore/aijsonutils.pas`: leitura tipada, preservação de campos desconhecidos e gravação atômica; candidato PF4 com testes de versão, erros e preservação de .mphys.
+- `AIRobot/airobot_model.pas`: modelo serial, juntas revolutas/prismáticas, limites e cinemática direta, perfil JSON. Usa mm e graus, enquanto núcleo MultiPhysics usa SI; conversão explícita na fronteira.
+- `AIRobot/airobot_kinematics.pas`: inversa LM com tolerâncias e limites; não substitui dinâmica, torque, singularidade e colisão.
+- `AIRobot/airobot_safety.pas`: valida limites e velocidade de comando; não é simulador de colisão nem certificação de segurança. Não invocar driver físico.
+- `AIUnified/aicapabilities.pas` e AIUnified: registro de capacidades e adaptadores de IA; PF6 depende de contrato de operações reais, não apenas chat.
+- Nenhuma unidade Pascal com nome de motor de passo, movimento, trajetória, timeline ou chart foi localizada na árvore de `third_party` desta revisão. Isso não comprova que a biblioteca externa CHATGPT-robotica esteja sem a funcionalidade. Antes de PF1, verificar o ramo `feat/multiarm-robotica` da biblioteca original designada e criar lá o núcleo genérico e testes se realmente faltar; copiar versão idêntica. Não editar o CHATGPT principal.
+
+## 5. Rastreabilidade da PF1
+
+| Requisito | Estado estático | Evidência / lacuna |
+| --- | --- | --- |
+| Massa, inclinação, atrito, carga de corte | Falta | TAxisRuntime só recebe LoadTorque fixo; sem cálculo F=m·a+... |
+| Fuso | Parcial | ScrewLinearPosition usa passo em mm; falta cálculo de torque e rendimento integrado ao eixo |
+| Correia | Falta | Não identificada no runtime de eixo |
+| Inércia motor/fuso | Parcial | Campo no TStepperModel não usado no pulso; falta torque inercial no eixo |
+| Curva torque × velocidade | Parcial | AvailableTorque e MoveTo implementam reta, sem tabela medida, sem interpolação da falha |
+| Micropasso | Parcial | StepperPulse usa resolução; TAxisRuntime recebe StepsPerMM pronto |
+| Perfil triangular/trapezoidal | Parcial | StepAxis e MoveTo; não há modelo genérico comum |
+| Limites | Existe no legado | UpdateLimits limita posição e indica extremos; prova de contagem e choque pendente |
+| Homing | Existe no legado | HomeAxis busca AtMin com limite de tempo; sensor preso pode zerar incorretamente, comportamento explícito |
+| Perda de passos / estol | Parcial | ExecuteSteps lote inteiro; StepAxis tenta retomar; PF1 exige latch até novo comando |
+| Eixo vertical parado | Falta | StepAxis verifica torque apenas se Demand <> 0 |
+| Registro temporal | Parcial | relógio TMachineRuntime e gráficos do módulo; sem evento de falha interpolado e sem séries completas de eixo ideal × real |
+| Estimativa / engenharia / validado | Parcial | TFidelityLevel e classificação já existem; garantir propagação no novo modelo |
+| Tela de tipo Eixo virtual e ajuda | Falta | TTestKind tem 13 tipos, não inclui Eixo virtual |
+| Exemplo numérico de PF1 | Falta execução | A ficha contém resultado analítico; precisa de teste próprio em Pascal |
+
+Testes legados relevantes (o que conferem no fonte):
+- test_cnc_cycle: X=100 mm ±0,02; sem perdas no movimento normal; carga 2 >1,2 rejeita lote; limite e sobrecorrente/sobretemperatura.
+- test_machine_xyz: posição final XYZ ±0,05 mm e spindle >11000 rpm; não verifica sincronismo de trajetória nem estol persistente.
+- test_machine_faults: eixo travado causa alguma perda, circuito aberto desabilita comando, fim de curso preso sinaliza mínimo.
+- test_extended_models: pulso aumenta ângulo, fuso de 5 mm gera 5 mm por volta; não verifica torque de passo.
+- test_actuator_scheduler: posição positiva e 100 passos do relógio; não verifica resposta física nem unidade da série.
+- test_studies: G-code, limites, arcos, conversão polegadas, comando não suportado, falha por eixo travado e torque insuficiente; não prova parada do eixo após o ponto de falha.
+Não foi localizado teste direto nesses casos para estol persistente até novo comando; preservar a política legada independentemente de o teste só verificar resultado final.
+
+## 6. Telas — aguardando captura
+
+Tipos existentes, conforme `core/multiphysics_tests.pas`: Resistência de peça, Montagem com contatos, Térmica, Termomecânica, Vibração modal, Fadiga e corrosão, Escoamento 3D, Arrasto e empuxo, Flutuação, Motor e controle, Máquina CNC, Placa eletrônica, Circuito (netlist). Não foram capturados nem inspecionados visualmente. A presença de textos literais sem acento na fonte não demonstra texto incorreto em tela traduzida. Capturar todos os 13 nas medidas e escalas da ficha; conferir cortes, acentos, conclusão e estados de espera. Não criar imagens fictícias em substituição.
+
+## 7. Esperas e riscos a reproduzir
+
+Pontos crHourGlass no `src/app/multiphysics_main.pas` na base: 2282 importação de montagem; 3205 MeshOnly; 3346 SolveSync (caminho de captura síncrona, não necessariamente ação interativa); 3803 MeshOnly na preparação CFD; 3854 CFD.Run quando Sync=True. Solver FEM e execução CFD possuem TSolveThread (3303 e 3866), mas a malha preparatória CFD ainda é síncrona. Tempos reais não medidos. Medir numa máquina identificada, distinguir caminhos de captura dos caminhos interativos e registrar volume/tamanho de entrada e duração; não declarar cinco bloqueios interativos sem reproduzir.
+
+| Gravidade preliminar | Risco observado por leitura (não reproduzido) | Recomendação |
+| --- | --- | --- |
+| Alta | machine_runtime.StepAxis divide por StepsPerMM mesmo quando não >0; parâmetro inválido deve ser recusado | testar resolução nula e negativa |
+| Alta | machine_runtime.StepAxis reinicia após estol; PF1 precisa de política distinta | preservar comportamento legado, teste de estol latched |
+| Alta | machine_runtime.StepAxis conta passos antes de UpdateLimits limitar posição | testar consistência posição real/pulsos junto do fim de curso |
+| Alta | cnc_program.MoveTo continua gravando posição nominal após ciLostSteps | PF2 separar comandado e real |
+| Alta | scheduler.ActuatorPhase calcula velocidade com 2π/StepsPerRev, ignorando micropasso, e MechanicalPhase pode misturar rad/s com posição em mm após fuso | reproduzir com parâmetros conhecidos; não corrigir na PF0 |
+| Média | scheduler.Reset não reinicializa explicitamente todos os campos internos do relógio/atuadores | reproduzir repetibilidade após Reset |
+| Média | StepDemand força um passo em cada iteração sem fração acumulada | testar velocidades menores que um passo por dt |
+| Média | curva linear de torque sem proveniência e parâmetros com defaults | manter ESTIMATIVA e entrada explícita no tipo novo |
+| Média | Histórico duplicado com semânticas diferentes | teste de equivalência antes de migração |
+
+## 8. Pendências para concluir PF0
+
+1. Responder D1 em AGENTS.md e obter execução real dos testes e compilação.
+2. Medir as contas repetidas lado a lado com entrada idêntica; complementar comparação estática.
+3. Capturar 13 tipos e medir tempos, revisar defeitos visualmente.
+4. Atualizar o relatório com logs e evidência, gerar ENTREGA.md da PF0 e aguardar revisão **Aceita** do Claude. A PF1 não foi iniciada.
+
+Nenhum firmware, máquina, laser ou porta serial foi acionado. Nenhum arquivo Pascal foi alterado. O levantamento é parcial por impedimento de ambiente, e não substitui a auditoria executável requerida.
