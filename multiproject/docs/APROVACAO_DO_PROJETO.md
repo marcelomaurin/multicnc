@@ -42,7 +42,7 @@ As fichas de cada tarefa são outra coisa ([DOCUMENTACAO_DAS_TAREFAS.md](DOCUMEN
 
 **1. O desenvolvedor avisa.** Ele diz ao analista: "o aprovador aprovou o projeto". O analista pergunta o que faltar (quem aprovou, quando, qual versão, por onde) e registra como **aprovação informada pelo desenvolvedor**, com o comprovante, se houver.
 
-**2. O aprovador entra no sistema.** Ele se identifica, lê a documentação e aprova, recusa ou comenta. Fica registrada como **aprovação feita pelo aprovador**.
+**2. O aprovador entra no sistema.** No MultiProject instalado no computador dele, ele se identifica, lê a documentação e aprova, recusa ou comenta. Fica registrada como **aprovação feita pelo aprovador**.
 
 As duas liberam o projeto, se os parâmetros aceitarem as duas. O registro nunca apresenta a primeira como se fosse a segunda.
 
@@ -85,6 +85,8 @@ Aprova-se uma versão exata da documentação. Se ela mudar, a aprovação anter
 
 A AP3 depende de identificar a pessoa de verdade. O banco PostgreSQL já guarda projetos, mas o programa ainda não tem cadastro nem entrada de usuários; digitar um nome não prova quem é.
 
-## A decidir com o usuário
+## Por onde o aprovador entra (decidido em 27/12/2026)
 
-- Por onde o aprovador entra no sistema: pelo próprio MultiProject ligado ao banco, ou por uma página na internet.
+**O MultiProject é um programa instalado no computador, não uma aplicação web.** O aprovador usa o próprio MultiProject no computador dele, ligado ao mesmo banco PostgreSQL. Não haverá página na internet.
+
+Quem não tem o programa, ou trabalha com o projeto em arquivo, sem banco, recebe a documentação em arquivo; nesse caso vale a aprovação informada pelo desenvolvedor.

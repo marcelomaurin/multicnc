@@ -516,7 +516,7 @@ Pendências da fase 7 (levantadas em 26/10):
 - `Gerar com IA` usa `TAIUnifiedLLM` original da biblioteca CHATGPT, com configuração de usuário e confirmação antes de transmitir objetivo e metadados. Configuração opcional via `MULTIPROJECT_AI_CONFIG` ou configuração de aplicativo da biblioteca. Sem configuração, permite indicar o endpoint/modelo de llama.cpp. Nenhum conteúdo de anexo é enviado.
 - Contrato genérico `aiplancontract` desenvolvido na biblioteca CHATGPT, branch `feature/aiplancontract`, commit `07e8211e905f1d20284b923efae724e40df481f0`, sincronizado na pasta de terceiros. Adaptador específico valida tipos, dados obrigatórios, duração, hierarquia e vínculos em cópia transacional; as tarefas válidas são sugeridas, nunca executadas. Fabricação direta fica com as regras de liberação; material/recursos aparecem como especificações propostas nesta entrega, ainda não são atribuídos automaticamente.
 - Testes de console incluem plano válido, ciclo recusado sem alteração e desfazer. Integração real com modelos locais/remotos e validação de CI ainda pendentes.
-- Próximas etapas: atribuição de recursos/materiais pela IA, múltiplos projetos, painel de disponibilidade, telemetria, linhas de base e relatórios, API e interface web.
+- Próximas etapas: atribuição de recursos/materiais pela IA, múltiplos projetos, painel de disponibilidade, telemetria, linhas de base e relatórios. (A interface web prevista aqui foi descartada em 27/12/2026: o MultiProject é um programa instalado.)
 
 ### Correções de CI posteriores (19/12/2026)
 - Corrigido identificador local da geração IA em conflito com TComponent.Loaded e compatibilidade do provedor com versões do framework.
