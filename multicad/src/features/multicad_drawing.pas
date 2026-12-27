@@ -19,17 +19,27 @@ unit multicad_drawing;
 
 interface
 
-uses Classes, SysUtils, Math, multicad_types, multicad_mesh;
+uses Classes, SysUtils, Math, multicad_types, multicad_mesh, multicad_sheet;
 
 type
   TCadDrawLine = record
     X1, Y1, X2, Y2: Double;     { mm na folha }
     Layer: string;              { VISIVEL, COTA, FOLHA }
+    ViewId: Integer;            { 0 = folha/carimbo; >0 = id da vista }
   end;
 
   TCadDrawText = record
     X, Y, H, Angle: Double;     { mm; Angle em graus }
     Text, Layer: string;
+    ViewId: Integer;
+  end;
+
+  TCadViewBounds = record
+    ViewId: Integer;
+    Kind: TCadDrawViewKind;
+    MinX, MinY, MaxX, MaxY: Double; { mm na folha }
+    CenterX, CenterY: Double;
+    Valid: Boolean;
   end;
 
   TCadDrawingInfo = record
@@ -41,27 +51,40 @@ type
   public
     Lines: array of TCadDrawLine;
     Texts: array of TCadDrawText;
+    ViewBounds: array of TCadViewBounds;
     Width, Height: Double;      { folha em mm }
     Scale: Double;              { 1 = 1:1; 0,5 = 1:2 }
     ScaleText: string;
     SizeX, SizeY, SizeZ: Double;{ dimensoes gerais da peca (mm) }
-    procedure AddLine(X1, Y1, X2, Y2: Double; const ALayer: string);
-    procedure AddText(X, Y, H: Double; const S, ALayer: string; AAngle: Double = 0);
+    FitsSheet: Boolean;
+    SuggestedScale: Double;
+    SuggestedSize: TCadSheetSize;
+    procedure AddLine(X1, Y1, X2, Y2: Double; const ALayer: string; AViewId: Integer = 0);
+    procedure AddText(X, Y, H: Double; const S, ALayer: string; AAngle: Double = 0; AViewId: Integer = 0);
+    function FindViewBounds(AViewId: Integer; out B: TCadViewBounds): Boolean;
+    function HitTestView(SheetX, SheetY: Double): Integer;
     function SaveDXF(const AFileName: string; out AError: string): Boolean;
     function SaveSVG(const AFileName: string; out AError: string): Boolean;
   end;
 
 { Monta o desenho das malhas (corpos) da peca. }
-function CadMakeDrawing(const Meshes: array of TCadMesh; const Info: TCadDrawingInfo): TCadDrawing;
+function CadMakeDrawing(const Meshes: array of TCadMesh; const Info: TCadDrawingInfo): TCadDrawing; overload;
+function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet): TCadDrawing; overload;
+function CadInitDefaultSheet(const Meshes: array of TCadMesh; Sheet: TCadSheet;
+  const Title, Material: string): Boolean;
 
 implementation
 
 type
-  TView = (vFront, vTop, vLeft, vIso);
+  TView = TCadDrawViewKind;
   TSeg = record A, B: TCadVec2; end;
   TSegs = array of TSeg;
 
 const
+  vFront = dvkFront;
+  vTop = dvkTop;
+  vLeft = dvkLeft;
+  vIso = dvkIso;
   FEATURE_ANGLE = 20;   { graus entre triangulos de faces diferentes para virar aresta }
 
 function Proj(V: TView; const P: TCadVec3): TCadVec2;
@@ -69,9 +92,12 @@ const
   C30 = 0.8660254037844386;
 begin
   case V of
-    vFront: Result := V2(P.X, P.Y);
-    vTop: Result := V2(P.X, -P.Z);
-    vLeft: Result := V2(P.Z, P.Y);
+    dvkFront: Result := V2(P.X, P.Y);
+    dvkTop: Result := V2(P.X, -P.Z);
+    dvkBottom: Result := V2(P.X, P.Z);
+    dvkLeft: Result := V2(P.Z, P.Y);
+    dvkRight: Result := V2(-P.Z, P.Y);
+    dvkBack: Result := V2(-P.X, P.Y);
   else
     { isometrica: x para a direita-baixo, z para a esquerda-baixo, y para cima }
     Result := V2((P.X - P.Z) * C30, P.Y + (P.X + P.Z) * 0.5);
@@ -81,9 +107,12 @@ end;
 function ViewDir(V: TView): TCadVec3;
 begin
   case V of
-    vFront: Result := V3(0, 0, 1);
-    vTop: Result := V3(0, 1, 0);
-    vLeft: Result := V3(-1, 0, 0);
+    dvkFront: Result := V3(0, 0, 1);
+    dvkTop: Result := V3(0, 1, 0);
+    dvkBottom: Result := V3(0, -1, 0);
+    dvkLeft: Result := V3(-1, 0, 0);
+    dvkRight: Result := V3(1, 0, 0);
+    dvkBack: Result := V3(0, 0, -1);
   else
     Result := VNorm(V3(1, 1, 1));
   end;
@@ -199,19 +228,45 @@ end;
 
 { ---------------- TCadDrawing ---------------- }
 
-procedure TCadDrawing.AddLine(X1, Y1, X2, Y2: Double; const ALayer: string);
+procedure TCadDrawing.AddLine(X1, Y1, X2, Y2: Double; const ALayer: string; AViewId: Integer);
 begin
   SetLength(Lines, Length(Lines) + 1);
   Lines[High(Lines)].X1 := X1; Lines[High(Lines)].Y1 := Y1;
   Lines[High(Lines)].X2 := X2; Lines[High(Lines)].Y2 := Y2;
   Lines[High(Lines)].Layer := ALayer;
+  Lines[High(Lines)].ViewId := AViewId;
 end;
 
-procedure TCadDrawing.AddText(X, Y, H: Double; const S, ALayer: string; AAngle: Double);
+procedure TCadDrawing.AddText(X, Y, H: Double; const S, ALayer: string; AAngle: Double; AViewId: Integer);
 begin
   SetLength(Texts, Length(Texts) + 1);
   Texts[High(Texts)].X := X; Texts[High(Texts)].Y := Y; Texts[High(Texts)].H := H;
   Texts[High(Texts)].Text := S; Texts[High(Texts)].Layer := ALayer; Texts[High(Texts)].Angle := AAngle;
+  Texts[High(Texts)].ViewId := AViewId;
+end;
+
+function TCadDrawing.FindViewBounds(AViewId: Integer; out B: TCadViewBounds): Boolean;
+var I: Integer;
+begin
+  for I := 0 to High(ViewBounds) do
+    if ViewBounds[I].ViewId = AViewId then
+    begin
+      B := ViewBounds[I];
+      Exit(True);
+    end;
+  B := Default(TCadViewBounds);
+  Result := False;
+end;
+
+function TCadDrawing.HitTestView(SheetX, SheetY: Double): Integer;
+var I: Integer;
+begin
+  for I := High(ViewBounds) downto 0 do
+    if ViewBounds[I].Valid and
+       (SheetX >= ViewBounds[I].MinX - 4) and (SheetX <= ViewBounds[I].MaxX + 4) and
+       (SheetY >= ViewBounds[I].MinY - 8) and (SheetY <= ViewBounds[I].MaxY + 4) then
+      Exit(ViewBounds[I].ViewId);
+  Result := 0;
 end;
 
 function F6(V: Double): string;
@@ -368,7 +423,7 @@ begin
   if Info.SheetA3 then begin Result.Width := 420; Result.Height := 297; end
   else begin Result.Width := 297; Result.Height := 210; end;
   Box := BoxEmpty;
-  for V := Low(TView) to High(TView) do
+  for V in [vFront, vTop, vLeft, vIso] do
   begin
     S[V] := nil; N[V] := 0;
     for I := 0 to High(Meshes) do
@@ -398,6 +453,9 @@ begin
   Sc := SCALES[Si];
   Result.Scale := Sc;
   Result.ScaleText := SCALE_TXT[Si];
+  Result.FitsSheet := True;
+  Result.SuggestedScale := Sc;
+  if Info.SheetA3 then Result.SuggestedSize := ssA3 else Result.SuggestedSize := ssA4;
   { posicoes (1o diedro): frontal em cima a esquerda, superior abaixo, lateral esquerda a direita }
   X0 := MARGIN + GAP;
   Y0 := MARGIN + TB_H + GAP;
@@ -409,7 +467,7 @@ begin
   Ix := Ox[vLeft] + (MaxX[vLeft] - MinX[vLeft]) * Sc + GAP;
   Iy := Y0;
   Ox[vIso] := Ix; Oy[vIso] := Iy;
-  for V := Low(TView) to High(TView) do DrawView(V);
+  for V in [vFront, vTop, vLeft, vIso] do DrawView(V);
   HDim(vFront, Result.SizeX, False);
   VDim(vFront, Result.SizeY);
   VDim(vTop, Result.SizeZ);
@@ -437,5 +495,224 @@ begin
   if Info.Author <> '' then
     Result.AddText(Tx + 2, Ty + TB_H / 2 + 2, 2.5, Info.Author, 'FOLHA');
 end;
+
+function CadInitDefaultSheet(const Meshes: array of TCadMesh; Sheet: TCadSheet;
+  const Title, Material: string): Boolean;
+const
+  MARGIN = 10;
+  TB_H = 28;
+  GAP = 25;
+var
+  S: array[dvkFront..dvkIso] of TSegs;
+  N: array[dvkFront..dvkIso] of Integer;
+  MinX, MinY, MaxX, MaxY: array[dvkFront..dvkIso] of Double;
+  V: TCadDrawViewKind;
+  I: Integer;
+  Sz: TCadSheetSize;
+  W, H, AreaW, AreaH, NeedW, NeedH, Sc: Double;
+  FW, FH, TW, TH, LW, LH, IW, IH: Double;
+  X0, Y0, Fx, Fy, Lx, Ix, Iy: Double;
+  VF: TCadSheetView;
+  Found: Boolean;
+begin
+  Result := False;
+  if Sheet = nil then Exit;
+  for V := Low(TCadDrawViewKind) to High(TCadDrawViewKind) do
+  begin
+    S[V] := nil; N[V] := 0;
+  end;
+  for V in [dvkFront, dvkTop, dvkLeft, dvkIso] do
+  begin
+    for I := 0 to High(Meshes) do
+      if Meshes[I] <> nil then MeshSegments(Meshes[I], V, S[V], N[V]);
+    Bounds(S[V], N[V], MinX[V], MinY[V], MaxX[V], MaxY[V]);
+  end;
+  if (N[dvkFront] = 0) and (N[dvkTop] = 0) and (N[dvkLeft] = 0) and (N[dvkIso] = 0) then Exit;
+  FW := MaxX[dvkFront] - MinX[dvkFront]; FH := MaxY[dvkFront] - MinY[dvkFront];
+  TW := MaxX[dvkTop] - MinX[dvkTop]; TH := MaxY[dvkTop] - MinY[dvkTop];
+  LW := MaxX[dvkLeft] - MinX[dvkLeft]; LH := MaxY[dvkLeft] - MinY[dvkLeft];
+  IW := MaxX[dvkIso] - MinX[dvkIso]; IH := MaxY[dvkIso] - MinY[dvkIso];
+  NeedW := FW + LW + IW;
+  NeedH := Max(FH + TH, IH);
+  Sheet.ClearViews;
+  Sheet.Size := ssA4;
+  Sheet.Orient := soLandscape;
+  Sheet.Diedro := drFirst;
+  Sheet.AutoScale := True;
+  Sheet.Scale := CAD_STD_SCALES[High(CAD_STD_SCALES)];
+  Found := False;
+  for Sz := ssA4 to ssA0 do
+  begin
+    Sheet.Size := Sz;
+    Sheet.PaperSizeMM(W, H);
+    AreaW := W - 2 * MARGIN - 2 * GAP;
+    AreaH := H - 2 * MARGIN - TB_H - 2 * GAP;
+    for I := 0 to High(CAD_STD_SCALES) do
+      if (NeedW * CAD_STD_SCALES[I] <= AreaW) and (NeedH * CAD_STD_SCALES[I] <= AreaH) then
+      begin
+        Sheet.Scale := CAD_STD_SCALES[I];
+        Found := True;
+        Break;
+      end;
+    if Found then Break;
+  end;
+  Sc := Sheet.Scale;
+  Sheet.TitleBlock.Title := Title;
+  Sheet.TitleBlock.Material := Material;
+  X0 := MARGIN + GAP;
+  Y0 := MARGIN + TB_H + GAP;
+  Fx := X0 + FW * Sc * 0.5;
+  Fy := Y0 + TH * Sc + GAP + FH * Sc * 0.5;
+  Lx := X0 + FW * Sc + GAP + LW * Sc * 0.5;
+  Ix := Lx + LW * Sc * 0.5 + GAP + IW * Sc * 0.5;
+  Iy := Y0 + IH * Sc * 0.5;
+  VF := Sheet.AddView(dvkFront, Fx, Fy, 0);
+  Sheet.AddView(dvkTop, Fx, Y0 + TH * Sc * 0.5, VF.Id);
+  Sheet.AddView(dvkLeft, Lx, Fy, VF.Id);
+  Sheet.AddView(dvkIso, Ix, Iy, 0);
+  Result := True;
+end;
+
+function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet): TCadDrawing;
+const
+  MARGIN = 10;
+  TB_H = 28;
+var
+  S: array[TCadDrawViewKind] of TSegs;
+  N: array[TCadDrawViewKind] of Integer;
+  MinX, MinY, MaxX, MaxY: array[TCadDrawViewKind] of Double;
+  VKind: TCadDrawViewKind;
+  Box: TCadBox3;
+  I, K, VI: Integer;
+  SV: TCadSheetView;
+  Sc, VW, VH, Ox, Oy, Tx, Ty: Double;
+  AllFit: Boolean;
+  NeedW, NeedH, AreaW, AreaH: Double;
+  Sz: TCadSheetSize;
+
+  function ViewFits(MinVX, MinVY, MaxVX, MaxVY, DW, DH: Double): Boolean;
+  begin
+    Result := (MinVX >= MARGIN) and (MaxVX <= DW - MARGIN) and
+              (MinVY >= MARGIN + 6) and (MaxVY <= DH - MARGIN);
+    if Result and (MaxVX > DW - MARGIN - 170) and (MinVY < MARGIN + TB_H) then
+      Result := False;
+  end;
+
+begin
+  Result := TCadDrawing.Create;
+  if Sheet = nil then Exit;
+  Sheet.PaperSizeMM(Result.Width, Result.Height);
+  Result.Scale := Sheet.Scale;
+  Result.ScaleText := CadFormatScale(Sheet.Scale);
+
+  Box := BoxEmpty;
+  for I := 0 to High(Meshes) do
+    if Meshes[I] <> nil then
+    begin
+      BoxAdd(Box, Meshes[I].Bounds.Min);
+      BoxAdd(Box, Meshes[I].Bounds.Max);
+    end;
+  if Box.Empty then raise Exception.Create('A peça não tem corpo para desenhar.');
+  Result.SizeX := Box.Max.X - Box.Min.X;
+  Result.SizeY := Box.Max.Y - Box.Min.Y;
+  Result.SizeZ := Box.Max.Z - Box.Min.Z;
+
+  for VKind := Low(TCadDrawViewKind) to High(TCadDrawViewKind) do
+  begin
+    S[VKind] := nil; N[VKind] := 0;
+  end;
+  for VI := 0 to Sheet.ViewCount - 1 do
+  begin
+    VKind := Sheet.View(VI).Kind;
+    if N[VKind] = 0 then
+    begin
+      for I := 0 to High(Meshes) do
+        if Meshes[I] <> nil then MeshSegments(Meshes[I], VKind, S[VKind], N[VKind]);
+      Bounds(S[VKind], N[VKind], MinX[VKind], MinY[VKind], MaxX[VKind], MaxY[VKind]);
+    end;
+  end;
+
+  SetLength(Result.ViewBounds, Sheet.ViewCount);
+  AllFit := True;
+  NeedW := 0; NeedH := 0;
+  for VI := 0 to Sheet.ViewCount - 1 do
+  begin
+    SV := Sheet.View(VI);
+    VKind := SV.Kind;
+    Sc := Sheet.EffectiveViewScale(SV);
+    VW := (MaxX[VKind] - MinX[VKind]) * Sc;
+    VH := (MaxY[VKind] - MinY[VKind]) * Sc;
+    Ox := SV.X - VW * 0.5;
+    Oy := SV.Y - VH * 0.5;
+    Result.ViewBounds[VI].ViewId := SV.Id;
+    Result.ViewBounds[VI].Kind := VKind;
+    Result.ViewBounds[VI].MinX := Ox;
+    Result.ViewBounds[VI].MinY := Oy;
+    Result.ViewBounds[VI].MaxX := Ox + VW;
+    Result.ViewBounds[VI].MaxY := Oy + VH;
+    Result.ViewBounds[VI].CenterX := SV.X;
+    Result.ViewBounds[VI].CenterY := SV.Y;
+    Result.ViewBounds[VI].Valid := (N[VKind] > 0) and not SV.FaceLost;
+    if not ViewFits(Ox, Oy, Ox + VW, Oy + VH, Result.Width, Result.Height) then
+      AllFit := False;
+    NeedW := Max(NeedW, MaxX[VKind] - MinX[VKind]);
+    NeedH := Max(NeedH, MaxY[VKind] - MinY[VKind]);
+
+    for K := 0 to N[VKind] - 1 do
+      Result.AddLine(
+        Ox + (S[VKind][K].A.X - MinX[VKind]) * Sc,
+        Oy + (S[VKind][K].A.Y - MinY[VKind]) * Sc,
+        Ox + (S[VKind][K].B.X - MinX[VKind]) * Sc,
+        Oy + (S[VKind][K].B.Y - MinY[VKind]) * Sc,
+        'VISIVEL', SV.Id);
+    Result.AddText(Ox, Oy - 5.5, 2.5, UpperCase(CAD_VIEW_KIND_NAMES[VKind]), 'FOLHA', 0, SV.Id);
+  end;
+
+  Result.FitsSheet := AllFit;
+  Result.SuggestedScale := Sheet.Scale;
+  Result.SuggestedSize := Sheet.Size;
+  if not AllFit then
+  begin
+    AreaW := Result.Width - 2 * MARGIN - 40;
+    AreaH := Result.Height - 2 * MARGIN - TB_H - 40;
+    for I := 0 to High(CAD_STD_SCALES) do
+      if (CAD_STD_SCALES[I] < Sheet.Scale - 1e-6) and
+         (NeedW * CAD_STD_SCALES[I] <= AreaW) and (NeedH * CAD_STD_SCALES[I] <= AreaH) then
+      begin
+        Result.SuggestedScale := CAD_STD_SCALES[I];
+        Break;
+      end;
+    for Sz := Sheet.Size to ssA0 do
+      if Sz > Sheet.Size then
+      begin
+        Result.SuggestedSize := Sz;
+        Break;
+      end;
+  end;
+
+  { moldura e carimbo }
+  Result.AddLine(MARGIN, MARGIN, Result.Width - MARGIN, MARGIN, 'FOLHA');
+  Result.AddLine(Result.Width - MARGIN, MARGIN, Result.Width - MARGIN, Result.Height - MARGIN, 'FOLHA');
+  Result.AddLine(Result.Width - MARGIN, Result.Height - MARGIN, MARGIN, Result.Height - MARGIN, 'FOLHA');
+  Result.AddLine(MARGIN, Result.Height - MARGIN, MARGIN, MARGIN, 'FOLHA');
+  Tx := Result.Width - MARGIN - 170;
+  Ty := MARGIN;
+  Result.AddLine(Tx, Ty, Tx, Ty + TB_H, 'FOLHA');
+  Result.AddLine(Tx, Ty + TB_H, Result.Width - MARGIN, Ty + TB_H, 'FOLHA');
+  Result.AddLine(Tx, Ty + TB_H / 2, Result.Width - MARGIN, Ty + TB_H / 2, 'FOLHA');
+  Result.AddLine(Tx + 110, Ty, Tx + 110, Ty + TB_H, 'FOLHA');
+  Result.AddText(Tx + 2, Ty + TB_H - 9, 4, Sheet.TitleBlock.Title, 'FOLHA');
+  Result.AddText(Tx + 2, Ty + 4, 2.5, 'Material: ' + Sheet.TitleBlock.Material, 'FOLHA');
+  Result.AddText(Tx + 112, Ty + TB_H - 9, 2.5, 'Escala ' + Result.ScaleText + '  mm', 'FOLHA');
+  Result.AddText(Tx + 112, Ty + 4, 2.5, FormatDateTime('dd"/"mm"/"yyyy', Now), 'FOLHA');
+  if Sheet.Diedro = drThird then
+    Result.AddText(Tx + 135, Ty + 4, 2.5, '3º diedro', 'FOLHA')
+  else
+    Result.AddText(Tx + 135, Ty + 4, 2.5, '1º diedro', 'FOLHA');
+  if Sheet.TitleBlock.Author <> '' then
+    Result.AddText(Tx + 2, Ty + TB_H / 2 + 2, 2.5, Sheet.TitleBlock.Author, 'FOLHA');
+end;
+
+end.
 
 end.

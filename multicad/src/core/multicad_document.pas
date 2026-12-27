@@ -20,7 +20,7 @@ interface
 uses
   Classes, SysUtils, fpjson, jsonparser, multicad_types, multicad_feature,
   multicad_refgeom, multicad_sketch, multicad_extrude, multicad_revolve,
-  multicad_materials, multicad_solver, multicad_rig;
+  multicad_materials, multicad_solver, multicad_rig, multicad_sheet;
 
 const
   MCAD_FORMAT = 'multicad';
@@ -37,6 +37,8 @@ type
     FFeatures: TFPList;
     FNextId: Integer;
     FRig: TCadRig;
+    FSheets: TFPList;
+    procedure FreeSheets;
     function GetFeature(I: Integer): TCadFeature;
     procedure FreeFeatures;
     function ResolveVar(const AName: string; out AValue: Double): Boolean;
@@ -96,6 +98,10 @@ type
     function LoadFromJSON(const AText: string; out AError: string): Boolean;
     function SaveToFile(const AFileName: string; out AError: string): Boolean;
     function LoadFromFile(const AFileName: string; out AError: string): Boolean;
+    function SheetCount: Integer;
+    function Sheet(AIndex: Integer): TCadSheet;
+    function AddSheet(const AName: string = 'Folha 1'): TCadSheet;
+    procedure ClearSheets;
   end;
 
 const
@@ -115,15 +121,49 @@ begin
   inherited Create;
   FFeatures := TFPList.Create;
   FRig := TCadRig.Create;
+  FSheets := TFPList.Create;
   NewPart;
 end;
 
 destructor TCadDocument.Destroy;
 begin
+  FreeSheets;
+  FSheets.Free;
   FreeFeatures;
   FFeatures.Free;
   FRig.Free;
   inherited;
+end;
+
+procedure TCadDocument.FreeSheets;
+var
+  I: Integer;
+begin
+  for I := FSheets.Count - 1 downto 0 do
+    TObject(FSheets[I]).Free;
+  FSheets.Clear;
+end;
+
+function TCadDocument.SheetCount: Integer;
+begin
+  Result := FSheets.Count;
+end;
+
+function TCadDocument.Sheet(AIndex: Integer): TCadSheet;
+begin
+  Result := TCadSheet(FSheets[AIndex]);
+end;
+
+function TCadDocument.AddSheet(const AName: string): TCadSheet;
+begin
+  Result := TCadSheet.Create;
+  Result.Name := AName;
+  FSheets.Add(Result);
+end;
+
+procedure TCadDocument.ClearSheets;
+begin
+  FreeSheets;
 end;
 
 procedure TCadDocument.FreeFeatures;
@@ -140,6 +180,7 @@ var
   P: TCadStdPlane;
   F: TCadFeature;
 begin
+  FreeSheets;
   FreeFeatures;
   FRig.Clear;
   FNextId := 1;
@@ -605,6 +646,13 @@ begin
       Arr.Add(FO);
     end;
     Root.Add('features', Arr);
+    if FSheets.Count > 0 then
+    begin
+      Arr := TJSONArray.Create;
+      for I := 0 to FSheets.Count - 1 do
+        Arr.Add(TCadSheet(FSheets[I]).ToJSON);
+      Root.Add('sheets', Arr);
+    end;
     Result := UTF8Encode(Root.FormatJSON([], 2));
   finally
     Root.Free;
@@ -625,12 +673,15 @@ var
   NewColor: Integer;
   NewNext, NewRoll: Integer;
   NewRig: TCadRig;
+  NewSheets: TFPList;
+  Sh: TCadSheet;
 begin
   Result := False;
   AError := '';
   Data := nil;
   List := TFPList.Create;
   NewRig := TCadRig.Create;
+  NewSheets := TFPList.Create;
   try
     try
       Data := GetJSON(AText);
@@ -699,7 +750,23 @@ begin
       if (NewRoll < -1) or (NewRoll > List.Count) then
         NewRoll := -1;
       NewRig.LoadJSON(Root.Find('rig'));
+      FD := Root.Find('sheets');
+      if FD is TJSONArray then
+      begin
+        Arr := TJSONArray(FD);
+        for I := 0 to Arr.Count - 1 do
+          if Arr.Items[I] is TJSONObject then
+          begin
+            Sh := TCadSheet.Create;
+            Sh.LoadJSON(TJSONObject(Arr.Items[I]));
+            NewSheets.Add(Sh);
+          end;
+      end;
       { tudo certo: troca o conteudo }
+      FreeSheets;
+      for I := 0 to NewSheets.Count - 1 do
+        FSheets.Add(NewSheets[I]);
+      NewSheets.Clear;
       FreeFeatures;
       for I := 0 to List.Count - 1 do
         FFeatures.Add(List[I]);
@@ -719,6 +786,9 @@ begin
         begin CadLogException('documento',E);AError := E.Message;end;
     end;
   finally
+    for I := 0 to NewSheets.Count - 1 do
+      TObject(NewSheets[I]).Free;
+    NewSheets.Free;
     for I := 0 to List.Count - 1 do
       TObject(List[I]).Free;
     List.Free;

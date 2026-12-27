@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_sheet, multicad_sheetview, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -79,6 +79,38 @@ type
     FSavedRollback: Integer;
     FBlendPreview: TCadMesh;
     FRefreshingTree: Boolean;
+    { desenho 2D na tela (CAD1) }
+    FDrawingMode: Boolean;
+    FDrawing: TCadDrawing;
+    FSheetCanvas: TCadSheetCanvas;
+    DrawRibbon, DrawBanner, DrawLeftPane, DrawRightPane: TPanel;
+    DrawViewList: TListBox;
+    DrawBannerLbl: TLabel;
+    DrawUseScaleBtn, DrawUseSizeBtn: TSuiteButton;
+    DrawViewTitle: TLabel;
+    DrawScaleCombo, DrawStyleCombo: TComboBox;
+    DrawHiddenCheck: TCheckBox;
+    DrawRemoveBtn: TSuiteButton;
+    AddViewMenu: TPopupMenu;
+    FUpdatingDrawPanel: Boolean;
+    procedure BuildDrawingUI;
+    procedure EnterDrawingMode;
+    procedure ExitDrawingMode(Sender: TObject);
+    procedure RebuildDrawingSheet(AFit: Boolean = False);
+    procedure RefreshDrawPanels;
+    procedure DrawAddViewClick(Sender: TObject);
+    procedure DrawAddViewItemClick(Sender: TObject);
+    procedure DrawSheetPlaceView(Sender: TObject; SX, SY: Double);
+    procedure DrawSheetSelectView(Sender: TObject; ViewId: Integer);
+    procedure DrawSheetChanged(Sender: TObject);
+    procedure DrawBannerFixScaleClick(Sender: TObject);
+    procedure DrawBannerFixSizeClick(Sender: TObject);
+    procedure DrawSizeScaleClick(Sender: TObject);
+    procedure DrawTitleBlockClick(Sender: TObject);
+    procedure DrawExportClick(Sender: TObject);
+    procedure DrawViewListClick(Sender: TObject);
+    procedure DrawPropChange(Sender: TObject);
+    procedure DrawRemoveViewClick(Sender: TObject);
     procedure UpdateSketchPanel;
     procedure ResetUndo;
     procedure RestoreState(const AState: string);
@@ -319,7 +351,8 @@ begin
   FreeAndNil(FEditor);
   FSnapshot.Free;
   View.SetPreview(nil, False);
-  FBlendPreview.Free;
+  FreeAndNil(FBlendPreview);
+  FreeAndNil(FDrawing);
   RB.Free;
   Doc.Free;
   FUndo.Free;
@@ -559,6 +592,7 @@ begin
   View.OnHoverChange := @ViewHover;
   View.OnNormalTo := @ViewNormalTo;
 
+  BuildDrawingUI;
   ShowTab(ctFeatures);
 end;
 
@@ -750,7 +784,12 @@ begin
         RibbonButton('STL para impressão 3D...', sikExport, @ExportSTLClick);
         RibbonButton('DXF do esboço ou face...', sikExport, @ExportDXFClick);
         RibbonButton('STEP (outros CADs)...', sikExport, @ExportSTEPClick);
-        RibbonButton('Desenho 2D...', sikFile, @Drawing2DClick);
+        with RibbonButton('Desenho 2D...', sikFile, @Drawing2DClick) do
+          if RB.BodyCount = 0 then
+          begin
+            Enabled := False;
+            Hint := CadTr('Crie um corpo antes de desenhar');
+          end;
         RibbonButton('IGES (outros CADs)...', sikExport, @ExportIGESClick);
         RibbonButton('Importar CAD...', sikImport, @ImportSTEPClick);
         RibbonButton('Importar DXF em esboço...', sikImport, @ImportDXFClick);
@@ -881,6 +920,11 @@ begin
   View.ModelChanged;
   RefreshTree;
   UpdatePartStatus;
+  if FDrawingMode then
+  begin
+    RebuildDrawingSheet(False);
+    SetStatus(0, 'Atualizado com a peça');
+  end;
 end;
 
 procedure TMainForm.Modified;
@@ -926,6 +970,8 @@ begin
   View.HighlightPrefix := '';
   RebuildModel;
   UpdateCaption;
+  if FDrawingMode then
+    RebuildDrawingSheet(False);
   if SketchId > 0 then
   begin
     F := Doc.FindById(SketchId);
@@ -1422,6 +1468,11 @@ begin
   View.SetAppearance(Doc.AppearanceColor, CadTextureIndex(Doc.MaterialData.Texture));
   RefreshTree;
   UpdatePartStatus;
+  if FDrawingMode then
+  begin
+    RebuildDrawingSheet(False);
+    SetStatus(0, 'Atualizado com a peça');
+  end;
 end;
 
 procedure TMainForm.RefreshModel;
@@ -1452,6 +1503,11 @@ begin
   View.SetAppearance(Doc.AppearanceColor, CadTextureIndex(Doc.MaterialData.Texture));
   RefreshTree;
   UpdatePartStatus;
+  if FDrawingMode then
+  begin
+    RebuildDrawingSheet(False);
+    SetStatus(0, 'Atualizado com a peça');
+  end;
 end;
 
 procedure TMainForm.MaterialMenuEdit(Sender: TObject);
@@ -1467,6 +1523,11 @@ begin
   View.SetAppearance(Doc.AppearanceColor, CadTextureIndex(Doc.MaterialData.Texture));
   RefreshTree;
   UpdatePartStatus;
+  if FDrawingMode then
+  begin
+    RebuildDrawingSheet(False);
+    SetStatus(0, 'Atualizado com a peça');
+  end;
 end;
 
 procedure TMainForm.PartMenuRename(Sender: TObject);
@@ -3048,27 +3109,488 @@ begin
     SetStatus(1, CAD_FEATURE_NAMES[F.Kind] + ': clique nas arestas (ou faces) da peça');
 end;
 
-procedure TMainForm.Drawing2DClick(Sender: TObject);
+procedure TMainForm.BuildDrawingUI;
+var
+  X: Integer;
+  K: TCadDrawViewKind;
+  MI: TMenuItem;
+  Lbl: TLabel;
+
+  function DrawBtn(const ACap: string; AIcon: TSuiteIconKind; H: TNotifyEvent; W: Integer = 110): TSuiteButton;
+  begin
+    Result := TCadCommandButton.Create(DrawRibbon);
+    Result.Parent := DrawRibbon;
+    Result.SetBounds(X, 8, W, 80);
+    Inc(X, W + 6);
+    Result.Caption := CadTr(ACap);
+    Result.SetLook(sbsSoft, clSuitePrimary, AIcon);
+    TCadCommandButton(Result).SetCommandIcon(AIcon);
+    Result.OnClick := H;
+  end;
+
+begin
+  DrawRibbon := TPanel.Create(Self);
+  DrawRibbon.Parent := Self;
+  DrawRibbon.Align := alTop;
+  DrawRibbon.Height := 96;
+  DrawRibbon.BevelOuter := bvNone;
+  DrawRibbon.Color := clSuiteSurface;
+  DrawRibbon.Visible := False;
+  X := 8;
+  DrawBtn('Adicionar vista', sikLayers, @DrawAddViewClick, 118);
+  DrawBtn('Tamanho e escala', sikFit, @DrawSizeScaleClick, 128);
+  DrawBtn('Carimbo', sikFile, @DrawTitleBlockClick, 100);
+  DrawBtn('DXF / SVG', sikExport, @DrawExportClick, 106).SetLook(sbsSolid, clSuitePrimary, sikExport);
+  with DrawBtn('Voltar à peça', sikUndo, @ExitDrawingMode, 118) do
+  begin
+    Align := alRight;
+    BorderSpacing.Around := 8;
+  end;
+
+  AddViewMenu := TPopupMenu.Create(Self);
+  for K := Low(TCadDrawViewKind) to High(TCadDrawViewKind) do
+  begin
+    MI := TMenuItem.Create(AddViewMenu);
+    MI.Caption := CAD_VIEW_KIND_NAMES[K];
+    MI.Tag := Ord(K);
+    MI.OnClick := @DrawAddViewItemClick;
+    AddViewMenu.Items.Add(MI);
+  end;
+
+  DrawBanner := TPanel.Create(Self);
+  DrawBanner.Parent := Self;
+  DrawBanner.Align := alTop;
+  DrawBanner.Height := 36;
+  DrawBanner.BevelOuter := bvNone;
+  DrawBanner.Color := $00D8ECFF;
+  DrawBanner.Visible := False;
+
+  DrawBannerLbl := TLabel.Create(DrawBanner);
+  DrawBannerLbl.Parent := DrawBanner;
+  DrawBannerLbl.Align := alClient;
+  DrawBannerLbl.Layout := tlCenter;
+  DrawBannerLbl.BorderSpacing.Left := 12;
+  DrawBannerLbl.Font.Color := $00104080;
+
+  DrawUseSizeBtn := TSuiteButton.Create(DrawBanner);
+  DrawUseSizeBtn.Parent := DrawBanner;
+  DrawUseSizeBtn.Align := alRight;
+  DrawUseSizeBtn.Width := 96;
+  DrawUseSizeBtn.BorderSpacing.Around := 4;
+  DrawUseSizeBtn.SetLook(sbsSoft, clSuitePrimary, sikFit);
+  DrawUseSizeBtn.OnClick := @DrawBannerFixSizeClick;
+
+  DrawUseScaleBtn := TSuiteButton.Create(DrawBanner);
+  DrawUseScaleBtn.Parent := DrawBanner;
+  DrawUseScaleBtn.Align := alRight;
+  DrawUseScaleBtn.Width := 96;
+  DrawUseScaleBtn.BorderSpacing.Around := 4;
+  DrawUseScaleBtn.SetLook(sbsSolid, clSuitePrimary, sikZoomOut);
+  DrawUseScaleBtn.OnClick := @DrawBannerFixScaleClick;
+
+  DrawLeftPane := TPanel.Create(LeftPane);
+  DrawLeftPane.Parent := LeftPane;
+  DrawLeftPane.Align := alClient;
+  DrawLeftPane.BevelOuter := bvNone;
+  DrawLeftPane.Color := clSuiteCard;
+  DrawLeftPane.Visible := False;
+
+  Lbl := TLabel.Create(DrawLeftPane);
+  Lbl.Parent := DrawLeftPane;
+  Lbl.Align := alTop;
+  Lbl.Height := 28;
+  Lbl.Layout := tlCenter;
+  Lbl.BorderSpacing.Left := 10;
+  Lbl.Font.Style := [fsBold];
+  Lbl.Caption := 'VISTAS';
+
+  DrawViewList := TListBox.Create(DrawLeftPane);
+  DrawViewList.Parent := DrawLeftPane;
+  DrawViewList.Align := alClient;
+  DrawViewList.BorderStyle := bsNone;
+  DrawViewList.OnClick := @DrawViewListClick;
+
+  DrawRightPane := TPanel.Create(Self);
+  DrawRightPane.Parent := Self;
+  DrawRightPane.Align := alRight;
+  DrawRightPane.Width := 250;
+  DrawRightPane.BevelOuter := bvNone;
+  DrawRightPane.Color := clSuiteCard;
+  DrawRightPane.Visible := False;
+
+  DrawViewTitle := TLabel.Create(DrawRightPane);
+  DrawViewTitle.Parent := DrawRightPane;
+  DrawViewTitle.SetBounds(12, 12, 226, 24);
+  DrawViewTitle.Font.Style := [fsBold];
+  DrawViewTitle.Caption := 'Nenhuma vista selecionada';
+
+  Lbl := TLabel.Create(DrawRightPane);
+  Lbl.Parent := DrawRightPane;
+  Lbl.SetBounds(12, 46, 226, 18);
+  Lbl.Caption := 'Escala da vista';
+
+  DrawScaleCombo := TComboBox.Create(DrawRightPane);
+  DrawScaleCombo.Parent := DrawRightPane;
+  DrawScaleCombo.SetBounds(12, 66, 226, 26);
+  DrawScaleCombo.Items.Add('Folha');
+  DrawScaleCombo.Items.Add('2:1');
+  DrawScaleCombo.Items.Add('1:1');
+  DrawScaleCombo.Items.Add('1:2');
+  DrawScaleCombo.Items.Add('1:5');
+  DrawScaleCombo.Items.Add('1:10');
+  DrawScaleCombo.OnChange := @DrawPropChange;
+
+  Lbl := TLabel.Create(DrawRightPane);
+  Lbl.Parent := DrawRightPane;
+  Lbl.SetBounds(12, 102, 226, 18);
+  Lbl.Caption := 'Estilo';
+
+  DrawStyleCombo := TComboBox.Create(DrawRightPane);
+  DrawStyleCombo.Parent := DrawRightPane;
+  DrawStyleCombo.SetBounds(12, 122, 226, 26);
+  DrawStyleCombo.Style := csDropDownList;
+  DrawStyleCombo.Items.Add('Linhas');
+  DrawStyleCombo.Items.Add('Sombreada');
+  DrawStyleCombo.OnChange := @DrawPropChange;
+
+  DrawHiddenCheck := TCheckBox.Create(DrawRightPane);
+  DrawHiddenCheck.Parent := DrawRightPane;
+  DrawHiddenCheck.SetBounds(12, 160, 226, 22);
+  DrawHiddenCheck.Caption := 'Mostrar linhas ocultas';
+  DrawHiddenCheck.OnChange := @DrawPropChange;
+
+  DrawRemoveBtn := TSuiteButton.Create(DrawRightPane);
+  DrawRemoveBtn.Parent := DrawRightPane;
+  DrawRemoveBtn.SetBounds(12, 198, 226, 32);
+  DrawRemoveBtn.Caption := 'Remover vista';
+  DrawRemoveBtn.SetLook(sbsSoft, clSuiteDanger, sikTrash);
+  DrawRemoveBtn.OnClick := @DrawRemoveViewClick;
+
+  FSheetCanvas := TCadSheetCanvas.Create(Self);
+  FSheetCanvas.Parent := Self;
+  FSheetCanvas.Align := alClient;
+  FSheetCanvas.Visible := False;
+  FSheetCanvas.OnSelectView := @DrawSheetSelectView;
+  FSheetCanvas.OnChanged := @DrawSheetChanged;
+  FSheetCanvas.OnPlaceView := @DrawSheetPlaceView;
+end;
+
+procedure TMainForm.EnterDrawingMode;
+var
+  Ms: array of TCadMesh;
+  I: Integer;
+  Title: string;
+begin
+  if RB.BodyCount = 0 then
+  begin
+    SetStatus(1, 'Crie um corpo antes de desenhar.');
+    Exit;
+  end;
+  if Doc.SheetCount = 0 then
+  begin
+    SetLength(Ms, RB.BodyCount);
+    for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
+    if Doc.FileName <> '' then Title := ChangeFileExt(ExtractFileName(Doc.FileName), '')
+    else Title := Doc.Name;
+    Doc.AddSheet('Folha 1');
+    CadInitDefaultSheet(Ms, Doc.Sheet(0), Title, Doc.MaterialData.Name);
+    Modified;
+  end;
+  FDrawingMode := True;
+  TabBar.Visible := False;
+  Ribbon.Visible := False;
+  Tree.Visible := False;
+  PM.Visible := False;
+  View.Visible := False;
+  DrawRibbon.Visible := True;
+  DrawLeftPane.Visible := True;
+  DrawRightPane.Visible := True;
+  FSheetCanvas.Visible := True;
+  RebuildDrawingSheet(True);
+  FSheetCanvas.SetFocus;
+end;
+
+procedure TMainForm.ExitDrawingMode(Sender: TObject);
+begin
+  if not FDrawingMode then Exit;
+  FSheetCanvas.CancelPlaceView;
+  FDrawingMode := False;
+  DrawRibbon.Visible := False;
+  DrawBanner.Visible := False;
+  DrawLeftPane.Visible := False;
+  DrawRightPane.Visible := False;
+  FSheetCanvas.Visible := False;
+  TabBar.Visible := True;
+  Ribbon.Visible := True;
+  Tree.Visible := True;
+  View.Visible := True;
+  ShowTab(FTab);
+  UpdatePartStatus;
+end;
+
+procedure TMainForm.RebuildDrawingSheet(AFit: Boolean);
+var
+  Ms: array of TCadMesh;
+  I: Integer;
+  Sh: TCadSheet;
+  NewDw: TCadDrawing;
+  ErrOp: string;
+  F: TCadFeature;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sh := Doc.Sheet(0);
+  Sh.TitleBlock.Material := Doc.MaterialData.Name;
+  ErrOp := '';
+  for I := 0 to Doc.Count - 1 do
+  begin
+    F := Doc.Feature(I);
+    if F.State = fsError then
+    begin
+      ErrOp := F.Name;
+      Break;
+    end;
+  end;
+  if (ErrOp = '') and (RB.BodyCount > 0) then
+  begin
+    SetLength(Ms, RB.BodyCount);
+    for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
+    NewDw := CadMakeDrawing(Ms, Sh);
+    FDrawing.Free;
+    FDrawing := NewDw;
+    FSheetCanvas.SetData(Sh, FDrawing);
+    if AFit then FSheetCanvas.FitToView;
+  end
+  else
+    FSheetCanvas.SetData(Sh, FDrawing);
+
+  DrawBanner.Visible := False;
+  DrawUseScaleBtn.Visible := False;
+  DrawUseSizeBtn.Visible := False;
+  if ErrOp <> '' then
+  begin
+    DrawBanner.Color := $00B8DCFF;
+    DrawBannerLbl.Caption := Format('Erro na peça (%s): mantendo última folha válida.', [ErrOp]);
+    DrawBanner.Visible := True;
+  end
+  else if (FDrawing <> nil) and not FDrawing.FitsSheet then
+  begin
+    DrawBanner.Color := $00D8ECFF;
+    DrawBannerLbl.Caption := Format('Não cabe em %s na escala %s.', [
+      CAD_SHEET_SIZE_NAMES[Sh.Size], CadFormatScale(Sh.Scale)]);
+    DrawUseScaleBtn.Caption := 'Usar ' + CadFormatScale(FDrawing.SuggestedScale);
+    DrawUseScaleBtn.Visible := FDrawing.SuggestedScale < Sh.Scale - 1e-6;
+    DrawUseSizeBtn.Caption := 'Usar ' + CAD_SHEET_SIZE_NAMES[FDrawing.SuggestedSize];
+    DrawUseSizeBtn.Visible := FDrawing.SuggestedSize > Sh.Size;
+    DrawBanner.Visible := True;
+  end
+  else if not CadIsStandardScale(Sh.Scale) then
+  begin
+    DrawBanner.Color := $00D8ECFF;
+    DrawBannerLbl.Caption := Format('Escala %s fora da lista da norma.', [CadFormatScale(Sh.Scale)]);
+    DrawBanner.Visible := True;
+  end;
+  RefreshDrawPanels;
+end;
+
+procedure TMainForm.RefreshDrawPanels;
+var
+  Sh: TCadSheet;
+  I, SelIdx: Integer;
+  V: TCadSheetView;
+  S: string;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sh := Doc.Sheet(0);
+  FUpdatingDrawPanel := True;
+  try
+    DrawViewList.Items.BeginUpdate;
+    try
+      DrawViewList.Items.Clear;
+      SelIdx := -1;
+      for I := 0 to Sh.ViewCount - 1 do
+      begin
+        V := Sh.View(I);
+        S := CAD_VIEW_KIND_NAMES[V.Kind];
+        if V.AlignToId > 0 then S := S + ' (alinhada)'
+        else S := S + ' (' + CadFormatScale(Sh.EffectiveViewScale(V)) + ')';
+        DrawViewList.Items.AddObject(S, TObject(PtrInt(V.Id)));
+        if V.Id = FSheetCanvas.SelectedViewId then SelIdx := I;
+      end;
+      DrawViewList.ItemIndex := SelIdx;
+    finally
+      DrawViewList.Items.EndUpdate;
+    end;
+
+    V := Sh.FindViewById(FSheetCanvas.SelectedViewId);
+    if V = nil then
+    begin
+      DrawViewTitle.Caption := 'Nenhuma vista selecionada';
+      DrawScaleCombo.Enabled := False;
+      DrawStyleCombo.Enabled := False;
+      DrawHiddenCheck.Enabled := False;
+      DrawRemoveBtn.Enabled := False;
+    end
+    else
+    begin
+      DrawViewTitle.Caption := CAD_VIEW_KIND_NAMES[V.Kind];
+      DrawScaleCombo.Enabled := True;
+      DrawStyleCombo.Enabled := True;
+      DrawHiddenCheck.Enabled := True;
+      DrawRemoveBtn.Enabled := Sh.ViewCount > 1;
+      if V.Scale <= 0 then DrawScaleCombo.Text := 'Folha'
+      else DrawScaleCombo.Text := CadFormatScale(V.Scale);
+      if V.Style = vsShaded then DrawStyleCombo.ItemIndex := 1
+      else DrawStyleCombo.ItemIndex := 0;
+      DrawHiddenCheck.Checked := V.ShowHidden;
+    end;
+  finally
+    FUpdatingDrawPanel := False;
+  end;
+end;
+
+procedure TMainForm.DrawAddViewClick(Sender: TObject);
+var
+  P: TPoint;
+begin
+  P := DrawRibbon.ClientToScreen(Point(8, 88));
+  AddViewMenu.PopUp(P.X, P.Y);
+end;
+
+procedure TMainForm.DrawAddViewItemClick(Sender: TObject);
+begin
+  if Sender is TMenuItem then
+  begin
+    FSheetCanvas.BeginPlaceView(TCadDrawViewKind(TMenuItem(Sender).Tag));
+    SetStatus(0, 'Clique na folha para posicionar a vista (Esc cancela).');
+  end;
+end;
+
+procedure TMainForm.DrawSheetPlaceView(Sender: TObject; SX, SY: Double);
+var
+  Sh: TCadSheet;
+  V: TCadSheetView;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sh := Doc.Sheet(0);
+  V := Sh.AddView(FSheetCanvas.PlacingKind, SX, SY, 0);
+  FSheetCanvas.SelectedViewId := V.Id;
+  Modified;
+  RebuildDrawingSheet(False);
+end;
+
+procedure TMainForm.DrawSheetSelectView(Sender: TObject; ViewId: Integer);
+begin
+  RefreshDrawPanels;
+end;
+
+procedure TMainForm.DrawSheetChanged(Sender: TObject);
+begin
+  Modified;
+  RebuildDrawingSheet(False);
+end;
+
+procedure TMainForm.DrawBannerFixScaleClick(Sender: TObject);
+begin
+  if (Doc.SheetCount = 0) or (FDrawing = nil) then Exit;
+  Doc.Sheet(0).Scale := FDrawing.SuggestedScale;
+  Modified;
+  RebuildDrawingSheet(False);
+end;
+
+procedure TMainForm.DrawBannerFixSizeClick(Sender: TObject);
+begin
+  if (Doc.SheetCount = 0) or (FDrawing = nil) then Exit;
+  Doc.Sheet(0).Size := FDrawing.SuggestedSize;
+  Modified;
+  RebuildDrawingSheet(True);
+end;
+
+procedure TMainForm.DrawSizeScaleClick(Sender: TObject);
+var
+  F: TForm;
+  CbSz, CbOr, CbDi, CbSc: TComboBox;
+  B: TButton;
+  Sh: TCadSheet;
+  K: TCadSheetSize;
+  Sc: Double;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sh := Doc.Sheet(0);
+  F := TForm.CreateNew(Self);
+  try
+    F.Caption := 'Tamanho e escala da folha';
+    F.Position := poMainFormCenter;
+    F.BorderStyle := bsDialog;
+    F.ClientWidth := 300;
+    F.ClientHeight := 215;
+
+    with TLabel.Create(F) do begin Parent := F; SetBounds(14, 14, 80, 20); Caption := 'Tamanho:'; end;
+    CbSz := TComboBox.Create(F); CbSz.Parent := F; CbSz.SetBounds(110, 10, 170, 26); CbSz.Style := csDropDownList;
+    for K := Low(TCadSheetSize) to High(TCadSheetSize) do CbSz.Items.Add(CAD_SHEET_SIZE_NAMES[K]);
+    CbSz.ItemIndex := Ord(Sh.Size);
+
+    with TLabel.Create(F) do begin Parent := F; SetBounds(14, 50, 80, 20); Caption := 'Sentido:'; end;
+    CbOr := TComboBox.Create(F); CbOr.Parent := F; CbOr.SetBounds(110, 46, 170, 26); CbOr.Style := csDropDownList;
+    CbOr.Items.Add('Deitada'); CbOr.Items.Add('Em pé');
+    CbOr.ItemIndex := Ord(Sh.Orient);
+
+    with TLabel.Create(F) do begin Parent := F; SetBounds(14, 86, 80, 20); Caption := 'Diedro:'; end;
+    CbDi := TComboBox.Create(F); CbDi.Parent := F; CbDi.SetBounds(110, 82, 170, 26); CbDi.Style := csDropDownList;
+    CbDi.Items.Add('1º diedro'); CbDi.Items.Add('3º diedro');
+    CbDi.ItemIndex := Ord(Sh.Diedro);
+
+    with TLabel.Create(F) do begin Parent := F; SetBounds(14, 122, 80, 20); Caption := 'Escala:'; end;
+    CbSc := TComboBox.Create(F); CbSc.Parent := F; CbSc.SetBounds(110, 118, 170, 26);
+    CbSc.Items.Add('2:1'); CbSc.Items.Add('1:1'); CbSc.Items.Add('1:2'); CbSc.Items.Add('1:5'); CbSc.Items.Add('1:10');
+    CbSc.Text := CadFormatScale(Sh.Scale);
+
+    B := TButton.Create(F); B.Parent := F; B.SetBounds(110, 166, 80, 30); B.Caption := 'OK'; B.ModalResult := mrOK; B.Default := True;
+    with TButton.Create(F) do begin Parent := F; SetBounds(200, 166, 80, 30); Caption := 'Cancelar'; ModalResult := mrCancel; Cancel := True; end;
+
+    if F.ShowModal = mrOK then
+    begin
+      Sh.Size := TCadSheetSize(CbSz.ItemIndex);
+      Sh.Orient := TCadSheetOrient(CbOr.ItemIndex);
+      Sh.Diedro := TCadDiedro(CbDi.ItemIndex);
+      if CadParseScale(CbSc.Text, Sc) then Sh.Scale := Sc;
+      Modified;
+      RebuildDrawingSheet(True);
+    end;
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TMainForm.DrawTitleBlockClick(Sender: TObject);
+var
+  Sh: TCadSheet;
+  T, A: string;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sh := Doc.Sheet(0);
+  T := Sh.TitleBlock.Title;
+  if InputQuery('Carimbo', 'Título da peça:', T) then
+  begin
+    A := Sh.TitleBlock.Author;
+    InputQuery('Carimbo', 'Autor:', A);
+    Sh.TitleBlock.Title := T;
+    Sh.TitleBlock.Author := A;
+    Modified;
+    RebuildDrawingSheet(False);
+  end;
+end;
+
+procedure TMainForm.DrawExportClick(Sender: TObject);
 var
   D: TSaveDialog;
-  Ms: array of TCadMesh;
-  Info: TCadDrawingInfo;
-  Dw: TCadDrawing;
-  I: Integer;
   Ok: Boolean;
   Err: string;
 begin
-  if PM.Visible or Assigned(FEditor) then
-    Exit;
-  if RB.BodyCount = 0 then
-  begin
-    CadMessageDlg('A peça ainda não tem corpo para desenhar.', mtInformation, [mbOK], 0);
-    Exit;
-  end;
+  if FDrawing = nil then Exit;
   D := TSaveDialog.Create(Self);
   try
-    D.Title := 'Desenho 2D (vistas, cotas gerais e carimbo)';
-    D.Filter := 'SVG, folha A4 (*.svg)|*.svg|DXF, folha A4 (*.dxf)|*.dxf|SVG, folha A3 (*.svg)|*.svg|DXF, folha A3 (*.dxf)|*.dxf';
+    D.Title := 'Exportar folha de desenho';
+    D.Filter := 'SVG (*.svg)|*.svg|DXF (*.dxf)|*.dxf';
     D.DefaultExt := 'svg';
     D.Options := D.Options + [ofOverwritePrompt];
     if Doc.FileName <> '' then
@@ -3076,31 +3598,68 @@ begin
       D.InitialDir := ExtractFilePath(Doc.FileName);
       D.FileName := ChangeFileExt(ExtractFileName(Doc.FileName), '') + '_desenho';
     end;
-    if not D.Execute then
-      Exit;
-    Info := Default(TCadDrawingInfo);
-    if Doc.FileName <> '' then Info.Title := ChangeFileExt(ExtractFileName(Doc.FileName), '')
-    else Info.Title := 'Peça';
-    Info.Material := Doc.MaterialData.Name;
-    Info.SheetA3 := D.FilterIndex >= 3;
-    SetLength(Ms, RB.BodyCount);
-    for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
-    Dw := CadMakeDrawing(Ms, Info);
-    try
-      if (D.FilterIndex = 2) or (D.FilterIndex = 4) or SameText(ExtractFileExt(D.FileName), '.dxf') then
-        Ok := Dw.SaveDXF(ChangeFileExt(D.FileName, '.dxf'), Err)
-      else
-        Ok := Dw.SaveSVG(ChangeFileExt(D.FileName, '.svg'), Err);
-      if Ok then
-        SetStatus(0, Format('Desenho gravado (escala %s): %s', [Dw.ScaleText, D.FileName]))
-      else
-        CadMessageDlg('Não foi possível gravar o desenho: ' + Err, mtWarning, [mbOK], 0);
-    finally
-      Dw.Free;
-    end;
+    if not D.Execute then Exit;
+    if (D.FilterIndex = 2) or SameText(ExtractFileExt(D.FileName), '.dxf') then
+      Ok := FDrawing.SaveDXF(ChangeFileExt(D.FileName, '.dxf'), Err)
+    else
+      Ok := FDrawing.SaveSVG(ChangeFileExt(D.FileName, '.svg'), Err);
+    if Ok then SetStatus(0, 'Desenho gravado: ' + D.FileName)
+    else CadMessageDlg('Não foi possível gravar o desenho: ' + Err, mtWarning, [mbOK], 0);
   finally
     D.Free;
   end;
+end;
+
+procedure TMainForm.DrawViewListClick(Sender: TObject);
+var
+  I, Id: Integer;
+begin
+  I := DrawViewList.ItemIndex;
+  if (I >= 0) and (I < DrawViewList.Items.Count) then
+  begin
+    Id := PtrInt(DrawViewList.Items.Objects[I]);
+    FSheetCanvas.SelectedViewId := Id;
+    RefreshDrawPanels;
+  end;
+end;
+
+procedure TMainForm.DrawPropChange(Sender: TObject);
+var
+  Sh: TCadSheet;
+  V: TCadSheetView;
+  Sc: Double;
+begin
+  if FUpdatingDrawPanel or (Doc.SheetCount = 0) then Exit;
+  Sh := Doc.Sheet(0);
+  V := Sh.FindViewById(FSheetCanvas.SelectedViewId);
+  if V = nil then Exit;
+  if SameText(Trim(DrawScaleCombo.Text), 'Folha') then V.Scale := 0
+  else if CadParseScale(DrawScaleCombo.Text, Sc) then V.Scale := Sc;
+  if DrawStyleCombo.ItemIndex = 1 then V.Style := vsShaded else V.Style := vsLines;
+  V.ShowHidden := DrawHiddenCheck.Checked;
+  Modified;
+  RebuildDrawingSheet(False);
+end;
+
+procedure TMainForm.DrawRemoveViewClick(Sender: TObject);
+var
+  Sh: TCadSheet;
+begin
+  if Doc.SheetCount = 0 then Exit;
+  Sh := Doc.Sheet(0);
+  if (Sh.ViewCount > 1) and Sh.RemoveView(FSheetCanvas.SelectedViewId) then
+  begin
+    FSheetCanvas.SelectedViewId := 0;
+    Modified;
+    RebuildDrawingSheet(False);
+  end;
+end;
+
+procedure TMainForm.Drawing2DClick(Sender: TObject);
+begin
+  if PM.Visible or Assigned(FEditor) then
+    Exit;
+  EnterDrawingMode;
 end;
 
 procedure TMainForm.RibClick(Sender: TObject);
@@ -4271,7 +4830,12 @@ begin
   case Key of
     VK_ESCAPE:
       begin
-        if FPendingSketch then
+        if FDrawingMode then
+        begin
+          if FSheetCanvas.IsPlacing then FSheetCanvas.CancelPlaceView
+          else ExitDrawingMode(nil);
+        end
+        else if FPendingSketch then
         begin
           FPendingSketch := False;
           View.PickEdges := True;
@@ -4345,7 +4909,9 @@ begin
         Key := 0;
       end;
     VK_1..VK_8, VK_F, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN:
-      if not Tree.Focused or (ssCtrl in Shift) then
+      if FDrawingMode and (Key = VK_F) then
+        FSheetCanvas.FitToView
+      else if not Tree.Focused or (ssCtrl in Shift) then
         View.HandleKey(Key, Shift);
   end;
 end;
