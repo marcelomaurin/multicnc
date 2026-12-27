@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_analystdlg, multiproject_feasibilitydlg;
+  multiproject_ask, multiproject_chat, aichatview, multiproject_feasibilitydlg;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -27,7 +27,6 @@ type
     Step: Integer;
     Mark: QWord;
     Finished: Boolean;
-    procedure Analyst(Sender: TObject);
     procedure Feasibility(Sender: TObject);
     procedure Advice(Sender: TObject);
   end;
@@ -226,52 +225,68 @@ begin
   Check((F.AskPanel.Mode = pmReady) or (F.Doc.Count = 19), 'tentar de novo funciona');
 end;
 
-procedure TScript.Analyst(Sender: TObject);
-var D: TPJAnalystDialog;
-begin
-  D := F.AnalystDialog;
-  if D = nil then Exit;
-  case Step of
-    0: begin
-         Use('lento2');
-         D.Input.Text := 'Quero um suporte de celular';
-         D.SendButton.Click;
-         Check((Trim(D.Input.Text) = '') and (Pos('Você: Quero um suporte', D.Transcript.Text) > 0), 'a fala entra na conversa na hora');
-         Check(not D.SendButton.Enabled and D.Input.Enabled, 'so o envio fica apagado');
-         D.Input.Text := 'E tem mais uma coisa';
-         Shot('analista_espera');
-         Inc(Step);
-       end;
-    1: if not F.Asker.Busy then
-       begin
-         Check((F.Doc.Conversation.Count = 2) and (Pos('Qual a altura', D.Transcript.Text) > 0), 'resposta na conversa');
-         Check(D.Input.Text = 'E tem mais uma coisa', 'a proxima mensagem, digitada na espera, fica');
-         Use('erro429');
-         D.SendButton.Click;
-         Inc(Step);
-       end;
-    2: if not F.Asker.Busy then
-       begin
-         Check((D.AskPanel.Mode = pmFailed) and (Pos('Sua mensagem está guardada.', D.AskPanel.Text) > 0), 'falha na conversa: ' + D.AskPanel.Text);
-         Check((D.Input.Text = 'E tem mais uma coisa') and (F.Doc.Conversation.Count = 2) and D.SendButton.Enabled, 'o texto volta ao campo');
-         Shot('analista_falha');
-         Use('lento10');
-         D.AskPanel.Button(0).Click;       { tentar de novo }
-         Check(F.Asker.Busy, 'tentar de novo envia outra vez');
-         Mark := GetTickCount64;
-         Inc(Step);
-       end;
-    3: if GetTickCount64 - Mark > 5400 then
-       begin
-         D.AskPanel.Button(0).Click;       { cancelar }
-         Check(not F.Asker.Busy and (D.Input.Text = 'E tem mais uma coisa') and D.SendButton.Enabled, 'cancelar devolve o texto inteiro');
-         Check(D.AskPanel.Text = 'Envio cancelado.', 'diz que cancelou: ' + D.AskPanel.Text);
-         D.SendButton.Click;               { deixa um pedido no ar e fecha }
-         Finished := True;
-         TTimer(Sender).Enabled := False;
-         D.CloseButton.Click;
-       end;
+procedure TestChat;
+var C: TPJChatPanel; Mark: QWord;
+
+  function ItemText(const AId: string): string;
+  var K: Integer;
+  begin
+    K := C.View.IndexOfId(AId);
+    if K < 0 then Result := '' else Result := C.View.Item(K).Title + ' ' + C.View.Item(K).Text;
   end;
+
+  procedure Press(const AId: string; AButton: Integer);
+  begin
+    C.View.PressButton(C.View.IndexOfId(AId), AButton);
+  end;
+
+begin
+  C := F.Chat;
+  F.NewProject(pmAssisted); F.ShowStep(0); F.ShowChat; Pump(50);
+  Use('lento2');
+  C.Input.Text := 'Quero um suporte de celular';
+  C.SendButton.Click;
+  Check((Trim(C.Input.Text) = '') and (Pos('Quero um suporte', ItemText('f0')) > 0), 'a fala entra na conversa na hora');
+  Check(not F.Asker.Busy and (Pos('Nenhum arquivo', ItemText('permissao')) > 0) and C.WaitsPerson, 'pede permissao dentro da conversa: ' + ItemText('permissao'));
+  Shot('analista_permissao');
+  Press('permissao', 1);
+  Check(not F.Asker.Busy and (Trim(C.Input.Text) = 'Quero um suporte de celular') and (C.View.IndexOfId('permissao') < 0), 'agora nao devolve o texto e nada sai');
+  C.SendButton.Click;
+  Press('permissao', 0);
+  Check(F.Asker.Busy and (C.View.IndexOfId('espera') >= 0), 'com o sim, envia');
+  Check(not C.SendButton.Enabled and C.Input.Enabled, 'so o envio fica apagado');
+  C.Input.Text := 'E tem mais uma coisa';
+  F.ShowStep(2); Pump(200); F.ShowStep(0); F.ShowChat;
+  Check(F.Asker.Busy, 'trocar de etapa nao cancela');
+  Shot('analista_espera');
+  Check(WaitIdle(6000), 'resposta do analista'); Pump(50);
+  Check((F.Doc.Conversation.Count = 2) and (Pos('Qual a altura', ItemText('f1')) > 0), 'resposta na conversa: ' + ItemText('f1'));
+  Check(TrimRight(C.Input.Text) = 'E tem mais uma coisa', 'a proxima mensagem, digitada na espera, fica');
+  Use('erro429');
+  C.SendButton.Click;
+  Check(not F.Asker.Busy and (C.View.IndexOfId('permissao') >= 0), 'outro modelo pede permissao de novo');
+  Press('permissao', 0);
+  WaitIdle(6000); Pump(50);
+  Press('falha', 0);
+  Check(F.Asker.Busy and (C.View.IndexOfId('permissao') < 0), 'o mesmo projeto e modelo nao pedem duas vezes');
+  WaitIdle(6000); Pump(50);
+  Check(Pos('Sua mensagem está guardada.', ItemText('falha')) > 0, 'falha na conversa: ' + ItemText('falha'));
+  Check((TrimRight(C.Input.Text) = 'E tem mais uma coisa') and (F.Doc.Conversation.Count = 2) and C.SendButton.Enabled, 'o texto volta ao campo');
+  Shot('analista_falha');
+  Use('lento10');
+  Press('falha', 0);                { tentar de novo }
+  Press('permissao', 0);
+  Check(F.Asker.Busy, 'tentar de novo envia outra vez');
+  Mark := GetTickCount64;
+  while GetTickCount64 - Mark < 5400 do Pump(50);
+  Check(Length(C.View.Item(C.View.IndexOfId('espera')).Buttons) = 1, 'cancelar aparece na espera longa');
+  Check(C.CancelWait, 'cancelar');
+  Check(not F.Asker.Busy and (TrimRight(C.Input.Text) = 'E tem mais uma coisa') and C.SendButton.Enabled, 'cancelar devolve o texto inteiro');
+  Check(Pos('Envio cancelado.', ItemText('nota')) > 0, 'diz que cancelou: ' + ItemText('nota'));
+  C.SendButton.Click;               { deixa um pedido no ar e troca de projeto }
+  Check(F.Asker.Busy, 'pedido no ar');
+  F.NewProject(pmAssisted); Pump(50);
+  Check(not F.Asker.Busy and (C.View.IndexOfId('espera') < 0) and (Trim(C.Input.Text) = ''), 'outro projeto cancela o pedido e limpa a conversa');
 end;
 
 procedure TScript.Feasibility(Sender: TObject);
@@ -315,10 +330,6 @@ begin
   S := TScript.Create; T := TTimer.Create(nil); T.Interval := 60;
   try
     F.NewProject(pmAssisted); F.ShowStep(0); Pump(50);
-    T.OnTimer := @S.Analyst; T.Enabled := True;
-    F.AnalystClick(nil);
-    Check(S.Finished, 'conversa ate o fim');
-    Check(not F.Asker.Busy, 'fechar a conversa cancela o pedido');
     F.OShort.Text := 'Suporte de celular'; F.ObjectiveApplyForTest;
     S.Step := 0; S.Finished := False;
     T.OnTimer := @S.Feasibility; T.Enabled := True;
@@ -364,6 +375,7 @@ begin
   TestFluent;
   TestCancelAndSwitch;
   TestFaults;
+  TestChat;
   TestDialogs;
   TestLanguage;
   { fechar no meio de um pedido }

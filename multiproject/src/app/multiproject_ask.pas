@@ -76,7 +76,7 @@ type
     procedure Resize; override;
     procedure Paint; override;
   public
-    OnCancel, OnRetry, OnConfigure, OnReady: TNotifyEvent;
+    OnCancel, OnRetry, OnConfigure, OnReady, OnChange: TNotifyEvent;
     constructor Create(AOwner: TComponent); override;
     procedure Waiting(const ABase: string);
     procedure Retrying;
@@ -509,6 +509,7 @@ begin
     if (Align = alBottom) and (H <> Height) then Height := H;
   end;
   Invalidate;
+  if Assigned(OnChange) then OnChange(Self);
 end;
 
 procedure TPJAskPanel.Tick(Sender: TObject);

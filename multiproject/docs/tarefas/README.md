@@ -47,7 +47,7 @@ Faça na ordem. As fichas têm o prefixo MA, de modo assistido. No máximo **dua
 | Documento do projeto, desfazer, `.mproj` | `src/core/multiproject_document.pas`, `src/io/multiproject_json.pas` |
 | Janela principal (3.300 linhas, montada em código, sem `.lfm`) | `src/app/multiproject_main.pas` |
 | Pergunta Manual ou Assistido | `src/app/multiproject_newdlg.pas`; gravado em `options.mode` |
-| Primeira conversa, em janela que trava o resto | `src/integration/multiproject_analyst.pas`, `src/app/multiproject_analystdlg.pas` |
+| Conversa dentro da janela e fases (MA02) | `src/app/multiproject_chat.pas`, `src/core/multiproject_phase.pas`, `src/integration/multiproject_analyst.pas` |
 | Dúvidas, revisão em cascata, viabilidade | `multiproject_decisiondlg.pas`, `multiproject_review.pas`, `multiproject_feasibility*.pas` |
 | Bloqueio único do assistido | `TPJProject.DecisionLock`: devolve o motivo, ou vazio |
 | Pedir à IA e conferir a resposta, com até 3 tentativas | `PJAskChecked` em `multiproject_aidlg.pas` |

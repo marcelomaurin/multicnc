@@ -13,15 +13,15 @@ program test_multiproject_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
-  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil,
+  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, LCLType,
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
   TModeAnswer = class
     Which: Integer;     // 0 manual, 1 assistido, 2 cancelar
-    Seen, Chat: Boolean;
+    Seen: Boolean;
     procedure Tick(Sender: TObject);
   end;
 
@@ -38,6 +38,7 @@ procedure TFailFast.OnException(Sender: TObject; E: Exception);
 begin
   { sem dialogo modal no teste: excecao na tela e falha imediata }
   Writeln('EXCECAO NA TELA: ', E.ClassName, ': ', E.Message);
+  DumpExceptionBackTrace(Output); Flush(Output);
   Halt(2);
 end;
 
@@ -467,17 +468,9 @@ procedure TModeAnswer.Tick(Sender: TObject);
 var D: TPJNewProjectDialog; I: Integer; B: TSuiteButton;
 begin
   for I := 0 to Screen.FormCount - 1 do
-    if Screen.Forms[I] is TPJAnalystDialog then
-    begin
-      TTimer(Sender).Enabled := False;
-      Chat := Pos('Conte o que', TPJAnalystDialog(Screen.Forms[I]).Transcript.Text) > 0;
-      TPJAnalystDialog(Screen.Forms[I]).CloseButton.Click;
-      Exit;
-    end;
-  for I := 0 to Screen.FormCount - 1 do
     if Screen.Forms[I] is TPJNewProjectDialog then
     begin
-      TTimer(Sender).Enabled := Which = 1;   { assistido abre a conversa em seguida }
+      TTimer(Sender).Enabled := False;
       D := TPJNewProjectDialog(Screen.Forms[I]);
       if D.ModalResult <> mrNone then Exit;
       Seen := True;
@@ -501,9 +494,9 @@ begin
     T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
     F.NewClickForTest;
     Check(A.Seen, Format('Novo pergunta o modo (resposta %d)', [AWhich]));
-    Check(A.Chat = (AWhich = 1), 'so o assistido abre a conversa');
   finally T.Free; A.Free; end;
   Pump;
+  Check(F.Chat.Visible = (AWhich = 1), 'so o assistido abre a conversa');
 end;
 
 procedure TestNewProjectMode;
@@ -663,80 +656,167 @@ begin
 end;
 
 type
-  { conversa: vazio, falha da IA, resposta com proposta, usar, registrar duvidas, fechar }
+  { respostas prontas do analista }
   TAnalystAnswer = class
-    Step: Integer;
     Fail: Boolean;
-    procedure Tick(Sender: TObject);
     function Send(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
   end;
 
 function TAnalystAnswer.Send(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
 begin
   if Fail then begin AReply := Default(TPJAnalystReply); AReason := 'IA fora do ar'; Exit(False); end;
-  Result := PJParseAnalyst('{"format":"MultiProject.AIAnalyst","schema_version":1,"message":"Entendi: uma bomba de água. Proponho o objetivo ao lado. ' +
+  Result := PJParseAnalyst('{"format":"MultiProject.AIAnalyst","schema_version":1,"message":"Entendi: uma bomba de água. Proponho o objetivo abaixo. ' +
     'Ela vai trabalhar com água limpa?","objective":{"short":"Bomba de água de 24 V","long":"Bomba pequena para irrigação.",' +
     '"scope":"Uma unidade","success":["10 L/min a 1 m de altura"]},"doubts":["A água é limpa ou suja?"]}', AReply, AReason);
 end;
 
-procedure TAnalystAnswer.Tick(Sender: TObject);
-var D: TPJAnalystDialog; I: Integer;
-begin
-  D := nil;
-  for I := 0 to Screen.FormCount - 1 do
-    if Screen.Forms[I] is TPJAnalystDialog then D := TPJAnalystDialog(Screen.Forms[I]);
-  if D = nil then Exit;
-  Inc(Step);
-  case Step of
-    1: begin
-         D.SendButton.Click;
-         Check((D.NoteLabel.Caption <> '') and (F.Doc.Conversation.Count = 0), 'mensagem vazia nao vai');
-         Check(not D.ObjectiveButton.Enabled and not D.DoubtsButton.Enabled, 'sem proposta, botoes apagados');
-       end;
-    2: begin
-         Fail := True;
-         D.Input.Text := 'Quero uma bomba de água';
-         D.SendButton.Click;
-         Check((D.NoteLabel.Caption = 'IA fora do ar') and (D.Input.Text <> '') and (F.Doc.Conversation.Count = 0),
-           'falha da IA mantem o texto digitado');
-       end;
-    3: begin
-         Fail := False;
-         D.SendButton.Click;
-         Check((Trim(D.Input.Text) = '') and (F.Doc.Conversation.Count = 2) and (Pos('Analista: Entendi', D.Transcript.Text) > 0),
-           'resposta aparece na conversa');
-         Check(F.Doc.ObjectiveShort = '', 'proposta nao entra sozinha');
-         Shot('30_analista');
-       end;
-    4: begin
-         D.ObjectiveButton.Click;
-         Check((F.Doc.ObjectiveShort = 'Bomba de água de 24 V') and (F.OShort.Text = F.Doc.ObjectiveShort) and
-           not D.ObjectiveButton.Enabled, 'usar no objetivo');
-         Check(F.Doc.Decisions.Count = 0, 'duvida tambem espera o clique');
-       end;
-    5: begin
-         D.DoubtsButton.Click;
-         Check(F.Doc.Decisions.OpenCount = 1, 'registrar as duvidas');
-       end;
-    6: begin TTimer(Sender).Enabled := False; D.CloseButton.Click; end;
+procedure TestAnalystUI;
+var A: TAnalystAnswer; Key: Word; I, Y: Integer; Draft: string;
+
+  function ItemText(const AId: string): string;
+  var K: Integer;
+  begin
+    K := F.Chat.View.IndexOfId(AId);
+    if K < 0 then Result := '' else Result := F.Chat.View.Item(K).Title + ' ' + F.Chat.View.Item(K).Text;
   end;
+
+  procedure PressCard(const AId: string; AButton: Integer);
+  begin
+    F.Chat.View.PressButton(F.Chat.View.IndexOfId(AId), AButton);
+    Pump;
+  end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowStep(0);
+  A := TAnalystAnswer.Create;
+  try
+    F.Chat.OnReply := @A.Send; F.Chat.Rebuild;
+    F.AnalystButton.Click; Pump;
+    Check(F.Chat.Visible and (F.Chat.Parent <> F.RightPanel) and not F.Gantt.Visible, 'conversa no centro');
+    Check(F.StepBar.Visible and F.ChatButton.Visible and (F.StepBar.Step(0).State = assCurrent), 'barra de fases em Entender');
+    Check(Pos('Conte o que', ItemText('ola')) > 0, 'saudacao');
+    Check((F.Chat.QuickCaption(0) = 'Um suporte para…') and (F.Chat.QuickCaption(2) <> '') and (F.Chat.QuickCaption(3) = ''), 'tres exemplos');
+    F.Chat.QuickPress(0); Pump;
+    Check((F.Chat.Input.Text = 'Um suporte para ') and (F.Doc.Conversation.Count = 0), 'exemplo preenche sem enviar');
+    F.Chat.Input.Text := '';
+    F.Chat.SendButton.Click;
+    Check(F.Doc.Conversation.Count = 0, 'mensagem vazia nao vai');
+    Check(F.Chat.View.IndexOfId('objetivo') < 0, 'sem proposta, sem cartao');
+    A.Fail := True;
+    F.Chat.Input.Text := 'Quero uma bomba de água';
+    F.Chat.SendButton.Click; Pump;
+    Check((F.Chat.View.IndexOfId('falha') >= 0) and (F.Chat.Input.Text = 'Quero uma bomba de água') and (F.Doc.Conversation.Count = 0),
+      'falha da IA mantem o texto digitado');
+    A.Fail := False;
+    Key := VK_RETURN; F.Chat.Input.OnKeyDown(F.Chat.Input, Key, []); Pump;
+    Check((Key = 0) and (Trim(F.Chat.Input.Text) = '') and (F.Doc.Conversation.Count = 2) and (Pos('Entendi', ItemText('f1')) > 0), 'Enter envia e a resposta aparece');
+    Check(F.Chat.View.IndexOfId('falha') < 0, 'a falha antiga some');
+    Check(F.Chat.QuickCaption(0) = 'Não sei', 'com pergunta, ha a saida Nao sei');
+    Check(F.Doc.ObjectiveShort = '', 'proposta nao entra sozinha');
+    Shot('30_analista');
+    PressCard('objetivo', 0);
+    Check((F.Doc.ObjectiveShort = 'Bomba de água de 24 V') and (F.OShort.Text = F.Doc.ObjectiveShort) and
+      F.Chat.View.Item(F.Chat.View.IndexOfId('objetivo')).Closed, 'usar no objetivo');
+    Check(F.Doc.Decisions.Count = 0, 'duvida tambem espera o clique');
+    PressCard('duvidas', 0);
+    Check(F.Doc.Decisions.OpenCount = 1, 'registrar as duvidas');
+    { ao lado: a mesma conversa }
+    for I := 1 to 12 do F.Doc.Conversation.Add(TAIChatRole(I mod 2), 'Fala ' + IntToStr(I) + ' com texto para encher a conversa e obrigar a rolagem do painel.', Now);
+    F.Chat.Rebuild; F.Chat.View.ScrollToItem(3); Pump;
+    Draft := 'rascunho' + LineEnding + 'segunda linha';
+    F.Chat.Input.Text := Draft;
+    F.ShowStep(1); F.ChatTab := True; F.ShowView(F.CurrentView); Pump;
+    Check((F.Chat.Parent = F.RightPanel) and F.Chat.Visible and not F.Pages.Visible and F.Gantt.Visible, 'Gantt no centro e conversa ao lado, juntos');
+    F.Chat.View.ScrollToItem(4); Y := F.Chat.View.ScrollY;
+    for I := 1 to 5 do begin F.ShowStep(I); Pump; end;
+    Check((TrimRight(F.Chat.Input.Text) = Draft) and (Abs(F.Chat.View.ScrollY - Y) <= 1), Format('cinco etapas mantem rascunho e rolagem: %d e %d', [Y, F.Chat.View.ScrollY]));
+    F.RefreshAll;
+    Check((TrimRight(F.Chat.Input.Text) = Draft) and (Abs(F.Chat.View.ScrollY - Y) <= 1), 'atualizar o projeto nao mexe na leitura');
+    Shot('31_conversa_ao_lado');
+    F.TabProps.Click; Pump;
+    Check(F.Pages.Visible and not F.Chat.Visible and F.ChatDot.Visible, 'aba Propriedades, com o ponto laranja na Conversa');
+    F.TabChat.Click; Pump;
+    Check(F.Chat.Visible and not F.ChatDot.Visible, 'aba Conversa');
+    F.TabWide.Click; Pump;
+    Check((F.Chat.Parent <> F.RightPanel) and (TrimRight(F.Chat.Input.Text) = Draft), 'volta ao centro com o rascunho');
+  finally F.Chat.OnReply := nil; A.Free; end;
+  F.NewProject; F.ShowStep(0); Pump;
+  Check(not F.AnalystButton.Enabled and not F.Chat.Visible and not F.StepBar.Visible and not F.ChatButton.Visible and not F.TabStrip.Visible,
+    'manual nao tem analista nem barra de fases');
 end;
 
-procedure TestAnalystUI;
-var A: TAnalystAnswer; T: TTimer;
+{ sem mouse, voltar no outro dia, so leitura, conversa muito longa }
+procedure TestChatLife;
+var FN: string; I, H, Way: Integer; Key: Word; T: QWord;
+
+  procedure Press(AKey: Word; AShift: TShiftState);
+  begin
+    Key := AKey; F.OnKeyDown(F, Key, AShift); Pump;
+  end;
+
+  procedure States(const AName: string);
+  begin
+    F.Chat.Rebuild; Pump;
+    Check(F.Chat.View.Height > 100, Format('%s: sobra altura para ler (%d)', [AName, F.Chat.View.Height]));
+    Check((not F.Chat.SendButton.Visible or (F.Chat.SendButton.Left + F.Chat.SendButton.Width <= F.Chat.ClientWidth)) and (F.Chat.Left + F.Chat.Width <= F.Chat.Parent.ClientWidth), AName + ': o envio cabe');
+    Shot('ma02_' + AName);
+  end;
+
 begin
-  F.NewProject(pmAssisted); F.ShowStep(0); Pump;
-  A := TAnalystAnswer.Create; T := TTimer.Create(nil);
-  try
-    F.OnAnalystSend := @A.Send;
-    T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
-    F.AnalystClick(nil);
-    Check(A.Step = 6, 'conversa completa');
-  finally F.OnAnalystSend := nil; T.Free; A.Free; end;
-  Pump;
-  Check(Pos('D-0001', F.StatusText) > 0, 'ao fechar avisa que esta parado: ' + F.StatusText);
+  F.NewProject(pmAssisted); F.ShowStep(1); Pump;
+  Press(VK_J, [ssCtrl]);
+  Check((F.Chat.Parent <> F.RightPanel) and F.Chat.Visible and (Key = 0), 'Ctrl+J leva a conversa ao centro');
+  Check(F.ActiveControl = F.Chat.Input, 'Ctrl+J poe o cursor no campo');
+  Press(VK_F6, []);
+  Check((Key = 0) and (F.ActiveControl <> nil) and (F.ActiveControl <> F.Chat.Input), 'F6 vai para a proxima area');
+  for I := 1 to 4 do if F.ActiveControl <> F.Chat.Input then Press(VK_F6, []);
+  Check(F.ActiveControl = F.Chat.Input, 'F6 volta a conversa');
+  { voltar no outro dia }
+  F.Doc.Conversation.Add(acrUser, 'Quero um suporte', Now - 1);
+  F.Doc.Conversation.Add(acrAssistant, 'Para qual aparelho?', Now - 1);
+  FN := GetTempFileName('', 'pjc') + '.mproj';
+  F.SaveFile(FN); F.NewProject; F.OpenFile(FN); Pump;
+  I := F.Chat.View.IndexOfId('volta');
+  Check((I > 0) and (Pos('Paramos aqui.', F.Chat.View.Item(I).Text) = 1), 'a retomada diz onde parou');
+  Check((F.Chat.Parent <> F.RightPanel) and F.Chat.Visible and F.Chat.View.AtEnd, 'abre na conversa, no fim');
+  Check(F.Chat.View.Item(F.Chat.View.IndexOfId('f1')).Accent <> clNone, 'a pergunta sem resposta fica destacada');
+  Check((F.Chat.ReadOnlyReason <> '') = FileIsReadOnly(FN), 'so leitura conforme o arquivo');
+  DeleteFile(FN);
+  F.Chat.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.';
+  Check(not F.Chat.Input.Visible and not F.Chat.SendButton.Visible, 'so leitura nao tem campo');
+  F.Chat.Send;
+  Check(F.Doc.Conversation.Count = 2, 'so leitura nao envia');
+  F.Chat.ReadOnlyReason := '';
+  Check(F.Chat.Input.Visible, 'o campo volta');
+  { muito longa }
+  for I := 1 to 2000 do F.Doc.Conversation.Add(TAIChatRole(I mod 2), 'Fala ' + IntToStr(I) + ' da conversa.', Now);
+  T := GetTickCount64;
+  F.Chat.ProjectOpened; Pump;
+  Check(GetTickCount64 - T < 1000, Format('conversa de 2.000 falas abre em %d ms', [GetTickCount64 - T]));
+  Check((F.Chat.View.Item(0).Id = 'antes') and (F.Chat.View.Count < 100), 'as antigas ficam atras do link');
+  I := F.Chat.View.Count;
+  F.Chat.View.OnLink(F.Chat.View, 0);
+  Check(F.Chat.View.Count > I + 200, 'mostrar mensagens anteriores');
+  { nos dois tamanhos de tela e nos dois lugares }
+  for Way := 0 to 1 do
+  begin
+    if Way = 0 then begin F.SetBounds(0, 0, 1024, 768); H := 1024; end else begin F.SetBounds(0, 0, 1360, 820); H := 1360; end;
+    F.NewProject(pmAssisted); Pump;
+    States(Format('%d_centro_vazia', [H]));
+    F.ShowStep(1); F.ChatTab := True; F.ShowView(F.CurrentView); Pump;
+    Check(F.Gantt.Visible and (F.Gantt.Width >= 380), Format('%d: Gantt e conversa lado a lado (Gantt com %d)', [H, F.Gantt.Width]));
+    States(Format('%d_lado_vazia', [H]));
+    for I := 1 to 40 do F.Doc.Conversation.Add(TAIChatRole((I + 1) mod 2), 'Uma fala de tamanho comum, com uma frase inteira para ler. Quanto ele precisa aguentar?', Now - 1);
+    States(Format('%d_lado_conversa', [H]));
+    F.ShowChat; States(Format('%d_centro_conversa', [H]));
+    for I := 1 to 80 do F.Doc.Conversation.Add(TAIChatRole((I + 1) mod 2), 'Outra fala.', Now);
+    F.Chat.View.ScrollToItem(0); States(Format('%d_centro_longa', [H]));
+    F.Chat.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.';
+    States(Format('%d_centro_leitura', [H]));
+    F.ShowStep(1); States(Format('%d_lado_leitura', [H]));
+    F.Chat.ReadOnlyReason := '';
+  end;
   F.NewProject; F.ShowStep(0); Pump;
-  Check(not F.AnalystButton.Enabled, 'manual nao tem analista');
 end;
 
 procedure TestDecisions;
@@ -842,6 +922,7 @@ begin
   TestDocumentStore;
   TestNewProjectMode;
   TestAnalystUI;
+  TestChatLife;
   TestFeasibilityUI;
   TestDecisions;
   TestButtonTexts;

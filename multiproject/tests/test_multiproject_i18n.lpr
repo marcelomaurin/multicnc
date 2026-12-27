@@ -19,7 +19,7 @@ uses
   LCLIntf, LCLType, Types, Process, LazUTF8,
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
-  multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analystdlg,
+  multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aichattranscript, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
   multiproject_aidlg, multiproject_ask, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
 
 const
@@ -43,7 +43,6 @@ type
     Name: string;
     Seen: Boolean;
     procedure Tick(Sender: TObject);
-    function NoHistory: string;
   end;
 
   TFailFast = class
@@ -127,6 +126,38 @@ function IsSameOk(L: TSuiteLang; const Pt: string): Boolean;
 begin
   Result := InList(Pt, SAME_ALWAYS) or InList(LangCode(L) + '=' + Pt, SAME_WORDS) or
     InList(LangCode(L) + '=' + Pt, SAME_WORDS_FR);
+end;
+
+{ a linha que cabe palavra por palavra e nao cabe inteira prendia a LCL do GTK num laco }
+procedure TestWrap;
+var Bmp: TBitmap; W, I: Integer; T, L: string; Ok, Same: Boolean; R: TRect; Parts: TStringList;
+const SAMPLES: array[0..3] of string = ('开始 26/10/2026 08:00   完成 26/10/2026 17:00'#10'总时差 8h   自由 8h',
+  'Uma frase comum com palavras de tamanhos diferentes'#10#10'e outra linha.', 'Palavraenormesemnenhumespacoparaquebrar', '要开始对话，请选择一个。项目可按步骤继续。');
+begin
+  Bmp := TBitmap.Create; Parts := TStringList.Create;
+  try
+    Bmp.SetSize(4, 4); Bmp.Canvas.Font.Size := 10;
+    Ok := True; Same := True;
+    for T in SAMPLES do
+      for W := 40 to 420 do
+      begin
+        Parts.Text := PJWrap(Bmp.Canvas, T, W);
+        L := '';
+        for I := 0 to Parts.Count - 1 do
+        begin
+          Ok := Ok and (Bmp.Canvas.TextWidth(Parts[I]) <= W);
+          L := L + StringReplace(Parts[I], ' ', '', [rfReplaceAll]);
+        end;
+        Same := Same and (L = StringReplace(StringReplace(T, #10, '', [rfReplaceAll]), ' ', '', [rfReplaceAll]));
+        R := PJTextRect(Bmp.Canvas, T, W);
+        Ok := Ok and (R.Bottom > 0) and (R.Right <= W + 1);
+      end;
+    Check(Ok, 'toda linha quebrada cabe na largura');
+    Check(Same, 'a quebra nao perde nem troca letra');
+    Check(PJWrap(Bmp.Canvas, 'a'#10#10'b', 200) = 'a'#10#10'b', 'linha vazia fica');
+  finally
+    Parts.Free; Bmp.Free;
+  end;
 end;
 
 procedure TestSheet;
@@ -328,8 +359,8 @@ begin
     Bmp.Canvas.Font.Assign(L.Font);
     R := Rect(0, 0, L.Width, 10000);
     Fl := DT_CALCRECT or DT_NOPREFIX;
-    if L.WordWrap then Fl := Fl or DT_WORDBREAK;
-    DrawText(Bmp.Canvas.Handle, PChar(L.Caption), Length(L.Caption), R, Fl);
+    if L.WordWrap then R := PJTextRect(Bmp.Canvas, L.Caption, L.Width)
+    else DrawText(Bmp.Canvas.Handle, PChar(L.Caption), Length(L.Caption), R, Fl);
     W := R.Right - R.Left;
     Result := R.Bottom - R.Top;
   finally
@@ -439,11 +470,6 @@ begin
     if F.Components[I] is TMenu then ScanMenu('janela', TMenu(F.Components[I]).Items);
 end;
 
-function TPeek.NoHistory: string;
-begin
-  Result := '';
-end;
-
 { a faixa da IA, em cada falha e na espera, com o texto inteiro }
 procedure ScanAsk(const Where: string; P: TPJAskPanel; const AKept: string);
 var A: TPJAskFault;
@@ -480,7 +506,6 @@ begin
   if D = nil then Exit;
   Seen := True;
   ScanControl('dialogo ' + Name, D);
-  if D is TPJAnalystDialog then ScanAsk('conversa', TPJAnalystDialog(D).AskPanel, 'Sua mensagem está guardada.');
   if D is TPJFeasibilityDialog then
     Check(D.Height <= PJPx(730), Format('a janela da viabilidade cabe em 768: %d', [D.Height]));
   if D is TPJFeasibilityDialog then ScanAsk('viabilidade', TPJFeasibilityDialog(D).AskPanel, 'O que você escreveu continua aqui.');
@@ -504,8 +529,73 @@ begin
   end;
 end;
 
+procedure PrepareProject; forward;
+
+{ a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }
+procedure ScanChat;
+var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string;
+
+  procedure One(const What: string);
+  var I, J: Integer; X: TAIChatItem;
+  begin
+    F.Chat.Rebuild; Application.ProcessMessages;
+    for I := 0 to C.View.Count - 1 do
+    begin
+      X := C.View.Item(I);
+      if X.Kind in [cikUser] then Continue;
+      CheckText('conversa ' + What, X.Badge); CheckText('conversa ' + What, X.Title); CheckText('conversa ' + What, X.Text);
+      CheckText('conversa ' + What, X.Detail); CheckText('conversa ' + What, X.Link);
+      for J := 0 to High(X.Buttons) do CheckText('conversa ' + What, X.Buttons[J]);
+    end;
+    CheckText('conversa ' + What, C.View.NewText);
+    ScanControl('conversa ' + What, F);
+    for I := 0 to F.StepBar.Count - 1 do
+    begin
+      CheckText('fase', F.StepBar.Step(I).Caption); CheckText('fase', F.StepBar.Step(I).Hint);
+      if F.StepBar.StepRect(I).Right > F.StepBar.Width then
+        Check(False, Format('%s, fase fora da barra: %s', [LangName, F.StepBar.Step(I).Caption]));
+    end;
+    if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then Shot(LangName + '_conversa_' + What);
+  end;
+
+begin
+  C := F.Chat;
+  for I := 0 to F.StepBar.Count - 1 do CheckText('fase do exemplo', F.StepBar.Step(I).Hint);
+  F.Doc.ObjectiveShort := ''; F.NewProject(pmAssisted);
+  CheckText('novo projeto', F.StatusText);
+  F.ShowChat; One('vazia');
+  Check(C.View.IndexOfId('config') >= 0, LangName + ' cartao de escolher a IA');
+  F.Doc.Conversation.Add(acrUser, '~', Now - 1);
+  F.Doc.Conversation.Add(acrAssistant, '~?', Now);
+  One('falas');
+  Check(C.QuickCaption(0) <> '', LangName + ' saida para quem nao sabe');
+  for I := 1 to 80 do F.Doc.Conversation.Add(acrAssistant, '~', Now);
+  One('antigas');
+  Check(C.View.IndexOfId('antes') >= 0, LangName + ' mensagens anteriores');
+  R := Default(TPJAnalystReply); R.Message := '~'; R.HasObjective := True; R.ShortText := '~'; R.LongText := '~'; R.Scope := '~';
+  SetLength(R.Doubts, 1); R.Doubts[0] := '~';
+  C.ShowReply(R); One('propostas');
+  C.View.PressButton(C.View.IndexOfId('objetivo'), 0);
+  C.View.PressButton(C.View.IndexOfId('duvidas'), 0);
+  One('usadas');
+  for Side in Boolean do
+  begin
+    if Side then begin F.ShowStep(1); F.ChatTab := True; F.ShowView(F.CurrentView); Pump; end;
+    C.State.Failed(afNetwork, 'generativelanguage.googleapis.com', '~', 'Sua mensagem está guardada.', 120); One('falha' + IntToStr(Ord(Side)));
+    C.State.Clear;
+  end;
+  C.ProjectOpened; One('volta');
+  C.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.'; One('leitura');
+  C.ReadOnlyReason := '';
+  CheckText('permissao', PJT('Posso enviar esta conversa?') + PJT('Agora não') +
+    Format(PJT('As mensagens, o objetivo e as dúvidas deste projeto vão para o provedor %s / %s. Nenhum arquivo será enviado.'), ['~', '~']));
+  Why := '';
+  PrepareProject;
+  Check(F.Doc.Count = 17, LangName + ' o exemplo voltou' + Why);
+end;
+
 procedure ScanDialogs;
-var U, P: Boolean; A: TPJAnalystDialog;
+var U, P: Boolean;
 begin
   Dialog('novo', TPJNewProjectDialog.CreateFor(F));
   Dialog('duvida', TPJDecisionDialog.CreateQuestion(F, 'T-0002'));
@@ -513,8 +603,6 @@ begin
   Dialog('conferir', TPJDecisionDialog.CreateCheck(F, 'T-0002', ''));
   Dialog('aprovar', TPJDecisionDialog.CreateApproval(F, PJReviewText(F.Doc)));
   Dialog('viabilidade', TPJFeasibilityDialog.CreateFor(F, F.Doc.ScopeText, PJFeasibilityText(F.Doc)));
-  A := TPJAnalystDialog.CreateFor(F); A.OnHistory := @Peek.NoHistory; A.Start;
-  Dialog('analista', A);
   Peek.Name := 'ia'; Peek.Seen := False;
   PJConfigureAI(F);
   Check(Peek.Seen, LangName + ' dialogo configurar IA');
@@ -595,12 +683,14 @@ begin
   Peek := TPeek.Create;
   T := TTimer.Create(nil); T.Interval := 60; T.OnTimer := @Peek.Tick;
   try
+    TestWrap;
     TestSheet;
     PrepareProject;
     ScanWindow;      { em portugues valem as medidas, e os textos ficam para comparar }
     T.Enabled := True;
     ScanDialogs;
     T.Enabled := False;
+    ScanChat;
     for L in ALL_LANGS do
     begin
       SwitchTo(L);
@@ -612,6 +702,7 @@ begin
       T.Enabled := True;
       ScanDialogs;
       T.Enabled := False;
+      ScanChat;
       Writeln('  ', LangName, ': conferido'); Flush(Output);
     end;
     SwitchTo(slPtBR);

@@ -1,0 +1,702 @@
+unit multiproject_chat;
+
+{ A conversa com o analista dentro da janela (MA02): a ponte entre o projeto e
+  o componente TAIChatView. O mesmo painel fica no centro ou ao lado; a rolagem,
+  o rascunho e a espera vao junto.
+
+  A lista de falas e sempre montada do estado atual (BuildItems): desfazer,
+  abrir arquivo e trocar de idioma mostram o certo sem codigo proprio. }
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, Math, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType,
+  aichatview, aichattranscript, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
+  multiproject_types, multiproject_document, multiproject_analyst, multiproject_ask, multiproject_dpi, multiproject_lang;
+
+type
+  { resposta pronta, para teste }
+  TPJChatReply = function(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean of object;
+
+  { ponto de cor num botao: espera a pessoa }
+  TPJDot = class(TCustomControl)
+  protected
+    procedure Paint; override;
+  end;
+
+  TPJChatPanel = class(TPanel)
+  private
+    FDoc: TPJProject;
+    FAsker: TPJAsker;
+    FState: TPJAskPanel;            // nunca aparece: guarda espera e falha
+    FBottom, FQuick: TPanel;
+    FReadOnlyLabel, FKeysLabel: TLabel;
+    FQuickButtons: array[0..3] of TSuiteButton;
+    FExamples: Boolean;
+    FReply: TPJAnalystReply;
+    FObjectiveUsed, FDoubtsUsed: Boolean;
+    FPending: string;               // enviada, sem resposta ainda
+    FConsentWait: Boolean;          // esperando o sim para enviar
+    FNeedConfig: Boolean;
+    FResume: string;
+    FShown: Integer;                // falas mostradas, contando do fim
+    FNarrow, FBuilding, FLaying: Boolean;
+    FReadOnlyReason, FNoteConsent, FConsentGiven: string;
+    procedure StateChanged(Sender: TObject);
+    procedure AskEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+    procedure AskCancelled(Sender: TObject);
+    procedure ViewButton(Sender: TObject; AItem, AButton: Integer);
+    procedure ViewLink(Sender: TObject; AItem: Integer);
+    procedure QuickClick(Sender: TObject);
+    procedure InputKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure InputChange(Sender: TObject);
+    procedure GiveBack;
+    procedure Go;
+    procedure Finish(AOk: Boolean; const AReply: TPJAnalystReply; const AReason: string);
+    procedure UseObjective;
+    procedure UseDoubts;
+    procedure LayoutBottom;
+    procedure SetReadOnlyReason(const AValue: string);
+    function BuildItems: TAIChatItems;
+    function HasConsent(const ASpec: TPJAskSpec): Boolean;
+    procedure GiveConsent(const ASpec: TPJAskSpec);
+  protected
+    procedure Resize; override;
+  public
+    View: TAIChatView;
+    Input: TMemo;
+    SendButton: TSuiteButton;
+    OnReply: TPJChatReply;
+    OnChanged: TNotifyEvent;        // o projeto mudou pela conversa
+    OnConfigure: TNotifyEvent;
+    constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
+    { outro projeto na tela }
+    procedure ProjectOpened;
+    { remonta a conversa sem mexer na rolagem nem no rascunho }
+    procedure Rebuild;
+    procedure Relabel;
+    procedure Send;
+    procedure SendClick(Sender: TObject);
+    procedure FocusInput;
+    { resposta do analista com propostas, sem acrescentar fala }
+    procedure ShowReply(const AReply: TPJAnalystReply);
+    { a vez e da pessoa }
+    function WaitsPerson: Boolean;
+    function CancelWait: Boolean;
+    { atalhos de resposta visiveis }
+    function QuickCaption(I: Integer): string;
+    procedure QuickPress(I: Integer);
+    { atalho e botao so de texto }
+    function IsQuick(AButton: TControl): Boolean;
+    property ReadOnlyReason: string read FReadOnlyReason write SetReadOnlyReason;
+    property Pending: string read FPending;
+    property State: TPJAskPanel read FState;
+  end;
+
+{ lembrancas deste computador, fora do projeto }
+function PJLocalInt(const AKey: string; ADefault: Integer): Integer;
+procedure PJSetLocalInt(const AKey: string; AValue: Integer);
+
+implementation
+
+const
+  WELCOME = 'Conte o que você quer construir, do jeito que vier. Eu vou perguntando o que faltar, e nada será produzido antes de você confirmar.';
+  KEPT = 'Sua mensagem está guardada.';
+  EXAMPLES: array[0..2] of string = ('Um suporte para…', 'Uma máquina que…', 'Quero consertar…');
+  PAGE = 60;
+  INPUT_LINES = 6;
+
+function LocalFile: string;
+begin
+  Result := SuiteConfigDir + 'multiproject_tela.ini';
+end;
+
+function ReadLocal(const ASection, AKey, ADefault: string): string;
+begin
+  Result := ADefault;
+  try
+    if FileExists(LocalFile) then
+      with TIniFile.Create(LocalFile) do try Result := ReadString(ASection, AKey, ADefault); finally Free; end;
+  except
+    Result := ADefault;       { lembranca de conforto: nunca atrapalha }
+  end;
+end;
+
+procedure WriteLocal(const ASection, AKey, AValue: string);
+begin
+  try
+    ForceDirectories(ExtractFileDir(LocalFile));
+    with TIniFile.Create(LocalFile) do try WriteString(ASection, AKey, AValue); finally Free; end;
+  except
+    { sem lugar para gravar: vale so nesta sessao }
+  end;
+end;
+
+function PJLocalInt(const AKey: string; ADefault: Integer): Integer;
+begin
+  Result := StrToIntDef(ReadLocal('Tela', AKey, ''), ADefault);
+end;
+
+procedure PJSetLocalInt(const AKey: string; AValue: Integer);
+begin
+  WriteLocal('Tela', AKey, IntToStr(AValue));
+end;
+
+{ ---------------- TPJDot ---------------- }
+
+procedure TPJDot.Paint;
+begin
+  Canvas.Brush.Color := Color; Canvas.FillRect(ClientRect);
+  Canvas.Brush.Color := clSuiteWarning; Canvas.Pen.Color := clSuiteWarning;
+  Canvas.Ellipse(0, 0, Width, Height);
+end;
+
+{ ---------------- montagem ---------------- }
+
+constructor TPJChatPanel.CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
+var I: Integer;
+begin
+  inherited Create(AOwner);
+  FDoc := ADoc; FAsker := AAsker; FShown := PAGE;
+  BevelOuter := bvNone; Caption := ''; Color := clSuiteSurface;
+  FState := TPJAskPanel.Create(Self);
+  FState.HideWhenIdle := False;
+  View := TAIChatView.Create(Self);
+  View.Parent := Self; View.Align := alClient;
+  View.ColorBackground := clSuiteSurface; View.ColorCard := clSuiteCard; View.ColorBorder := clSuiteBorder;
+  View.ColorText := clSuiteText; View.ColorMuted := clSuiteMuted; View.ColorUser := clSuitePrimary;
+  View.ColorLink := clSuitePrimary; View.ColorDanger := clSuiteDanger;
+  View.ScalePct := PJPx(100);
+  View.OnButton := @ViewButton; View.OnLink := @ViewLink;
+  FBottom := TPanel.Create(Self);
+  FBottom.Parent := Self; FBottom.Align := alBottom; FBottom.BevelOuter := bvNone; FBottom.Color := clSuiteSurface;
+  FQuick := TPanel.Create(Self);
+  FQuick.Parent := FBottom; FQuick.BevelOuter := bvNone; FQuick.Color := clSuiteSurface;
+  for I := 0 to High(FQuickButtons) do
+  begin
+    FQuickButtons[I] := TSuiteButton.Create(Self);
+    FQuickButtons[I].Parent := FQuick; FQuickButtons[I].Tag := I; FQuickButtons[I].OnClick := @QuickClick;
+    FQuickButtons[I].SetLook(sbsSoft, clSuitePrimary); FQuickButtons[I].TabStop := True;
+    FQuickButtons[I].Visible := False;
+  end;
+  Input := TMemo.Create(Self);
+  Input.Parent := FBottom; Input.ScrollBars := ssAutoVertical; Input.WordWrap := True;
+  Input.OnKeyDown := @InputKey; Input.OnChange := @InputChange;
+  SendButton := TSuiteButton.Create(Self);
+  SendButton.Parent := FBottom; SendButton.SetLook(sbsSolid, clSuitePrimary, sikSend); SendButton.OnClick := @SendClick;
+  SendButton.TabStop := True;
+  FKeysLabel := TLabel.Create(Self);
+  FKeysLabel.AutoSize := False;
+  FKeysLabel.Parent := FBottom; FKeysLabel.Font.Color := clSuiteMuted; FKeysLabel.Font.Size := 9;
+  FReadOnlyLabel := TLabel.Create(Self);
+  FReadOnlyLabel.Parent := FBottom; FReadOnlyLabel.AutoSize := False; FReadOnlyLabel.WordWrap := True;
+  FReadOnlyLabel.Font.Color := clSuiteMuted; FReadOnlyLabel.Visible := False;
+  Relabel;
+  FState.OnChange := @StateChanged;
+end;
+
+procedure TPJChatPanel.Relabel;
+begin
+  SendButton.Caption := PJT('Enviar');
+  FKeysLabel.Caption := PJT('Enter envia, Shift+Enter pula linha');
+  FReadOnlyLabel.Caption := PJT(FReadOnlyReason);
+  View.NewText := PJT('Nova mensagem');
+  FState.Relabel;
+  Rebuild;
+end;
+
+procedure TPJChatPanel.SetReadOnlyReason(const AValue: string);
+begin
+  if FReadOnlyReason = AValue then Exit;
+  FReadOnlyReason := AValue;
+  FReadOnlyLabel.Caption := PJT(AValue);
+  Rebuild;
+end;
+
+procedure TPJChatPanel.Resize;
+begin
+  inherited Resize;
+  if FReadOnlyLabel <> nil then LayoutBottom;
+end;
+
+{ campo de 2 a 6 linhas; no painel estreito o Enviar vai para baixo }
+procedure TPJChatPanel.LayoutBottom;
+var W, M, X, Y, I, H, BW, SW, Lines: Integer; Bmp: TBitmap; R: TRect;
+begin
+  if FLaying or (ClientWidth < 40) then Exit;
+  FLaying := True;
+  try
+    FNarrow := ClientWidth < PJPx(480);
+    if FNarrow then M := PJPx(10) else M := PJPx(16);
+    W := ClientWidth - 2 * M; Y := PJPx(6);
+    FReadOnlyLabel.Visible := FReadOnlyReason <> '';
+    Input.Visible := FReadOnlyReason = ''; SendButton.Visible := Input.Visible; FKeysLabel.Visible := Input.Visible;
+    if FReadOnlyReason <> '' then
+    begin
+      FQuick.Visible := False;
+      FReadOnlyLabel.SetBounds(M, Y, W, PJPx(56));
+      FBottom.Height := PJPx(68);
+      Exit;
+    end;
+    { atalhos, quebrando linha }
+    X := 0; H := 0;
+    for I := 0 to High(FQuickButtons) do
+      if FQuickButtons[I].Caption <> '' then
+      begin
+        BW := Min(W, PJButtonNeeds(FQuickButtons[I], False) + PJPx(8));
+        if (X > 0) and (X + BW > W) then begin X := 0; Inc(H, PJPx(40)); end;
+        FQuickButtons[I].SetBounds(X, H, BW, PJPx(34));
+        FQuickButtons[I].Visible := True;
+        Inc(X, BW + PJPx(8));
+      end
+      else FQuickButtons[I].Visible := False;
+    if X > 0 then Inc(H, PJPx(40));
+    FQuick.Visible := H > 0;
+    FQuick.SetBounds(M, Y, W, H);
+    Inc(Y, H);
+    { altura do campo pelo texto }
+    { cada controle recebe a medida uma vez so: medida provisoria faz a LCL acusar laco }
+    SW := PJButtonNeeds(SendButton, True) + PJPx(12);
+    Bmp := TBitmap.Create;
+    try
+      Bmp.SetSize(4, 4); Bmp.Canvas.Font.Assign(Input.Font);
+      if Bmp.Canvas.Font.Size = 0 then Bmp.Canvas.Font.Size := 10;
+      I := W - PJPx(24);
+      if not FNarrow then Dec(I, SW + PJPx(8));
+      R := PJTextRect(Bmp.Canvas, Input.Text + ' ', Max(PJPx(80), I));
+      Lines := EnsureRange(R.Bottom div Max(1, Bmp.Canvas.TextHeight('Ág')), 2, INPUT_LINES);
+      H := Lines * Bmp.Canvas.TextHeight('Ág') + PJPx(14);
+    finally
+      Bmp.Free;
+    end;
+    if FNarrow then
+    begin
+      Input.SetBounds(M, Y, W, H);
+      Inc(Y, H + PJPx(6));
+      SendButton.SetBounds(M, Y, W, PJPx(34));
+      Inc(Y, PJPx(34 + 6));
+    end
+    else
+    begin
+      SendButton.SetBounds(M + W - SW, Y, SW, H);
+      Input.SetBounds(M, Y, W - SW - PJPx(8), H);
+      Inc(Y, H + PJPx(4));
+    end;
+    FKeysLabel.SetBounds(M, Y, W, PJPx(18));
+    Inc(Y, PJPx(22));
+    FBottom.Height := Y;
+  finally
+    FLaying := False;
+  end;
+end;
+
+{ ---------------- a lista ---------------- }
+
+function DayCaption(D: TDateTime): string;
+begin
+  if Trunc(D) = Date then Result := PJT('Hoje')
+  else if Trunc(D) = Date - 1 then Result := PJT('Ontem')
+  else Result := FormatDateTime('dd"/"mm"/"yyyy', D);
+end;
+
+function Asks(const S: string): Boolean;
+begin
+  Result := (Pos('?', S) > 0) or (Pos('？', S) > 0) or (Pos('؟', S) > 0);
+end;
+
+function Bullets(const A: TPJStrings): string;
+var I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(A) do Result := Result + LineEnding + '• ' + A[I];
+  Result := Trim(Result);
+end;
+
+function TPJChatPanel.BuildItems: TAIChatItems;
+var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string;
+
+  procedure Add(const X: TAIChatItem);
+  begin
+    SetLength(R, Length(R) + 1); R[High(R)] := X;
+  end;
+
+  procedure AddDay(D: TDateTime);
+  begin
+    if (D > 0) and (Trunc(D) <> Day) then
+    begin
+      Day := Trunc(D);
+      Add(AIChatItem(cikDay, 'dia' + IntToStr(Day), DayCaption(D)));
+    end;
+  end;
+
+begin
+  R := nil; Day := 0;
+  First := Max(0, FDoc.Conversation.Count - FShown);
+  if First > 0 then
+  begin
+    M := AIChatItem(cikNote, 'antes', Format(PJT('%d mensagens antes destas.'), [First]));
+    M.Link := PJT('Mostrar mensagens anteriores');
+    Add(M);
+  end
+  else Add(AIChatItem(cikAssistant, 'ola', PJT(WELCOME)));
+  for I := First to FDoc.Conversation.Count - 1 do
+  begin
+    AddDay(FDoc.Conversation[I].At);
+    if FDoc.Conversation[I].Role = acrUser then M := AIChatItem(cikUser, 'f' + IntToStr(I), FDoc.Conversation[I].Text)
+    else M := AIChatItem(cikAssistant, 'f' + IntToStr(I), FDoc.Conversation[I].Text);
+    { pergunta sem resposta: destacada }
+    if (I = FDoc.Conversation.Count - 1) and (M.Kind = cikAssistant) and (FPending = '') and Asks(M.Text) then
+      M.Accent := clSuiteWarning;
+    Add(M);
+  end;
+  { propostas da ultima resposta: so entram no projeto com o clique }
+  if FReply.HasObjective or FObjectiveUsed then
+  begin
+    M := AIChatItem(cikCard, 'objetivo', FReply.LongText);
+    M.Accent := clSuitePrimary; M.Closed := FObjectiveUsed;
+    if FObjectiveUsed then M.Title := PJT('Objetivo atualizado na etapa 1. Falta checar a viabilidade.')
+    else
+    begin
+      M.Badge := PJT('Objetivo proposto'); M.Title := FReply.ShortText;
+      if Trim(FReply.Scope) <> '' then M.Detail := Format(PJT('Escopo: %s'), [FReply.Scope]) + LineEnding;
+      M.Detail := Trim(M.Detail + Bullets(FReply.Success));
+      M.Buttons := [PJT('Usar no objetivo')]; M.MainButton := True;
+    end;
+    Add(M);
+  end;
+  if (Length(FReply.Doubts) > 0) or FDoubtsUsed then
+  begin
+    M := AIChatItem(cikCard, 'duvidas', Bullets(FReply.Doubts));
+    M.Accent := clSuiteWarning; M.Closed := FDoubtsUsed;
+    if FDoubtsUsed then M.Title := PJT('Dúvidas registradas na etapa 6.')
+    else
+    begin
+      M.Badge := PJT('Dúvidas propostas');
+      M.Buttons := [PJT('Registrar as dúvidas')]; M.MainButton := True;
+    end;
+    Add(M);
+  end;
+  if FPending <> '' then
+  begin
+    AddDay(Now);
+    Add(AIChatItem(cikUser, 'f' + IntToStr(FDoc.Conversation.Count), FPending));
+  end
+  else if FResume <> '' then Add(AIChatItem(cikNote, 'volta', FResume));
+  if FNeedConfig then
+  begin
+    M := AIChatItem(cikCard, 'config', PJT('As mensagens, o objetivo e as dúvidas do projeto são enviados ao provedor que você escolher. Nenhum arquivo é enviado. Sem IA, o projeto continua pelas etapas.'));
+    M.Title := PJT('Para conversar, escolha uma IA'); M.Accent := clSuiteWarning;
+    M.Buttons := [PJT('Configurar')]; M.MainButton := True;
+    Add(M);
+  end;
+  if FConsentWait then
+  begin
+    M := AIChatItem(cikCard, 'permissao', FNoteConsent);
+    M.Title := PJT('Posso enviar esta conversa?'); M.Accent := clSuiteWarning;
+    M.Buttons := [PJT('Enviar'), PJT('Agora não')]; M.MainButton := True;
+    Add(M);
+  end;
+  case FState.Mode of
+    pmWaiting:
+      begin
+        S := FState.Text;
+        if Pos('•', S) = 1 then S := '';
+        M := AIChatItem(cikWait, 'espera', S);
+        if FState.Button(0).Visible then M.Buttons := [FState.Button(0).Caption];
+        Add(M);
+      end;
+    pmFailed:
+      begin
+        M := AIChatItem(cikFail, 'falha', FState.Text);
+        for I := 0 to 2 do
+          if FState.Button(I).Visible then
+          begin
+            SetLength(M.Buttons, Length(M.Buttons) + 1);
+            M.Buttons[High(M.Buttons)] := FState.Button(I).Caption;
+          end;
+        Add(M);
+      end;
+    pmNote: Add(AIChatItem(cikNote, 'nota', FState.Text));
+  end;
+  Result := R;
+end;
+
+procedure TPJChatPanel.Rebuild;
+var I: Integer; Q: array[0..3] of string; Last: string; S: TPJAskSpec; Why: string;
+begin
+  if FBuilding or (FDoc = nil) or (FReadOnlyLabel = nil) then Exit;
+  FBuilding := True;
+  try
+    FNeedConfig := (FReadOnlyReason = '') and not Assigned(OnReply) and not PJLoadAskSpec(S, Why);
+    View.SetItems(BuildItems);
+    { atalhos: exemplos no comeco; depois, a saida de quem nao sabe }
+    for I := 0 to 3 do Q[I] := '';
+    Last := '';
+    if FDoc.Conversation.Count > 0 then
+      with FDoc.Conversation[FDoc.Conversation.Count - 1] do if Role = acrAssistant then Last := Text;
+    FExamples := (FDoc.Conversation.Count = 0) and (FPending = '');
+    if FExamples then for I := 0 to High(EXAMPLES) do Q[I] := PJT(EXAMPLES[I])
+    else if (FPending = '') and Asks(Last) then Q[0] := PJT('Não sei');
+    for I := 0 to 3 do FQuickButtons[I].Caption := Q[I];
+    SendButton.Enabled := not FAsker.Busy and (FPending = '');
+    if SendButton.Enabled then SendButton.Hint := '' else SendButton.Hint := PJT('Aguardando a resposta');
+    SendButton.ShowHint := SendButton.Hint <> '';
+    LayoutBottom;
+  finally
+    FBuilding := False;
+  end;
+end;
+
+procedure TPJChatPanel.ProjectOpened;
+begin
+  FReply := Default(TPJAnalystReply); FObjectiveUsed := False; FDoubtsUsed := False;
+  FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
+  Input.Clear;
+  FState.Clear;
+  if (FDoc.Mode = pmAssisted) and (FDoc.Conversation.Count > 0) then
+    if FDoc.DecisionLock <> '' then FResume := PJT('Paramos aqui.') + ' ' + FDoc.DecisionLock
+    else FResume := PJT('Paramos aqui. Nada está esperando você.');
+  View.Clear;
+  Rebuild;
+end;
+
+function TPJChatPanel.WaitsPerson: Boolean;
+begin
+  if FConsentWait then Exit(True);
+  if FPending <> '' then Exit(False);
+  Result := (FDoc.DecisionLock <> '') or (FState.Mode = pmFailed);
+  if not Result and (FDoc.Conversation.Count > 0) then
+    Result := FDoc.Conversation[FDoc.Conversation.Count - 1].Role = acrAssistant;
+end;
+
+{ ---------------- enviar ---------------- }
+
+procedure TPJChatPanel.InputKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and not (ssShift in Shift) then
+  begin
+    Key := 0;
+    Send;
+  end;
+end;
+
+procedure TPJChatPanel.InputChange(Sender: TObject);
+begin
+  LayoutBottom;
+end;
+
+procedure TPJChatPanel.SendClick(Sender: TObject);
+begin
+  Send;
+end;
+
+procedure TPJChatPanel.Send;
+begin
+  if FAsker.Busy or (FPending <> '') or (Trim(Input.Text) = '') or (FReadOnlyReason <> '') then Exit;
+  if FNeedConfig then
+  begin
+    { o texto fica no campo; o cartao diz o que falta }
+    View.ScrollToEnd;
+    Exit;
+  end;
+  FPending := Trim(Input.Text);
+  FResume := '';
+  Input.Clear;
+  Go;
+end;
+
+{ a mensagem ja esta na conversa: pede permissao, se faltar, e envia }
+procedure TPJChatPanel.Go;
+var Spec: TPJAskSpec; R: TPJAnalystReply; Why: string; Ok: Boolean;
+begin
+  FConsentWait := False;
+  if Assigned(OnReply) then
+  begin
+    FState.Clear;
+    Ok := OnReply(FPending, R, Why);
+    Finish(Ok, R, Why);
+    Exit;
+  end;
+  if not PJLoadAskSpec(Spec, Why) then begin GiveBack; Rebuild; Exit; end;
+  if not HasConsent(Spec) then
+  begin
+    FConsentWait := True;
+    FNoteConsent := Format(PJT('As mensagens, o objetivo e as dúvidas deste projeto vão para o provedor %s / %s. Nenhum arquivo será enviado.'), [AILLMProviderKindName(Spec.Provider), Spec.Model]);
+    FState.Clear;
+    View.ScrollToEnd;
+    Exit;
+  end;
+  Spec.Temperature := 0.3;
+  Spec.System := 'Você é o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
+  Spec.Prompt := PJAnalystPrompt(FDoc, FPending);
+  Spec.Check := @PJCheckAnalyst;
+  FAsker.OnCancelled := @AskCancelled;
+  if FAsker.Start(Spec, FState, 'Lendo a sua resposta', KEPT, @AskEnd) then Rebuild
+  else begin GiveBack; FState.Note('Aguardando a resposta'); end;
+  View.ScrollToEnd;
+end;
+
+procedure TPJChatPanel.AskEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+var R: TPJAnalystReply; Why: string;
+begin
+  R := Default(TPJAnalystReply); Why := '';
+  if AOk then AOk := PJParseAnalyst(AAnswer, R, Why);
+  Finish(AOk, R, Why);
+end;
+
+procedure TPJChatPanel.Finish(AOk: Boolean; const AReply: TPJAnalystReply; const AReason: string);
+var S: string;
+begin
+  if not AOk then
+  begin
+    GiveBack;
+    if AReason <> '' then FState.Failed(afOther, '', AReason, KEPT, 0);
+    Rebuild;
+    Exit;
+  end;
+  S := FPending; FPending := '';
+  PJAddAnalystTurn(FDoc, S, AReply.Message);
+  ShowReply(AReply);
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.ShowReply(const AReply: TPJAnalystReply);
+begin
+  FReply := AReply; FObjectiveUsed := False; FDoubtsUsed := False;
+  Rebuild;
+end;
+
+{ falhou ou cancelou: o texto volta ao campo, sem apagar a proxima mensagem }
+procedure TPJChatPanel.GiveBack;
+begin
+  if FPending = '' then Exit;
+  if Trim(Input.Text) = '' then Input.Text := FPending else Input.Text := FPending + LineEnding + Input.Text;
+  Input.SelStart := Length(Input.Text);
+  FPending := ''; FConsentWait := False;
+end;
+
+procedure TPJChatPanel.AskCancelled(Sender: TObject);
+begin
+  GiveBack;
+  Rebuild;
+end;
+
+procedure TPJChatPanel.StateChanged(Sender: TObject);
+begin
+  Rebuild;
+end;
+
+function TPJChatPanel.CancelWait: Boolean;
+begin
+  Result := (FState.Mode = pmWaiting) and Assigned(FState.OnCancel);
+  if Result then FState.OnCancel(FState);
+end;
+
+{ ---------------- botoes ---------------- }
+
+procedure TPJChatPanel.ViewButton(Sender: TObject; AItem, AButton: Integer);
+var Id, S: string; I: Integer; Spec: TPJAskSpec; Why: string;
+begin
+  Id := View.Item(AItem).Id; S := View.Item(AItem).Buttons[AButton];
+  case Id of
+    'objetivo': UseObjective;
+    'duvidas': UseDoubts;
+    'config': if Assigned(OnConfigure) then begin OnConfigure(Self); Rebuild; end;
+    'permissao':
+      if AButton = 0 then
+      begin
+        if PJLoadAskSpec(Spec, Why) then GiveConsent(Spec);
+        Go;
+      end
+      else begin GiveBack; Rebuild; FocusInput; end;
+    'espera': CancelWait;
+    'falha':
+      for I := 0 to 2 do
+        if FState.Button(I).Visible and (FState.Button(I).Caption = S) then
+        begin
+          case I of
+            0: begin FState.Clear; Send; end;
+            1: if Assigned(OnConfigure) then begin OnConfigure(Self); FState.Clear; end;
+            2: FState.Button(2).OnClick(FState.Button(2));
+          end;
+          Exit;
+        end;
+  end;
+end;
+
+procedure TPJChatPanel.ViewLink(Sender: TObject; AItem: Integer);
+begin
+  if View.Item(AItem).Id = 'antes' then begin Inc(FShown, 5 * PAGE); Rebuild; end;
+end;
+
+procedure TPJChatPanel.UseObjective;
+var Err: string;
+begin
+  if not PJApplyAnalystObjective(FDoc, FReply, Err) then begin FState.Note(Err); Exit; end;
+  FReply.HasObjective := False; FObjectiveUsed := True;
+  Rebuild;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.UseDoubts;
+begin
+  PJAddAnalystDoubts(FDoc, FReply);
+  FReply.Doubts := nil; FDoubtsUsed := True;
+  Rebuild;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.QuickClick(Sender: TObject);
+begin
+  QuickPress(TSuiteButton(Sender).Tag);
+end;
+
+function TPJChatPanel.QuickCaption(I: Integer): string;
+begin
+  if (I < 0) or (I > High(FQuickButtons)) then Exit('');
+  Result := FQuickButtons[I].Caption;
+end;
+
+function TPJChatPanel.IsQuick(AButton: TControl): Boolean;
+begin
+  Result := AButton.Parent = FQuick;
+end;
+
+procedure TPJChatPanel.QuickPress(I: Integer);
+begin
+  if QuickCaption(I) = '' then Exit;
+  if FExamples then
+  begin
+    { exemplo so preenche: quem envia e a pessoa }
+    Input.Text := StringReplace(QuickCaption(I), '…', ' ', []);
+    FocusInput;
+    Exit;
+  end;
+  { atalho e resposta; o rascunho, se houver, vai junto }
+  if Trim(Input.Text) = '' then Input.Text := QuickCaption(I) else Input.Text := QuickCaption(I) + '. ' + Input.Text;
+  Send;
+end;
+
+procedure TPJChatPanel.FocusInput;
+begin
+  if Input.CanFocus then Input.SetFocus;
+  Input.SelStart := Length(Input.Text);
+end;
+
+{ ---------------- permissao, uma vez por projeto e provedor ---------------- }
+
+function TPJChatPanel.HasConsent(const ASpec: TPJAskSpec): Boolean;
+begin
+  Result := (FConsentGiven = FDoc.Id + '|' + PJAskModel(ASpec)) or
+    ((FDoc.Id <> '') and (ReadLocal('Permissao', FDoc.Id, '') = PJAskModel(ASpec)));
+end;
+
+procedure TPJChatPanel.GiveConsent(const ASpec: TPJAskSpec);
+begin
+  FConsentGiven := FDoc.Id + '|' + PJAskModel(ASpec);
+  if FDoc.Id <> '' then WriteLocal('Permissao', FDoc.Id, PJAskModel(ASpec));
+end;
+
+end.

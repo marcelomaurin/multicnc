@@ -592,7 +592,7 @@ Pendências da fase 7 (levantadas em 26/10):
 
 ### Conversa com o analista, primeira versão (27/12/2026)
 - Conversa guardada genérica `TAIChatTranscript` (`aichattranscript.pas`) criada na CHATGPT / AI Project Core; pedido, leitura e aplicação em `multiproject_analyst.pas`. Gravada em `conversation` no `.mproj`.
-- Abre ao criar um projeto assistido e na etapa 1, em **Conversar com o analista**. Usa o provedor de IA configurado e pede confirmação antes do primeiro envio.
+- (Substituída pela MA02: a conversa agora fica dentro da janela.) Abre ao criar um projeto assistido e na etapa 1, em **Conversar com o analista**. Usa o provedor de IA configurado e pede confirmação antes do primeiro envio.
 - O analista pergunta (no máximo duas por vez) e propõe o texto do objetivo e as dúvidas. **Usar no objetivo** e **Registrar as dúvidas** são da pessoa; sem o clique nada muda. Campo que a proposta deixa vazio não apaga o que estava escrito. O objetivo novo exige nova checagem de viabilidade.
 - Se a IA falhar, a mensagem digitada continua no campo. Vão ao modelo o objetivo, as dúvidas e o fim da conversa, até 24 mil caracteres.
 - Falta da especificação: referências visuais e aprovação de cada requisito, análise de incongruências, documento de especificação e consulta aos agentes dos outros programas.
@@ -604,3 +604,4 @@ Pendências da fase 7 (levantadas em 26/10):
 - **MA00 entregue em 27/12/2026** (acentos, botões inteiros, escala do Windows, teste das ferramentas): [entrega](tarefas/entregas/MA00/ENTREGA.md).
 - **Tradução entregue em 27/12/2026** (11 idiomas, troca na hora, teste que varre a janela): [entrega](tarefas/entregas/TRADUCAO/ENTREGA.md).
 - **MA01 entregue em 27/12/2026** (IA sem travar a tela, com cancelar e falhas explicadas): [entrega](tarefas/entregas/MA01/ENTREGA.md).
+- **MA02 entregue em 27/12/2026** (conversa dentro da janela, fases no topo, fim da janela do analista): [entrega](tarefas/entregas/MA02/ENTREGA.md).

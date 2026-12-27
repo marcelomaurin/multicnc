@@ -414,3 +414,9 @@ Ao distribuir ou instanciar um modelo, resultados, aprovações e arquivos de en
 ## Perguntas à IA
 
 `src/app/multiproject_ask.pas`: toda pergunta à IA passa por `TPJAsker`, que roda `TPJAskWork` em segundo plano (`TAIBackgroundAsk`, da CHATGPT). O trabalho recebe cópia do pedido, da configuração e do projeto em JSON, e confere a resposta com uma função pura (`PJCheck...`). A outra linha nunca lê `TPJProject` nem a tela. O fim chega em `TPJAskEnd`, na linha principal, onde a resposta é conferida de novo contra o projeto atual. `TPJAskPanel` mostra espera, falha ou resposta pronta. Trocar de projeto chama `DropAsk`.
+
+## Conversa dentro da janela (MA02)
+
+`src/app/multiproject_chat.pas`: `TPJChatPanel` liga o projeto ao `TAIChatView` (CHATGPT). `BuildItems` monta todos os cartões do estado atual, com um identificador fixo por item; `SetItems` compara e mantém a rolagem. `PlaceChat`, em `multiproject_main.pas`, só troca o pai do painel (centro ou lado). `TPJAskPanel` continua sendo quem guarda a espera e a falha, sem aparecer. `src/core/multiproject_phase.pas` é o único lugar que decide a fase.
+
+Rótulo que quebra linha usa o `TLabel` de `multiproject_dpi.pas` (unidade depois de `StdCtrls` no `uses`) e medida de texto usa `PJTextRect`: `DT_WORDBREAK` da LCL no GTK pode não terminar nunca.

@@ -11,7 +11,7 @@ unit multiproject_aidlg;
 
 interface
 
-uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, Dialogs, ExtCtrls, aiunifiedllm, aillmproviders, multiproject_lang;
+uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, Dialogs, ExtCtrls, aiunifiedllm, aillmproviders, multiproject_dpi, multiproject_lang;
 
 function PJConfigureAI(AOwner: TComponent): Boolean;
 { Updates/Plan: o que oferecer; devolve False se o usuario cancelar }
@@ -20,7 +20,7 @@ function PJShowAdvice(AOwner: TComponent; const Title, Text: string; HasUpdates,
 
 implementation
 
-uses aibackgroundask, multiproject_dpi, multiproject_ask;
+uses aibackgroundask, multiproject_ask;
 
 const
   APP_CONFIG = 'MultiProject';

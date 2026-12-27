@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -67,7 +67,8 @@ type
     FAIButtons: array of record Button: TSuiteButton; HintText: string; end;
     FAIItems: array of TMenuItem;
     FCreateAIButton: TSuiteButton;
-    FAnalystText, FAskAnswer, FAskModel: string;
+    PhaseTip: THintWindow;
+    FAskAnswer, FAskModel: string;
     FAskTries: Integer;
     { lugar de projeto de cada controle das paginas: rotulo que cresce empurra os de baixo }
     FFlow: array of record C: TControl; Page, Top, Height: Integer; end;
@@ -113,11 +114,6 @@ type
     procedure BuildTrackPage(S: TScrollBox);
     procedure LoadTrackPage;
     procedure RefreshFeasibility;
-    procedure AnalystSend(const AText: string);
-    procedure AnalystEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
-    function AnalystUseObjective(const AReply: TPJAnalystReply): string;
-    function AnalystAddDoubts(const AReply: TPJAnalystReply): string;
-    function AnalystHistory: string;
     procedure AskFeasibility;
     procedure FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure PlanAsk(Sender: TObject);
@@ -130,6 +126,13 @@ type
     procedure AddAIButton(B: TSuiteButton);
     { projeto trocado: o pedido em andamento e a resposta pronta eram do outro }
     procedure DropAsk;
+    procedure BuildRight;
+    procedure PlaceChat;
+    procedure RefreshPhase;
+    procedure TabClick(Sender: TObject);
+    procedure PhaseClick(Sender: TObject; AStep: Integer);
+    procedure ChatChanged(Sender: TObject);
+    procedure SplitterMoved(Sender: TObject);
     function Consent(const ATitle, AText: string): Boolean;
     function Typing: Boolean;
     procedure DecisionSelect(Sender: TObject);
@@ -143,6 +146,7 @@ type
     function Edit(AParent: TWinControl; const ACaption: string; Y: Integer): TEdit;
     function Combo(AParent: TWinControl; const ACaption: string; Y: Integer): TComboBox;
     function Memo(AParent: TWinControl; const ACaption: string; Y, H: Integer): TMemo;
+    procedure NextArea;
     procedure FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure LangChange(Sender: TObject);
     procedure LocalizeLists;
@@ -245,14 +249,20 @@ type
     function InsertAt: Integer;
     procedure AfterCommand(const AId: string = '');
   public
-    { nil = provedor configurado; o teste troca por uma resposta pronta }
-    OnAnalystSend: TPJAnalystSend;
     { nil = pergunta na tela; o teste responde por aqui }
     OnConsent: TPJConsent;
     Asker: TPJAsker;
     AskPanel: TPJAskPanel;
-    AnalystDialog: TPJAnalystDialog;          // so enquanto a janela esta aberta
-    FeasibilityDialog: TPJFeasibilityDialog;
+    FeasibilityDialog: TPJFeasibilityDialog;  // so enquanto a janela esta aberta
+    { conversa: um painel so, no centro ou ao lado (so no assistido) }
+    Chat: TPJChatPanel;
+    ChatPlace: (cpSide, cpCenter);
+    ChatTab: Boolean;                         // ao lado: conversa ou propriedades
+    ChatButton, TabChat, TabProps, TabWide: TSuiteButton;
+    ChatDot: TPJDot;
+    StepBar: TAIStepBar;
+    RightPanel, TabStrip: TPanel;
+    RightSplitter: TSplitter;
     Doc: TPJProject;
     Sched: TPJSchedule;
     Options: TPJViewOptions;
@@ -271,7 +281,6 @@ type
     AcceptSuggestionButton, RejectSuggestionButton: TSuiteButton;
     GateBox: TCheckBox;
     FeasibilityButton, AnalystButton: TSuiteButton;
-    FAnalystAllowed: Boolean;      // ja confirmou o envio nesta conversa
     FeasibilityLabel: TLabel;
     DecisionList: TListBox;
     DecisionMemo: TMemo;
@@ -335,6 +344,8 @@ type
     procedure SaveFile(const AFileName: string);
     procedure RefreshAll;
     procedure ShowStep(N: Integer);
+    { a conversa no centro, com o campo em foco }
+    procedure ShowChat;
     procedure ShowView(V: Integer);
     procedure SelectTask(const AId: string);
     function SelectedTask: TPJTask;
@@ -547,6 +558,7 @@ begin
   Sidebar.BorderStyle := bsNone; Sidebar.HorzScrollBar.Visible := False; Sidebar.Color := clSuiteCard;
   BuildSidebar(Sidebar);
 
+  BuildRight;
   BuildPages;
 
   WorkPanel := TPanel.Create(Self);
@@ -595,6 +607,11 @@ begin
 
   { medidas de 100% para a escala do Windows; as vistas tem as suas }
   PJFitDpi(Self);
+  StepBar.ScalePct := PJPx(100);
+  { a conversa calcula as proprias medidas: entra depois do ajuste }
+  Chat := TPJChatPanel.CreateFor(Self, Doc, Asker);
+  Chat.Visible := False; Chat.Parent := RightPanel; Chat.Align := alClient;
+  Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
   Network.BoxWidth := PJPx(Network.BoxWidth); Network.BoxHeight := PJPx(Network.BoxHeight);
   Board.CardHeight := PJPx(Board.CardHeight);
@@ -630,6 +647,7 @@ begin
   FooterPanel.BevelOuter := bvNone; FooterPanel.Color := clSuiteCard;
   StatusLabel := Lbl(FooterPanel, '', 18, 8, 600, 24);
   StatusLabel.Font.Color := clSuiteText;
+  StatusLabel.WordWrap := False; StatusLabel.ShowHint := True;   { o que nao couber aparece na dica }
   InfoLabel := Lbl(FooterPanel, '', 18, 36, 600, 22);
   InfoLabel.WordWrap := False;
   ValidateButton := Btn(FooterPanel, 'Validar', 0, 15, 120, sikTests, @ValidateClick);
@@ -709,6 +727,11 @@ begin
   for I := 0 to 6 do
   begin
     Nav[I] := Btn(S, PJ_STEPS[I], 12, 16 + I * 44, 190, STEP_ICONS[I], @NavClick);
+    if I = 0 then
+    begin
+      ChatButton := Btn(S, 'Conversa', 12, 16, 190, sikSend, @AnalystClick); ChatButton.Visible := False;
+      ChatDot := TPJDot.Create(Self); ChatDot.Parent := S; ChatDot.Color := clSuiteCard; ChatDot.Visible := False;
+    end;
     Nav[I].Tag := I;
   end;
   FileButtons[0] := Btn(S, 'Novo', 12, 332, 92, sikNew, @NewClick); FileButtons[0].Hint := 'Novo projeto (Ctrl+N)';
@@ -803,11 +826,37 @@ begin
   CriticalBox.OnChange := @FilterChange;
 end;
 
+{ painel direito: propriedades e, no assistido, a conversa em abas }
+procedure TMultiProjectForm.BuildRight;
+begin
+  RightPanel := TPanel.Create(Self);
+  RightPanel.Parent := Self; RightPanel.Align := alRight; RightPanel.Width := 336;
+  RightPanel.BevelOuter := bvNone; RightPanel.Color := clSuiteCard; RightPanel.Constraints.MinWidth := 336;
+  TabStrip := TPanel.Create(Self);
+  TabStrip.Parent := RightPanel; TabStrip.Align := alTop; TabStrip.Height := 48;
+  TabStrip.BevelOuter := bvNone; TabStrip.Color := clSuiteCard;
+  TabChat := Btn(TabStrip, 'Conversa', 12, 7, 116, sikSend, @TabClick); TabChat.ClearIcon; TabChat.Tag := NO_ICON;
+  TabProps := Btn(TabStrip, 'Propriedades', 134, 7, 126, sikSend, @TabClick); TabProps.ClearIcon; TabProps.Tag := NO_ICON;
+  TabWide := Btn(TabStrip, '', 290, 7, 34, sikFit, @TabClick);
+  TabWide.Anchors := [akTop, akRight];
+  TabWide.Hint := 'Conversa no centro (Ctrl+J)'; TabWide.ShowHint := True;
+  TabStrip.Visible := False;
+  RightSplitter := TSplitter.Create(Self);
+  RightSplitter.Parent := Self; RightSplitter.Align := alRight; RightSplitter.Width := 5;
+  RightSplitter.MinSize := 336; RightSplitter.Color := clSuiteBorder; RightSplitter.OnMoved := @SplitterMoved;
+  RightSplitter.Visible := False;
+  StepBar := TAIStepBar.Create(Self);
+  StepBar.Parent := Self; StepBar.Align := alTop; StepBar.Height := 46; StepBar.Top := Header.Height;
+  StepBar.ColorBackground := clSuiteCard; StepBar.ColorText := clSuiteText; StepBar.ColorMuted := clSuiteMuted;
+  StepBar.ColorCurrent := clSuitePrimary; StepBar.ColorDone := clSuiteSuccess; StepBar.ColorWaiting := clSuiteWarning;
+  StepBar.OnStep := @PhaseClick; StepBar.Visible := False;
+end;
+
 procedure TMultiProjectForm.BuildPages;
 var I: Integer; Page: TTabSheet; Scroll: TScrollBox;
 begin
   Pages := TPageControl.Create(Self);
-  Pages.Parent := Self; Pages.Align := alRight; Pages.Width := 336;
+  Pages.Parent := RightPanel; Pages.Align := alClient;
   Pages.ShowTabs := False;
   for I := 0 to PAGE_TASK do
   begin
@@ -1391,7 +1440,7 @@ end;
 function TMultiProjectForm.ButtonShowsIcon(B: TSuiteButton): Boolean;
 var I: Integer;
 begin
-  Result := B.Tag <> NO_ICON;
+  Result := (B.Tag <> NO_ICON) and not Chat.IsQuick(B);
   for I := 0 to High(FButtons) do
     if FButtons[I].Button = B then Result := Result and not FButtons[I].Bare;
 end;
@@ -1430,9 +1479,7 @@ begin
       Extra[I] := 0;
       if (FFlow[I].Page <> APage) or not (FFlow[I].C is TLabel) or not TLabel(FFlow[I].C).WordWrap then Continue;
       Bmp.Canvas.Font.Assign(TLabel(FFlow[I].C).Font);
-      R := Rect(0, 0, FFlow[I].C.Width, 0);
-      DrawText(Bmp.Canvas.Handle, PChar(FFlow[I].C.Caption), Length(FFlow[I].C.Caption), R,
-        DT_CALCRECT or DT_WORDBREAK or DT_NOPREFIX);
+      R := PJTextRect(Bmp.Canvas, FFlow[I].C.Caption, FFlow[I].C.Width);
       Need := Min(R.Bottom - R.Top, PJPx(180));
       if Need > FFlow[I].Height then Extra[I] := Need - FFlow[I].Height;
     end;
@@ -1469,6 +1516,7 @@ begin
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
   AskPanel.Relabel;
+  if Chat <> nil then begin Chat.Relabel; RefreshPhase; end;
   AskBusy(nil);
   for I := 0 to PAGE_TASK do ReflowPage(I);
 end;
@@ -1515,6 +1563,7 @@ begin
     finally
       FUpdating := Held;
     end;
+    StatusLabel.Hint := '';
     StatusLabel.Caption := '';      { o aviso era de uma acao passada, no outro idioma }
     RefreshAll;
     RefreshFeasibility;
@@ -1584,7 +1633,7 @@ end;
 { Altura curta: primeiro sai a lista de cadeias, depois os botoes se aproximam,
   e so entao a lateral rola. As sugestoes nunca somem. }
 procedure TMultiProjectForm.LayoutSidebar;
-var S: TWinControl; I, Pitch, Top0, Room, Need: Integer; Scrolls: Boolean;
+var S: TWinControl; I, Pitch, Top0, Room, Need, First: Integer; Scrolls: Boolean;
 begin
   if SidebarBody = nil then Exit;
   { a lateral alarga um pouco quando Novo, Abrir ou Salvar nao cabem no idioma }
@@ -1600,9 +1649,11 @@ begin
   S := SidebarBody.Parent;
   Need := ActionsPanel.Height + PJPx(46);   { titulo e uma linha da lista }
   Pitch := 44;
-  if S.Height - PJPx(428) < Need then Pitch := 38;
-  for I := 0 to 6 do Nav[I].Top := PJPx(16 + I * Pitch);
-  Top0 := 24 + 7 * Pitch;
+  First := Ord(ChatButton.Visible);     { a conversa vem antes das etapas }
+  if S.Height - PJPx(428 + 44 * First) < Need then Pitch := 38;
+  ChatButton.SetBounds(PJPx(12), PJPx(16), FSideWidth, Nav[0].Height);
+  for I := 0 to 6 do Nav[I].Top := PJPx(16 + (I + First) * Pitch);
+  Top0 := 24 + (7 + First) * Pitch;
   for I := 0 to 3 do FileButtons[I].Top := PJPx(Top0 + (I div 2) * IfThen(Pitch = 44, 40, 38));
   Top0 := PJPx(Top0 + IfThen(Pitch = 44, 84, 78));
   Room := S.Height - Top0 - PJPx(IfThen(Pitch = 44, 12, 6));
@@ -1662,6 +1713,7 @@ begin
     2: ShowView(VIEW_NETWORK);
     3: ShowView(VIEW_TEAM);
     5: ShowView(VIEW_BOARD);
+    else ShowView(CurrentView);
   end;
 end;
 
@@ -1670,10 +1722,8 @@ var I: Integer;
 begin
   if not (V in [VIEW_GANTT, VIEW_NETWORK, VIEW_BOARD, VIEW_TEAM]) then Exit;
   CurrentView := V;
-  Gantt.Visible := V = VIEW_GANTT;
-  Network.Visible := V = VIEW_NETWORK;
-  Board.Visible := V = VIEW_BOARD;
-  Team.Visible := V = VIEW_TEAM;
+  ChatPlace := cpSide;           { abrir uma vista leva a conversa para o lado }
+  PlaceChat;
   for I := 0 to 3 do
     if I = V then ViewButtons[I].SetLook(sbsSolid, clSuitePrimary)
     else ViewButtons[I].SetLook(sbsSoft, clSuitePrimary);
@@ -1699,10 +1749,12 @@ begin
   FDBRevision := 0;
   FDBArtifactProjectFile := '';
   FSelectedId := '';
+  { a pagina da tarefa era do projeto anterior }
+  if CurrentStep = PAGE_TASK then ShowStep(0);
   DropAsk;
   RefreshAll;
   if AMode = pmAssisted then
-    SetStatus(PJT('Projeto assistido criado. Converse com o analista ou escreva o objetivo na etapa 1, e depois cheque a viabilidade.'), 2)
+    SetStatus(PJT('Projeto assistido criado. Converse com o analista; depois faça a checagem de viabilidade.'), 2)
   else
     SetStatus(PJT('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).'));
 end;
@@ -1795,12 +1847,14 @@ procedure TMultiProjectForm.SetStatus(const AText: string; AKind: Integer);
 begin
   { 0 normal, 1 sucesso, 2 aviso, 3 erro }
   StatusLabel.Caption := PJTMsg(AText);
+  StatusLabel.Hint := StatusLabel.Caption;
   case AKind of
     1: StatusLabel.Font.Color := clSuiteSuccess;
     2: StatusLabel.Font.Color := clSuiteWarning;
     3: StatusLabel.Font.Color := clSuiteDanger;
   else
     StatusLabel.Font.Color := clSuiteText;
+  StatusLabel.WordWrap := False; StatusLabel.ShowHint := True;   { o que nao couber aparece na dica }
   end;
 end;
 
@@ -1918,6 +1972,8 @@ begin
       PAGE_TASK: LoadTaskPage;
     end;
     ReflowPage(CurrentStep);
+    if (Chat <> nil) and (Doc.Mode = pmAssisted) then Chat.Rebuild;
+    RefreshPhase;
   finally
     FUpdating := False;
   end;
@@ -2117,6 +2173,7 @@ end;
 
 procedure TMultiProjectForm.NavClick(Sender: TObject);
 begin
+  ChatTab := False;              { a etapa clicada e o que a pessoa quer ver }
   ShowStep(TSuiteButton(Sender).Tag);
 end;
 
@@ -2204,7 +2261,7 @@ begin
   if not PJAskProjectMode(Self, AMode) then Exit;
   NewProject(AMode);
   ShowStep(0);
-  if AMode = pmAssisted then AnalystClick(nil);
+  if AMode = pmAssisted then ShowChat;
 end;
 
 procedure TMultiProjectForm.OpenClick(Sender: TObject);
@@ -2475,9 +2532,60 @@ begin
       [mbYes, mbNo], 0) = mrYes;
 end;
 
+{ F6: centro, painel direito e lateral, em roda }
+procedure TMultiProjectForm.NextArea;
+var C: TWinControl; K: Integer;
+
+  function Inside(A: TWinControl): Boolean;
+  var W: TWinControl;
+  begin
+    W := ActiveControl; Result := False;
+    while W <> nil do begin if W = A then Exit(True); W := W.Parent; end;
+  end;
+
+  function FirstField: TWinControl;
+  var L: TFPList; I: Integer;
+  begin
+    Result := nil;
+    L := TFPList.Create;
+    try
+      Pages.ActivePage.GetTabOrderList(L);
+      for I := 0 to L.Count - 1 do
+        if TWinControl(L[I]).TabStop and TWinControl(L[I]).CanFocus and not (TObject(L[I]) is TScrollBox) then Exit(TWinControl(L[I]));
+    finally
+      L.Free;
+    end;
+  end;
+
+  function Enter(A: Integer): Boolean;
+  begin
+    C := nil;
+    case A of
+      0: if Chat.Visible and (Chat.Parent = WorkPanel) then C := Chat.Input
+         else case CurrentView of
+           VIEW_NETWORK: C := Network;
+           VIEW_BOARD: C := Board;
+           VIEW_TEAM: C := Team;
+           else C := Gantt;
+         end;
+      1: if Chat.Visible and (Chat.Parent = RightPanel) then C := Chat.Input
+         else C := FirstField;
+      else if ChatButton.Visible then C := ChatButton else C := Nav[0];
+    end;
+    Result := (C <> nil) and C.CanFocus;
+    if Result then ActiveControl := C;
+  end;
+
+begin
+  if Inside(WorkPanel) then K := 1 else if Inside(RightPanel) then K := 2 else K := 0;
+  if not Enter(K) then Enter((K + 1) mod 3);
+end;
+
 procedure TMultiProjectForm.FormKey(Sender: TObject; var Key: Word; Shift: TShiftState);
 var InText: Boolean;
 begin
+  if (Shift = []) and (Key = VK_F6) then begin NextArea; Key := 0; Exit; end;
+  if (Shift = []) and (Key = VK_ESCAPE) and Chat.CancelWait then begin Key := 0; Exit; end;
   { nos campos de texto do painel, so os atalhos com Ctrl/F valem }
   InText := (ActiveControl is TCustomEdit) or (ActiveControl is TCustomGrid) or Gantt.Editing;
   if (ssCtrl in Shift) and not (ssShift in Shift) then
@@ -2485,6 +2593,7 @@ begin
       VK_N: begin NewClick(nil); Key := 0; end;
       VK_O: begin OpenClick(nil); Key := 0; end;
       VK_S: begin SaveClick(nil); Key := 0; end;
+      VK_J: if Doc.Mode = pmAssisted then begin ShowChat; Key := 0; end;
       VK_Z: if not InText then begin UndoClick(nil); Key := 0; end;
       VK_Y: if not InText then begin RedoClick(nil); Key := 0; end;
       VK_F2: begin LinkNextClick(nil); Key := 0; end;
@@ -2547,18 +2656,13 @@ end;
 procedure TMultiProjectForm.RefreshFeasibility;
 begin
   FeasibilityButton.Enabled := (Doc.Mode = pmAssisted) and not Asker.Busy;
-  AnalystButton.Enabled := FeasibilityButton.Enabled;
+  AnalystButton.Enabled := Doc.Mode = pmAssisted;
   if Doc.Mode <> pmAssisted then
     FeasibilityLabel.Caption := PJT('Só no modo assistido.')
   else if Doc.FeasibilityLock <> '' then
     FeasibilityLabel.Caption := Doc.FeasibilityLock
   else
     FeasibilityLabel.Caption := Format(PJT('Viável e aceito: %s.'), [Doc.Feasibility[Doc.Feasibility.Count - 1].Id]);
-end;
-
-function TMultiProjectForm.AnalystHistory: string;
-begin
-  Result := PJConversationText(Doc);
 end;
 
 { ---------------- perguntas a IA em segundo plano ---------------- }
@@ -2577,6 +2681,7 @@ begin
     end;
   for I := 0 to High(FAIItems) do FAIItems[I].Enabled := not Wait;
   if FeasibilityDialog <> nil then FeasibilityDialog.AIButton.Enabled := not Wait;
+  if Chat <> nil then begin Chat.Rebuild; RefreshPhase; end;
   RefreshFeasibility;
 end;
 
@@ -2593,6 +2698,16 @@ begin
   Asker.Cancel;
   AskPanel.Clear;
   FAskAnswer := '';
+  if Chat = nil then Exit;
+  ChatTab := True;
+  { o assistido abre na conversa; o manual, como sempre }
+  if Doc.Mode = pmAssisted then ChatPlace := cpCenter else ChatPlace := cpSide;
+  if FileName <> '' then
+    if (FileExists(FileName) and FileIsReadOnly(FileName)) then Chat.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.' else Chat.ReadOnlyReason := ''
+  else Chat.ReadOnlyReason := '';
+  if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
+  Chat.ProjectOpened;
+  PlaceChat;
 end;
 
 { nada vai a um provedor sem este sim }
@@ -2608,87 +2723,125 @@ begin
     ((ActiveControl is TCustomEdit) and not TCustomEdit(ActiveControl).ReadOnly) or (ActiveControl is TCustomGrid);
 end;
 
-procedure TMultiProjectForm.AnalystSend(const AText: string);
-var Spec: TPJAskSpec; R: TPJAnalystReply; Reason: string; Ok: Boolean;
-const KEPT = 'Sua mensagem está guardada.';
-begin
-  FAnalystText := AText;
-  if Assigned(OnAnalystSend) then
-  begin
-    Ok := OnAnalystSend(AText, R, Reason);
-    if Ok then PJAddAnalystTurn(Doc, AText, R.Message);
-    AnalystDialog.Answered(Ok, R, Reason);
-    Exit;
-  end;
-  R := Default(TPJAnalystReply);
-  AnalystDialog.AskPanel.OnRetry := @AnalystDialog.SendClick;
-  AnalystDialog.AskPanel.OnConfigure := @ConfigureAIClick;
-  if not Asker.Configured(Spec, AnalystDialog.AskPanel, KEPT) then
-  begin
-    AnalystDialog.Answered(False, R, '');
-    Exit;
-  end;
-  if not FAnalystAllowed then
-  begin
-    FAnalystAllowed := Consent(PJT('Conversa com o analista'), Format(PJT('As mensagens, o objetivo e as dúvidas do projeto vão para o provedor %s / %s. Nenhum arquivo será enviado. Continuar?'), [AILLMProviderKindName(Spec.Provider), Spec.Model]));
-    if not FAnalystAllowed then begin AnalystDialog.Answered(False, R, PJT('Envio cancelado.')); Exit; end;
-  end;
-  Spec.Temperature := 0.3;
-  Spec.System := 'Você é o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
-  Spec.Prompt := PJAnalystPrompt(Doc, AText);
-  Spec.Check := @PJCheckAnalyst;
-  Asker.OnCancelled := @AnalystDialog.Dropped;
-  Asker.Start(Spec, AnalystDialog.AskPanel, 'Lendo a sua resposta', KEPT, @AnalystEnd);
-end;
-
-procedure TMultiProjectForm.AnalystEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
-var R: TPJAnalystReply; Reason: string;
-begin
-  R := Default(TPJAnalystReply); Reason := '';
-  if AOk then AOk := PJParseAnalyst(AAnswer, R, Reason);
-  if AOk then PJAddAnalystTurn(Doc, FAnalystText, R.Message);
-  if AnalystDialog <> nil then AnalystDialog.Answered(AOk, R, Reason);
-end;
-
-function TMultiProjectForm.AnalystUseObjective(const AReply: TPJAnalystReply): string;
-var Err: string;
-begin
-  if not PJApplyAnalystObjective(Doc, AReply, Err) then Exit(Err);
-  LoadObjectivePage;
-  Result := PJT('Objetivo atualizado na etapa 1. Falta checar a viabilidade.');
-end;
-
-function TMultiProjectForm.AnalystAddDoubts(const AReply: TPJAnalystReply): string;
-var N: Integer;
-begin
-  N := PJAddAnalystDoubts(Doc, AReply);
-  if N = 0 then Result := PJT('Essas dúvidas já estavam registradas.')
-  else Result := Format(PJT('%d dúvidas abertas na etapa 6. O projeto fica parado até a resposta.'), [N]);
-end;
+{ ---------------- a conversa: no centro ou ao lado ---------------- }
 
 procedure TMultiProjectForm.AnalystClick(Sender: TObject);
-var F: TPJAnalystDialog;
 begin
-  if Asker.Busy then begin SetStatus(PJT('Aguardando a resposta'), 2); Exit; end;
   if Doc.Mode <> pmAssisted then begin SetStatus(PJT('A conversa com o analista é do modo assistido.'), 2); Exit; end;
-  FAnalystAllowed := False;
-  F := TPJAnalystDialog.CreateFor(Self);
-  try
-    F.OnSend := @AnalystSend;
-    F.OnUseObjective := @AnalystUseObjective;
-    F.OnAddDoubts := @AnalystAddDoubts;
-    F.OnHistory := @AnalystHistory;
-    F.Start;
-    AnalystDialog := F;
-    F.ShowModal;
-  finally
-    AnalystDialog := nil;
-    Asker.Cancel; Asker.OnCancelled := nil;
-    F.Free;
+  ShowChat;
+end;
+
+procedure TMultiProjectForm.ShowChat;
+begin
+  if Doc.Mode <> pmAssisted then Exit;
+  ChatPlace := cpCenter;
+  PlaceChat;
+  Chat.FocusInput;
+end;
+
+procedure TMultiProjectForm.PlaceChat;
+var Assisted, Center: Boolean; I: Integer; Host: TWinControl;
+begin
+  if Chat = nil then Exit;
+  Assisted := Doc.Mode = pmAssisted;
+  Center := Assisted and (ChatPlace = cpCenter);
+  StepBar.Visible := Assisted;
+  if Assisted then StepBar.Top := Header.Height;
+  if ChatButton.Visible <> Assisted then begin ChatButton.Visible := Assisted; LayoutSidebar; end;
+  { o que muda de lugar e o painel inteiro: rolagem, rascunho e espera vao junto }
+  if Center then Host := WorkPanel else Host := RightPanel;
+  if Chat.Parent <> Host then begin Chat.Visible := False; Chat.Parent := Host; end;
+  BarPanel.Visible := not Center;
+  Gantt.Visible := not Center and (CurrentView = VIEW_GANTT);
+  Network.Visible := not Center and (CurrentView = VIEW_NETWORK);
+  Board.Visible := not Center and (CurrentView = VIEW_BOARD);
+  Team.Visible := not Center and (CurrentView = VIEW_TEAM);
+  TabStrip.Visible := Assisted and not Center;
+  Pages.Visible := not Assisted or Center or not ChatTab;
+  Chat.Visible := Center or (Assisted and ChatTab);
+  RightSplitter.Visible := Assisted;
+  if Assisted then RightSplitter.Left := RightPanel.Left - 1 else RightPanel.Width := PJPx(336);
+  if ChatTab then begin TabChat.SetLook(sbsSolid, clSuitePrimary); TabProps.SetLook(sbsOutline, clSuitePrimary); end
+  else begin TabChat.SetLook(sbsOutline, clSuitePrimary); TabProps.SetLook(sbsSolid, clSuitePrimary); end;
+  if Center then
+  begin
+    ChatButton.SetLook(sbsSolid, clSuitePrimary, sikSend);
+    for I := 0 to 6 do Nav[I].SetLook(sbsSoft, clSuitePrimary);
+  end
+  else ChatButton.SetLook(sbsSoft, clSuitePrimary, sikSend);
+  RefreshPhase;
+end;
+
+procedure TMultiProjectForm.TabClick(Sender: TObject);
+begin
+  if Sender = TabWide then begin ShowChat; Exit; end;
+  ChatTab := Sender = TabChat;
+  PlaceChat;
+  if ChatTab then Chat.FocusInput;
+end;
+
+procedure TMultiProjectForm.SplitterMoved(Sender: TObject);
+begin
+  PJSetLocalInt('LarguraDaConversa', MulDiv(RightPanel.Width, 100, PJPx(100)));
+end;
+
+{ barra de fases e ponto laranja, do estado atual do projeto }
+procedure TMultiProjectForm.RefreshPhase;
+const STATES: array[TPJPhaseState] of TAIStepState = (assFuture, assCurrent, assWaiting, assDone, assSkipped);
+var Ph: TPJPhase; Info: TPJPhaseInfo; Wait: Boolean;
+begin
+  if (Chat = nil) or (Doc.Mode <> pmAssisted) then
+  begin
+    if ChatDot <> nil then ChatDot.Visible := False;
+    Exit;
   end;
+  if StepBar.Count = 0 then
+    for Ph := Low(Ph) to High(Ph) do StepBar.Add('', assFuture);
+  for Ph := Low(Ph) to High(Ph) do
+  begin
+    Info := PJPhaseInfo(Doc, Ph);
+    StepBar.SetCaption(Ord(Ph), PhaseCaption(Ph));
+    StepBar.SetState(Ord(Ph), STATES[Info.State], Info.Hint);
+  end;
+  Wait := Chat.WaitsPerson and not ((ChatPlace = cpCenter) or ChatTab);
+  ChatDot.Visible := Wait;
+  if Wait then
+  begin
+    ChatDot.SetBounds(ChatButton.Left + ChatButton.Width - PJPx(18), ChatButton.Top + (ChatButton.Height - PJPx(9)) div 2, PJPx(9), PJPx(9));
+    ChatDot.BringToFront;
+    ChatButton.Hint := PJT('A conversa espera por você (Ctrl+J)');
+  end
+  else ChatButton.Hint := PJT('Ir para a conversa (Ctrl+J)');
+  ChatButton.ShowHint := True;
+end;
+
+{ fase feita ou atual: mostra o resultado; futura: diz o que falta }
+procedure TMultiProjectForm.PhaseClick(Sender: TObject; AStep: Integer);
+var R: TRect; P: TPoint;
+begin
+  if StepBar.Step(AStep).State in [assDone, assCurrent, assWaiting] then
+    case TPJPhase(AStep) of
+      phUnderstand: if StepBar.Step(AStep).State = assDone then ShowStep(0) else ShowChat;
+      phDocument: ShowStep(1);
+      phProduce: ShowStep(5);
+      phReady: ShowStep(6);
+    end
+  else
+  begin
+    if PhaseTip = nil then begin PhaseTip := THintWindow.Create(Self); PhaseTip.HideInterval := 5000; PhaseTip.AutoHide := True; end;
+    R := PhaseTip.CalcHintRect(PJPx(320), StepBar.Step(AStep).Hint, nil);
+    P := StepBar.ClientToScreen(Point(StepBar.StepRect(AStep).Left, StepBar.Height));
+    OffsetRect(R, P.X, P.Y);
+    PhaseTip.ActivateHint(R, StepBar.Step(AStep).Hint);
+  end;
+  SetStatus(StepBar.Step(AStep).Hint);
+end;
+
+procedure TMultiProjectForm.ChatChanged(Sender: TObject);
+begin
+  if CurrentStep = 0 then LoadObjectivePage;
   RefreshAll;
   RefreshFeasibility;
-  if Doc.DecisionLock <> '' then SetStatus(Doc.DecisionLock, 2);
 end;
 
 procedure TMultiProjectForm.AskFeasibility;
