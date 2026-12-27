@@ -5,7 +5,7 @@ commit `b31c7df` (2026-10-26).
 
 Units: `aiprojectduration`, `aiundohistory`, `aijsonutils`, `aitaskgraph`,
 `aiworkcalendar`, `aicpmscheduler`, `airesourceload`, `aitasktype`,
-`aicostmodel`, `aidecisionlog`, `aireviewcycle`, `aifeasibilitylog`, `aitextpack` (added 2026-12-27) (FCL only, no LCL),
+`aicostmodel`, `aidecisionlog`, `aireviewcycle`, `aifeasibilitylog`, `aitextpack`, `aichattranscript` (added 2026-12-27) (FCL only, no LCL),
 used by the MultiProject. They are identical to the upstream files and use the
 CHATGPT repository license (`../LICENSE`).
 

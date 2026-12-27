@@ -74,8 +74,8 @@ begin
     'Você monta as tarefas e decide tudo. Dúvidas e pendências não bloqueiam o projeto.',
     64, sikPen, @ManualClick);
   AssistedButton := Choice('Assistido',
-    'O analista conduz a conversa, e o projeto só anda com as dúvidas resolvidas. ' +
-    'Viabilidade, dúvidas e revisão já funcionam; a conversa com o analista ainda está em construção.',
+    'O analista (IA) conversa com você e propõe o objetivo. O projeto só anda com a viabilidade aceita ' +
+    'e as dúvidas resolvidas.',
     156, sikWand, @AssistedClick);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;

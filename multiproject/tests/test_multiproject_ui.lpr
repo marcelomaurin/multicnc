@@ -15,13 +15,13 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
   TModeAnswer = class
     Which: Integer;     // 0 manual, 1 assistido, 2 cancelar
-    Seen: Boolean;
+    Seen, Chat: Boolean;
     procedure Tick(Sender: TObject);
   end;
 
@@ -467,10 +467,19 @@ procedure TModeAnswer.Tick(Sender: TObject);
 var D: TPJNewProjectDialog; I: Integer; B: TSuiteButton;
 begin
   for I := 0 to Screen.FormCount - 1 do
-    if Screen.Forms[I] is TPJNewProjectDialog then
+    if Screen.Forms[I] is TPJAnalystDialog then
     begin
       TTimer(Sender).Enabled := False;
+      Chat := Pos('Conte o que', TPJAnalystDialog(Screen.Forms[I]).Transcript.Text) > 0;
+      TPJAnalystDialog(Screen.Forms[I]).CloseButton.Click;
+      Exit;
+    end;
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TPJNewProjectDialog then
+    begin
+      TTimer(Sender).Enabled := Which = 1;   { assistido abre a conversa em seguida }
       D := TPJNewProjectDialog(Screen.Forms[I]);
+      if D.ModalResult <> mrNone then Exit;
       Seen := True;
       if (ShotPrefix <> '') and (Which = 0) then Shot('06_novo');
       case Which of
@@ -492,6 +501,7 @@ begin
     T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
     F.NewClickForTest;
     Check(A.Seen, Format('Novo pergunta o modo (resposta %d)', [AWhich]));
+    Check(A.Chat = (AWhich = 1), 'so o assistido abre a conversa');
   finally T.Free; A.Free; end;
   Pump;
 end;
@@ -504,7 +514,7 @@ begin
   Check(F.Doc.Count = 17, 'cancelar mantem o projeto aberto');
   AnswerNew(1);
   Check((F.Doc.Count = 0) and (F.Doc.Mode = pmAssisted), 'Assistido cria projeto assistido');
-  Check(Pos('cheque a viabilidade', F.StatusText) > 0, 'assistido avisa o que falta');
+  Check(Pos('checagem de viabilidade', F.StatusText) > 0, 'assistido avisa o que falta');
   FN := GetTempFileName('', 'pjm') + '.mproj';
   F.SaveFile(FN);
   AnswerNew(0);
@@ -651,6 +661,83 @@ begin
   Check(Pos('mudou', F.StatusText) > 0, 'mudar o escopo avisa: ' + F.StatusText);
 end;
 
+type
+  { conversa: vazio, falha da IA, resposta com proposta, usar, registrar duvidas, fechar }
+  TAnalystAnswer = class
+    Step: Integer;
+    Fail: Boolean;
+    procedure Tick(Sender: TObject);
+    function Send(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+  end;
+
+function TAnalystAnswer.Send(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+begin
+  if Fail then begin AReply := Default(TPJAnalystReply); AReason := 'IA fora do ar'; Exit(False); end;
+  Result := PJParseAnalyst('{"format":"MultiProject.AIAnalyst","schema_version":1,"message":"Entendi: uma bomba de água. Proponho o objetivo ao lado. ' +
+    'Ela vai trabalhar com água limpa?","objective":{"short":"Bomba de água de 24 V","long":"Bomba pequena para irrigação.",' +
+    '"scope":"Uma unidade","success":["10 L/min a 1 m de altura"]},"doubts":["A água é limpa ou suja?"]}', AReply, AReason);
+end;
+
+procedure TAnalystAnswer.Tick(Sender: TObject);
+var D: TPJAnalystDialog; I: Integer;
+begin
+  D := nil;
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TPJAnalystDialog then D := TPJAnalystDialog(Screen.Forms[I]);
+  if D = nil then Exit;
+  Inc(Step);
+  case Step of
+    1: begin
+         D.SendButton.Click;
+         Check((D.NoteLabel.Caption <> '') and (F.Doc.Conversation.Count = 0), 'mensagem vazia nao vai');
+         Check(not D.ObjectiveButton.Enabled and not D.DoubtsButton.Enabled, 'sem proposta, botoes apagados');
+       end;
+    2: begin
+         Fail := True;
+         D.Input.Text := 'Quero uma bomba de água';
+         D.SendButton.Click;
+         Check((D.NoteLabel.Caption = 'IA fora do ar') and (D.Input.Text <> '') and (F.Doc.Conversation.Count = 0),
+           'falha da IA mantem o texto digitado');
+       end;
+    3: begin
+         Fail := False;
+         D.SendButton.Click;
+         Check((Trim(D.Input.Text) = '') and (F.Doc.Conversation.Count = 2) and (Pos('Analista: Entendi', D.Transcript.Text) > 0),
+           'resposta aparece na conversa');
+         Check(F.Doc.ObjectiveShort = '', 'proposta nao entra sozinha');
+         Shot('30_analista');
+       end;
+    4: begin
+         D.ObjectiveButton.Click;
+         Check((F.Doc.ObjectiveShort = 'Bomba de água de 24 V') and (F.OShort.Text = F.Doc.ObjectiveShort) and
+           not D.ObjectiveButton.Enabled, 'usar no objetivo');
+         Check(F.Doc.Decisions.Count = 0, 'duvida tambem espera o clique');
+       end;
+    5: begin
+         D.DoubtsButton.Click;
+         Check(F.Doc.Decisions.OpenCount = 1, 'registrar as duvidas');
+       end;
+    6: begin TTimer(Sender).Enabled := False; D.CloseButton.Click; end;
+  end;
+end;
+
+procedure TestAnalystUI;
+var A: TAnalystAnswer; T: TTimer;
+begin
+  F.NewProject(pmAssisted); F.ShowStep(0); Pump;
+  A := TAnalystAnswer.Create; T := TTimer.Create(nil);
+  try
+    F.OnAnalystSend := @A.Send;
+    T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
+    F.AnalystClick(nil);
+    Check(A.Step = 6, 'conversa completa');
+  finally F.OnAnalystSend := nil; T.Free; A.Free; end;
+  Pump;
+  Check(Pos('D-0001', F.StatusText) > 0, 'ao fechar avisa que esta parado: ' + F.StatusText);
+  F.NewProject; F.ShowStep(0); Pump;
+  Check(not F.AnalystButton.Enabled, 'manual nao tem analista');
+end;
+
 procedure TestDecisions;
 var N: Integer; Why: string; Op: TAIFeasibilityOpinion;
 begin
@@ -719,6 +806,7 @@ begin
   TestFile;
   TestDocumentStore;
   TestNewProjectMode;
+  TestAnalystUI;
   TestFeasibilityUI;
   TestDecisions;
   TestLayout;

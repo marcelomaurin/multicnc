@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_analystdlg,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders;
 
 const
@@ -104,6 +104,11 @@ type
     procedure BuildTrackPage(S: TScrollBox);
     procedure LoadTrackPage;
     procedure RefreshFeasibility;
+    function AnalystSend(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+    function AnalystUseObjective(const AReply: TPJAnalystReply): string;
+    function AnalystAddDoubts(const AReply: TPJAnalystReply): string;
+    function AnalystHistory: string;
+    function CheckAnalystAnswer(const AText: string; out Reason: string): Boolean;
     function AskFeasibility(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
     function CheckFeasibilityAnswer(const AText: string; out Reason: string): Boolean;
     procedure DecisionSelect(Sender: TObject);
@@ -211,6 +216,8 @@ type
     function InsertAt: Integer;
     procedure AfterCommand(const AId: string = '');
   public
+    { nil = provedor configurado; o teste troca por uma resposta pronta }
+    OnAnalystSend: TPJAnalystSend;
     Doc: TPJProject;
     Sched: TPJSchedule;
     Options: TPJViewOptions;
@@ -228,7 +235,8 @@ type
     ValidateButton, GenerateButton, OpenToolButton: TSuiteButton;
     AcceptSuggestionButton, RejectSuggestionButton: TSuiteButton;
     GateBox: TCheckBox;
-    FeasibilityButton: TSuiteButton;
+    FeasibilityButton, AnalystButton: TSuiteButton;
+    FAnalystAllowed: Boolean;      // ja confirmou o envio nesta conversa
     FeasibilityLabel: TLabel;
     DecisionList: TListBox;
     DecisionMemo: TMemo;
@@ -301,6 +309,7 @@ type
     procedure ReviewApproveClick(Sender: TObject);
     procedure ReviewSnapshotClick(Sender: TObject);
     procedure FeasibilityClick(Sender: TObject);
+    procedure AnalystClick(Sender: TObject);
     procedure ObjectiveApplyForTest;
     procedure PagesScrollForTest(APage: Integer);
     procedure TaskApplyForTest;
@@ -741,9 +750,10 @@ begin
   GateBox:=TCheckBox.Create(Self); GateBox.Parent:=S; GateBox.SetBounds(16,688,290,24);
   GateBox.Caption:='Exigir liberacao antes de fabricar'; GateBox.Checked:=True;
   Btn(S,'Novo a partir de modelo...',16,724,290,sikFolder,@TemplateClick);
-  Section(S, 'VIABILIDADE', 772);
+  Section(S, 'ANALISTA E VIABILIDADE', 772);
   FeasibilityLabel := Lbl(S, '', 16, 796, 290, 72);
-  FeasibilityButton := Btn(S, 'Checar viabilidade', 16, 872, 290, sikEye, @FeasibilityClick);
+  FeasibilityButton := Btn(S, 'Checar viabilidade', 16, 912, 290, sikEye, @FeasibilityClick);
+  AnalystButton := Btn(S, 'Conversar com o analista', 16, 872, 290, sikWand, @AnalystClick);
   Btn(S, 'Aplicar', 16, 644, 140, sikSave, @ObjectiveApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
   with Btn(S, 'Decompor com IA', 166, 644, 140, sikWand, @GenerateAIClick) do
   begin
@@ -1284,7 +1294,7 @@ begin
   FSelectedId := '';
   RefreshAll;
   if AMode = pmAssisted then
-    SetStatus('Projeto assistido criado. Escreva o objetivo, aplique e cheque a viabilidade nesta etapa. A conversa com o analista ainda está em construção.', 2)
+    SetStatus('Projeto assistido criado. Converse com o analista ou escreva o objetivo na etapa 1, e depois cheque a viabilidade.', 2)
   else
     SetStatus('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).');
 end;
@@ -1781,6 +1791,8 @@ begin
     mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
   if not PJAskProjectMode(Self, AMode) then Exit;
   NewProject(AMode);
+  ShowStep(0);
+  if AMode = pmAssisted then AnalystClick(nil);
 end;
 
 procedure TMultiProjectForm.OpenClick(Sender: TObject);
@@ -2124,12 +2136,88 @@ end;
 procedure TMultiProjectForm.RefreshFeasibility;
 begin
   FeasibilityButton.Enabled := Doc.Mode = pmAssisted;
+  AnalystButton.Enabled := Doc.Mode = pmAssisted;
   if Doc.Mode <> pmAssisted then
     FeasibilityLabel.Caption := 'Só no modo assistido.'
   else if Doc.FeasibilityLock <> '' then
     FeasibilityLabel.Caption := Doc.FeasibilityLock
   else
     FeasibilityLabel.Caption := 'Viável e aceito: ' + Doc.Feasibility[Doc.Feasibility.Count - 1].Id + '.';
+end;
+
+function TMultiProjectForm.CheckAnalystAnswer(const AText: string; out Reason: string): Boolean;
+var R: TPJAnalystReply;
+begin
+  Result := PJParseAnalyst(AText, R, Reason);
+end;
+
+function TMultiProjectForm.AnalystHistory: string;
+begin
+  Result := PJConversationText(Doc);
+end;
+
+function TMultiProjectForm.AnalystSend(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+var LLM: TAIUnifiedLLM; Answer: string; Tries: Integer;
+begin
+  Result := False; AReason := ''; AReply := Default(TPJAnalystReply);
+  if Assigned(OnAnalystSend) then
+    Result := OnAnalystSend(AText, AReply, AReason)
+  else
+  begin
+    if not PJCreateLLM(Self, LLM, AReason) then Exit;
+    try
+      if not FAnalystAllowed then
+      begin
+        FAnalystAllowed := MessageDlg('Conversa com o analista', 'As mensagens, o objetivo e as duvidas do projeto vao para o provedor ' +
+          AILLMProviderKindName(LLM.ProviderKind) + ' / ' + LLM.Model + '. Nenhum arquivo sera enviado. Continuar?',
+          mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+        if not FAnalystAllowed then begin AReason := 'Envio cancelado.'; Exit; end;
+      end;
+      LLM.Stream := False; LLM.MaxTokens := 3000; LLM.Temperature := 0.3;
+      LLM.SystemPrompt := 'Voce e o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
+      Screen.Cursor := crHourGlass;
+      try
+        Result := PJAskChecked(LLM, PJAnalystPrompt(Doc, AText), @CheckAnalystAnswer, Answer, AReason, Tries) and
+          PJParseAnalyst(Answer, AReply, AReason);
+      finally Screen.Cursor := crDefault; end;
+    finally LLM.Free; end;
+  end;
+  if Result then PJAddAnalystTurn(Doc, AText, AReply.Message);
+end;
+
+function TMultiProjectForm.AnalystUseObjective(const AReply: TPJAnalystReply): string;
+var Err: string;
+begin
+  if not PJApplyAnalystObjective(Doc, AReply, Err) then Exit(Err);
+  LoadObjectivePage;
+  Result := 'Objetivo atualizado na etapa 1. Falta checar a viabilidade.';
+end;
+
+function TMultiProjectForm.AnalystAddDoubts(const AReply: TPJAnalystReply): string;
+var N: Integer;
+begin
+  N := PJAddAnalystDoubts(Doc, AReply);
+  if N = 0 then Result := 'Essas dúvidas já estavam registradas.'
+  else Result := Format('%d dúvidas abertas na etapa 6. O projeto fica parado até a resposta.', [N]);
+end;
+
+procedure TMultiProjectForm.AnalystClick(Sender: TObject);
+var F: TPJAnalystDialog;
+begin
+  if Doc.Mode <> pmAssisted then begin SetStatus('A conversa com o analista é do modo assistido.', 2); Exit; end;
+  FAnalystAllowed := False;
+  F := TPJAnalystDialog.CreateFor(Self);
+  try
+    F.OnSend := @AnalystSend;
+    F.OnUseObjective := @AnalystUseObjective;
+    F.OnAddDoubts := @AnalystAddDoubts;
+    F.OnHistory := @AnalystHistory;
+    F.Start;
+    F.ShowModal;
+  finally F.Free; end;
+  RefreshAll;
+  RefreshFeasibility;
+  if Doc.DecisionLock <> '' then SetStatus(Doc.DecisionLock, 2);
 end;
 
 function TMultiProjectForm.CheckFeasibilityAnswer(const AText: string; out Reason: string): Boolean;

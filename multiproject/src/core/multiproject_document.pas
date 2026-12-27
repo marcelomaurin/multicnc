@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types;
 
 const
@@ -197,6 +197,7 @@ type
     FabricationGate: Boolean;
     Mode: TPJProjectMode;
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
+    Conversation: TAIChatTranscript; // conversa com o analista (idem)
     Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
     EnabledRules: TPJStrings;
@@ -456,6 +457,7 @@ begin
   Decisions := TAIDecisionLog.Create;
   Reviews := TAIReviewLog.Create;
   Feasibility := TAIFeasibilityLog.Create;
+  Conversation := TAIChatTranscript.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -471,6 +473,7 @@ begin
   Decisions.Free;
   Reviews.Free;
   Feasibility.Free;
+  Conversation.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -502,6 +505,7 @@ begin
   Decisions.Clear;
   Reviews.Clear;
   Feasibility.Clear;
+  Conversation.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;

@@ -7,7 +7,7 @@ program test_multiproject_states;
 
 uses
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, multiproject_analyst;
 
 var
   Passed, Failed: Integer;
@@ -90,6 +90,51 @@ procedure ClearScope(P: TPJProject);
 var Why: string;
 begin
   Check(P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) <> '', 'escopo aceito: ' + Why);
+end;
+
+procedure TestAnalyst;
+const
+  BASE = '{"format":"MultiProject.AIAnalyst","schema_version":1,"message":"%s","objective":%s,"doubts":[%s]}';
+  OBJ = '{"short":"Bomba de 24 V","long":"","scope":"Uma unidade","success":["10 L/min a 1 m","Nao vaza"]}';
+var P, Q: TPJProject; R: TPJAnalystReply; Why, Before: string; I: Integer;
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  try
+    P.Mode := pmAssisted; P.ObjectiveLong := 'Texto da pessoa';
+    SetLength(P.ObjectiveSuccess, 1);
+    P.ObjectiveSuccess[0].Id := 'OK-1'; P.ObjectiveSuccess[0].Text := 'Nao vaza'; P.ObjectiveSuccess[0].State := csPassed;
+    Before := ProjectToJSONText(P);
+    Check(PJParseAnalyst('Ola! ' + Format(BASE, ['Qual a tensao?', 'null', '']), R, Why) and not R.HasObjective and
+      (R.Message = 'Qual a tensao?'), 'so pergunta: ' + Why);
+    Check(not PJApplyAnalystObjective(P, R, Why), 'sem proposta nada a usar');
+    Check(PJParseAnalyst(Format(BASE, ['Proponho', OBJ, '"Agua ou oleo?"']), R, Why) and R.HasObjective and
+      (Length(R.Success) = 2) and (Length(R.Doubts) = 1), 'le proposta e duvida: ' + Why);
+    Check(ProjectToJSONText(P) = Before, 'ler a resposta nao muda o projeto');
+    Check(PJApplyAnalystObjective(P, R, Why) and (P.ObjectiveShort = 'Bomba de 24 V') and (P.ObjectiveScope = 'Uma unidade'), 'usa a proposta');
+    Check(P.ObjectiveLong = 'Texto da pessoa', 'campo vazio nao apaga o que a pessoa escreveu');
+    Check((P.ObjectiveSuccess[1].State = csPassed) and (P.ObjectiveSuccess[0].State = csPending) and
+      (P.ObjectiveSuccess[1].Id = 'OK-2'), 'criterio igual mantem o estado');
+    Check(P.UndoDescription = 'Usar o objetivo do analista', 'um passo de desfazer');
+    P.AddFeasibility(Opinion(afvViable, '', 'M'), Why);
+    R.ShortText := 'Bomba de 48 V'; PJApplyAnalystObjective(P, R, Why);
+    Check(Pos('mudou', P.FeasibilityLock) > 0, 'objetivo novo derruba o parecer');
+    Check((PJAddAnalystDoubts(P, R) = 1) and (PJAddAnalystDoubts(P, R) = 0) and (P.Decisions.OpenCount = 1), 'duvida entra uma vez so');
+    PJAddAnalystTurn(P, 'Quero uma bomba "forte"', 'Qual a vazao?');
+    Check((P.Conversation.Count = 2) and (Pos('Você: Quero', PJConversationText(P)) = 1), 'conversa guardada');
+    ProjectFromJSONText(Q, ProjectToJSONText(P));
+    Check(PJConversationText(Q) = PJConversationText(P), 'conversa volta do arquivo');
+    P.Undo; Check(P.Conversation.Count = 0, 'desfazer tira pergunta e resposta juntas');
+    PJAddAnalystTurn(P, 'primeira fala antiga', 'ok');
+    for I := 1 to 40 do PJAddAnalystTurn(P, StringOfChar('x', 1000), 'certo');
+    Before := PJAnalystPrompt(P, 'e agora?');
+    Check((Length(Before) < PJ_ANALYST_CONTEXT + 12000) and (Pos('primeira fala antiga', Before) = 0) and
+      (Pos('e agora?', Before) > 0) and (Pos('Bomba de 48 V', Before) > 0), 'pedido limitado leva objetivo e fala nova');
+    Check(not PJParseAnalyst(Format(BASE, ['', 'null', '']), R, Why), 'sem mensagem recusado');
+    Check(not PJParseAnalyst(Format(BASE, ['x', '{"long":"y"}', '']), R, Why), 'proposta sem descricao curta recusada');
+    Check(not PJParseAnalyst('{"format":"Outro","schema_version":1,"message":"x"}', R, Why) and
+      not PJParseAnalyst('oi', R, Why), 'fora do contrato recusado');
+    PJCreateFromTemplate(Q, P); Check(Q.Conversation.Count = 0, 'modelo nao leva a conversa');
+  finally P.Free; Q.Free; end;
 end;
 
 procedure TestSnapshot;
@@ -342,10 +387,11 @@ begin
   TestStates;
   TestFeasibility;
   TestSnapshot;
+  TestAnalyst;
   TestDecisionLock;
   TestReview;
   if Failed = 0 then
-    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, viabilidade, duvidas, bloqueio e revisao em cascata)', [Passed]))
+    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, analista, viabilidade, duvidas, bloqueio e revisao em cascata)', [Passed]))
   else
   begin
     Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed]));

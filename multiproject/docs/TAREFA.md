@@ -561,7 +561,7 @@ Pendências da fase 7 (levantadas em 26/10):
 ### Pergunta Manual ou Assistido (27/12/2026)
 - **Novo** e **Novo a partir de modelo** perguntam Manual ou Assistido (`multiproject_newdlg.pas`). Cancelar mantém o projeto aberto.
 - A escolha fica em `options.mode` do `.mproj` e aparece no cabeçalho. Projetos anteriores abrem como manuais.
-- Falta no assistido: conversa com o analista.
+- O assistido abre a conversa com o analista logo depois da pergunta.
 - Testes (Linux): `test_multiproject_ui` 121, `test_multiproject_rules_ui` 34, IA com servidor simulado e os 9 de console aprovados. `test_multiproject_toolctx` (abre MultiCAD e MakePCB, sem código do MultiProject) não terminou no Linux. Falta compilar no Windows e atualizar `bin/`.
 
 ### Dúvidas e bloqueio do modo assistido (27/12/2026)
@@ -589,3 +589,11 @@ Pendências da fase 7 (levantadas em 26/10):
 - Continua livre no assistido sem parecer: escrever o objetivo e inserir tarefas à mão, que ficam planejadas e não avançam.
 - Falta da especificação: consulta aos agentes especializados e grau de confiança em campo próprio.
 - Testes (Linux): `test_multiproject_states` 105, `test_multiproject_ui` 145, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aifeasibilitylog` 15 na CHATGPT. A checagem com um modelo de IA real não foi ensaiada. Falta compilar no Windows e atualizar `bin/`.
+
+### Conversa com o analista, primeira versão (27/12/2026)
+- Conversa guardada genérica `TAIChatTranscript` (`aichattranscript.pas`) criada na CHATGPT / AI Project Core; pedido, leitura e aplicação em `multiproject_analyst.pas`. Gravada em `conversation` no `.mproj`.
+- Abre ao criar um projeto assistido e na etapa 1, em **Conversar com o analista**. Usa o provedor de IA configurado e pede confirmação antes do primeiro envio.
+- O analista pergunta (no máximo duas por vez) e propõe o texto do objetivo e as dúvidas. **Usar no objetivo** e **Registrar as dúvidas** são da pessoa; sem o clique nada muda. Campo que a proposta deixa vazio não apaga o que estava escrito. O objetivo novo exige nova checagem de viabilidade.
+- Se a IA falhar, a mensagem digitada continua no campo. Vão ao modelo o objetivo, as dúvidas e o fim da conversa, até 24 mil caracteres.
+- Falta da especificação: referências visuais e aprovação de cada requisito, análise de incongruências, documento de especificação e consulta aos agentes dos outros programas.
+- Testes (Linux): `test_multiproject_states` 132, `test_multiproject_ui` 160, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aichattranscript` 8 na CHATGPT. A conversa com um modelo real não foi ensaiada. Falta compilar no Windows e atualizar `bin/`.
