@@ -677,6 +677,8 @@ begin
   HistoryLoading := False;
   ResetHistory;
   ApplySuiteContext(ReadSuiteContext);
+  { Header.OnLangChange desativa a tradução automática do cabeçalho. }
+  LangChange(nil);
 end;
 
 procedure TMultiPhysicsForm.ApplySuiteContext(const Ctx: TSuiteContext);
@@ -808,6 +810,8 @@ begin
   Reg(tsBoardFile, 'board_net_minus', TControl(Station.FindComponent('BoardMinus')));
   BuildNetPages;
   BuildAxisPages;
+  { Todas as páginas são criadas uma vez, inclusive as ainda ocultas. }
+  SuiteTranslateForm(Self);
 end;
 
 procedure TMultiPhysicsForm.ResetHistory;
@@ -2255,7 +2259,15 @@ end;
 procedure TMultiPhysicsForm.LangChange(Sender: TObject);
 var
   S: TTestStep;
+  Old: Boolean;
 begin
+  Old := FUpdating;
+  FUpdating := True;
+  try
+    SuiteTranslateForm(Self);
+  finally
+    FUpdating := Old;
+  end;
   AxisTranslate;
   AxisChart.Invalidate;
   if FKind = tkNone then Exit;
@@ -2651,6 +2663,7 @@ begin
   FStep := S;
   Sidebar.Visible := True; Pages.Visible := True;
   Pages.ActivePageIndex := Ord(S);
+  SuiteTranslateForm(Boxes[S]);
   Station.Center.Visible := FKind = tkBoard;
   View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
   AxisChart.Visible := S = tsAxisResult;

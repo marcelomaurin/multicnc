@@ -32,6 +32,32 @@ begin
   raise Exception.Create('Botao ausente: ' + S);
 end;
 
+procedure SelectLang(Lang: TSuiteLang);
+var I: Integer; H: TSuiteHeader;
+begin
+  for I := 0 to F.ComponentCount-1 do
+    if F.Components[I] is TSuiteHeader then
+    begin
+      H := TSuiteHeader(F.Components[I]);
+      H.LangCombo.ItemIndex := Ord(Lang);
+      H.LangCombo.OnChange(H.LangCombo);
+      Application.ProcessMessages;
+      Check(SuiteCurrentLang=Lang, 'seletor muda o idioma da suite');
+      Exit;
+    end;
+  raise Exception.Create('cabecalho ausente');
+end;
+
+function HasButtonCaption(const Caption: string): Boolean;
+var I: Integer;
+begin
+  for I := 0 to F.ComponentCount-1 do
+    if (F.Components[I] is TSuiteButton) and
+       (TSuiteButton(F.Components[I]).Caption=Caption) and
+       TSuiteButton(F.Components[I]).IsVisible then Exit(True);
+  Result := False;
+end;
+
 procedure Shot(const N: string);
 var Bm: TBitmap; Pn: TPortableNetworkGraphic;
 begin
@@ -97,6 +123,18 @@ begin
     Check((N = 2) and TSuiteButton(C('WizNew')).IsVisible and TSuiteButton(C('WizOpen')).IsVisible, 'so Novo teste e Abrir teste');
     Check(VisibleSteps = 0, 'nenhuma etapa antes de escolher o teste');
     Shot('00_inicio');
+    Section('Traducao real do assistente');
+    SelectLang(slEnUS);
+    Check((TSuiteButton(C('WizNew')).Caption=SuiteTr('Novo teste')) and
+      (TSuiteButton(C('WizNew')).Caption<>'Novo teste'), 'inicio inteiro muda para ingles');
+    Check(TSuiteButton(C('WizOpen')).Caption=SuiteTr('Abrir teste'), 'abrir traduzido');
+    SelectLang(slDeDE);
+    Check(TSuiteButton(C('WizNew')).Caption=SuiteTr('Novo teste'), 'inicio muda para alemao');
+    SelectLang(slRuRU);
+    Check(TSuiteButton(C('WizNew')).Caption=SuiteTr('Novo teste'), 'inicio muda para russo');
+    SelectLang(slPtBR);
+    Check((TSuiteButton(C('WizNew')).Caption='Novo teste') and
+      (TSuiteButton(C('WizOpen')).Caption='Abrir teste'), 'volta ao portugues original');
     Click('WizNew');
     N := 0; for K := Succ(tkNone) to High(TTestKind) do if TKindCard(C('WizKind_' + TEST_INFO[K].Code)).IsVisible then Inc(N);
     Check(N = Ord(High(TTestKind)), Format('%d tipos de teste', [N]));
@@ -131,6 +169,18 @@ begin
     Open(tkStatic, False); Click('WizStart');
     Check((F.TestKind = tkStatic) and (VisibleSteps = Length(StepsOf(tkStatic))), 'mostra so as etapas do teste');
     Check(F.Step = tsParts, 'comeca pelas pecas');
+    TEdit(C('PartIDEdit')).Text := 'Novo teste'; { texto da pessoa nao e chave de traducao }
+    SelectLang(slEnUS);
+    Check((TSuiteButton(C('TestBack')).Caption=SuiteTr('Voltar')) and
+      (TSuiteButton(C('TestBack')).Caption<>'Voltar'), 'rodape Voltar traduzido');
+    Check(HasButtonCaption(SuiteTr('Novo teste')), 'barra principal traduzida');
+    Check((F.Step=tsParts) and (TEdit(C('PartIDEdit')).Text='Novo teste'), 'mesma etapa e entrada intacta');
+    SelectLang(slDeDE);
+    SelectLang(slRuRU);
+    SelectLang(slPtBR);
+    Check((TSuiteButton(C('TestBack')).Caption='Voltar') and HasButtonCaption('Novo teste'), 'barra e rodape voltam ao portugues');
+    Check(TEdit(C('PartIDEdit')).Text='Novo teste', 'entrada intacta apos quatro trocas');
+    TEdit(C('PartIDEdit')).Text := '';
     Click('TestNext'); Check(F.Step = tsParts, 'sem peca nao avanca');
     Click('TestStep6'); Check(F.Step = tsParts, 'nem pula para Resultados');
     TEdit(C('PartIDEdit')).Text := 'A'; ClickText('Adicionar peca');
