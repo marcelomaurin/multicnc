@@ -1,5 +1,7 @@
 # MA04: dúvidas e viabilidade dentro da conversa
 
+> **Parte 1 enviada em 27/12/2026;** o que falta está na [entrega](entregas/MA04/ENTREGA.md).
+
 **1. Contexto.** O registro de dúvidas (`TAIDecisionLog`), o parecer de viabilidade (`TAIFeasibilityLog`) e o bloqueio funcionam, mas em janelas separadas, nas etapas 1 e 6. Aqui elas viram cartões da conversa.
 
 **2. Finalidade.** A pessoa responde onde está, em vez de procurar a etapa certa.

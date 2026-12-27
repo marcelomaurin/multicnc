@@ -2074,7 +2074,7 @@ begin
   if (Decisions.OpenCount = 0) and (Reviews.ActiveIndex >= 0) then
     Exit(Format(PJT('Projeto assistido parado na revisão %s. Confira as tarefas e aprove na etapa 6.'), [Reviews[Reviews.ActiveIndex].Id]));
   if Decisions.OpenCount > 0 then
-    Result := Format(PJT('Projeto assistido parado por dúvida aberta (%s). Resolva na etapa 6.'), [Decisions.OpenIds])
+    Result := Format(PJT('Projeto assistido parado por dúvida aberta (%s). Responda na conversa.'), [Decisions.OpenIds])
   else
   begin
     Result := SurveyLock;
@@ -2122,14 +2122,14 @@ begin
   if I >= 0 then
   begin
     if Feasibility[I].Verdict = afvUnviable then
-      Result := Format(PJT('Escopo atual inviável (%s). Escolha uma alternativa e avalie de novo na etapa 1.'), [Feasibility[I].Id])
+      Result := Format(PJT('Escopo atual inviável (%s). Escolha uma alternativa, na conversa.'), [Feasibility[I].Id])
     else
-      Result := Format(PJT('Viabilidade indeterminada (%s). Responda o que falta e avalie de novo na etapa 1.'), [Feasibility[I].Id]);
+      Result := Format(PJT('Viabilidade indeterminada (%s). Responda o que falta e avalie de novo, na conversa.'), [Feasibility[I].Id]);
   end
   else if Feasibility.Count > 0 then
-    Result := PJT('O objetivo mudou depois da checagem de viabilidade. Avalie de novo na etapa 1.')
+    Result := PJT('O objetivo mudou depois da checagem de viabilidade. Avalie de novo, na conversa.')
   else
-    Result := PJT('Projeto assistido parado: falta a checagem de viabilidade, na etapa 1.');
+    Result := PJT('Projeto assistido parado: falta a checagem de viabilidade, na conversa.');
 end;
 
 function TPJProject.AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;

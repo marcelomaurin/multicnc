@@ -558,7 +558,7 @@ procedure PrepareProject; forward;
 
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }
 procedure ScanChat;
-var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string;
+var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string; Dr: TPJFeasibilityDraft;
 
   procedure One(const What: string);
   var I, J: Integer; X: TAIChatItem;
@@ -620,6 +620,15 @@ begin
   C.View.PressButton(C.View.IndexOfId('entendimento'), 1); One('quero_corrigir');
   C.View.PressButton(C.View.IndexOfId('entendimento'), 0); One('confirmado');
   C.OnReply := nil;
+  { duvida, resposta esperando o registro, respondida; parecer nos dois sentidos }
+  One('avaliar');
+  Dr := Default(TPJFeasibilityDraft); Dr.Opinion.Verdict := afvUnviable; Dr.Opinion.Reasons := '~'; Dr.Opinion.Limits := '~'; Dr.Opinion.Alternatives := '~';
+  C.ShowDraft(Dr); One('inviavel');
+  Dr.Opinion.Verdict := afvViable; C.ShowDraft(Dr); One('viavel');
+  F.Doc.AddDecision('~', '~', 'T-9999', Why); F.Doc.AddDecision('~', '~', '', Why); F.Doc.AddDecision('~', '~', '', Why);
+  C.Rebuild; One('duvida');
+  C.AnswerDoubt(F.Doc.Decisions[0].Id); One('respondendo'); C.Input.Text := '~'; C.Send; One('registrar');
+  CheckText('bloqueio', F.Doc.DecisionLock); CheckText('bloqueio', F.LockButton.Hint);
   for Side in Boolean do
   begin
     if Side then begin F.ShowStep(1); F.ChatTab := True; F.ShowView(F.CurrentView); Pump; end;

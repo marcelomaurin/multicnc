@@ -129,12 +129,14 @@ type
     procedure BuildRight;
     procedure PlaceChat;
     procedure RefreshPhase;
+    procedure RefreshLock;
     procedure TabClick(Sender: TObject);
     procedure PhaseClick(Sender: TObject; AStep: Integer);
     procedure ChatChanged(Sender: TObject);
     procedure SplitterMoved(Sender: TObject);
     procedure KnownItem(Sender: TObject; const AItem: string);
     procedure KnownSee(Sender: TObject);
+    procedure LockClick(Sender: TObject);
     function Consent(const ATitle, AText: string): Boolean;
     function Typing: Boolean;
     procedure DecisionSelect(Sender: TObject);
@@ -281,6 +283,7 @@ type
     FooterPanel: TPanel;
     StatusLabel, InfoLabel: TLabel;
     ValidateButton, GenerateButton, OpenToolButton: TSuiteButton;
+    LockButton: TSuiteButton;       // assistido parado: leva ao cartao que resolve
     AcceptSuggestionButton, RejectSuggestionButton: TSuiteButton;
     GateBox: TCheckBox;
     FeasibilityButton, AnalystButton: TSuiteButton;
@@ -657,6 +660,8 @@ begin
   InfoLabel := Lbl(FooterPanel, '', 18, 36, 600, 22);
   InfoLabel.WordWrap := False;
   ValidateButton := Btn(FooterPanel, 'Validar', 0, 15, 120, sikTests, @ValidateClick);
+  LockButton := Btn(FooterPanel, 'Responder', 0, 15, 120, sikSend, @LockClick);
+  LockButton.SetLook(sbsSolid, clSuiteWarning, sikSend); LockButton.Visible := False;
   GenerateButton := Btn(FooterPanel, 'Gerar tarefas', 0, 15, 150, sikWand, @GenerateClick);
   GenerateButton.Hint := 'Propor tarefas pelas especificações, estados e regras do projeto';
   GenerateButton.ShowHint := True;
@@ -1518,6 +1523,7 @@ begin
     Inc(X, BarTools[I].Width + PJPx(6));
   end;
   ValidateButton.Width := Max(PJPx(120), PJButtonNeeds(ValidateButton, True));
+  LockButton.Width := Max(PJPx(110), PJButtonNeeds(LockButton, True));
   GenerateButton.Width := Max(PJPx(150), PJButtonNeeds(GenerateButton, True));
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
@@ -1688,7 +1694,9 @@ begin
   OpenToolButton.Left := FooterPanel.ClientWidth - OpenToolButton.Width - PJPx(18);
   GenerateButton.Left := OpenToolButton.Left - GenerateButton.Width - 10;
   ValidateButton.Left := GenerateButton.Left - ValidateButton.Width - 10;
-  StatusLabel.Width := Max(120, ValidateButton.Left - 30);
+  LockButton.Left := ValidateButton.Left - LockButton.Width - 10;
+  if LockButton.Visible then StatusLabel.Width := Max(120, LockButton.Left - 30)
+  else StatusLabel.Width := Max(120, ValidateButton.Left - 30);
   InfoLabel.Width := StatusLabel.Width;
   { a tabela do Gantt cede espaco ao grafico em janelas estreitas }
   if Gantt <> nil then
@@ -2794,6 +2802,18 @@ begin
   Chat.ShowTopic(AItem);
 end;
 
+procedure TMultiProjectForm.LockClick(Sender: TObject);
+begin
+  if Doc.Decisions.OpenCount + Ord(Doc.Reviews.ActiveIndex < 0) = 0 then
+  begin
+    { a conferencia da revisao continua na etapa 6 }
+    ChatTab := False; ShowStep(5);
+    Exit;
+  end;
+  ShowChat;
+  Chat.GoToLock;
+end;
+
 procedure TMultiProjectForm.KnownSee(Sender: TObject);
 begin
   Chat.ShowUnderstanding;
@@ -2805,10 +2825,22 @@ begin
 end;
 
 { barra de fases e ponto laranja, do estado atual do projeto }
+procedure TMultiProjectForm.RefreshLock;
+var On_: Boolean;
+begin
+  if LockButton = nil then Exit;
+  On_ := Doc.DecisionLock <> '';
+  LockButton.Hint := Doc.DecisionLock; LockButton.ShowHint := True;
+  if On_ = LockButton.Visible then Exit;
+  LockButton.Visible := On_;
+  FormResizeUI(nil);
+end;
+
 procedure TMultiProjectForm.RefreshPhase;
 const STATES: array[TPJPhaseState] of TAIStepState = (assFuture, assCurrent, assWaiting, assDone, assSkipped);
 var Ph: TPJPhase; Info: TPJPhaseInfo; Wait: Boolean;
 begin
+  RefreshLock;
   if (Chat = nil) or (Doc.Mode <> pmAssisted) then
   begin
     if ChatDot <> nil then ChatDot.Visible := False;

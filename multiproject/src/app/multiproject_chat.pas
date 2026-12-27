@@ -12,9 +12,9 @@ unit multiproject_chat;
 interface
 
 uses
-  Classes, SysUtils, Math, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType,
-  aichatview, aichattranscript, aisurvey, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_ask, multiproject_dpi, multiproject_lang;
+  Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType,
+  aichatview, aichattranscript, aisurvey, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_dpi, multiproject_lang;
 
 type
   { resposta pronta, para teste }
@@ -39,6 +39,12 @@ type
     FObjectiveUsed, FDoubtsUsed: Boolean;
     FWaiting: TPJSurveyUpdates;     // anotacoes que esperam o sim
     FContext: string;               // falas e assuntos que foram com o pedido
+    FAnswering, FProposal: string;  // duvida sendo respondida e o texto que espera o Registrar
+    FOpinionEdit: Boolean;          // escrevendo por que da para fazer
+    FDraft4: TPJFeasibilityDraft;   // parecer da IA que espera a pessoa
+    FDraftScope: string;            // o escopo que ele avaliou; '' = nenhum
+    FStrip: TPanel;                 // duvida aberta, sempre a vista
+    FStripLabel: TLabel;
     FTopic: string;                 // assunto aberto pelo painel
     FShowAll: Boolean;              // resumo pedido, mesmo ja confirmado
     FEditing, FDraft: string;       // assunto sendo corrigido e o rascunho guardado
@@ -67,6 +73,16 @@ type
     function UnderstandingText: string;
     procedure UseObjective;
     procedure UseDoubts;
+    function FirstDoubt: Integer;
+    procedure StripClick(Sender: TObject);
+    procedure LayoutStrip;
+    procedure AskFeasibility;
+    procedure FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+    procedure RecordOpinion(AVerdict: TAIFeasibility; const AReasons: string);
+    procedure RegisterAnswer;
+    procedure SendText(const AText: string);
+    function Who: string;
+    function Alternatives: TPJStrings;
     procedure LayoutBottom;
     procedure SetReadOnlyReason(const AValue: string);
     function BuildItems: TAIChatItems;
@@ -77,7 +93,7 @@ type
   public
     View: TAIChatView;
     Input: TMemo;
-    SendButton: TSuiteButton;
+    SendButton, StripButton: TSuiteButton;
     OnReply: TPJChatReply;
     OnChanged: TNotifyEvent;        // o projeto mudou pela conversa
     OnConfigure: TNotifyEvent;
@@ -97,6 +113,12 @@ type
     procedure ShowTopic(const AItem: string);
     { mostra o resumo do que foi entendido }
     procedure ShowUnderstanding;
+    { leva ao cartao que resolve o que esta parando o projeto }
+    procedure GoToLock;
+    { responder uma duvida no proprio campo }
+    procedure AnswerDoubt(const AId: string);
+    { parecer pronto da IA, para teste }
+    procedure ShowDraft(const ADraft: TPJFeasibilityDraft);
     { resposta do analista com propostas, sem acrescentar fala }
     procedure ShowReply(const AReply: TPJAnalystReply);
     { a vez e da pessoa }
@@ -188,6 +210,12 @@ begin
   View.ColorLink := clSuitePrimary; View.ColorDanger := clSuiteDanger;
   View.ScalePct := PJPx(100);
   View.OnButton := @ViewButton; View.OnLink := @ViewLink;
+  FStrip := TPanel.Create(Self);
+  FStrip.Parent := Self; FStrip.Align := alTop; FStrip.BevelOuter := bvNone; FStrip.Color := $00E1F0FE; FStrip.Visible := False;
+  FStripLabel := TLabel.Create(Self); FStripLabel.Parent := FStrip; FStripLabel.AutoSize := False; FStripLabel.WordWrap := True;
+  FStripLabel.Font.Color := clSuiteText;
+  StripButton := TSuiteButton.Create(Self); StripButton.Parent := FStrip; StripButton.SetLook(sbsSoft, clSuiteWarning);
+  StripButton.Caption := ''; StripButton.OnClick := @StripClick; StripButton.TabStop := True;
   FBottom := TPanel.Create(Self);
   FBottom.Parent := Self; FBottom.Align := alBottom; FBottom.BevelOuter := bvNone; FBottom.Color := clSuiteSurface;
   FQuick := TPanel.Create(Self);
@@ -238,7 +266,7 @@ end;
 procedure TPJChatPanel.Resize;
 begin
   inherited Resize;
-  if FReadOnlyLabel <> nil then LayoutBottom;
+  if FReadOnlyLabel <> nil then begin LayoutBottom; LayoutStrip; end;
 end;
 
 { campo de 2 a 6 linhas; no painel estreito o Enviar vai para baixo }
@@ -276,10 +304,12 @@ begin
     FQuick.Visible := H > 0;
     FQuick.SetBounds(M, Y, W, H);
     Inc(Y, H);
-    FEditLabel.Visible := (FEditing <> '') and (FDoc.Survey.IndexOf(FEditing) >= 0);
+    FEditLabel.Visible := FEditing <> '';
     if FEditLabel.Visible then
     begin
-      FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [PJTopicText(FDoc.Survey[FDoc.Survey.IndexOf(FEditing)])]);
+      if FOpinionEdit then FEditLabel.Caption := PJT('Por que dá para fazer?')
+      else if FAnswering <> '' then FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [FAnswering])
+      else FEditLabel.Caption := Format(PJT('Sua resposta para: %s'), [PJTopicText(FDoc.Survey[FDoc.Survey.IndexOf(FEditing)])]);
       FEditLabel.SetBounds(M, Y, W, PJPx(36));
       Inc(Y, PJPx(38));
     end
@@ -370,8 +400,62 @@ begin
   Result := Trim(Result);
 end;
 
+function TPJChatPanel.FirstDoubt: Integer;
+begin
+  if FDoc.Mode = pmAssisted then
+    for Result := 0 to FDoc.Decisions.Count - 1 do if FDoc.Decisions[Result].State = adsOpen then Exit;
+  Result := -1;
+end;
+
+function TPJChatPanel.Alternatives: TPJStrings;
+var L: TStringList; T: string;
+begin
+  Result := nil;
+  L := TStringList.Create;
+  try
+    L.Text := FDraft4.Opinion.Alternatives;
+    for T in L do
+      if Trim(T) <> '' then begin SetLength(Result, Length(Result) + 1); Result[High(Result)] := Trim(T); end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ quem responde e o dono do projeto }
+function TPJChatPanel.Who: string;
+begin
+  Result := Trim(FDoc.Author);
+  if Result = '' then Result := PJT('Responsável pelo projeto');
+end;
+
+procedure TPJChatPanel.LayoutStrip;
+var K, W, N, H: Integer; Bmp: TBitmap;
+begin
+  K := FirstDoubt;
+  FStrip.Visible := K >= 0;
+  if K < 0 then begin FStripLabel.Caption := ''; StripButton.Caption := ''; Exit; end;
+  StripButton.Caption := PJT('Responder');
+  StripButton.Visible := FReadOnlyReason = '';
+  N := PJButtonNeeds(StripButton, False) + PJPx(8);
+  W := Max(PJPx(60), ClientWidth - N - PJPx(36));
+  Bmp := TBitmap.Create;
+  try
+    Bmp.SetSize(4, 4); Bmp.Canvas.Font.Assign(FStripLabel.Font);
+    if Bmp.Canvas.Font.Size = 0 then Bmp.Canvas.Font.Size := 10;
+    FStripLabel.Caption := FDoc.Decisions[K].Id + ': ' + FDoc.Decisions[K].Question;
+    { faixa fina: ate duas linhas; a pergunta inteira esta no cartao }
+    H := Min(PJTextRect(Bmp.Canvas, FStripLabel.Caption, W).Bottom, 2 * Bmp.Canvas.TextHeight('Ág')) + PJPx(2);
+  finally
+    Bmp.Free;
+  end;
+  FStrip.Height := Max(PJPx(40), H + PJPx(12));
+  FStripLabel.SetBounds(PJPx(14), (FStrip.Height - H) div 2, W, H);
+  FStripLabel.Hint := FStripLabel.Caption; FStripLabel.ShowHint := True;
+  StripButton.SetBounds(ClientWidth - N - PJPx(10), (FStrip.Height - PJPx(30)) div 2, N, PJPx(30));
+end;
+
 function TPJChatPanel.BuildItems: TAIChatItems;
-var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string;
+var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TDateTime; Spec: TPJAskSpec;
 
   procedure Add(const X: TAIChatItem);
   begin
@@ -409,6 +493,85 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string;
       end;
   end;
 
+  { duvidas ja respondidas, na altura da conversa em que foram }
+  procedure AddAnswered(A, B: TDateTime);
+  var K: Integer;
+  begin
+    if FDoc.Mode <> pmAssisted then Exit;
+    for K := 0 to FDoc.Decisions.Count - 1 do
+      with FDoc.Decisions[K] do
+        if (State = adsResolved) and (ResolvedAt >= A) and (ResolvedAt < B) then
+        begin
+          M := AIChatItem(cikNote, 'resp-' + Id, '✓ ' + Id + ': ' + Question + LineEnding + Answer);
+          if FReadOnlyReason = '' then M.Link := PJT('Mudar');
+          Add(M);
+        end;
+  end;
+
+  { uma por vez, a mais antiga primeiro }
+  procedure AddDoubt;
+  var K, N: Integer;
+  begin
+    K := FirstDoubt;
+    if K < 0 then Exit;
+    N := FDoc.Decisions.OpenCount - 1;
+    M := AIChatItem(cikCard, 'duvida', '');
+    M.Title := FDoc.Decisions[K].Question; M.Accent := clSuiteWarning; M.MainButton := True;
+    M.Badge := Format(PJT('Pergunta em aberto (%s)'), [FDoc.Decisions[K].Id]);
+    S := FDoc.Decisions[K].Ref;
+    if S <> '' then
+      if FDoc.FindTask(S) <> nil then M.Text := Format(PJT('Tarefa: %s'), [S + ' ' + FDoc.FindTask(S).Name])
+      else M.Text := Format(PJT('A tarefa %s foi excluída.'), [S]);
+    if FProposal <> '' then
+    begin
+      M.Text := Trim(M.Text + LineEnding + Format(PJT('Vou registrar: %s. Certo?'), [FProposal]));
+      if FReadOnlyReason = '' then M.Buttons := [PJT('Registrar'), PJT('Mudar o texto')];
+    end
+    else if FReadOnlyReason = '' then M.Buttons := [PJT('Responder'), PJT('Quero falar sobre isso')];
+    if N = 1 then M.Detail := PJT('E mais 1 depois desta.') else if N > 1 then M.Detail := Format(PJT('E mais %d depois desta.'), [N]);
+    Add(M);
+  end;
+
+  procedure AddFeasibility;
+  var K: Integer;
+  begin
+    if (FDoc.SurveyLock <> '') or (FDoc.FeasibilityLock = '') or (FDoc.Decisions.OpenCount > 0) or (FState.Mode = pmWaiting) then Exit;
+    if FDraftScope <> FDoc.ScopeText then
+    begin
+      M := AIChatItem(cikCard, 'avaliar', FDoc.FeasibilityLock);
+      M.Title := PJT('Falta ver se dá para fazer.'); M.Accent := clSuiteWarning; M.MainButton := True;
+      if FReadOnlyReason = '' then
+        if FNeedConfig then M.Buttons := [PJT('Eu avalio')] else
+        begin
+          M.Buttons := [PJT('Avaliar com a IA'), PJT('Eu avalio')];
+          if PJLoadAskSpec(Spec, S) then
+            M.Detail := Format(PJT('Com a IA, o objetivo, o escopo, os critérios e as dúvidas respondidas vão para %s. Nenhum arquivo será enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
+        end;
+      Add(M);
+      Exit;
+    end;
+    M := AIChatItem(cikCard, 'parecer', FDraft4.Opinion.Reasons);
+    if FDraft4.Opinion.Limits <> '' then M.Text := M.Text + LineEnding + LineEnding + Format(PJT('Limites: %s'), [FDraft4.Opinion.Limits]);
+    M.Detail := PJT('Avaliação da IA. Confira antes de aceitar.');
+    if FDraft4.Opinion.Verdict = afvViable then
+    begin
+      M.Title := PJT('Dá para fazer.'); M.Accent := clSuiteSuccess; M.MainButton := True;
+      if FReadOnlyReason = '' then M.Buttons := [PJT('Aceitar este escopo'), PJT('Quero falar sobre isso')];
+    end
+    else
+    begin
+      M.Title := PJT('Do jeito que está, ainda não dá.'); M.Accent := clSuiteWarning;
+      for K := 0 to Min(3, Length(Alternatives)) - 1 do
+      begin
+        M.Text := M.Text + LineEnding + LineEnding + IntToStr(K + 1) + '. ' + Alternatives[K];
+        if FReadOnlyReason = '' then
+        begin SetLength(M.Buttons, K + 1); M.Buttons[K] := Format(PJT('Usar a alternativa %d'), [K + 1]); end;
+      end;
+      if FReadOnlyReason = '' then begin SetLength(M.Buttons, Length(M.Buttons) + 1); M.Buttons[High(M.Buttons)] := PJT('Nenhuma serve'); end;
+    end;
+    Add(M);
+  end;
+
   procedure AddWaiting(N: Integer);
   var K: Integer;
   begin
@@ -441,8 +604,10 @@ begin
     Add(M);
   end
   else Add(AIChatItem(cikAssistant, 'ola', PJT(WELCOME)));
+  if First > 0 then From := FDoc.Conversation[First].At else From := 0;
   for I := First to FDoc.Conversation.Count - 1 do
   begin
+    AddAnswered(From, FDoc.Conversation[I].At); From := FDoc.Conversation[I].At;
     AddDay(FDoc.Conversation[I].At);
     if FDoc.Conversation[I].Role = acrUser then M := AIChatItem(cikUser, 'f' + IntToStr(I), FDoc.Conversation[I].Text)
     else M := AIChatItem(cikAssistant, 'f' + IntToStr(I), FDoc.Conversation[I].Text);
@@ -452,6 +617,7 @@ begin
     Add(M);
     AddNotes(I);
   end;
+  AddAnswered(From, MaxDateTime);
   if FDoc.Mode = pmAssisted then for I := 0 to High(FWaiting) do AddWaiting(I);
   { propostas da ultima resposta: so entram no projeto com o clique }
   if FReply.HasObjective or FObjectiveUsed then
@@ -472,10 +638,11 @@ begin
   begin
     M := AIChatItem(cikCard, 'duvidas', Bullets(FReply.Doubts));
     M.Accent := clSuiteWarning; M.Closed := FDoubtsUsed;
-    if FDoubtsUsed then M.Title := PJT('Dúvidas registradas na etapa 6.')
+    if FDoubtsUsed then M.Title := PJT('Dúvidas registradas. O projeto fica parado até a resposta.')
     else
     begin
       M.Badge := PJT('Dúvidas propostas');
+      M.Detail := PJT('Quer deixar em aberto? O projeto fica parado até resolver.');
       M.Buttons := [PJT('Registrar as dúvidas')]; M.MainButton := True;
     end;
     Add(M);
@@ -498,7 +665,8 @@ begin
       Add(M);
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
-      Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.') + ' ' + FDoc.FeasibilityLock));
+      Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddDoubt; AddFeasibility; end;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
     I := FDoc.Survey.IndexOf(FTopic);
@@ -587,6 +755,7 @@ begin
     SendButton.Enabled := not FAsker.Busy and (FPending = '');
     if SendButton.Enabled then SendButton.Hint := '' else SendButton.Hint := PJT('Aguardando a resposta');
     SendButton.ShowHint := SendButton.Hint <> '';
+    if FStrip.Parent <> nil then LayoutStrip;
     LayoutBottom;
   finally
     FBuilding := False;
@@ -597,7 +766,7 @@ procedure TPJChatPanel.ProjectOpened;
 begin
   FReply := Default(TPJAnalystReply); FObjectiveUsed := False; FDoubtsUsed := False;
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
-  FWaiting := nil; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
+  FWaiting := nil; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
   Input.Clear;
   FState.Clear;
   if (FDoc.Mode = pmAssisted) and (FDoc.Conversation.Count > 0) then
@@ -643,6 +812,24 @@ begin
   if FEditing <> '' then
   begin
     if FReadOnlyReason <> '' then Exit;
+    Err := Trim(StringReplace(Input.Text, LineEnding, ' ', [rfReplaceAll]));
+    if FOpinionEdit then
+    begin
+      if Err = '' then Exit;
+      CancelEdit;
+      RecordOpinion(afvViable, Err);
+      Exit;
+    end;
+    if FAnswering <> '' then
+    begin
+      { a resposta fica para sempre: primeiro mostra como vai ser gravada }
+      if Err = '' then Exit;
+      CancelEdit;
+      FProposal := Err;
+      Rebuild;
+      if View.IndexOfId('duvida') >= 0 then View.ScrollToItem(View.IndexOfId('duvida'));
+      Exit;
+    end;
     if not PJCorrectItem(FDoc, FEditing, Trim(StringReplace(Input.Text, LineEnding, ' ', [rfReplaceAll])), Err) then
     begin FState.Note(Err); Exit; end;
     CancelEdit;
@@ -768,6 +955,34 @@ begin
   case Id of
     'objetivo': UseObjective;
     'duvidas': UseDoubts;
+    'duvida':
+      if FirstDoubt < 0 then Exit
+      else if S = PJT('Registrar') then RegisterAnswer
+      else if S = PJT('Quero falar sobre isso') then
+        SendText(Format(PJT('Quero falar sobre a dúvida %s: %s'), [FDoc.Decisions[FirstDoubt].Id, FDoc.Decisions[FirstDoubt].Question]))
+      else AnswerDoubt(FDoc.Decisions[FirstDoubt].Id);
+    'avaliar':
+      if S = PJT('Avaliar com a IA') then AskFeasibility
+      else
+      begin
+        if FEditing = '' then FDraft := Input.Text;
+        FEditing := 'parecer'; FAnswering := ''; FOpinionEdit := True;
+        Input.Text := ''; Rebuild; FocusInput;
+      end;
+    'parecer':
+      if S = PJT('Aceitar este escopo') then RecordOpinion(afvViable, FDraft4.Opinion.Reasons)
+      else if S = PJT('Quero falar sobre isso') then SendText(PJT('Quero falar sobre a avaliação'))
+      else if S = PJT('Nenhuma serve') then
+      begin
+        RecordOpinion(afvUnviable, FDraft4.Opinion.Reasons);
+        SendText(PJT('Nenhuma alternativa serve'));
+      end
+      else
+      begin
+        S := Alternatives[AButton];
+        RecordOpinion(afvUnviable, FDraft4.Opinion.Reasons);
+        SendText(Format(PJT('Vamos com esta alternativa: %s'), [S]));
+      end;
     'assunto':
       begin
         I := FDoc.Survey.IndexOf(FTopic);
@@ -808,9 +1023,110 @@ begin
 end;
 
 procedure TPJChatPanel.ViewLink(Sender: TObject; AItem: Integer);
+var K: Integer; Err: string;
 begin
+  if Pos('resp-', View.Item(AItem).Id) = 1 then
+  begin
+    { a resposta antiga nunca some: mudar abre outra duvida, ligada a ela }
+    K := FDoc.Decisions.IndexOf(Copy(View.Item(AItem).Id, 6, MaxInt));
+    if K < 0 then Exit;
+    FDoc.AddDecision(FDoc.Decisions[K].Question, Format(PJT('Mudança da %s'), [FDoc.Decisions[K].Id]), FDoc.Decisions[K].Ref, Err);
+    Rebuild; GoToLock;
+    if Assigned(OnChanged) then OnChanged(Self);
+    Exit;
+  end;
   if Pos('an-', View.Item(AItem).Id) = 1 then begin EditItem(Copy(View.Item(AItem).Id, 4, MaxInt)); Exit; end;
   if View.Item(AItem).Id = 'antes' then begin Inc(FShown, 5 * PAGE); Rebuild; end;
+end;
+
+procedure TPJChatPanel.AnswerDoubt(const AId: string);
+var K: Integer;
+begin
+  K := FDoc.Decisions.IndexOf(AId);
+  if (K < 0) or (FReadOnlyReason <> '') then Exit;
+  if FEditing = '' then FDraft := Input.Text;
+  FTopic := ''; FOpinionEdit := False;
+  FEditing := AId; FAnswering := AId;
+  Input.Text := FProposal; FProposal := '';
+  Rebuild; FocusInput;
+end;
+
+procedure TPJChatPanel.RegisterAnswer;
+var K: Integer; Err: string;
+begin
+  K := FirstDoubt;
+  if (K < 0) or (FProposal = '') then Exit;
+  if FDoc.ResolveDecision(FDoc.Decisions[K].Id, FProposal, '', Who, Err) then FProposal := '' else FState.Note(Err);
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.SendText(const AText: string);
+begin
+  if Trim(Input.Text) = '' then Input.Text := AText else Input.Text := AText + '. ' + Input.Text;
+  if FNeedConfig then FocusInput else Send;
+end;
+
+procedure TPJChatPanel.RecordOpinion(AVerdict: TAIFeasibility; const AReasons: string);
+var Op: TAIFeasibilityOpinion; Err: string;
+begin
+  if FDraftScope = FDoc.ScopeText then begin Op := FDraft4.Opinion; Op.AssessedBy := PJT('IA'); end
+  else begin Op := Default(TAIFeasibilityOpinion); Op.AssessedBy := Who; end;
+  Op.Verdict := AVerdict; Op.Reasons := AReasons;
+  if AVerdict = afvViable then Op.AcceptedBy := Who;
+  if FDoc.AddFeasibility(Op, Err) = '' then FState.Note(Err);
+  FDraftScope := '';
+  Rebuild; View.ScrollToEnd;
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.ShowDraft(const ADraft: TPJFeasibilityDraft);
+var Q: string;
+begin
+  if ADraft.Opinion.Verdict = afvUndetermined then
+  begin
+    { nao e parecer: sao perguntas. Entram com o clique, como as outras }
+    FReply.Doubts := nil; FDoubtsUsed := False;
+    for Q in ADraft.Questions do
+    begin SetLength(FReply.Doubts, Length(FReply.Doubts) + 1); FReply.Doubts[High(FReply.Doubts)] := Q; end;
+    if Length(FReply.Doubts) = 0 then FState.Note(ADraft.Opinion.Reasons);
+  end
+  else begin FDraft4 := ADraft; FDraftScope := FDoc.ScopeText; end;
+  Rebuild; View.ScrollToEnd;
+end;
+
+procedure TPJChatPanel.AskFeasibility;
+var Spec: TPJAskSpec; Why: string;
+begin
+  if FAsker.Busy or not PJLoadAskSpec(Spec, Why) then Exit;
+  Spec.Temperature := 0.1;
+  Spec.System := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
+  Spec.Prompt := PJFeasibilityPrompt(FDoc);
+  Spec.Check := @PJCheckFeasibility;
+  FAsker.OnCancelled := @AskCancelled;
+  FDraftScope := '';
+  if not FAsker.Start(Spec, FState, 'Lendo o objetivo e os limites', 'Nada mudou no projeto.', @FeasibilityEnd) then FState.Note('Aguardando a resposta');
+  Rebuild; View.ScrollToEnd;
+end;
+
+procedure TPJChatPanel.FeasibilityEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
+var D: TPJFeasibilityDraft; Why: string;
+begin
+  if AOk and PJParseFeasibility(AAnswer, D, Why) then ShowDraft(D) else Rebuild;
+end;
+
+procedure TPJChatPanel.StripClick(Sender: TObject);
+begin
+  GoToLock;
+end;
+
+procedure TPJChatPanel.GoToLock;
+var Id: string;
+begin
+  Rebuild;
+  for Id in ['duvida', 'entendimento', 'parecer', 'avaliar'] do
+    if View.IndexOfId(Id) >= 0 then begin View.ScrollToItem(View.IndexOfId(Id)); if View.CanFocus then View.SetFocus; Exit; end;
+  if FDoc.Survey.FirstOpen >= 0 then ShowTopic(FDoc.Survey[FDoc.Survey.FirstOpen].Id);
 end;
 
 procedure TPJChatPanel.ShowTopic(const AItem: string);
@@ -858,7 +1174,7 @@ end;
 procedure TPJChatPanel.CancelEdit;
 begin
   if FEditing = '' then Exit;
-  FEditing := '';
+  FEditing := ''; FAnswering := ''; FOpinionEdit := False;
   Input.Text := FDraft; FDraft := '';
   Rebuild;
 end;
@@ -876,13 +1192,15 @@ begin
 end;
 
 procedure TPJChatPanel.ConfirmClick;
-var Err: string;
+var Err: string; Spec: TPJAskSpec;
 begin
   FShowAll := False;
   if not PJConfirmUnderstanding(FDoc, Err) then FState.Note(Err);
   Rebuild;
   View.ScrollToEnd;
   if Assigned(OnChanged) then OnChanged(Self);
+  if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') and (FDoc.Decisions.OpenCount = 0) and not Assigned(OnReply) and
+    PJLoadAskSpec(Spec, Err) and HasConsent(Spec) then AskFeasibility;
 end;
 
 procedure TPJChatPanel.UseObjective;
@@ -915,7 +1233,7 @@ end;
 
 function TPJChatPanel.IsQuick(AButton: TControl): Boolean;
 begin
-  Result := AButton.Parent = FQuick;
+  Result := (AButton.Parent = FQuick) or (AButton = StripButton);
 end;
 
 procedure TPJChatPanel.QuickPress(I: Integer);

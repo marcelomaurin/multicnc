@@ -14,7 +14,7 @@ program test_multiproject_ui;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil,
-  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, LCLType,
+  aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, LCLType,
   multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
@@ -853,12 +853,83 @@ begin
     F.Known.SeeButton.Click; Pump;
     Press('entendimento', 0);
     Check(F.Doc.Survey.Confirmed and (F.Doc.ObjectiveShort = 'Pegar tampinhas') and (F.OShort.Text = 'Pegar tampinhas'), 'esta certo fecha e escreve o objetivo');
-    Check(Pos('viabilidade', ItemText('fechado')) > 0, 'diz o proximo passo: ' + ItemText('fechado'));
+    Check((F.Chat.View.IndexOfId('fechado') > 0) and (Pos('viabilidade', ItemText('avaliar')) > 0), 'diz o proximo passo: ' + ItemText('avaliar'));
     F.Chat.EditItem('sizes'); F.Chat.Input.Text := '310 mm'; F.Chat.SendButton.Click; Pump;
     Check(not F.Doc.Survey.Confirmed and (F.Chat.View.IndexOfId('entendimento') > 0), 'mudar depois reabre e pede para conferir');
   finally
     F.Chat.OnReply := nil; A.Free;
   end;
+end;
+
+{ duvidas e viabilidade na conversa (MA04) }
+procedure TestDoubtCards;
+var Why: string; D: TPJFeasibilityDraft; N: Integer;
+
+  function ItemText(const AId: string): string;
+  var K: Integer;
+  begin
+    K := F.Chat.View.IndexOfId(AId);
+    if K < 0 then Exit('');
+    with F.Chat.View.Item(K) do Result := Badge + ' ' + Title + ' ' + Text + ' ' + Detail;
+  end;
+
+  procedure Press(const AId: string; AButton: Integer);
+  begin F.Chat.View.PressButton(F.Chat.View.IndexOfId(AId), AButton); Pump; end;
+
+begin
+  F.LoadExample; F.Doc.Mode := pmAssisted; F.Doc.Author := 'Marcelo'; FillSurvey;
+  F.Doc.AddDecision('Usamos o servo comprado?', 'x', 'T-0003', Why);
+  F.Doc.AddDecision('Qual a cor?', 'x', '', Why);
+  F.ShowStep(1); F.RefreshAll; Pump;
+  Check(F.LockButton.Visible and (Pos('na conversa', F.LockButton.Hint) > 0), 'o rodape oferece Responder: ' + F.LockButton.Hint);
+  F.LockButton.Click; Pump;
+  Check((F.Chat.Parent <> F.RightPanel) and (Pos('Usamos o servo', ItemText('duvida')) > 0) and (Pos('T-0003', ItemText('duvida')) > 0), 'Responder leva ao cartao da mais antiga');
+  Check((Pos('E mais 1', ItemText('duvida')) > 0) and (Pos('Qual a cor', ItemText('duvida')) = 0), 'uma por vez, dizendo quantas faltam');
+  Check(F.Chat.StripButton.IsVisible, 'a mais antiga fica presa no topo');
+  Shot('50_duvida');
+  Press('duvida', 0);
+  Check(F.Chat.Editing = 'D-0001', 'responder no proprio campo');
+  F.Chat.Input.Text := 'Sim, alargando as peças'; F.Chat.Send; Pump;
+  Check((F.Doc.Decisions[0].State = adsOpen) and (Pos('Vou registrar: Sim, alargando', ItemText('duvida')) > 0), 'mostra antes de gravar: ' + ItemText('duvida'));
+  Shot('51_registrar');
+  Press('duvida', 1);
+  Check(TrimRight(F.Chat.Input.Text) = 'Sim, alargando as peças', 'mudar o texto volta ao campo');
+  F.Chat.Send; Pump; Press('duvida', 0);
+  Check((F.Doc.Decisions[0].State = adsResolved) and (F.Doc.Decisions[0].ApprovedBy = 'Marcelo') and (F.Doc.Decisions[0].Answer = 'Sim, alargando as peças'), 'registrada, no nome do dono do projeto');
+  Check((F.Chat.View.IndexOfId('resp-D-0001') > 0) and (Pos('Qual a cor', ItemText('duvida')) > 0), 'encolhe, e vem a proxima');
+  F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
+  Check((F.Doc.Decisions[0].State = adsOpen) and (Pos('Usamos o servo', ItemText('duvida')) > 0), 'desfazer reabre o cartao');
+  F.Doc.Redo; F.RefreshAll; F.Chat.Rebuild; Pump;
+  F.Chat.View.OnLink(F.Chat.View, F.Chat.View.IndexOfId('resp-D-0001')); Pump;
+  Check((F.Doc.Decisions.Count = 3) and (F.Doc.Decisions[0].State = adsResolved) and (Pos('D-0001', F.Doc.Decisions[2].Origin) > 0), 'mudar abre outra, sem apagar a resposta');
+  { viabilidade }
+  F.NewProject(pmAssisted); F.Doc.ObjectiveShort := 'Braço'; F.Doc.Author := 'Marcelo'; FillSurvey; F.ShowChat; F.Chat.Rebuild; Pump;
+  Check((F.Chat.View.IndexOfId('avaliar') > 0) and not F.Chat.StripButton.IsVisible, 'falta ver se da para fazer');
+  D := Default(TPJFeasibilityDraft); D.Opinion.Verdict := afvUnviable; D.Opinion.Reasons := 'O servo não levanta 2 kg.'; D.Opinion.Alternatives := 'Trocar o servo' + LineEnding + 'Reduzir a carga';
+  F.Chat.ShowDraft(D); Pump;
+  Check((Pos('ainda não dá', ItemText('parecer')) > 0) and (Pos('2. Reduzir', ItemText('parecer')) > 0) and (Pos('Confira antes', ItemText('parecer')) > 0) and
+    (F.Doc.Feasibility.Count = 0), 'inviavel mostra as alternativas e nada foi gravado');
+  Shot('52_inviavel');
+  Press('parecer', 1);
+  Check((F.Doc.Feasibility.Count = 1) and (Pos('Reduzir a carga', F.Chat.Input.Text) > 0), 'a alternativa vira conversa: ' + F.Chat.Input.Text);
+  F.Chat.Input.Text := '';
+  D := Default(TPJFeasibilityDraft); D.Opinion.Verdict := afvUndetermined; SetLength(D.Questions, 1); D.Questions[0] := 'Qual o torque?';
+  F.Chat.ShowDraft(D); Pump;
+  Check((F.Chat.View.IndexOfId('parecer') < 0) and (Pos('Qual o torque', ItemText('duvidas')) > 0) and (F.Doc.Decisions.Count = 0), 'indeterminado vira pergunta, com o clique');
+  F.Doc.ObjectiveScope := 'Carga menor';
+  D := Default(TPJFeasibilityDraft); D.Opinion.Verdict := afvViable; D.Opinion.Reasons := 'Peças pequenas e servo comum.'; D.Opinion.Limits := 'Até 100 g.';
+  F.Chat.ShowDraft(D); Pump; Shot('53_viavel');
+  F.Doc.ObjectiveScope := 'Outro'; F.Chat.Rebuild;
+  Check(F.Chat.View.IndexOfId('parecer') < 0, 'escopo mudou: o parecer nao vale mais');
+  F.Doc.ObjectiveScope := 'Carga menor'; F.Chat.Rebuild;
+  N := F.Doc.Feasibility.Count;
+  Press('parecer', 0);
+  Check((F.Doc.Feasibility.Count = N + 1) and (F.Doc.DecisionLock = '') and not F.LockButton.Visible, 'aceitar libera: ' + F.Doc.DecisionLock);
+  { sem IA a pessoa mesma avalia }
+  F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
+  Press('avaliar', 0);
+  F.Chat.Input.Text := 'Já fiz um igual'; F.Chat.Send; Pump;
+  Check((F.Doc.DecisionLock = '') and (F.Doc.Feasibility[N].Reasons = 'Já fiz um igual') and (F.Doc.Feasibility[N].AcceptedBy = 'Marcelo'), 'parecer da propria pessoa');
 end;
 
 { sem mouse, voltar no outro dia, so leitura, conversa muito longa }
@@ -1039,6 +1110,7 @@ begin
   TestNewProjectMode;
   TestAnalystUI;
   TestSurveyUI;
+  TestDoubtCards;
   TestChatLife;
   TestFeasibilityUI;
   TestDecisions;
