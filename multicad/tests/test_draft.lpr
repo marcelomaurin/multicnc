@@ -4,7 +4,7 @@ program test_draft;
   (plano neutro): vira um tronco de piramide com o volume exato; invertendo a
   direcao, o tronco abre para o outro lado; o .mcad guarda os parametros. }
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch, multicad_extrude,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_types, multicad_document, multicad_sketch, multicad_extrude,
   multicad_rebuild, multicad_feature, multicad_draft, multicad_occt;
 var
   Checks: Integer = 0;

@@ -6,7 +6,7 @@ program test_model_script;
 {$mode objfpc}{$H+}{$codepage utf8}
 
 uses
-  {$IFDEF UNIX}cthreads,{$ENDIF}
+  {$IFDEF UNIX}cthreads,cwstring,{$ENDIF}
   Classes, SysUtils, Math, multicad_types, multicad_document, multicad_feature,
   multicad_rebuild, multicad_mesh, multicad_csg, multicad_occt, multicad_modelscript;
 

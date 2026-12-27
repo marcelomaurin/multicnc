@@ -8,7 +8,7 @@ program test_cad_import;
   - com o OpenCascade: IGES e BREP de uma caixa com furo (volume exato), STL
     que vira solido, e o aviso para malha aberta. }
 {$mode objfpc}{$H+}{$codepage utf8}
-uses Classes, SysUtils, Math, zipper, multicad_types, multicad_document, multicad_sketch, multicad_profile,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} Classes, SysUtils, Math, zipper, multicad_types, multicad_document, multicad_sketch, multicad_profile,
   multicad_rebuild, multicad_mesh, multicad_feature, multicad_import, multicad_meshimport, multicad_dxfimport,
   multicad_occt;
 

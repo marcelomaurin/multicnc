@@ -1,6 +1,6 @@
 program test_smart_dimension;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils,Math,multicad_feature,multicad_types,multicad_sketch,multicad_document,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils,Math,multicad_feature,multicad_types,multicad_sketch,multicad_document,
   multicad_sketchtools,multicad_solver,multicad_refgeom,multicad_extrude,multicad_rebuild;
 type TAnswer=class
   Value:string;

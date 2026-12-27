@@ -1,6 +1,6 @@
 program test_sketch_text;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_types, multicad_sketch, multicad_sketchtext,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_types, multicad_sketch, multicad_sketchtext,
   multicad_fontoutlines, multicad_profile, multicad_solver, multicad_document,
   multicad_extrude, multicad_rebuild, multicad_occt;
 var Checks:Integer;P:TCadTextSettings;Paths,Other:TCadTextContours;Ids:TCadIdArray;

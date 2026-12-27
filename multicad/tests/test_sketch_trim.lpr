@@ -1,6 +1,6 @@
 program test_sketch_trim;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
   multicad_sketchtools, multicad_sketchtrim, multicad_profile, multicad_rebuild,
   multicad_extrude, multicad_solver;
 var

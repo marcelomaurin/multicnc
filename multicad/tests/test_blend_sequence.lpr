@@ -1,6 +1,6 @@
 program test_blend_sequence;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_document, multicad_feature, multicad_blend,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_document, multicad_feature, multicad_blend,
   multicad_rebuild, multicad_mesh, multicad_csg, multicad_types;
 var
   D, Reloaded: TCadDocument;

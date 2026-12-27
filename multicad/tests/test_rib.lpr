@@ -5,7 +5,7 @@ program test_rib;
   linha, a chapa e a parede (312,5 mm2 x 2 mm = 625 mm3). Tambem: sentido
   invertido (nao encontra o corpo), esboco fechado recusado, .mcad relido. }
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch, multicad_extrude,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_types, multicad_document, multicad_sketch, multicad_extrude,
   multicad_rebuild, multicad_feature, multicad_rib, multicad_occt;
 var
   Checks: Integer = 0;

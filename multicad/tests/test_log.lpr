@@ -1,6 +1,6 @@
 program test_log;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses Classes,SysUtils,multicad_log,multicad_document,multicad_sketch,multicad_extrude,multicad_rebuild;
+uses {$IFDEF UNIX}cwstring,{$ENDIF} Classes,SysUtils,multicad_log,multicad_document,multicad_sketch,multicad_extrude,multicad_rebuild;
 var FileName,Err,Base:string;Lines:TStringList;D:TCadDocument;S:TCadSketch;R:TCadRebuilder;
 procedure Check(OK:Boolean;const Msg:string);
 begin if not OK then raise Exception.Create(Msg);end;

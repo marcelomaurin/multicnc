@@ -1,6 +1,6 @@
 program test_avatar;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} Classes,SysUtils,Math,fpjson,jsonparser,
+uses {$IFDEF UNIX}cthreads,cwstring,{$ENDIF} Classes,SysUtils,Math,fpjson,jsonparser,
  multicad_types,multicad_mesh,multicad_rig,multicad_motion,multicad_rigscript,
  multicad_avatar,multicad_avatarimport,multicad_avatarmesh,multicad_skin,multicad_document,
  multicad_generatedmesh,multicad_export,multicad_rigai;

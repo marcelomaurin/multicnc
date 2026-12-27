@@ -4,7 +4,7 @@ program test_sketch_tools;
   perfil fechado utilizavel (quando faz sentido), resolve sem conflito e
   sobrevive a gravar/ler o .mcad. }
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
   multicad_sketchtools, multicad_profile, multicad_solver, multicad_rebuild, multicad_mesh,
   multicad_equations, multicad_refgeom, multicad_loft, multicad_feature;
 var

@@ -1,6 +1,6 @@
 program test_sketch_pattern;
 {$mode objfpc}{$H+}{$codepage utf8}
-uses SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} SysUtils, Math, multicad_types, multicad_document, multicad_sketch,
   multicad_sketchpattern, multicad_sketchtools, multicad_extrude, multicad_rebuild;
 var D,Loaded: TCadDocument; S: TCadSketch; T: TCadSketchSession;
   P: TCadSketchPatternSettings; Seeds: TCadIdArray; E: TSketchEntity;

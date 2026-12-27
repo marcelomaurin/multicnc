@@ -3,7 +3,7 @@ program test_rig_motion;
 {$mode objfpc}{$H+}{$codepage utf8}
 
 uses
-  {$IFDEF UNIX}cthreads,{$ENDIF}
+  {$IFDEF UNIX}cthreads,cwstring,{$ENDIF}
   SysUtils, Math, fpjson, jsonparser, multicad_types, multicad_rig,
   multicad_motion, multicad_rigscript, multicad_skin, multicad_mesh,
   multicad_document, multicad_generatedmesh, multicad_rigai;

@@ -6,7 +6,7 @@ program test_drawing;
   - DXF relido pelo importador de DXF do MultiCAD (linhas e textos) e SVG
     lido como XML valido. }
 {$mode objfpc}{$H+}{$codepage utf8}
-uses Classes, SysUtils, Math, DOM, XMLRead, multicad_types, multicad_document, multicad_sketch,
+uses {$IFDEF UNIX}cwstring,{$ENDIF} Classes, SysUtils, Math, DOM, XMLRead, multicad_types, multicad_document, multicad_sketch,
   multicad_extrude, multicad_rebuild, multicad_mesh, multicad_feature, multicad_drawing, multicad_dxfimport;
 var
   Checks: Integer = 0;
