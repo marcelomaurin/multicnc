@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPHYSICS_I18N_TR: array[0..111] of TTrEntry = (
+  MULTIPHYSICS_I18N_TR: array[0..127] of TTrEntry = (
     (S: (
       'O que voce quer testar?',
       'What do you want to test?',
@@ -1469,6 +1469,214 @@ const
       'समय अंतराल बहुत छोटा',
       '時間間隔が小さすぎます',
       'الفاصل الزمني صغير جدًا'
+    )),
+    (S: (
+      'Posicao',
+      'Position',
+      'Posición',
+      'Posizione',
+      'Position',
+      'Position',
+      'Положение',
+      '位置',
+      'स्थिति',
+      '位置',
+      'الموضع'
+    )),
+    (S: (
+      'Comandada',
+      'Commanded',
+      'Ordenada',
+      'Comandata',
+      'Commandée',
+      'Soll',
+      'Заданная',
+      '指令',
+      'आदेशित',
+      '指令',
+      'مأمور'
+    )),
+    (S: (
+      'Real',
+      'Actual',
+      'Real',
+      'Reale',
+      'Réelle',
+      'Ist',
+      'Фактическая',
+      '实际',
+      'वास्तविक',
+      '実際',
+      'فعلي'
+    )),
+    (S: (
+      'Velocidade',
+      'Speed',
+      'Velocidad',
+      'Velocità',
+      'Vitesse',
+      'Geschwindigkeit',
+      'Скорость',
+      '速度',
+      'गति',
+      '速度',
+      'السرعة'
+    )),
+    (S: (
+      'Real (media 20 ms)',
+      'Actual (20 ms average)',
+      'Real (media 20 ms)',
+      'Reale (media 20 ms)',
+      'Réelle (moyenne 20 ms)',
+      'Ist (20 ms Mittel)',
+      'Фактическая (среднее 20 мс)',
+      '实际（20 ms 平均）',
+      'वास्तविक (20 ms औसत)',
+      '実際 (20 ms 平均)',
+      'فعلي (متوسط 20 مللي ثانية)'
+    )),
+    (S: (
+      'Torque',
+      'Torque',
+      'Par',
+      'Coppia',
+      'Couple',
+      'Drehmoment',
+      'Крутящий момент',
+      '扭矩',
+      'बलाघूर्ण',
+      'トルク',
+      'العزم'
+    )),
+    (S: (
+      'Pedido',
+      'Required',
+      'Requerido',
+      'Richiesto',
+      'Requis',
+      'Benötigt',
+      'Требуемый',
+      '需求',
+      'आवश्यक',
+      '要求',
+      'مطلوب'
+    )),
+    (S: (
+      'Disponivel',
+      'Available',
+      'Disponible',
+      'Disponibile',
+      'Disponible',
+      'Verfügbar',
+      'Доступный',
+      '可用',
+      'उपलब्ध',
+      '利用可能',
+      'متاح'
+    )),
+    (S: (
+      'Ver instante da falha',
+      'View failure time',
+      'Ver instante del fallo',
+      'Vedi istante del guasto',
+      'Voir instant de défaillance',
+      'Fehlerzeitpunkt ansehen',
+      'Момент сбоя',
+      '查看故障时刻',
+      'विफलता समय देखें',
+      '故障時刻を見る',
+      'عرض وقت العطل'
+    )),
+    (S: (
+      'Guardar para comparar',
+      'Keep for comparison',
+      'Guardar para comparar',
+      'Conserva per confronto',
+      'Garder pour comparer',
+      'Zum Vergleich behalten',
+      'Сохранить для сравнения',
+      '保留以比较',
+      'तुलना हेतु रखें',
+      '比較用に保持',
+      'الاحتفاظ للمقارنة'
+    )),
+    (S: (
+      'Atende no limite',
+      'Meets at the limit',
+      'Cumple en el límite',
+      'Soddisfa al limite',
+      'Conforme à la limite',
+      'Erfüllt knapp',
+      'Соответствует на пределе',
+      '勉强满足',
+      'सीमा पर पूरा',
+      '限界で適合',
+      'يلبي عند الحد'
+    )),
+    (S: (
+      'Atende com folga',
+      'Meets with margin',
+      'Cumple con margen',
+      'Soddisfa con margine',
+      'Conforme avec marge',
+      'Erfüllt mit Reserve',
+      'Соответствует с запасом',
+      '有余量地满足',
+      'अंतर के साथ पूरा',
+      '余裕をもって適合',
+      'يلبي مع هامش'
+    )),
+    (S: (
+      'Chega a %.1f de %.1f mm/s; percurso curto',
+      'Reaches %.1f of %.1f mm/s; short travel',
+      'Alcanza %.1f de %.1f mm/s; recorrido corto',
+      'Raggiunge %.1f di %.1f mm/s; corsa breve',
+      'Atteint %.1f sur %.1f mm/s ; course courte',
+      'Erreicht %.1f von %.1f mm/s; kurzer Weg',
+      'Достигает %.1f из %.1f мм/с; короткий ход',
+      '达到 %.1f / %.1f mm/s；行程较短',
+      '%.1f / %.1f mm/s तक; छोटी यात्रा',
+      '%.1f / %.1f mm/s に到達；短いストローク',
+      'يصل إلى %.1f من %.1f مم/ث؛ مشوار قصير'
+    )),
+    (S: (
+      'O que resolveria: %.1f mm/s (simulado)',
+      'What would solve it: %.1f mm/s (simulated)',
+      'Qué lo resolvería: %.1f mm/s (simulado)',
+      'Cosa risolverebbe: %.1f mm/s (simulato)',
+      'Solution possible : %.1f mm/s (simulé)',
+      'Mögliche Lösung: %.1f mm/s (simuliert)',
+      'Что поможет: %.1f мм/с (модель)',
+      '解决方式：%.1f mm/s（模拟）',
+      'समाधान: %.1f mm/s (अनुकरण)',
+      '解決案：%.1f mm/s (シミュレーション)',
+      'ما قد يحل المشكلة: %.1f مم/ث (محاكاة)'
+    )),
+    (S: (
+      'Testar com %.1f mm/s',
+      'Test at %.1f mm/s',
+      'Probar a %.1f mm/s',
+      'Prova a %.1f mm/s',
+      'Tester à %.1f mm/s',
+      'Mit %.1f mm/s testen',
+      'Проверить при %.1f мм/с',
+      '以 %.1f mm/s 测试',
+      '%.1f mm/s पर जाँच',
+      '%.1f mm/s でテスト',
+      'اختبار عند %.1f مم/ث'
+    )),
+    (S: (
+      'Ensaio anterior (cinza)',
+      'Previous test (gray)',
+      'Prueba anterior (gris)',
+      'Prova precedente (grigio)',
+      'Essai précédent (gris)',
+      'Vorheriger Test (grau)',
+      'Предыдущее испытание (серый)',
+      '上次测试（灰色）',
+      'पिछला परीक्षण (धूसर)',
+      '前回の試験 (灰色)',
+      'الاختبار السابق (رمادي)'
     ))
   );
 

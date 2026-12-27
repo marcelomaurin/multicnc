@@ -24,7 +24,7 @@ uses
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
   multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, multiphysics_tests,
   multiphysics_wizard, multiphysics_fatigue, multiphysics_degradation, multiphysics_components,
-  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, aimotionaxis, multiphysics_axis_input;
+  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, aimotionaxis, multiphysics_axis_input, multiphysics_axis_chart;
 
 const
   MAX_STEPS = 9;
@@ -64,6 +64,9 @@ type
     FResultText: string;          { resultado dos testes que nao sao de pecas }
     FCNC: TCNCProgramResult;
     AxisResult: TAIAxisResult;
+    AxisChart: TVirtualAxisChart;
+    AxisTryButton, AxisKeepButton, AxisEventButton: TSuiteButton;
+    AxisChosenSpeedMS: Double;
     LbAxisResult: TLabel;
     AxisLabels: array of record Key, Caption: string; LabelControl: TLabel; Step: TTestStep; end;
     CbAxisTransmission: TComboBox;
@@ -97,6 +100,9 @@ type
     procedure AxisInputChange(Sender: TObject);
     function AxisProblem(Stage: Integer): string;
     procedure AxisCalc;
+    procedure AxisKeepClick(Sender: TObject);
+    procedure AxisEventClick(Sender: TObject);
+    procedure AxisTryClick(Sender: TObject);
     procedure Reg(Step: TTestStep; const Key: string; C: TControl);
     procedure CollectInputs(L: TStrings);
     procedure ApplyInputs(L: TStrings);
@@ -610,6 +616,8 @@ begin
   Chart.Parent := Work;
   Chart.Align := alClient;
   Chart.Visible := False;
+  AxisChart := TVirtualAxisChart.Create(Self);
+  AxisChart.Name := 'VirtualAxisChart'; AxisChart.Parent := Work; AxisChart.Align := alClient; AxisChart.Visible := False;
   BuildPages;      { o teste de placa monta o desenho dentro de Work }
 
   Wizard := TTestWizard.Create(Self);
@@ -1582,8 +1590,14 @@ begin
   M.OnChange := @AxisInputChange; Reg(tsAxisMotor, 'axis_curve', M);
   LabelField(tsAxisMotor, '', 'Sem curva, informe a velocidade sem torque. O resultado sera uma estimativa.', 16,370,290,60);
   LabelField(tsAxisMove, '', 'Micropasso aumenta a resolucao, nao a forca.', 16,250,290,50);
-  LbAxisResult := Lbl(Boxes[tsAxisResult], '', 16,44,290,350);
+  S := Boxes[tsAxisResult];
+  LbAxisResult := Lbl(S, '', 16,44,290,360);
   LbAxisResult.Font.Color := clSuiteText;
+  AxisEventButton := Btn(S, 'Ver instante da falha', 16,412,290,32,sikSearch,@AxisEventClick);
+  AxisKeepButton := Btn(S, 'Guardar para comparar', 16,450,290,32,sikCopy,@AxisKeepClick);
+  AxisTryButton := Btn(S, '', 16,488,290,32,sikPlay,@AxisTryClick);
+  AxisTryButton.Name := 'VirtualAxisTry';
+  AxisTryButton.Visible := False;
   AxisTranslate;
 end;
 
@@ -1600,6 +1614,8 @@ begin
   CbAxisTransmission.Items.Add(SuiteTr('Correia'));
   CbAxisTransmission.ItemIndex := K;
   CkAxisLocked.Caption := SuiteTr('Eixo travado');
+  AxisKeepButton.Caption := SuiteTr('Guardar para comparar');
+  AxisEventButton.Caption := SuiteTr('Ver instante da falha');
   finally FUpdating := Old; end;
 end;
 
@@ -1633,15 +1649,19 @@ begin
 end;
 
 procedure TMultiPhysicsForm.AxisCalc;
-var L: TStringList; C: TAIAxisConfig; M: TAIAxisCommand; Key, Txt: string;
+var L: TStringList; C: TAIAxisConfig; M, Candidate: TAIAxisCommand;
+  Trial: TAIAxisResult; Key, Txt: string; I: Integer; Margin, Available: Double;
 begin
   Chart.Clear;
+  AxisTryButton.Visible := False;
+  AxisChosenSpeedMS := 0;
   L := TStringList.Create;
   try
     CollectInputs(L);
     if not ReadAxisInputs(L, 3, C, M, Key) then
     begin LbAxisResult.Caption := AxisProblem(3); Exit; end;
     AxisResult := RunMotionAxis(C, M);
+    AxisChart.SetResult(AxisResult);
     if not AxisResult.Valid then
     begin
       LbAxisResult.Caption := SuiteTr('Simulacao inconclusiva') + ': ' + SuiteTr(AxisResult.ErrorText);
@@ -1653,14 +1673,68 @@ begin
     else if AxisResult.LimitReached then
       Txt := Format(SuiteTr('Fim de curso aos %.4f s'), [AxisResult.LimitTimeS])
     else Txt := SuiteTr('Movimento concluido sem perda de passos');
+    Margin := 1;
+    for I := 0 to High(AxisResult.Samples) do
+    begin
+      Available := AxisResult.Samples[I].AvailableNm;
+      if Available > 0 then
+        Margin := Min(Margin, (Available-Abs(AxisResult.Samples[I].RequiredNm))/Available)
+      else if Abs(AxisResult.Samples[I].RequiredNm)>0 then Margin := -1;
+    end;
+    if not (AxisResult.Stalled or AxisResult.LimitReached or AxisResult.LoadMayFall) then
+    begin
+      if Margin < 0.30 then Txt := Txt + LineEnding + SuiteTr('Atende no limite')
+      else Txt := Txt + LineEnding + SuiteTr('Atende com folga');
+      Txt := Txt + ' (' + FormatFloat('0.0',100*Margin) + '%)';
+    end;
+    if C.Locked then Txt := Txt + LineEnding + SuiteTr('Eixo travado');
+    if AxisResult.PeakSpeedMS < M.SpeedMS*(1-1e-8) then
+      Txt := Txt + LineEnding + Format(SuiteTr('Chega a %.1f de %.1f mm/s; percurso curto'),[MToMm(AxisResult.PeakSpeedMS),MToMm(M.SpeedMS)]);
     Txt := Txt + LineEnding + SuiteTr('ESTIMATIVA') + LineEnding +
       Format(SuiteTr('Duracao: %.4f s; passos perdidos: %d'), [AxisResult.DurationS, AxisResult.LostSteps]);
     if AxisResult.LoadMayFall then Txt := Txt + LineEnding + SuiteTr('Atencao: a carga pode cair');
     Txt := Txt + LineEnding + SuiteTr('Nao simula ressonancia, corrente, elasticidade ou temperatura.');
+    if AxisResult.Stalled and not (C.Locked or AxisResult.LoadMayFall or AxisResult.LimitReached) then
+    begin
+      Candidate := M; Candidate.SpeedMS := M.SpeedMS/2;
+      Trial := RunMotionAxis(C, Candidate);
+      if Trial.Valid and not (Trial.Stalled or Trial.LimitReached or Trial.LoadMayFall) then
+      begin
+        AxisChosenSpeedMS := Candidate.SpeedMS;
+        Txt := Txt + LineEnding + Format(SuiteTr('O que resolveria: %.1f mm/s (simulado)'), [MToMm(AxisChosenSpeedMS)]);
+        AxisTryButton.Caption := Format(SuiteTr('Testar com %.1f mm/s'),[MToMm(AxisChosenSpeedMS)]);
+        AxisTryButton.Visible := True;
+      end;
+    end;
     LbAxisResult.Caption := Txt;
     SetTestResult(Txt);
     SetBadge(SuiteTr('Eixo virtual') + ': ' + SuiteTr('ESTIMATIVA'), clSuiteWarning);
   finally L.Free; end;
+end;
+
+procedure TMultiPhysicsForm.AxisKeepClick(Sender: TObject);
+begin
+  AxisChart.KeepComparison;
+end;
+
+procedure TMultiPhysicsForm.AxisEventClick(Sender: TObject);
+begin
+  AxisChart.ShowEvent;
+end;
+
+procedure TMultiPhysicsForm.AxisTryClick(Sender: TObject);
+var I: Integer; V: Double;
+begin
+  V := AxisChosenSpeedMS;
+  if V<=0 then Exit;
+  AxisChart.KeepComparison;
+  for I := 0 to High(FInputs) do
+    if FInputs[I].Key = 'axis_speed_mm_s' then
+    begin
+      TEdit(FInputs[I].Control).Text := FloatToStr(MToMm(V),InvariantFS);
+      Break;
+    end;
+  AxisCalc;
 end;
 
 { ---------------- maquina CNC ---------------- }
@@ -1915,6 +1989,7 @@ begin
   Chart.Title := '';
   FResultText := '';
   AxisResult := Default(TAIAxisResult);
+  AxisChart.Reset;
   FillBCKinds;
   ShowWizard(False);
 end;
@@ -1994,7 +2069,9 @@ var
   S: TTestStep;
 begin
   AxisTranslate;
+  AxisChart.Invalidate;
   if FKind = tkNone then Exit;
+  if (FKind = tkVirtualAxis) and (FStep = tsAxisResult) then AxisCalc;
   for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(FKind, S));
   LbKind.Caption := SuiteTr(TEST_INFO[FKind].Title) + LineEnding + SuiteTr(TEST_INFO[FKind].Description);
   UpdateNav;
@@ -2361,6 +2438,7 @@ function TMultiPhysicsForm.CenterControl: TWinControl;
 begin
   if Station.Center.Visible then Result := Station.View
   else if View.Visible then Result := View
+  else if AxisChart.Visible then Result := AxisChart
   else Result := Chart;
 end;
 
@@ -2379,7 +2457,8 @@ begin
   Pages.ActivePageIndex := Ord(S);
   Station.Center.Visible := FKind = tkBoard;
   View.Visible := (IsPartsKind(FKind) and (S <> tsFloat)) or (S = tsProgramCheck);
-  Chart.Visible := not View.Visible and not Station.Center.Visible;
+  AxisChart.Visible := S = tsAxisResult;
+  Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible;
   ViewBar.Visible := View.Visible;
   if S <> tsMotorRun then RuntimeTimer.Enabled := False;
   if S <> tsBoardRun then Station.Pause;

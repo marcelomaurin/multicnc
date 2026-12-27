@@ -5,10 +5,11 @@ program test_wizard_ui;
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn,
   multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
-  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_check;
+  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_check, aimotionaxis, multiphysics_axis_chart;
 var
   F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
   P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
+  AxisSamples: TAIAxisSamples;
 
 function C(const N: string): TComponent;
 begin
@@ -109,6 +110,14 @@ begin
     Check((F.TestKind = tkNone) and (Pos('placa', TLabel(C('WizError')).Caption) > 0), 'teste de placa pede a placa');
     Click('WizBack'); Click('WizKindBack'); Check(W.Page = wpHome, 'volta ao inicio');
 
+    Section('Suavizacao da velocidade real');
+    SetLength(AxisSamples, 4);
+    AxisSamples[0].TimeS := 0; AxisSamples[0].ActualM := 0;
+    AxisSamples[1].TimeS := 0.01; AxisSamples[1].ActualM := 0.001;
+    AxisSamples[2].TimeS := 0.02; AxisSamples[2].ActualM := 0.002;
+    AxisSamples[3].TimeS := 0.05; AxisSamples[3].ActualM := 0.002;
+    Check(Abs(AxisDisplaySpeed(AxisSamples,2)-0.1)<1e-10, 'velocidade media em SI');
+    Check(Abs(AxisDisplaySpeed(AxisSamples,3))<1e-10, 'sem deslocamento na janela apos estol');
     Section('Traducao');
     for K := Succ(tkNone) to High(TTestKind) do
     begin
@@ -149,7 +158,15 @@ begin
       end;
       Check(F.Step = F.Steps[High(F.Steps)], Format('Avancar chega ao fim em %d passos', [Guard]));
       if K = tkVirtualAxis then
+      begin
         Check(Pos('O eixo perde passo', F.ResultText) > 0, 'eixo do exemplo perde passo');
+        Check(TControl(C('VirtualAxisChart')).IsVisible, 'graficos temporais visiveis');
+        Check(TControl(C('VirtualAxisTry')).IsVisible, 'alternativa de velocidade verificada');
+        Shot('eixo_estol');
+        Click('VirtualAxisTry');
+        Check(Pos('Movimento concluido sem perda de passos', F.ResultText)>0, 'alternativa sem perda');
+        Check(TEdit(C('axis_speed_mm_s')).Text='50', 'teste alternativo modifica a entrada');
+      end;
       if K = tkMotor then
       begin
         ClickText('Ligar'); T0 := GetTickCount64;
