@@ -561,7 +561,7 @@ Pendências da fase 7 (levantadas em 26/10):
 ### Pergunta Manual ou Assistido (27/12/2026)
 - **Novo** e **Novo a partir de modelo** perguntam Manual ou Assistido (`multiproject_newdlg.pas`). Cancelar mantém o projeto aberto.
 - A escolha fica em `options.mode` do `.mproj` e aparece no cabeçalho. Projetos anteriores abrem como manuais.
-- Falta no assistido: conversa com o analista e triagem de viabilidade.
+- Falta no assistido: conversa com o analista.
 - Testes (Linux): `test_multiproject_ui` 121, `test_multiproject_rules_ui` 34, IA com servidor simulado e os 9 de console aprovados. `test_multiproject_toolctx` (abre MultiCAD e MakePCB, sem código do MultiProject) não terminou no Linux. Falta compilar no Windows e atualizar `bin/`.
 
 ### Dúvidas e bloqueio do modo assistido (27/12/2026)
@@ -579,3 +579,12 @@ Pendências da fase 7 (levantadas em 26/10):
 - Dúvida nova interrompe; ao ser respondida, a conferência recomeça da primeira tarefa e a anterior fica guardada. **Aprovar** exige tudo conferido e o nome de quem aprovou, e só então o projeto anda.
 - Falta da especificação: guardar uma cópia congelada da versão anterior do projeto (hoje ficam o registro da revisão e as letras) e conferir com ajuda da IA ou dos agentes.
 - Testes (Linux): `test_multiproject_states` 75, `test_multiproject_ui` 136, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aireviewcycle` 19 na CHATGPT. Falta compilar no Windows e atualizar `bin/`.
+
+### Checagem de viabilidade do modo assistido (27/12/2026)
+- Registro genérico `TAIFeasibilityLog` (`aifeasibilitylog.pas`) criado na CHATGPT / AI Project Core; pedido e leitura da resposta da IA em `multiproject_feasibility.pas`. Gravado em `feasibility` no `.mproj`.
+- Etapa 1, **Checar viabilidade**: parecer viável, inviável ou indeterminado, escrito pela pessoa ou rascunhado pela IA. A IA nunca preenche quem aceita o escopo.
+- Sem parecer viável e aceito, o assistido não gera plano, não aceita sugestão e não avança tarefa. Inviável exige alternativa. O que falta saber no indeterminado vira dúvida aberta.
+- O parecer vale só para o texto avaliado (objetivo, descrição, escopo e critérios): mudou o texto, precisa avaliar de novo. O mesmo escopo só é reavaliado com resposta nova a uma dúvida.
+- Continua livre no assistido sem parecer: escrever o objetivo e inserir tarefas à mão, que ficam planejadas e não avançam.
+- Falta da especificação: consulta aos agentes especializados e grau de confiança em campo próprio.
+- Testes (Linux): `test_multiproject_states` 105, `test_multiproject_ui` 145, `test_multiproject_rules_ui` 34, os 9 de console e a IA com servidor simulado; `test_aifeasibilitylog` 15 na CHATGPT. A checagem com um modelo de IA real não foi ensaiada. Falta compilar no Windows e atualizar `bin/`.

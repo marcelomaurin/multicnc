@@ -75,7 +75,7 @@ begin
     64, sikPen, @ManualClick);
   AssistedButton := Choice('Assistido',
     'O analista conduz a conversa, e o projeto só anda com as dúvidas resolvidas. ' +
-    'O bloqueio por dúvida já funciona; a conversa com o analista ainda está em construção.',
+    'Viabilidade, dúvidas e revisão já funcionam; a conversa com o analista ainda está em construção.',
     156, sikWand, @AssistedClick);
   CancelButton := TSuiteButton.Create(Self);
   CancelButton.Parent := Self;

@@ -21,7 +21,7 @@ unit multiproject_json;
 interface
 
 uses
-  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle;
+  Classes, SysUtils, fpjson, multiproject_types, multiproject_document, aidecisionlog, aireviewcycle, aifeasibilitylog;
 
 const
   PJ_FORMAT = 'MultiProject';
@@ -281,6 +281,7 @@ begin
   O.Add('assignments', Arr);
   O.Add('decisions', P.Decisions.ToJSON);
   O.Add('reviews', P.Reviews.ToJSON);
+  O.Add('feasibility', P.Feasibility.ToJSON);
   Result := AIJSONMergeKnown(P.Raw, O);
 end;
 
@@ -558,7 +559,7 @@ var
   NFrom: TPJScheduleFrom;
   NMpd, NMpw, NNext, NCrit: Int64;
   NCalName: string;
-  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NRules: TPJStrings;
+  NGate: Boolean; NMode: TPJProjectMode; NDecisions: TAIDecisionLog; NReviews: TAIReviewLog; NFeas: TAIFeasibilityLog; NRules: TPJStrings;
   CalList: TFPObjectList;
   Cal: TAIWorkCalendar;
   K: Integer;
@@ -721,9 +722,10 @@ begin
     if G = nil then raise EPJFormat.Create('vinculos invalidos: ' + GErr);
     G.Free;
 
-    { os dois registros sao lidos a parte: se um for recusado, o documento fica como estava }
+    { os tres registros sao lidos a parte: se um for recusado, o documento fica como estava }
     NDecisions := TAIDecisionLog.Create;
     NReviews := TAIReviewLog.Create;
+    NFeas := TAIFeasibilityLog.Create;
     try
       S := 'decisions';
       try
@@ -734,14 +736,20 @@ begin
         if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONArray) then
           raise EAIJSONFormat.Create('deveria ser uma lista');
         NReviews.LoadJSON(AIJSONArr(Obj, S));
+        S := 'feasibility';
+        if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONArray) then
+          raise EAIJSONFormat.Create('deveria ser uma lista');
+        NFeas.LoadJSON(AIJSONArr(Obj, S));
       except on E: EAIJSONFormat do raise EPJFormat.Create(S + ': ' + E.Message); end;
     except
       NDecisions.Free;
       NReviews.Free;
+      NFeas.Free;
       raise;
     end;
     P.Decisions.Free; P.Decisions := NDecisions;
     P.Reviews.Free; P.Reviews := NReviews;
+    P.Feasibility.Free; P.Feasibility := NFeas;
 
     { tudo lido sem erro: substitui o conteudo do documento }
     P.Id := NId; P.Name := NName; P.Revision := NRev; P.Author := NAuthor;

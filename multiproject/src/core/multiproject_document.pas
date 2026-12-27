@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types;
 
 const
@@ -196,6 +196,7 @@ type
     FabricationGate: Boolean;
     Mode: TPJProjectMode;
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
+    Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
     EnabledRules: TPJStrings;
     CriticalSlack: Int64;          // minutos; critica = margem total <= limiar
@@ -317,9 +318,14 @@ type
 
     { --- validacao (PJ-T10, PJ-T13, PJ-T15) --- }
     function Validate: TPJIssues;
-    { motivo do bloqueio, ou '': so o modo assistido bloqueia, por duvida aberta ou
-      por revisao em cascata ainda nao aprovada }
+    { motivo do bloqueio, ou '': so o modo assistido bloqueia: duvida aberta,
+      revisao em cascata nao aprovada ou escopo sem parecer viavel e aceito }
     function DecisionLock: string;
+    { texto avaliado na checagem de viabilidade e o que serve de evidencia }
+    function ScopeText: string;
+    function EvidenceText: string;
+    function FeasibilityLock: string;
+    function AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
     function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
     function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
     function CheckOutline(out Msg: string): Boolean;
@@ -448,6 +454,7 @@ begin
   FAssignments := TFPObjectList.Create(True);
   Decisions := TAIDecisionLog.Create;
   Reviews := TAIReviewLog.Create;
+  Feasibility := TAIFeasibilityLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -462,6 +469,7 @@ begin
   FHistory.Free;
   Decisions.Free;
   Reviews.Free;
+  Feasibility.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -492,6 +500,7 @@ begin
   Mode := pmManual;
   Decisions.Clear;
   Reviews.Clear;
+  Feasibility.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -2036,7 +2045,59 @@ begin
       '. Confira as tarefas e aprove na etapa 6.');
   if Decisions.OpenCount > 0 then
     Result := 'Projeto assistido parado por dúvida aberta (' + Decisions.OpenIds +
-      '). Resolva na etapa 6.';
+      '). Resolva na etapa 6.'
+  else
+    Result := FeasibilityLock;
+end;
+
+function TPJProject.ScopeText: string;
+var I: Integer;
+begin
+  Result := Trim(ObjectiveShort);
+  if Trim(ObjectiveLong) <> '' then Result := Result + #10 + Trim(ObjectiveLong);
+  if Trim(ObjectiveScope) <> '' then Result := Result + #10 + 'Escopo: ' + Trim(ObjectiveScope);
+  for I := 0 to High(ObjectiveSuccess) do
+    Result := Result + #10 + 'Criterio: ' + Trim(ObjectiveSuccess[I].Text);
+  Result := Trim(Result);
+end;
+
+function TPJProject.EvidenceText: string;
+var I: Integer;
+begin
+  Result := '';
+  for I := 0 to Decisions.Count - 1 do
+    if Decisions[I].State = adsResolved then
+      Result := Result + Decisions[I].Id + ' ' + Decisions[I].Question + ' = ' + Decisions[I].Answer +
+        ' (' + Decisions[I].Evidence + ')' + #10;
+end;
+
+function TPJProject.FeasibilityLock: string;
+var I: Integer;
+begin
+  Result := '';
+  if (Mode <> pmAssisted) or Feasibility.Cleared(ScopeText) then Exit;
+  I := Feasibility.Current(ScopeText);
+  if I >= 0 then
+  begin
+    if Feasibility[I].Verdict = afvUnviable then
+      Result := 'Escopo atual inviável (' + Feasibility[I].Id + '). Escolha uma alternativa e avalie de novo na etapa 1.'
+    else
+      Result := 'Viabilidade indeterminada (' + Feasibility[I].Id + '). Responda o que falta e avalie de novo na etapa 1.';
+  end
+  else if Feasibility.Count > 0 then
+    Result := 'O objetivo mudou depois da checagem de viabilidade. Avalie de novo na etapa 1.'
+  else
+    Result := 'Projeto assistido parado: falta a checagem de viabilidade, na etapa 1.';
+end;
+
+function TPJProject.AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
+begin
+  BeginChange('Checar viabilidade');
+  try
+    Result := Feasibility.Add(AOpinion, ScopeText, EvidenceText, Now, Err);
+  finally
+    EndChange;
+  end;
 end;
 
 function TPJProject.AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;

@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, ExtCtrls, Process, FileUtil,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview,
-  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_views, multiproject_main, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -504,7 +504,7 @@ begin
   Check(F.Doc.Count = 17, 'cancelar mantem o projeto aberto');
   AnswerNew(1);
   Check((F.Doc.Count = 0) and (F.Doc.Mode = pmAssisted), 'Assistido cria projeto assistido');
-  Check(Pos('com dúvida aberta, nada avança', F.StatusText) > 0, 'assistido avisa o que falta');
+  Check(Pos('cheque a viabilidade', F.StatusText) > 0, 'assistido avisa o que falta');
   FN := GetTempFileName('', 'pjm') + '.mproj';
   F.SaveFile(FN);
   AnswerNew(0);
@@ -569,10 +569,94 @@ begin
   Pump;
 end;
 
+type
+  { IA de mentira na primeira vez; parecer viavel na segunda }
+  TFeasibilityAnswer = class
+    Round, Step: Integer;
+    Refused: Boolean;
+    procedure Tick(Sender: TObject);
+    function FakeAI(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
+  end;
+
+function TFeasibilityAnswer.FakeAI(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
+begin
+  AModel := 'teste/modelo';
+  Result := PJParseFeasibility('{"format":"MultiProject.AIFeasibility","schema_version":1,"verdict":"undetermined",' +
+    '"reasons":"Falta a tensão de alimentação.","questions":["Qual a tensão?","Qual a rotação?"]}', ADraft, AReason);
+end;
+
+procedure TFeasibilityAnswer.Tick(Sender: TObject);
+var D: TPJFeasibilityDialog; I: Integer;
+begin
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TPJFeasibilityDialog then
+    begin
+      D := TPJFeasibilityDialog(Screen.Forms[I]);
+      Inc(Step);
+      if Step = 1 then
+      begin
+        D.SaveButton.Click;
+        Refused := (D.ModalResult = mrNone) and (D.ErrorLabel.Caption <> '');
+        Exit;
+      end;
+      if Step > 2 then Exit;
+      TTimer(Sender).Enabled := False;
+      if Round = 1 then
+      begin
+        D.OnAskAI := @FakeAI;
+        D.AIButton.Click;
+        Check((D.AcceptedBy.Text = '') and (D.AssessedBy.Text = 'IA teste/modelo'), 'rascunho da IA nao aceita pelo usuario');
+      end
+      else
+      begin
+        D.Verdict.ItemIndex := Ord(afvViable); D.Verdict.OnChange(nil);
+        D.Reasons.Text := 'Motor DC comum, peças disponíveis.';
+        D.AssessedBy.Text := 'Marcelo'; D.AcceptedBy.Text := 'Marcelo';
+      end;
+      if ShotPrefix <> '' then Shot('2' + IntToStr(Round) + '_viab');
+      D.SaveButton.Click;
+      Exit;
+    end;
+end;
+
+procedure AnswerFeasibility(ARound: Integer);
+var A: TFeasibilityAnswer; T: TTimer;
+begin
+  A := TFeasibilityAnswer.Create; T := TTimer.Create(nil);
+  try
+    A.Round := ARound;
+    T.Interval := 150; T.OnTimer := @A.Tick; T.Enabled := True;
+    F.FeasibilityClick(nil);
+    Check(A.Refused, 'parecer vazio avisa sem fechar');
+  finally T.Free; A.Free; end;
+  Pump;
+end;
+
+procedure TestFeasibilityUI;
+var Why: string;
+begin
+  F.LoadExample; F.Doc.Mode := pmAssisted; F.ShowStep(0); Pump;
+  Check(F.FeasibilityButton.Enabled and (Pos('falta', F.FeasibilityLabel.Caption) > 0), 'etapa 1 pede a checagem');
+  AnswerFeasibility(1);
+  Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Decisions.OpenCount = 2), 'perguntas da IA viram duvidas');
+  F.Doc.Undo;
+  Check((F.Doc.Feasibility.Count = 0) and (F.Doc.Decisions.Count = 0), 'parecer e duvidas num passo de desfazer');
+  F.Doc.Redo; F.RefreshAll;
+  F.Doc.ResolveDecision('D-0001', '24 V', '', 'Marcelo', Why); F.Doc.ResolveDecision('D-0002', '3000 rpm', '', 'Marcelo', Why);
+  AnswerFeasibility(2);
+  Check(F.Doc.FeasibilityLock = '', 'viavel aceito: ' + F.StatusText);
+  Check(Pos('V-0002', F.FeasibilityLabel.Caption) > 0, 'etapa 1 mostra o parecer');
+  F.PagesScrollForTest(0); Shot('23_etapa1');
+  F.OScope.Text := 'Outro escopo'; F.ObjectiveApplyForTest; Pump;
+  Check(Pos('mudou', F.StatusText) > 0, 'mudar o escopo avisa: ' + F.StatusText);
+end;
+
 procedure TestDecisions;
-var N: Integer; Why: string;
+var N: Integer; Why: string; Op: TAIFeasibilityOpinion;
 begin
   F.LoadExample; F.Doc.Mode := pmAssisted;
+  Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'x'; Op.AssessedBy := 'M'; Op.AcceptedBy := 'M';
+  F.Doc.AddFeasibility(Op, Why);
   F.SelectTask('T-0002'); F.ShowStep(5); Pump;
   AnswerDecision(0);
   Check((F.Doc.Decisions.Count = 1) and (F.Doc.Decisions[0].Ref = 'T-0002'), 'duvida ligada a tarefa selecionada');
@@ -634,6 +718,7 @@ begin
   TestFile;
   TestDocumentStore;
   TestNewProjectMode;
+  TestFeasibilityUI;
   TestDecisions;
   TestLayout;
   { fechar a janela principal encerra o aplicativo }

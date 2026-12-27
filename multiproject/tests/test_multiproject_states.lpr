@@ -7,7 +7,7 @@ program test_multiproject_states;
 
 uses
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility;
 
 var
   Passed, Failed: Integer;
@@ -78,6 +78,78 @@ begin
   end;
 end;
 
+function Opinion(V: TAIFeasibility; const Alt, Accepted: string): TAIFeasibilityOpinion;
+begin
+  Result := Default(TAIFeasibilityOpinion);
+  Result.Verdict := V; Result.Reasons := 'razoes'; Result.Alternatives := Alt;
+  Result.AssessedBy := 'Marcelo'; Result.AcceptedBy := Accepted;
+end;
+
+{ os testes de duvida e revisao partem de um escopo ja aceito }
+procedure ClearScope(P: TPJProject);
+var Why: string;
+begin
+  Check(P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) <> '', 'escopo aceito: ' + Why);
+end;
+
+procedure TestFeasibility;
+const OK = '{"format":"MultiProject.AIFeasibility","schema_version":1,"verdict":"%s","reasons":"r","limits":"l",' +
+  '"alternatives":[%s],"questions":[%s]}';
+var P, Q: TPJProject; Why, Id, Before: string; D: TPJFeasibilityDraft; Raised: Boolean;
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  try
+    BuildMotorExample(P);
+    Check((P.FeasibilityLock = '') and SetTaskState(P, 'T-0003', tsInProgress, Why), 'manual nao pede viabilidade');
+    P.Undo;
+    P.Mode := pmAssisted;
+    Check(Pos('falta a checagem', P.DecisionLock) > 0, 'assistido pede a checagem');
+    Check((PJImportAIPlan(P, '{}', 'x', Why) = -1) and (Pos('viabilidade', Why) > 0), 'sem parecer a IA nao planeja');
+    Check(PJGenerateSuggestions(P, Why) = -1, 'nem as regras');
+    { inviavel: para, exige alternativa e nao aceita insistir }
+    Check(P.AddFeasibility(Opinion(afvUnviable, '', ''), Why) = '', 'inviavel sem alternativa');
+    Id := P.AddFeasibility(Opinion(afvUnviable, 'Simulador', ''), Why);
+    Check((Id = 'V-0001') and (Pos('inviável', P.DecisionLock) > 0), 'inviavel para: ' + P.DecisionLock);
+    Check(not SetTaskState(P, 'T-0003', tsInProgress, Why), 'tarefa nao anda em escopo inviavel');
+    Check(P.AddFeasibility(Opinion(afvViable, '', 'M'), Why) = '', 'mesmo escopo e evidencia nao e reavaliado: ' + Why);
+    { mudar o escopo permite avaliar de novo }
+    P.ObjectiveScope := 'Motor didatico de bancada';
+    Check(Pos('mudou', P.DecisionLock) > 0, 'escopo novo pede nova checagem');
+    Check((P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) = 'V-0002') and (P.DecisionLock = ''), 'viavel e aceito libera');
+    Check(SetTaskState(P, 'T-0003', tsInProgress, Why), 'tarefa anda: ' + Why);
+    P.Name := 'Outro nome';
+    Check(P.DecisionLock = '', 'mudar o nome nao derruba o parecer');
+    P.ObjectiveShort := P.ObjectiveShort + ' de 10 kW';
+    Check(Pos('mudou', P.DecisionLock) > 0, 'mudar o objetivo depois derruba');
+    { indeterminado + resposta = evidencia nova }
+    Check(P.AddFeasibility(Opinion(afvUndetermined, '', ''), Why) = 'V-0003', 'indeterminado');
+    Check(Pos('indeterminada', P.DecisionLock) > 0, 'indeterminado nao libera');
+    Id := P.AddDecision('Qual a tensao?', '', '', Why); P.ResolveDecision(Id, '24 V', '', 'Marcelo', Why);
+    Check(P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) = 'V-0004', 'resposta nova permite reavaliar: ' + Why);
+    { arquivo }
+    ProjectFromJSONText(Q, ProjectToJSONText(P));
+    Check((Q.Feasibility.Count = 4) and (Q.FeasibilityLock = ''), 'pareceres voltam do arquivo');
+    Raised := False; Before := ProjectToJSONText(Q);
+    try ProjectFromJSONText(Q, '{"schema_version":1,"format":"MultiProject","feasibility":[{"id":"V-1","verdict":"?"}]}');
+    except on E: EPJFormat do Raised := Pos('feasibility', E.Message) > 0; end;
+    Check(Raised and (ProjectToJSONText(Q) = Before), 'parecer invalido recusa o arquivo inteiro');
+    PJCreateFromTemplate(Q, P);
+    Check((Q.Feasibility.Count = 0) and (Q.Mode = pmManual), 'modelo nao leva os pareceres');
+    { resposta da IA }
+    Before := ProjectToJSONText(P);
+    Check(PJParseFeasibility('Claro: ' + Format(OK, ['unviable', '"Simulador","Maquete"', '']), D, Why) and
+      (D.Opinion.Verdict = afvUnviable) and (Pos('Maquete', D.Opinion.Alternatives) > 0), 'le inviavel: ' + Why);
+    Check((D.Opinion.AcceptedBy = '') and (D.Opinion.AssessedBy = ''), 'IA nao aceita pelo usuario');
+    Check(PJParseFeasibility(Format(OK, ['undetermined', '', '"Qual a potencia?"']), D, Why) and (Length(D.Questions) = 1), 'le perguntas');
+    Check(not PJParseFeasibility(Format(OK, ['unviable', '', '']), D, Why), 'inviavel sem alternativa recusado');
+    Check(not PJParseFeasibility(Format(OK, ['undetermined', '', '']), D, Why), 'indeterminado sem pergunta recusado');
+    Check(not PJParseFeasibility(Format(OK, ['viable', '', '"Qual?"']), D, Why), 'viavel com pergunta aberta recusado');
+    Check(not PJParseFeasibility(Format(OK, ['talvez', '', '']), D, Why) and not PJParseFeasibility('nao sei', D, Why), 'resposta fora do contrato');
+    Check(ProjectToJSONText(P) = Before, 'ler resposta nao muda o projeto');
+    Check((Pos('24 V', PJFeasibilityPrompt(P)) > 0) and (Pos('10 kW', PJFeasibilityPrompt(P)) > 0), 'pedido leva objetivo e respostas');
+  finally P.Free; Q.Free; end;
+end;
+
 procedure TestDecisionLock;
 var P, Q, M: TPJProject; Why, Id, Before: string; Raised: Boolean; N: Integer; S: TPJTask;
 begin
@@ -93,6 +165,7 @@ begin
     Check((P.DecisionLock = '') and SetTaskState(P, 'T-0003', tsInProgress, Why), 'manual nao trava: ' + Why);
     { assistido: a mesma duvida para o projeto inteiro }
     P.Mode := pmAssisted;
+    ClearScope(P);
     Check(Pos('D-0001', P.DecisionLock) > 0, 'assistido trava e diz a duvida');
     Check(not SetTaskState(P, 'T-0004', tsInProgress, Why) and (Pos('D-0001', Why) > 0), 'outra tarefa tambem nao inicia: ' + Why);
     Check(not SetTaskState(P, 'T-0003', tsReview, Why) and (Pos('D-0001', Why) > 0), 'em andamento nao vai para revisao');
@@ -158,6 +231,7 @@ begin
 
     BuildMotorExample(P);
     P.Mode := pmAssisted;
+    ClearScope(P);
     for I := 0 to P.Count - 1 do
       if not P.HasChildren(I) then
       begin
@@ -226,7 +300,7 @@ begin
     { projeto assistido sem tarefas nao fica preso }
     Q.Clear; Q.Mode := pmAssisted;
     Id := Q.AddDecision('Potencia?', '', '', Why);
-    Check(Q.ResolveDecision(Id, '10 W', '', 'M', Why) and (Q.DecisionLock = ''), 'sem tarefas nao abre revisao');
+    Check(Q.ResolveDecision(Id, '10 W', '', 'M', Why) and (Q.Reviews.ActiveIndex < 0), 'sem tarefas nao abre revisao');
   finally P.Free; Q.Free; end;
 end;
 
@@ -234,10 +308,11 @@ begin
   Passed := 0; Failed := 0;
   TestExample;
   TestStates;
+  TestFeasibility;
   TestDecisionLock;
   TestReview;
   if Failed = 0 then
-    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, duvidas, bloqueio e revisao em cascata)', [Passed]))
+    Writeln(Format('PASS: %d checks (exemplo do motor, estados do quadro, viabilidade, duvidas, bloqueio e revisao em cascata)', [Passed]))
   else
   begin
     Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed]));

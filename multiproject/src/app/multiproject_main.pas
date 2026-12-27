@@ -32,7 +32,8 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, aidecisionlog, aireviewcycle, aiunifiedllm, aillmproviders;
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg,
+  aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders;
 
 const
   PJ_APP_VERSION = '0.2.0.0';
@@ -102,6 +103,9 @@ type
     procedure BuildSchedulePage(S: TScrollBox);
     procedure BuildTrackPage(S: TScrollBox);
     procedure LoadTrackPage;
+    procedure RefreshFeasibility;
+    function AskFeasibility(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
+    function CheckFeasibilityAnswer(const AText: string; out Reason: string): Boolean;
     procedure DecisionSelect(Sender: TObject);
     function SelectedDecision: Integer;
     procedure BuildReportsPage(S: TScrollBox);
@@ -224,6 +228,8 @@ type
     ValidateButton, GenerateButton, OpenToolButton: TSuiteButton;
     AcceptSuggestionButton, RejectSuggestionButton: TSuiteButton;
     GateBox: TCheckBox;
+    FeasibilityButton: TSuiteButton;
+    FeasibilityLabel: TLabel;
     DecisionList: TListBox;
     DecisionMemo: TMemo;
     DecisionResolveButton, ReviewCheckButton, ReviewApproveButton: TSuiteButton;
@@ -292,6 +298,8 @@ type
     procedure DecisionResolveClick(Sender: TObject);
     procedure ReviewCheckClick(Sender: TObject);
     procedure ReviewApproveClick(Sender: TObject);
+    procedure FeasibilityClick(Sender: TObject);
+    procedure ObjectiveApplyForTest;
     procedure PagesScrollForTest(APage: Integer);
     procedure TaskApplyForTest;
     procedure InsertClickForTest;
@@ -731,6 +739,9 @@ begin
   GateBox:=TCheckBox.Create(Self); GateBox.Parent:=S; GateBox.SetBounds(16,688,290,24);
   GateBox.Caption:='Exigir liberacao antes de fabricar'; GateBox.Checked:=True;
   Btn(S,'Novo a partir de modelo...',16,724,290,sikFolder,@TemplateClick);
+  Section(S, 'VIABILIDADE', 772);
+  FeasibilityLabel := Lbl(S, '', 16, 796, 290, 72);
+  FeasibilityButton := Btn(S, 'Checar viabilidade', 16, 872, 290, sikEye, @FeasibilityClick);
   Btn(S, 'Aplicar', 16, 644, 140, sikSave, @ObjectiveApply).SetLook(sbsSolid, clSuitePrimary, sikSave);
   with Btn(S, 'Decompor com IA', 166, 644, 140, sikWand, @GenerateAIClick) do
   begin
@@ -1240,7 +1251,7 @@ begin
   FSelectedId := '';
   RefreshAll;
   if AMode = pmAssisted then
-    SetStatus('Projeto assistido criado. Registre as dúvidas na etapa 6: com dúvida aberta, nada avança. A conversa com o analista ainda está em construção.', 2)
+    SetStatus('Projeto assistido criado. Escreva o objetivo, aplique e cheque a viabilidade nesta etapa. A conversa com o analista ainda está em construção.', 2)
   else
     SetStatus('Defina o objetivo (etapa 1) e insira as tarefas (etapa 2), ou abra o exemplo (Demo).');
 end;
@@ -1712,6 +1723,11 @@ begin
   if FilterCombo.ItemIndex = 4 then FilterChange(Sender);
 end;
 
+procedure TMultiProjectForm.ObjectiveApplyForTest;
+begin
+  ObjectiveApply(nil);
+end;
+
 procedure TMultiProjectForm.PagesScrollForTest(APage: Integer);
 var I: Integer;
 begin
@@ -2069,6 +2085,75 @@ begin
   ORevision.Text := Doc.Revision;
   OAuthor.Text := Doc.Author;
   GateBox.Checked := Doc.FabricationGate;
+  RefreshFeasibility;
+end;
+
+procedure TMultiProjectForm.RefreshFeasibility;
+begin
+  FeasibilityButton.Enabled := Doc.Mode = pmAssisted;
+  if Doc.Mode <> pmAssisted then
+    FeasibilityLabel.Caption := 'Só no modo assistido.'
+  else if Doc.FeasibilityLock <> '' then
+    FeasibilityLabel.Caption := Doc.FeasibilityLock
+  else
+    FeasibilityLabel.Caption := 'Viável e aceito: ' + Doc.Feasibility[Doc.Feasibility.Count - 1].Id + '.';
+end;
+
+function TMultiProjectForm.CheckFeasibilityAnswer(const AText: string; out Reason: string): Boolean;
+var D: TPJFeasibilityDraft;
+begin
+  Result := PJParseFeasibility(AText, D, Reason);
+end;
+
+function TMultiProjectForm.AskFeasibility(out ADraft: TPJFeasibilityDraft; out AModel, AReason: string): Boolean;
+var LLM: TAIUnifiedLLM; Answer: string; Tries: Integer;
+begin
+  Result := False; AModel := ''; AReason := ''; ADraft := Default(TPJFeasibilityDraft);
+  if not PJCreateLLM(Self, LLM, AReason) then Exit;
+  try
+    AModel := AILLMProviderKindName(LLM.ProviderKind) + '/' + LLM.Model;
+    if MessageDlg('Checar viabilidade com IA', 'Enviar o objetivo, o escopo, os criterios de sucesso e as duvidas ja respondidas ao provedor ' +
+      AModel + '? Nenhum arquivo sera enviado.', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+    LLM.Stream := False; LLM.MaxTokens := 3000; LLM.Temperature := 0.1;
+    LLM.SystemPrompt := 'Voce avalia a viabilidade pratica de projetos de engenharia. Gere somente o contrato JSON solicitado.';
+    Screen.Cursor := crHourGlass;
+    try
+      Result := PJAskChecked(LLM, PJFeasibilityPrompt(Doc), @CheckFeasibilityAnswer, Answer, AReason, Tries) and
+        PJParseFeasibility(Answer, ADraft, AReason);
+    finally Screen.Cursor := crDefault; end;
+  finally LLM.Free; end;
+end;
+
+procedure TMultiProjectForm.FeasibilityClick(Sender: TObject);
+var F: TPJFeasibilityDialog; Id, Err, Q, DErr: string; N: Integer;
+begin
+  if Doc.Mode <> pmAssisted then begin SetStatus('A checagem de viabilidade é do modo assistido.', 2); Exit; end;
+  if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Escreva e aplique primeiro o objetivo do projeto.', 2); Exit; end;
+  if Doc.Decisions.OpenCount > 0 then
+  begin
+    SetStatus('Responda antes as dúvidas abertas (' + Doc.Decisions.OpenIds + '), na etapa 6.', 2);
+    Exit;
+  end;
+  F := TPJFeasibilityDialog.CreateFor(Self, Doc.ScopeText, PJFeasibilityText(Doc));
+  try
+    F.OnAskAI := @AskFeasibility;
+    if F.ShowModal <> mrOK then Exit;
+    N := 0;
+    Doc.BeginChange('Checar viabilidade');
+    try
+      Id := Doc.AddFeasibility(F.Opinion, Err);
+      { o que falta saber vira duvida aberta, para nao se perder }
+      if Id <> '' then
+        for Q in F.Questions do
+          if Doc.AddDecision(Q, 'Checagem de viabilidade ' + Id, '', DErr) <> '' then Inc(N);
+    finally Doc.EndChange; end;
+  finally F.Free; end;
+  RefreshAll;
+  RefreshFeasibility;
+  if Id = '' then SetStatus(Err, 3)
+  else if N > 0 then SetStatus(Format('%s gravado. %d dúvidas abertas na etapa 6; responda e avalie de novo.', [Id, N]), 2)
+  else if Doc.DecisionLock <> '' then SetStatus(Doc.DecisionLock, 2)
+  else SetStatus(Id + ' gravado: escopo viável e aceito. Já pode planejar.', 1);
 end;
 
 procedure TMultiProjectForm.ObjectiveApply(Sender: TObject);
@@ -2110,7 +2195,9 @@ begin
     Doc.EndChange;
   end;
   RefreshAll;
-  SetStatus('Objetivo atualizado.', 1);
+  RefreshFeasibility;
+  if Doc.FeasibilityLock <> '' then SetStatus('Objetivo atualizado. ' + Doc.FeasibilityLock, 2)
+  else SetStatus('Objetivo atualizado.', 1);
 end;
 
 { ---------------- etapa 2: tarefas ---------------- }
@@ -2833,8 +2920,8 @@ end;
 procedure TMultiProjectForm.GenerateAIClick(Sender: TObject);
 var LLM: TAIUnifiedLLM; Answer, Reason: string; N, Tries: Integer;
 begin
-  if Doc.DecisionLock <> '' then begin SetStatus(Doc.DecisionLock,2); Exit; end;
   if Trim(Doc.ObjectiveShort) = '' then begin SetStatus('Defina e aplique primeiro o objetivo do projeto',2); Exit; end;
+  if Doc.DecisionLock <> '' then begin SetStatus(Doc.DecisionLock,2); Exit; end;
   if not PJCreateLLM(Self, LLM, Reason) then begin SetStatus(Reason, 2); Exit; end;
   try
     try

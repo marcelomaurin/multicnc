@@ -82,6 +82,7 @@ models/multiproject/  modelos .mproj (Peça impressa, Placa, Motor DC, Máquina 
 | `options` | registro | `minutes_per_day`, `minutes_per_week` (inteiros), limiar crítico, recalcular automático, regras ativas, `fabrication_gate` (D6), `mode` (`manual` ou `assisted`; sem o campo, `manual`; valor desconhecido recusa o arquivo) |
 | `decisions` | lista | dúvidas e decisões: `id` (D-0001), `question`, `origin`, `ref` (tarefa), `state` (`open` ou `resolved`), `answer`, `evidence`, `approved_by`, `created_at`, `resolved_at` |
 | `reviews` | lista | revisões em cascata: `id` (R-0001), `reason` (dúvida), `from_revision`, `to_revision`, `state` (`active`, `approved` ou `replaced`), datas, `approved_by`, `items[]` com `ref`, `impact` (`none`, `adjust` ou `invalid`), `note`, `checked_at` |
+| `feasibility` | lista | pareceres de viabilidade: `id` (V-0001), `scope_sha1`, `evidence_sha1`, `verdict` (`viable`, `unviable` ou `undetermined`), `reasons`, `limits`, `alternatives`, `references`, `assessed_by`, `accepted_by`, `assessed_at` |
 | `next_task_number` | inteiro | gera `T-0001…`, nunca reaproveitado |
 | `tasks`, `links`, `resources`, `assignments`, `calendars`, `baselines`, `custom_fields` | listas | |
 
