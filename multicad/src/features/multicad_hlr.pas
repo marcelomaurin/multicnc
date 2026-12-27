@@ -8,7 +8,7 @@ unit multicad_hlr;
 interface
 
 uses
-  Classes, SysUtils, Math, multicad_types, multicad_mesh, multicad_sheet;
+  Classes, SysUtils, Math, multicad_types, multicad_mesh, multicad_sheet, multicad_triangulate;
 
 type
   THlrSeg = record
@@ -123,14 +123,14 @@ begin
 end;
 
 {$push}{$Q-}{$R-}
-procedure CadComputeViewHLR(const Meshes: array of TCadMesh; V: TCadDrawViewKind;
-  ShowHidden: Boolean; out Segs: THlrSegs; out MinX, MinY, MaxX, MaxY: Double);
+procedure CadComputeHlrWithBasis(const Meshes: array of TCadMesh;
+  const Right, Up, Fwd: TCadVec3; ShowHidden, SkipCenterlines: Boolean;
+  out Segs: THlrSegs; out MinX, MinY, MaxX, MaxY: Double);
 const
   FEATURE_ANGLE = 20.0;
   GRID_N = 64;
   DEPTH_TOL = 0.001;
 var
-  Right, Up, Fwd: TCadVec3;
   Tris: array of TProjTri;
   NTris: Integer;
   RawEdges: array of record P1, P2: TCadVec3; IsSharp: Boolean; end;
@@ -419,7 +419,7 @@ var
     end;
 
   begin
-    if V = dvkIso then Exit;
+    if SkipCenterlines then Exit;
     if NRaw < 12 then Exit;
     SetLength(Used, NRaw);
     for EI := 0 to NRaw - 1 do Used[EI] := False;
@@ -659,7 +659,6 @@ begin
   Segs := nil;
   OutN := 0;
   MinX := MaxDouble; MinY := MaxDouble; MaxX := -MaxDouble; MaxY := -MaxDouble;
-  CadViewBasis(V, Right, Up, Fwd);
   CosLim := Cos(DegToRad(FEATURE_ANGLE));
   Tris := nil; NTris := 0;
   RawEdges := nil; NRaw := 0;
@@ -701,6 +700,15 @@ begin
   AddAutoCenterlines(Segs, OutN);
   SetLength(Segs, OutN);
 end;
+
+procedure CadComputeViewHLR(const Meshes: array of TCadMesh; V: TCadDrawViewKind;
+  ShowHidden: Boolean; out Segs: THlrSegs; out MinX, MinY, MaxX, MaxY: Double);
+var
+  Right, Up, Fwd: TCadVec3;
+begin
+  CadViewBasis(V, Right, Up, Fwd);
+  CadComputeHlrWithBasis(Meshes, Right, Up, Fwd, ShowHidden, V = dvkIso, Segs, MinX, MinY, MaxX, MaxY);
+end;
 {$pop}
 
 procedure CadComputeSectionCut(const Meshes: array of TCadMesh;
@@ -708,17 +716,29 @@ procedure CadComputeSectionCut(const Meshes: array of TCadMesh;
   out Segs: THlrSegs; out HatchArea: Double; out MinX, MinY, MaxX, MaxY: Double);
 type
   TSeg2 = record A, B: TCadVec2; end;
+const
+  CAP_FACE_ID = 999999;
 var
-  PRight, PUp, PFwd, CutN, CutU, CutV, P0: TCadVec3;
-  LDX, LDY, LLen, T, D0, D1, D2: Double;
-  I, TrI, OutN, NS, J, K: Integer;
+  PRight, PUp, PFwd, CutN, CutU, CutV, P0, P3A, P3B, P3C: TCadVec3;
+  LDX, LDY, LLen, T, D0, D1, D2, Ox, Oy: Double;
+  I, TrI, OutN, NS, J, K, PolyN, CapFace: Integer;
   M: TCadMesh;
+  Clipped: array of TCadMesh;
   Tr: TCadTri;
   Pts: array[0..2] of TCadVec3;
   Ds: array[0..2] of Double;
+  Poly: array[0..3] of TCadVec3;
   CutPts: array[0..1] of TCadVec2;
   CutSegs: array of TSeg2;
   NCut, CrossCount: Integer;
+  UsedSeg: array of Boolean;
+  Loops: array of TCadPoly2;
+  LoopIsHole: array of Boolean;
+  NLoops, CurIdx, Nest: Integer;
+  CurLoop, TriPts: TCadPoly2;
+  Holes: TCadPoly2Array;
+  TriIdx: TCadTriIdxArray;
+  TriErr: string;
   YScan, Step, XMin, XMax, YMin, YMax, Ua, Ub, Tmp: Double;
   Xs: array of Double;
   NX: Integer;
@@ -733,6 +753,79 @@ var
     P := VAdd(A, VScale(VSub(B, A), F));
     CutPts[Cnt] := V2(VDot(VSub(P, P0), CutU), VDot(VSub(P, P0), CutV));
     Inc(Cnt);
+  end;
+
+  function PtInPoly(const Pt: TCadVec2; const P: TCadPoly2): Boolean;
+  var
+    PI, PJ: Integer;
+  begin
+    Result := False;
+    PJ := High(P);
+    for PI := 0 to High(P) do
+    begin
+      if ((P[PI].Y > Pt.Y) <> (P[PJ].Y > Pt.Y)) and
+         (Pt.X < (P[PJ].X - P[PI].X) * (Pt.Y - P[PI].Y) / (P[PJ].Y - P[PI].Y) + P[PI].X) then
+        Result := not Result;
+      PJ := PI;
+    end;
+  end;
+
+  procedure ReversePoly(var P: TCadPoly2);
+  var
+    L, R: Integer;
+    TmpP: TCadVec2;
+  begin
+    L := 0; R := High(P);
+    while L < R do
+    begin
+      TmpP := P[L]; P[L] := P[R]; P[R] := TmpP;
+      Inc(L); Dec(R);
+    end;
+  end;
+
+  procedure ClipTriToMesh(AMesh: TCadMesh; const A, B, C: TCadVec3; FaceId: Integer);
+  var
+    VIn: array[0..2] of TCadVec3;
+    DIn: array[0..2] of Double;
+    EI, ENext: Integer;
+    DA, DB, F: Double;
+  begin
+    VIn[0] := A; VIn[1] := B; VIn[2] := C;
+    for EI := 0 to 2 do
+    begin
+      DIn[EI] := VDot(VSub(VIn[EI], P0), CutN);
+      if Abs(DIn[EI]) < 1e-6 then DIn[EI] := -1e-6;
+    end;
+    if (DIn[0] > 0) and (DIn[1] > 0) and (DIn[2] > 0) then Exit;
+    if (DIn[0] <= 0) and (DIn[1] <= 0) and (DIn[2] <= 0) then
+    begin
+      AMesh.AddTriP(A, B, C, FaceId);
+      Exit;
+    end;
+    PolyN := 0;
+    for EI := 0 to 2 do
+    begin
+      ENext := (EI + 1) mod 3;
+      DA := DIn[EI]; DB := DIn[ENext];
+      if DA <= 0 then
+      begin
+        Poly[PolyN] := VIn[EI]; Inc(PolyN);
+        if DB > 0 then
+        begin
+          F := DA / (DA - DB);
+          Poly[PolyN] := VAdd(VIn[EI], VScale(VSub(VIn[ENext], VIn[EI]), F));
+          Inc(PolyN);
+        end;
+      end
+      else if DB <= 0 then
+      begin
+        F := DA / (DA - DB);
+        Poly[PolyN] := VAdd(VIn[EI], VScale(VSub(VIn[ENext], VIn[EI]), F));
+        Inc(PolyN);
+      end;
+    end;
+    if PolyN >= 3 then AMesh.AddTriP(Poly[0], Poly[1], Poly[2], FaceId);
+    if PolyN = 4 then AMesh.AddTriP(Poly[0], Poly[2], Poly[3], FaceId);
   end;
 
 begin
@@ -782,11 +875,6 @@ begin
           CutSegs[NCut].A := CutPts[0];
           CutSegs[NCut].B := CutPts[1];
           Inc(NCut);
-          AddSeg(Segs, OutN, CutPts[0].X, CutPts[0].Y, CutPts[1].X, CutPts[1].Y, 'VISIVEL');
-          MinX := Min(MinX, Min(CutPts[0].X, CutPts[1].X));
-          MaxX := Max(MaxX, Max(CutPts[0].X, CutPts[1].X));
-          MinY := Min(MinY, Min(CutPts[0].Y, CutPts[1].Y));
-          MaxY := Max(MaxY, Max(CutPts[0].Y, CutPts[1].Y));
         end;
       end;
     end;
@@ -794,47 +882,139 @@ begin
 
   if NCut = 0 then Exit;
 
-  { Arestas visiveis atras do plano de corte (lado negativo de CutN, em direcao a CutN) }
+  { Recorta as malhas pelo plano, fecha a face cortada e roda o HLR padrao }
+  SetLength(Clipped, Length(Meshes));
   for I := 0 to High(Meshes) do
-  begin
-    M := Meshes[I];
-    if M = nil then Continue;
-    for TrI := 0 to M.TriCount - 1 do
+    Clipped[I] := nil;
+  try
+    for I := 0 to High(Meshes) do
     begin
-      Tr := M.Tris[TrI];
-      Pts[0] := M.Verts[Tr.A]; Pts[1] := M.Verts[Tr.B]; Pts[2] := M.Verts[Tr.C];
-      D0 := VDot(VSub(Pts[0], P0), CutN);
-      D1 := VDot(VSub(Pts[1], P0), CutN);
-      D2 := VDot(VSub(Pts[2], P0), CutN);
-      { soh inclui faces que apontam contra CutN (olhando na direcao de CutN) ou de lado }
-      if VDot(VCross(VSub(Pts[1], Pts[0]), VSub(Pts[2], Pts[0])), CutN) > 0 then Continue;
-      for J := 0 to 2 do
+      M := Meshes[I];
+      if M = nil then Continue;
+      Clipped[I] := TCadMesh.Create(M.Tolerance);
+      for J := 0 to M.FaceCount - 1 do
+        Clipped[I].AddFace(M.Faces[J]);
+      for TrI := 0 to M.TriCount - 1 do
       begin
-        K := (J + 1) mod 3;
-        if J = 0 then begin Ua := D0; Ub := D1; end
-        else if J = 1 then begin Ua := D1; Ub := D2; end
-        else begin Ua := D2; Ub := D0; end;
-        if (Ua > 1e-4) and (Ub > 1e-4) then Continue;
-        if (Ua <= 1e-4) and (Ub <= 1e-4) then
-          AddSeg(Segs, OutN,
-            VDot(VSub(Pts[J], P0), CutU), VDot(VSub(Pts[J], P0), CutV),
-            VDot(VSub(Pts[K], P0), CutU), VDot(VSub(Pts[K], P0), CutV), 'VISIVEL')
-        else
+        Tr := M.Tris[TrI];
+        ClipTriToMesh(Clipped[I], M.Verts[Tr.A], M.Verts[Tr.B], M.Verts[Tr.C], Tr.Face);
+      end;
+    end;
+
+    { Agrupa CutSegs em lacos fechados e tampa a face cortada }
+    SetLength(UsedSeg, NCut);
+    for I := 0 to NCut - 1 do UsedSeg[I] := False;
+    Loops := nil;
+    NLoops := 0;
+    for I := 0 to NCut - 1 do
+    begin
+      if UsedSeg[I] then Continue;
+      UsedSeg[I] := True;
+      SetLength(CurLoop, 2);
+      CurLoop[0] := CutSegs[I].A;
+      CurLoop[1] := CutSegs[I].B;
+      repeat
+        CurIdx := -1;
+        for J := 0 to NCut - 1 do
         begin
-          T := Ua / (Ua - Ub);
-          if Ua <= 1e-4 then
-            AddSeg(Segs, OutN,
-              VDot(VSub(Pts[J], P0), CutU), VDot(VSub(Pts[J], P0), CutV),
-              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutU),
-              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutV), 'VISIVEL')
-          else
-            AddSeg(Segs, OutN,
-              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutU),
-              VDot(VSub(VAdd(Pts[J], VScale(VSub(Pts[K], Pts[J]), T)), P0), CutV),
-              VDot(VSub(Pts[K], P0), CutU), VDot(VSub(Pts[K], P0), CutV), 'VISIVEL');
+          if UsedSeg[J] then Continue;
+          if Hypot(CutSegs[J].A.X - CurLoop[High(CurLoop)].X, CutSegs[J].A.Y - CurLoop[High(CurLoop)].Y) < 1e-3 then
+          begin
+            UsedSeg[J] := True;
+            CurIdx := Length(CurLoop);
+            SetLength(CurLoop, CurIdx + 1);
+            CurLoop[CurIdx] := CutSegs[J].B;
+            Break;
+          end
+          else if Hypot(CutSegs[J].B.X - CurLoop[High(CurLoop)].X, CutSegs[J].B.Y - CurLoop[High(CurLoop)].Y) < 1e-3 then
+          begin
+            UsedSeg[J] := True;
+            CurIdx := Length(CurLoop);
+            SetLength(CurLoop, CurIdx + 1);
+            CurLoop[CurIdx] := CutSegs[J].A;
+            Break;
+          end;
+        end;
+        if (CurIdx < 0) or
+           (Hypot(CurLoop[High(CurLoop)].X - CurLoop[0].X, CurLoop[High(CurLoop)].Y - CurLoop[0].Y) < 1e-3) then
+          Break;
+      until False;
+      if (Length(CurLoop) >= 3) and
+         (Hypot(CurLoop[High(CurLoop)].X - CurLoop[0].X, CurLoop[High(CurLoop)].Y - CurLoop[0].Y) < 1e-3) then
+      begin
+        SetLength(CurLoop, Length(CurLoop) - 1);
+        if (Length(CurLoop) >= 3) and (Abs(CadPoly2Area(CurLoop)) > 1e-4) then
+        begin
+          SetLength(Loops, NLoops + 1);
+          Loops[NLoops] := CurLoop;
+          Inc(NLoops);
         end;
       end;
     end;
+
+    SetLength(LoopIsHole, NLoops);
+    for I := 0 to NLoops - 1 do
+    begin
+      Nest := 0;
+      for J := 0 to NLoops - 1 do
+        if (I <> J) and PtInPoly(Loops[I][0], Loops[J]) then Inc(Nest);
+      LoopIsHole[I] := (Nest mod 2) = 1;
+      if LoopIsHole[I] then
+      begin
+        if CadPoly2Area(Loops[I]) > 0 then ReversePoly(Loops[I]);
+      end
+      else
+      begin
+        if CadPoly2Area(Loops[I]) < 0 then ReversePoly(Loops[I]);
+      end;
+    end;
+
+    if (Length(Clipped) > 0) and (Clipped[0] <> nil) then
+      CapFace := Clipped[0].AddFace(CadFaceInfo('Corte', skPlane, P0, CutN))
+    else
+      CapFace := -1;
+    for I := 0 to NLoops - 1 do
+    begin
+      if LoopIsHole[I] then Continue;
+      Holes := nil;
+      for J := 0 to NLoops - 1 do
+        if LoopIsHole[J] and PtInPoly(Loops[J][0], Loops[I]) then
+        begin
+          K := Length(Holes);
+          SetLength(Holes, K + 1);
+          Holes[K] := Loops[J];
+        end;
+      if CadTriangulate(Loops[I], Holes, TriPts, TriIdx, TriErr) and (CapFace >= 0) then
+      begin
+        for K := 0 to High(TriIdx) do
+        begin
+          P3A := VAdd(P0, VAdd(VScale(CutU, TriPts[TriIdx[K].A].X), VScale(CutV, TriPts[TriIdx[K].A].Y)));
+          P3B := VAdd(P0, VAdd(VScale(CutU, TriPts[TriIdx[K].B].X), VScale(CutV, TriPts[TriIdx[K].B].Y)));
+          P3C := VAdd(P0, VAdd(VScale(CutU, TriPts[TriIdx[K].C].X), VScale(CutV, TriPts[TriIdx[K].C].Y)));
+          Clipped[0].AddTriP(P3A, P3B, P3C, CapFace);
+        end;
+      end;
+    end;
+
+    CadComputeHlrWithBasis(Clipped, CutU, CutV, CutN, False, True, Segs, MinX, MinY, MaxX, MaxY);
+    Ox := VDot(P0, CutU);
+    Oy := VDot(P0, CutV);
+    for I := 0 to High(Segs) do
+    begin
+      Segs[I].X1 := Segs[I].X1 - Ox;
+      Segs[I].Y1 := Segs[I].Y1 - Oy;
+      Segs[I].X2 := Segs[I].X2 - Ox;
+      Segs[I].Y2 := Segs[I].Y2 - Oy;
+    end;
+    if Length(Segs) > 0 then
+    begin
+      MinX := MinX - Ox; MaxX := MaxX - Ox;
+      MinY := MinY - Oy; MaxY := MaxY - Oy;
+    end;
+    OutN := Length(Segs);
+  finally
+    for I := 0 to High(Clipped) do
+      Clipped[I].Free;
   end;
 
   { Area e hachura a 45 graus via scanline rotacionada }

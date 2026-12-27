@@ -60,8 +60,8 @@ end;
 
 var
   D: TCadDocument;
-  S: TCadSketch;
-  E: TCadExtrude;
+  S, Sk2: TCadSketch;
+  E, Ex2: TCadExtrude;
   RB: TCadRebuilder;
   Ms: array of TCadMesh;
   Segs: THlrSegs;
@@ -166,10 +166,22 @@ begin
     CadComputeSectionCut(Ms, dvkFront, 0, 15, 60, 15, False, False,
       Segs, HArea, MinX, MinY, MaxX, MaxY);
     NHat := 0;
+    NVis := 0;
+    HasOculta := False;
     for I := 0 to High(Segs) do
-      if Segs[I].Layer = 'HACHURA' then Inc(NHat);
+    begin
+      if Segs[I].Layer = 'HACHURA' then Inc(NHat)
+      else if Segs[I].Layer = 'VISIVEL' then
+      begin
+        Inc(NVis);
+        if (Abs(Segs[I].X2 - Segs[I].X1) > 0.5) and (Abs(Segs[I].Y2 - Segs[I].Y1) > 0.5) then
+          HasOculta := True;
+      end;
+    end;
     Check((NHat > 0) and (Abs(HArea - 1000.0) < 40.0),
       Format('corte horizontal soma ~1000 mm2 (obtido %.1f mm2, hachuras=%d)', [HArea, NHat]));
+    Check((NVis <= 90) and not HasOculta,
+      Format('corte sem diagonais internas (visiveis=%d)', [NVis]));
 
     { 4. Camadas no DXF }
     Sh := D.AddSheet('Folha 1');
@@ -259,7 +271,40 @@ begin
     Cyl.Free;
   end;
 
-  { 6. 50 mil triangulos em menos de 3 s }
+  { 6. Virar setas do corte em peca assimetrica mostra o que esta do outro lado }
+  D := TCadDocument.Create;
+  try
+    S := D.AddSketch('plane:1', 'Base');
+    S.AddLine(0, 0, 40, 0); S.AddLine(40, 0, 40, 20);
+    S.AddLine(40, 20, 0, 20); S.AddLine(0, 20, 0, 0);
+    E := D.AddExtrude(S.Id, 20, False);
+    Sk2 := D.AddSketch('plane:1', 'Ressalto');
+    Sk2.AddLine(25, 4, 35, 4); Sk2.AddLine(35, 4, 35, 16);
+    Sk2.AddLine(35, 16, 25, 16); Sk2.AddLine(25, 16, 25, 4);
+    Ex2 := D.AddExtrude(Sk2.Id, 30, False);
+    RB := TCadRebuilder.Create(D);
+    try
+      RB.Rebuild;
+      SetLength(Ms, RB.BodyCount);
+      for I := 0 to RB.BodyCount - 1 do Ms[I] := RB.Body(I).Mesh;
+      CadComputeSectionCut(Ms, dvkFront, 20, -5, 20, 25, False, True,
+        Segs, HArea, MinX, MinY, MaxX, MaxY);
+      NHat := 0;
+      for I := 0 to High(Segs) do if Segs[I].Layer = 'VISIVEL' then Inc(NHat);
+      CadComputeSectionCut(Ms, dvkFront, 20, -5, 20, 25, True, True,
+        Segs, HArea, MinX, MinY, MaxX, MaxY);
+      NVis := 0;
+      for I := 0 to High(Segs) do if Segs[I].Layer = 'VISIVEL' then Inc(NVis);
+      Check(NHat <> NVis,
+        Format('virar setas em peca assimetrica muda a vista (%d vs %d)', [NHat, NVis]));
+    finally
+      RB.Free;
+    end;
+  finally
+    D.Free;
+  end;
+
+  { 7. 50 mil triangulos em menos de 3 s }
   BigM := MakeCylinderMesh(20, 50, 12500);
   try
     BigN := BigM.TriCount;

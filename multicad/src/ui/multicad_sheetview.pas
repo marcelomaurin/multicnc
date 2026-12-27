@@ -17,11 +17,16 @@ type
   TCadSheetSelectEvent = procedure(Sender: TObject; ViewId: Integer) of object;
   TCadSheetPlaceEvent = procedure(Sender: TObject; SheetX, SheetY: Double) of object;
   TCadSheetToolMode = (stmSelect, stmPlaceView, stmSectionStart, stmSectionEnd, stmSectionPlace,
-    stmDetailCenter, stmDetailRadius, stmDetailPlace);
+    stmDetailCenter, stmDetailRadius, stmDetailPlace,
+    stmDimP1, stmDimP2, stmDimOffset, stmGeomTol, stmFinish);
   TCadSheetSectionEvent = procedure(Sender: TObject; ViewId: Integer;
     X1, Y1, X2, Y2, TargetX, TargetY: Double) of object;
   TCadSheetDetailEvent = procedure(Sender: TObject; ViewId: Integer;
     CX, CY, Radius, TargetX, TargetY: Double) of object;
+  TCadSheetDimEvent = procedure(Sender: TObject; ViewId: Integer;
+    X1, Y1, X2, Y2, OffsetMM: Double) of object;
+  TCadSheetPointEvent = procedure(Sender: TObject; ViewId: Integer;
+    SX, SY: Double) of object;
 
   TCadSheetCanvas = class(TCustomControl)
   private
@@ -30,6 +35,9 @@ type
     FZoom: Double;              { pixels por mm }
     FOffsetX, FOffsetY: Double; { canto superior-esquerdo da folha na tela }
     FSelectedViewId: Integer;
+    FSelectedDimId: Integer;
+    FSelectedGeomTolId: Integer;
+    FSelectedFinishId: Integer;
     FToolMode: TCadSheetToolMode;
     FPlacingKind: TCadDrawViewKind;
     FToolViewId: Integer;
@@ -37,22 +45,28 @@ type
     FSnapped: Boolean;
     FPanning: Boolean;
     FDraggingView: Boolean;
+    FDraggingDim: Boolean;
     FDragUndoPushed: Boolean;
     FLastMX, FLastMY: Integer;
     FDragStartViewX, FDragStartViewY: Double;
     FDragStartSheetX, FDragStartSheetY: Double;
     FOnSelectView: TCadSheetSelectEvent;
+    FOnSelectAnnotation: TNotifyEvent;
     FOnBeforeChange: TNotifyEvent;
     FOnDragMove: TNotifyEvent;
     FOnChanged: TNotifyEvent;
     FOnPlaceView: TCadSheetPlaceEvent;
     FOnSectionCreate: TCadSheetSectionEvent;
     FOnDetailCreate: TCadSheetDetailEvent;
+    FOnDimCreate: TCadSheetDimEvent;
+    FOnGeomTolCreate: TCadSheetPointEvent;
+    FOnFinishCreate: TCadSheetPointEvent;
     FOnToolStatus: TNotifyEvent;
     FOnZoomChanged: TNotifyEvent;
-    procedure SheetToScreen(SX, SY: Double; out PX, PY: Integer);
     procedure ScreenToSheet(PX, PY: Integer; out SX, SY: Double);
     function SnapToCenter(var SX, SY: Double): Boolean;
+    function SnapToViewPoint(var SX, SY: Double): Boolean;
+    function HitTestAnnotation(SX, SY: Double; out ADimId, AGeomId, AFinId: Integer): Boolean;
     procedure SetSelectedViewId(AId: Integer);
   protected
     procedure Paint; override;
@@ -66,22 +80,37 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure SetData(ASheet: TCadSheet; ADrawing: TCadDrawing);
     procedure FitToView;
+    procedure SheetToScreen(SX, SY: Double; out PX, PY: Integer);
+    procedure TestMouseDown(Button: TMouseButton; X, Y: Integer);
+    procedure TestMouseMove(X, Y: Integer);
+    procedure TestMouseUp(Button: TMouseButton; X, Y: Integer);
     procedure BeginPlaceView(AKind: TCadDrawViewKind);
     procedure BeginSectionTool;
     procedure BeginDetailTool;
+    procedure BeginDimTool;
+    procedure BeginGeomTolTool;
+    procedure BeginFinishTool;
     procedure CancelPlaceView;
+    procedure ClearAnnotationSelection;
     function IsPlacing: Boolean;
     function ZoomPercent: Integer;
     property ToolMode: TCadSheetToolMode read FToolMode;
     property SelectedViewId: Integer read FSelectedViewId write SetSelectedViewId;
+    property SelectedDimId: Integer read FSelectedDimId write FSelectedDimId;
+    property SelectedGeomTolId: Integer read FSelectedGeomTolId write FSelectedGeomTolId;
+    property SelectedFinishId: Integer read FSelectedFinishId write FSelectedFinishId;
     property PlacingKind: TCadDrawViewKind read FPlacingKind;
     property OnSelectView: TCadSheetSelectEvent read FOnSelectView write FOnSelectView;
+    property OnSelectAnnotation: TNotifyEvent read FOnSelectAnnotation write FOnSelectAnnotation;
     property OnBeforeChange: TNotifyEvent read FOnBeforeChange write FOnBeforeChange;
     property OnDragMove: TNotifyEvent read FOnDragMove write FOnDragMove;
     property OnChanged: TNotifyEvent read FOnChanged write FOnChanged;
     property OnPlaceView: TCadSheetPlaceEvent read FOnPlaceView write FOnPlaceView;
     property OnSectionCreate: TCadSheetSectionEvent read FOnSectionCreate write FOnSectionCreate;
     property OnDetailCreate: TCadSheetDetailEvent read FOnDetailCreate write FOnDetailCreate;
+    property OnDimCreate: TCadSheetDimEvent read FOnDimCreate write FOnDimCreate;
+    property OnGeomTolCreate: TCadSheetPointEvent read FOnGeomTolCreate write FOnGeomTolCreate;
+    property OnFinishCreate: TCadSheetPointEvent read FOnFinishCreate write FOnFinishCreate;
     property OnToolStatus: TNotifyEvent read FOnToolStatus write FOnToolStatus;
     property OnZoomChanged: TNotifyEvent read FOnZoomChanged write FOnZoomChanged;
   end;
@@ -164,6 +193,50 @@ begin
   if Assigned(FOnToolStatus) then FOnToolStatus(Self);
 end;
 
+procedure TCadSheetCanvas.BeginDimTool;
+begin
+  FToolMode := stmDimP1;
+  Cursor := crCross;
+  if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+end;
+
+procedure TCadSheetCanvas.BeginGeomTolTool;
+begin
+  FToolMode := stmGeomTol;
+  Cursor := crCross;
+  if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+end;
+
+procedure TCadSheetCanvas.BeginFinishTool;
+begin
+  FToolMode := stmFinish;
+  Cursor := crCross;
+  if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+end;
+
+procedure TCadSheetCanvas.ClearAnnotationSelection;
+begin
+  FSelectedDimId := 0;
+  FSelectedGeomTolId := 0;
+  FSelectedFinishId := 0;
+  Invalidate;
+end;
+
+procedure TCadSheetCanvas.TestMouseDown(Button: TMouseButton; X, Y: Integer);
+begin
+  MouseDown(Button, [], X, Y);
+end;
+
+procedure TCadSheetCanvas.TestMouseMove(X, Y: Integer);
+begin
+  MouseMove([], X, Y);
+end;
+
+procedure TCadSheetCanvas.TestMouseUp(Button: TMouseButton; X, Y: Integer);
+begin
+  MouseUp(Button, [], X, Y);
+end;
+
 procedure TCadSheetCanvas.CancelPlaceView;
 begin
   FToolMode := stmSelect;
@@ -227,6 +300,78 @@ begin
           SY := CY;
           Result := True;
         end;
+      end;
+    end;
+  end;
+end;
+
+function TCadSheetCanvas.SnapToViewPoint(var SX, SY: Double): Boolean;
+var
+  I: Integer;
+  Tol, BestD, D, MX, MY: Double;
+  L: TCadDrawLine;
+begin
+  Result := SnapToCenter(SX, SY);
+  if Result or (FDrawing = nil) then Exit;
+  Tol := 6.0 / Max(0.5, FZoom);
+  BestD := Tol;
+  for I := 0 to High(FDrawing.Lines) do
+  begin
+    L := FDrawing.Lines[I];
+    if (L.Layer <> 'VISIVEL') and (L.Layer <> 'CENTRO') then Continue;
+    D := Hypot(L.X1 - SX, L.Y1 - SY);
+    if D < BestD then begin BestD := D; SX := L.X1; SY := L.Y1; Result := True; end;
+    D := Hypot(L.X2 - SX, L.Y2 - SY);
+    if D < BestD then begin BestD := D; SX := L.X2; SY := L.Y2; Result := True; end;
+    MX := (L.X1 + L.X2) * 0.5;
+    MY := (L.Y1 + L.Y2) * 0.5;
+    D := Hypot(MX - SX, MY - SY);
+    if D < BestD then begin BestD := D; SX := MX; SY := MY; Result := True; end;
+  end;
+end;
+
+function TCadSheetCanvas.HitTestAnnotation(SX, SY: Double; out ADimId, AGeomId, AFinId: Integer): Boolean;
+var
+  I: Integer;
+  Tol, D, DX, DY, Len2, T, PX, PY: Double;
+  L: TCadDrawLine;
+  Tx: TCadDrawText;
+begin
+  ADimId := 0; AGeomId := 0; AFinId := 0;
+  Result := False;
+  if (FDrawing = nil) or (FSheet = nil) then Exit;
+  Tol := 6.0 / Max(0.5, FZoom);
+  for I := 0 to High(FDrawing.Texts) do
+  begin
+    Tx := FDrawing.Texts[I];
+    if ((Tx.Layer = 'COTA') or (Tx.Layer = 'COTA_PERDIDA')) and (Tx.ViewId > 0) then
+    begin
+      if (SX >= Tx.X - Tol) and (SX <= Tx.X + Max(8.0, Length(Tx.Text) * Tx.H * 0.65) + Tol) and
+         (SY >= Tx.Y - Tol) and (SY <= Tx.Y + Tx.H + Tol) then
+      begin
+        if FSheet.FindDimById(Tx.ViewId) <> nil then ADimId := Tx.ViewId
+        else if FSheet.FindGeomTolById(Tx.ViewId) <> nil then AGeomId := Tx.ViewId
+        else if FSheet.FindFinishById(Tx.ViewId) <> nil then AFinId := Tx.ViewId;
+        if (ADimId > 0) or (AGeomId > 0) or (AFinId > 0) then Exit(True);
+      end;
+    end;
+  end;
+  for I := 0 to High(FDrawing.Lines) do
+  begin
+    L := FDrawing.Lines[I];
+    if ((L.Layer = 'COTA') or (L.Layer = 'COTA_PERDIDA')) and (L.ViewId > 0) then
+    begin
+      DX := L.X2 - L.X1; DY := L.Y2 - L.Y1;
+      Len2 := DX * DX + DY * DY;
+      if Len2 < 1e-8 then T := 0 else T := Max(0.0, Min(1.0, ((SX - L.X1) * DX + (SY - L.Y1) * DY) / Len2));
+      PX := L.X1 + T * DX; PY := L.Y1 + T * DY;
+      D := Hypot(SX - PX, SY - PY);
+      if D <= Tol then
+      begin
+        if FSheet.FindDimById(L.ViewId) <> nil then ADimId := L.ViewId
+        else if FSheet.FindGeomTolById(L.ViewId) <> nil then AGeomId := L.ViewId
+        else if FSheet.FindFinishById(L.ViewId) <> nil then AFinId := L.ViewId;
+        if (ADimId > 0) or (AGeomId > 0) or (AFinId > 0) then Exit(True);
       end;
     end;
   end;
@@ -350,10 +495,17 @@ begin
           Pen.Color := $00707070;
           Pen.Width := 1;
         end
-        else if L.Layer = 'COTA' then
+        else if (L.Layer = 'COTA') or (L.Layer = 'COTA_PERDIDA') then
         begin
-          Pen.Color := $00705030;
-          Pen.Width := 1;
+          if L.Layer = 'COTA_PERDIDA' then
+            Pen.Color := $001080FF
+          else if ((FSelectedDimId > 0) and (L.ViewId = FSelectedDimId)) or
+                  ((FSelectedGeomTolId > 0) and (L.ViewId = FSelectedGeomTolId)) or
+                  ((FSelectedFinishId > 0) and (L.ViewId = FSelectedFinishId)) then
+            Pen.Color := $00D06010
+          else
+            Pen.Color := $00705030;
+          Pen.Width := IfThen(Pen.Color = $00D06010, 2, 1);
         end
         else
         begin
@@ -371,25 +523,56 @@ begin
         if FToolMode = stmSectionEnd then
           SheetToScreen(FToolCurX, FToolCurY, X2, Y2)
         else
+        begin
           SheetToScreen(FToolX2, FToolY2, X2, Y2);
+          SheetToScreen(FToolCurX, FToolCurY, PX, PY);
+          Pen.Color := $00A04F1F;
+          Pen.Style := psDash;
+          Pen.Width := 1;
+          Brush.Style := bsClear;
+          Rectangle(PX - Round(18 * FZoom), PY - Round(14 * FZoom),
+            PX + Round(18 * FZoom), PY + Round(14 * FZoom));
+          Brush.Style := bsSolid;
+        end;
         Pen.Color := $00A04F1F;
         Pen.Style := psDashDot;
         Pen.Width := 2;
         MoveTo(X1, Y1);
         LineTo(X2, Y2);
       end
-      else if FToolMode = stmDetailRadius then
+      else if FToolMode in [stmDetailRadius, stmDetailPlace] then
       begin
-        SheetToScreen(FToolX1, FToolY1, X1, Y1);
-        PX := Round(Hypot(FToolCurX - FToolX1, FToolCurY - FToolY1) * FZoom);
+        if FToolMode = stmDetailRadius then
+        begin
+          SheetToScreen(FToolX1, FToolY1, X1, Y1);
+          PX := Round(Hypot(FToolCurX - FToolX1, FToolCurY - FToolY1) * FZoom);
+        end
+        else
+        begin
+          SheetToScreen(FToolCurX, FToolCurY, X1, Y1);
+          PX := Round(FToolX2 * 2.0 * FZoom);
+        end;
         Pen.Color := $00A04F1F;
         Pen.Style := psDash;
         Pen.Width := 1;
         Brush.Style := bsClear;
         Ellipse(X1 - PX, Y1 - PX, X1 + PX, Y1 + PX);
         Brush.Style := bsSolid;
+      end
+      else if FToolMode in [stmDimP2, stmDimOffset] then
+      begin
+        SheetToScreen(FToolX1, FToolY1, X1, Y1);
+        if FToolMode = stmDimP2 then
+          SheetToScreen(FToolCurX, FToolCurY, X2, Y2)
+        else
+          SheetToScreen(FToolX2, FToolY2, X2, Y2);
+        Pen.Color := $00D06010;
+        Pen.Style := psDash;
+        Pen.Width := 1;
+        MoveTo(X1, Y1);
+        LineTo(X2, Y2);
       end;
-      if FSnapped and (FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter]) then
+      if FSnapped and (FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter, stmDimP1, stmDimP2, stmGeomTol, stmFinish]) then
       begin
         SheetToScreen(FToolCurX, FToolCurY, X1, Y1);
         Pen.Color := $00208020;
@@ -409,7 +592,13 @@ begin
         SheetToScreen(T.X, T.Y + T.H, PX, PY);
         FH := Max(7, Round(T.H * FZoom));
         Font.Height := -FH;
-        if T.Layer = 'COTA' then Font.Color := $00705030
+        if T.Layer = 'COTA_PERDIDA' then Font.Color := $001080FF
+        else if (T.Layer = 'COTA') and
+                (((FSelectedDimId > 0) and (T.ViewId = FSelectedDimId)) or
+                 ((FSelectedGeomTolId > 0) and (T.ViewId = FSelectedGeomTolId)) or
+                 ((FSelectedFinishId > 0) and (T.ViewId = FSelectedFinishId))) then
+          Font.Color := $00D06010
+        else if T.Layer = 'COTA' then Font.Color := $00705030
         else Font.Color := clBlack;
         TextOut(PX, PY, T.Text);
       end;
@@ -423,11 +612,12 @@ end;
 
 procedure TCadSheetCanvas.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
-  SX, SY: Double;
-  HitId: Integer;
+  SX, SY, OffMM: Double;
+  HitId, HDim, HGeom, HFin: Integer;
   V: TCadSheetView;
   Sec: TCadSheetSection;
   Det: TCadSheetDetail;
+  Dm: TCadSheetDim;
 begin
   inherited MouseDown(Button, Shift, X, Y);
   SetFocus;
@@ -514,6 +704,101 @@ begin
           if Assigned(FOnToolStatus) then FOnToolStatus(Self);
           Exit;
         end;
+      stmDimP1:
+        begin
+          SnapToViewPoint(SX, SY);
+          if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
+          if HitId > 0 then
+          begin
+            FToolViewId := HitId;
+            FToolX1 := SX; FToolY1 := SY;
+            FToolCurX := SX; FToolCurY := SY;
+            FToolMode := stmDimP2;
+            if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          end;
+          Exit;
+        end;
+      stmDimP2:
+        begin
+          SnapToViewPoint(SX, SY);
+          FToolX2 := SX; FToolY2 := SY;
+          FToolMode := stmDimOffset;
+          if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          Invalidate;
+          Exit;
+        end;
+      stmDimOffset:
+        begin
+          FToolMode := stmSelect;
+          FSnapped := False;
+          Cursor := crDefault;
+          if Abs(FToolX2 - FToolX1) >= Abs(FToolY2 - FToolY1) then
+            OffMM := SY - (FToolY1 + FToolY2) * 0.5
+          else
+            OffMM := SX - (FToolX1 + FToolX2) * 0.5;
+          if Assigned(FOnDimCreate) then
+            FOnDimCreate(Self, FToolViewId, FToolX1, FToolY1, FToolX2, FToolY2, OffMM);
+          if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          Exit;
+        end;
+      stmGeomTol:
+        begin
+          SnapToViewPoint(SX, SY);
+          if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
+          if HitId > 0 then
+          begin
+            FToolMode := stmSelect;
+            FSnapped := False;
+            Cursor := crDefault;
+            if Assigned(FOnGeomTolCreate) then FOnGeomTolCreate(Self, HitId, SX, SY);
+            if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          end;
+          Exit;
+        end;
+      stmFinish:
+        begin
+          SnapToViewPoint(SX, SY);
+          if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
+          if HitId > 0 then
+          begin
+            FToolMode := stmSelect;
+            FSnapped := False;
+            Cursor := crDefault;
+            if Assigned(FOnFinishCreate) then FOnFinishCreate(Self, HitId, SX, SY);
+            if Assigned(FOnToolStatus) then FOnToolStatus(Self);
+          end;
+          Exit;
+        end;
+    end;
+    if HitTestAnnotation(SX, SY, HDim, HGeom, HFin) then
+    begin
+      FSelectedDimId := HDim;
+      FSelectedGeomTolId := HGeom;
+      FSelectedFinishId := HFin;
+      if (HDim > 0) and (FSheet <> nil) then
+      begin
+        Dm := FSheet.FindDimById(HDim);
+        if Dm <> nil then
+        begin
+          FDraggingDim := True;
+          FDragUndoPushed := False;
+          FDragStartViewX := Dm.TextX;
+          FDragStartViewY := Dm.TextY;
+          FDragStartSheetX := SX;
+          FDragStartSheetY := SY;
+          Cursor := crSizeAll;
+        end;
+      end;
+      if Assigned(FOnSelectAnnotation) then FOnSelectAnnotation(Self);
+      Invalidate;
+      Exit;
+    end;
+    if (FSelectedDimId > 0) or (FSelectedGeomTolId > 0) or (FSelectedFinishId > 0) then
+    begin
+      FSelectedDimId := 0;
+      FSelectedGeomTolId := 0;
+      FSelectedFinishId := 0;
+      if Assigned(FOnSelectAnnotation) then FOnSelectAnnotation(Self);
     end;
     if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
     if HitId <> FSelectedViewId then
@@ -572,11 +857,15 @@ var
   SX, SY, NX, NY: Double;
 begin
   inherited MouseMove(Shift, X, Y);
-  if FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter, stmDetailRadius] then
+  if FToolMode in [stmSectionStart, stmSectionEnd, stmSectionPlace,
+                   stmDetailCenter, stmDetailRadius, stmDetailPlace,
+                   stmDimP1, stmDimP2, stmDimOffset, stmGeomTol, stmFinish] then
   begin
     ScreenToSheet(X, Y, FToolCurX, FToolCurY);
     if FToolMode in [stmSectionStart, stmSectionEnd, stmDetailCenter] then
       FSnapped := SnapToCenter(FToolCurX, FToolCurY)
+    else if FToolMode in [stmDimP1, stmDimP2, stmGeomTol, stmFinish] then
+      FSnapped := SnapToViewPoint(FToolCurX, FToolCurY)
     else
       FSnapped := False;
     Invalidate;
@@ -589,6 +878,25 @@ begin
     FLastMX := X;
     FLastMY := Y;
     Invalidate;
+    Exit;
+  end;
+  if FDraggingDim and (FSheet <> nil) and (FSelectedDimId > 0) then
+  begin
+    ScreenToSheet(X, Y, SX, SY);
+    if (Abs(SX - FDragStartSheetX) > 0.3) or (Abs(SY - FDragStartSheetY) > 0.3) then
+    begin
+      if not FDragUndoPushed then
+      begin
+        FDragUndoPushed := True;
+        if Assigned(FOnBeforeChange) then FOnBeforeChange(Self);
+      end;
+      if FSheet.FindDimById(FSelectedDimId) <> nil then
+      begin
+        FSheet.FindDimById(FSelectedDimId).TextX := FDragStartViewX + (SX - FDragStartSheetX);
+        FSheet.FindDimById(FSelectedDimId).TextY := FDragStartViewY + (SY - FDragStartSheetY);
+      end;
+      if Assigned(FOnDragMove) then FOnDragMove(Self);
+    end;
     Exit;
   end;
   if FDraggingView and (FSheet <> nil) and (FSelectedViewId > 0) then
@@ -620,6 +928,16 @@ begin
   if FDraggingView and (Button = mbLeft) then
   begin
     FDraggingView := False;
+    Cursor := crDefault;
+    if FDragUndoPushed then
+    begin
+      FDragUndoPushed := False;
+      if Assigned(FOnChanged) then FOnChanged(Self);
+    end;
+  end;
+  if FDraggingDim and (Button = mbLeft) then
+  begin
+    FDraggingDim := False;
     Cursor := crDefault;
     if FDragUndoPushed then
     begin

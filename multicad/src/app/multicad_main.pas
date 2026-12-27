@@ -313,6 +313,11 @@ type
     procedure AcceptEdit;
     procedure PreviewChanged;
     property PropManager: TCadPropManager read PM;
+    property SheetCanvas: TCadSheetCanvas read FSheetCanvas;
+    property Drawing: TCadDrawing read FDrawing;
+    procedure OpenDrawingMode;
+    procedure CloseDrawingMode;
+    procedure TestSectionCreate(ViewId: Integer; X1, Y1, X2, Y2, TX, TY: Double);
   end;
 
 implementation
@@ -3366,6 +3371,21 @@ begin
   View.Visible := True;
   ShowTab(FTab);
   UpdatePartStatus;
+end;
+
+procedure TMainForm.OpenDrawingMode;
+begin
+  EnterDrawingMode;
+end;
+
+procedure TMainForm.CloseDrawingMode;
+begin
+  ExitDrawingMode(nil);
+end;
+
+procedure TMainForm.TestSectionCreate(ViewId: Integer; X1, Y1, X2, Y2, TX, TY: Double);
+begin
+  DrawSheetSectionCreate(FSheetCanvas, ViewId, X1, Y1, X2, Y2, TX, TY);
 end;
 
 procedure TMainForm.RebuildDrawingSheet(AFit: Boolean);

@@ -9,10 +9,11 @@ program test_multicad_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, Graphics, SysUtils, ComCtrls, multicad_types, multicad_document, multicad_feature,
+  Interfaces, Forms, Controls, Graphics, SysUtils, ComCtrls, multicad_types, multicad_document, multicad_feature,
   multicad_sketchtools, multicad_materialdlg, multicad_hole, multicad_pattern, multicad_blend,
   multicad_sketch, multicad_extrude, multicad_rebuild, multicad_camera,
-  multicad_softrender, multicad_view3d, multicad_main;
+  multicad_softrender, multicad_view3d, multicad_main,
+  multicad_sheet, multicad_sheetview, multicad_drawing, multicad_i18n;
 
 var
   Passed, Failed: Integer;
@@ -107,6 +108,26 @@ var
   Fn: string;
   St: TCadDisplayStyle;
   I, Errs: Integer;
+  Sh: TCadSheet;
+  V: TCadSheetView;
+  VB: TCadViewBounds;
+  Sec: TCadSheetSection;
+  OrigX, OrigY, Sx0, Sy0: Double;
+  PX0, PY0, KIdx: Integer;
+  L: TCadLang;
+const
+  DRAW_KEYS: array[0..28] of string = (
+    'VISTAS', 'Nenhuma vista selecionada', 'Escala da vista', 'Folha', 'Estilo',
+    'Linhas', 'Mostrar linhas ocultas', 'Inverter setas do corte',
+    'Mover linha do corte...', 'Remover vista',
+    'Erro na peça (%s): mantendo última folha válida.',
+    'Esta peça importada não é fechada; o corte pode sair incompleto.',
+    'Não cabe em %s na escala %s.', 'Usar', 'Escala %s fora da lista da norma.',
+    'face perdida', 'alinhada', 'Corte', 'Detalhe', 'Sem hachura',
+    'Remover corte', 'Remover detalhe', 'Mover linha do corte',
+    'Deslocamento perpendicular (mm):', 'A linha não passa pela peça.',
+    'Adicionar vista', 'Tamanho e escala', 'Carimbo', 'Voltar à peça'
+  );
 begin
   Passed := 0;
   Failed := 0;
@@ -293,6 +314,84 @@ begin
     F.CancelEdit;
     Pump;
     Check(F.Rebuilder.BodyCount = 1, 'cancelar mantem a peca');
+
+    { Desenho 2D na janela: arraste com um Ctrl+Z, corte vazio, corte selecionado/movido e traduções }
+    F.OpenDrawingMode;
+    Pump;
+    Check((F.Document.SheetCount = 1) and (F.Drawing <> nil) and (F.Document.Sheet(0).ViewCount >= 1),
+      'modo desenho 2D aberto na janela');
+    if (F.Document.SheetCount = 1) and (F.Drawing <> nil) and (F.Document.Sheet(0).ViewCount >= 1) then
+    begin
+      Sh := F.Document.Sheet(0);
+      V := Sh.View(0);
+      OrigX := V.X;
+      OrigY := V.Y;
+      if F.Drawing.FindViewBounds(V.Id, VB) then
+      begin
+        F.SheetCanvas.SheetToScreen(VB.CenterX, VB.CenterY, PX0, PY0);
+        F.SheetCanvas.TestMouseDown(mbLeft, PX0, PY0);
+        for KIdx := 1 to 5 do
+          F.SheetCanvas.TestMouseMove(PX0 + KIdx * 6, PY0 + KIdx * 4);
+        F.SheetCanvas.TestMouseUp(mbLeft, PX0 + 30, PY0 + 20);
+        Pump;
+        Check((Abs(V.X - OrigX) > 1.0) or (Abs(V.Y - OrigY) > 1.0),
+          'arrastar vista na janela move a vista');
+        F.DoUndo;
+        Pump;
+        V := F.Document.Sheet(0).View(0);
+        Check((Abs(V.X - OrigX) < 0.1) and (Abs(V.Y - OrigY) < 0.1),
+          'um unico Ctrl+Z desfaz todo o arraste da vista');
+      end;
+
+      { corte vazio nao cria }
+      F.TestSectionCreate(V.Id, -100, -100, -90, -90, 200, 100);
+      Pump;
+      Check(F.Document.Sheet(0).SectionCount = 0, 'corte fora da peca nao cria');
+
+      { corte criado e selecionado e movido }
+      if F.Drawing.FindViewBounds(V.Id, VB) then
+      begin
+        F.TestSectionCreate(V.Id, VB.MinX, VB.CenterY, VB.MaxX, VB.CenterY, 220, 140);
+        Pump;
+        Check(F.Document.Sheet(0).SectionCount = 1, 'corte valido criado na janela');
+        if F.Document.Sheet(0).SectionCount = 1 then
+        begin
+          Sec := F.Document.Sheet(0).Section(0);
+          Check(F.SheetCanvas.SelectedViewId = Sec.Id, 'corte criado fica selecionado');
+          Sx0 := Sec.TargetX;
+          Sy0 := Sec.TargetY;
+          F.SheetCanvas.SheetToScreen(Sx0, Sy0, PX0, PY0);
+          F.SheetCanvas.TestMouseDown(mbLeft, PX0, PY0);
+          F.SheetCanvas.TestMouseMove(PX0 + 18, PY0 - 12);
+          F.SheetCanvas.TestMouseUp(mbLeft, PX0 + 18, PY0 - 12);
+          Pump;
+          Check((Abs(Sec.TargetX - Sx0) > 1.0) or (Abs(Sec.TargetY - Sy0) > 1.0),
+            'corte selecionado pode ser arrastado na janela');
+        end;
+      end;
+
+      { previa do corte em stmSectionPlace }
+      if F.Drawing.FindViewBounds(V.Id, VB) then
+      begin
+        F.SheetCanvas.BeginSectionTool;
+        F.SheetCanvas.SheetToScreen(VB.MinX, VB.CenterY, PX0, PY0);
+        F.SheetCanvas.TestMouseDown(mbLeft, PX0, PY0);
+        F.SheetCanvas.SheetToScreen(VB.MaxX, VB.CenterY, PX0, PY0);
+        F.SheetCanvas.TestMouseDown(mbLeft, PX0, PY0);
+        Check(F.SheetCanvas.ToolMode = stmSectionPlace, 'ferramenta entra em stmSectionPlace');
+        F.SheetCanvas.TestMouseMove(PX0 + 25, PY0 + 15);
+        Check(F.SheetCanvas.ToolMode = stmSectionPlace, 'stmSectionPlace acompanha o mouse');
+        F.SheetCanvas.CancelPlaceView;
+      end;
+
+      for L := Low(TCadLang) to High(TCadLang) do
+        for KIdx := 0 to High(DRAW_KEYS) do
+          Check(CadHasTranslation(DRAW_KEYS[KIdx], L),
+            Format('traducao %s em %s', [DRAW_KEYS[KIdx], CAD_LANG_CODES[L]]));
+    end;
+    F.CloseDrawingMode;
+    Pump;
+
     F.Document.Modified := False;
   finally
     F.Close;

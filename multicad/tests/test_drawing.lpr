@@ -14,6 +14,7 @@ var
   Info: TCadDrawingInfo; Ms: array of TCadMesh; Fn, Err: string; I, NVis: Integer; Has: array[0..2] of Boolean;
   Doc: TXMLDocument; DI: TCadDxfImportInfo; Sk: TCadSketch;
   MinX, MaxX, MinY, MaxY: Double;
+  HasIsoUpper: Boolean;
 
 procedure Check(OK: Boolean; const Msg: string);
 begin
@@ -86,6 +87,10 @@ begin
         finally
           Doc.Free;
         end;
+        HasIsoUpper := False;
+        for I := 0 to High(Dw.Texts) do
+          if Dw.Texts[I].Text = 'ISOMÉTRICA' then HasIsoUpper := True;
+        Check(HasIsoUpper, 'ISOMÉTRICA em maiúsculas com acento');
       finally
         Dw.Free;
       end;

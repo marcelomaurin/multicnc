@@ -86,6 +86,8 @@ function CadMakeDrawing(const Meshes: array of TCadMesh; Sheet: TCadSheet;
   Cache: TCadDrawingCache = nil): TCadDrawing; overload;
 function CadInitDefaultSheet(const Meshes: array of TCadMesh; Sheet: TCadSheet;
   const Title, Material: string): Boolean;
+procedure CadAutoDimensionSheet(Sheet: TCadSheet; Dw: TCadDrawing);
+procedure CadAuditDrawing(Sheet: TCadSheet; Dw: TCadDrawing; Findings: TStrings);
 
 implementation
 
@@ -615,6 +617,7 @@ var
   Box: TCadBox3;
   I, K, VI, SI, DI: Integer;
   SV: TCadSheetView;
+  VB: TCadViewBounds;
   Sec: TCadSheetSection;
   Det: TCadSheetDetail;
   PSegs: THlrSegs;
@@ -624,6 +627,7 @@ var
   AllFit, Hid: Boolean;
   NeedW, NeedH, AreaW, AreaH: Double;
   Sz: TCadSheetSize;
+  DimLayer: string;
 
   function ViewFits(MinVX, MinVY, MaxVX, MaxVY, DW, DH: Double): Boolean;
   begin
@@ -713,7 +717,8 @@ begin
         Ox + (UseCache.HSegs[VKind, Hid][K].X2 - UseCache.HMinX[VKind, Hid]) * Sc,
         Oy + (UseCache.HSegs[VKind, Hid][K].Y2 - UseCache.HMinY[VKind, Hid]) * Sc,
         UseCache.HSegs[VKind, Hid][K].Layer, SV.Id);
-    Result.AddText(Ox, Oy - 5.5, 2.5, UpperCase(CAD_VIEW_KIND_NAMES[VKind]), 'FOLHA', 0, SV.Id);
+    Result.AddText(Ox, Oy - 5.5, 2.5,
+      UTF8Encode(WideUpperCase(UTF8Decode(CAD_VIEW_KIND_NAMES[VKind]))), 'FOLHA', 0, SV.Id);
   end;
 
   { Cortes (A-A) }
@@ -851,6 +856,87 @@ begin
     Result.ViewBounds[I].Valid := True;
   end;
 
+  { Cotas, tolerancias geometricas e acabamento }
+  for DI := 0 to Sheet.DimCount - 1 do
+  begin
+    if not Result.FindViewBounds(Sheet.Dim(DI).ViewId, VB) then Continue;
+    SV := Sheet.FindViewById(Sheet.Dim(DI).ViewId);
+    if SV = nil then Continue;
+    Sc := Sheet.EffectiveViewScale(SV);
+    SX1 := VB.MinX + (Sheet.Dim(DI).X1 - VB.OrigMinX) * Sc;
+    SY1 := VB.MinY + (Sheet.Dim(DI).Y1 - VB.OrigMinY) * Sc;
+    SX2 := VB.MinX + (Sheet.Dim(DI).X2 - VB.OrigMinX) * Sc;
+    SY2 := VB.MinY + (Sheet.Dim(DI).Y2 - VB.OrigMinY) * Sc;
+    if Sheet.Dim(DI).RefLost then DimLayer := 'COTA_PERDIDA' else DimLayer := 'COTA';
+    case Sheet.Dim(DI).DimKind of
+      sdkLinearH:
+        begin
+          Tx := Sheet.Dim(DI).OffsetMM;
+          Result.AddLine(SX1, SY1, SX1, SY1 + Tx + IfThen(Tx >= 0, 2, -2), DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2, SY2, SX2, SY2 + Tx + IfThen(Tx >= 0, 2, -2), DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1, SY1 + Tx, SX2, SY2 + Tx, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1 - 1, SY1 + Tx - 1, SX1 + 1, SY1 + Tx + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2 - 1, SY2 + Tx - 1, SX2 + 1, SY2 + Tx + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddText((SX1 + SX2) * 0.5 + Sheet.Dim(DI).TextX - 4,
+            SY1 + Tx + 1.2 + Sheet.Dim(DI).TextY, 2.5, Sheet.Dim(DI).FormatLabel, DimLayer, 0, Sheet.Dim(DI).Id);
+        end;
+      sdkLinearV:
+        begin
+          Tx := Sheet.Dim(DI).OffsetMM;
+          Result.AddLine(SX1, SY1, SX1 + Tx + IfThen(Tx >= 0, 2, -2), SY1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2, SY2, SX2 + Tx + IfThen(Tx >= 0, 2, -2), SY2, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1 + Tx, SY1, SX2 + Tx, SY2, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1 + Tx - 1, SY1 - 1, SX1 + Tx + 1, SY1 + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2 + Tx - 1, SY2 - 1, SX2 + Tx + 1, SY2 + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddText(SX1 + Tx - 1.2 + Sheet.Dim(DI).TextX,
+            (SY1 + SY2) * 0.5 + Sheet.Dim(DI).TextY - 3, 2.5, Sheet.Dim(DI).FormatLabel, DimLayer, 90, Sheet.Dim(DI).Id);
+        end;
+    else
+      begin
+        Result.AddLine(SX1, SY1, SX2 + Sheet.Dim(DI).TextX, SY2 + Sheet.Dim(DI).TextY, DimLayer, Sheet.Dim(DI).Id);
+        Result.AddText(SX2 + Sheet.Dim(DI).TextX + 1.5, SY2 + Sheet.Dim(DI).TextY + 1.0,
+          2.5, Sheet.Dim(DI).FormatLabel, DimLayer, 0, Sheet.Dim(DI).Id);
+      end;
+    end;
+  end;
+
+  for DI := 0 to Sheet.GeomTolCount - 1 do
+  begin
+    if not Result.FindViewBounds(Sheet.GeomTol(DI).ViewId, VB) then Continue;
+    SV := Sheet.FindViewById(Sheet.GeomTol(DI).ViewId);
+    if SV = nil then Continue;
+    Sc := Sheet.EffectiveViewScale(SV);
+    SX1 := VB.MinX + (Sheet.GeomTol(DI).X - VB.OrigMinX) * Sc;
+    SY1 := VB.MinY + (Sheet.GeomTol(DI).Y - VB.OrigMinY) * Sc;
+    Result.AddLine(SX1, SY1, SX1 + 28, SY1, 'COTA', Sheet.GeomTol(DI).Id);
+    Result.AddLine(SX1 + 28, SY1, SX1 + 28, SY1 + 6, 'COTA', Sheet.GeomTol(DI).Id);
+    Result.AddLine(SX1 + 28, SY1 + 6, SX1, SY1 + 6, 'COTA', Sheet.GeomTol(DI).Id);
+    Result.AddLine(SX1, SY1 + 6, SX1, SY1, 'COTA', Sheet.GeomTol(DI).Id);
+    case Sheet.GeomTol(DI).Kind of
+      gtkFlatness: DimLayer := '⏥';
+      gtkPerp: DimLayer := '⊥';
+      gtkParallel: DimLayer := '∥';
+      gtkConcentric: DimLayer := '◎';
+    else
+      DimLayer := '⌖';
+    end;
+    Result.AddText(SX1 + 1.5, SY1 + 1.5, 2.5,
+      Format('%s %.2f %s', [DimLayer, Sheet.GeomTol(DI).Value, Sheet.GeomTol(DI).DatumA]), 'COTA', 0, Sheet.GeomTol(DI).Id);
+  end;
+
+  for DI := 0 to Sheet.FinishCount - 1 do
+  begin
+    if not Result.FindViewBounds(Sheet.Finish(DI).ViewId, VB) then Continue;
+    SV := Sheet.FindViewById(Sheet.Finish(DI).ViewId);
+    if SV = nil then Continue;
+    Sc := Sheet.EffectiveViewScale(SV);
+    SX1 := VB.MinX + (Sheet.Finish(DI).X - VB.OrigMinX) * Sc;
+    SY1 := VB.MinY + (Sheet.Finish(DI).Y - VB.OrigMinY) * Sc;
+    Result.AddLine(SX1 - 2, SY1 + 3, SX1, SY1, 'COTA', Sheet.Finish(DI).Id);
+    Result.AddLine(SX1, SY1, SX1 + 4, SY1 + 7, 'COTA', Sheet.Finish(DI).Id);
+    Result.AddText(SX1 + 4.5, SY1 + 4.5, 2.3, Format('Ra %.1f', [Sheet.Finish(DI).Ra]), 'COTA', 0, Sheet.Finish(DI).Id);
+  end;
+
   Result.FitsSheet := AllFit;
   Result.SuggestedScale := Sheet.Scale;
   Result.SuggestedSize := Sheet.Size;
@@ -885,7 +971,11 @@ begin
   Result.AddLine(Tx, Ty + TB_H / 2, Result.Width - MARGIN, Ty + TB_H / 2, 'FOLHA');
   Result.AddLine(Tx + 110, Ty, Tx + 110, Ty + TB_H, 'FOLHA');
   Result.AddText(Tx + 2, Ty + TB_H - 9, 4, Sheet.TitleBlock.Title, 'FOLHA');
-  Result.AddText(Tx + 2, Ty + 4, 2.5, 'Material: ' + Sheet.TitleBlock.Material, 'FOLHA');
+  if Sheet.TitleBlock.GeneralTol <> '' then
+    Result.AddText(Tx + 2, Ty + 4, 2.5, 'Material: ' + Sheet.TitleBlock.Material +
+      '  •  ' + Sheet.TitleBlock.GeneralTol, 'FOLHA')
+  else
+    Result.AddText(Tx + 2, Ty + 4, 2.5, 'Material: ' + Sheet.TitleBlock.Material, 'FOLHA');
   Result.AddText(Tx + 112, Ty + TB_H - 9, 2.5, 'Escala ' + Result.ScaleText + '  mm', 'FOLHA');
   Result.AddText(Tx + 112, Ty + 4, 2.5, FormatDateTime('dd"/"mm"/"yyyy', Now), 'FOLHA');
   if Sheet.Diedro = drThird then
@@ -899,6 +989,95 @@ begin
   end;
 end;
 
-end.
+procedure CadAutoDimensionSheet(Sheet: TCadSheet; Dw: TCadDrawing);
+var
+  I: Integer;
+  V: TCadSheetView;
+  VB: TCadViewBounds;
+  Dm: TCadSheetDim;
+  FrontId, TopId, LeftId: Integer;
+begin
+  if (Sheet = nil) or (Dw = nil) then Exit;
+  if Sheet.DimCount > 0 then Exit;
+  FrontId := 0; TopId := 0; LeftId := 0;
+  for I := 0 to Sheet.ViewCount - 1 do
+  begin
+    V := Sheet.View(I);
+    if (V.Kind = dvkFront) and (FrontId = 0) then FrontId := V.Id
+    else if (V.Kind = dvkTop) and (TopId = 0) then TopId := V.Id
+    else if (V.Kind = dvkLeft) and (LeftId = 0) then LeftId := V.Id;
+  end;
+  if (FrontId > 0) and Dw.FindViewBounds(FrontId, VB) then
+  begin
+    if Dw.SizeX > 1e-3 then
+    begin
+      Dm := Sheet.AddDim(FrontId, sdkLinearH, VB.OrigMinX, VB.OrigMinY, VB.OrigMinX + Dw.SizeX, VB.OrigMinY, Dw.SizeX);
+      Dm.OffsetMM := -8;
+      Dm.ParamName := 'Largura';
+    end;
+    if Dw.SizeY > 1e-3 then
+    begin
+      Dm := Sheet.AddDim(FrontId, sdkLinearV, VB.OrigMinX + Dw.SizeX, VB.OrigMinY,
+        VB.OrigMinX + Dw.SizeX, VB.OrigMinY + Dw.SizeY, Dw.SizeY);
+      Dm.OffsetMM := 8;
+      Dm.ParamName := 'Altura';
+    end;
+  end;
+  if (TopId > 0) and Dw.FindViewBounds(TopId, VB) and (Dw.SizeZ > 1e-3) then
+  begin
+    Dm := Sheet.AddDim(TopId, sdkLinearV, VB.OrigMinX + Dw.SizeX, VB.OrigMinY,
+      VB.OrigMinX + Dw.SizeX, VB.OrigMinY + Dw.SizeZ, Dw.SizeZ);
+    Dm.OffsetMM := 8;
+    Dm.ParamName := 'Profundidade';
+  end
+  else if (LeftId > 0) and Dw.FindViewBounds(LeftId, VB) and (Dw.SizeZ > 1e-3) then
+  begin
+    Dm := Sheet.AddDim(LeftId, sdkLinearH, VB.OrigMinX, VB.OrigMinY,
+      VB.OrigMinX + Dw.SizeZ, VB.OrigMinY, Dw.SizeZ);
+    Dm.OffsetMM := -8;
+    Dm.ParamName := 'Profundidade';
+  end;
+end;
+
+procedure CadAuditDrawing(Sheet: TCadSheet; Dw: TCadDrawing; Findings: TStrings);
+var
+  I, J: Integer;
+  HasLost, Dup: Boolean;
+begin
+  if (Findings = nil) or (Sheet = nil) then Exit;
+  Findings.Clear;
+  if Sheet.DimCount = 0 then
+    Findings.Add('Nenhuma cota na folha.')
+  else
+  begin
+    HasLost := False;
+    for I := 0 to Sheet.DimCount - 1 do
+      if Sheet.Dim(I).RefLost then HasLost := True;
+    if HasLost then
+      Findings.Add('Há cota com referência perdida.');
+    for I := 0 to Sheet.DimCount - 2 do
+    begin
+      Dup := False;
+      for J := I + 1 to Sheet.DimCount - 1 do
+        if (Sheet.Dim(I).DimKind = Sheet.Dim(J).DimKind) and
+           (Abs(Sheet.Dim(I).Value - Sheet.Dim(J).Value) < 1e-3) and
+           (Sheet.Dim(I).ParamName <> '') and
+           (Sheet.Dim(I).ParamName = Sheet.Dim(J).ParamName) then
+        begin
+          Dup := True;
+          Break;
+        end;
+      if Dup then
+      begin
+        Findings.Add('Cota repetida: ' + Sheet.Dim(I).FormatLabel);
+        Break;
+      end;
+    end;
+  end;
+  if (Dw <> nil) and not Dw.FitsSheet then
+    Findings.Add('Vista fora da margem da folha.');
+  if Findings.Count = 0 then
+    Findings.Add('OK: nada sobreposto ou faltando.');
+end;
 
 end.
