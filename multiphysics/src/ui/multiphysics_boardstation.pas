@@ -389,7 +389,7 @@ begin
   LbFinding := Lbl(CheckPage, 'Escolha um problema para ver o texto inteiro e o lugar na placa.', 16, Y + 346, 290, 150);
   LsFindings.OnClick := @FindingClick;
 
-  Lbl(FilePage, 'Alimentacao (V)', 16, Y + 96, 100, 18);
+  Lbl(FilePage, 'Alimentação (V)', 16, Y + 96, 100, 18);
   EdSupply := TFloatSpinEdit.Create(Self);
   EdSupply.Name := 'BoardSupply';
   EdSupply.Parent := FilePage;
@@ -431,7 +431,7 @@ begin
   Left.Width := 330;
   Left.BevelOuter := bvNone;
   Left.Color := clSuiteCard;
-  L := Lbl(Left, '  Saidas', 0, 0, 100, 20, True);
+  L := Lbl(Left, 'Saídas', 0, 0, 100, 20, True);
   L.Align := alTop;
   LsOutputs := List(Left, 'BoardOutputs', 0, 20, 100, 100);
   LsOutputs.Align := alClient;
@@ -444,7 +444,7 @@ begin
   Right.Align := alClient;
   Right.BevelOuter := bvNone;
   Right.Color := clSuiteCard;
-  L := Lbl(Right, '  Serial do programa', 0, 0, 100, 20, True);
+  L := Lbl(Right, 'Serial do programa', 0, 0, 100, 20, True);
   L.Align := alTop;
   Send := TPanel.Create(Self);
   Send.Parent := Right;

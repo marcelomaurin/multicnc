@@ -1345,7 +1345,7 @@ begin
   CbFault.ItemIndex := 2;
   Btn(S, 'Injetar falha', 16, 248, 140, 32, sikFlame, @MachineFaultClick);
   Btn(S, 'Limpar falhas', 166, 248, 140, 32, sikClose, @MachineClearFaultsClick);
-  Btn(S, 'Homing (X, Y, Z)', 16, 288, 290, 32, sikHome, @MachineHomeClick);
+  Btn(S, 'Referenciar eixos (X, Y, Z)', 16, 288, 290, 32, sikHome, @MachineHomeClick);
   LbMachine := Lbl(S, '', 16, 330, 290, 140);
   LbMachine.Font.Color := clSuiteText;
 end;
@@ -1467,12 +1467,12 @@ begin
   Reg(tsLifeMaterial, 'material', CbLifeMat);
   EdSu := Num(S, 'Ruptura (MPa)', 16, 96, 140, 1, 10000, 400, 1); Reg(tsLifeMaterial, 'su_mpa', EdSu);
   EdLifeYield := Num(S, 'Limite de escoamento (MPa)', 166, 96, 140, 1, 10000, 250, 1); Reg(tsLifeMaterial, 'yield_mpa', EdLifeYield);
-  EdSe := Num(S, 'Fadiga 1e6 cic (MPa)', 16, 146, 140, 0.1, 10000, 150, 1); Reg(tsLifeMaterial, 'se_mpa', EdSe);
+  EdSe := Num(S, 'Fadiga 1e6 ciclos (MPa)', 16, 146, 140, 0.1, 10000, 150, 1); Reg(tsLifeMaterial, 'se_mpa', EdSe);
   EdThick := Num(S, 'Espessura (mm)', 166, 146, 140, 0.01, 10000, 10, 2); Reg(tsLifeMaterial, 'thickness_mm', EdThick);
   CkLimit := TCheckBox.Create(Self);
   CkLimit.Parent := S;
   CkLimit.SetBounds(16, 200, 290, 22);
-  CkLimit.Caption := 'Tem limite de fadiga (acos e titanio)';
+  CkLimit.Caption := 'Tem limite de fadiga (aços e titânio)';
   CkLimit.Checked := True;
   Reg(tsLifeMaterial, 'has_limit', CkLimit);
   Lbl(S, 'AMBIENTE', 16, 232, 290, 18).Font.Style := [fsBold];
@@ -1480,7 +1480,7 @@ begin
   EdHumid := Num(S, 'Umidade do ar (%)', 166, 252, 140, 0, 100, 40, 0); Reg(tsLifeMaterial, 'humidity_pct', EdHumid);
   EdChloride := Num(S, 'Sal (0 = sem, 1 = mar)', 16, 302, 140, 0, 10, 0, 2); Reg(tsLifeMaterial, 'chloride', EdChloride);
   EdAcid := Num(S, 'Acidez (0 = neutro)', 166, 302, 140, 0, 10, 0, 2); Reg(tsLifeMaterial, 'acidity', EdAcid);
-  EdCorrBase := Num(S, 'Corrosao (mm/ano)', 16, 352, 140, 0, 50, 0.1, 3); Reg(tsLifeMaterial, 'corrosion_mm_year', EdCorrBase);
+  EdCorrBase := Num(S, 'Corrosão (mm/ano)', 16, 352, 140, 0, 50, 0.1, 3); Reg(tsLifeMaterial, 'corrosion_mm_year', EdCorrBase);
   Lbl(S, 'Ruptura e fadiga saem como sugestao pelo escoamento do material: confira na ficha do fornecedor. O limite de fadiga ' +
     'deve ja considerar acabamento, tamanho e entalhe da peca.', 16, 410, 290, 90);
 
@@ -1490,13 +1490,13 @@ begin
   for I := 0 to 2 do
   begin
     EdLoad[I, 0] := Num(S, Format('%d: max (MPa)', [I + 1]), 16, 106 + I * 52, 90, -10000, 10000, IfThen(I = 0, 120, 0), 1);
-    EdLoad[I, 1] := Num(S, 'Min (MPa)', 114, 106 + I * 52, 90, -10000, 10000, 0, 1);
+    EdLoad[I, 1] := Num(S, 'Mín. (MPa)', 114, 106 + I * 52, 90, -10000, 10000, 0, 1);
     EdLoad[I, 2] := Num(S, 'Ciclos por dia', 212, 106 + I * 52, 94, 0, 1e9, IfThen(I = 0, 1000, 0), 0);
     Reg(tsLifeLoads, Format('load%d_max', [I + 1]), EdLoad[I, 0]);
     Reg(tsLifeLoads, Format('load%d_min', [I + 1]), EdLoad[I, 1]);
     Reg(tsLifeLoads, Format('load%d_cycles_day', [I + 1]), EdLoad[I, 2]);
   end;
-  CbLifeMode := Combo(S, 'Esforco', 16, 270, 180);
+  CbLifeMode := Combo(S, 'Esforço', 16, 270, 180);
   CbLifeMode.Items.CommaText := '"Tracao","Flexao de chapa"';
   CbLifeMode.ItemIndex := 0;
   Reg(tsLifeLoads, 'mode', CbLifeMode);
@@ -1517,9 +1517,9 @@ end;
 
 procedure TMultiPhysicsForm.BuildMotorPages;
 const
-  CAP: array[0..14] of string = ('Tensao da fonte (V)', 'Corrente maxima (A)', 'Resist. da fonte (ohm)',
-    'Resist. do motor (ohm)', 'Indutancia (mH)', 'Constante Kt = Ke', 'Inercia motor (kg m2)', 'Atrito (N m s)',
-    'Calor do motor (C/W)', 'Massa termica (J/C)', 'Inercia da carga (kg m2)', 'Torque da carga (N m)',
+  CAP: array[0..14] of string = ('Tensão da fonte (V)', 'Corrente máxima (A)', 'Resist. da fonte (ohm)',
+    'Resist. do motor (ohm)', 'Indutância (mH)', 'Constante Kt = Ke', 'Inércia do motor (kg m2)', 'Atrito (N m s)',
+    'Calor do motor (C/W)', 'Massa termica (J/C)', 'Inércia da carga (kg m2)', 'Torque da carga (N m)',
     'Velocidade (rad/s)', 'Ganho P', 'Ganho I');
   KEYS: array[0..14] of string = ('supply_v', 'max_current_a', 'supply_ohm', 'motor_ohm', 'inductance_mh', 'kt',
     'motor_inertia', 'viscous_friction', 'rth', 'cth', 'load_inertia', 'load_torque', 'setpoint', 'kp', 'ki');
@@ -1934,7 +1934,7 @@ end;
 
 procedure TMultiPhysicsForm.BuildCNCPages;
 const
-  CAP: array[0..7] of string = ('Inicio do curso (mm)', 'Fim do curso (mm)', 'Zero da peca (mm)', 'Velocidade maxima (mm/min)',
+  CAP: array[0..7] of string = ('Inicio do curso (mm)', 'Fim do curso (mm)', 'Zero da peça (mm)', 'Velocidade máxima (mm/min)',
     'Aceleracao (mm/s2)', 'Torque do motor (N m)', 'Velocidade sem torque (mm/min)', 'Torque da carga (N m)');
   KEYS: array[0..7] of string = ('min', 'max', 'zero', 'max_speed', 'accel', 'torque', 'no_load_speed', 'load_torque');
 var

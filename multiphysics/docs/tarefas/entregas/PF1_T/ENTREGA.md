@@ -32,3 +32,10 @@
 - Recado Claude 8h20: partes (a) e (b1) aceitas; `test_wizard_ui` 372 no Linux e zero do gráfico conferido. CI da parte (a), Suite [52098162325](https://github.com/marcelomaurin/multicnc/actions/runs/52098162325), job console 161092601990: 44 PASS MultiPhysics e 0 FAIL do módulo; falhas externas conservadas. A execução GUI de (a) e (b1) ainda estava em andamento. O teste Python executou aqui, o código Pascal não foi compilado localmente.
 - D4 e D5 no AGENTS.md: aguardo Claude sobre os termos térmicos rth/cth e eventual registro de testes novos no Suite CI; demais textos continuam liberados. Nenhuma mudança nos módulos comuns ou máquina física.
 - Pendente: textos restantes de outras etapas, listas traduzidas sem alterar códigos (.mphys), resultados/árvore e fidelidade, larguras e relatório/RTL, auditoria de janela por tipo/etapa/idioma. Ainda não é entrega integral PF1.T.
+
+## Parte (b3): fadiga, motor, CNC, circuito e placa
+
+- Mais 47 chaves, 11 idiomas, incluindo os parâmetros de vida útil, fonte, motor, controlador e configuração CNC. O nome da operação de referência dos eixos foi traduzido sem alterar o callback de simulação; nenhum comando físico.
+- Bancada de placa: botões de abrir arquivo, executar, rótulos de entradas, alimentação, redes, saídas e serial. O teste existente agora muda o seletor de idioma em EN/DE/RU/PT e verifica os botões reais e a mesma placa carregada. Nada nos programas de firmware nem nos valores.
+- Gerador original e teste de tabela executados: `PASS test_i18n_table: 276 chaves, 11 idiomas, 7 casos do analisador e unidade gerada correspondente`. Arquivo Pascal gerado normalizado para LF.
+- Não foram tocados rth/cth enquanto D4 aguarda resposta. D5 também segue aberta; ferramentas comuns intactas. CI b2 [52099888228](https://github.com/marcelomaurin/multicnc/actions/runs/52099888228) enfileirada. As provas de interface b2/b3 ainda dependem de compilação Lazarus e revisão do Claude. Não há aprovação própria da PF1.T.

@@ -4,7 +4,7 @@ program test_board_ui;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, ComCtrls, Types,
-  multisuite_controls, multisuite_context, makepcb_model, makepcb_library, makepcb_route, multiphysics_board,
+  multisuite_controls, multisuite_context, multisuite_i18n, makepcb_model, makepcb_library, makepcb_route, multiphysics_board,
   multiphysics_boardsim, multiphysics_boardstation, multiphysics_tests, multiphysics_main, multiphysics_check;
 type
   TViewAccess = class(TBoardView);
@@ -35,6 +35,22 @@ end;
 function OutText(const N: string): string;
 begin
   Result := TListBox(Ctl(N)).Items.Text;
+end;
+
+procedure SelectLang(Lang: TSuiteLang);
+var I: Integer; H: TSuiteHeader;
+begin
+  for I := 0 to F.ComponentCount-1 do
+    if F.Components[I] is TSuiteHeader then
+    begin
+      H := TSuiteHeader(F.Components[I]);
+      H.LangCombo.ItemIndex := Ord(Lang);
+      H.LangCombo.OnChange(H.LangCombo);
+      Application.ProcessMessages;
+      Check(SuiteCurrentLang=Lang, 'seletor de idioma da placa');
+      Exit;
+    end;
+  raise Exception.Create('cabecalho ausente');
 end;
 
 procedure Shot(const N: string);
@@ -78,6 +94,15 @@ begin
     { mesmo caminho do botao "Analisar circuito" do MakePCB e do LaserPCB }
     F.ApplySuiteContext(ParseSuiteContext(['--file', Dir + '/placa.mpcb']));
     Check(St.HasBoard and St.Center.Visible, 'a placa aberta com --file aparece no centro');
+    SelectLang(slEnUS);
+    Check((TSuiteButton(Ctl('BoardOpenButton')).Caption='Open board...') and
+      (TSuiteButton(Ctl('BoardProgramButton')).Caption='Open program...'), 'comandos da placa em ingles');
+    SelectLang(slDeDE);
+    Check(TSuiteButton(Ctl('BoardOpenButton')).Caption='Platine öffnen...', 'comando da placa em alemao');
+    SelectLang(slRuRU);
+    Check(TSuiteButton(Ctl('BoardOpenButton')).Caption='Открыть плату...', 'comando da placa em russo');
+    SelectLang(slPtBR);
+    Check((TSuiteButton(Ctl('BoardOpenButton')).Caption='Abrir placa...') and St.HasBoard, 'placa e idioma original preservados');
     Check(TComboBox(Ctl('BoardPlus')).ItemIndex >= 0, 'alimentacao escolhida sozinha');
     Check(Pos('Nao roteada', OutText('BoardFindings')) > 0, 'analise feita ao abrir');
     TListBox(Ctl('BoardFindings')).ItemIndex := 0; TListBox(Ctl('BoardFindings')).OnClick(nil);
