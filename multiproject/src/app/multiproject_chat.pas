@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_pics, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -72,6 +72,8 @@ type
     FRefId, FRefText: string;       // referencia que espera, e o que vai ser guardado dela
     FRefMode: (rmNone, rmNote, rmLike);  // o campo esta com o que vale dela, ou com a diferenca
     FGallery: Boolean;
+    FDraw: TAIBackgroundAsk;        // desenho das opcoes
+    FDrawFailed: Boolean;           // a falha na tela e do desenho
     procedure StateChanged(Sender: TObject);
     procedure AskEnd(AOk: Boolean; const AAnswer, AModel: string; ATries: Integer);
     procedure AskCancelled(Sender: TObject);
@@ -118,6 +120,13 @@ type
     procedure RefButton(const S: string);
     procedure ChoiceButton(AButton: Integer);
     procedure BrokenButton(AButton: Integer);
+    { desenhar as opcoes: so no clique, porque cobra por imagem }
+    function CanDraw(out ASpec: TPJAskSpec): Boolean;
+    procedure DrawOptions;
+    procedure DrawDone(Sender: TObject; AOk: Boolean; const AAnswer, AReason: string; ATries: Integer);
+    procedure DrawCancel(Sender: TObject);
+    { decidiu antes de o desenho chegar }
+    procedure StopDraw;
     procedure EditRef(const AText: string; ALike: Boolean);
     { conta ao analista, se houver IA; sem IA a decisao ja esta guardada }
     procedure Tell(const AText: string);
@@ -264,6 +273,7 @@ begin
   View.ScalePct := PJPx(100);
   View.OnButton := @ViewButton; View.OnLink := @ViewLink; View.OnImage := @ViewImage;
   FPics := TPJPicStore.Create;
+  FDraw := TAIBackgroundAsk.Create(Self); FDraw.OnDone := @DrawDone;
   FStrip := TPanel.Create(Self);
   FStrip.Parent := Self; FStrip.Align := alTop; FStrip.BevelOuter := bvNone; FStrip.Color := $00E1F0FE; FStrip.Visible := False;
   FStripLabel := TLabel.Create(Self); FStripLabel.Parent := FStrip; FStripLabel.AutoSize := False; FStripLabel.WordWrap := True;
@@ -631,7 +641,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
   var K: Integer;
   begin
     for K := 0 to FDoc.Refs.Count - 1 do
-      if (FDoc.Refs[K].Turn = ATurn) and (FDoc.Refs[K].Kind = arkImage) and (Length(M.Images) < 6) then
+      if (FDoc.Refs[K].Turn = ATurn) and (FDoc.Refs[K].Kind = arkImage) and not ((FDoc.Refs[K].Choice <> '') and (FDoc.Refs[K].State = arsShown)) and (Length(M.Images) < 6) then
       begin SetLength(M.Images, Length(M.Images) + 1); M.Images[High(M.Images)] := RefPicture(K, ''); end;
   end;
 
@@ -673,7 +683,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
 
   { a imagem, o endereco ou as opcoes que esperam a pessoa: um cartao por vez }
   procedure AddReference;
-  var K, N: Integer; L: TPJIntArray;
+  var K, N: Integer; L: TPJIntArray; Spec: TPJAskSpec;
   begin
     K := FDoc.Refs.FirstWaiting;
     if K < 0 then Exit;
@@ -687,7 +697,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
         M.Text := M.Text + LineEnding + Format('**%d. %s**', [N + 1, FDoc.Refs[L[N]].Title]);
         if FDoc.Refs[L[N]].Detail <> '' then M.Text := M.Text + ': ' + FDoc.Refs[L[N]].Detail;
         if FDoc.Refs[L[N]].Kind = arkImage then
-        begin SetLength(M.Images, Length(M.Images) + 1); M.Images[High(M.Images)] := RefPicture(L[N], IntToStr(N + 1)); end;
+        begin SetLength(M.Images, Length(M.Images) + 1); M.Images[High(M.Images)] := RefPicture(L[N], IntToStr(N + 1) + ' · ' + PJT('Desenho feito por IA')); end;
         if FReadOnlyReason = '' then begin SetLength(M.Buttons, N + 1); M.Buttons[N] := Format(PJT('É a opção %d'), [N + 1]); end;
       end;
       M.Text := Trim(M.Text);
@@ -696,6 +706,11 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
       begin
         N := Length(M.Buttons); SetLength(M.Buttons, N + 2);
         M.Buttons[N] := PJT('Parecido, mas…'); M.Buttons[N + 1] := PJT('Nenhum destes');
+        if (Length(M.Images) = 0) and not FDraw.Busy and CanDraw(Spec) then
+        begin
+          SetLength(M.Buttons, N + 3); M.Buttons[N + 2] := PJT('Desenhar as opções');
+          M.Detail := M.Detail + LineEnding + Format(PJT('Desenhar envia as opções e o objetivo ao provedor %s, que cobra por imagem na sua chave.'), [PJProviderText(Spec.Provider)]);
+        end;
       end;
       Add(M);
       Exit;
@@ -1024,7 +1039,7 @@ begin
     end
     else SendButton.Caption := PJT('Enviar');
     for I := 0 to 3 do FQuickButtons[I].Caption := Q[I];
-    SendButton.Enabled := not FAsker.Busy and (FPending = '');
+    SendButton.Enabled := not FAsker.Busy and not FDraw.Busy and (FPending = '');
     if SendButton.Enabled then SendButton.Hint := '' else SendButton.Hint := PJT('Aguardando a resposta');
     SendButton.ShowHint := SendButton.Hint <> '';
     if FStrip.Parent <> nil then LayoutStrip;
@@ -1040,6 +1055,7 @@ begin
   FPending := ''; FConsentWait := False; FShown := PAGE; FResume := ''; FConsentGiven := '';
   FWaiting := nil; FChosen := ''; FNewDoubt := False; FAnswering := ''; FProposal := ''; FOpinionEdit := False; FDraftScope := ''; FTopic := ''; FShowAll := False; FEditing := ''; FDraft := '';
   FRefId := ''; FRefText := ''; FRefMode := rmNone; FGallery := False;
+  FDraw.Cancel; FDrawFailed := False;
   DropAttachments; Viewer.Close;
   Input.Clear;
   FState.Clear;
@@ -1133,9 +1149,10 @@ begin
     Exit;
   end;
   if FAsker.Busy or (FPending <> '') or (FReadOnlyReason <> '') then Exit;
+  if (Length(OpenChoice) > 0) and (Length(FAttached) = 0) and PickOption(Trim(Input.Text)) then Exit;
+  if FDraw.Busy then Exit;
   if SendAttached then Exit;
   if Trim(Input.Text) = '' then Exit;
-  if (Length(OpenChoice) > 0) and PickOption(Trim(Input.Text)) then Exit;
   if FNeedConfig then
   begin
     { o texto fica no campo; o cartao diz o que falta }
@@ -1152,7 +1169,7 @@ end;
 procedure TPJChatPanel.Go;
 var Spec: TPJAskSpec; R: TPJAnalystReply; Why: string; Ok: Boolean;
 begin
-  FConsentWait := False;
+  FConsentWait := False; FDrawFailed := False;
   if Assigned(OnReply) then
   begin
     FState.Clear;
@@ -1319,7 +1336,7 @@ begin
         if FState.Button(I).Visible and (FState.Button(I).Caption = S) then
         begin
           case I of
-            0: begin FState.Clear; Send; end;
+            0: begin FState.Clear; if FDrawFailed then DrawOptions else Send; end;
             1: if Assigned(OnConfigure) then begin OnConfigure(Self); FState.Clear; end;
             2: FState.Button(2).OnClick(FState.Button(2));
           end;
@@ -1440,7 +1457,7 @@ end;
 procedure TPJChatPanel.AskFeasibility;
 var Spec: TPJAskSpec; Why: string;
 begin
-  if FAsker.Busy or not PJLoadAskSpec(Spec, Why) then Exit;
+  if FAsker.Busy or FDraw.Busy or not PJLoadAskSpec(Spec, Why) then Exit;
   Spec.Temperature := 0.1;
   Spec.System := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
   Spec.Prompt := PJFeasibilityPrompt(FDoc);
@@ -1778,7 +1795,7 @@ end;
 
 procedure TPJChatPanel.Tell(const AText: string);
 begin
-  if FNeedConfig or FAsker.Busy or (FPending <> '') then Exit;
+  if FNeedConfig or FAsker.Busy or FDraw.Busy or (FPending <> '') then Exit;
   SendText(AText);
 end;
 
@@ -1833,6 +1850,7 @@ begin
   if (AOption < 0) or (AOption > High(L)) then Exit;
   S := FDoc.Refs[L[AOption]].Title;
   if FDoc.Refs[L[AOption]].Detail <> '' then S := S + ' (' + FDoc.Refs[L[AOption]].Detail + ')';
+  StopDraw;
   if not PJChooseRef(FDoc, FDoc.Refs[L[AOption]].Id, AChange, Err) then begin FState.Note(Err); Exit; end;
   FRefId := '';
   Rebuild; View.ScrollToEnd;
@@ -1845,6 +1863,7 @@ procedure TPJChatPanel.RejectAll;
 var Err: string;
 begin
   if Length(OpenChoice) = 0 then Exit;
+  StopDraw;
   if not PJRejectChoice(FDoc, FDoc.Refs[OpenChoice[0]].Choice, Err) then begin FState.Note(Err); Exit; end;
   Rebuild; View.ScrollToEnd;
   if Assigned(OnChanged) then OnChanged(Self);
@@ -1858,7 +1877,71 @@ begin
   N := Length(OpenChoice);
   if AButton < N then Choose(AButton, '')
   else if AButton = N then EditRef(PJT('Parecido com o 1, mas') + ' ', True)
-  else RejectAll;
+  else if AButton = N + 1 then RejectAll
+  else DrawOptions;
+end;
+
+function TPJChatPanel.CanDraw(out ASpec: TPJAskSpec): Boolean;
+var Why: string;
+begin
+  Result := PJLoadAskSpec(ASpec, Why) and PJCanDraw(ASpec);
+end;
+
+procedure TPJChatPanel.DrawOptions;
+var L: TPJIntArray; W: TPJDrawWork; Spec: TPJAskSpec; I: Integer; S, Why: string;
+begin
+  L := OpenChoice;
+  if (Length(L) = 0) or (FReadOnlyReason <> '') or FAsker.Busy or FDraw.Busy or not CanDraw(Spec) then Exit;
+  ForceDirectories(PJDraftFolder);
+  S := FormatDateTime('yyyymmdd"-"hhnnsszzz', Now);
+  W := TPJDrawWork.Create(Spec);
+  SetLength(W.Prompts, Length(L)); SetLength(W.Ids, Length(L)); SetLength(W.Files, Length(L));
+  for I := 0 to High(L) do
+  begin
+    W.Prompts[I] := PJDrawPrompt(FDoc.Refs[L[I]].Title, FDoc.Refs[L[I]].Detail, FDoc.ObjectiveShort);
+    W.Ids[I] := FDoc.Refs[L[I]].Id;
+    W.Files[I] := PJDraftFolder + Format('desenho-%s-%d.png', [S, I + 1]);
+  end;
+  FDrawFailed := False;
+  if not FDraw.Start(W, Why) then begin FState.Note(Why); Exit; end;
+  FState.OnCancel := @DrawCancel;
+  FState.Waiting('Desenhando as opções');
+  Rebuild; View.ScrollToEnd;
+end;
+
+procedure TPJChatPanel.DrawDone(Sender: TObject; AOk: Boolean; const AAnswer, AReason: string; ATries: Integer);
+var W: TPJDrawWork; I: Integer; Err, Place: string;
+begin
+  W := FDraw.Work as TPJDrawWork; Err := '';
+  { o que ficou pronto serve, mesmo que o seguinte tenha falhado }
+  if W.Done > 0 then PJIllustrate(FDoc, ProjectFile, W.Ids, W.Files, W.Done, Err);
+  for I := 0 to High(W.Files) do DeleteFile(W.Files[I]);
+  FState.Clear;
+  if not AOk then
+  begin
+    if W.Kind = imgGemini then Place := PJProviderText(llmGemini) else Place := PJProviderText(llmOpenAI);
+    { com parte pronta, tentar de novo pagaria outra vez pelo que ja veio }
+    FDrawFailed := W.Done = 0;
+    if FDrawFailed then FState.Failed(PJClassifyAsk(AReason), Place, AReason, 'As opções continuam aqui, por escrito.', 0)
+    else FState.Note(PJT('Nem todos os desenhos ficaram prontos. As opções sem desenho valem pelo texto.'));
+  end
+  else if Err <> '' then FState.Note(Err);
+  Rebuild;
+  if View.IndexOfId('escolha') >= 0 then View.ScrollToItem(View.IndexOfId('escolha'));
+  if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.StopDraw;
+begin
+  if not FDraw.Busy then Exit;
+  FDraw.Cancel; FState.Clear;
+end;
+
+procedure TPJChatPanel.DrawCancel(Sender: TObject);
+begin
+  StopDraw;
+  FState.Note('Desenho cancelado. O que já foi pedido pode ser cobrado.');
+  Rebuild;
 end;
 
 { "2", "o segundo", "nenhum destes" ou "parecido com o 2, mas mais baixo".
@@ -1940,7 +2023,7 @@ begin
     if Id = 'galeria' then Mine := FDoc.Refs[I].State <> arsRejected
     else if Id = 'escolha' then begin Mine := False; for K in OpenChoice do Mine := Mine or (K = I); end
     else if Id = 'quebrada' then Mine := I = BrokenRef
-    else Mine := Id = 'f' + IntToStr(FDoc.Refs[I].Turn);
+    else Mine := (Id = 'f' + IntToStr(FDoc.Refs[I].Turn)) and not ((FDoc.Refs[I].Choice <> '') and (FDoc.Refs[I].State = arsShown));
     if not Mine then Continue;
     SetLength(L, Length(L) + 1);
     L[High(L)].FileName := PJRefFile(FDoc, ProjectFile, I);

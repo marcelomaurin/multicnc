@@ -1,6 +1,6 @@
 # MA05: imagens, exemplos e referências
 
-> Partes 1 a 3 entregues em 27/12/2026, falta a geração de desenho: [entrega](entregas/MA05/ENTREGA.md).
+> Entregue em 27/12/2026: [entrega](entregas/MA05/ENTREGA.md).
 
 **1. Contexto.** O usuário pediu que o analista **apresente imagens, exemplos e referências para validar** o que vai ser gerado. Nada disso existe ainda. O resultado entra na documentação (MA07) e nas fichas (MA09).
 
