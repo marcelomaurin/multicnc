@@ -147,7 +147,7 @@ var
   C: TCanvas;
   P, X0,X1,Y0,Y1,H,J,Idx: Integer;
   T: Double;
-  Caption, S0,S1, U: string;
+  PanelTitle, S0,S1, U: string;
 
   procedure DrawSeries(const R: TAIAxisResult; Series: Integer; Col: TColor);
   var X,Y,I,LastX: Integer; Time,V: Double;
@@ -183,14 +183,14 @@ begin
   for P := 0 to 2 do
   begin
     case P of
-      0: begin Caption := SuiteTr('Posicao'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real'); U := 'mm'; end;
-      1: begin Caption := SuiteTr('Velocidade'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real (media 20 ms)'); U := 'mm/s'; end;
-      else begin Caption := SuiteTr('Torque'); S0 := SuiteTr('Pedido'); S1 := SuiteTr('Disponivel'); U := 'N m'; end;
+      0: begin PanelTitle := SuiteTr('Posicao'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real'); U := 'mm'; end;
+      1: begin PanelTitle := SuiteTr('Velocidade'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real (media 20 ms)'); U := 'mm/s'; end;
+      else begin PanelTitle := SuiteTr('Torque'); S0 := SuiteTr('Pedido'); S1 := SuiteTr('Disponivel'); U := 'N m'; end;
     end;
     Y0 := P*H+40; Y1 := (P+1)*H-20;
     if Y1<=Y0 then Continue;
     C.Font.Color := clSuiteText; C.Brush.Style := bsClear;
-    C.TextOut(8,P*H+4,Caption+' ('+U+')');
+    C.TextOut(8,P*H+4,PanelTitle+' ('+U+')');
     if FPrevious.Valid then C.TextOut(X0+100,P*H+4,SuiteTr('Ensaio anterior (cinza)'));
     C.Pen.Color := clSuitePrimary; C.Line(X0,P*H+24,X0+20,P*H+24);
     C.TextOut(X0+24,P*H+17,S0);
