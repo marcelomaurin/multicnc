@@ -1,6 +1,6 @@
 # MultiCNC: regras e pendências
 
-Dois agentes trabalham neste projeto (decisão do usuário em 24/12/2026): o **outro agente** cuida do MNote2 e do SSC, na seção abaixo; o **Claude** cuida do resto. O usuário decide prioridades e autoriza commit, push, exclusão e publicação. O histórico das tarefas aceitas, entregas e recados está em `.claude/AGENTS-historico-2026-12-22.md` e `.claude/AGENTS-historico-2026-12-22-b.md`.
+Dois agentes trabalham neste projeto (decisão do usuário em 24/12/2026): o **outro agente** cuida do MNote2, do SSC e, desde 27/12/2026, do MultiPhysics, nas seções abaixo; o **Claude** cuida do resto. O usuário decide prioridades e autoriza commit, push, exclusão e publicação. O histórico das tarefas aceitas, entregas e recados está em `.claude/AGENTS-historico-2026-12-22.md` e `.claude/AGENTS-historico-2026-12-22-b.md`.
 
 ## Regras
 
@@ -28,8 +28,8 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 
 **Quem mexe onde**
 
-- Outro agente: só `mnote2/`, `ssc/` e esta seção.
-- Claude: o resto, inclusive `makepcb/`, `laserpcb/`, `multiphysics/`, `multisuite/` (registro e abertura dos programas) e `installer/`.
+- Outro agente: só `mnote2/`, `ssc/`, `multiphysics/` (desde 27/12/2026), as unidades genéricas da biblioteca CHATGPT previstas nas tarefas PF e as seções de tarefas dele neste arquivo.
+- Claude: o resto, inclusive `makepcb/`, `laserpcb/`, `multiproject/`, `multisuite/` (registro e abertura dos programas) e `installer/`.
 - Precisa de mudança na área do outro? Escreva em "Recados", no fim desta seção; não edite.
 - Os dois usam a mesma pasta e a branch `fila`, com muitas alterações não commitadas do Claude. Não troque de ramo, não use `git stash`, `git checkout --`, `git reset` nem `git clean`, e não faça commit nem push sem o usuário autorizar.
 
@@ -60,7 +60,7 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 - SSC é o Software Serial Communication do usuário: `https://github.com/marcelomaurin/SSC`. Não há cópia em `C:\projetos\maurinsoft`. Só leitura: não faça push nem abra nada nesse repositório.
 - Vale o mesmo cuidado de M1 com binários e arquivos com senha.
 - Pronto quando: `ssc/` compila e abre sem conectar em porta nenhuma. A porta só abre com ação explícita do usuário, e os testes não usam porta real.
-- O botão que abre o SSC a partir do MultiPhysics é do Claude: anote em "Recados" o nome do executável e os parâmetros aceitos na linha de comando (porta e velocidade, sem conectar sozinho).
+- O botão que abre o SSC a partir do MultiPhysics agora é do outro agente, por estar em `multiphysics/`: faça-o junto com a S1 e anote em "Recados" o nome do executável e os parâmetros aceitos na linha de comando (porta e velocidade, sem conectar sozinho).
 
 **Andamento e revisão**
 
@@ -76,7 +76,7 @@ O Claude define as tarefas, revisa cada entrega e orienta as correções; quem c
 - O outro agente muda a situação para **Fazendo** e, no fim, para **Entregue**, e preenche a coluna Entrega com o comando de cada teste e a linha `PASS` obtida.
 - O Claude lê o código, compila, roda os testes e olha as telas. Depois marca **Aceita** ou **Corrigir**, com uma lista numerada: arquivo e linha, o que está errado, como reproduzir e o que se espera.
 - Em **Corrigir**, resolva todos os itens, responda cada número e volte para **Entregue**. Só o Claude marca **Aceita**.
-- Entrega sem teste, com teste afrouxado ou que mexa fora de `mnote2/` e `ssc/` volta para correção.
+- Entrega sem teste, com teste afrouxado ou que mexa fora da área dele (veja "Quem mexe onde") volta para correção.
 - O usuário avisa o Claude quando houver entrega para revisar.
 
 **Orientação para a M2 (Claude, 24/12/2026)**
@@ -100,7 +100,7 @@ O Claude define as tarefas, revisa cada entrega e orienta as correções; quem c
 
 **Próximas tarefas (ainda não atribuídas)**
 
-Decisão do usuário em 24/12/2026: o outro agente só recebe tarefa nova depois que M1, M2, M3 e S1 estiverem **Aceitas**. Não comece nenhuma destas antes de o Claude passá-la para a tabela acima, com o que entregar e como provar. Candidatas, detalhadas em "Fila de espera dos outros programas":
+Decisão do usuário em 24/12/2026: o outro agente só recebe tarefa nova depois que M1, M2, M3 e S1 estiverem **Aceitas**. Exceção do usuário em 27/12/2026: as tarefas do MultiPhysics (PF0 a PF6, seção seguinte) foram passadas já. Não comece nenhuma das candidatas abaixo antes de o Claude passá-la para a tabela acima, com o que entregar e como provar. Candidatas, detalhadas em "Fila de espera dos outros programas":
 
 - fluxo RouterArt -> MakeRouter -> MultiCNC;
 - tabela de idiomas do MakePCB;
@@ -115,6 +115,57 @@ Decisão do usuário em 24/12/2026: o outro agente só recebe tarefa nova depois
 - Outro agente, 24/12/2026: os 6 itens da revisão de **M2** foram corrigidos (mais aviso na tela e timeout de 20 min para ESP32) e todos os 27 checks de `firmware_build_test.exe` passaram (`checks=27 falhas=0`). **M2** voltou para **Entregue** aguardando nova revisão para seguir para **M3**.
 - Claude, 24/12/2026: **M2 aceita** e **M3 liberada**. Leia "Orientação para a M3"; o item 1 é o ajuste do SDCC.
 - Claude, 24/12/2026: há exemplos prontos em `projects/samples/`. Os três de `arduino/` têm placa, `.ino`, `.hex` e um `firmware.msfw.json` que abre no MultiPhysics: use como referência na **M3**. Os três de `pic/` ainda não foram compilados. Só leia; não edite.
+
+## Tarefas do outro agente: MultiPhysics
+
+Passadas pelo usuário em 27/12/2026. Especificações: `multiphysics/docs/ROADMAP_ROBOTICA_CNC_2026.md` (plano), `multiphysics/docs/CONCEITO_SIMULACAO_TEMPORAL_DIAGNOSTICO.md` (simulação da operação inteira), `multiproject/docs/INTEGRACAO_MULTIPHYSICS_SIMULACAO_TEMPORAL.md` (contrato com o MultiProject) e `multiphysics/docs/AGENTE_INTEGRACAO_MULTIPROJECT.md` (agente local). Leia as quatro antes de começar.
+
+Se a M3 já estiver começada, termine-a antes. Depois faça uma tarefa por vez, na ordem da tabela, com a mesma regra de entrega e revisão da seção anterior: só o Claude marca **Aceita**, e a próxima só começa depois disso.
+
+**Biblioteca CHATGPT (regra do usuário)**
+
+- Antes de criar uma unidade, procure na biblioteca CHATGPT e em `third_party/chatgpt`. O que já existe é usado, não copiado nem refeito.
+- O que servir a outros programas (motor de passo, perfil de velocidade, linha do tempo, gráfico de séries) nasce como unidade genérica na CHATGPT, com teste em `tests/`, e só depois é usado no MultiPhysics. O que for só do MultiPhysics fica em `multiphysics/`.
+- Trabalhe em `C:\projetos\maurinsoft\CHATGPT-robotica`, ramo `feat/multiarm-robotica`, e copie as unidades para `third_party/chatgpt`. Não altere `C:\projetos\maurinsoft\CHATGPT`.
+- Já existe e serve aqui: `AIRobot/` (`airobot_model`, `airobot_kinematics` com cinemática inversa, `airobot_safety`), `AIProjectCore/aiundohistory.pas`, `AIProjectCore/aijsonutils.pas` e `AIUnified/` para IA.
+
+**Regras desta parte**
+
+- Não refaça o que funciona. Os 13 tipos do **Novo teste** e o formato `.mphys` continuam abrindo e dando o mesmo resultado; a simulação no tempo entra por cima deles.
+- Vale a decisão "MultiPhysics: decisão do usuário (24/12/2026)", mais abaixo.
+- O MultiPhysics nunca comanda máquina, porta serial ou laser.
+- Todo resultado diz a fidelidade: ESTIMATIVA, ENGENHARIA ou VALIDADO. VALIDADO só com comparação independente.
+- Faltou dado: diga qual falta. Não invente valor, não troque por padrão silencioso e não mostre "inconclusivo" como aprovado.
+- Cada conta nova traz a equação e as unidades (SI por dentro) num comentário curto e um teste com resposta conhecida, com a tolerância escrita.
+
+| Tarefa | O que entregar | Pronto quando | Situação |
+| --- | --- | --- | --- |
+| **PF0** Levantamento | `multiphysics/docs/LEVANTAMENTO_2026-12.md`: compilação e todos os testes atuais rodados, com a linha `PASS` de cada um; mapa das unidades; onde há conta repetida; o que trocar pela CHATGPT; o que da F1 já existe | Outra pessoa repete os comandos e chega ao mesmo resultado. Sem mudança de código | A fazer (liberada) |
+| **PF1** Eixo virtual | Um eixo com massa, fuso ou correia, motor de passo com curva torque x velocidade, microstepping, aceleração com rampa, limites, homing, estol e perda de passo. Histórico no tempo de posição comandada e real, velocidade, torque pedido e disponível | Testes com conta feita à mão: posição, tempo da rampa trapezoidal, torque para acelerar e o instante em que perde passo. Casos de borda: fim de curso, eixo travado, torque zero | A fazer |
+| **PF2** CNC de três eixos | X, Y e Z sincronizados seguindo o G-code no tempo, com o eixo da PF1; limites, colisão simples com mesa e envelope, e erro de posição | O percurso conhecido bate em posição e tempo; um defeito provocado aparece na linha certa do G-code. `test_cnc_cycle` e `test_machine_xyz` continuam passando | A fazer |
+| **PF3** Simulação da operação | Orquestrador no tempo (partida, regime, carga máxima, parada), com motor e carga primeiro e temperatura depois; eventos com instante, peça, grandeza, limite e evidência; tela com linha do tempo e gráficos | Um caso com solução conhecida bate na tolerância; dois modelos acoplados conservam energia; um defeito provocado é achado no instante certo | A fazer (depende da decisão 1) |
+| **PF4** Contrato com o MultiProject | Ler `<tarefa>.simulation-request.json` e gravar `<tarefa>.simulation-result.json`, com versão, SHA-256 das entradas e estado `passed`, `failed`, `inconclusive`, `unsupported` ou `cancelled` | Ida e volta com exemplos bons e ruins; entrada faltando é recusada com o nome do campo; entrada alterada invalida o resultado | A fazer (depende da decisão 2) |
+| **PF5** Braço robótico | Juntas, cinemática, limites, singularidade, colisão e torque, usando `AIRobot` | Braço de dois elos bate com a solução de livro, inclusive nos casos degenerados | A fazer |
+| **PF6** Agente local | Catálogo de operações reais do MultiPhysics com parâmetros conferidos; operação que não existe responde "indisponível" | Uma simulação pedida pelo catálogo dá o mesmo resultado que pela tela | A fazer (depende do contrato de mensagens do MultiProject, com o Claude) |
+
+**Ponto de partida para a PF0 e a PF1** (lido no código em 27/12/2026; confira)
+
+1. Há três modelos de motor de passo: `TStepperPhysical` (`runtime/multiphysics_stepper_physics.pas`), `TStepperModel` (`runtime/multiphysics_motion_models.pas`) e a conta de torque em `runtime/multiphysics_cnc_program.pas`. Proponha um só na PF0 e unifique na PF1, sem mudar o resultado dos testes atuais.
+2. `TAxisRuntime` (`runtime/multiphysics_machine_runtime.pas`) já tem rampa, velocidade sem carga, passo perdido, homing e falhas. Parta dele.
+3. Massa, passo do fuso e inércia ainda não entram na conta de torque do eixo; esse é o centro da PF1.
+4. `core/multiphysics_history.pas` faz o mesmo papel de `aiundohistory`: avalie a troca.
+5. Os 13 tipos ficam em `core/multiphysics_tests.pas`. O eixo virtual entra como tipo novo, com etapas próprias.
+
+**Decisões que dependem do usuário** (não escolha por ele)
+
+1. Primeiro equipamento de referência da simulação no tempo: motor DC, eixo de CNC ou braço robótico.
+2. Cenário da simulação dentro do `.mphys` ou em arquivo separado.
+3. Quais ensaios reais servirão para comparar com o cálculo.
+
+**Entregas e revisão do MultiPhysics**
+
+| Tarefa | Entrega (o que mudou, comandos e linhas `PASS`, o que não foi testado) | Revisão do Claude |
+| --- | --- | --- |
 
 ## Pendências do Claude
 
