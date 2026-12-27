@@ -20,6 +20,15 @@
 | 5 | O S máximo do programa (padrão 1000) precisa ser igual ao `$30` da placa. Com 255 no programa e 1000 na placa, sai um quarto da potência | Conta: provada. Se é o caso dele: perguntar |
 | 6 | Não há nenhum teste da estimativa do LaserArt, nem dos casos que os comentários citam | Provado |
 
+### O cálculo é padrão, para qualquer máquina
+
+Decisão do usuário em 27/12/2026: "isso não deveria ser referência da minha máquina; o cálculo deveria ser referência padrão", aplicado às outras potências.
+
+- **O padrão já acerta sem ensaio**, para 5, 10, 20 ou 40 W. O ensaio da pessoa é um ajuste fino opcional, e nunca condição para a conta funcionar.
+- **As amostras reais conferem o cálculo padrão.** Tabela de amostras, com fonte: a do usuário (10 W, 60 mm/min, 7 passadas, spray, removeu só uma parte), a da J Tech (2,8 W, 100 mm/min, uma passada, tira a tinta preta) e as da faia com CO2. O teste falha se o cálculo contrariar qualquer uma.
+- **Levar de uma potência para outra não é regra de três no cobre.** Na madeira e na tinta, é: o dobro da potência permite o dobro da velocidade. No metal existe um limite: abaixo dele nada acontece, e acima a sobra é que conta. Exemplo com spray e cobre de 35 micrometros, a 60 mm/min: o limite fica entre 12 e 14 W. Com 10 W não sai em nenhuma quantidade de passadas; com 20 W sobra potência.
+- A absorção do spray (0,8 a 0,9) é o número menos seguro. Uma amostra que não terminou só diz "abaixo do limite"; uma que terminou fecha o valor. Cada amostra nova entra na tabela, e o padrão melhora para todos.
+
 ### A conta certa
 
 O usuário pediu em 27/12/2026: "é uma coisa de engenharia, tem que rever o cálculo". Duas condições, e valem as duas ao mesmo tempo:
