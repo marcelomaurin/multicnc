@@ -1,7 +1,7 @@
 # TAREFA: MultiAssembly — montagem eletromecânica com referência no SolidWorks
 
 - **Aberta em:** 14/10/2026.
-- **Estado:** requisitos e plano de desenvolvimento documentados; as novas funções estão pendentes de implementação.
+- **Estado:** histórico. O programa já faz boa parte do que está abaixo como pendente. **Andamento e tarefas atuais:** [tarefas/README.md](tarefas/README.md) (27/12/2026). Os requisitos deste arquivo continuam valendo.
 - **Solicitação:** usar o SolidWorks como referência funcional, preservar o layout dos outros projetos da MultiSuite e incluir elaboração de manual de montagem, listagem de peças e biblioteca de fixadores, rolamentos e motores DC/AC.
 - **Base conferida:** branch `fila`, commit [752877afe6d190d28840b627d04c31575ff0d580](https://github.com/marcelomaurin/multicnc/tree/752877afe6d190d28840b627d04c31575ff0d580).
 - **Visão:** [../README.md](../README.md).
