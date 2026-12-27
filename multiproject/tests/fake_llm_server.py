@@ -6,6 +6,7 @@ O nome do modelo escolhe o comportamento:
   simulado        a 1a resposta vem quebrada e a 2a certa (nova tentativa)
   bom, lentoN     resposta certa, na hora ou depois de N segundos
   ruim            sempre fora do contrato
+  inventa         o capitulo 'build' da documentacao traz um numero que nao existe
   erroNNN         recusa com o codigo HTTP NNN
   mudo            nunca responde (tempo esgotado)
 /v1/images/generations devolve um PNG; "recusada" ou "demorada" no texto da opcao mudam o comportamento.
@@ -30,7 +31,15 @@ def plano(objective_ref):
              "links": [{"from_ref": "a", "to_ref": "b", "type": "FS", "lag": "0h", "artifact": False}],
              "notes": "simulado"}
 
-def certa(prompt):
+def capitulo(prompt, modelo):
+    cap = re.search(r'"chapter":"([a-z_]+)"', prompt)[1]
+    if modelo == "inventa" and cap == "build":
+        return {"format": "MultiProject.AIChapter", "schema_version": 1, "chapter": cap, "paragraphs": ["Tem 777 mm de altura."]}
+    return {"format": "MultiProject.AIChapter", "schema_version": 1, "chapter": cap,
+            "paragraphs": ["Este texto liga e explica o que os registros dizem."]}
+
+def certa(prompt, modelo=""):
+    if "MultiProject.AIChapter" in prompt: return capitulo(prompt, modelo)
     if "MultiProject.AIAnalyst" in prompt:
         return {"format": "MultiProject.AIAnalyst", "schema_version": 1, "message": "Entendi. Qual a altura?",
                 "objective": None, "doubts": []}
@@ -89,7 +98,7 @@ class H(BaseHTTPRequestHandler):
         if modelo == "ruim": txt = "Nao sei responder nesse formato."
         elif modelo == "simulado" and vez == 1:
             txt = "Claro! ```json\n{\"format\":\"MultiProject.AIPlan\",\"schema_version\":1,\"tasks\":["
-        else: txt = "```json\n" + json.dumps(certa(prompt)) + "\n```"
+        else: txt = "```json\n" + json.dumps(certa(prompt, modelo)) + "\n```"
         self.envia(200, {"id": "x", "object": "chat.completion", "model": modelo,
                          "choices": [{"index": 0, "message": {"role": "assistant", "content": txt},
                                       "finish_reason": "stop"}]})

@@ -1,5 +1,7 @@
 # MA07: documentação completa do projeto
 
+> Entregue em 27/12/2026: [entrega](entregas/MA07/ENTREGA.md).
+
 **1. Contexto.** Fase Documentar. Com o levantamento fechado, sem dúvida nem contradição e com o escopo viável aceito, o analista escreve o documento do projeto, do jeito que ele vai ser feito. O aprovador (MA08) lê só isto. As fichas das tarefas (MA09) nascem daqui.
 
 **2. Finalidade.** Transformar a conversa em algo que uma pessoa de fora entende e pode aprovar. Se sair raso, o aprovador aprova o que não entendeu.

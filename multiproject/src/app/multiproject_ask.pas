@@ -93,6 +93,7 @@ type
     property Mode: TPJPanelMode read FMode;
     { detalhe tecnico, ja sem a chave }
     property Detail: string read FDetail;
+    property Fault: TPJAskFault read FFault;
     { False: o lugar continua reservado quando nao ha nada a dizer }
     property HideWhenIdle: Boolean read FHideWhenIdle write FHideWhenIdle;
   end;
@@ -138,6 +139,7 @@ function PJWaitText(AMs: Int64; const ABase: string; ARetrying: Boolean): string
 function PJCheckAnalyst(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckFeasibility(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckCongruence(const AText, AContext: string; out Reason: string): Boolean;
+function PJCheckChapter(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckPlan(const AText, AContext: string; out Reason: string): Boolean;
 function PJCheckAdvice(const AText, AContext: string; out Reason: string): Boolean;
 
@@ -145,7 +147,7 @@ implementation
 
 uses
   FileUtil, multiproject_document, multiproject_json, multiproject_ai_contract, multiproject_ai_assist,
-  multiproject_analyst, multiproject_feasibility, multiproject_conflicts;
+  multiproject_analyst, multiproject_feasibility, multiproject_conflicts, multiproject_projectdoc, multiproject_types;
 
 const
   APP_CONFIG = 'MultiProject';
@@ -287,6 +289,12 @@ function PJCheckCongruence(const AText, AContext: string; out Reason: string): B
 var L: TPJSuspicions;
 begin
   Result := PJParseCongruence(AText, L, Reason, AContext);
+end;
+
+function PJCheckChapter(const AText, AContext: string; out Reason: string): Boolean;
+var L: TPJStrings;
+begin
+  Result := PJParseChapter(AText, L, Reason, AContext);
 end;
 
 function PJCheckPlan(const AText, AContext: string; out Reason: string): Boolean;

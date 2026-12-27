@@ -61,8 +61,9 @@ function PJPhase(P: TPJProject): TPJPhase;
 var Total, Open: Integer;
 begin
   if not PJUnderstood(P) then Exit(phUnderstand);
+  if P.DocumentLock <> '' then Exit(phDocument);
   Open := OpenTasks(P, Total);
-  if Total = 0 then Exit(phDocument);
+  if Total = 0 then Exit(phProduce);
   if (Open = 0) and (P.DecisionLock = '') then Exit(phReady);
   Result := phProduce;
 end;
@@ -80,16 +81,21 @@ begin
     phUnderstand:
       if Result.State = psDone then Result.Hint := PJT('O escopo foi avaliado e aceito.')
       else Result.Hint := PJT('Falta fechar o que o projeto precisa fazer e aceitar o escopo.');
-    phDocument, phApprove:
-      if Result.State <> psCurrent then
+    phDocument:
+      if Result.State = psFuture then Result.Hint := PJT('Só começa com o projeto entendido.')
+      else if Result.State = psCurrent then Result.Hint := P.DocumentLock
+      { projeto que ja produzia antes de existir a documentacao }
+      else if P.Docs.Count = 0 then begin Result.State := psMissing; Result.Hint := PJT('Este projeto começou sem documentação.'); end
+      else Result.Hint := Format(PJT('Versão %d confirmada por %s.'), [P.Docs[P.Docs.Last].Number, P.Docs[P.Docs.Last].ConfirmedBy]);
+    phApprove:
       begin
         { ainda nao existe no programa: nunca aparece como feita }
         if Result.State = psDone then Result.State := psMissing;
         Result.Hint := PJT('Esta fase ainda não existe nesta versão.');
-      end
-      else Result.Hint := PJT('O projeto está entendido. Falta criar as tarefas.');
+      end;
     phProduce:
-      if Result.State = psFuture then Result.Hint := PJT('Só começa com o projeto entendido e as tarefas criadas.')
+      if Result.State = psFuture then Result.Hint := PJT('Só começa com a documentação confirmada.')
+      else if Total = 0 then Result.Hint := PJT('O projeto está documentado. Falta criar as tarefas.')
       else if (Result.State = psCurrent) and (P.DecisionLock <> '') then
       begin Result.State := psWaiting; Result.Hint := P.DecisionLock; end
       else Result.Hint := Format(PJT('%d de %d tarefas concluídas.'), [Total - Open, Total]);

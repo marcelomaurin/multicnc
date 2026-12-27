@@ -20,7 +20,7 @@ uses
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, aidecisionlog, aireferencelog, multiproject_refs, aichattranscript, aisurvey, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
-  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
+  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aifeasibilitylog, aidocversions, multiproject_docpanel, multiproject_projectdoc, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -29,9 +29,9 @@ const
     'PostgreSQL: %s', 'MultiProject (*.mproj)|*.mproj', 'CNC Router', 'Laser', '•  rev. %s  •  %s',
     '- %s [local]', '[local]', 'Total %s');
   { a palavra e a mesma nos dois idiomas; o espanhol fica no limite abaixo }
-  SAME_WORDS: array[0..12] of string = ('en=Manual', 'en=Material', 'de=Material', 'de=Autor',
+  SAME_WORDS: array[0..16] of string = ('en=Manual', 'en=Material', 'de=Material', 'de=Autor',
     'it=Tipo', 'it=Nome', 'it=E-mail', 'it=IA', 'it=IA %s', 'it=--- IA (%s) ---', 'it=&IA',
-    'it=Analista', 'fr=IA');
+    'it=Analista', 'fr=IA', 'it=Requisito', 'it=Motivo', 'it=Data', 'de=Version');
   SAME_WORDS_FR: array[0..3] of string = ('fr=IA %s', 'fr=--- IA (%s) ---', 'fr=&IA', 'fr=ou');
   ES_SAME_MAX = 100;      { palavras espanholas iguais as portuguesas (Estado, Recursos, Aplicar...) }
 
@@ -43,7 +43,9 @@ type
     Name: string;
     Seen: Boolean;
     Step: Integer;
+    Saved: string;
     function Reply(const AText: string; out AReply: TPJAnalystReply; out AReason: string): Boolean;
+    function SaveAs(var AFile: string): Boolean;
     procedure Tick(Sender: TObject);
   end;
 
@@ -60,6 +62,11 @@ var
   UserText, PtTexts: TStringList;
   Peek: TPeek;
   LangName: string;
+
+function TPeek.SaveAs(var AFile: string): Boolean;
+begin
+  AFile := GetTempDir(False) + ExtractFileName(AFile); Saved := AFile; Result := True;
+end;
 
 procedure TFailFast.OnException(Sender: TObject; E: Exception);
 begin
@@ -554,6 +561,58 @@ end;
 
 procedure PrepareProject; forward;
 
+{ MA07: cartoes, folha, coluna da direita e versoes }
+procedure ScanDocument;
+var C: TPJChatPanel; D: TPJDocPanel; I: Integer; Why: string; Op: TAIFeasibilityOpinion; R: TAIReference;
+
+  procedure Card(const What: string);
+  var I, J: Integer; X: TAIChatItem;
+  begin
+    C.Rebuild; I := C.View.IndexOfId(What); Check(I >= 0, LangName + ' cartao ' + What);
+    if I < 0 then Exit;
+    X := C.View.Item(I);
+    CheckText(What, X.Title); CheckText(What, X.Text); CheckText(What, X.Detail);
+    for J := 0 to High(X.Buttons) do CheckText(What, X.Buttons[J]);
+  end;
+  procedure Sheet(const What: string);
+  var I: Integer;
+  begin
+    F.RefreshAll; Pump;
+    for I := 0 to D.View.PieceCount - 1 do CheckText('folha ' + What, D.View.PieceText(I));
+    CheckText('folha ' + What, D.View.TalkText); CheckText('folha ' + What, D.View.OriginText);
+    CheckText('coluna ' + What, D.Side.StateText); CheckText('coluna ' + What, D.Side.BodyText); CheckText('coluna ' + What, D.Side.NoteText);
+    CheckText('coluna ' + What, D.Side.ChecksText); CheckText('coluna ' + What, D.Side.HistoryText);
+    CheckText('fase', F.StepBar.Step(1).Hint); CheckText('fase', F.StepBar.Step(3).Hint); CheckText('bloqueio', F.Doc.DecisionLock);
+    ScanControl('documento ' + What, F);
+    if SuiteCurrentLang in [slDeDE, slRuRU, slZhCN, slArSA] then Shot(LangName + '_documento_' + What);
+  end;
+  procedure Accept;
+  begin
+    Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := '~'; Op.Limits := '~'; Op.AssessedBy := '~'; Op.AcceptedBy := '~';
+    F.Doc.AddFeasibility(Op, Why);
+  end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowChat; C := F.Chat; D := F.DocPanel; F.Doc.Name := '~'; F.Doc.Author := '~';
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, '~', '', '~', -1, Now, Why);
+  F.Doc.Survey.SetItem('load', assEstimated, '~', '~', '', -1, Now, Why); F.Doc.Survey.SetItem('power', assNotApplicable, '', '~', '~', -1, Now, Why);
+  F.Doc.Survey.AddRequirement('~', '', 'sizes', Now); F.Doc.Survey.AddRequirement('~', '~', 'load', Now);
+  R := AIReference(arkIdea, arfPerson, '~'); F.Doc.Refs.Add(R, Now, Why); F.Doc.Refs.Decide('RF-01', arsConfirmed, '', Now, Why);
+  R := AIReference(arkIdea, arfPerson, '~'); F.Doc.Refs.Add(R, Now, Why); F.Doc.Refs.Decide('RF-02', arsRejected, '~', Now, Why);
+  Check(PJConfirmUnderstanding(F.Doc, Why), LangName + ' entendimento: ' + Why); Accept;
+  Card('documentar');
+  C.View.PressButton(C.View.IndexOfId('documentar'), 0); Sheet('rascunho');
+  D.View.SetNote('build', PJT('Não consegui escrever o texto deste capítulo. O que está nos registros continua aqui.'), PJT('Tentar este de novo')); CheckText('aviso', D.View.NoteText('build'));
+  Card('documento');
+  D.Confirm; CheckText('estado', F.StatusText); Sheet('confirmada');
+  F.Doc.Survey.SetItem('sizes', assAnswered, '~~', '', '~', -1, Now, Why); PJConfirmUnderstanding(F.Doc, Why); if F.Doc.FeasibilityLock <> '' then Accept;
+  Sheet('desatualizada'); Card('documentar');
+  D.Side.Button(daWrite).Click; D.Compare; Sheet('comparar'); D.Compare;
+  F.OnDocSaveAs := @Peek.SaveAs; D.SaveWord; F.OnDocSaveAs := nil; Sheet('salvo'); DeleteFile(Peek.Saved);
+  C.Quote('~'); CheckText('citar', C.Input.Text); C.Input.Text := '';
+  D.ReadOnly := True; Sheet('leitura'); D.ReadOnly := False;
+end;
+
 { a conversa: saudacao, falta de IA, falas, propostas, espera, falha, so leitura; e as fases }
 procedure ScanChat;
 var C: TPJChatPanel; I: Integer; Side: Boolean; R: TPJAnalystReply; Why: string; Dr: TPJFeasibilityDraft; Opt: TAIDecisionOptions;
@@ -671,6 +730,7 @@ begin
   C.ReadOnlyReason := '';
   CheckText('permissao', PJT('Posso enviar esta conversa?') + PJT('Agora não') +
     Format(PJT('As mensagens, o objetivo e as dúvidas deste projeto vão para o provedor %s / %s. Nenhum arquivo será enviado.'), ['~', '~']));
+  ScanDocument;
   Why := '';
   PrepareProject;
   Check(F.Doc.Count = 17, LangName + ' o exemplo voltou' + Why);

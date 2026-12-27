@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -155,6 +155,8 @@ type
     OnReply: TPJChatReply;
     OnChanged: TNotifyEvent;        // o projeto mudou pela conversa
     OnConfigure: TNotifyEvent;
+    OnWriteDoc: procedure(AAI: Boolean) of object;
+    OnReadDoc: TNotifyEvent;
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject; AAsker: TPJAsker);
     destructor Destroy; override;
     { poe a imagem no campo, para ir com a proxima mensagem }
@@ -181,6 +183,10 @@ type
     procedure ShowUnderstanding;
     { leva ao cartao que resolve o que esta parando o projeto }
     procedure GoToLock;
+    { trecho da documentacao no campo, para falar sobre ele }
+    procedure Quote(const AText: string);
+    { de onde veio: assunto, RQ-01, RF-01 ou D-0001 }
+    procedure ShowOrigin(const ARef: string);
     { responder uma duvida no proprio campo }
     procedure AnswerDoubt(const AId: string);
     { escrever uma duvida nova, ligada ou nao a uma tarefa }
@@ -904,6 +910,33 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     Add(M);
   end;
 
+  { a vez da documentacao: escrever, ler ou escrever de novo }
+  procedure AddDocument;
+  begin
+    if (FDoc.DocumentLock = '') or (PJDocBlocked(FDoc) <> '') or (FDoc.DecisionLock <> FDoc.DocumentLock) or (FState.Mode = pmWaiting) then Exit;
+    if FDoc.DocCurrent then
+    begin
+      M := AIChatItem(cikCard, 'documento', PJT('Leia do começo ao fim. O que não estiver como você quer, clique no trecho e fale comigo.'));
+      M.Title := Format(PJT('A versão %d da documentação está pronta para ler.'), [FDoc.Docs[FDoc.Docs.Last].Number]);
+      M.Buttons := [PJT('Ler e confirmar')];
+    end
+    else
+    begin
+      M := AIChatItem(cikCard, 'documentar', PJT('São 12 capítulos: o que é, como funciona, requisitos, medidas, referências, construção, prazo e custo, o que fica de fora, riscos, viabilidade, decisões e como saber que ficou pronto. Pode ir lendo os que ficarem prontos.'));
+      if FDoc.Docs.Count = 0 then M.Title := PJT('Está tudo decidido. Posso escrever a documentação?')
+      else begin M.Title := FDoc.DocumentLock; M.Text := PJT('Os capítulos que não mudaram continuam como estão.'); end;
+      if FReadOnlyReason = '' then
+        if PJLoadAskSpec(Spec, S) then
+        begin
+          M.Buttons := [PJT('Escrever com a IA'), PJT('Escrever sem a IA')];
+          M.Detail := Format(PJT('Com a IA, tudo o que está registrado no projeto vai para %s, para ela escrever os textos. Nenhum arquivo é enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
+        end
+        else M.Buttons := [PJT('Escrever sem a IA')];
+    end;
+    M.Accent := clSuiteWarning; M.MainButton := True;
+    Add(M);
+  end;
+
   procedure AddWaiting(N: Integer);
   var K: Integer;
   begin
@@ -1002,7 +1035,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; AddFeasibility; AddDocument; end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1377,6 +1410,8 @@ begin
         RecordOpinion(afvUnviable, FDraft4.Opinion.Reasons);
         SendText(Format(PJT('Vamos com esta alternativa: %s'), [S]));
       end;
+    'documentar': if Assigned(OnWriteDoc) then OnWriteDoc(S = PJT('Escrever com a IA'));
+    'documento': if Assigned(OnReadDoc) then OnReadDoc(Self);
     'assunto':
       begin
         I := FDoc.Survey.IndexOf(FTopic);
@@ -1551,12 +1586,46 @@ begin
 end;
 
 procedure TPJChatPanel.GoToLock;
+{ constante com tipo: num "for in" direto sobre a lista, o FPC 3.2.2 corta os
+  textos no tamanho do primeiro }
+const CARDS: array[0..6] of string = ('duvida', 'conflito', 'entendimento', 'parecer', 'avaliar', 'documento', 'documentar');
 var Id: string;
 begin
   Rebuild;
-  for Id in ['duvida', 'conflito', 'entendimento', 'parecer', 'avaliar'] do
+  for Id in CARDS do
     if View.IndexOfId(Id) >= 0 then begin View.ScrollToItem(View.IndexOfId(Id)); if View.CanFocus then View.SetFocus; Exit; end;
   if FDoc.Survey.FirstOpen >= 0 then ShowTopic(FDoc.Survey[FDoc.Survey.FirstOpen].Id);
+end;
+
+procedure TPJChatPanel.Quote(const AText: string);
+var S: string;
+begin
+  if FReadOnlyReason <> '' then Exit;
+  if FEditing <> '' then CancelEdit;
+  S := StringReplace(Trim(AText), LineEnding, ' ', [rfReplaceAll]);
+  if UTF8Length(S) > 300 then S := UTF8Copy(S, 1, 300) + '…';
+  Input.Text := Format(PJT('Sobre este trecho da documentação: "%s"'), [S]) + LineEnding + Input.Text;
+  Input.SelStart := UTF8Length(Input.Text);
+  Rebuild; FocusInput;
+end;
+
+procedure TPJChatPanel.ShowOrigin(const ARef: string);
+var K: Integer;
+begin
+  K := FDoc.Survey.IndexOfReq(ARef);
+  if K >= 0 then begin ShowOrigin(FDoc.Survey.Requirements[K].Item); Exit; end;
+  if FDoc.Decisions.IndexOf(ARef) >= 0 then begin ShowDoubt(ARef); Exit; end;
+  if FDoc.Refs.IndexOf(ARef) >= 0 then
+  begin
+    FShown := Max(FShown, FDoc.Conversation.Count - FDoc.Refs[FDoc.Refs.IndexOf(ARef)].Turn + 5);
+    Rebuild;
+    if View.IndexOfId('refd-' + FDoc.Refs[FDoc.Refs.IndexOf(ARef)].Id) >= 0 then View.ScrollToItem(View.IndexOfId('refd-' + FDoc.Refs[FDoc.Refs.IndexOf(ARef)].Id));
+    Exit;
+  end;
+  if FDoc.Survey.IndexOf(ARef) < 0 then Exit;
+  { escrito a mao, sem fala: o cartao do assunto mostra a resposta }
+  if (PJFindQuote(FDoc, FDoc.Survey[FDoc.Survey.IndexOf(ARef)].Quote) < 0) and (FDoc.Survey[FDoc.Survey.IndexOf(ARef)].Turn < 0) then ShowTopic(ARef)
+  else ShowSource(ARef);
 end;
 
 procedure TPJChatPanel.ShowTopic(const AItem: string);

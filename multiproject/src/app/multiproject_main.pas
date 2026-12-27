@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -126,6 +126,13 @@ type
     procedure DropAsk;
     procedure BuildRight;
     procedure PlaceChat;
+    procedure DocWrite(AAI: Boolean);
+    procedure DocRead(Sender: TObject);
+    procedure DocRetry(Sender: TObject);
+    procedure DocTalk(Sender: TObject; const ARef: string);
+    procedure DocOrigin(Sender: TObject; const ARef: string);
+    procedure DocStatus(Sender: TObject; const ARef: string);
+    function DocSaveAs(var AFile: string): Boolean;
     procedure RefreshPhase;
     procedure RefreshLock;
     procedure TabClick(Sender: TObject);
@@ -256,11 +263,13 @@ type
   public
     { nil = pergunta na tela; o teste responde por aqui }
     OnConsent: TPJConsent;
+    OnDocSaveAs: TPJSaveAs;        // para teste
+    DocPanel: TPJDocPanel;
     Asker: TPJAsker;
     AskPanel: TPJAskPanel;
     { conversa: um painel so, no centro ou ao lado (so no assistido) }
     Chat: TPJChatPanel;
-    ChatPlace: (cpSide, cpCenter);
+    ChatPlace: (cpSide, cpCenter, cpDoc);
     ChatTab: Boolean;                         // ao lado: conversa ou propriedades
     ChatButton, TabChat, TabProps, TabWide: TSuiteButton;
     AIProjectButton: TSuiteButton;   // no manual, no lugar da Conversa: comeca um projeto assistido
@@ -353,6 +362,8 @@ type
     procedure ShowStep(N: Integer);
     { a conversa no centro, com o campo em foco }
     procedure ShowChat;
+    { a documentacao no centro }
+    procedure ShowDoc;
     procedure ShowView(V: Integer);
     procedure SelectTask(const AId: string);
     function SelectedTask: TPJTask;
@@ -623,6 +634,13 @@ begin
   Known.Visible := False; Known.Parent := RightPanel; Known.Align := alClient;
   Known.List.OnItem := @KnownItem; Known.OnUnderstanding := @KnownSee;
   Chat.OnProjectFile := @ArtifactProjectFile;
+  DocPanel := TPJDocPanel.CreateFor(Self, Doc, Asker);
+  DocPanel.Visible := False; DocPanel.Parent := WorkPanel; DocPanel.Align := alClient;
+  DocPanel.Side.Visible := False; DocPanel.Side.Parent := RightPanel; DocPanel.Side.Align := alClient;
+  DocPanel.OnProjectFile := @ArtifactProjectFile; DocPanel.OnChanged := @ChatChanged; DocPanel.OnSaveAs := @DocSaveAs;
+  DocPanel.OnTalk := @DocTalk; DocPanel.OnOrigin := @DocOrigin; DocPanel.OnStatus := @DocStatus;
+  DocPanel.Side.Ask.OnConfigure := @ConfigureAIClick; DocPanel.Side.Ask.OnRetry := @DocRetry;
+  Chat.OnWriteDoc := @DocWrite; Chat.OnReadDoc := @DocRead;
   AllowDropFiles := True; OnDropFiles := @FilesDropped;
   Chat.OnChanged := @ChatChanged; Chat.OnConfigure := @ConfigureAIClick;
   Gantt.RowHeight := PJPx(Gantt.RowHeight); Gantt.HeaderHeight := PJPx(Gantt.HeaderHeight);
@@ -1545,7 +1563,7 @@ begin
   FormResizeUI(nil);      { a largura da lateral vem antes de escolher os icones }
   FitButtons;
   AskPanel.Relabel;
-  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Relabel; Known.Rebuild; DocPanel.Relabel; RefreshPhase; end;
   AskBusy(nil);
   for I := 0 to PAGE_TASK do ReflowPage(I);
 end;
@@ -2009,7 +2027,7 @@ begin
       PAGE_TASK: LoadTaskPage;
     end;
     ReflowPage(CurrentStep);
-    if (Chat <> nil) and (Doc.Mode = pmAssisted) then Chat.Rebuild;
+    if (Chat <> nil) and (Doc.Mode = pmAssisted) then begin Chat.Rebuild; DocPanel.Rebuild; end;
     RefreshPhase;
   finally
     FUpdating := False;
@@ -2596,6 +2614,7 @@ var C: TWinControl; K: Integer;
   var L: TFPList; I: Integer;
   begin
     if Known.Visible then Exit(Known.List);
+    if DocPanel.Side.Visible then Exit(DocPanel.Side);
     Result := nil;
     L := TFPList.Create;
     try
@@ -2611,7 +2630,8 @@ var C: TWinControl; K: Integer;
   begin
     C := nil;
     case A of
-      0: if Chat.Visible and (Chat.Parent = WorkPanel) then C := Chat.Input
+      0: if DocPanel.Visible then C := DocPanel.View
+         else if Chat.Visible and (Chat.Parent = WorkPanel) then C := Chat.Input
          else case CurrentView of
            VIEW_NETWORK: C := Network;
            VIEW_BOARD: C := Board;
@@ -2730,7 +2750,7 @@ begin
       Button.ShowHint := Button.Hint <> '';
     end;
   for I := 0 to High(FAIItems) do FAIItems[I].Enabled := not Wait;
-  if Chat <> nil then begin Chat.Rebuild; RefreshPhase; end;
+  if Chat <> nil then begin Chat.Rebuild; DocPanel.Rebuild; RefreshPhase; end;
   RefreshFeasibility;
 end;
 
@@ -2757,6 +2777,7 @@ begin
   if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
   Chat.ProjectOpened;
   Known.ProjectOpened;
+  DocPanel.ReadOnly := Chat.ReadOnlyReason <> ''; DocPanel.ProjectOpened;
   PlaceChat;
 end;
 
@@ -2797,37 +2818,96 @@ begin
   Chat.FocusInput;
 end;
 
+{ ---------------- a documentacao (MA07) ---------------- }
+
+procedure TMultiProjectForm.ShowDoc;
+begin
+  if Doc.Mode <> pmAssisted then Exit;
+  ChatPlace := cpDoc; ChatTab := False;
+  PlaceChat;
+  if DocPanel.View.CanFocus then DocPanel.View.SetFocus;
+end;
+
+procedure TMultiProjectForm.DocWrite(AAI: Boolean);
+begin
+  if DocPanel.Write(AAI) then ShowDoc;
+end;
+
+procedure TMultiProjectForm.DocRead(Sender: TObject);
+begin
+  ShowDoc;
+end;
+
+procedure TMultiProjectForm.DocRetry(Sender: TObject);
+begin
+  DocPanel.WriteTexts;
+end;
+
+{ a folha continua no centro; a conversa abre ao lado }
+procedure TMultiProjectForm.DocTalk(Sender: TObject; const ARef: string);
+begin
+  ChatTab := True; PlaceChat;
+  Chat.Quote(ARef);
+end;
+
+procedure TMultiProjectForm.DocOrigin(Sender: TObject; const ARef: string);
+begin
+  ChatTab := True; PlaceChat;
+  Chat.ShowOrigin(ARef);
+end;
+
+procedure TMultiProjectForm.DocStatus(Sender: TObject; const ARef: string);
+begin
+  SetStatus(ARef);
+end;
+
+function TMultiProjectForm.DocSaveAs(var AFile: string): Boolean;
+var D: TSaveDialog;
+begin
+  if Assigned(OnDocSaveAs) then Exit(OnDocSaveAs(AFile));
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := PJT('Documento do Word (*.docx)|*.docx'); D.DefaultExt := 'docx';
+    D.Options := D.Options + [ofOverwritePrompt];
+    if ArtifactProjectFile <> '' then D.InitialDir := ExtractFilePath(ArtifactProjectFile);
+    D.FileName := AFile;
+    Result := D.Execute;
+    if Result then AFile := D.FileName;
+  finally
+    D.Free;
+  end;
+end;
+
 procedure TMultiProjectForm.PlaceChat;
-var Assisted, Center: Boolean; I: Integer; Host: TWinControl;
+var Assisted, Center, Reading: Boolean; I: Integer; Host: TWinControl;
 begin
   if Chat = nil then Exit;
   Assisted := Doc.Mode = pmAssisted;
   Center := Assisted and (ChatPlace = cpCenter);
+  Reading := Assisted and (ChatPlace = cpDoc);
   StepBar.Visible := Assisted;
   if Assisted then StepBar.Top := Header.Height;
   if ChatButton.Visible <> Assisted then begin ChatButton.Visible := Assisted; AIProjectButton.Visible := not Assisted; LayoutSidebar; end;
   { o que muda de lugar e o painel inteiro: rolagem, rascunho e espera vao junto }
   if Center then Host := WorkPanel else Host := RightPanel;
   if Chat.Parent <> Host then begin Chat.Visible := False; Chat.Parent := Host; end;
-  BarPanel.Visible := not Center;
-  Gantt.Visible := not Center and (CurrentView = VIEW_GANTT);
-  Network.Visible := not Center and (CurrentView = VIEW_NETWORK);
-  Board.Visible := not Center and (CurrentView = VIEW_BOARD);
-  Team.Visible := not Center and (CurrentView = VIEW_TEAM);
+  BarPanel.Visible := not Center and not Reading;
+  Gantt.Visible := not Center and not Reading and (CurrentView = VIEW_GANTT);
+  Network.Visible := not Center and not Reading and (CurrentView = VIEW_NETWORK);
+  Board.Visible := not Center and not Reading and (CurrentView = VIEW_BOARD);
+  Team.Visible := not Center and not Reading and (CurrentView = VIEW_TEAM);
+  DocPanel.Visible := Reading; DocPanel.Side.Visible := Reading and not ChatTab;
+  if Reading then TabProps.Caption := PJT('Documentação') else TabProps.Caption := PJT('Propriedades');
   TabStrip.Visible := Assisted and not Center;
   Known.Visible := Center;
-  Pages.Visible := not Assisted or (not Center and not ChatTab);
+  Pages.Visible := not Assisted or (not Center and not Reading and not ChatTab);
   Chat.Visible := Center or (Assisted and ChatTab);
   RightSplitter.Visible := Assisted;
   if Assisted then RightSplitter.Left := RightPanel.Left - 1 else RightPanel.Width := PJPx(336);
   if ChatTab then begin TabChat.SetLook(sbsSolid, clSuitePrimary); TabProps.SetLook(sbsOutline, clSuitePrimary); end
   else begin TabChat.SetLook(sbsOutline, clSuitePrimary); TabProps.SetLook(sbsSolid, clSuitePrimary); end;
-  if Center then
-  begin
-    ChatButton.SetLook(sbsSolid, clSuitePrimary, sikSend);
-    for I := 0 to 6 do Nav[I].SetLook(sbsSoft, clSuitePrimary);
-  end
-  else ChatButton.SetLook(sbsSoft, clSuitePrimary, sikSend);
+  if Center or Reading then for I := 0 to 6 do Nav[I].SetLook(sbsSoft, clSuitePrimary);
+  if Center then ChatButton.SetLook(sbsSolid, clSuitePrimary, sikSend) else ChatButton.SetLook(sbsSoft, clSuitePrimary, sikSend);
   RefreshPhase;
 end;
 
@@ -2846,6 +2926,8 @@ end;
 
 procedure TMultiProjectForm.LockClick(Sender: TObject);
 begin
+  { so falta ler: abre a documentacao }
+  if (Doc.Docs.Count > 0) and Doc.DocCurrent and (Doc.DocumentLock <> '') and (Doc.DecisionLock = Doc.DocumentLock) then begin ShowDoc; Exit; end;
   if Doc.Decisions.OpenCount + Ord(Doc.Reviews.ActiveIndex < 0) = 0 then
   begin
     { a conferencia da revisao continua na etapa 6 }
@@ -2916,7 +2998,7 @@ begin
   if StepBar.Step(AStep).State in [assDone, assCurrent, assWaiting] then
     case TPJPhase(AStep) of
       phUnderstand: if StepBar.Step(AStep).State = assDone then ShowStep(0) else ShowChat;
-      phDocument: ShowStep(1);
+      phDocument: if Doc.Docs.Count > 0 then ShowDoc else begin ShowChat; Chat.GoToLock; end;
       phProduce: ShowStep(5);
       phReady: ShowStep(6);
     end

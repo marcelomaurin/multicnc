@@ -24,7 +24,7 @@ unit multiproject_document;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aitaskgraph,
+  Classes, SysUtils, Contnrs, fpjson, aiprojectduration, aiundohistory, aidecisionlog, aireviewcycle, aifeasibilitylog, aitextpack, aichattranscript, aisurvey, aireferencelog, aiconflictlog, aidocversions, aisha256, aitaskgraph,
   aiworkcalendar, aicpmscheduler, aitasktype, aicostmodel, multiproject_types, multiproject_lang, multiproject_survey;
 
 const
@@ -200,6 +200,7 @@ type
     Conversation: TAIChatTranscript; // conversa com o analista (idem)
     Survey: TAISurvey;             // o que ja sabemos e os requisitos (idem); ver multiproject_survey
     Conflicts: TAIConflictLog;     // o que nao combina (idem); ver multiproject_conflicts
+    Docs: TAIDocLog;               // documentacao do projeto, por versao (idem); ver multiproject_projectdoc
     Refs: TAIReferenceLog;         // imagens e referencias mostradas (idem); ver multiproject_refs
     Feasibility: TAIFeasibilityLog; // pareceres de viabilidade (idem)
     Reviews: TAIReviewLog;         // revisoes em cascata (idem); ver multiproject_review
@@ -334,6 +335,11 @@ type
     function SurveyLock: string;
     { contradicao aberta, com certeza ou confirmada pela pessoa }
     function ConflictLock: string;
+    { impressao dos registros de que a documentacao nasce }
+    function DocSource: string;
+    { a versao mais nova foi escrita com os registros de agora }
+    function DocCurrent: Boolean;
+    function DocumentLock: string;
     function AddFeasibility(const AOpinion: TAIFeasibilityOpinion; out Err: string): string;
     function AddDecision(const AQuestion, AOrigin, ATaskId: string; out Err: string): string;
     function ResolveDecision(const AId, AAnswer, AEvidence, AApprovedBy: string; out Err: string): Boolean;
@@ -468,6 +474,7 @@ begin
   Survey := TAISurvey.Create;
   Refs := TAIReferenceLog.Create;
   Conflicts := TAIConflictLog.Create;
+  Docs := TAIDocLog.Create;
   FHistory := TAIUndoHistory.Create(PJ_UNDO_LIMIT);
   Clear;
 end;
@@ -487,6 +494,7 @@ begin
   Survey.Free;
   Refs.Free;
   Conflicts.Free;
+  Docs.Free;
   Raw.Free;
   inherited Destroy;
 end;
@@ -522,6 +530,7 @@ begin
   Survey.Clear; PJDefineSurvey(Survey);
   Refs.Clear;
   Conflicts.Clear;
+  Docs.Clear;
   EnabledRules := ['A01','A02','A03','A04','A05','A06','A07'];
   CriticalSlack := 0;
   ResetCalendars;
@@ -2092,7 +2101,68 @@ begin
     if Result = '' then Result := ConflictLock;
     if Result = '' then Result := SurveyLock;
     if Result = '' then Result := FeasibilityLock;
+    if Result = '' then Result := DocumentLock;
   end;
+end;
+
+{ textos crus, sem data nem idioma: abrir em outro idioma nao envelhece a
+  documentacao }
+function TPJProject.DocSource: string;
+var S: string; I, K: Integer;
+
+  procedure Put(const A: array of string);
+  var T: string;
+  begin
+    for T in A do S := S + IntToStr(Length(T)) + ':' + T;
+    S := S + #10;
+  end;
+
+begin
+  S := '';
+  Put(['name', Name, ScopeText]);
+  for I := 0 to Survey.Count - 1 do
+    if Survey.Resolved(I) then Put(['item', Survey[I].Id, IntToStr(Ord(Survey[I].State)), Survey[I].Value, Survey[I].Basis]);
+  for I := 0 to Survey.RequirementCount - 1 do
+    if Survey.InForce(I) then Put(['req', Survey.Requirements[I].Id, Survey.Requirements[I].Text, Survey.Requirements[I].Check]);
+  Put(['answers', EvidenceText]);
+  for I := 0 to Refs.Count - 1 do
+    if Refs[I].State <> arsShown then
+      Put(['ref', Refs[I].Id, IntToStr(Ord(Refs[I].State)), Refs[I].Title, Refs[I].Note, Refs[I].Hash]);
+  for I := 0 to Conflicts.Count - 1 do
+    if Conflicts[I].State in [acsResolved, acsDismissed] then
+      Put(['conflict', Conflicts[I].Id, IntToStr(Ord(Conflicts[I].State)), Conflicts[I].Reason, Conflicts[I].Resolution]);
+  K := Feasibility.Current(ScopeText);
+  if K >= 0 then Put(['feasibility', Feasibility[K].Id, Feasibility[K].Reasons, Feasibility[K].Limits]);
+  { pessoa entra e sai do projeto sem mudar o que vai ser feito }
+  for I := 0 to ResourceCount - 1 do
+    if Resources[I].RType in [rtMachine, rtMaterial] then Put(['resource', Resources[I].Name]);
+  Result := AISha256Text(S);
+end;
+
+function TPJProject.DocCurrent: Boolean;
+begin
+  Result := (Docs.Last >= 0) and (Docs[Docs.Last].Source = DocSource);
+end;
+
+function TPJProject.DocumentLock: string;
+var I: Integer;
+begin
+  Result := '';
+  if Mode <> pmAssisted then Exit;
+  if Docs.Count = 0 then
+  begin
+    { projeto que ja produzia antes de existir a documentacao segue como estava }
+    for I := 0 to Count - 1 do if Tasks[I].State in [tsInProgress, tsReview, tsDone] then Exit;
+    Exit(PJT('Projeto assistido parado: falta a documentação do projeto. Peça na conversa.'));
+  end;
+  if not DocCurrent then
+  begin
+    I := Docs[Docs.Last].Number;
+    if Docs[Docs.Last].State = adsDraft then Exit(Format(PJT('O projeto mudou depois da versão %d da documentação. Falta escrever de novo.'), [I]));
+    Exit(Format(PJT('O projeto mudou depois da versão %d da documentação. Falta escrever a versão %d.'), [I, I + 1]));
+  end;
+  if Docs[Docs.Last].State = adsDraft then
+    Result := Format(PJT('Falta você ler e confirmar a versão %d da documentação.'), [Docs[Docs.Last].Number]);
 end;
 
 function TPJProject.ScopeText: string;

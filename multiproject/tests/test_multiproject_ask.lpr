@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility;
+  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -303,7 +303,7 @@ begin
   Check((TrimRight(F.Chat.Input.Text) = 'escrito na espera') and (F.Chat.View.IndexOfId('parecer') >= 0) and (F.Doc.Feasibility.Count = 0), 'o parecer espera a pessoa e nao apaga o que ela escreveu');
   Shot('viabilidade_pronta');
   F.Chat.View.PressButton(F.Chat.View.IndexOfId('parecer'), 0); Pump(50);
-  Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Feasibility[0].Reasons = 'Existe pronto') and (F.Doc.DecisionLock = ''), 'aceito pela pessoa');
+  Check((F.Doc.Feasibility.Count = 1) and (F.Doc.Feasibility[0].Reasons = 'Existe pronto') and (F.Doc.FeasibilityLock = ''), 'aceito pela pessoa');
 end;
 
 { a IA procura o que as contas nao veem: sozinha, uma vez, e so pergunta }
@@ -331,6 +331,54 @@ begin
   F.Chat.EditItem('sizes'); F.Chat.Input.Text := 'médio'; F.Chat.Send;
   Check(WaitIdle(9000), 'a falha termina'); Pump(200);
   Check(not F.Asker.Busy and (Pos('contas do programa', F.Chat.State.Text) > 0) and (F.Chat.View.IndexOfId('entendimento') >= 0), 'a falha nao trava nem repete: ' + F.Chat.State.Text);
+end;
+
+{ MA07: a IA escreve um capitulo por vez; o recusado nao para os outros }
+procedure TestProjectDoc;
+var I: Integer; Why: string; Op: TAIFeasibilityOpinion; D: TPJDocPanel;
+
+  function Chapter(const AId: string): string;
+  var C: TAIDocChapters;
+  begin
+    C := F.Doc.Docs[F.Doc.Docs.Last].Chapters;
+    Result := AIDocPlain([C[AIDocChapterIndex(C, AId)]]);
+  end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowChat; D := F.DocPanel; F.Doc.Author := 'Marcelo'; F.Doc.Name := 'Braço';
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'Alcance de 200 mm', '', 'x', -1, Now, Why);
+  Check(PJConfirmUnderstanding(F.Doc, Why), 'entendimento: ' + Why);
+  Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'Existe pronto'; Op.AssessedBy := 'IA'; Op.AcceptedBy := 'Marcelo'; F.Doc.AddFeasibility(Op, Why);
+  Use('inventa'); F.RefreshAll; F.Chat.Rebuild; Pump(50);
+  I := F.Chat.View.IndexOfId('documentar');
+  Check((I >= 0) and (Length(F.Chat.View.Item(I).Buttons) = 2) and (Pos('inventa', F.Chat.View.Item(I).Detail) > 0) and not F.Asker.Busy, 'com IA configurada, diz para onde vai antes de enviar');
+  if I < 0 then Exit;
+  F.Chat.View.PressButton(I, 0);
+  Check(D.IsVisible and D.Writing and (Pos('Escrevendo 1. O que é, 1 de 12', D.Progress) = 1) and (Length(F.Doc.Docs[0].Chapters) = 12), 'os 12 ja estao la enquanto ela escreve: ' + D.Progress);
+  for I := 1 to 400 do begin Pump(50); if not D.Writing then Break; end;
+  Check(not D.Writing and not F.Asker.Busy, 'terminou');
+  Check((Pos('liga e explica', Chapter('what')) > 0) and (Pos('liga e explica', Chapter('done')) > 0) and (Pos('777', Chapter('build')) = 0) and (Length(PJMissingProse(F.Doc)) = 1), 'o numero inventado recusa so o capitulo dele');
+  Check((Pos('Não consegui', D.View.NoteText('build')) > 0) and (F.Doc.DocumentLock <> '') and D.Side.Button(daConfirm).Visible, 'e o aviso fica nele: ' + D.View.NoteText('build'));
+  D.View.ScrollToChapter('build'); Pump(50); Shot('doc_recusado');
+  Use('bom'); D.View.PressNote('build');
+  for I := 1 to 200 do begin Pump(50); if not D.Writing then Break; end;
+  Check((Pos('liga e explica', Chapter('build')) > 0) and (D.View.NoteText('build') = '') and (Length(PJMissingProse(F.Doc)) = 0), 'tentar este de novo');
+  { rede: para, diz por que e guarda o que ha }
+  F.Doc.Survey.SetItem('cost', assAnswered, 'R$ 90', '', 'x', -1, Now, Why); F.Doc.Survey.SetItem('purpose', assAnswered, 'Pegar tampinhas', '', 'x', -1, Now, Why);
+  F.Doc.Survey.SetItem('sequence', assAnswered, 'Desce e pega', '', 'x', -1, Now, Why); PJConfirmUnderstanding(F.Doc, Why);
+  if F.Doc.FeasibilityLock <> '' then F.Doc.AddFeasibility(Op, Why);
+  Use('erro500'); D.Write(True);
+  for I := 1 to 200 do begin Pump(50); if not D.Writing then Break; end;
+  Check((D.Side.Ask.Mode = pmFailed) and (Length(PJMissingProse(F.Doc)) = 2) and (Pos('liga e explica', Chapter('build')) > 0), 'falha da IA para e diz; so os dois que mudaram esperam: ' + D.Side.Ask.Text);
+  Pump(50); Shot('doc_falha');
+  { pausar e continuar }
+  Use('lento2'); D.WriteTexts; Pump(100); Check(D.Writing and D.Side.Button(daPause).Visible, 'continua'); Shot('doc_escrevendo');
+  D.Side.Button(daPause).Click; Pump(50); Check(not D.Writing and not F.Asker.Busy and D.Side.Button(daTexts).Visible, 'pausar');
+  { mudou enquanto ela escrevia: a resposta se perde }
+  D.WriteTexts; Pump(100);
+  F.Doc.Survey.SetItem('cost', assAnswered, 'R$ 95', '', 'x', -1, Now, Why);
+  for I := 1 to 200 do begin Pump(50); if not D.Writing then Break; end;
+  Check((Length(PJMissingProse(F.Doc)) = 2) and not F.Asker.Busy, 'resposta de projeto que mudou nao entra');
 end;
 
 procedure TScript.Advice(Sender: TObject);
@@ -459,6 +507,7 @@ begin
   TestChat;
   TestFeasibility;
   TestCongruence;
+  TestProjectDoc;
   TestDialogs;
   TestDraw;
   TestLanguage;

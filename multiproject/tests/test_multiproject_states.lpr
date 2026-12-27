@@ -8,7 +8,7 @@ program test_multiproject_states;
 { cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
 uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, aicpmscheduler, multiproject_types, multiproject_document,
-  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, aisurvey, fpjson, multiproject_analyst;
+  multiproject_graph, multiproject_schedule, multiproject_states, multiproject_examples, multiproject_json, multiproject_rules, multiproject_ai_contract, multiproject_templates, multiproject_review, aireviewcycle, aifeasibilitylog, multiproject_feasibility, aitextpack, aisurvey, fpjson, multiproject_analyst, multiproject_projectdoc;
 
 var
   Passed, Failed: Integer;
@@ -87,6 +87,15 @@ begin
 end;
 
 { os testes de duvida e revisao partem de um escopo ja aceito }
+{ MA07: a producao tambem espera a documentacao confirmada }
+procedure Document(P: TPJProject);
+var Why: string;
+begin
+  Check(P.DocumentLock <> '', 'sem documentacao, para');
+  Why := PJWriteDoc(P);
+  Check((Why = '') and PJConfirmDoc(P, 'Marcelo', Why), 'documentacao: ' + Why);
+end;
+
 procedure FillSurvey(P: TPJProject);
 var Why: string; I: Integer;
 begin
@@ -301,10 +310,11 @@ begin
     { mudar o escopo permite avaliar de novo }
     P.ObjectiveScope := 'Motor didatico de bancada';
     Check(Pos('mudou', P.DecisionLock) > 0, 'escopo novo pede nova checagem');
-    Check((P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) = 'V-0002') and (P.DecisionLock = ''), 'viavel e aceito libera');
+    Check((P.AddFeasibility(Opinion(afvViable, '', 'Marcelo'), Why) = 'V-0002') and (P.FeasibilityLock = ''), 'viavel e aceito libera');
+    Document(P); Check(P.DecisionLock = '', 'viavel e documentado libera');
     Check(SetTaskState(P, 'T-0003', tsInProgress, Why), 'tarefa anda: ' + Why);
     P.Name := 'Outro nome';
-    Check(P.DecisionLock = '', 'mudar o nome nao derruba o parecer');
+    Check(P.FeasibilityLock = '', 'mudar o nome nao derruba o parecer');
     P.ObjectiveShort := P.ObjectiveShort + ' de 10 kW';
     Check(Pos('mudou', P.DecisionLock) > 0, 'mudar o objetivo depois derruba');
     { indeterminado + resposta = evidencia nova }
@@ -383,7 +393,8 @@ begin
     Check(P.ResolveDecision('D-0002', 'Sim', '', 'Marcelo', Why) and (P.DecisionLock <> ''), 'todas resolvidas pedem a revisao');
     while Length(PJReviewPending(P)) > 0 do
       if not PJReviewCheck(P, PJReviewPending(P)[0], ariNone, 'conferida', Why) then Break;
-    Check(PJReviewApprove(P, 'Marcelo', Why) and (P.DecisionLock = ''), 'revisao aprovada libera: ' + Why);
+    Check(PJReviewApprove(P, 'Marcelo', Why) and (P.DecisionLock = P.DocumentLock), 'revisao aprovada: ' + Why);
+    Document(P); Check(P.DecisionLock = '', 'revisao aprovada e documentado libera: ' + P.DecisionLock);
     Check(SetTaskState(P, 'T-0003', tsInProgress, Why), 'tarefa anda depois de liberar: ' + Why);
     while (P.Decisions.OpenCount = 0) and P.CanUndo do P.Undo;
     Check(Pos('D-0002', P.DecisionLock) > 0, 'desfazer a resposta trava de novo');

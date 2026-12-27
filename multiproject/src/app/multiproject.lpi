@@ -40,7 +40,7 @@
    <Filename Value="multiproject" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../core;../io;../view;../integration;../../../makepcb/src/core;../../../makepcb/src/route;../../../multicad/src/core;../../../multiassembly/src/core;../../../multicad/src/features;../../../multicad/src/kernel;../../../multicad/src/sketch;../../../multisuite/src/core;../../../src/shared;../../../src/core;../../../third_party/chatgpt/AIProjectCore;../../../third_party/chatgpt/AIProject;../../../third_party/chatgpt/AIFiles;../../../third_party/chatgpt/AIUnified;../../../third_party/chatgpt/AIImage;../../../../CHATGPT/pacote/AI Project Core;../../../../CHATGPT/pacote/AI Project;../../../../CHATGPT/pacote/AI Files;../../../../CHATGPT/pacote/AI" />
+   <OtherUnitFiles Value="../core;../io;../view;../integration;../../../makepcb/src/core;../../../makepcb/src/route;../../../multicad/src/core;../../../multiassembly/src/core;../../../multicad/src/features;../../../multicad/src/kernel;../../../multicad/src/sketch;../../../multisuite/src/core;../../../src/shared;../../../src/core;../../../third_party/chatgpt/AIProjectCore;../../../third_party/chatgpt/AIProject;../../../third_party/chatgpt/AIFiles;../../../third_party/chatgpt/AIUnified;../../../third_party/chatgpt/AIImage;../../../third_party/chatgpt/AIOutput;../../../../CHATGPT/pacote/AI Project Core;../../../../CHATGPT/pacote/AI Project;../../../../CHATGPT/pacote/AI Files;../../../../CHATGPT/pacote/AI" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

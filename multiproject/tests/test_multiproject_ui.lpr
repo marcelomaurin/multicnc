@@ -15,7 +15,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Process, FileUtil, Clipbrd,
   aireviewcycle, aiprojectduration, aitasktype, aicostmodel, aiganttview, ainetworkview, aiboardview, aistepbar, aichattranscript, aisurvey, aidecisionlog, aireferencelog, LCLType,
-  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
+  multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_chat, aichatview, aifeasibilitylog, aidocversions, aisha256, multiproject_projectdoc, multiproject_docpanel, multiproject_phase, multisuite_controls, multiproject_docstore, multiproject_refs, multiproject_taskctx, multiproject_json, fpjson;
 
 type
   { responde a pergunta Manual ou Assistido enquanto ela esta aberta }
@@ -50,6 +50,16 @@ begin
     Inc(Failed);
     Writeln('FALHOU: ', What);
   end;
+end;
+
+{ MA07: a producao tambem espera a documentacao confirmada }
+procedure Document;
+var Why: string;
+begin
+  Why := PJWriteDoc(F.Doc);
+  if Why = '' then PJConfirmDoc(F.Doc, 'Marcelo', Why);
+  if Why <> '' then Writeln('documentacao: ', Why);
+  F.RefreshAll;
 end;
 
 procedure Pump;
@@ -899,12 +909,12 @@ begin
   F.Doc.ObjectiveScope := 'Carga menor'; F.Chat.Rebuild;
   N := F.Doc.Feasibility.Count;
   Press('parecer', 0);
-  Check((F.Doc.Feasibility.Count = N + 1) and (F.Doc.DecisionLock = '') and not F.LockButton.Visible, 'aceitar libera: ' + F.Doc.DecisionLock);
+  Check((F.Doc.Feasibility.Count = N + 1) and (F.Doc.FeasibilityLock = '') and (F.Doc.DecisionLock = F.Doc.DocumentLock) and (F.Chat.View.IndexOfId('documentar') > 0), 'aceitar passa para a documentacao: ' + F.Doc.DecisionLock);
   { sem IA a pessoa mesma avalia }
   F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
   Press('avaliar', 0);
   F.Chat.Input.Text := 'Já fiz um igual'; F.Chat.Send; Pump;
-  Check((F.Doc.DecisionLock = '') and (F.Doc.Feasibility[N].Reasons = 'Já fiz um igual') and (F.Doc.Feasibility[N].AcceptedBy = 'Marcelo'), 'parecer da propria pessoa');
+  Check((F.Doc.FeasibilityLock = '') and (F.Doc.Feasibility[N].Reasons = 'Já fiz um igual') and (F.Doc.Feasibility[N].AcceptedBy = 'Marcelo'), 'parecer da propria pessoa');
 end;
 
 { imagem anexada, colada e solta; o que vale nela; opcoes; galeria; arquivo que sumiu }
@@ -1085,6 +1095,8 @@ begin
   Check((Pos('Isto não combina.', Card) = 1) and (Pos('faltam 80 mm', Card) > 0) and (Pos('E mais 1', Card) > 0), 'o cartao mostra a conta: ' + Card);
   Check((C.View.IndexOfId('entendimento') < 0) and (Pos('CF-01', F.LockButton.Hint + F.Doc.DecisionLock) > 0), 'o entendimento nao fecha: ' + F.Doc.DecisionLock);
   Shot('47_conflito');
+  C.View.ScrollToItem(0); C.GoToLock; Pump;
+  Check(C.View.ScrollY > 0, 'responder leva ao cartao que trava');
   C.View.ScrollToItem(0); F.Known.SeeButton.Click; Pump;
   Check(C.View.ScrollY > 0, 'ver o entendimento leva ao que esta parando');
   Press(0);
@@ -1180,6 +1192,119 @@ begin
   F.NewProject; F.ShowStep(0); Pump;
 end;
 
+{ MA07: escrever, ler, falar sobre um trecho, confirmar, envelhecer, comparar, salvar }
+type
+  TSaver = class
+    FileName: string;
+    function Pick(var AFile: string): Boolean;
+  end;
+
+function TSaver.Pick(var AFile: string): Boolean;
+begin
+  FileName := GetTempDir(False) + AFile; AFile := FileName; Result := True;
+end;
+
+procedure TestDocument;
+var I, N: Integer; Why, S: string; C: TPJChatPanel; D: TPJDocPanel; Op: TAIFeasibilityOpinion; Bmp: TBitmap; Png: TPortableNetworkGraphic; Saver: TSaver; K: Word;
+
+  procedure Answer(const AItem, AValue: string);
+  begin
+    F.Doc.Conversation.Add(acrUser, AValue, Now);
+    F.Doc.Survey.SetItem(AItem, assAnswered, AValue, '', AValue, F.Doc.Conversation.Count - 1, Now, Why);
+  end;
+  procedure Accept;
+  begin
+    Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'Servo pequeno levanta 5 g com folga.'; Op.Limits := 'A garra pode escorregar em tampa molhada.';
+    Op.AssessedBy := 'IA'; Op.AcceptedBy := 'Marcelo'; F.Doc.AddFeasibility(Op, Why);
+  end;
+  function Find(const ARef: string): Integer;
+  begin
+    for Result := 0 to D.View.PieceCount - 1 do if D.View.PieceRef(Result) = ARef then Exit;
+    Result := -1;
+  end;
+  function Marks: Integer;
+  var J: Integer;
+  begin
+    Result := 0;
+    for J := 0 to D.View.PieceCount - 1 do if D.View.PieceMark(J) <> admSame then Inc(Result);
+  end;
+
+begin
+  F.NewProject(pmAssisted); F.ShowChat; C := F.Chat; D := F.DocPanel; Saver := TSaver.Create;
+  F.Doc.Name := 'Braço para tampinhas'; F.Doc.Author := 'Marcelo';
+  for I := 0 to F.Doc.Survey.Count - 1 do F.Doc.Survey.SetItem(F.Doc.Survey[I].Id, assAnswered, 'sem preferência', '', 'x', -1, Now, Why);
+  Answer('purpose', 'Pegar tampinhas de uma esteira e soltar numa caixa, sem ajuda'); Answer('sequence', 'Espera a tampinha chegar, desce, fecha a garra, sobe, gira e solta na caixa');
+  Answer('failure', 'Se não pegou, tenta mais uma vez; se falhar, para e acende o aviso'); Answer('sizes', 'Alcance de 200 mm'); Answer('cost', 'Até R$ 1.500'); Answer('done_when', '10 ciclos seguidos sem deixar cair');
+  F.Doc.Survey.SetItem('load', assEstimated, '5 g', 'peso comum de uma tampinha', '', -1, Now, Why);
+  F.Doc.Survey.AddRequirement('Alcance de 200 mm a partir da base', 'Régua, da base ao centro da garra', 'sizes', Now);
+  F.Doc.Survey.AddRequirement('Tentar de novo uma vez e avisar se falhar', 'Tirar a tampinha e observar', 'failure', Now);
+  Bmp := TBitmap.Create; Png := TPortableNetworkGraphic.Create;
+  Bmp.SetSize(480, 300); Bmp.Canvas.Brush.Color := RGBToColor(219, 234, 254); Bmp.Canvas.FillRect(0, 0, 480, 300);
+  Bmp.Canvas.Brush.Color := clSuitePrimary; Bmp.Canvas.RoundRect(60, 200, 200, 270, 20, 20); Bmp.Canvas.Rectangle(118, 90, 142, 200); Bmp.Canvas.Rectangle(118, 80, 360, 104); Bmp.Canvas.Rectangle(340, 104, 360, 170);
+  S := GetTempDir(False) + 'braço de referência.png'; Png.Assign(Bmp); Png.SaveToFile(S); Bmp.Free; Png.Free;
+  Check(PJAddImage(F.Doc, '', S, 'Braço de mesa', -1, Why) = 'RF-01', 'imagem: ' + Why); F.Doc.Refs.Decide('RF-01', arsConfirmed, 'a forma da garra', Now, Why);
+  Check(PJConfirmUnderstanding(F.Doc, Why), 'entendimento: ' + Why); Accept;
+  F.RefreshAll; C.Rebuild; C.GoToLock; Pump;
+  I := C.View.IndexOfId('documentar');
+  Check((I >= 0) and (Pos('12 capítulos', C.View.Item(I).Text) > 0) and (Length(C.View.Item(I).Buttons) = 1) and F.LockButton.Visible, 'a conversa oferece escrever; sem IA, so o programa');
+  if I < 0 then Exit;
+  Shot('80_documentar');
+  C.View.PressButton(I, 0); Pump;
+  Check(D.IsVisible and D.Side.IsVisible and not F.Gantt.IsVisible and not C.IsVisible and (F.Doc.Docs.Count = 1) and (D.View.PieceCount > 30), 'a folha abre no centro com os capitulos');
+  Check((Pos('Rascunho', D.Side.StateText) > 0) and D.Side.Button(daConfirm).IsVisible and D.Side.Button(daWord).IsVisible and not D.Side.Button(daCompare).IsVisible and
+    (Pos('não é a aprovação', D.Side.NoteText) > 0) and (F.StepBar.Step(Ord(phDocument)).State = aistepbar.assCurrent), 'coluna: ' + D.Side.StateText);
+  Shot('81_documento');
+  D.View.ScrollToChapter('references'); Shot('82_documento_imagem');
+  Check((Find('RQ-01') > 0) and (Pos('Régua', D.View.PieceText(Find('RQ-01'))) > 0), 'requisito com como conferir');
+  { origem e falar sobre isto: a conversa abre ao lado e a folha fica }
+  D.View.PressOrigin(Find('RQ-01')); Pump;
+  Check(C.IsVisible and (C.Parent = F.RightPanel) and D.IsVisible and not D.Side.IsVisible, 'a origem abre a conversa ao lado');
+  C.Input.Text := '';
+  D.View.PressTalk(Find('RQ-02')); Pump;
+  Check((Pos('Sobre este trecho', C.Input.Text) = 1) and (Pos('Tentar de novo uma vez', C.Input.Text) > 0), 'o trecho vai citado: ' + C.Input.Text);
+  Shot('83_falar_sobre'); C.Input.Text := '';
+  F.TabProps.Click; Pump;
+  Check(D.Side.IsVisible and (F.TabProps.Caption = 'Documentação'), 'a aba volta para a situacao');
+  { salvar em Word }
+  F.OnDocSaveAs := @Saver.Pick; D.Side.Button(daWord).Click; Pump; F.OnDocSaveAs := nil;
+  Check(FileExists(Saver.FileName) and (Pos('Documento salvo', D.Side.NoteText) > 0) and (Pos('ficaram de fora', D.Side.NoteText) = 0), 'salva em Word, com a imagem: ' + D.Side.NoteText);
+  { confirmar }
+  D.Side.Button(daConfirm).Click; Pump;
+  Check((F.Doc.Docs[0].State = adsConfirmed) and (F.Doc.Docs[0].ConfirmedBy = 'Marcelo') and (F.Doc.DecisionLock = '') and not F.LockButton.Visible and not D.Side.Button(daConfirm).Visible and
+    (F.StepBar.Step(Ord(phDocument)).State = aistepbar.assDone), 'confirmada: ' + F.Doc.DecisionLock);
+  Shot('84_confirmada');
+  { mudou uma medida: desatualizada na hora }
+  PJCorrectItem(F.Doc, 'sizes', 'Alcance de 210 mm', Why); F.Doc.Survey.SwapRequirement('RQ-01', 'Alcance de 210 mm a partir da base', Now); F.RefreshAll; Pump;
+  Check((Pos('desatualizada', D.Side.StateText) > 0) and not D.Side.Button(daWrite).Visible and F.LockButton.Visible, 'envelhece na hora; antes de escrever, falta conferir o resto');
+  PJConfirmUnderstanding(F.Doc, Why); if F.Doc.FeasibilityLock <> '' then Accept; F.RefreshAll; Pump;
+  Check(D.Side.Button(daWrite).IsVisible and (Pos('versão 2', D.Side.BodyText) > 0), 'oferece a versao 2: ' + D.Side.BodyText);
+  Shot('85_desatualizada');
+  D.Side.Button(daWrite).Click; Pump;
+  Check((F.Doc.Docs.Count = 2) and D.Side.Button(daCompare).IsVisible, 'versao 2');
+  D.Side.Button(daCompare).Click; Pump; D.View.ScrollToChapter('requirements');
+  Check(D.Comparing and (Marks > 0) and (D.Side.Button(daCompare).Caption = 'Voltar à leitura'), 'comparar marca as mudancas');
+  Shot('86_comparar');
+  D.Side.Button(daCompare).Click; Pump; Check(Marks = 0, 'volta a leitura');
+  { desfazer tira a versao inteira }
+  F.Doc.Undo; F.RefreshAll; Pump; Check((F.Doc.Docs.Count = 1) and (Pos('desatualizada', D.Side.StateText) > 0), 'um desfazer'); F.Doc.Redo; F.RefreshAll; Pump;
+  { barra de fases e Responder levam a folha }
+  F.ShowChat; Pump; Check(not D.IsVisible and C.IsVisible and (C.View.IndexOfId('documento') >= 0), 'a conversa volta ao centro');
+  F.LockButton.Click; Pump; Check(D.IsVisible, 'responder leva a folha');
+  F.ShowView(0); Pump; Check(F.Gantt.IsVisible and not D.IsVisible and (F.TabProps.Caption = 'Propriedades'), 'as vistas continuam');
+  F.StepBar.OnStep(F.StepBar, Ord(phDocument)); Pump; Check(D.IsVisible, 'a fase abre a folha');
+  { 1024x768 }
+  N := F.Width; I := F.Height; F.SetBounds(0, 0, 1024, 768); Pump;
+  Check((D.View.Width > 380) and D.Side.Button(daConfirm).IsVisible and (D.Side.Button(daConfirm).Width <= D.Side.Width), 'cabe em 1024');
+  Shot('87_documento_1024'); F.SetBounds(0, 0, N, I); Pump;
+  { so leitura }
+  D.ReadOnly := True; Pump; Check(not D.Side.Button(daConfirm).Visible and D.Side.Button(daWord).Visible, 'so leitura le e salva, nao confirma'); D.ReadOnly := False;
+  K := VK_ESCAPE; F.OnKeyDown(F, K, []);
+  { outro projeto: nada fica do anterior }
+  F.NewProject(pmAssisted); Pump; Check(not D.IsVisible and (F.Doc.Docs.Count = 0), 'projeto novo nao herda a folha');
+  F.NewProject; Pump; Check(not D.IsVisible and (F.TabProps.Caption = 'Propriedades'), 'manual sem documentacao');
+  Saver.Free;
+end;
+
 procedure TestDecisions;
 var N: Integer; Why: string; Op: TAIFeasibilityOpinion;
 begin
@@ -1214,6 +1339,7 @@ begin
   F.RefreshAll; Pump;
   Check(F.ReviewApproveButton.Enabled and not F.ReviewCheckButton.Enabled, 'tudo conferido acende o aprovar');
   AnswerDecision(3);
+  Check(F.Doc.DecisionLock = F.Doc.DocumentLock, 'depois da revisao, so falta a documentacao'); Document;
   Check((F.Doc.DecisionLock = '') and (F.Doc.Revision = 'B'), 'aprovacao libera na revisao B: ' + F.StatusText);
   { no manual, as janelas da etapa 6 continuam }
   F.LoadExample; F.SelectTask('T-0002'); F.ShowStep(5); Pump;
@@ -1298,6 +1424,7 @@ begin
   TestDoubtCards;
   TestReferences;
   TestConflicts;
+  TestDocument;
   TestChatLife;
   TestFeasibilityUI;
   TestDecisions;
