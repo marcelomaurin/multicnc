@@ -1,6 +1,6 @@
 # Tarefas do modo assistido do MultiProject
 
-Fichas para outra IA executar. Cada uma se explica sozinha; você não precisa da conversa que as originou. Decisões do usuário (Marcelo) em 26 e 27/12/2026.
+Fichas do que falta no modo assistido. Quem executa é o Claude (decisão do usuário em 27/12/2026); a outra IA cuida do MultiPhysics. Cada ficha se explica sozinha: não é preciso conhecer a conversa que as originou. Decisões do usuário (Marcelo) em 26 e 27/12/2026.
 
 ## Leia nesta ordem
 

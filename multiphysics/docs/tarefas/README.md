@@ -39,7 +39,7 @@ Uma por vez. A PF5 vem antes da PF3 porque o usuário escolheu o **braço robót
 - Cada conta tem a equação e as unidades num comentário curto e um teste com resposta conhecida e tolerância escrita.
 - Mesma entrada, mesmo resultado.
 - Campo novo de etapa entra com `Reg(...)`, para ser salvo no `.mphys`.
-- Trabalhe no ramo `fila`; cada tarefa pronta vai para o GitHub. Preserve o que não é seu.
+- Trabalhe no ramo `fila`. O envio ao GitHub segue o `AGENTS.md`: só com autorização do usuário. Preserve o que não é seu.
 
 ## Interface: o que vale para todas
 
@@ -65,11 +65,13 @@ No Linux: `bash tests/run_all.sh multiphysics`, e os testes de tela (`test_wizar
 
 Em `multiphysics/docs/tarefas/entregas/<tarefa>/`: `ENTREGA.md` com o que mudou, os comandos e as linhas `PASS`, o que não foi testado e as diferenças da ficha; e as capturas dos estados pedidos, em 1024 x 768, 1360 x 880 e a 150%. Atualize `MANUAL.md` e `AI_GUIDE.md`. No Windows, recompile `bin/multiphysics.exe`.
 
-A entrega é revisada antes da próxima começar.
+Preencha também a linha em **Entregas e revisão do MultiPhysics**, no `AGENTS.md`. O Claude revisa antes da próxima começar.
 
 ## Quando parar e perguntar
 
-Teste atual que falha sem você ter mexido; ficha em contradição com outro documento; dado físico que só o usuário tem; mudança que alteraria resultado de projeto existente.
+Escreva em **Dúvidas do outro agente**, no `AGENTS.md`, do jeito explicado lá. O Claude responde no mesmo lugar.
+
+Pare quando houver: teste atual que falha sem você ter mexido; ficha em contradição com outro documento; dado físico que só o usuário tem; mudança que alteraria resultado de projeto existente.
 
 **Decisões do usuário ainda em aberto** (não escolha por ele): cenário dentro do `.mphys` ou em arquivo separado (PF4); quais ensaios reais servirão de comparação.
 

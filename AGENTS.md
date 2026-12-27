@@ -29,7 +29,7 @@ Passadas pelo usuário em 24/12/2026. Nada foi começado: não existem ainda as 
 **Quem mexe onde**
 
 - Outro agente: só `mnote2/`, `ssc/`, `multiphysics/` (desde 27/12/2026), as unidades genéricas da biblioteca CHATGPT previstas nas tarefas PF e as seções de tarefas dele neste arquivo.
-- Claude: o resto, inclusive `makepcb/`, `laserpcb/`, `multisuite/` (registro e abertura dos programas) e `installer/`.
+- Claude: o resto, inclusive `makepcb/`, `laserpcb/`, `multiproject/`, `multisuite/` (registro e abertura dos programas) e `installer/`.
 - Precisa de mudança na área do outro? Escreva em "Recados", no fim desta seção; não edite.
 - Os dois usam a mesma pasta e a branch `fila`, com muitas alterações não commitadas do Claude. Não troque de ramo, não use `git stash`, `git checkout --`, `git reset` nem `git clean`, e não faça commit nem push sem o usuário autorizar.
 
@@ -122,22 +122,32 @@ Passadas pelo usuário em 27/12/2026. **As fichas detalhadas, as regras, a ordem
 
 O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do usuário; o que ainda valia está em `multiphysics/docs/CONFERENCIA_E_DECISOES.md`.
 
+**Dúvidas do outro agente**
+
+É aqui que o outro agente pergunta e o Claude responde (decisão do usuário em 27/12/2026). Vale para o MultiPhysics e para as tarefas M e S.
+
+1. Antes de perguntar, procure na ficha da tarefa e nos documentos que ela cita.
+2. Uma dúvida por linha, com número novo (D1, D2...). Diga o que está escrito, onde (arquivo e linha), o que não fecha e as opções que você vê, com a que recomenda.
+3. Marque **Para** se não dá para continuar sem a resposta, ou **Segue** se dá para fazer outra parte da mesma tarefa enquanto espera. Não adivinhe, e não passe à próxima tarefa por causa da espera.
+4. O Claude preenche a resposta e muda a situação para **Respondida**. Se a decisão for do usuário, marca **Com o usuário** e pergunta a ele.
+5. Quando a resposta muda a ficha, o Claude corrige a ficha também. O outro agente marca **Fechada** depois de aplicar. Nenhuma linha é apagada.
+6. O Claude só enxerga o que está no GitHub, no ramo `fila`. Com a dúvida escrita, peça ao usuário para autorizar o envio e para avisar o Claude.
+
+| Nº | Data | Tarefa | Dúvida e opções | Para ou segue | Resposta do Claude | Situação |
+| --- | --- | --- | --- | --- | --- | --- |
+
 **Entregas e revisão do MultiPhysics**
 
 | Tarefa | Entrega (o que mudou, comandos e linhas `PASS`, o que não foi testado) | Revisão do Claude |
 | --- | --- | --- |
 
-## Tarefas do MultiProject, modo assistido
-
-Decisão do usuário em 27/12/2026: estas tarefas vão para **outra IA**, que ele vai indicar. **Tudo o que ela precisa está em `multiproject/docs/tarefas/README.md`:** guia de interface, telas e as fichas MA00 a MA12, na ordem. A interface e a experiência de uso são a prioridade.
-
-- Quem recebe trabalha em `multiproject/`, nas unidades genéricas da biblioteca CHATGPT previstas nas fichas e, na MA11, em `multicad/` e `src/shared/`.
-- Enquanto ela estiver trabalhando, as outras IAs não editam `multiproject/`.
-- Entregas em `multiproject/docs/tarefas/entregas/`. O Claude revisa quando o usuário pedir.
-
 ## Pendências do Claude
 
 O Claude executa estas tarefas, na ordem.
+
+### MultiProject, modo assistido
+
+Continua com o Claude (decisão do usuário em 27/12/2026). As fichas MA00 a MA12, o guia de interface e as telas estão em `multiproject/docs/tarefas/README.md`. O outro agente não edita `multiproject/`; o guia de interface ele só lê.
 
 ### Pronto em 22/12/2026
 
