@@ -36,8 +36,15 @@ type
     FRun: TAnalysisRun;
     FKind: TAnalysisKind;
     FCFD: TCFDSolver;
+    FAxis: Boolean;
+    FAxisConfig: TAIAxisConfig;
+    FAxisCommand: TAIAxisCommand;
+    function AxisCancelCheck: Boolean;
   public
     Ok: Boolean;
+    AxisRunResult: TAIAxisResult;
+    AxisTrialSpeed, AxisRunMargin: Double;
+    constructor CreateAxis(const C: TAIAxisConfig; const M: TAIAxisCommand);
     constructor Create(ARun: TAnalysisRun; AKind: TAnalysisKind);
     { escoamento: roda o solver ja montado }
     constructor CreateCFD(ACFD: TCFDSolver);
@@ -66,7 +73,9 @@ type
     AxisResult: TAIAxisResult;
     AxisChart: TVirtualAxisChart;
     AxisTryButton, AxisKeepButton, AxisEventButton: TSuiteButton;
-    AxisChosenSpeedMS: Double;
+    AxisChosenSpeedMS, AxisLastMargin: Double;
+    AxisLastConfig: TAIAxisConfig;
+    AxisLastCommand: TAIAxisCommand;
     LbAxisResult, LbAxisConclusion, LbAxisTime: TLabel;
     AxisSketch: TPaintBox;
     AxisFrictionButton, AxisMotorExample: TSuiteButton;
@@ -106,6 +115,7 @@ type
     procedure AxisMotorExampleClick(Sender: TObject);
     function AxisProblem(Stage: Integer): string;
     procedure AxisCalc;
+    procedure AxisRender;
     procedure AxisKeepClick(Sender: TObject);
     procedure AxisEventClick(Sender: TObject);
     procedure AxisTryClick(Sender: TObject);
@@ -723,6 +733,7 @@ begin
   begin
     FEMCancelRequested := True;
     if CFD <> nil then CFD.CancelRequested := True;
+    SolveThread.Terminate;
     SolveThread.WaitFor;
     FreeAndNil(SolveThread);
   end;
@@ -1783,26 +1794,49 @@ begin
 end;
 
 procedure TMultiPhysicsForm.AxisCalc;
-var L: TStringList; C: TAIAxisConfig; M, Candidate: TAIAxisCommand;
-  Trial: TAIAxisResult; Key, Txt, Conclusion: string; I: Integer; Margin, Available: Double;
+var L: TStringList; C: TAIAxisConfig; M: TAIAxisCommand; Key: string;
 begin
+  if FBusy or (SolveThread<>nil) then Exit;
   Chart.Clear;
   AxisTryButton.Visible := False;
   AxisChosenSpeedMS := 0;
+  AxisResult := Default(TAIAxisResult);
+  AxisChart.SetResult(AxisResult);
+  FResultText := '';
   LbAxisConclusion.Caption := ''; LbAxisResult.Caption := '';
   AxisEventButton.Enabled := False; AxisKeepButton.Enabled := False;
   L := TStringList.Create;
   try
     CollectInputs(L);
     if not ReadAxisInputs(L, 3, C, M, Key) then
-    begin LbAxisConclusion.Caption := AxisProblem(3); LbAxisConclusion.Font.Color := clSuiteDanger; SetStatus(LbAxisConclusion.Caption); Exit; end;
-    AxisResult := RunMotionAxis(C, M);
-    AxisChart.SetResult(AxisResult);
+    begin
+      LbAxisConclusion.Caption := AxisProblem(3); LbAxisConclusion.Font.Color := clSuiteDanger;
+      SetStatus(LbAxisConclusion.Caption); Exit;
+    end;
+    AxisLastConfig := C; AxisLastCommand := M;
+  finally L.Free; end;
+  SolveStart := Now;
+  LbAxisConclusion.Caption := SuiteTr('Simulando eixo virtual...');
+  LbAxisConclusion.Font.Color := clSuiteText;
+  SetStatus(LbAxisConclusion.Caption);
+  SetBusy(True);
+  SolveThread := TSolveThread.CreateAxis(C,M);
+  SolveTimer.Enabled := True;
+end;
+
+procedure TMultiPhysicsForm.AxisRender;
+var C: TAIAxisConfig; M: TAIAxisCommand; Txt, Conclusion: string; Margin: Double;
+begin
+  C := AxisLastConfig; M := AxisLastCommand;
+  AxisTryButton.Visible := False;
+  AxisEventButton.Enabled := False; AxisKeepButton.Enabled := False;
     if not AxisResult.Valid then
     begin
-      LbAxisConclusion.Caption := SuiteTr('Simulacao inconclusiva'); LbAxisConclusion.Font.Color := clSuiteDanger;
+      if AxisResult.Cancelled then LbAxisConclusion.Caption := SuiteTr('Simulacao cancelada')
+      else LbAxisConclusion.Caption := SuiteTr('Simulacao inconclusiva'); LbAxisConclusion.Font.Color := clSuiteDanger;
       LbAxisResult.Caption := SuiteTr(AxisResult.ErrorText);
       SetStatus(LbAxisConclusion.Caption);
+      SetBadge(LbAxisConclusion.Caption, clSuiteDanger);
       FResultText := '';
       Exit;
     end;
@@ -1813,14 +1847,7 @@ begin
     else Txt := SuiteTr('Movimento concluido sem perda de passos');
     Conclusion := Txt;
     LbAxisConclusion.Font.Color := clSuiteDanger;
-    Margin := 1;
-    for I := 0 to High(AxisResult.Samples) do
-    begin
-      Available := AxisResult.Samples[I].AvailableNm;
-      if Available > 0 then
-        Margin := Min(Margin, (Available-Abs(AxisResult.Samples[I].RequiredNm))/Available)
-      else if Abs(AxisResult.Samples[I].RequiredNm)>0 then Margin := -1;
-    end;
+    Margin := AxisLastMargin;
     if not (AxisResult.Stalled or AxisResult.LimitReached or AxisResult.LoadMayFall) then
     begin
       if Margin < 0.30 then begin Conclusion := SuiteTr('Atende no limite'); LbAxisConclusion.Font.Color := clSuiteWarning; end
@@ -1837,17 +1864,11 @@ begin
       Format(SuiteTr('Duracao: %.4f s; passos perdidos: %d'), [AxisResult.DurationS, AxisResult.LostSteps]);
     if AxisResult.LoadMayFall then Txt := Txt + LineEnding + SuiteTr('Atencao: a carga pode cair');
     Txt := Txt + LineEnding + SuiteTr('Nao simula ressonancia, corrente, elasticidade ou temperatura.');
-    if AxisResult.Stalled and not (C.Locked or AxisResult.LoadMayFall or AxisResult.LimitReached) then
+    if AxisChosenSpeedMS>0 then
     begin
-      Candidate := M; Candidate.SpeedMS := M.SpeedMS/2;
-      Trial := RunMotionAxis(C, Candidate);
-      if Trial.Valid and not (Trial.Stalled or Trial.LimitReached or Trial.LoadMayFall) then
-      begin
-        AxisChosenSpeedMS := Candidate.SpeedMS;
-        Txt := Txt + LineEnding + Format(SuiteTr('O que resolveria: %.1f mm/s (simulado)'), [MToMm(AxisChosenSpeedMS)]);
-        AxisTryButton.Caption := Format(SuiteTr('Testar com %.1f mm/s'),[MToMm(AxisChosenSpeedMS)]);
-        AxisTryButton.Visible := True;
-      end;
+      Txt := Txt + LineEnding + Format(SuiteTr('O que resolveria: %.1f mm/s (simulado)'), [MToMm(AxisChosenSpeedMS)]);
+      AxisTryButton.Caption := Format(SuiteTr('Testar com %.1f mm/s'),[MToMm(AxisChosenSpeedMS)]);
+      AxisTryButton.Visible := True;
     end;
     LbAxisConclusion.Caption := Conclusion;
     LbAxisResult.Caption := Txt;
@@ -1856,7 +1877,7 @@ begin
     SetStatus(Conclusion);
     SetTestResult(Txt);
     SetBadge(SuiteTr('Eixo virtual') + ': ' + SuiteTr('ESTIMATIVA'), clSuiteWarning);
-  finally L.Free; end;
+
 end;
 
 procedure TMultiPhysicsForm.AxisKeepClick(Sender: TObject);
@@ -2219,7 +2240,8 @@ begin
   AxisChart.Invalidate;
   if FKind = tkNone then Exit;
   AxisRefreshInputs;
-  if (FKind = tkVirtualAxis) and (FStep = tsAxisResult) then AxisCalc;
+  if (FKind = tkVirtualAxis) and (FStep = tsAxisResult) and not FBusy then
+    if AxisResult.Valid or (AxisResult.ErrorText<>'') then AxisRender;
   for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(FKind, S));
   LbKind.Caption := SuiteTr(TEST_INFO[FKind].Title) + LineEnding + SuiteTr(TEST_INFO[FKind].Description);
   UpdateNav;
@@ -2526,6 +2548,11 @@ begin
     NextBtn.Caption := SuiteTr('Simular');
     NextBtn.SetLook(sbsSolid, clSuitePrimary, sikPlay);
   end
+  else if (FStep = tsAxisResult) and not AxisResult.Valid then
+  begin
+    NextBtn.Caption := SuiteTr('Simular');
+    NextBtn.SetLook(sbsSolid, clSuitePrimary, sikPlay);
+  end
   else if StepIndex = High(FSteps) then
   begin
     NextBtn.Caption := SuiteTr('Relatorio');
@@ -2573,6 +2600,7 @@ begin
     if not FBusy and (StepProblem(tsLoads) <> '') then GoStep(tsSolve) else SolveClick(nil);
   end
   else if (FStep = tsTunnel) and not HasCFD then StartCFD(False)
+  else if (FStep = tsAxisResult) and not AxisResult.Valid then AxisCalc
   else if StepIndex = High(FSteps) then ReportClick(nil)
   else GoStep(FSteps[StepIndex + 1]);
 end;
@@ -3061,6 +3089,8 @@ begin
       else
       begin
         ShowStep(FSteps[High(FSteps)]);
+        if K = tkVirtualAxis then
+          while SolveThread<>nil do begin Application.ProcessMessages; Sleep(5); end;
         if K = tkMotor then
         begin
           RuntimeStartClick(nil);
@@ -3635,6 +3665,19 @@ begin
   if Sender <> nil then SetStatus('Malha gerada.');
 end;
 
+constructor TSolveThread.CreateAxis(const C: TAIAxisConfig; const M: TAIAxisCommand);
+begin
+  inherited Create(True);
+  FAxis := True;
+  FAxisConfig := C; FAxisCommand := M;
+  Start;
+end;
+
+function TSolveThread.AxisCancelCheck: Boolean;
+begin
+  Result := Terminated;
+end;
+
 constructor TSolveThread.Create(ARun: TAnalysisRun; AKind: TAnalysisKind);
 begin
   FRun := ARun;
@@ -3649,8 +3692,31 @@ begin
 end;
 
 procedure TSolveThread.Execute;
+var Trial: TAIAxisResult; Alternative: TAIAxisCommand; I: Integer; Available: Double;
 begin
-  if FCFD <> nil then
+  if FAxis then
+  begin
+    AxisRunResult := RunMotionAxis(FAxisConfig,FAxisCommand,@AxisCancelCheck);
+    Ok := AxisRunResult.Valid;
+    if not Ok or Terminated then Exit;
+    AxisRunMargin := 1;
+    for I := 0 to High(AxisRunResult.Samples) do
+    begin
+      if Terminated then Exit;
+      Available := AxisRunResult.Samples[I].AvailableNm;
+      if Available > 0 then
+        AxisRunMargin := Min(AxisRunMargin,(Available-Abs(AxisRunResult.Samples[I].RequiredNm))/Available)
+      else if Abs(AxisRunResult.Samples[I].RequiredNm)>0 then AxisRunMargin := -1;
+    end;
+    if AxisRunResult.Stalled and not (FAxisConfig.Locked or AxisRunResult.LoadMayFall or AxisRunResult.LimitReached) then
+    begin
+      Alternative := FAxisCommand; Alternative.SpeedMS := Alternative.SpeedMS/2;
+      Trial := RunMotionAxis(FAxisConfig,Alternative,@AxisCancelCheck);
+      if Trial.Valid and not (Trial.Stalled or Trial.LimitReached or Trial.LoadMayFall) then
+        AxisTrialSpeed := Alternative.SpeedMS;
+    end;
+  end
+  else if FCFD <> nil then
     Ok := FCFD.Run
   else
     Ok := FRun.Run(FKind);
@@ -3692,6 +3758,12 @@ var
 begin
   if SolveThread <> nil then
   begin
+    if SolveThread.FAxis then
+    begin
+      SolveThread.Terminate;
+      SetStatus(SuiteTr('Cancelando simulacao...'));
+      Exit;
+    end;
     FEMCancelRequested := True;
     if SolveIsCFD and (CFD <> nil) then CFD.CancelRequested := True;
     SetStatus('Cancelando...');
@@ -3722,6 +3794,12 @@ begin
   if SolveThread = nil then begin SolveTimer.Enabled := False; Exit; end;
   if not SolveThread.Finished then
   begin
+    if SolveThread.FAxis then
+    begin
+      if not SolveThread.AxisCancelCheck then
+        SetStatus(Format(SuiteTr('Simulando eixo virtual: %d s'),[SecondsBetween(Now,SolveStart)]));
+      Exit;
+    end;
     if SolveIsCFD then
     begin
       SetStatus(Format('Escoamento: %.0f%% (passo %d de %d), %d s - clique em Cancelar para interromper',
@@ -3736,6 +3814,22 @@ begin
   end;
   SolveTimer.Enabled := False;
   SolveThread.WaitFor;
+  if SolveThread.FAxis then
+  begin
+    if SolveThread.AxisCancelCheck then
+    begin
+      AxisResult := Default(TAIAxisResult);
+      AxisResult.Cancelled := True; AxisResult.ErrorText := 'Simulacao cancelada';
+    end
+    else AxisResult := SolveThread.AxisRunResult;
+    AxisLastMargin := SolveThread.AxisRunMargin;
+    AxisChosenSpeedMS := SolveThread.AxisTrialSpeed;
+    FreeAndNil(SolveThread);
+    SetBusy(False);
+    AxisChart.SetResult(AxisResult);
+    AxisRender;
+    Exit;
+  end;
   Ok := SolveThread.Ok;
   FreeAndNil(SolveThread);
   SetBusy(False);

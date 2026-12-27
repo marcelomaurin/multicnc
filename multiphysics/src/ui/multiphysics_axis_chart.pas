@@ -45,13 +45,17 @@ begin
   Result := L;
 end;
 
-function AxisDisplaySpeed(const Samples: TAIAxisSamples; I: Integer): Double;
-var J: Integer; T, X, Dt: Double;
+function WindowSpeed(const Samples: TAIAxisSamples; I: Integer; var J: Integer): Double;
+var T, X, Dt: Double;
 begin
   Result := 0;
   if (I <= 0) or (I > High(Samples)) then Exit;
   T := Max(Samples[0].TimeS, Samples[I].TimeS - 0.020);
-  J := AtOrBefore(Samples,T);
+  while J < I do
+  begin
+    if Samples[J+1].TimeS>T then Break;
+    Inc(J);
+  end;
   X := Samples[J].ActualM;
   if J < I then
   begin
@@ -60,6 +64,14 @@ begin
   end;
   Dt := Samples[I].TimeS-T;
   if Dt > 0 then Result := (Samples[I].ActualM-X)/Dt;
+end;
+
+function AxisDisplaySpeed(const Samples: TAIAxisSamples; I: Integer): Double;
+var J: Integer;
+begin
+  if (I<=0) or (I>High(Samples)) then Exit(0);
+  J := AtOrBefore(Samples,Max(Samples[0].TimeS,Samples[I].TimeS-0.020));
+  Result := WindowSpeed(Samples,I,J);
 end;
 
 function AxisValue(const S: TAIAxisSamples; I, Panel, Series: Integer): Double;
@@ -80,15 +92,17 @@ end;
 procedure TVirtualAxisChart.RecalculateRanges;
 var P: Integer;
   procedure Include(const R: TAIAxisResult);
-  var I,J,K: Integer; V: Double;
+  var I,J,K,WindowJ: Integer; V: Double;
   begin
     if not R.Valid then Exit;
     FEnd := Max(FEnd,R.DurationS);
+    WindowJ := 0;
     for I := 0 to High(R.Samples) do
       for J := 0 to 2 do
         for K := 0 to 1 do
         begin
-          V := AxisValue(R.Samples,I,J,K);
+          if (J=1) and (K=1) then V := MToMm(WindowSpeed(R.Samples,I,WindowJ))
+          else V := AxisValue(R.Samples,I,J,K);
           FLo[J] := Min(FLo[J],V); FHi[J] := Max(FHi[J],V);
         end;
   end;

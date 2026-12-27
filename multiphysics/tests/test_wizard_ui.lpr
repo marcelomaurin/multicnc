@@ -178,9 +178,16 @@ begin
         Check(Pos('Posicao final real:', F.ResultText)>0, 'posicao real na conclusao');
         Check(TControl(C('VirtualAxisTry')).IsVisible, 'alternativa de velocidade verificada');
         Shot('eixo_estol');
-        Click('VirtualAxisTry');
+        Click('VirtualAxisTry'); WaitSolve;
         Check(Pos('Movimento concluido sem perda de passos', F.ResultText)>0, 'alternativa sem perda');
         Check(TEdit(C('axis_speed_mm_s')).Text='50', 'teste alternativo modifica a entrada');
+        Click('TestBack'); Click('TestNext');
+        Check(F.Solving<>nil, 'eixo roda em thread');
+        Click('TestNext'); WaitSolve;
+        Check(Pos('Simulacao cancelada',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'cancelamento nao publica resultado');
+        Check(F.ResultText='', 'sem resultado parcial');
+        Click('TestNext'); WaitSolve;
+        Check(Pos('Movimento concluido sem perda de passos',F.ResultText)>0, 'simulacao retomada apos cancelar');
       end;
       if K = tkMotor then
       begin

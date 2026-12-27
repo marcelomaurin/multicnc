@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPHYSICS_I18N_TR: array[0..139] of TTrEntry = (
+  MULTIPHYSICS_I18N_TR: array[0..143] of TTrEntry = (
     (S: (
       'O que voce quer testar?',
       'What do you want to test?',
@@ -1833,6 +1833,58 @@ const
       'वास्तविक अंतिम स्थिति: %.3f mm / %.3f mm',
       '実際の最終位置：%.3f mm / %.3f mm',
       'الموضع النهائي الفعلي: %.3f مم من %.3f مم'
+    )),
+    (S: (
+      'Simulacao cancelada',
+      'Simulation cancelled',
+      'Simulación cancelada',
+      'Simulazione annullata',
+      'Simulation annulée',
+      'Simulation abgebrochen',
+      'Моделирование отменено',
+      '模拟已取消',
+      'अनुकरण रद्द',
+      'シミュレーション中止',
+      'تم إلغاء المحاكاة'
+    )),
+    (S: (
+      'Simulando eixo virtual...',
+      'Simulating virtual axis...',
+      'Simulando eje virtual...',
+      'Simulazione asse virtuale...',
+      'Simulation de l''axe virtuel...',
+      'Virtuelle Achse wird simuliert...',
+      'Моделирование виртуальной оси...',
+      '正在模拟虚拟轴…',
+      'आभासी अक्ष का अनुकरण...',
+      '仮想軸をシミュレート中…',
+      'جارٍ محاكاة المحور الافتراضي...'
+    )),
+    (S: (
+      'Simulando eixo virtual: %d s',
+      'Simulating virtual axis: %d s',
+      'Simulando eje virtual: %d s',
+      'Simulazione asse virtuale: %d s',
+      'Simulation de l''axe virtuel : %d s',
+      'Virtuelle Achse wird simuliert: %d s',
+      'Моделирование виртуальной оси: %d с',
+      '正在模拟虚拟轴：%d s',
+      'आभासी अक्ष का अनुकरण: %d s',
+      '仮想軸をシミュレート中：%d s',
+      'جارٍ محاكاة المحور الافتراضي: %d ث'
+    )),
+    (S: (
+      'Cancelando simulacao...',
+      'Cancelling simulation...',
+      'Cancelando simulación...',
+      'Annullamento simulazione...',
+      'Annulation de la simulation...',
+      'Simulation wird abgebrochen...',
+      'Отмена моделирования...',
+      '正在取消模拟…',
+      'अनुकरण रद्द हो रहा है...',
+      'シミュレーションを中止中…',
+      'جارٍ إلغاء المحاكاة...'
     ))
   );
 
