@@ -1,160 +1,19 @@
 unit multiproject_aidlg;
 
-{ MultiProject - telas da IA (biblioteca CHATGPT, TAIUnifiedLLM).
-
-  - PJConfigureAI: provedor, endereco, modelo, chave e tempo limite, com botao
-    de teste; grava em <AppData>/MultiProject/chatgpt.ini pelo proprio
-    componente (SaveConfigToAppData). A chave fica nesse arquivo local.
-  - PJShowAdvice: mostra a orientacao da IA e pergunta o que aplicar. }
+{ MultiProject - PJShowAdvice: mostra a orientacao da IA e pergunta o que
+  aplicar. A configuracao da IA fica em multiproject_aiconfig. }
 
 {$mode objfpc}{$H+}
 
 interface
 
-uses Classes, SysUtils, Math, Forms, Controls, StdCtrls, Dialogs, ExtCtrls, aiunifiedllm, aillmproviders, multiproject_dpi, multiproject_lang;
+uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, multiproject_dpi, multiproject_lang;
 
-function PJConfigureAI(AOwner: TComponent): Boolean;
 { Updates/Plan: o que oferecer; devolve False se o usuario cancelar }
 function PJShowAdvice(AOwner: TComponent; const Title, Text: string; HasUpdates, HasPlan: Boolean;
   out ApplyUpdates, ImportPlan: Boolean): Boolean;
 
 implementation
-
-uses aibackgroundask, multiproject_ask;
-
-const
-  APP_CONFIG = 'MultiProject';
-
-type
-  TPJAIConfigDialog = class(TForm)
-  private
-    FProvider: TComboBox;
-    FEndpoint, FModel, FToken, FTimeout: TEdit;
-    FStatus: TLabel;
-    FKinds: array of TAILLMProviderKind;
-    FAsk: TAIBackgroundAsk;
-    FTestButton: TButton;
-    procedure TestClick(Sender: TObject);
-    procedure TestDone(Sender: TObject; AOk: Boolean; const AAnswer, AReason: string; ATries: Integer);
-    function Apply(LLM: TAIUnifiedLLM): Boolean;
-  public
-    constructor CreateFor(AOwner: TComponent; LLM: TAIUnifiedLLM);
-  end;
-
-constructor TPJAIConfigDialog.CreateFor(AOwner: TComponent; LLM: TAIUnifiedLLM);
-var K: TAILLMProviderKind; Y: Integer; B: TButton;
-
-  function Field(const Cap, Value, Hint: string): TEdit;
-  var L: TLabel;
-  begin
-    L := TLabel.Create(Self); L.Parent := Self; L.SetBounds(12, Y + 4, 150, 20); L.Caption := Cap;
-    Result := TEdit.Create(Self); Result.Parent := Self; Result.SetBounds(170, Y, 360, 28);
-    Result.Text := Value; Result.TextHint := Hint;
-    Inc(Y, 38);
-  end;
-
-begin
-  inherited CreateNew(AOwner);
-  Caption := PJT('MultiProject · Configurar IA');
-  BorderStyle := bsDialog;
-  Position := poOwnerFormCenter;
-  ClientWidth := 544; ClientHeight := 330;
-  Y := 14;
-  with TLabel.Create(Self) do
-  begin
-    Parent := Self; SetBounds(12, Y + 4, 150, 20); Caption := PJT('Provedor');
-  end;
-  FProvider := TComboBox.Create(Self); FProvider.Parent := Self; FProvider.SetBounds(170, Y, 360, 28);
-  FProvider.Style := csDropDownList;
-  for K := Low(TAILLMProviderKind) to High(TAILLMProviderKind) do
-    if Pos('antigravity', LowerCase(AILLMProviderKindName(K))) = 0 then        { agente de linha de comando nao serve para planejar }
-    begin
-      SetLength(FKinds, Length(FKinds) + 1); FKinds[High(FKinds)] := K;
-      FProvider.Items.Add(AILLMProviderKindName(K));
-      if K = LLM.ProviderKind then FProvider.ItemIndex := FProvider.Items.Count - 1;
-    end;
-  if FProvider.ItemIndex < 0 then FProvider.ItemIndex := 0;
-  Inc(Y, 38);
-  FEndpoint := Field(PJT('Endereço (opcional)'), LLM.Endpoint, PJT('vazio = padrão do provedor; ex. http://127.0.0.1:8080/v1/chat/completions'));
-  FModel := Field(PJT('Modelo'), LLM.Model, PJT('ex. gpt-4o-mini, claude-sonnet, qwen2.5-14b'));
-  FToken := Field(PJT('Chave da API'), LLM.Token, PJT('vazio para modelo local'));
-  FToken.PasswordChar := '*';
-  FTimeout := Field(PJT('Tempo limite (s)'), IntToStr(Max(10, LLM.Timeout div 1000)), '120');
-  FStatus := TLabel.Create(Self); FStatus.Parent := Self; FStatus.SetBounds(12, Y, 518, 50);
-  FStatus.WordWrap := True; FStatus.AutoSize := False;
-  FStatus.Caption := PJT('A configuração e a chave ficam no seu computador, na pasta de configuração do MultiProject.');
-  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(12, 282, 120, 32); B.Caption := PJT('Testar');
-  FTestButton := B;
-  FAsk := TAIBackgroundAsk.Create(Self);
-  FAsk.ShutdownWaitMs := 0;       { fechar a janela nao espera a rede }
-  FAsk.OnDone := @TestDone;
-  B.OnClick := @TestClick;
-  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(300, 282, 110, 32); B.Caption := PJT('Salvar');
-  B.ModalResult := mrOK; B.Default := True;
-  B := TButton.Create(Self); B.Parent := Self; B.SetBounds(420, 282, 110, 32); B.Caption := PJT('Cancelar');
-  B.ModalResult := mrCancel; B.Cancel := True;
-  PJFitDpi(Self);
-end;
-
-function TPJAIConfigDialog.Apply(LLM: TAIUnifiedLLM): Boolean;
-begin
-  Result := False;
-  if Trim(FModel.Text) = '' then begin FStatus.Caption := PJT('Informe o modelo.'); Exit; end;
-  LLM.ProviderKind := FKinds[FProvider.ItemIndex];
-  LLM.Endpoint := Trim(FEndpoint.Text);
-  LLM.Model := Trim(FModel.Text);
-  LLM.Token := Trim(FToken.Text);
-  LLM.Timeout := Max(10, StrToIntDef(Trim(FTimeout.Text), 120)) * 1000;
-  Result := True;
-end;
-
-procedure TPJAIConfigDialog.TestClick(Sender: TObject);
-var LLM: TAIUnifiedLLM; Spec: TPJAskSpec; Why: string;
-begin
-  LLM := TAIUnifiedLLM.Create(nil);
-  try
-    if not Apply(LLM) then Exit;
-    Spec := Default(TPJAskSpec);
-    Spec.Provider := LLM.ProviderKind; Spec.Endpoint := LLM.Endpoint; Spec.Model := LLM.Model; Spec.Token := LLM.Token;
-    Spec.Timeout := LLM.Timeout; Spec.MaxTokens := 20; Spec.MaxTries := 1; Spec.Prompt := 'Responda apenas: OK';
-  finally
-    LLM.Free;
-  end;
-  if not FAsk.Start(TPJAskWork.Create(Spec), Why) then Exit;
-  FTestButton.Enabled := False;
-  FStatus.Caption := PJT('Testando...');
-end;
-
-procedure TPJAIConfigDialog.TestDone(Sender: TObject; AOk: Boolean; const AAnswer, AReason: string; ATries: Integer);
-var W: TPJAskWork;
-begin
-  FTestButton.Enabled := True;
-  W := FAsk.Work as TPJAskWork;
-  if AOk then FStatus.Caption := Format(PJT('A IA respondeu: %s'), [Copy(Trim(AAnswer), 1, 80)])
-  else FStatus.Caption := PJAskFaultText(W.Fault, PJAskPlace(W.Spec), W.Seconds) + LineEnding + AReason;
-end;
-
-function PJConfigureAI(AOwner: TComponent): Boolean;
-var LLM: TAIUnifiedLLM; D: TPJAIConfigDialog;
-begin
-  Result := False;
-  LLM := TAIUnifiedLLM.Create(nil);
-  try
-    if not LLM.LoadConfigFromAppData(APP_CONFIG) then LLM.LoadConfigFromAppData('ChatGPT');
-    D := TPJAIConfigDialog.CreateFor(AOwner, LLM);
-    try
-      repeat
-        if D.ShowModal <> mrOK then Exit;
-      until D.Apply(LLM);
-      Result := LLM.SaveConfigToAppData(APP_CONFIG);
-      if not Result then MessageDlg('IA', PJT('Não foi possível gravar a configuração.'), mtError, [mbOK], 0);
-    finally
-      D.Free;
-    end;
-  finally
-    LLM.Free;
-  end;
-end;
 
 function PJShowAdvice(AOwner: TComponent; const Title, Text: string; HasUpdates, HasPlan: Boolean;
   out ApplyUpdates, ImportPlan: Boolean): Boolean;

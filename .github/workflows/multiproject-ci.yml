@@ -51,5 +51,7 @@ jobs:
           python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ai_http
       - name: Espera, cancelamento e falhas da IA na janela
         run: |
+          lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_aiconfig.lpi
+          timeout 180 xvfb-run -a multiproject/tests/test_multiproject_aiconfig
           lazbuild -q --ws=gtk2 multiproject/tests/test_multiproject_ask.lpi
           timeout 240 xvfb-run -a python3 multiproject/tests/fake_llm_server.py multiproject/tests/test_multiproject_ask

@@ -20,7 +20,7 @@ uses
   multisuite_i18n, multisuite_controls, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_views, multiproject_main, multiproject_dpi, multiproject_newdlg, multiproject_decisiondlg,
   multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, aichattranscript, multiproject_chat, multiproject_phase, aichatview, multiproject_analyst,
-  multiproject_aidlg, multiproject_ask, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
+  multiproject_aidlg, multiproject_aiconfig, multiproject_ask, aiunifiedllm, aillmproviders, aidecisionlog, aifeasibilitylog, aireviewcycle, aiganttview, aiboardview;
 
 const
   ALL_LANGS = [slEnUS, slEsES, slItIT, slFrFR, slDeDE, slRuRU, slZhCN, slHiIN, slJaJP, slArSA];
@@ -308,11 +308,11 @@ end;
 
 { sem os codigos, numeros e nomes de programa: sobra so o que e palavra }
 function Words(const S: string): string;
-const KNOWN: array[0..45] of string = ('MultiProject', 'MultiCAD', 'MultiCAM', 'MultiCNC', 'MultiAssembly', 'MultiPhysics',
+const KNOWN: array[0..51] of string = ('MultiProject', 'MultiCAD', 'MultiCAM', 'MultiCNC', 'MultiAssembly', 'MultiPhysics',
   'MultiSlicer', 'MultiSuite', 'MakePCB', 'LaserPCB', 'LaserArt', 'RouterPCB', 'MakeRouter', 'G-code', 'Gantt', 'Demo',
   'Laser', 'CNC Router', 'Material', 'R$', 'OK', 'T-0', 'M-0', 'R-0', 'D-0', 'V-0', 'Esc', 'http', 'eh', 'mm',
   'OpenAI-compatible', 'OpenAI', 'neural-api', 'xAI', 'llama.cpp', 'RunPod', 'Qwen', 'OpenRouter', 'Ollama', 'Mistral',
-  'Groq', 'Google Gemini', 'DeepSeek', 'Cerebras', 'Anthropic Claude', '•');
+  'Groq', 'Kimi', 'GLM', 'Google Antigravity', 'Antigravity', 'Codex', 'ChatGPT', 'Google Gemini', 'DeepSeek', 'Cerebras', 'Anthropic Claude', '•');
 var I: Integer; T: string;
 begin
   T := Strip(S);
@@ -398,7 +398,7 @@ begin
         Check(False, Format('%s, %s: botao cortado (%d de %d): %s', [LangName, Where, C.Width, Need, TSuiteButton(C).Caption]));
     end;
   end
-  else if (C is TButton) or (C is TCheckBox) then
+  else if (C is TButton) or (C is TCheckBox) or (C is TRadioButton) then
   begin
     CheckText(Pth, C.Caption);
     if C.IsVisible then
@@ -594,6 +594,41 @@ begin
   Check(F.Doc.Count = 17, LangName + ' o exemplo voltou' + Why);
 end;
 
+{ configurar IA: cada escolha e cada estado da conta }
+procedure ScanConfig;
+var LLM: TAIUnifiedLLM; K: TAILLMProviderKind; D: TPJAIConfigDialog; T: QWord;
+begin
+  LLM := TAIUnifiedLLM.Create(nil);
+  try
+    for K in [llmCodex, llmAntigravity, llmDeepSeek, llmOllama] do
+    begin
+      LLM.ProviderKind := K; LLM.Model := ''; LLM.Endpoint := '';
+      if K = llmCodex then LLM.Endpoint := '/nao/existe';
+      D := TPJAIConfigDialog.CreateFor(F, LLM);
+      try
+        Peek.Seen := True;
+        D.Show; T := GetTickCount64;
+        while D.CheckingLogin and (GetTickCount64 - T < 5000) do begin Application.ProcessMessages; CheckSynchronize(5); end;
+        Application.ProcessMessages;
+        { nome de modelo e caminho sao dados: ficam so os textos do programa }
+        D.Endpoint.Text := '';
+        if D.Access = paAccount then while D.Model.Items.Count > 1 do D.Model.Items.Delete(1)
+        else begin D.Model.Items.Clear; D.Model.Text := ''; end;
+        ScanControl('configurar ' + AILLMProviderKindName(K), D);
+        Check(D.Height <= PJPx(730), Format('%s: configurar IA cabe em 768: %d', [LangName, D.Height]));
+        if SuiteCurrentLang in [slDeDE, slArSA] then Shot(LangName + '_config_' + IntToStr(Ord(K)));
+      finally
+        D.Free;
+      end;
+    end;
+  finally
+    LLM.Free;
+  end;
+  CheckText('conta', PJT('Verificando a conta...') + PJT('Conta do ChatGPT conectada. Gasta o limite do seu plano.') + PJT('O Codex está instalado, mas sem conta conectada.') +
+    PJT('O Codex está com uma chave de API, que cobra por uso. Entre com a sua conta para usar o plano.') +
+    PJT('Termine de entrar na página que abriu no navegador. Depois, clique em Verificar de novo.'));
+end;
+
 procedure ScanDialogs;
 var U, P: Boolean;
 begin
@@ -606,6 +641,7 @@ begin
   Peek.Name := 'ia'; Peek.Seen := False;
   PJConfigureAI(F);
   Check(Peek.Seen, LangName + ' dialogo configurar IA');
+  ScanConfig;
   Peek.Name := 'conselho'; Peek.Seen := False;
   PJShowAdvice(F, PJT('O que faço agora?'), '', True, True, U, P);
   Check(Peek.Seen, LangName + ' dialogo do conselho');

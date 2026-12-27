@@ -17,10 +17,10 @@ interface
 
 uses
   Classes, SysUtils, SyncObjs, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Dialogs,
-  aibackgroundask, aiunifiedllm, aillmproviders, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang;
+  aibackgroundask, aiunifiedllm, aillmproviders, aillmmodelcatalog, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang;
 
 type
-  TPJAskFault = (afNone, afNoConfig, afNetwork, afKey, afLimit, afTimeout, afContract, afOther);
+  TPJAskFault = (afNone, afNoConfig, afNetwork, afKey, afLimit, afTimeout, afContract, afAccount, afOther);
 
   { conferencia pura: so usa o texto e a copia do projeto em AContext }
   TPJAskCheck = function(const AText, AContext: string; out Reason: string): Boolean;
@@ -126,6 +126,9 @@ const
 function PJLoadAskSpec(out ASpec: TPJAskSpec; out AWhy: string): Boolean;
 function PJAskModel(const ASpec: TPJAskSpec): string;
 function PJAskPlace(const ASpec: TPJAskSpec): string;
+{ para mostrar: provedor e modelo no idioma da tela }
+function PJProviderText(AKind: TAILLMProviderKind): string;
+function PJModelText(const ASpec: TPJAskSpec): string;
 { causa provavel pelo texto do erro do provedor }
 function PJClassifyAsk(const AError: string): TPJAskFault;
 function PJAskFaultText(AFault: TPJAskFault; const APlace: string; ASeconds: Integer): string;
@@ -140,7 +143,7 @@ function PJCheckAdvice(const AText, AContext: string; out Reason: string): Boole
 implementation
 
 uses
-  multiproject_document, multiproject_json, multiproject_ai_contract, multiproject_ai_assist,
+  FileUtil, multiproject_document, multiproject_json, multiproject_ai_contract, multiproject_ai_assist,
   multiproject_analyst, multiproject_feasibility;
 
 const
@@ -162,12 +165,9 @@ begin
       Loaded := LLM.LoadConfigFromAppData(APP_CONFIG);
       if not Loaded then Loaded := LLM.LoadConfigFromAppData('ChatGPT');
     end;
-    if not Loaded or (Trim(LLM.Model) = '') then begin AWhy := PJT('IA não configurada'); Exit; end;
-    if Pos('antigravity', LowerCase(AILLMProviderKindName(LLM.ProviderKind))) > 0 then
-    begin
-      AWhy := PJT('Provedor de agente de linha de comando não serve para planejar');
-      Exit;
-    end;
+    { a conta tem o proprio modelo padrao }
+    if not Loaded or ((Trim(LLM.Model) = '') and (AILLMProviderAccess(LLM.ProviderKind) <> paAccount)) then
+    begin AWhy := PJT('IA não configurada'); Exit; end;
     ASpec.Provider := LLM.ProviderKind; ASpec.Endpoint := LLM.Endpoint; ASpec.Model := LLM.Model;
     ASpec.Token := LLM.Token; ASpec.Timeout := LLM.Timeout; ASpec.MaxTries := 3;
     ASpec.MaxTokens := 3000; ASpec.Temperature := 0.2;
@@ -182,10 +182,23 @@ begin
   Result := AILLMProviderKindName(ASpec.Provider) + '/' + ASpec.Model;
 end;
 
+function PJProviderText(AKind: TAILLMProviderKind): string;
+begin
+  Result := PJT(AILLMProviderKindName(AKind));
+end;
+
+function PJModelText(const ASpec: TPJAskSpec): string;
+begin
+  Result := ASpec.Model;
+  if (AILLMProviderAccess(ASpec.Provider) = paAccount) and ((Result = '') or (Result = CODEX_ACCOUNT_MODEL)) then
+    Result := PJT('padrão da conta');
+end;
+
 function PJAskPlace(const ASpec: TPJAskSpec): string;
 var P: Integer;
 begin
   { so o servidor: o resto do endereco nao ajuda, e um parametro pode levar chave }
+  if AILLMProviderAccess(ASpec.Provider) = paAccount then Exit(PJProviderText(ASpec.Provider));
   Result := Trim(ASpec.Endpoint);
   P := Pos('://', Result);
   if P > 0 then Delete(Result, 1, P + 2);
@@ -210,6 +223,10 @@ var S: string; Code: Integer;
 
 begin
   S := LowerCase(AError);
+  { recusas dos provedores de conta: o programa oficial falta, esta sem conta ou com chave }
+  if Has(['codex nao encontrado', '(agy) nao encontrado', 'nenhuma conta do chatgpt', 'chave de api, que cobra']) then Exit(afAccount);
+  if Has([' nao respondeu em ']) then Exit(afTimeout);
+  if Has(['usage limit', 'rate limit', 'quota']) then Exit(afLimit);
   Code := 0;
   if Pos('http ', S) = 1 then Code := StrToIntDef(Copy(S, 6, 3), 0);
   case Code of
@@ -236,6 +253,7 @@ begin
     afKey: Result := PJT('A chave da IA foi recusada.');
     afLimit: Result := PJT('A IA pediu para esperar um pouco.');
     afTimeout: Result := Format(PJT('A IA não respondeu em %d segundos.'), [ASeconds]);
+    afAccount: Result := PJT('A conta da IA não está pronta para uso.');
     afContract: Result := PJT('A IA respondeu, mas não de um jeito que eu consiga usar.');
     else Result := PJT('A IA devolveu um erro.');
   end;
@@ -315,11 +333,20 @@ begin
 end;
 
 function TPJAskWork.Run(out AAnswer, AReason: string; out ATries: Integer): Boolean;
-var LLM: TAIUnifiedLLM; Ask: string; Ok: Boolean; T: QWord; F: TPJAskFault;
+var LLM: TAIUnifiedLLM; Ask, Empty: string; Ok: Boolean; T: QWord; F: TPJAskFault; G: TGUID;
 begin
   Result := False; AAnswer := ''; AReason := ''; ATries := 0; Fault := afNone;
+  Empty := '';
   LLM := TAIUnifiedLLM.Create(nil);
   try
+    if Spec.Provider = llmAntigravity then
+    begin
+      { agente com ferramentas: so planeja, e numa pasta vazia, longe dos arquivos da pessoa }
+      CreateGUID(G);
+      Empty := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'multiproject_' + Copy(GUIDToString(G), 2, 36);
+      if not ForceDirectories(Empty) then Exit(Fail(afOther, Empty, AReason));
+      LLM.WorkingDir := Empty; LLM.AgentMode := 'plan';
+    end;
     LLM.ProviderKind := Spec.Provider; LLM.Endpoint := Spec.Endpoint; LLM.Model := Spec.Model;
     LLM.Token := Spec.Token; LLM.Timeout := Spec.Timeout; LLM.SystemPrompt := Spec.System;
     LLM.MaxTokens := Spec.MaxTokens; LLM.Temperature := Spec.Temperature; LLM.Stream := False;
@@ -355,6 +382,7 @@ begin
   finally
     FLock.Acquire; try FLLM := nil; finally FLock.Release; end;
     LLM.Free;
+    if Empty <> '' then DeleteDirectory(Empty, False);
   end;
 end;
 
@@ -492,6 +520,7 @@ begin
         case FFault of
           afNoConfig: Show(1, PJT('Configurar'));
           afKey: Show(1, PJT('Conferir a chave'));
+          afAccount: Show(1, PJT('Conferir a configuração'));
           afNetwork: begin Show(0, PJT('Tentar de novo')); Show(1, PJT('Conferir a configuração')); end;
           else Show(0, PJT('Tentar de novo'));
         end;

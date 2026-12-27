@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_feasibilitydlg, multiproject_analyst, multiproject_chat, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -2852,7 +2852,7 @@ begin
   P.OnRetry := @FeasibilityDialog.AIClick;
   P.OnConfigure := @ConfigureAIClick;
   if Asker.Busy or not Asker.Configured(Spec, P, KEPT) then Exit;
-  if not Consent(PJT('Checar viabilidade com IA'), Format(PJT('Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor %s? Nenhum arquivo será enviado.'), [PJAskModel(Spec)])) then Exit;
+  if not Consent(PJT('Checar viabilidade com IA'), Format(PJT('Enviar o objetivo, o escopo, os critérios de sucesso e as dúvidas já respondidas ao provedor %s? Nenhum arquivo será enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)])) then Exit;
   Spec.Temperature := 0.1;
   Spec.System := 'Você avalia a viabilidade prática de projetos de engenharia. Gere somente o contrato JSON solicitado.';
   Spec.Prompt := PJFeasibilityPrompt(Doc);
@@ -3667,7 +3667,7 @@ begin
   AskPanel.OnRetry := @PlanAsk;
   if Asker.Busy or not Asker.Configured(Spec, AskPanel, KEPT_PROJECT) then Exit;
   if Sender = nil then
-    if not Consent(PJT('Gerar tarefas com IA'), Format(PJT('Enviar objetivo, critérios, nomes/descrições de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor %s / %s? Nenhum arquivo ou credencial do projeto será enviado no prompt.'), [AILLMProviderKindName(Spec.Provider), Spec.Model])) then Exit;
+    if not Consent(PJT('Gerar tarefas com IA'), Format(PJT('Enviar objetivo, critérios, nomes/descrições de tarefas, nomes dos documentos cadastrados e recursos (sem contatos) ao provedor %s / %s? Nenhum arquivo ou credencial do projeto será enviado no prompt.'), [PJProviderText(Spec.Provider), PJModelText(Spec)])) then Exit;
   Spec.MaxTokens := 8000;
   Spec.System := 'Você planeja projetos de engenharia. Gere somente o contrato JSON solicitado. Não execute ações.';
   Spec.Prompt := PJAIPlanPrompt(Doc);

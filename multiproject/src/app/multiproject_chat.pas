@@ -523,7 +523,7 @@ begin
   if not HasConsent(Spec) then
   begin
     FConsentWait := True;
-    FNoteConsent := Format(PJT('As mensagens, o objetivo e as dúvidas deste projeto vão para o provedor %s / %s. Nenhum arquivo será enviado.'), [AILLMProviderKindName(Spec.Provider), Spec.Model]);
+    FNoteConsent := Format(PJT('As mensagens, o objetivo e as dúvidas deste projeto vão para o provedor %s / %s. Nenhum arquivo será enviado.'), [PJProviderText(Spec.Provider), PJModelText(Spec)]);
     FState.Clear;
     View.ScrollToEnd;
     Exit;
