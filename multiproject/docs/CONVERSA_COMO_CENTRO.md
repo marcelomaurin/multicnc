@@ -42,7 +42,7 @@ O analista nunca passa sozinho para a fase 2, nem com pressa, nem com "depois a 
 ## Fase 2: produzir
 
 1. **Gera as tarefas** a partir do que foi aprovado, com dependências.
-2. **Documenta cada tarefa:** contexto, finalidade, entradas, especificação, procedimento, resultado esperado e como conferir.
+2. **Documenta cada tarefa com o máximo de detalhe**, no padrão de [DOCUMENTACAO_DAS_TAREFAS.md](DOCUMENTACAO_DAS_TAREFAS.md). Documentação rasa gera trabalho raso: a tarefa só vai para o agente com a ficha completa.
 3. **Chama os agentes:** MultiCAD, MakePCB, MultiAssembly, MultiPhysics e os de fabricação, cada um na sua tarefa.
 4. **Acompanha na conversa:** traz os resultados, explica o que passou e o que falhou, propõe a correção e segue, até o produto pronto.
 
@@ -96,6 +96,6 @@ A conversa continua até não restar pergunta. Só então vêm as tarefas, o des
 | **CV2** Imagens, exemplos e referências | O analista apresenta referências com origem; a pessoa confirma, recusa ou pede mudança; as confirmadas ficam ligadas ao requisito | Uma referência recusada não aparece no entendimento aprovado |
 | **CV3** Contradições | Conferência entre requisitos, referências e limites antes da aprovação | Duas medidas que não cabem juntas impedem a aprovação e são explicadas |
 | **CV3b** Repactuação | Na revisão, a atividade atingida recebe proposta de nova especificação, prazo, custo e recurso; a aprovação mostra o antes e o depois | Uma dúvida que muda o prazo de uma atividade muda o cronograma só depois do aceite, e tudo fica na revisão |
-| **CV4** Tarefas geradas e documentadas | Plano criado do entendimento aprovado, cada tarefa ligada aos requisitos dela | Todo requisito tem tarefa e toda tarefa tem especificação e conferência |
+| **CV4** Tarefas geradas e documentadas | Plano criado do entendimento aprovado, cada tarefa ligada aos requisitos dela e com a ficha detalhada de [DOCUMENTACAO_DAS_TAREFAS.md](DOCUMENTACAO_DAS_TAREFAS.md) | Todo requisito tem tarefa; ficha rasa é recusada com a lista do que falta |
 | **CV5** Primeiro agente | Uma tarefa executada por um agente de verdade, com o resultado na conversa; o agente devolve a dúvida e para em vez de supor | O resultado da conversa é o mesmo da tela do programa; uma dúvida no artefato para o projeto e chega à conversa |
 | **CV6** Os outros agentes e a fabricação preparada | Um por vez | O arquivo chega ao MultiCNC, e quem inicia é a pessoa |

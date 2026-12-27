@@ -18,7 +18,7 @@ O **Analista de Projeto** é o único interlocutor central com o demandante e co
 
 **Pendências e revisão:** depende do modo escolhido ao criar o projeto. No **manual**, o agente registra e avisa as dúvidas e decisões pendentes, sem bloquear o projeto. No **assistido**, uma dúvida suspende o avanço do projeto, sua resolução gera artefato e nova versão, e o MultiProject revisa desde a primeira tarefa e subtarefa, em cascata, inclusive trabalhos concluídos, antes de retomar. Nos dois modos o agente marca os resultados afetados, colabora com a revisão, preserva versões anteriores e não inventa o dado que falta. Regra completa em `multiproject/docs/PENDENCIAS_REVISAO_INTEGRAL_CASCATA.md`, seção 1.
 
-**Documentação obrigatória:** cada atividade e subatividade deve conter contexto, finalidade, justificativa, entradas, procedimento detalhado, parâmetros, saídas, restrições, dependências, critérios mensuráveis, evidências e versão. Nenhuma descrição vaga pode substituir especificação técnica.
+**Documentação obrigatória:** cada atividade e subatividade deve conter contexto, finalidade, justificativa, entradas, procedimento detalhado, parâmetros, saídas, restrições, dependências, critérios mensuráveis, evidências e versão. Nenhuma descrição vaga pode substituir especificação técnica. O padrão da ficha está em `multiproject/docs/DOCUMENTACAO_DAS_TAREFAS.md`; se a ficha recebida estiver incompleta, o agente devolve o que falta em vez de supor.
 
 ## Etapas de implementação sugeridas
 

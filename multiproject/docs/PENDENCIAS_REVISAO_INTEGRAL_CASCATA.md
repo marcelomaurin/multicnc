@@ -50,7 +50,7 @@ A inspeção é **integral**, mas a reexecução física ou digital só é exigi
 
 O Analista e os agentes especializados devem produzir documentação **rica e suficientemente narrativa** para projeto, tarefas e subtarefas: contexto, finalidade, justificativa, descrição técnica, procedimento, entradas, saídas, premissas validadas, limites, referências, riscos, dependências, critérios mensuráveis de aceitação e evidências de conclusão.
 
-Não usar apenas títulos genéricos ou resumos insuficientes. Detalhe não autoriza invenção: lacunas relevantes viram pendências registradas, que só bloqueiam o projeto no modo assistido.
+O padrão completo está em `multiproject/docs/DOCUMENTACAO_DAS_TAREFAS.md`. Não usar apenas títulos genéricos ou resumos insuficientes. Detalhe não autoriza invenção: lacunas relevantes viram pendências registradas, que só bloqueiam o projeto no modo assistido.
 
 ## 6. Artefatos de revisão e rastreabilidade
 
