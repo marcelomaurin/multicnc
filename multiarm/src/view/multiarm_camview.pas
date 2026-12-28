@@ -17,7 +17,11 @@ uses
   multiarm_vision, multisuite_controls, multisuite_i18n;
 
 type
-  TMACamToolMode = (ctmView, ctmCalibrate, ctmDrawArea, ctmTeachObject);
+  TMACamToolMode = (ctmView, ctmCalibrate, ctmDrawArea, ctmTeachObject, ctmArmPoints);
+
+  { ponto que o operador marcou no braco }
+  TMACamMark = record U, V: Double; Text: string; end;
+  TMACamMarks = array of TMACamMark;
 
   TMACamPointEvent = procedure(Sender: TObject; AU, AV: Double) of object;
   TMACamAreaEvent = procedure(Sender: TObject; const APoly: TAIPolygon2D) of object;
@@ -65,7 +69,9 @@ type
     FTeachHeightMm: Double;
     FGuardZonePx: TAIPolygon2D;
     FGuardZoneActive: Boolean;
-    FOnCalibrationClick: TMACamPointEvent;
+    FArmMarks: TMACamMarks;
+    FArmHint: string;
+    FOnCalibrationClick, FOnArmClick: TMACamPointEvent;
     FOnAreaDrawn: TMACamAreaEvent;
     FOnObjectSelected: TMACamObjectEvent;
     FOnToolError: TGetStrProc;
@@ -105,6 +111,10 @@ type
     property TeachHeightMm: Double read FTeachHeightMm write FTeachHeightMm;
     property StatusText: string read FStatusText write FStatusText;
     property OnCalibrationClick: TMACamPointEvent read FOnCalibrationClick write FOnCalibrationClick;
+    { pontos do braco, da base para a garra, e o que clicar agora }
+    property ArmMarks: TMACamMarks read FArmMarks write FArmMarks;
+    property ArmHint: string read FArmHint write FArmHint;
+    property OnArmClick: TMACamPointEvent read FOnArmClick write FOnArmClick;
     property OnAreaDrawn: TMACamAreaEvent read FOnAreaDrawn write FOnAreaDrawn;
     property OnObjectSelected: TMACamObjectEvent read FOnObjectSelected write FOnObjectSelected;
     property OnToolError: TGetStrProc read FOnToolError write FOnToolError;
@@ -777,6 +787,22 @@ begin
     end;
   end;
 
+  { pontos do braco: os elos medidos }
+  C.Pen.Color := clSuitePrimary;
+  C.Pen.Width := 3;
+  for I := 1 to High(FArmMarks) do
+    C.Line(ImageToView(FArmMarks[I - 1].U, FArmMarks[I - 1].V), ImageToView(FArmMarks[I].U, FArmMarks[I].V));
+  C.Pen.Width := 2;
+  for I := 0 to High(FArmMarks) do
+  begin
+    P := ImageToView(FArmMarks[I].U, FArmMarks[I].V);
+    C.Brush.Style := bsSolid; C.Brush.Color := clSuiteCard;
+    C.Ellipse(P.X - 6, P.Y - 6, P.X + 7, P.Y + 7);
+    C.Font.Color := clSuitePrimary;
+    C.TextOut(P.X + 10, P.Y - 8, FArmMarks[I].Text);
+  end;
+  C.Brush.Style := bsClear;
+
   { objetos detectados }
   if (Cam <> nil) and Cam.Calibration.Valid then
   begin
@@ -826,6 +852,7 @@ begin
     ctmCalibrate: ModeStr := SuiteTr('Calibrar: clique em 4+ pontos da mesa');
     ctmDrawArea: ModeStr := SuiteTr('Area: arraste um retangulo na imagem');
     ctmTeachObject: ModeStr := SuiteTr('Ensinar: arraste um retangulo sobre o objeto');
+    ctmArmPoints: ModeStr := FArmHint;
   end;
   if FStatusText <> '' then ModeStr := ModeStr + '  |  ' + FStatusText;
   C.Brush.Style := bsSolid;
@@ -845,6 +872,12 @@ begin
   if FMode = ctmCalibrate then
   begin
     if Assigned(FOnCalibrationClick) then FOnCalibrationClick(Self, U, V);
+    Invalidate;
+    Exit;
+  end;
+  if FMode = ctmArmPoints then
+  begin
+    if Assigned(FOnArmClick) then FOnArmClick(Self, U, V);
     Invalidate;
     Exit;
   end;

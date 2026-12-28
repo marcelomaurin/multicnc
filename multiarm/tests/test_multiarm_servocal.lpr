@@ -547,6 +547,18 @@ end;
 procedure TestPose;
 var M: TAIRobotModel; PP: TMAPosePlan; C: TMAServoCalibrator; H: THost; Cfg: TMACalConfig; K: TMAServoCorrection;
     E: string; Id: Int64; Pose, Before: TAIRobotJointValues; I, N, Calls: Integer; Corr: TMAServoCorrections;
+    Ord_: TMAIntArray; Pts: TMAImagePoints;
+
+  procedure Mark(X1, Y1, X2, Y2, X3, Y3: Double);
+    procedure Put(K: Integer; X, Y: Double);
+    begin
+      Pts[Ord_[K]].Found := True; Pts[Ord_[K]].X := X; Pts[Ord_[K]].Y := Y;
+    end;
+  begin
+    SetLength(Pts, 3);
+    Put(0, X1, Y1); Put(1, X2, Y2); Put(2, X3, Y3);
+  end;
+
 begin
   M := TAIRobotModel.Create; H := THost.Create; C := TMAServoCalibrator.Create;
   try
@@ -618,6 +630,27 @@ begin
     Cfg.StartPose := nil;
     Check(RunCal(C, H, Cfg) and (C.Outcome = coFailed) and (Pos('vertical', C.Message) > 0), 'pose: na vertical e sem robo nao adivinha');
     Check(not C.Start(Default(TMACalConfig), 1, E), 'pose: sem plano nao comeca');
+
+    { pontos marcados pelo operador: a mesma conta, sem foto e sem mover }
+    Ord_ := ClickOrder(PP);
+    Check((Length(Ord_) = 3) and (Ord_[0] = 2) and (Ord_[1] = 0) and (Ord_[2] = 1), 'pontos: ombro, cotovelo e garra, nesta ordem');
+    N := Link.Sent.Count; Calls := FakeCalls;
+    Before := M.HomePosition; Before[2] := 60; Before[3] := -90;
+    { os pontos 2, 3 e 5 da imagem que o usuario mandou, braco para a esquerda }
+    Mark(257, 236, 206, 196, 149, 241);
+    Check(C.MeasurePoints(PP, Pts, Before, 350, 262, nil, E) and C.PoseLeft and SameValue(C.Readings[0].Real, 38.1, 0.2) and
+      SameValue(C.Readings[1].Real, -76.4, 0.2), Format('pontos: braco para a esquerda: %.1f %.1f ', [C.Readings[0].Real, C.Readings[1].Real]) + E);
+    Check(SameValue(C.Readings[0].Diff, -21.9, 0.2) and SameValue(C.Readings[1].Diff, 13.6, 0.2), 'pontos: diferenca para o programa');
+    { o mesmo braco espelhado da os mesmos angulos }
+    Mark(100, 236, 151, 196, 208, 241);
+    Check(C.MeasurePoints(PP, Pts, Before, 350, 262, nil, E) and not C.PoseLeft and SameValue(C.Readings[0].Real, 38.1, 0.2) and
+      SameValue(C.Readings[1].Real, -76.4, 0.2), 'pontos: espelhado da os mesmos angulos');
+    Check(C.MeasurePoints(PP, Pts, nil, 350, 262, nil, E) and SameValue(C.Readings[1].Real, -76.4, 0.2), 'pontos: so mede sem robo ligado');
+    Mark(100, 236, 110, 230, 208, 241);
+    Check(not C.MeasurePoints(PP, Pts, Before, 350, 262, nil, E) and (Pos('perto demais', E) > 0) and (Length(C.Readings) = 0), 'pontos: dois no mesmo lugar sao recusados: ' + E);
+    Mark(100, 236, 151, 296, 208, 241);
+    Check(not C.MeasurePoints(PP, Pts, Before, 350, 262, nil, E) and (Pos('35 graus', E) > 0), 'pontos: diferenca grande demais e recusada: ' + E);
+    Check((Link.Sent.Count = N) and (FakeCalls = Calls), 'pontos: nada foi enviado ao braco nem a IA');
   finally C.Free; H.D.Free; H.Free; M.Free; end;
 end;
 

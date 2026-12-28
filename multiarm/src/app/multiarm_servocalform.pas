@@ -142,6 +142,12 @@ function ServoCalFile: string;
 function ServoCalSection(ADriver: TAIRobotDriver; AModel: TAIRobotModel): string;
 { correcao salva para o driver real; chamada ao conectar }
 procedure ApplySavedServoCal(ADriver: TAIRobotDriver; AModel: TAIRobotModel);
+{ soma as diferencas medidas na correcao guardada e liga no driver: o programa passa
+  a mostrar o angulo da imagem e o braco nao se move. Devolve quantas juntas mudaram }
+function ApplyPoseReadings(ADriver: TMASerialRobotDriver; AModel: TAIRobotModel;
+  const AReadings: TMAPoseReadings; ALog: TMACalText): Integer;
+{ tira a correcao das juntas; devolve quantas tinham }
+function RemoveServoCal(ADriver: TMASerialRobotDriver; AModel: TAIRobotModel): Integer;
 
 implementation
 
@@ -367,6 +373,40 @@ begin
   if E.CanFocus then E.SetFocus;
 end;
 
+function ApplyPoseReadings(ADriver: TMASerialRobotDriver; AModel: TAIRobotModel;
+  const AReadings: TMAPoseReadings; ALog: TMACalText): Integer;
+var C: TMAServoCorrections; I: Integer; R: TMAPoseReading;
+begin
+  Result := 0;
+  C := LoadServoCorrections(ServoCalFile, ServoCalSection(ADriver, AModel), ArmCount(AModel));
+  for I := 0 to High(AReadings) do
+  begin
+    R := AReadings[I];
+    { menos de meio grau e ruido da foto }
+    if not R.Found or (R.ArmIndex > High(C)) or (Abs(R.Diff) < 0.5) then Continue;
+    C[R.ArmIndex] := ShiftCorrection(C[R.ArmIndex], R.Diff);
+    Inc(Result);
+    if Assigned(ALog) then
+      ALog(Format(SuiteTr('Correcao: escala %.3f, ajuste %.1f graus.'), [C[R.ArmIndex].Scale, C[R.ArmIndex].Offset]) +
+        ' (' + SuiteTr(AModel.Joints[R.JointIndex].Name) + ')');
+  end;
+  if Result = 0 then Exit;
+  SaveServoCorrections(ServoCalFile, ServoCalSection(ADriver, AModel), C);
+  ADriver.SetServoCorrections(C);
+end;
+
+function RemoveServoCal(ADriver: TMASerialRobotDriver; AModel: TAIRobotModel): Integer;
+var C: TMAServoCorrections; I: Integer;
+begin
+  Result := 0;
+  C := LoadServoCorrections(ServoCalFile, ServoCalSection(ADriver, AModel), ArmCount(AModel));
+  for I := 0 to High(C) do
+    if C[I].Active then begin C[I].Active := False; Inc(Result); end;
+  if Result = 0 then Exit;
+  SaveServoCorrections(ServoCalFile, ServoCalSection(ADriver, AModel), C);
+  ADriver.SetServoCorrections(C);
+end;
+
 function TMAServoCalForm.Plan: TMAMeasurePlan;
 begin
   Result := Default(TMAMeasurePlan);
@@ -575,7 +615,7 @@ begin
 end;
 
 procedure TMAServoCalForm.ApplyPose;
-var C: TMAServoCorrections; I, N: Integer; D: TAIRobotDriver; M: TAIRobotModel; R: TMAPoseReading;
+var N: Integer; D: TAIRobotDriver; M: TAIRobotModel;
 begin
   if PoseMoved then
   begin
@@ -584,23 +624,9 @@ begin
     Exit;
   end;
   D := FHost.Driver(); M := FHost.Model();
-  C := LoadServoCorrections(ServoCalFile, ServoCalSection(D, M), ArmCount(M));
-  N := 0;
-  for I := 0 to High(FCal.Readings) do
-  begin
-    R := FCal.Readings[I];
-    { menos de meio grau e ruido da foto }
-    if not R.Found or (R.ArmIndex > High(C)) or (Abs(R.Diff) < 0.5) then Continue;
-    C[R.ArmIndex] := ShiftCorrection(C[R.ArmIndex], R.Diff);
-    Inc(N);
-    if Assigned(FHost.Log) then
-      FHost.Log(Format(SuiteTr('Correcao: escala %.3f, ajuste %.1f graus.'), [C[R.ArmIndex].Scale, C[R.ArmIndex].Offset]) +
-        ' (' + SuiteTr(M.Joints[R.JointIndex].Name) + ')');
-  end;
+  N := ApplyPoseReadings(TMASerialRobotDriver(D), M, FCal.Readings, FHost.Log);
   ApplyBtn.Enabled := False;
   if N = 0 then begin SetInfo(SuiteTr('O programa ja mostra os angulos da foto: nada para ajustar.'), 1); Exit; end;
-  SaveServoCorrections(ServoCalFile, ServoCalSection(D, M), C);
-  TMASerialRobotDriver(D).SetServoCorrections(C);
   if Assigned(FHost.PoseChanged) then FHost.PoseChanged(Self);
   Photo.Invalidate;
   SetInfo(SuiteTr('Programa ajustado aos angulos da foto. Leve o braco a outra posicao e repita para conferir.'), 1);

@@ -31,7 +31,7 @@ uses
   multiarm_vision, airobot_tablecal, airobot_objects, airobot_kinematics,
   multiarm_pascal, multiarm_ide, multiarm_guard, multiarm_audit,
   aijoystick, multiarm_joystick,
-  multisuite_paths, multicnc_chatgpt_serial, multiarm_servocalform, multiarm_liveform, multiarm_i18n;
+  multisuite_paths, multicnc_chatgpt_serial, multiarm_gemini, multiarm_servocal, multiarm_servocalform, multiarm_liveform, multiarm_i18n;
 
 const
   MA_APP_VERSION = '0.1.0.0';
@@ -66,6 +66,15 @@ type
     FTarget: TAIRobotJointValues;
     FTargetGripper: Double;
     FTargetDirty: Boolean;
+    FArmCal: TMAServoCalibrator;        // so a conta; nada move
+    FArmPlan: TMAPosePlan;
+    FArmPose: TAIRobotJointValues;      // pose do programa no primeiro ponto; vazia = robo desligado
+    FCamLive: TMACameraSource;          // imagem ao vivo da etapa Visao
+    FCamLiveOwned, FCamLivePolling: Boolean;
+    FCamLiveTry, FCamLiveFrame: QWord;
+    FCamLiveImg: TAIVisionImage;
+    CamLiveBtn: TSuiteButton;
+    ArmCalLbl: TLabel;
     FFileName: string;
     FUpdating: Boolean;
     FCatalogIndex: Integer;
@@ -241,7 +250,6 @@ type
     procedure JointBarChange(Sender: TObject);
     procedure SpeedBarChange(Sender: TObject);
     procedure GripBarChange(Sender: TObject);
-    procedure CopyPoseClick(Sender: TObject);
     procedure GripperClick(Sender: TObject);
     function JoySettingsFile: string;
     procedure RefreshJoystickDevices;
@@ -317,6 +325,13 @@ type
     procedure SyncCamSourceControls;
     procedure VisionSaveCamClick(Sender: TObject);
     procedure VisionCaptureClick(Sender: TObject);
+    procedure CamLivePoll;
+    procedure ArmCalPrompt;
+    procedure ArmCalPoint(Sender: TObject; AU, AV: Double);
+    procedure ArmCalReset;
+    function ArmCalPose: TAIRobotJointValues;
+    function ViewArmTarget: TAIRobotJointValues;
+    procedure ViewArmDrag(Sender: TObject; const APose: TAIRobotJointValues; AJoint: Integer; ADone: Boolean);
     procedure VisionCalModeClick(Sender: TObject);
     procedure VisionCalSolveClick(Sender: TObject);
     procedure VisionCalClearClick(Sender: TObject);
@@ -350,6 +365,17 @@ type
     { usados pelos botoes e pelo teste de interface (tests/test_multiarm_ui) }
     procedure ShowStep(N: Integer);
     procedure ServoCalClick(Sender: TObject);
+    { etapa Visao: camera ao vivo e calibracao do braco pelos pontos }
+    procedure CamLiveClick(Sender: TObject);
+    procedure CamLiveOff;
+    function CamLiveOn: Boolean;
+    procedure ArmCalMarkClick(Sender: TObject);
+    procedure ArmCalSolveClick(Sender: TObject);
+    procedure ArmCalClearClick(Sender: TObject);
+    procedure ArmCalRemoveClick(Sender: TObject);
+    property ArmCalInfo: TLabel read ArmCalLbl;
+    property ArmView: TMAArmView read View;
+    property MoveOnRelease: TCheckBox read LiveBox;
     procedure LiveClick(Sender: TObject);
     property ServoCalForm: TMAServoCalForm read FCalForm;
     property LiveForm: TMALiveForm read FLiveForm;
@@ -406,6 +432,8 @@ type
     property MmStepEdit: TEdit read FwMmStepEdit;
     property VisionCamNameEdit: TEdit read CamNameEdit;
     property VisionCamKindBox: TComboBox read CamKindBox;
+    property VisionCamBox: TComboBox read CamBox;
+    property Target: TAIRobotJointValues read FTarget;
     property VisionCamDeviceBox: TComboBox read CamDeviceBox;
     property VisionCamSourceEdit: TEdit read CamSourceEdit;
     property MainMenu: TMainMenu read MainMenuBar;
@@ -431,6 +459,7 @@ type
     procedure RunClick(Sender: TObject);
     procedure DisableClick(Sender: TObject);
     procedure HomeClick(Sender: TObject);
+    procedure CopyPoseClick(Sender: TObject);
     procedure MoveClick(Sender: TObject);
     property Prog: TMAProgram read FProg;
     property Driver: TAIRobotDriver read FDriver;
@@ -483,7 +512,7 @@ var
 implementation
 
 uses
-  Process, multiarm_language{$IFDEF WINDOWS}, Windows, JwaTlHelp32{$ENDIF};
+  LCLIntf, Process, multiarm_language{$IFDEF WINDOWS}, Windows, JwaTlHelp32{$ENDIF};
 
 var
   FS: TFormatSettings;
@@ -653,13 +682,18 @@ begin
   LogMemo.Font.Size := 9;
   View := TMAArmView.Create(Self);
   View.Parent := Work; View.Align := alClient;
+  View.OnArmDrag := @ViewArmDrag;
+  View.OnArmTarget := @ViewArmTarget;
   View.BorderSpacing.Left := 8; View.BorderSpacing.Right := 8;
   CamView := TMACameraView.Create(Self);
   CamView.Parent := Work; CamView.Align := alClient;
   CamView.BorderSpacing.Left := 8; CamView.BorderSpacing.Right := 8;
   CamView.Visible := False;
   CamView.OnCalibrationClick := @CamViewCalClick;
+  CamView.OnArmClick := @ArmCalPoint;
   CamView.OnAreaDrawn := @CamViewAreaDrawn;
+  FArmCal := TMAServoCalibrator.Create;
+  FCamLiveImg := TAIVisionImage.Create(0, 0);
   CamView.OnObjectSelected := @CamViewObjSelected;
   CamView.OnToolError := @CamViewToolError;
 
@@ -723,6 +757,9 @@ begin
   if FPascalRunner <> nil then FPascalRunner.Stop;
   FreeAndNil(FCalForm);
   FreeAndNil(FLiveForm);
+  if FCamLiveOwned then FreeAndNil(FCamLive);
+  FreeAndNil(FCamLiveImg);
+  FreeAndNil(FArmCal);
   FreeAndNil(FPascalRunner);
   FreeAndNil(FIdeServer);
   FreeAndNil(FJoyControl);
@@ -950,7 +987,7 @@ procedure TMultiArmForm.BuildManualPage(S: TScrollBox);
 var B: TSuiteButton; I: Integer;
 begin
   ManualScroll := S;
-  Lbl(S, 'Ajuste o alvo de cada junta. Com o robo habilitado, "Mover para o alvo" envia; "Mover ao soltar" envia a cada ajuste.',
+  Lbl(S, 'Ajuste as juntas ou arraste o braco no desenho. "Mover para o alvo" envia; "Mover ao soltar" envia a cada ajuste.',
     16, 48, 290, 58);
   JointsHost := TPanel.Create(Self);
   JointsHost.Parent := S; JointsHost.BevelOuter := bvNone;
@@ -1134,58 +1171,68 @@ begin
   CamDeviceBox.OnChange := @CamDeviceChange;
   CamBrowseBtn := Btn(S, 'Procurar...', 16, 302, 140, sikFolder, @CamBrowseClick);
   Btn(S, 'Salvar', 166, 302, 140, sikSave, @VisionSaveCamClick);
-  Btn(S, 'Capturar', 16, 342, 290, sikEye, @VisionCaptureClick)
-    .SetLook(sbsSolid, clSuitePrimary, sikEye);
+  Btn(S, 'Capturar', 166, 342, 140, sikImage, @VisionCaptureClick);
+  CamLiveBtn := Btn(S, 'Ver ao vivo', 16, 342, 140, sikEye, @CamLiveClick);
+  CamLiveBtn.SetLook(sbsSolid, clSuitePrimary, sikEye);
 
-  Title(S, '2. CALIBRAR MESA (4+ PONTOS)', 390);
-  Lbl(S, 'Robo X, Y (mm) para o proximo clique na imagem:', 16, 412, 290, 36);
-  CalXEdit := Field(S, 'X robo (mm)', '150', 450);
-  CalXEdit.SetBounds(16, 470, 138, 28);
-  Lbl(S, 'Y robo (mm)', 168, 450, 138, 18);
+  Title(S, '2. CALIBRAR O BRACO', 390);
+  Lbl(S, 'Camera nivelada e de lado para o braco. Clique nos eixos do braco e na ponta da garra; Calcular ajusta os angulos do programa.',
+    16, 412, 290, 54);
+  Btn(S, 'Marcar no braco', 16, 470, 290, sikTarget, @ArmCalMarkClick).SetLook(sbsSolid, clSuitePrimary, sikTarget);
+  Btn(S, 'Calcular', 16, 510, 140, sikFlag, @ArmCalSolveClick);
+  Btn(S, 'Limpar', 166, 510, 140, sikTrash, @ArmCalClearClick);
+  Btn(S, 'Remover calibracao do braco', 16, 550, 290, sikUndo, @ArmCalRemoveClick);
+  ArmCalLbl := Lbl(S, '', 16, 584, 290, 40);
+
+  Title(S, '3. CALIBRAR MESA (4+ PONTOS)', 626);
+  Lbl(S, 'Robo X, Y (mm) para o proximo clique na imagem:', 16, 648, 290, 36);
+  CalXEdit := Field(S, 'X robo (mm)', '150', 686);
+  CalXEdit.SetBounds(16, 706, 138, 28);
+  Lbl(S, 'Y robo (mm)', 168, 686, 138, 18);
   CalYEdit := TEdit.Create(Self);
-  CalYEdit.Parent := S; CalYEdit.SetBounds(168, 470, 138, 28); CalYEdit.Text := '0';
-  Btn(S, 'Marcar na imagem', 16, 506, 290, sikTarget, @VisionCalModeClick);
-  Btn(S, 'Calcular', 16, 546, 140, sikFlag, @VisionCalSolveClick);
-  Btn(S, 'Limpar', 166, 546, 140, sikTrash, @VisionCalClearClick);
-  CalInfoLbl := Lbl(S, 'Pontos: 0  |  nao calibrada', 16, 584, 290, 36);
+  CalYEdit.Parent := S; CalYEdit.SetBounds(168, 706, 138, 28); CalYEdit.Text := '0';
+  Btn(S, 'Marcar na imagem', 16, 742, 290, sikTarget, @VisionCalModeClick);
+  Btn(S, 'Calcular', 16, 782, 140, sikFlag, @VisionCalSolveClick);
+  Btn(S, 'Limpar', 166, 782, 140, sikTrash, @VisionCalClearClick);
+  CalInfoLbl := Lbl(S, 'Pontos: 0  |  nao calibrada', 16, 820, 290, 36);
 
-  Title(S, '3. MESA VAZIA E AREAS', 628);
-  Btn(S, 'Guardar mesa vazia', 16, 652, 290, sikSave, @VisionEmptyTableClick);
-  AreaNameEdit := Field(S, 'Nome da area', 'entrada', 694);
-  Btn(S, 'Desenhar area', 16, 750, 140, sikFrame, @VisionDrawAreaClick);
-  Btn(S, 'Copiar linha', 166, 750, 140, sikCopy, @VisionCopyAreaClick);
-  AreaLineEdit := Field(S, 'Linha Areas.Definir(...)', '', 790);
+  Title(S, '4. MESA VAZIA E AREAS', 864);
+  Btn(S, 'Guardar mesa vazia', 16, 888, 290, sikSave, @VisionEmptyTableClick);
+  AreaNameEdit := Field(S, 'Nome da area', 'entrada', 930);
+  Btn(S, 'Desenhar area', 16, 986, 140, sikFrame, @VisionDrawAreaClick);
+  Btn(S, 'Copiar linha', 166, 986, 140, sikCopy, @VisionCopyAreaClick);
+  AreaLineEdit := Field(S, 'Linha Areas.Definir(...)', '', 1026);
   AreaLineEdit.ReadOnly := True;
-  Btn(S, 'Inserir no script', 16, 846, 290, sikImport, @VisionInsertAreaClick);
+  Btn(S, 'Inserir no script', 16, 1082, 290, sikImport, @VisionInsertAreaClick);
 
-  Title(S, '4. ENSINAR, DETECTAR E TRAJETORIA', 892);
-  ObjNameEdit := Field(S, 'Nome do objeto', 'peca', 916);
-  ObjHeightEdit := Field(S, 'Altura (mm)', '20', 972);
-  Btn(S, 'Ensinar objeto', 16, 1028, 290, sikOrigin, @VisionTeachObjClick);
-  DetAreaBox := Combo(S, 'Area para detectar', 1070);
-  DetHeightEdit := Field(S, 'Altura para deteccao (mm)', '20', 1126);
-  Btn(S, 'Testar deteccao', 16, 1182, 290, sikEye, @VisionDetectClick)
+  Title(S, '5. ENSINAR, DETECTAR E TRAJETORIA', 1128);
+  ObjNameEdit := Field(S, 'Nome do objeto', 'peca', 1152);
+  ObjHeightEdit := Field(S, 'Altura (mm)', '20', 1208);
+  Btn(S, 'Ensinar objeto', 16, 1264, 290, sikOrigin, @VisionTeachObjClick);
+  DetAreaBox := Combo(S, 'Area para detectar', 1306);
+  DetHeightEdit := Field(S, 'Altura para deteccao (mm)', '20', 1362);
+  Btn(S, 'Testar deteccao', 16, 1418, 290, sikEye, @VisionDetectClick)
     .SetLook(sbsSolid, clSuitePrimary, sikEye);
-  TrajXEdit := Field(S, 'Destino X (mm)', '180', 1224);
-  TrajXEdit.SetBounds(16, 1244, 138, 28);
-  Lbl(S, 'Destino Y (mm)', 168, 1224, 138, 18);
+  TrajXEdit := Field(S, 'Destino X (mm)', '180', 1460);
+  TrajXEdit.SetBounds(16, 1480, 138, 28);
+  Lbl(S, 'Destino Y (mm)', 168, 1460, 138, 18);
   TrajYEdit := TEdit.Create(Self);
-  TrajYEdit.Parent := S; TrajYEdit.SetBounds(168, 1244, 138, 28); TrajYEdit.Text := '0';
-  TrajZEdit := Field(S, 'Destino Z (mm)', '20', 1280);
-  TrajZEdit.SetBounds(16, 1300, 138, 28);
-  Lbl(S, 'Altura segura (mm)', 168, 1280, 138, 18);
+  TrajYEdit.Parent := S; TrajYEdit.SetBounds(168, 1480, 138, 28); TrajYEdit.Text := '0';
+  TrajZEdit := Field(S, 'Destino Z (mm)', '20', 1516);
+  TrajZEdit.SetBounds(16, 1536, 138, 28);
+  Lbl(S, 'Altura segura (mm)', 168, 1516, 138, 18);
   TrajSafeZEdit := TEdit.Create(Self);
-  TrajSafeZEdit.Parent := S; TrajSafeZEdit.SetBounds(168, 1300, 138, 28); TrajSafeZEdit.Text := '80';
-  Btn(S, 'Ver trajetoria no braco', 16, 1338, 290, sikRedo, @VisionShowTrajClick);
-  VisionInfoLbl := Lbl(S, 'Testar deteccao nao move o braco.', 16, 1380, 290, 60);
+  TrajSafeZEdit.Parent := S; TrajSafeZEdit.SetBounds(168, 1536, 138, 28); TrajSafeZEdit.Text := '80';
+  Btn(S, 'Ver trajetoria no braco', 16, 1574, 290, sikRedo, @VisionShowTrajClick);
+  VisionInfoLbl := Lbl(S, 'Testar deteccao nao move o braco.', 16, 1616, 290, 60);
 
-  Title(S, '5. VIGIA DE PESSOA', 1448);
-  GuardAreaBox := Combo(S, 'Area vigiada', 1472);
-  GuardToggleBtn := Btn(S, 'Ligar vigia', 16, 1528, 140, sikEye, @GuardToggleClick);
-  GuardReleaseBtn := Btn(S, 'Liberar vigia', 166, 1528, 140, sikUnlock, @GuardReleaseClick);
-  GuardPageLbl := Lbl(S, 'vigia desligada', 16, 1568, 290, 40);
+  Title(S, '6. VIGIA DE PESSOA', 1684);
+  GuardAreaBox := Combo(S, 'Area vigiada', 1708);
+  GuardToggleBtn := Btn(S, 'Ligar vigia', 16, 1764, 140, sikEye, @GuardToggleClick);
+  GuardReleaseBtn := Btn(S, 'Liberar vigia', 166, 1764, 140, sikUnlock, @GuardReleaseClick);
+  GuardPageLbl := Lbl(S, 'vigia desligada', 16, 1804, 290, 40);
   Lbl(S, 'Ajuda visual: nao e protecao de seguranca; a camera erra e atrasa. Braco que entra na zona tambem dispara. Corte de energia e distancia continuam obrigatorios.',
-    16, 1612, 290, 72);
+    16, 1848, 290, 72);
 end;
 
 { ---------------- robo e driver ---------------- }
@@ -1703,7 +1750,12 @@ begin
     SetShowCamView(True);
   end
   else
+  begin
+    CamLiveOff;
     SetShowCamView(False);
+  end;
+  View.CancelArmDrag;
+  View.CanDragArm := N = PAGE_MANUAL;
 end;
 
 { ---------------- laco e eventos do driver ---------------- }
@@ -1739,6 +1791,7 @@ begin
   FRunner.Poll;
   if FCalForm <> nil then FCalForm.Poll;
   if FLiveForm <> nil then FLiveForm.Poll;
+  CamLivePoll;
   if FJoySettings.Enabled and (FJoystick <> nil) and (FJoyControl <> nil) then
   begin
     FJoystick.DeviceID := FJoySettings.DeviceID;
@@ -1763,8 +1816,14 @@ begin
   if FGuard <> nil then FGuard.Poll;
   UpdateGuardUI;
   { quem manda agora e o programa: o ajuste feito no meio nao fica guardado para mover depois }
-  if MotionBusy then FTargetDirty := False;
-  if FTargetDirty and LiveBox.Checked and (FDriver.State = rdsEnabled) then
+  if MotionBusy then
+  begin
+    FTargetDirty := False;
+    View.CancelArmDrag;
+  end;
+  { ajuste feito desligado, ou antes de marcar a opcao, nao vira movimento depois }
+  if not LiveBox.Checked or not (FDriver.State in [rdsEnabled, rdsMoving]) then FTargetDirty := False;
+  if FTargetDirty and (FDriver.State = rdsEnabled) and not View.ArmDragging and (LCLIntf.GetKeyState(VK_LBUTTON) >= 0) then
   begin
     if not GuardAllowsMotion(S) then
     begin
@@ -2836,6 +2895,7 @@ end;
 procedure TMultiArmForm.StopClick(Sender: TObject);
 begin
   FSerialCancel := True;
+  View.CancelArmDrag;
   if (FIdeServer <> nil) and (FIdeServer.PascalRunner <> nil) then FIdeServer.PascalRunner.Stop;
   if FPascalRunner <> nil then FPascalRunner.Stop;
   if FRunner <> nil then FRunner.Stop;
@@ -2884,6 +2944,38 @@ begin
   UpdateTargetLabels;
   if FDriver.State = rdsDisconnected then View.SetPose(FTarget, FTargetGripper)
   else View.SetGhost(FTarget, ShowTargetBox.Checked);
+end;
+
+function TMultiArmForm.ViewArmTarget: TAIRobotJointValues;
+begin
+  Result := FTarget;
+end;
+
+{ arrastar o braco no desenho = mexer no controle daquela junta }
+procedure TMultiArmForm.ViewArmDrag(Sender: TObject; const APose: TAIRobotJointValues; AJoint: Integer; ADone: Boolean);
+begin
+  if MotionBusy or (Length(APose) <> Length(FTarget)) or (AJoint > High(Joints)) then
+  begin
+    View.CancelArmDrag;
+    Exit;
+  end;
+  if SelectedStep >= 0 then StepList.ItemIndex := -1;
+  FTarget := Copy(APose);
+  FUpdating := True;
+  try
+    Joints[AJoint].Bar.Position := Round(FTarget[AJoint]);
+  finally FUpdating := False; end;
+  UpdateTargetLabels;
+  if FDriver.State = rdsDisconnected then View.SetPose(FTarget, FTargetGripper);
+  View.SetGhost(FTarget, FDriver.State <> rdsDisconnected);
+  if not ADone then Exit;
+  FTargetDirty := True;
+  if FDriver.State = rdsDisconnected then
+    SetStatus('So o desenho mudou. Para o braco real acompanhar, conecte, habilite e marque Mover ao soltar.')
+  else if not (FDriver.State in [rdsEnabled, rdsMoving]) then
+    SetStatus('So o desenho mudou. Habilite o robo para o braco acompanhar.', 2)
+  else if not LiveBox.Checked then
+    SetStatus('Alvo ajustado. Clique em Mover para o alvo, ou marque Mover ao soltar.');
 end;
 
 procedure TMultiArmForm.SpeedBarChange(Sender: TObject);
@@ -4537,6 +4629,262 @@ begin
   Close;
 end;
 
+{ ---------------- etapa Visao: ao vivo e calibracao do braco ---------------- }
+
+function TMultiArmForm.CamLiveOn: Boolean;
+begin
+  Result := FCamLive <> nil;
+end;
+
+procedure TMultiArmForm.CamLiveOff;
+begin
+  if FCamLive = nil then Exit;
+  if FCamLiveOwned then FCamLive.Free;
+  FCamLive := nil; FCamLiveOwned := False;
+  CamLiveBtn.Caption := SuiteTr('Ver ao vivo');
+  if CamView.StatusText = SuiteTr('Ao vivo.') then CamView.StatusText := '';
+  CamView.Invalidate;
+end;
+
+procedure TMultiArmForm.CamLiveClick(Sender: TObject);
+var Src: TMACameraSource; Cam: TMACameraEntry; Owned, Ok: Boolean; Nam, Err: string;
+begin
+  if CamLiveOn then begin CamLiveOff; Exit; end;
+  if FVisionCapturing then begin SetStatus('Aguarde a captura da camera.', 2); Exit; end;
+  Nam := Trim(CamBox.Text);
+  Cam := FVisionStore.FindCamera(Nam);
+  if Cam = nil then begin SetStatus('Cadastre uma camera na etapa Visao.', 2); Exit; end;
+  if Cam.Kind = mckKinectV1 then
+  begin
+    Ok := False;
+    if Assigned(FOnConfirmKinect) then FOnConfirmKinect(Ok)
+    else Ok := MessageDlg(SuiteTr('Kinect'), SuiteTr('Ao abrir o Kinect, o motor de inclinacao pode se mover. Continuar?'),
+      mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+    if not Ok then begin SetStatus('Abertura do Kinect cancelada pelo operador.', 2); Exit; end;
+  end;
+  Err := '';
+  Src := FVisionStore.AcquireCameraSource(Nam, Owned, Err);
+  if Src = nil then begin SetStatus(Err, 3); Exit; end;
+  if (AppSharedCams <> nil) and not (Src is TMASharedCameraReader) then
+  begin
+    Src := AppSharedCams.AcquireReader(Nam, Src, Owned);
+    Owned := True;
+  end;
+  if not Src.Open then
+  begin
+    Err := Src.LastError;
+    if Err = '' then Err := 'Falha ao abrir a camera.';
+    if Owned then Src.Free;
+    SetStatus(Err, 3);
+    Exit;
+  end;
+  FCamLive := Src; FCamLiveOwned := Owned;
+  FCamLiveTry := 0; FCamLiveFrame := GetTickCount64;
+  CamView.CameraName := Nam;
+  SetShowCamView(True);
+  CamLiveBtn.Caption := SuiteTr('Parar video');
+  SetStatus('Esperando a imagem da camera...');
+end;
+
+procedure TMultiArmForm.CamLivePoll;
+var T: QWord; D: TAIDepthMap;
+begin
+  if (FCamLive = nil) or FCamLivePolling or FVisionCapturing then Exit;
+  T := GetTickCount64;
+  if T - FCamLiveTry < 80 then Exit;
+  FCamLiveTry := T;
+  FCamLivePolling := True;
+  try
+    if FCamLive.Grab and (FCamLive.State <> mcsNoSignal) and FCamLive.ReadFrame(FCamLiveImg, D) and (FCamLiveImg.Width > 0) then
+    begin
+      if CamView.StatusText <> SuiteTr('Ao vivo.') then
+      begin
+        CamView.StatusText := SuiteTr('Ao vivo.');
+        CamView.ClearDetected;
+        if CamView.Mode = ctmArmPoints then ArmCalPrompt else SetStatus('Ao vivo.', 1);
+      end;
+      FCamLiveFrame := T;
+      CamView.SetImageAndDepth(FCamLiveImg, D);
+    end
+    else if T - FCamLiveFrame > 8000 then
+    begin
+      CamLiveOff;
+      SetStatus('A camera nao mandou imagem nova.', 3);
+    end;
+  finally FCamLivePolling := False; end;
+end;
+
+{ pose que o programa acha que o braco tem; vazia sem o braco real habilitado }
+function TMultiArmForm.ArmCalPose: TAIRobotJointValues;
+begin
+  Result := nil;
+  if (FDriver is TMASerialRobotDriver) and (FDriver.State = rdsEnabled) then Result := Copy(FDriver.JointPositions);
+end;
+
+procedure TMultiArmForm.ArmCalReset;
+begin
+  FArmPose := nil;
+  CamView.ArmMarks := nil;
+  ArmCalLbl.Caption := '';
+  CamView.Invalidate;
+end;
+
+procedure TMultiArmForm.ArmCalPrompt;
+var N, K: Integer; S: string; M: TAIRobotModel;
+begin
+  M := FProg.Profile;
+  N := Length(CamView.ArmMarks);
+  if N > Length(FArmPlan.Joints) then
+    S := SuiteTr('Pontos marcados. Clique em Calcular.')
+  else
+  begin
+    if N = 0 then K := FArmPlan.Joints[0].Plan.JointIndex else K := FArmPlan.Joints[N - 1].Plan.JointIndex + 1;
+    if K < M.JointCount then
+      S := Format(SuiteTr('Ponto %d de %d: clique no eixo da junta %s.'), [N + 1, Length(FArmPlan.Joints) + 1, SuiteTr(M.Joints[K].Name)])
+    else
+      S := Format(SuiteTr('Ponto %d de %d: clique na ponta da garra, no meio dos dois dedos.'), [N + 1, Length(FArmPlan.Joints) + 1]);
+  end;
+  CamView.ArmHint := S;
+  SetStatus(S, 1);
+  CamView.Invalidate;
+end;
+
+procedure TMultiArmForm.ArmCalMarkClick(Sender: TObject);
+begin
+  if VisionLocked then Exit;
+  FArmPlan := BuildPosePlan(FProg.Profile);
+  if Length(FArmPlan.Joints) = 0 then begin SetStatus('Este braco nao pode ser medido pela foto.', 3); Exit; end;
+  SetShowCamView(True);
+  ArmCalReset;
+  CamView.Mode := ctmArmPoints;
+  if not CamView.HasImage and not CamLiveOn then
+  begin
+    CamLiveClick(nil);
+    if not CamLiveOn then Exit;
+  end;
+  ArmCalPrompt;
+end;
+
+function SamePoseValues(const A, B: TAIRobotJointValues): Boolean;
+var I: Integer;
+begin
+  Result := Length(A) = Length(B);
+  if Result then for I := 0 to High(A) do if Abs(A[I] - B[I]) > 0.01 then Exit(False);
+end;
+
+procedure TMultiArmForm.ArmCalPoint(Sender: TObject; AU, AV: Double);
+var Mk: TMACamMarks; N, K: Integer;
+begin
+  if VisionLocked or (Length(FArmPlan.Joints) = 0) then Exit;
+  if FDriver.State = rdsMoving then begin SetStatus('Espere o braco parar para marcar os pontos.', 2); Exit; end;
+  { completo ou de outra posicao: comeca de novo }
+  if (Length(CamView.ArmMarks) > Length(FArmPlan.Joints)) or
+    ((Length(CamView.ArmMarks) > 0) and not SamePoseValues(FArmPose, ArmCalPose)) then ArmCalReset;
+  Mk := Copy(CamView.ArmMarks);
+  N := Length(Mk);
+  if N = 0 then FArmPose := ArmCalPose;
+  SetLength(Mk, N + 1);
+  Mk[N].U := AU; Mk[N].V := AV;
+  if N = 0 then K := FArmPlan.Joints[0].Plan.JointIndex else K := FArmPlan.Joints[N - 1].Plan.JointIndex + 1;
+  if K < FProg.Profile.JointCount then Mk[N].Text := SuiteTr(FProg.Profile.Joints[K].Name)
+  else Mk[N].Text := SuiteTr('Garra');
+  CamView.ArmMarks := Mk;
+  ArmCalPrompt;
+end;
+
+procedure TMultiArmForm.ArmCalClearClick(Sender: TObject);
+begin
+  ArmCalReset;
+  if CamView.Mode = ctmArmPoints then ArmCalPrompt;
+end;
+
+{ os pontos marcados viram a calibracao: o programa passa a mostrar e a usar os
+  angulos da imagem. O braco nao se move }
+procedure TMultiArmForm.ArmCalSolveClick(Sender: TObject);
+var Ord_: TMAIntArray; P: TMAImagePoints; D: TAIDepthMap; I, N: Integer; Err, S: string; M: TAIRobotModel; R: TMAPoseReading;
+begin
+  if VisionLocked then Exit;
+  if (Length(FArmPlan.Joints) = 0) or (Length(CamView.ArmMarks) <= Length(FArmPlan.Joints)) then
+  begin
+    SetStatus('Clique em Marcar no braco e marque todos os pontos antes de calcular.', 2);
+    Exit;
+  end;
+  if (Length(FArmPose) > 0) and not SamePoseValues(FArmPose, ArmCalPose) then
+  begin
+    ArmCalReset;
+    SetStatus('O braco mudou de posicao depois dos pontos. Marque de novo.', 2);
+    Exit;
+  end;
+  M := FProg.Profile;
+  Ord_ := ClickOrder(FArmPlan);
+  P := nil;
+  SetLength(P, Length(FArmPlan.Labels));
+  for I := 0 to High(Ord_) do
+  begin
+    P[Ord_[I]].Found := True;
+    P[Ord_[I]].X := CamView.ArmMarks[I].U; P[Ord_[I]].Y := CamView.ArmMarks[I].V;
+  end;
+  { com o Kinect ao vivo as distancias corrigem a camera fora de frente }
+  D := nil;
+  if CamLiveOn and not FCamLive.ReadDepthOnColor(D) then D := nil;
+  if not FArmCal.MeasurePoints(FArmPlan, P, FArmPose, CamView.Image.Width, CamView.Image.Height, D, Err) then
+  begin
+    SetStatus(Err, 3);
+    ArmCalLbl.Caption := '';
+    Exit;
+  end;
+  S := '';
+  for I := 0 to High(FArmCal.Readings) do
+  begin
+    R := FArmCal.Readings[I];
+    if S <> '' then S := S + LineEnding;
+    if Length(FArmPose) = 0 then
+      S := S + Format(SuiteTr('%s: %.1f graus na imagem'), [SuiteTr(M.Joints[R.JointIndex].Name), R.Real], FS)
+    else
+      S := S + Format(SuiteTr('%s: imagem %.1f, programa %.1f'), [SuiteTr(M.Joints[R.JointIndex].Name), R.Real, R.Expected], FS);
+  end;
+  ArmCalLbl.Caption := S;
+  Log(StringReplace(S, LineEnding, '; ', [rfReplaceAll]));
+  if Length(FArmPose) = 0 then
+  begin
+    SetStatus('Angulos medidos, mas nada foi ajustado: conecte e habilite o braco real, marque os pontos e calcule de novo.', 2);
+    Exit;
+  end;
+  N := ApplyPoseReadings(TMASerialRobotDriver(FDriver), M, FArmCal.Readings, @Log);
+  if N > 0 then
+  begin
+    MultiArmAudit.Write(acMotion, 'CALIBRAR_BRACO', StringReplace(S, LineEnding, '; ', [rfReplaceAll]));
+    CalPoseChanged(nil);
+    SetStatus('Braco calibrado: o programa agora usa os angulos da imagem. Mova o braco e repita para conferir.', 1);
+  end
+  else
+    SetStatus('O programa ja mostra os angulos da foto: nada para ajustar.', 1);
+  { a conta ja foi usada: outro Calcular precisa de pontos novos }
+  FArmPose := nil;
+  CamView.ArmMarks := nil;
+  CamView.Mode := ctmView;
+  CamView.Invalidate;
+end;
+
+procedure TMultiArmForm.ArmCalRemoveClick(Sender: TObject);
+begin
+  if VisionLocked then Exit;
+  if not (FDriver is TMASerialRobotDriver) then
+  begin
+    SetStatus('Desligue a simulacao para mexer na correcao do braco real.', 2);
+    Exit;
+  end;
+  if FDriver.State = rdsMoving then begin SetStatus('Espere o braco parar.', 2); Exit; end;
+  if RemoveServoCal(TMASerialRobotDriver(FDriver), FProg.Profile) = 0 then
+  begin
+    SetStatus('O braco nao tem calibracao guardada.');
+    Exit;
+  end;
+  ArmCalReset;
+  CalPoseChanged(nil);
+  SetStatus('Calibracao do braco removida.', 1);
+end;
+
 { ---------------- calibracao dos servos pela camera ---------------- }
 
 function TMultiArmForm.CalDriver: TAIRobotDriver;
@@ -4798,6 +5146,7 @@ end;
 
 procedure TMultiArmForm.CamBoxChange(Sender: TObject);
 begin
+  CamLiveOff;
   { a imagem na tela e de outra camera: calibrar sobre ela seria um erro }
   if (CamView <> nil) and not SameText(CamView.CameraName, CamBox.Text) then CamView.ClearImage;
   RefreshVisionCombos;
@@ -4873,6 +5222,7 @@ begin
     SetStatus(SuiteTr('Informe o nome da camera.'), 2);
     Exit;
   end;
+  CamLiveOff;
   SetStatus('');
   { VisionSaveCamera ja explica quando a gravacao falha ou a calibracao foi apagada }
   if VisionSaveCamera(CamNameEdit.Text, K, Idx, Path) and (StatusText = '') then
@@ -5069,11 +5419,22 @@ end;
 procedure TMultiArmForm.CamViewCalClick(Sender: TObject; AU, AV: Double);
 var
   RX, RY: Double;
+  Cam: TMACameraEntry;
+  I: Integer;
   Err: string;
 begin
   if VisionLocked then Exit;
   if not ParseNum(CalXEdit, 'X robo', RX) then Exit;
   if not ParseNum(CalYEdit, 'Y robo', RY) then Exit;
+  Cam := FVisionStore.FindCamera(CamView.CameraName);
+  if Cam <> nil then
+    for I := 0 to Cam.Calibration.PointCount - 1 do
+      if SameValue(Cam.Calibration[I].X, RX, 0.01) and SameValue(Cam.Calibration[I].Y, RY, 0.01) then
+      begin
+        SetStatus(Format(SuiteTr('X %.1f, Y %.1f ja foi usado no ponto %d. Digite a posicao deste ponto na mesa antes de clicar.'),
+          [RX, RY, I + 1], FS), 2);
+        Exit;
+      end;
   if VisionAddCalPoint(CamView.CameraName, AU, AV, RX, RY, Err) then
     Log(Format(SuiteTr('Ponto de calibracao: pixel (%.0f, %.0f) -> robo (%.1f, %.1f) mm.'),
       [AU, AV, RX, RY], FS))
