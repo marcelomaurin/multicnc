@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel, multiproject_revpanel, multiproject_review, multiproject_servo_sample, Math, multisuite_agentmsg, multiproject_agents, multiproject_agentcards, multiproject_fake_agent, aistepbar;
+  multiproject_ask, multiproject_reach, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel, multiproject_revpanel, multiproject_review, multiproject_servo_sample, Math, multisuite_agentmsg, multiproject_agents, multiproject_agentcards, multiproject_fake_agent, aistepbar;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -208,7 +208,13 @@ begin
 end;
 
 procedure TestFaults;
+var Why: string; T: QWord;
 begin
+  { no Windows a recusa so chegava depois do tempo limite inteiro }
+  Check(PJCanReach('http://127.0.0.1:' + Port + '/v1', 5000, Why) and (Why = ''), 'IA ligada atende: ' + Why);
+  T := GetTickCount64;
+  Check(not PJCanReach('http://127.0.0.1:1/v1', 5000, Why) and (GetTickCount64 - T < 4000) and (PJClassifyAsk(Why) = afNetwork), Format('IA desligada: recusa em %d ms: %s', [GetTickCount64 - T, Why]));
+  Check(PJCanReach('', 5000, Why), 'sem endereco, quem pergunta decide');
   Fault('', 'Nenhuma IA configurada ainda.', '', 'Configurar', 'sem_config');
   Fault('bom', 'Não consegui falar com a IA em 127.0.0.1:1.', 'Tentar de novo', 'Conferir a configuração', 'rede', 20000, '1');
   Fault('erro401', 'A chave da IA foi recusada.', '', 'Conferir a chave', 'chave');

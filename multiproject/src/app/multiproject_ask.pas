@@ -17,7 +17,7 @@ interface
 
 uses
   Classes, SysUtils, SyncObjs, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Dialogs,
-  aibackgroundask, aiunifiedllm, aillmproviders, aillmmodelcatalog, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang, multiproject_log;
+  aibackgroundask, aiunifiedllm, aillmproviders, aillmmodelcatalog, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang, multiproject_log, multiproject_reach;
 
 type
   TPJAskFault = (afNone, afNoConfig, afNetwork, afKey, afLimit, afTimeout, afContract, afAccount, afCut, afOther);
@@ -378,7 +378,7 @@ begin
 end;
 
 function TPJAskWork.Run(out AAnswer, AReason: string; out ATries: Integer): Boolean;
-var LLM: TAIUnifiedLLM; Ask, Empty: string; Ok: Boolean; T: QWord; F: TPJAskFault; G: TGUID;
+var LLM: TAIUnifiedLLM; Ask, Empty, Place: string; Ok: Boolean; T: QWord; F: TPJAskFault; G: TGUID;
 begin
   Result := False; AAnswer := ''; AReason := ''; ATries := 0; Fault := afNone;
   Empty := '';
@@ -400,6 +400,20 @@ begin
     if Trim(Spec.System) <> '' then
       PJLogBlock('AI', 'SYSTEM_PROMPT', Spec.System);
     FLock.Acquire; try FLLM := LLM; finally FLock.Release; end;
+    { IA desligada ou sem rede: diz logo, em vez de esperar o tempo da resposta }
+    if AILLMProviderAccess(Spec.Provider) <> paAccount then
+    begin
+      Place := Trim(Spec.Endpoint);
+      if Place = '' then Place := TAILLMProviderFactory.CreateProvider(Spec.Provider).GetDefaultEndpoint;
+      T := GetTickCount64;
+      if not PJCanReach(Place, PJ_REACH_MS, AReason) then
+      begin
+        ATries := 1; Seconds := Round((GetTickCount64 - T) / 1000);
+        PJLog('AI', Format('SEM_CONEXAO (%d s): %s', [Seconds, AReason]));
+        if Cancelled then Exit;
+        Exit(Fail(afNetwork, AReason, AReason));
+      end;
+    end;
     Ask := Spec.Prompt;
     while (ATries < Max(1, Spec.MaxTries)) and not Cancelled do
     begin

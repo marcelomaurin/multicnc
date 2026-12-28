@@ -220,6 +220,7 @@ Regras depois do primeiro teste real. O usuário gosta das perguntas; o que inco
 - A ficha sempre vem inteira. A dúvida que sobrar entra nela com uma sugestão; não vira decisão pendente e não trava o projeto.
 - A ficha só envelhece quando muda algo que ela cita, e não por qualquer mudança no projeto.
 - Impressora não se pergunta. As máquinas vêm do cadastro do MultiCNC (nome, tipo e área de trabalho), só para leitura; sem cadastro, valem 220 x 220 x 250 mm e bico de 0,4 mm.
+- Antes de cada pedido o programa confere se o endereço da IA atende (`PJCanReach`, até 10 s). Sem conexão, avisa logo e oferece "Tentar de novo". No Windows a recusa só aparecia depois do tempo limite inteiro.
 - Mensagem do analista: até 160 letras, uma pergunta direta, sem recapitular.
 - Sem agente no MultiCAD instalado, cada peça liberada ganha um cartão com "Abrir no MultiCAD", que abre o programa com a tarefa.
 - Prompt: junte os dados com `PJPromptData(O)`, nunca `'texto' + O.AsJSON`. No Windows a segunda forma manda os acentos quebrados para a IA.
