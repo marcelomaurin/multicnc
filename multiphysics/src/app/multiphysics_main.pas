@@ -625,7 +625,7 @@ begin
   B := Btn(ViewBar, 'Topo', 254, 7, 70, 32, sikLayers, @ViewDirClick); B.Tag := 2;
   B := Btn(ViewBar, 'Lado', 328, 7, 70, 32, sikRect, @ViewDirClick); B.Tag := 3;
   Btn(ViewBar, 'Ocultar face', 406, 7, 106, 32, sikEye, @ViewHideFaceClick);
-  Btn(ViewBar, 'Ocultar peca', 516, 7, 106, 32, sikEye, @ViewHidePartClick);
+  Btn(ViewBar, 'Ocultar peça', 516, 7, 106, 32, sikEye, @ViewHidePartClick);
   Btn(ViewBar, 'Mostrar tudo', 626, 7, 110, 32, sikFit, @ViewShowAllClick);
   Lbl(ViewBar, 'Arraste gira; dir. desloca; roda zoom.', 744, 14, 280, 20);
 
@@ -861,9 +861,9 @@ begin
     ApplyMCADColors;
     View.Message := '';
     ShowMarks;
-    LbMeshInfo.Caption := Format('%d nos, %d faces de contorno (MultiCAD)',
+    LbMeshInfo.Caption := Format(SuiteTr('%d nós, %d faces de contorno (MultiCAD)'),
       [Run.Mesh.NodeCount, Run.Mesh.FaceCount]);
-    if Sender <> nil then SetStatus('Malha MultiCAD pronta.');
+    if Sender <> nil then SetStatus(SuiteTr('Malha MultiCAD pronta.'));
     Exit;
   end;
   ApplySettingsFromUI;
@@ -1539,7 +1539,7 @@ procedure TMultiPhysicsForm.BuildMotorPages;
 const
   CAP: array[0..14] of string = ('Tensão da fonte (V)', 'Corrente máxima (A)', 'Resist. da fonte (ohm)',
     'Resist. do motor (ohm)', 'Indutância (mH)', 'Constante Kt = Ke', 'Inércia do motor (kg m2)', 'Atrito (N m s)',
-    'Calor do motor (C/W)', 'Massa termica (J/C)', 'Inércia da carga (kg m2)', 'Torque da carga (N m)',
+    'Resistência térmica (°C/W)', 'Capacidade térmica (J/°C)', 'Inércia da carga (kg m2)', 'Torque da carga (N m)',
     'Velocidade (rad/s)', 'Ganho P', 'Ganho I');
   KEYS: array[0..14] of string = ('supply_v', 'max_current_a', 'supply_ohm', 'motor_ohm', 'inductance_mh', 'kt',
     'motor_inertia', 'viscous_friction', 'rth', 'cth', 'load_inertia', 'load_torque', 'setpoint', 'kp', 'ki');
@@ -1551,13 +1551,16 @@ begin
   S := Boxes[tsMotor];
   for I := 0 to 14 do
   begin
-    EdM[I] := Num(S, CAP[I], 16 + (I mod 2) * 150, 44 + (I div 2) * 50, 140, IfThen(I in [2, 4, 7, 11, 13, 14], 0, 0.00001), 1e6,
+    Lbl(S, CAP[I], 16 + (I mod 2) * 150, 44 + (I div 2) * 66, 148, 34);
+    EdM[I] := Num(S, '', 16 + (I mod 2) * 150, 59 + (I div 2) * 66, 140, IfThen(I in [2, 4, 7, 11, 13, 14], 0, 0.00001), 1e6,
       DEF[I], IfThen(I in [0, 1, 9, 12], 2, 5));
+    if I = 8 then begin EdM[I].Hint := 'Elevação de temperatura por watt dissipado.'; EdM[I].ShowHint := True; end;
+    if I = 9 then begin EdM[I].Hint := 'Energia necessária para elevar a temperatura em um grau.'; EdM[I].ShowHint := True; end;
     if I = 11 then EdM[I].MinValue := -1e6;
     Reg(tsMotor, KEYS[I], EdM[I]);
   end;
   Lbl(S, 'Fonte, ponte PWM, motor DC, carga e controlador PI. Os dados do motor estao na ficha dele; ' +
-    'indutancia zero despreza o atraso da corrente.', 16, 452, 290, 70);
+    'indutancia zero despreza o atraso da corrente.', 16, 582, 290, 70);
 
   S := Boxes[tsMotorRun];
   Btn(S, 'Ligar', 16, 44, 92, 32, sikPlay, @RuntimeStartClick);
@@ -2802,7 +2805,7 @@ begin
     try
       if not multiphysics_mcad_import.ImportMCADFile(FN, P, Run.Mesh, L, FMCADInfo) then
       begin
-        MessageDlg('Importar MultiCAD', 'Nenhuma peca solida encontrada em ' + FN + '.'#13#10 + L.Text, mtWarning, [mbOK], 0);
+        MessageDlg(SuiteTr('Importar MultiCAD'), Format(SuiteTr('Nenhuma peça sólida encontrada em %s.'), [FN]) + LineEnding + L.Text, mtWarning, [mbOK], 0);
         Exit;
       end;
     finally
@@ -2817,7 +2820,7 @@ begin
     View.Message := P.Name + ' (MultiCAD)';
     RefreshAll;
     RefreshTree;
-    SetStatus(Format('Modelo MultiCAD importado: %d pecas, %d faces.', [P.PartCount, Run.Mesh.FaceCount]));
+    SetStatus(Format(SuiteTr('Modelo MultiCAD importado: %d peças, %d faces.'), [P.PartCount, Run.Mesh.FaceCount]));
   finally
     L.Free;
   end;
@@ -2830,7 +2833,7 @@ begin
   T := View.SelectedTag;
   if T < 0 then
   begin
-    SetStatus('Clique em uma face na vista 3D para ocultar.');
+    SetStatus(SuiteTr('Clique em uma face na vista 3D para ocultar.'));
     Exit;
   end;
   View.SetFaceTagVisible(T, False);
@@ -2845,7 +2848,7 @@ begin
   T := View.SelectedTag;
   if T < 0 then
   begin
-    SetStatus('Clique em uma peca na vista 3D para ocultar.');
+    SetStatus(SuiteTr('Clique em uma peça na vista 3D para ocultar.'));
     Exit;
   end;
   PIdx := -1;
@@ -3828,9 +3831,9 @@ begin
     ApplyMCADColors;
     View.Message := '';
     ShowMarks;
-    LbMeshInfo.Caption := Format('%d nos, %d faces de contorno (MultiCAD)',
+    LbMeshInfo.Caption := Format(SuiteTr('%d nós, %d faces de contorno (MultiCAD)'),
       [Run.Mesh.NodeCount, Run.Mesh.FaceCount]);
-    if Sender <> nil then SetStatus('Malha MultiCAD pronta.');
+    if Sender <> nil then SetStatus(SuiteTr('Malha MultiCAD pronta.'));
     Exit;
   end;
   ApplySettingsFromUI;
@@ -4328,7 +4331,7 @@ var
   Png: TPortableNetworkGraphic;
   C: TWinControl;
   I: Integer;
-  Txt: string;
+  Txt, HtmlLang, HtmlDir: string;
 
   function Esc(const S: string): string;
   begin
@@ -4348,53 +4351,57 @@ begin
     finally
       Png.Free; Bmp.Free;
     end;
-    H.Add('<!doctype html><html><head><meta charset="utf-8"><title>' + Esc(P.Name) + ' - MultiPhysics</title>');
-    H.Add('<style>body{font-family:Segoe UI,Arial,sans-serif;margin:32px;color:#0f172a}td,th{border:1px solid #e2e8f0;padding:4px 10px;text-align:left}' +
+    HtmlLang := SUITE_LANG_CODES[SuiteCurrentLang];
+    HtmlDir := '';
+    if SuiteCurrentLang = slArSA then HtmlDir := ' dir="rtl"';
+    H.Add('<!doctype html><html lang="' + HtmlLang + '"' + HtmlDir + '><head><meta charset="utf-8"><title>' + Esc(P.Name) + ' - MultiPhysics</title>');
+    H.Add('<style>body{font-family:Segoe UI,Arial,sans-serif;margin:32px;color:#0f172a}td,th{border:1px solid #e2e8f0;padding:4px 10px;text-align:start}' +
       'table{border-collapse:collapse}.fid{display:inline-block;padding:4px 10px;border-radius:6px;background:#f1f5f9;font-weight:600}pre{background:#f8fafc;padding:12px;white-space:pre-wrap}</style></head><body>');
     H.Add('<h1>' + Esc(P.Name) + '</h1>');
-    H.Add('<table><tr><th>Tipo de teste</th><td>' + Esc(TEST_INFO[FKind].Title) + '</td></tr>');
-    H.Add('<tr><th>Data</th><td>' + FormatDateTime('dd"/"mm"/"yyyy', P.TestDate) + '</td></tr>');
-    H.Add('<tr><th>Descricao</th><td>' + StringReplace(Esc(P.TestDescription), LineEnding, '<br>', [rfReplaceAll]) + '</td></tr>');
+    H.Add('<table><tr><th>' + Esc(SuiteTr('Tipo de teste')) + '</th><td>' + Esc(SuiteTr(TEST_INFO[FKind].Title)) + '</td></tr>');
+    H.Add('<tr><th>' + Esc(SuiteTr('Data')) + '</th><td>' + FormatDateTime('dd"/"mm"/"yyyy', P.TestDate) + '</td></tr>');
+    H.Add('<tr><th>' + Esc(SuiteTr('Descrição')) + '</th><td>' + StringReplace(Esc(P.TestDescription), LineEnding, '<br>', [rfReplaceAll]) + '</td></tr>');
     Txt := '';
     for I := 0 to P.TestFiles.Count - 1 do Txt := Txt + Esc(P.TestFiles[I]) + '<br>';
-    if Txt = '' then Txt := 'nenhum';
-    H.Add('<tr><th>Arquivos</th><td>' + Txt + '</td></tr></table>');
+    if Txt = '' then Txt := Esc(SuiteTr('nenhum'));
+    H.Add('<tr><th>' + Esc(SuiteTr('Arquivos')) + '</th><td>' + Txt + '</td></tr></table>');
     if HasResult then
-      H.Add('<p><span class="fid">' + FidelityName(Run.Fidelity) + '</span> ' + Esc(Run.FidelityReason) + '</p>')
+      H.Add('<p><span class="fid">' + Esc(SuiteTr(FidelityName(Run.Fidelity))) + '</span> ' + Esc(SuiteTr(Run.FidelityReason)) + '</p>')
     else
-      H.Add('<p><span class="fid">ESTIMATIVA</span></p>');
+      H.Add('<p><span class="fid">' + Esc(SuiteTr('ESTIMATIVA')) + '</span></p>');
     H.Add('<img src="' + Esc(ChangeFileExt(ExtractFileName(FN), '.png')) + '" style="max-width:100%;border:1px solid #e2e8f0">');
     if HasResult or HasCFD then Txt := LbSummary.Caption
     else if FKind = tkBoard then Txt := Station.ReportText
     else Txt := FResultText;
-    H.Add('<h2>Resultado</h2><pre>' + Esc(Txt) + '</pre>');
+    H.Add('<h2>' + Esc(SuiteTr('Resultado')) + '</h2><pre>' + Esc(Txt) + '</pre>');
     if IsPartsKind(FKind) then
     begin
-      H.Add('<h2>Pecas</h2><table><tr><th>ID</th><th>Material</th><th>Massa</th></tr>');
+      H.Add('<h2>' + Esc(SuiteTr('Peças')) + '</h2><table><tr><th>ID</th><th>' + Esc(SuiteTr('Material')) + '</th><th>' + Esc(SuiteTr('Massa')) + '</th></tr>');
       for I := 0 to P.PartCount - 1 do
         H.Add(Format('<tr><td>%s</td><td>%s</td><td>%.4f kg</td></tr>', [Esc(P.Part(I).ID), Esc(P.Part(I).Material.Name), P.Part(I).Mass]));
       H.Add('</table>');
       if P.BCCount > 0 then
       begin
-        H.Add('<h2>Condicoes de contorno</h2><table><tr><th>Nome</th><th>Tipo</th><th>Peca/face</th></tr>');
+        H.Add('<h2>' + Esc(SuiteTr('Condições de contorno')) + '</h2><table><tr><th>' + Esc(SuiteTr('Nome')) + '</th><th>' + Esc(SuiteTr('Tipo')) + '</th><th>' + Esc(SuiteTr('Peça/face')) + '</th></tr>');
         for I := 0 to P.BCCount - 1 do
-          H.Add(Format('<tr><td>%s</td><td>%s</td><td>%s/%s</td></tr>', [Esc(P.BC(I).Name), Esc(BoundaryKindName(P.BC(I).Kind)),
+          H.Add(Format('<tr><td>%s</td><td>%s</td><td>%s/%s</td></tr>', [Esc(P.BC(I).Name), Esc(SuiteTr(BoundaryKindName(P.BC(I).Kind))),
             Esc(P.BC(I).TargetID), Esc(P.BC(I).TargetFace)]));
         H.Add('</table>');
       end;
-      if HasResult then H.Add('<h2>Registro do solver</h2><pre>' + Esc(Run.Log.Text) + '</pre>');
+      if HasResult then H.Add('<h2>' + Esc(SuiteTr('Registro do solver')) + '</h2><pre>' + Esc(Run.Log.Text) + '</pre>');
     end
     else if FKind <> tkBoard then
     begin
       CollectInputs(P.Inputs);
-      H.Add('<h2>Dados informados</h2><table>');
+      H.Add('<h2>' + Esc(SuiteTr('Dados informados')) + '</h2><table>');
       for I := 0 to P.Inputs.Count - 1 do
         H.Add('<tr><td>' + Esc(P.Inputs.Names[I]) + '</td><td>' + StringReplace(Esc(P.Inputs.ValueFromIndex[I]), '\n', '<br>', [rfReplaceAll]) + '</td></tr>');
       H.Add('</table>');
     end;
-    H.Add('<p style="color:#64748b">Gerado pelo MultiPhysics em ' + DateTimeToStr(Now) +
-      '. ENGENHARIA = FEM com malha verificada e convergencia &lt; 5%; ESTIMATIVA = sem essa verificacao. ' +
-      'Nenhum resultado e VALIDADO sem comparacao com ensaio ou referencia.</p></body></html>');
+    H.Add('<p style="color:#64748b">' +
+      Esc(Format(SuiteTr('Gerado pelo MultiPhysics em %s.'), [DateTimeToStr(Now)])) + ' ' +
+      Esc(SuiteTr('ENGENHARIA = FEM com malha verificada e convergência < 5%; ESTIMATIVA = sem essa verificação. Nenhum resultado é VALIDADO sem comparação com ensaio ou referência.')) +
+      '</p></body></html>');
     H.SaveToFile(FN);
     SetStatus('Relatorio salvo em ' + FN);
   finally
@@ -4987,7 +4994,7 @@ begin
   D := TOpenDialog.Create(Self);
   try
     Mask := '*' + StringReplace(TEST_INFO[FKind].Files, ';.', ';*.', [rfReplaceAll]);
-    D.Filter := TEST_INFO[FKind].Title + '|' + Mask + '|Todos os arquivos|*.*';
+    D.Filter := SuiteTr(TEST_INFO[FKind].Title) + '|' + Mask + '|' + SuiteTr('Todos os arquivos') + '|*.*';
     if not D.Execute then Exit;
     P.TestFiles.Clear;
     LoadTestFile(D.FileName);

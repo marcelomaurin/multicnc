@@ -1,7 +1,7 @@
 program test_wizard_ui;
 { Tela inicial, assistente Novo teste e as etapas de todos os tipos, pelos
   botoes da janela. --shots <pasta> grava capturas. }
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$codepage utf8}
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn,
   multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
@@ -9,7 +9,7 @@ uses {$IFDEF UNIX}cthreads,{$ENDIF}
 var
   F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
   P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
-  AxisSamples: TAIAxisSamples;
+  AxisSamples: TAIAxisSamples; Lang: TSuiteLang;
 
 function C(const N: string): TComponent;
 begin
@@ -46,6 +46,25 @@ begin
       Exit;
     end;
   raise Exception.Create('cabecalho ausente');
+end;
+
+function HasMotorLabel(const Caption: string): Boolean;
+var J: Integer;
+begin
+  for J := 0 to F.ComponentCount - 1 do
+    if (F.Components[J] is TLabel) and (TLabel(F.Components[J]).Caption = Caption)
+       and TLabel(F.Components[J]).IsVisible then Exit(True);
+  Result := False;
+end;
+
+function HasVisibleHint(const Hint: string): Boolean;
+var J: Integer;
+begin
+  for J := 0 to F.ComponentCount - 1 do
+    if (F.Components[J] is TFloatSpinEdit) and TFloatSpinEdit(F.Components[J]).IsVisible
+       and TFloatSpinEdit(F.Components[J]).ShowHint and
+       (TFloatSpinEdit(F.Components[J]).Hint = Hint) then Exit(True);
+  Result := False;
 end;
 
 function HasButtonCaption(const Caption: string): Boolean;
@@ -287,7 +306,7 @@ begin
       end;
       if K = tkMotor then
       begin
-        ClickText('Ligar'); T0 := GetTickCount64;
+        Click('TestNext'); ClickText('Ligar'); T0 := GetTickCount64;
         while GetTickCount64 - T0 < 1500 do begin Application.ProcessMessages; Sleep(5); end;
         ClickText('Pausar');
       end;
@@ -302,6 +321,17 @@ begin
       Check((Pos('Ensaio de ' + TEST_INFO[K].Title, Txt) > 0) and (Pos('20/12/2026', Txt) > 0) and FileExists(Dir + '/r.png'), 'relatorio com data, descricao e imagem');
       I := Pos('<h2>Resultado</h2><pre>', Txt); Txt := Copy(Txt, I + 23, 4000); Txt := Copy(Txt, 1, Pos('</pre>', Txt) - 1);
       Check(Length(Txt) > 40, 'resultado no relatorio: ' + Copy(StringReplace(Trim(Txt), LineEnding, ' | ', [rfReplaceAll]), 1, 110));
+      if K = tkStatic then
+      begin
+        Check(Pos('<html lang="pt-BR"', L.Text) > 0, 'idioma do relatorio em portugues');
+        SelectLang(slEnUS); F.SaveReport(FN); L.LoadFromFile(FN);
+        Check((Pos('<html lang="en-US"', L.Text) > 0) and
+          (Pos('<h2>Result</h2>', L.Text) > 0), 'relatorio em ingles');
+        SelectLang(slArSA); F.SaveReport(FN); L.LoadFromFile(FN);
+        Check((Pos('<html lang="ar-SA" dir="rtl">', L.Text) > 0) and
+          (Pos('<h2>' + SuiteTr('Resultado') + '</h2>', L.Text) > 0), 'relatorio em arabe com RTL');
+        SelectLang(slPtBR); F.SaveReport(FN);
+      end;
       { salvar e abrir de novo }
       FN := Dir + '/' + TEST_INFO[K].Code + '.mphys'; F.SaveTo(FN); P.LoadFromFile(FN); Before := P.ToJSON;
       F.ApplySuiteContext(ParseSuiteContext(['--file', FN]));
@@ -312,7 +342,18 @@ begin
     end;
 
     Section('Do motor para a termica');
-    Open(tkMotor, True); Click('WizStart'); Click('TestNext'); ClickText('Ligar'); T0 := GetTickCount64;
+    Open(tkMotor, True); Click('WizStart');
+    for Lang := Low(TSuiteLang) to High(TSuiteLang) do
+    begin
+      SelectLang(Lang);
+      Check(HasMotorLabel(SuiteTr('Resistência térmica (°C/W)')), 'rotulo rth: ' + SUITE_LANG_CODES[Lang]);
+      Check(HasMotorLabel(SuiteTr('Capacidade térmica (J/°C)')), 'rotulo cth: ' + SUITE_LANG_CODES[Lang]);
+      Check(HasVisibleHint(SuiteTr('Elevação de temperatura por watt dissipado.')), 'dica rth: ' + SUITE_LANG_CODES[Lang]);
+      Check(HasVisibleHint(SuiteTr('Energia necessária para elevar a temperatura em um grau.')), 'dica cth: ' + SUITE_LANG_CODES[Lang]);
+      Check((Lang = slPtBR) or (SuiteTr('Resistência térmica (°C/W)') <> 'Resistência térmica (°C/W)'), 'traducao nao e fallback: ' + SUITE_LANG_CODES[Lang]);
+    end;
+    SelectLang(slPtBR);
+    Click('TestNext'); ClickText('Ligar'); T0 := GetTickCount64;
     while GetTickCount64 - T0 < 600 do begin Application.ProcessMessages; Sleep(5); end;
     ClickText('Perdas -> térmica');
     Check((W.Kind = tkThermal) and W.Visible and (Pos('Calor do motor', W.Description) = 1), 'abre o assistente da termica');

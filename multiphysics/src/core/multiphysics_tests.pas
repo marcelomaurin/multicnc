@@ -3,7 +3,7 @@ unit multiphysics_tests;
 { Tipos de teste do MultiPhysics e as etapas de cada um. O programa abre sem
   opcoes; Novo teste escolhe um tipo e a janela mostra so as etapas dele. }
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$codepage utf8}
 
 interface
 
@@ -35,7 +35,7 @@ const
   TEST_INFO: array[TTestKind] of TTestInfo = (
     (Code: ''; Title: ''; Description: ''; Files: ''; FilesHint: ''),
     (Code: 'static'; Title: 'Resistencia de peca'; Description: 'Deslocamento, tensao e fator de seguranca sob forca ou pressao';
-      Files: '.mcad;.massembly;.mphys'; FilesHint: 'Peca do MultiCAD (.mcad), montagem ou outro teste (opcional)'),
+      Files: '.mcad;.massembly;.mphys'; FilesHint: 'Peça do MultiCAD (.mcad), montagem ou outro teste (opcional)'),
     (Code: 'contact'; Title: 'Montagem com contatos'; Description: 'Pecas coladas umas nas outras recebendo carga juntas';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
     (Code: 'thermal'; Title: 'Termica'; Description: 'Temperatura das pecas com calor, conveccao e potencia dissipada';
@@ -45,23 +45,23 @@ const
     (Code: 'modal'; Title: 'Vibracao (modal)'; Description: 'Frequencias naturais e formas de vibrar';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
     (Code: 'life'; Title: 'Fadiga e corrosao'; Description: 'Vida util com carga repetida e perda de espessura';
-      Files: ''; FilesHint: 'Este teste nao usa arquivo'),
+      Files: ''; FilesHint: 'Este teste não usa arquivo'),
     (Code: 'cfd'; Title: 'Escoamento 3D'; Description: 'Ar ou agua em volta da peca: velocidade, pressao e arrasto';
       Files: '.mcad;.massembly;.mphys'; FilesHint: 'Modelo do MultiCAD (.mcad), montagem ou outro teste (opcional)'),
     (Code: 'drag'; Title: 'Arrasto e empuxo'; Description: 'Conta rapida com area, coeficiente de arrasto e altitude';
-      Files: ''; FilesHint: 'Este teste nao usa arquivo'),
+      Files: ''; FilesHint: 'Este teste não usa arquivo'),
     (Code: 'float'; Title: 'Flutuacao'; Description: 'Calado, estabilidade e angulo em que o casco vira';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
     (Code: 'motor'; Title: 'Motor e controle'; Description: 'Fonte, motor DC, carga e controlador ao longo do tempo';
       Files: '.mcad;.mphys'; FilesHint: 'Motor em 3D do MultiCAD (.mcad) ou teste salvo (.mphys) (opcional)'),
     (Code: 'cnc'; Title: 'Maquina CNC'; Description: 'Confere um G-code no curso, na velocidade e no torque da maquina';
-      Files: '.nc;.gcode;.ngc;.tap;.cnc;.gco'; FilesHint: 'Programa em G-code (opcional: da para digitar depois)'),
+      Files: '.nc;.gcode;.ngc;.tap;.cnc;.gco'; FilesHint: 'Programa em G-code (opcional: dá para digitar depois)'),
     (Code: 'board'; Title: 'Placa eletronica'; Description: 'Ligacoes, correntes e o programa rodando na placa';
       Files: '.mpcb;.lpcb;.hex;.json'; FilesHint: 'Placa do MakePCB ou LaserPCB e o programa .hex'),
     (Code: 'netlist'; Title: 'Circuito (netlist)'; Description: 'Tensoes em DC, no tempo e na frequencia, no estilo SPICE';
-      Files: '.cir;.net;.sp;.txt'; FilesHint: 'Netlist (opcional: da para digitar depois)'),
+      Files: '.cir;.net;.sp;.txt'; FilesHint: 'Netlist (opcional: dá para digitar depois)'),
     (Code: 'virtual_axis'; Title: 'Eixo virtual'; Description: 'Simula motor de passo, carga, torque e perda de passos';
-      Files: ''; FilesHint: 'Este teste nao usa arquivo'));
+      Files: ''; FilesHint: 'Este teste não usa arquivo'));
 
 { MultiPart: a etapa Contatos entra quando ha mais de uma peca }
 function StepsOf(Kind: TTestKind; MultiPart: Boolean = False): TTestSteps;

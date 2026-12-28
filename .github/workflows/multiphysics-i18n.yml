@@ -1,0 +1,19 @@
+name: MultiPhysics translation CI
+on:
+  push:
+    paths:
+      - 'multiphysics/**'
+      - 'tools/gen_app_i18n.py'
+      - '.github/workflows/multiphysics-i18n.yml'
+  pull_request:
+    paths:
+      - 'multiphysics/**'
+      - 'tools/gen_app_i18n.py'
+      - '.github/workflows/multiphysics-i18n.yml'
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit MultiPhysics translation table
+        run: python3 multiphysics/tests/test_i18n_table.py
