@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang, multiproject_log;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -1321,6 +1321,7 @@ begin
   FPending := Trim(Input.Text); FTopic := ''; FShowAll := False;
   FResume := '';
   Input.Clear;
+  PJLogEvent('Chat', 'SendClick', 'msg="' + FPending + '"');
   Go;
 end;
 
@@ -1362,6 +1363,8 @@ var R: TPJAnalystReply; Why: string;
 begin
   R := Default(TPJAnalystReply); Why := '';
   if AOk then AOk := PJParseAnalyst(AAnswer, R, Why, FContext);
+  PJLogEvent('Chat', 'AskEnd', Format('ok=%s tries=%d why="%s" updates=%d doubts=%d asking=%d has_obj=%s',
+    [BoolToStr(AOk, True), ATries, Why, Length(R.Updates), Length(R.Doubts), Length(R.Asking), BoolToStr(R.HasObjective, True)]));
   Finish(AOk, R, Why);
 end;
 
@@ -1370,6 +1373,7 @@ var S: string;
 begin
   if not AOk then
   begin
+    PJLogEvent('Chat', 'Finish.FAIL', AReason);
     GiveBack;
     if AReason <> '' then FState.Failed(afOther, '', AReason, KEPT, 0);
     Rebuild;
@@ -1377,6 +1381,8 @@ begin
   end;
   S := FPending; FPending := '';
   PJApplyAnalystTurn(FDoc, S, AReply, FWaiting);
+  PJLogEvent('Chat', 'Finish.OK', Format('reply="%s" waiting=%d decisions=%d',
+    [AReply.Message, Length(FWaiting), FDoc.Decisions.Count]));
   ShowReply(AReply);
   if Assigned(OnChanged) then OnChanged(Self);
   MaybeRead;
@@ -1422,6 +1428,7 @@ procedure TPJChatPanel.ViewButton(Sender: TObject; AItem, AButton: Integer);
 var Id, S: string; I: Integer; Spec: TPJAskSpec; Why: string; Wish: TPJApprovalWish;
 begin
   Id := View.Item(AItem).Id; S := View.Item(AItem).Buttons[AButton];
+  PJLogEvent('Chat', 'ViewButton', Format('id="%s" btn="%s"', [Id, S]));
   if Pos('espera-', Id) = 1 then
   begin
     for I := 0 to High(FWaiting) do

@@ -17,7 +17,7 @@ interface
 
 uses
   Classes, SysUtils, SyncObjs, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Dialogs,
-  aibackgroundask, aiunifiedllm, aillmproviders, aillmmodelcatalog, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang;
+  aibackgroundask, aiunifiedllm, aillmproviders, aillmmodelcatalog, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang, multiproject_log;
 
 type
   TPJAskFault = (afNone, afNoConfig, afNetwork, afKey, afLimit, afTimeout, afContract, afAccount, afOther);
@@ -371,35 +371,59 @@ begin
     LLM.ProviderKind := Spec.Provider; LLM.Endpoint := Spec.Endpoint; LLM.Model := Spec.Model;
     LLM.Token := Spec.Token; LLM.Timeout := Spec.Timeout; LLM.SystemPrompt := Spec.System;
     LLM.MaxTokens := Spec.MaxTokens; LLM.Temperature := Spec.Temperature; LLM.Stream := False;
+    PJLog('AI', Format('INICIO provider=%s model=%s endpoint=%s timeout=%d max_tries=%d temp=%.2f',
+      [PJProviderText(Spec.Provider), Spec.Model, Spec.Endpoint, Spec.Timeout, Max(1, Spec.MaxTries), Spec.Temperature]));
+    if Trim(Spec.System) <> '' then
+      PJLogBlock('AI', 'SYSTEM_PROMPT', Spec.System);
     FLock.Acquire; try FLLM := LLM; finally FLock.Release; end;
     Ask := Spec.Prompt;
     while (ATries < Max(1, Spec.MaxTries)) and not Cancelled do
     begin
       Inc(ATries);
+      PJLogBlock('AI', Format('PROMPT (tentativa %d/%d)', [ATries, Max(1, Spec.MaxTries)]), Ask);
       T := GetTickCount64;
       Ok := LLM.Ask(Ask);
       Seconds := Round((GetTickCount64 - T) / 1000);
-      if Cancelled then Exit;
+      if Cancelled then
+      begin
+        PJLog('AI', Format('CANCELADO durante tentativa %d (%d s)', [ATries, Seconds]));
+        Exit;
+      end;
       if not Ok then
       begin
         F := PJClassifyAsk(LLM.LastError);
         { a RTL diz so "erro de leitura" quando o tempo acaba }
         if (F = afNetwork) and (Spec.Timeout > 0) and (GetTickCount64 - T >= Spec.Timeout - 50) then F := afTimeout;
+        PJLog('AI', Format('ERRO_LLM (tentativa %d, %d s, fault=%d): %s', [ATries, Seconds, Ord(F), LLM.LastError]));
         Exit(Fail(F, LLM.LastError, AReason));
       end;
       AAnswer := LLM.LastResult;
-      if not Assigned(Spec.Check) then Exit(True);
+      PJLogBlock('AI', Format('RESPOSTA_IA (tentativa %d, %d s)', [ATries, Seconds]), AAnswer);
+      if not Assigned(Spec.Check) then
+      begin
+        PJLog('AI', Format('ACEITO (sem Check, tentativa %d)', [ATries]));
+        Exit(True);
+      end;
       try
         Ok := Spec.Check(AAnswer, Spec.Context, AReason);
       except
         on E: Exception do begin Ok := False; AReason := E.Message; end;
       end;
-      if Ok then Exit(True);
+      if Ok then
+      begin
+        PJLog('AI', Format('ACEITO pelo Check (tentativa %d)', [ATries]));
+        Exit(True);
+      end;
+      PJLog('AI', Format('RECUSADO pelo Check (tentativa %d): %s', [ATries, AReason]));
       { pede para corrigir, com o motivo da recusa }
       Ask := PJAIRepairPrompt(Spec.Prompt, AAnswer, AReason);
       if ATries < Spec.MaxTries then Report(PJ_ASK_RETRY);
     end;
-    if not Cancelled then Fail(afContract, AReason, AReason);
+    if not Cancelled then
+    begin
+      PJLog('AI', Format('FALHA_CONTRATO apos %d tentativas: %s', [ATries, AReason]));
+      Fail(afContract, AReason, AReason);
+    end;
   finally
     FLock.Acquire; try FLLM := nil; finally FLock.Release; end;
     LLM.Free;
@@ -664,7 +688,12 @@ function TPJAsker.Start(const ASpec: TPJAskSpec; APanel: TPJAskPanel; const ABas
 var Why: string;
 begin
   Result := not Busy and FAsk.Start(TPJAskWork.Create(ASpec), Why);
-  if not Result then Exit;
+  if not Result then
+  begin
+    PJLogEvent('TPJAsker', 'Start.RECUSADO', Format('busy=%s base="%s" why="%s"', [BoolToStr(Busy, True), ABase, Why]));
+    Exit;
+  end;
+  PJLogEvent('TPJAsker', 'Start', Format('base="%s" model=%s', [ABase, PJAskModel(ASpec)]));
   FPanel := APanel; FKept := AKept; FOnEnd := AEnd;
   APanel.OnCancel := @CancelClick;
   APanel.Waiting(ABase);
@@ -681,6 +710,8 @@ var W: TPJAskWork; P: TPJAskPanel; E: TPJAskEnd; F: TPJAskFault;
 begin
   W := FAsk.Work as TPJAskWork;
   P := FPanel; FPanel := nil; E := FOnEnd; FOnEnd := nil;
+  PJLogEvent('TPJAsker', 'Done', Format('ok=%s tries=%d sec=%d reason="%s"',
+    [BoolToStr(AOk, True), ATries, W.Seconds, AReason]));
   if AOk then P.Clear
   else
   begin
@@ -695,6 +726,7 @@ end;
 procedure TPJAsker.Cancel;
 begin
   if not Busy then Exit;
+  PJLogEvent('TPJAsker', 'Cancel', '');
   FAsk.Cancel;
   FOnEnd := nil;
   if FPanel <> nil then FPanel.Clear;

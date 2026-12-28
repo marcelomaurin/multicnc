@@ -19,7 +19,7 @@ interface
 uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, Forms, Graphics, LCLType,
   aitasksheet, aidocversions, aidocview, aichatview,
-  multisuite_controls, multisuite_icons, multiproject_types, multiproject_document, multiproject_dpi, multiproject_lang,
+  multisuite_controls, multisuite_icons, multiproject_types, multiproject_document, multiproject_dpi, multiproject_lang, multiproject_log,
   multiproject_ask, multiproject_sheet, multiproject_sheet_ai;
 
 type
@@ -589,6 +589,8 @@ end;
 procedure TPJSheetPanel.AskList(const AWish: string);
 var Spec: TPJAskSpec;
 begin
+  PJLogEvent('SheetPanel', 'AskList', Format('wish="%s" readOnly=%s running=%s busy=%s lock="%s"',
+    [AWish, BoolToStr(FReadOnly, True), BoolToStr(Running, True), BoolToStr(FAsker.Busy, True), FDoc.DecisionLock]));
   if FReadOnly or Running or FAsker.Busy then Exit;
   if FDoc.DecisionLock <> '' then begin Say(FDoc.DecisionLock); Exit; end;
   if not FAsker.Configured(Spec, Side.Ask, 'Nada mudou no projeto.') then begin Changed; Exit; end;
@@ -607,9 +609,14 @@ procedure TPJSheetPanel.ListEnd(AOk: Boolean; const AAnswer, AModel: string; ATr
 var N: Integer; Why, W: string;
 begin
   W := FWish; Stop;
-  if not AOk then begin FWish := W; Changed; Exit; end;
+  if not AOk then
+  begin
+    PJLogEvent('SheetPanel', 'ListEnd.FAIL', Format('tries=%d', [ATries]));
+    FWish := W; Changed; Exit;
+  end;
   Side.Ask.Clear;
   N := PJImportTaskList(FDoc, AAnswer, AModel, Why);
+  PJLogEvent('SheetPanel', 'ListEnd.OK', Format('tasks=%d why="%s"', [N, Why]));
   Changed;
   if N < 0 then Say(Format(PJT('Plano recusado: %s'), [Why])) else Say(Format(PJT('Lista proposta: %d tarefas. Confira antes de aceitar.'), [N]));
 end;
@@ -624,6 +631,8 @@ end;
 
 procedure TPJSheetPanel.Write(const ATask: string);
 begin
+  PJLogEvent('SheetPanel', 'Write', Format('task="%s" readOnly=%s running=%s busy=%s lock="%s"',
+    [ATask, BoolToStr(FReadOnly, True), BoolToStr(Running, True), BoolToStr(FAsker.Busy, True), FDoc.DecisionLock]));
   if FReadOnly or Running or FAsker.Busy then Exit;
   if FDoc.DecisionLock <> '' then begin Say(FDoc.DecisionLock); Exit; end;
   FOnly := ATask; FBad := 0; FWeak := False;
@@ -690,8 +699,14 @@ var T: TPJTask; Q: TAISheetQuestions; Why: string; N: Integer; Good: Boolean;
 begin
   if not FRunning then Exit;
   T := FDoc.FindTask(FNow);
+  PJLogEvent('SheetPanel', 'StepEnd', Format('task="%s" work=%d ok=%s tries=%d',
+    [FNow, Ord(FWork), BoolToStr(AOk, True), ATries]));
   { a pessoa mexeu na tarefa enquanto a IA escrevia: a resposta e de outra coisa }
-  if (T = nil) or not PJNeedsSheet(T) or (PJSheetPrint(T) <> FBefore) then begin Next; Exit; end;
+  if (T = nil) or not PJNeedsSheet(T) or (PJSheetPrint(T) <> FBefore) then
+  begin
+    PJLogEvent('SheetPanel', 'StepEnd.SKIP', 'tarefa alterada ou nao precisa mais de ficha');
+    Next; Exit;
+  end;
   if AOk then
   begin
     if FWork = swRead then
