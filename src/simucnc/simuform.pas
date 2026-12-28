@@ -1,5 +1,5 @@
 unit simuform;
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$codepage utf8}
 interface
 uses multisuite_numfmt, Math, aitcpserver, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Dialogs,
   aimarlinserialdevice, aimarlinsimulator, aivirtualserialpair, multicnc_print3d_view, simu_table_config_form, Graphics, Spin,
@@ -185,6 +185,7 @@ procedure TMainForm.LangChanged(Sender: TObject);
 begin
   { traduz a janela e refaz os textos que o programa monta (estado, status) }
   SuiteTranslateForm(Self);
+  FrameCheck.Caption := SuiteTr('Volume');
   if Assigned(CompactPages) then
   begin
     ControlsPage.Caption := SuiteTr('EQUIPAMENTO');
@@ -443,36 +444,36 @@ begin
       2: B.Hint := 'Vista frontal (plano XZ)';
     end;
   end;
-  FrameCheck := TCheckBox.Create(Self); FrameCheck.Parent := Toolbar; FrameCheck.Caption := 'Volume';
-  FrameCheck.SetBounds(314, 15, 80, 24); FrameCheck.OnChange := @FrameChanged;
+  FrameCheck := TCheckBox.Create(Self); FrameCheck.Name := 'WorkVolumeCheck'; FrameCheck.Parent := Toolbar; FrameCheck.Caption := SuiteTr('Volume');
+  FrameCheck.SetBounds(314, 15, 100, 24); FrameCheck.AutoSize := True; FrameCheck.OnChange := @FrameChanged;
   FrameCheck.Hint := 'Mostra ou oculta o contorno do volume de trabalho';
   ConfigButton := SideButton(Toolbar, 'Mesa', 398, 10, 80, 32, sbsOutline, clSuitePrimary, sikGear, @ConfigClick);
-  ConfigButton.Hint := 'Dimensoes da mesa e limites de trabalho (X, Y, Z)';
-  ResetButton := SideButton(Toolbar, 'Limpar peca', 484, 10, 120, 32, sbsOutline, clSuiteDanger, sikTrash, @ResetClick);
-  ResetButton.Hint := 'Limpa a peca 3D, o historico de trajetoria e reinicia o simulador';
+  ConfigButton.Hint := 'Dimensões da mesa e limites de trabalho (X, Y, Z)';
+  ResetButton := SideButton(Toolbar, 'Limpar peça', 484, 10, 120, 32, sbsOutline, clSuiteDanger, sikTrash, @ResetClick);
+  ResetButton.Hint := 'Limpa a peça 3D, o histórico de trajetória e reinicia o simulador';
   Toolbar.OnResize := @ToolbarResize;
 
   Dro := TPanel.Create(Self); Dro.Name := 'PositionPanel'; Dro.Parent := Center; Dro.Align := alBottom; Dro.Height := 66;
-  Dro.BevelOuter := bvNone; Dro.Color := clSuiteNavy; Dro.ParentColor := False;
+  Dro.Caption := ''; Dro.BevelOuter := bvNone; Dro.Color := clSuiteNavy; Dro.ParentColor := False;
   RealPositionLabel := TLabel.Create(Self); RealPositionLabel.Parent := Dro; RealPositionLabel.SetBounds(16, 9, 560, 22);
   RealPositionLabel.Font.Size := 11; RealPositionLabel.Font.Name := 'Consolas'; RealPositionLabel.Font.Style := [fsBold];
   RealPositionLabel.Font.Color := RGBToColor(110, 231, 183);
   RealPositionLabel.Caption := 'MPos  X    0.000   Y    0.000   Z    0.000 mm';
-  RealPositionLabel.Hint := 'Posicao real da maquina (MPos) - coordenadas fisicas absolutas';
+  RealPositionLabel.Hint := 'Posição real da máquina (MPos) - coordenadas físicas absolutas';
   RefPositionLabel := TLabel.Create(Self); RefPositionLabel.Parent := Dro; RefPositionLabel.SetBounds(16, 35, 560, 22);
   RefPositionLabel.Font.Size := 11; RefPositionLabel.Font.Name := 'Consolas'; RefPositionLabel.Font.Style := [fsBold];
   RefPositionLabel.Font.Color := RGBToColor(252, 211, 77);
   RefPositionLabel.Caption := 'WPos  X    0.000   Y    0.000   Z    0.000 mm';
-  RefPositionLabel.Hint := 'Posicao de trabalho (WPos) - deslocada pela origem G92';
+  RefPositionLabel.Hint := 'Posição de trabalho (WPos) - deslocada pela origem G92';
   HomeStatusLabel := TLabel.Create(Self); HomeStatusLabel.Parent := Dro; HomeStatusLabel.SetBounds(560, 9, 260, 22);
   HomeStatusLabel.Font.Size := 9; HomeStatusLabel.Font.Style := [fsBold];
-  HomeStatusLabel.Caption := 'HOME G28: nao definido'; HomeStatusLabel.Font.Color := clSuiteFaint;
-  HomeStatusLabel.Hint := 'Referencia HOME armazenada (G28.1)';
+  HomeStatusLabel.Caption := 'HOME G28: não definido'; HomeStatusLabel.Font.Color := clSuiteFaint;
+  HomeStatusLabel.Hint := 'Referência HOME armazenada (G28.1)';
   HomeStatusLabel.Anchors := [akTop, akLeft];
   RefIconLabel := TLabel.Create(Self); RefIconLabel.Parent := Dro; RefIconLabel.SetBounds(560, 35, 260, 22);
   RefIconLabel.Font.Size := 9; RefIconLabel.Font.Style := [fsBold];
-  RefIconLabel.Caption := 'Origem: zero fisico'; RefIconLabel.Font.Color := clSuiteFaint;
-  RefIconLabel.Hint := 'Origem fisica da maquina ativa (sem deslocamento G92)';
+  RefIconLabel.Caption := 'Origem: zero físico'; RefIconLabel.Font.Color := clSuiteFaint;
+  RefIconLabel.Hint := 'Origem física da máquina ativa (sem deslocamento G92)';
   RefIconLabel.Anchors := [akTop, akLeft];
   LaserStatus := TLabel.Create(Self); LaserStatus.Parent := Dro; LaserStatus.SetBounds(560, 22, 120, 22);
   LaserStatus.Visible := False;
@@ -1069,26 +1070,26 @@ begin
     HomeStatusLabel.Caption := Format('HOME G28: %.1f, %.1f, %.1f',
       [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
     HomeStatusLabel.Font.Color := RGBToColor(125, 211, 252);
-    HomeStatusLabel.Hint := SuiteTr('Referencia HOME armazenada (G28.1)') + Format(': X=%.3f, Y=%.3f, Z=%.3f',
+    HomeStatusLabel.Hint := SuiteTr('Referência HOME armazenada (G28.1)') + Format(': X=%.3f, Y=%.3f, Z=%.3f',
       [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
   end
   else
   begin
-    HomeStatusLabel.Caption := SuiteTr('HOME G28: nao definido');
+    HomeStatusLabel.Caption := SuiteTr('HOME G28: não definido');
     HomeStatusLabel.Font.Color := clSuiteFaint;
-    HomeStatusLabel.Hint := SuiteTr('HOME G28: nao definido');
+    HomeStatusLabel.Hint := SuiteTr('HOME G28: não definido');
   end;
   if Sim.G92Active then
   begin
-    RefIconLabel.Caption := SuiteTr('Origem: G92 ativa (zero da peca)');
+    RefIconLabel.Caption := SuiteTr('Origem: G92 ativa (zero da peça)');
     RefIconLabel.Font.Color := RGBToColor(74, 222, 128);
-    RefIconLabel.Hint := SuiteTr('Origem: G92 ativa (zero da peca)');
+    RefIconLabel.Hint := SuiteTr('Origem: G92 ativa (zero da peça)');
   end
   else
   begin
-    RefIconLabel.Caption := SuiteTr('Origem: zero fisico');
+    RefIconLabel.Caption := SuiteTr('Origem: zero físico');
     RefIconLabel.Font.Color := clSuiteFaint;
-    RefIconLabel.Hint := SuiteTr('Origem fisica da maquina ativa (sem deslocamento G92)');
+    RefIconLabel.Hint := SuiteTr('Origem física da máquina ativa (sem deslocamento G92)');
   end;
   if Assigned(TemperaturePanel) and TemperaturePanel.Visible then
   begin
