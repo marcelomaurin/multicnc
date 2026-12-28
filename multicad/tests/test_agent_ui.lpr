@@ -7,7 +7,7 @@ program test_agent_ui;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, Graphics, Classes, SysUtils, fpjson, jsonparser, multisuite_agentmsg, multicad_types, multicad_document, multicad_i18n,
+  Interfaces, Forms, Graphics, Classes, SysUtils, fpjson, jsonparser, multisuite_agentmsg, multicad_types, multicad_document, multicad_occt, multicad_i18n,
   multicad_main, multicad_agentplan, multicad_agentbar, multicad_textai, multicad_aiconfig, multisuite_i18n;
 
 const
@@ -110,6 +110,8 @@ begin
   Part := Dir + 'T-0003_esfera.mcad';
   Text(Dir + 'T-0003.task.json', '{"format":"MultiProject.Task","schema_version":1,"task":"T-0003","name":"Esfera","short":"Esfera decorativa com suporte","tech_spec":{"text":"","items":[{"key":"Diâmetro da esfera","value":"10","unit":"cm"},{"key":"Material","value":"ABS","unit":""}]}}');
   RequireDerivedFormResource := False; Application.Initialize; Application.CreateForm(TMainForm, F); F.Show; Application.ProcessMessages;
+  { sem OpenCascade a esfera na malha fina demora minutos }
+  if not OcctAvailable then F.Rebuilder.ChordTol := 4;
   F.Document.FileName := Part; CadSetLang(slPtBR); AI := TAI.Create;
   Tops := F.View3D.Top;
   { sem tarefa }
