@@ -162,6 +162,21 @@ begin
   try Check(J.Ok and (Abs(J.V / (Pi * (900 - 225) * 20) - 1) < 0.01), Format('anel fora do centro: %.0f %s', [J.V, J.Err])); finally J.Free; end;
 end;
 
+procedure TestColor;
+
+  procedure Color(const AMaterial, AColor: string; AWant: Integer; const AGot: string);
+  var J: TJob;
+  begin
+    J := TJob.Create('{"spec":{"items":[{"name":"Lado","value":"20","unit":"mm"},{"name":"Material","value":"' + AMaterial + '"}]}}',
+      '{"operacoes":[{"op":"extrudar","id":"b","nome":"B","perfil":[{"forma":"retangulo","tamanho":["M1","M1"]}],"altura":"M1"},{"op":"material","nome":"ABS"' + AColor + '}],"medidas":[{"nome":"Material","como":"material"}]}');
+    try Check(J.Ok and (J.Doc.MaterialColor = AWant) and (J.Got('Material') = AGot), AMaterial + AColor + ': ' + IntToHex(J.Doc.MaterialColor, 6) + ' ' + J.Got('Material') + J.Err); finally J.Free; end;
+  end;
+
+begin
+  Color('ABS branco', '', $F0F0F0, 'ABS branco'); Color('ABS, cor branca', ',"cor":"branca"', $F0F0F0, 'ABS branco');
+  Color('ABS', '', -1, 'ABS'); Color('ABS', ',"cor":"azul"', -1, 'ABS');
+end;
+
 procedure TestShapes;
 var J: TJob; B: TCadBox3;
 const S = '{"spec":{"items":[{"name":"A","value":"40","unit":"mm"},{"name":"B","value":"20","unit":"mm"},{"name":"C","value":"10","unit":"mm"},{"name":"R","value":"3","unit":"mm"}]}}';
@@ -234,7 +249,7 @@ end;
 
 begin
   SetTextBuf(Output, OutBuf, 1);
-  TestNumbers; TestPlate; TestBall; TestShapes; TestRefusals; TestQuestion;
+  TestNumbers; TestPlate; TestBall; TestColor; TestShapes; TestRefusals; TestQuestion;
   WriteLn(Format('PASS test_agentops: %d verificações, falhas=%d, OpenCascade=%s', [Passed + Failed, Failed, BoolToStr(OcctAvailable, True)]));
   if Failed > 0 then Halt(1);
 end.
