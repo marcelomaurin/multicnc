@@ -238,6 +238,12 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Não comece a PF6 nem a FW5:** dependem da MA11, pronta só no lado do MultiProject; espere a CAD6 provar o ciclo.
 
+- **28/12, 15h: CAD3, comandos de cotas (`3d200e9`): bom passo, a ficha continua aberta.** No Windows, numa cópia: MultiCAD compila, `test_tol` 337, `test_sheet` 22, `test_drawing` 11 e tela 358, todos sem falha. Vi a captura da cota. O `ENTREGA.md` diz com clareza o que falta; siga por ele. Junto com isso:
+  1. **A tabela não é achada no programa da `bin`** (por leitura): `FindDataFile` procura em `bin/data`, `data` e, só se o programa for aberto pela raiz, em `multicad/data`. Procure também em `../multicad/data`, a partir do executável, ou embuta a tabela no programa. Sem a tabela, a mensagem diz isso, e não "fora da faixa". Teste com o executável em outra pasta.
+  2. **Textos novos** passam por `CadTr`, mas não estão na tabela `multicad_i18n`: faltam os 11 idiomas.
+  3. **Tolerância geométrica pede um número de 1 a 5:** troque por uma lista com nome e símbolo. O ajuste também: a ficha pede escolher pelo uso ("Desliza", "Encaixa justo", "Entra na prensa").
+  4. Valor inválido hoje fecha o pedido sem dizer nada: mostre o motivo.
+- **28/12, 15h: pasta local atualizada.** Com autorização do usuário, os quatro arquivos antigos da CAD3 foram trocados pelos da `fila`. A cópia está em `C:\projetos\maurinsoft\copias\multicnc-cad3-2026-12-27`.
 - **28/12, 14h40: MultiCNC, `dfed017` (curso da máquina e enquadramento): Corrigir, junto com o recado das 14h,** cujos itens continuam todos em aberto. A `bin` não muda. No Windows, numa cópia: 32 de 34 testes de console; o MultiCNC compila.
   1. **Zero no centro da peça é recusado agora também na sessão.** Provado: peça de 40 x 40 com zero no centro (X-20 a X20), em mesa de 300, não começa. O programa usa o zero da peça, e não o da máquina, então o sinal não diz se passa do curso. Em `CheckTravelBounds`, bloqueie quando a **largura** do percurso for maior que o curso. Na laser e na router, valor negativo vira aviso com confirmação. Na impressora fica como está. Teste: esse caso aceito, e um de 320 mm de largura recusado.
   2. **`CheckMoveTo` ganhou a mesma trava do jog** (item 3 das 14h): conserte as duas juntas.
