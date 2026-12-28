@@ -297,6 +297,30 @@ jobs:
                           server.terminate()
                           server.wait(timeout=5)
           PY
+      - name: HALOT-R6 com arquivo real do MultiSlicer
+        if: ${{ !cancelled() && steps.install-simucnc.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          output = pathlib.Path('/tmp/multicnc-build/print-tcp')
+          exe = output/'test_simucnc_halot'
+          if not exe.is_file():
+              raise RuntimeError('HALOT test binary not built; inspect previous build log')
+          try:
+              result = subprocess.run([str(exe), '-slicer'], cwd=output,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True, timeout=240)
+          except subprocess.TimeoutExpired as exc:
+              log = exc.stdout or b''
+              if isinstance(log, bytes):
+                  log = log.decode('utf-8', errors='replace')
+              (output/'halot-slicer.log').write_text(log, encoding='utf-8')
+              print(log)
+              raise
+          (output/'halot-slicer.log').write_text(result.stdout, encoding='utf-8')
+          print(result.stdout)
+          raise SystemExit(result.returncode)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
