@@ -1,6 +1,6 @@
 unit multiproject_approvalsync;
 
-{ O lado de quem conduz, na conversa (MA12): convidar quem aprova, mandar a versao
+{ O lado de quem conduz, na conversa (MA12): pedir o cadastro de quem aprova, mandar a versao
   pelo sistema e receber a resposta sem recarregar.
 
   So aparece com o banco ligado em config/postgres.ini. Sem ele, fica o pedido por
@@ -11,7 +11,7 @@ unit multiproject_approvalsync;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, ExtCtrls, Dialogs, Graphics, Clipbrd, fpjson, aichatview, aiapprovallog, aipasswordkey, aireferencelog,
+  Classes, SysUtils, Forms, Controls, ExtCtrls, Dialogs, Graphics, fpjson, aichatview, aiapprovallog, aireferencelog,
   multisuite_controls, multiproject_types, multiproject_document, multiproject_lang, multiproject_approval, multiproject_refs,
   multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_sheetpanel;
 
@@ -21,12 +21,11 @@ type
     FDoc: TPJProject;
     FTimer: TTimer;
     FPeopleCall, FAnswerCall, FCancelCall: TPJServerCall;
-    FPeople: TPJInvitedList;
-    FKnown, FReadOnly: Boolean;        // o servidor ja respondeu quem foi convidado
+    FPeople: TPJPeople;
+    FKnown, FReadOnly: Boolean;        // o servidor ja respondeu quem esta no cadastro
     FWaited: Boolean;                  // nesta sessao, a versao de la era a que se esperava aqui
     FOpenVersion: Integer;             // a versao que espera resposta la; 0 = nenhuma
     FOpenPrint, FProblem, FProject: string;
-    FCode, FCodeName, FCodeText: string;   // convite recem-feito: o codigo so existe aqui
     procedure Tick(Sender: TObject);
     procedure PeopleTold(Sender: TObject);
     procedure AnswersTold(Sender: TObject);
@@ -34,7 +33,7 @@ type
     procedure Withdraw;
     procedure Say(const S: string);
     procedure Changed;
-    procedure Invite(const A: TAIApprover; AAgain: Boolean);
+    procedure AskAdmin(const X: TAIApprover);
     procedure Send;
     function Active: Boolean;
     function ProjectId: string;
@@ -43,8 +42,6 @@ type
   public
     { trocadas no teste }
     OnAddress: function(out A: TPJServerAddress): Boolean;
-    OnInviteAddress: function(out A: TPJServerAddress; out Problem: string): Boolean;
-    OnSaveAs: function(var AFile: string): Boolean of object;
     OnProjectId, OnProjectFile: function: string of object;
     OnSaveDatabase: function: Boolean of object;
     OnChanged, OnProgress: TNotifyEvent;
@@ -57,7 +54,6 @@ type
     function Card(AReadOnly: Boolean; out M: TAIChatItem): Boolean;
     function Press(const AId, ACaption: string): Boolean;
     property Timer: TTimer read FTimer;
-    property Code: string read FCode;
   end;
 
 implementation
@@ -67,7 +63,7 @@ const CARD_ID = 'pelosistema';
 constructor TPJApprovalSync.CreateFor(AOwner: TComponent; ADoc: TPJProject);
 begin
   inherited Create(AOwner);
-  FDoc := ADoc; OnAddress := @PJOwnerAddress; OnInviteAddress := @PJInviteAddress;
+  FDoc := ADoc; OnAddress := @PJOwnerAddress;
   if PJMakeLink = nil then PJMakeLink := @PJPGMake;
   FTimer := TTimer.Create(Self); FTimer.Interval := 10000; FTimer.OnTimer := @Tick;
 end;
@@ -105,7 +101,7 @@ end;
 
 procedure TPJApprovalSync.ProjectOpened;
 begin
-  FPeople := nil; FKnown := False; FOpenVersion := 0; FOpenPrint := ''; FProblem := ''; FCode := ''; FCodeText := ''; FProject := ProjectId; FWaited := False;
+  FPeople := nil; FKnown := False; FOpenVersion := 0; FOpenPrint := ''; FProblem := ''; FProject := ProjectId; FWaited := False;
   if FPeopleCall <> nil then begin FPeopleCall.OnDone := nil; FPeopleCall := nil; end;
   if FAnswerCall <> nil then begin FAnswerCall.OnDone := nil; FAnswerCall := nil; end;
   { a retirada que ja saiu vai ate o fim }
@@ -123,7 +119,7 @@ begin
   if ProjectId <> FProject then ProjectOpened;
   Withdraw;
   if (FProject = '') or FReadOnly or not Active or not OnAddress(A) then Exit;
-  if FPeopleCall = nil then FPeopleCall := TPJServerCall.Start_(PJMakeLink(A), 'owner_people', [FProject], @PeopleTold);
+  if FPeopleCall = nil then FPeopleCall := TPJServerCall.Start_(PJMakeLink(A), 'owner_people', [FProject, PJApproverEmails(FDoc)], @PeopleTold);
   if (FAnswerCall = nil) and (FDoc.Approval.RequestCount > 0) then FAnswerCall := TPJServerCall.Start_(PJMakeLink(A), 'owner_answers', [FProject], @AnswersTold);
 end;
 
@@ -152,7 +148,7 @@ begin
 end;
 
 procedure TPJApprovalSync.PeopleTold(Sender: TObject);
-var L: TPJInvitedList; V: Integer; P, Was: string; New_: Boolean;
+var L: TPJPeople; V: Integer; P, Was: string; New_: Boolean;
 begin
   FPeopleCall := nil; Was := FProblem; New_ := not FKnown;
   if (TPJServerCall(Sender).Answer = nil) or not PJReadPeople(TPJServerCall(Sender).Answer, L, V, P) then
@@ -211,32 +207,28 @@ begin
   S := FDoc.ApprovalStatus;
   if not (S.State in [aasNoRequest, aasExpired, aasWaiting]) then Exit;
   Result := True; M.Accent := clSuitePrimary; M.Title := PJT('Responder pelo próprio MultiProject');
-  if FCode <> '' then
-  begin
-    M.Title := Format(PJT('Convite de %s pronto'), [FCodeName]);
-    M.Text := PJT('Mande o arquivo de convite. O código vai por outro caminho, como o telefone:') + LineEnding + '**' + FCode + '**';
-    M.Detail := Format(PJT('O código vale uma vez, por %d dias, e não fica guardado aqui.'), [PJ_INVITE_DAYS]);
-    Put(PJT('Copiar o texto com o código')); Put(PJT('Já anotei')); M.MainButton := True;
-    Exit;
-  end;
   if ProjectId = '' then
   begin
     M.Text := PJT('Quem aprova pode ler e responder no computador dele. Para isso, este projeto precisa estar no banco.');
     Put(PJT('Salvar no banco')); Exit;
   end;
   if FProblem <> '' then begin M.Accent := clSuiteWarning; M.Text := FProblem; Put(PJT('Tentar de novo')); Exit; end;
-  if not FKnown then begin M.Text := PJT('Perguntando ao servidor quem já foi convidado.'); Exit; end;
+  if not FKnown then begin M.Text := PJT('Perguntando ao servidor quem já está no cadastro.'); Exit; end;
   Ready := 0; Sent := (FOpenVersion > 0) and (FOpenVersion = FDoc.Docs[FDoc.Docs.Last].Number) and (FOpenPrint = FDoc.Docs[FDoc.Docs.Last].Print);
   for X in FDoc.Approval.Rules.Approvers do
   begin
     E := PJContactEmail(X.Contact);
     if E = '' then begin Line(Format(PJT('%s: falta o e-mail. Ponha em "Mudar as regras".'), [X.Name])); Continue; end;
     K := Find(E);
-    if K < 0 then begin Line(Format(PJT('%s: ainda não foi convidado(a).'), [X.Name])); Put(Format(PJT('Convidar %s…'), [X.Name])); Continue; end;
-    Inc(Ready);
-    if FPeople[K].Registered then T := PJT('%s: já tem senha.') else if FPeople[K].Expired then T := PJT('%s: o convite venceu.') else T := PJT('%s: convite feito, ainda não entrou.');
+    if K < 0 then begin Line(Format(PJT('%s: ainda não está no cadastro.'), [X.Name])); Put(Format(PJT('Pedir o cadastro de %s'), [X.Name])); Continue; end;
+    if FPeople[K].State <> psAsked then Inc(Ready);
+    case FPeople[K].State of
+      psAsked: T := PJT('%s: cadastro pedido ao administrador.');
+      psInvited: T := PJT('%s: convite feito, ainda não entrou.');
+      psExpired: T := PJT('%s: o convite venceu. Peça outro ao administrador.');
+      else T := PJT('%s: já tem senha.');
+    end;
     Line(Format(T, [X.Name]));
-    if FPeople[K].Expired or not FPeople[K].Registered then Put(Format(PJT('Refazer o convite de %s…'), [X.Name]));
   end;
   if Sent then M.Detail := Format(PJT('A versão %d está no sistema. A resposta aparece aqui sozinha.'), [FOpenVersion])
   else if Ready > 0 then
@@ -275,38 +267,17 @@ begin
   FWaited := True; Changed; Say(Format(PJT('Versão %d enviada pelo sistema.'), [FOpenVersion]));
 end;
 
-procedure TPJApprovalSync.Invite(const A: TAIApprover; AAgain: Boolean);
-var F: TPJInviteFile; O: TPJApprovalOwner; Addr: TPJServerAddress; Err, N, K: string; S: TPJServerState; D: TSaveDialog; Ok: Boolean;
+{ so o administrador cadastra; daqui sai o pedido }
+procedure TPJApprovalSync.AskAdmin(const X: TAIApprover);
+var O: TPJApprovalOwner; A: TPJServerAddress; S: TPJServerState;
 begin
-  if not OnInviteAddress(F.Address, Err) then begin Say(Err); Exit; end;
-  if not OnAddress(Addr) then Exit;
-  F.Name := A.Name; F.Email := PJContactEmail(A.Contact); F.Project := FDoc.Name; F.By := PJOwner(FDoc);
-  { o arquivo antes: cancelar aqui nao deixa um convite perdido no banco }
-  N := 'Convite.mpconvite';
-  if Assigned(OnSaveAs) then Ok := OnSaveAs(N)
-  else
-  begin
-    D := TSaveDialog.Create(Self);
-    try
-      D.Filter := PJT('Convite do MultiProject (*.mpconvite)|*.mpconvite'); D.DefaultExt := 'mpconvite'; D.FileName := N; D.Options := D.Options + [ofOverwritePrompt];
-      Ok := D.Execute; N := D.FileName;
-    finally D.Free; end;
-  end;
-  if not Ok then Exit;
-  K := AIInviteCode; O := TPJApprovalOwner.Create(PJMakeLink(Addr));
+  if not OnAddress(A) then Exit;
+  O := TPJApprovalOwner.Create(PJMakeLink(A));
   try
-    try S := O.Invite(FProject, A.Name, F.Email, K, AAgain); except on E: EPJServer do begin Say(E.Message); Exit; end; end;
+    try S := O.AskFor(FDoc, FProject, X.Name, PJContactEmail(X.Contact)); except on E: EPJServer do begin Say(E.Message); Exit; end; end;
   finally O.Free; end;
-  if S = ssRegistered then begin FKnown := False; Look; Changed; Say(Format(PJT('%s já tem senha e pode entrar.'), [A.Name])); Exit; end;
-  if S <> ssInvited then begin Say(PJServerText(S)); Exit; end;
-  Err := PJSaveInvite(N, F);
-  if Err <> '' then begin Say(Err); Exit; end;
-  FCode := K; FCodeName := A.Name;
-  FCodeText := Format(PJT('%s, preciso que você leia e responda o projeto "%s".'), [A.Name, FDoc.Name]) + LineEnding +
-    PJT('1. Abra o MultiProject e escolha Projetos, Entrar para aprovar.') + LineEnding +
-    PJT('2. Abra o arquivo de convite que eu mandei.') + LineEnding +
-    Format(PJT('3. Digite este código e escolha uma senha sua: %s'), [K]) + LineEnding + PJOwner(FDoc);
-  FKnown := False; Look; Changed;
+  if S <> ssOk then begin Say(PJServerText(S)); Exit; end;
+  FKnown := False; Look; Changed; Say(Format(PJT('Pedido de cadastro de %s enviado ao administrador.'), [X.Name]));
 end;
 
 function TPJApprovalSync.Press(const AId, ACaption: string): Boolean;
@@ -314,15 +285,12 @@ var X: TAIApprover;
 begin
   Result := AId = CARD_ID;
   if not Result or FReadOnly then Exit;
-  if ACaption = PJT('Copiar o texto com o código') then begin Clipboard.AsText := FCodeText; Say(PJT('Texto copiado.')); end
-  else if ACaption = PJT('Já anotei') then begin FCode := ''; FCodeText := ''; Changed; end
-  else if ACaption = PJT('Salvar no banco') then begin if Assigned(OnSaveDatabase) and OnSaveDatabase() then begin ProjectOpened; Look; Changed; end; end
+  if ACaption = PJT('Salvar no banco') then begin if Assigned(OnSaveDatabase) and OnSaveDatabase() then begin ProjectOpened; Look; Changed; end; end
   else if ACaption = PJT('Tentar de novo') then begin FProblem := ''; FKnown := False; Look; if Assigned(OnProgress) then OnProgress(Self); end
   else if ACaption = PJT('Enviar pelo sistema') then Send
   else
     for X in FDoc.Approval.Rules.Approvers do
-      if ACaption = Format(PJT('Convidar %s…'), [X.Name]) then begin Invite(X, False); Exit; end
-      else if ACaption = Format(PJT('Refazer o convite de %s…'), [X.Name]) then begin Invite(X, True); Exit; end;
+      if ACaption = Format(PJT('Pedir o cadastro de %s'), [X.Name]) then begin AskAdmin(X); Exit; end;
 end;
 
 end.

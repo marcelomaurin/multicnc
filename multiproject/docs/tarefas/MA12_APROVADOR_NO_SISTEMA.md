@@ -1,6 +1,6 @@
 # MA12: o aprovador entra no sistema
 
-> Entregue em 27/12/2026: [entrega](entregas/MA12/ENTREGA.md). Falta preparar um servidor real e a resposta do usuário sobre quem cadastra as pessoas.
+> Entregue em 27/12/2026: [entrega](entregas/MA12/ENTREGA.md). Quem cadastra as pessoas é um administrador (usuário, 28/12/2026). Falta preparar um servidor real.
 
 **1. Contexto.** Segunda forma de aprovar. O MultiProject é programa instalado, **não web**: o aprovador usa o próprio MultiProject no computador dele, ligado ao mesmo banco PostgreSQL. O banco já guarda projetos (`multiproject_pg_store.pas`), mas não há cadastro nem entrada de pessoas.
 

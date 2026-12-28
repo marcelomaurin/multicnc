@@ -6,7 +6,7 @@ program test_multiproject_approvalserver;
     MULTIPROJECT_TEST_PG=host:porta:banco:dono:senha ./test_multiproject_approvalserver
 
   O banco tem de ser so de teste: o esquema mp_teste e apagado e refeito, e os
-  acessos multiproject_projeto e multiproject_aprovador precisam existir com a
+  acessos multiproject_projeto, multiproject_administrador e multiproject_aprovador precisam existir com a
   senha "teste". Ver sql/admin/README.md. }
 
 {$mode objfpc}{$H+}{$codepage utf8}
@@ -61,9 +61,9 @@ begin
   Check(PJPasswordProblem('ação ação!', '') = '', 'conta letras, e nao bytes');
   Check((PJContactEmail('Carla (Carla@Exemplo.org), 61 9999') = 'carla@exemplo.org') and (PJContactEmail('61 9999') = '') and (PJContactEmail('@') = '') and (PJContactEmail('a@') = ''), 'e-mail no contato');
   A := Default(TPJInviteFile); A.Address.Host := '10.0.0.5'; A.Address.Port := 5432; A.Address.Database := 'projetos'; A.Address.Schema := 'multiproject';
-  A.Address.User := 'multiproject_aprovador'; A.Address.Key := 'k'; A.Address.SSLMode := 'require'; A.Name := 'Carla Souza'; A.Email := 'carla@exemplo.org'; A.Project := 'Braço'; A.By := 'Marcelo';
+  A.Address.User := 'multiproject_aprovador'; A.Address.Key := 'k'; A.Address.SSLMode := 'require'; A.Name := 'Carla Souza Vã'; A.Email := 'carla@exemplo.org';
   S := Dir + 'carla.mpconvite';
-  Check((PJSaveInvite(S, A) = '') and PJLoadInvite(S, B, Err) and (B.Address.Host = '10.0.0.5') and (B.Name = 'Carla Souza') and (B.Project = 'Braço') and (B.Address.Key = 'k'), 'convite vai e volta: ' + Err);
+  Check((PJSaveInvite(S, A) = '') and PJLoadInvite(S, B, Err) and (B.Address.Host = '10.0.0.5') and (B.Name = 'Carla Souza Vã') and (B.Address.Key = 'k'), 'convite vai e volta: ' + Err);
   A.Address.SSLMode := 'qualquer'; PJSaveInvite(S, A); Check(not PJLoadInvite(S, B, Err) and (Err <> ''), 'convite com endereco invalido');
   L := TStringList.Create; L.Text := '{"format":"outro"}'; L.SaveToFile(S); Check(not PJLoadInvite(S, B, Err), 'outro arquivo'); L.Text := 'nada'; L.SaveToFile(S); Check(not PJLoadInvite(S, B, Err), 'nem JSON'); L.Free;
   P := TPJProject.Create; Lines := TStringList.Create; Bad := TStringList.Create; Log := TAIDocLog.Create;
@@ -128,8 +128,8 @@ begin
 end;
 
 procedure TestServer;
-var O: TPJApprovalOwner; C, B: TPJApprover; P: TPJProject; Id, Id2, Code, S, Out_: string; Rev: Int64; St: TPJServerState; L: TPJApprovalItems; It: TPJApprovalItem;
-    New_, Old: TAIDocVersion; Img, Lines: TStringList; Notes: TPJApprovalNotes; People: TPJInvitedList; Reply: TJSONObject; J: TJSONArray; I: Integer; T: string; R: TAIApprovalRules;
+var O: TPJApprovalOwner; M: TPJApprovalAdmin; C, B: TPJApprover; P: TPJProject; Id, Id2, Code, S, Out_: string; Rev: Int64; St: TPJServerState; L: TPJApprovalItems; It: TPJApprovalItem;
+    New_, Old: TAIDocVersion; Img, Lines: TStringList; Notes: TPJApprovalNotes; People: TPJPeople; Reply: TJSONObject; J: TJSONArray; I: Integer; T: string; R: TAIApprovalRules;
 begin
   Direct(Owner, OwnerKey, 'DROP SCHEMA IF EXISTS mp_teste CASCADE');
   Config(Owner, 'MP_TESTE_DONO');
@@ -138,19 +138,28 @@ begin
   Config('multiproject_projeto', 'MP_TESTE_PROJETO');
   Check(PJBootstrapPostgres(S), 'quem conduz abre sem ser dono: ' + S);
   P := TPJProject.Create; Img := TStringList.Create; Lines := TStringList.Create;
-  O := TPJApprovalOwner.Create(Link('multiproject_projeto', 'teste'));
+  O := TPJApprovalOwner.Create(Link('multiproject_projeto', 'teste')); M := TPJApprovalAdmin.Create(Link('multiproject_administrador', 'teste'));
   C := TPJApprover.Create(Link('multiproject_aprovador', 'teste')); B := TPJApprover.Create(Link('multiproject_aprovador', 'teste'));
   try
     Prepare(P); PJPGCreate(P.Name, ProjectToJSONText(P), Id, Rev); PJPGCreate('Outro projeto', '{}', Id2, Rev);
     Check(O.Send(P, Id, nil) = ssPeople, 'sem convidado nao ha pedido');
     Code := AIInviteCode;
-    Check(O.Invite(Id, 'Carla Souza', 'Carla@exemplo.org', Code, False) = ssInvited, 'convidada');
-    Check((O.Invite(Id, 'Bruno Lima', 'bruno@exemplo.org', AIInviteCode, False) = ssInvited) and (O.Invite(Id, '', 'x', Code, False) = ssRefused), 'convite sem nome ou e-mail e recusado');
-    Check((O.People(Id, People) = ssOk) and (Length(People) = 2) and not People[1].Registered, 'lista de convidados');
+    { quem conduz pede; so o administrador cadastra }
+    Check((O.People(P, Id, People) = ssOk) and (People = nil), 'ninguem no cadastro');
+    Check((O.AskFor(P, Id, 'Carla Souza', 'Carla@exemplo.org') = ssOk) and (O.AskFor(P, Id, 'Carla Souza', 'carla@exemplo.org') = ssOk) and (O.AskFor(P, Id, 'x', 'sem arroba') = ssRefused), 'pede o cadastro');
+    Check((O.People(P, Id, People) = ssOk) and (Length(People) = 1) and (People[0].State = psAsked), 'quem conduz ve que pediu');
+    Check(O.Send(P, Id, nil) = ssPeople, 'pedido de cadastro ainda nao e cadastro');
+    Check((M.People(People) = ssOk) and (Length(People) = 1) and (People[0].State = psAsked) and (People[0].Project = P.Name) and (People[0].By = 'Marcelo'), 'o administrador ve quem pediu e para que');
+    Check(M.Invite('Carla Souza', 'Carla@exemplo.org', Code, False) = ssInvited, 'convidada');
+    Check((M.Invite('Bruno Lima', 'bruno@exemplo.org', AIInviteCode, False) = ssInvited) and (M.Invite('', 'x', Code, False) = ssRefused), 'convite sem nome ou e-mail e recusado');
+    Check(M.Invite('Bruno Lima', 'bruno@exemplo.org', AIInviteCode, False) = ssRegistered, 'cadastrar de novo nao troca o convite sem querer');
+    M.Invite('Fulano', 'fulano@exemplo.org', AIInviteCode, False);
+    Check((M.People(People) = ssOk) and (Length(People) = 3) and (People[0].State = psInvited), 'lista do administrador, sem o pedido');
+    Check((O.People(P, Id, People) = ssOk) and (Length(People) = 2), 'quem conduz so ve os da lista dele');
     Check(O.Send(P, Id, nil) = ssOk, 'pedido no banco');
     with Link('multiproject_projeto', 'teste') do
       try
-        Reply := Call('owner_people', [Id]);
+        Reply := Call('owner_people', [Id, PJApproverEmails(P)]);
         Check(PJReadPeople(Reply, People, I, T) and (I = 1) and (T = P.Docs[P.Docs.Last].Print), 'quem conduz ve a versao que espera'); Reply.Free;
       finally Free; end;
 
@@ -170,19 +179,23 @@ begin
     Check((C.Read(L[0].Id, It, New_, Old, Img) = ssOk) and (AIDocPrint(New_.Chapters) = P.Docs[P.Docs.Last].Print) and (Old.Number = 0), 'le a versao pedida');
 
     { quem nao tem papel }
-    Check(O.Invite(Id2, 'Davi Reis', 'davi@exemplo.org', Code, False) = ssInvited, 'Davi, do outro projeto');
+    Check(M.Invite('Davi Reis', 'davi@exemplo.org', Code, False) = ssInvited, 'Davi, de fora do projeto');
     Check(B.Join('davi@exemplo.org', Code, PW) = ssOk, 'Davi entra');
     Check((B.List(L) = ssOk) and (L = nil), 'e nao ve o projeto dos outros');
     S := It.Id; Check((B.Read(S, It, New_, Old, Img) = ssRole), 'nem lendo pelo numero do pedido');
     C.List(L); It := L[0]; Check(B.Answer(It, aadApproved, '', nil) = ssRole, 'nem respondendo');
     for S in TStringArray.Create('SELECT * FROM mp_teste.people', 'SELECT document FROM mp_teste.projects', 'UPDATE mp_teste.approval_requests SET version = 9',
       'INSERT INTO mp_teste.approval_answers (request_id, person_id, person_name, decision) VALUES (''' + It.Id + ''', gen_random_uuid(), ''x'', ''approved'')',
-      'SELECT mp_teste.owner_answers(''' + Id + ''')', 'SELECT mp_teste.approval_open_session(gen_random_uuid())', 'CREATE TABLE mp_teste.x (a int)') do
+      'SELECT mp_teste.owner_answers(''' + Id + ''')', 'SELECT mp_teste.admin_people()', 'SELECT mp_teste.approval_open_session(gen_random_uuid())', 'CREATE TABLE mp_teste.x (a int)') do
       Check(Pos('permission denied', LowerCase(Direct('multiproject_aprovador', 'teste', S))) > 0, 'acesso de quem aprova: ' + S);
     for S in TStringArray.Create('INSERT INTO mp_teste.approval_answers (request_id, person_id, person_name, decision) VALUES (''' + It.Id + ''', gen_random_uuid(), ''x'', ''approved'')',
       'UPDATE mp_teste.people SET verifier = ''x''', 'SELECT verifier FROM mp_teste.people', 'SELECT mp_teste.approval_open_session(gen_random_uuid())',
-      'SELECT mp_teste.approver_login(''a'', ''b'')', 'DELETE FROM mp_teste.approval_answers') do
+      'SELECT mp_teste.approver_login(''a'', ''b'')', 'SELECT mp_teste.admin_people()', 'SELECT mp_teste.admin_invite(''a'', ''a@b'', ''AAAABBBBCCCC'', 7, false)', 'SELECT mp_teste.admin_remove(''a@b'')',
+      'INSERT INTO mp_teste.people (name, email) VALUES (''x'', ''x@y'')', 'DELETE FROM mp_teste.approval_answers') do
       Check(Pos('permission denied', LowerCase(Direct('multiproject_projeto', 'teste', S))) > 0, 'acesso de quem conduz: ' + S);
+    for S in TStringArray.Create('SELECT document FROM mp_teste.projects', 'SELECT * FROM mp_teste.approval_requests', 'SELECT mp_teste.owner_answers(''' + Id + ''')',
+      'SELECT mp_teste.approver_login(''a'', ''b'')', 'SELECT verifier FROM mp_teste.people') do
+      Check(Pos('permission denied', LowerCase(Direct('multiproject_administrador', 'teste', S))) > 0, 'acesso do administrador: ' + S);
 
     { responder }
     Check(C.Answer(It, aadChanges, '  ', nil) = ssReason, 'mudanca sem motivo');
@@ -229,20 +242,29 @@ begin
     Check(St = ssBlocked, 'quem nao existe recebe o mesmo: ' + Name_(St));
 
     { refazer a senha }
-    Check(O.Invite(Id, 'Carla', 'carla@exemplo.org', Code, False) = ssRegistered, 'quem ja tem senha so ganha o papel');
-    O.Invite(Id2, 'Carla', 'carla@exemplo.org', Code, False);
-    Check(O.Invite(Id, 'Carla', 'carla@exemplo.org', Code, True) = ssShared, 'nao da para tomar a senha de quem aprova em outro projeto');
-    Check((O.Invite(Id2, 'Davi', 'davi@exemplo.org', Code, True) = ssInvited) and (B.Login('davi@exemplo.org', PW) = ssWrong), 'senha antiga deixa de valer');
+    Check(M.Invite('Carla', 'carla@exemplo.org', Code, False) = ssRegistered, 'quem ja tem senha nao perde sem querer');
+    Check((M.Invite('Davi', 'davi@exemplo.org', Code, True) = ssInvited) and (B.Login('davi@exemplo.org', PW) = ssWrong), 'senha antiga deixa de valer');
     Direct(Owner, OwnerKey, 'UPDATE mp_teste.people SET invite_expires = now() - interval ''1 day'' WHERE email = ''davi@exemplo.org''');
     Check(B.Join('davi@exemplo.org', Code, PW) = ssExpired, 'convite vencido');
+
+    { senha refeita pelo administrador aparece junto da resposta }
+    R := P.Approval.Rules; R.Approvers := AIReadApprovers('Carla Souza carla@exemplo.org'); PJSetApprovalRules(P, R, Err); NewVersion(P); PJSendRequest(P, Err); O.Send(P, Id, nil);
+    M.Invite('Carla Souza', 'carla@exemplo.org', Code, True); Check(C.Join('carla@exemplo.org', Code, PW) = ssOk, 'entra com o convite refeito');
+    C.List(L); It := L[0]; C.Answer(It, aadApproved, '', nil); O.Answers(Id, J); PJTakeAnswers(P, J, nil, nil); J.Free;
+    Check(Pos('refeita pelo administrador', P.Approval.Answers[P.Approval.AnswerCount - 1].Through) > 0, 'dito na resposta: ' + P.Approval.Answers[P.Approval.AnswerCount - 1].Through);
+    { retirada: nao entra, nao aprova, e a resposta dada continua }
+    NewVersion(P); PJSendRequest(P, Err); O.Send(P, Id, nil); C.List(L); It := L[0];
+    Check((M.Remove('Carla@exemplo.org') = ssOk) and (C.Answer(It, aadApproved, '', nil) = ssSession) and (C.Login('carla@exemplo.org', PW) = ssWrong), 'retirada no meio nao responde');
+    NewVersion(P); PJSendRequest(P, Err); Check(O.Send(P, Id, nil) = ssPeople, 'e nao recebe papel de novo');
+    Check((M.People(People) = ssOk) and (Length(People) = 3) and (O.Answers(Id, J) = ssOk) and (J.Count = 3), 'sai da lista; as respostas ficam'); J.Free;
 
     { entrada vencida; sem ligacao }
     Direct(Owner, OwnerKey, 'UPDATE mp_teste.person_sessions SET expires_at = now()'); Check(C.List(L) = ssSession, 'entrada vencida');
     C.Free; C := TPJApprover.Create(Link('multiproject_aprovador', 'senha-que-nao-serve'));
     Check((C.Login('carla@exemplo.org', PW) = ssOffline) and (Pos('senha-que', C.Problem) = 0) and (Pos('aprovador', C.Problem) = 0) and (Pos(Host, C.Problem) = 0), 'erro sem endereco nem acesso: ' + C.Problem);
-    Check(PJPGEnabled and (O.People('00000000-0000-4000-8000-000000000009', People) = ssOk) and (People = nil), 'projeto que nao existe');
+    Check(PJPGEnabled and (O.Send(P, '00000000-0000-4000-8000-000000000009', nil) = ssProject), 'projeto que nao existe');
   finally
-    C.Free; B.Free; O.Free; Lines.Free; Img.Free; P.Free;
+    C.Free; B.Free; O.Free; M.Free; Lines.Free; Img.Free; P.Free;
   end;
 end;
 

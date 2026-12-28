@@ -1,6 +1,6 @@
 program test_multiproject_approverui;
 
-{ MA12, as telas: quem conduz convida e envia na conversa, quem aprova entra, le e
+{ MA12, as telas: o administrador cadastra, quem conduz pede e envia na conversa, quem aprova entra, le e
   responde na janela dele, e a resposta chega sozinha. O servidor e de mentira e
   fica na memoria; a regra do banco esta em test_multiproject_approvalserver. }
 
@@ -11,7 +11,7 @@ uses
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, LCLIntf, StdCtrls, Clipbrd, Process, fpjson, jsonparser,
   aiapprovallog, aichatview, aidocview, aidocversions, aisha256, aipasswordkey, multisuite_controls, multisuite_paths, multisuite_i18n,
   multiproject_lang, multiproject_dpi, multiproject_types, multiproject_document, multiproject_json, multiproject_projectdoc, multiproject_approval, multiproject_refs, aireferencelog,
-  multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_approvalsync, multiproject_main, multiproject_chat, multiproject_agent_sample;
+  multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_approvalsync, multiproject_peopledlg, multiproject_main, multiproject_chat, multiproject_agent_sample;
 
 const
   PW = 'uma frase bem comprida';
@@ -43,6 +43,7 @@ var
   { o servidor }
   Down, Expired: Boolean;
   PName, PEmail, PCode, PSalt, PKey: string;
+  Asked: Boolean;                  // pedido de cadastro, ainda sem convite
   Wrong, Cancels: Integer;
   Reqs: array of TRequest;
 
@@ -144,14 +145,19 @@ begin
           Reqs[I].State := 'answered'; Reqs[I].Decision := AArgs[4]; Reqs[I].Reason := AArgs[5]; Reqs[I].Comments := AArgs[6];
           Result := TJSONObject.Create(['status', 'ok', 'item', State(Reqs[I])]);
         end;
-      'owner_people':
+      'owner_people', 'admin_people':
         begin
           A := TJSONArray.Create;
-          if PEmail <> '' then A.Add(TJSONObject.Create(['name', PName, 'email', PEmail, 'state', BoolToStr(PKey <> '', 'registered', 'invited')]));
+          if (PEmail <> '') and ((AName = 'admin_people') or (Pos('"' + PEmail + '"', AArgs[1]) > 0)) then
+            A.Add(TJSONObject.Create(['name', PName, 'email', PEmail, 'state', BoolToStr(Asked, 'asked', BoolToStr(PKey <> '', 'registered', 'invited')), 'project', 'Suporte do motor', 'by', 'Marcelo', 'projects', 1]));
           Result := TJSONObject.Create(['status', 'ok', 'items', A]);
           if (Reqs <> nil) and (Reqs[High(Reqs)].State <> 'cancelled') then Result.Add('open', TJSONObject.Create(['version', Reqs[High(Reqs)].Version, 'print', Reqs[High(Reqs)].Print]));
         end;
-      'owner_invite': begin PName := AArgs[1]; PEmail := AArgs[2]; PCode := AINormalCode(H.FileName); PKey := ''; Result := St('invited'); end;
+      'owner_ask': begin PName := AArgs[1]; PEmail := AArgs[2]; Asked := True; Result := St('ok'); end;
+      'admin_invite':
+        if (AArgs[1] = PEmail) and not Asked and (AArgs[4] = 'false') then Result := St('registered')
+        else begin PName := AArgs[0]; PEmail := AArgs[1]; PCode := AArgs[2]; PKey := ''; Asked := False; Result := St('invited'); end;
+      'admin_remove': begin PEmail := ''; PKey := ''; PCode := ''; Asked := False; Result := St('ok'); end;
       'owner_send':
         begin
           if Reqs <> nil then if Reqs[High(Reqs)].State = 'open' then Reqs[High(Reqs)].State := 'replaced';
@@ -197,7 +203,7 @@ begin
 end;
 
 { nada cortado, nada por cima de nada }
-procedure Fits(A: TPJApproverForm; const AWhat: string);
+procedure Fits(A: TForm; const AWhat: string);
 var I, K: Integer; B, D: TControl; S: string; R, Q: TRect;
 begin
   S := ''; Pump;
@@ -206,7 +212,7 @@ begin
     if not (A.Components[I] is TControl) then Continue;
     B := TControl(A.Components[I]); if not B.IsVisible or (B is TPanel) or (B is TAIDocView) or (B is TAIChatView) then Continue;
     if (B is TSuiteButton) and (B.Caption <> '') and (PJButtonNeeds(TSuiteButton(B), False) > B.Width) then S := S + ' cortado:' + B.Caption;
-    if (B.Left < 0) or (B.Top < 0) or (B.Left + B.Width > B.Parent.ClientWidth) or (B.Top + B.Height > B.Parent.ClientHeight) then S := S + ' fora:' + B.Caption;
+    if (B.Left < 0) or (B.Top < 0) or (B.Left + B.Width > B.Parent.ClientWidth) or (B.Top + B.Height > B.Parent.ClientHeight) then S := S + Format(' fora:%s (%d+%d de %d, %d+%d de %d)', [B.Caption, B.Left, B.Width, B.Parent.ClientWidth, B.Top, B.Height, B.Parent.ClientHeight]);
     R := B.BoundsRect;
     for K := I + 1 to A.ComponentCount - 1 do
     begin
@@ -248,11 +254,11 @@ begin
 end;
 
 procedure Run;
-var C: TPJChatPanel; S: TPJApprovalSync; A: TPJApproverForm; R: TAIApprovalRules; Err, T, Invite: string; I: Integer; X: TPJInviteFile;
+var C: TPJChatPanel; S: TPJApprovalSync; A: TPJApproverForm; R: TAIApprovalRules; Err, T, Invite, Code: string; G: TPJPeopleForm; I: Integer; X: TPJInviteFile;
 begin
   F.NewProject(pmAssisted); Pump; BuildPlate(F.Doc); C := F.Chat; S := F.Sync; S.Timer.Enabled := False;
   Png('placa.png');
-  S.OnAddress := @NoBank; S.OnInviteAddress := @Inviter; S.OnProjectId := @H.ProjectId; S.OnSaveDatabase := @H.Save; S.OnSaveAs := @H.Pick;
+  S.OnAddress := @NoBank; S.OnProjectId := @H.ProjectId; S.OnSaveDatabase := @H.Save;
   R := F.Doc.Approval.Rules; R.Need := aanNeeded; R.Quorum := 1; R.Approvers := AIReadApprovers('Carla Souza carla@exemplo.org, Bruno Lima (61) 99999-0000');
   Check(PJSetApprovalRules(F.Doc, R, Err), 'regras: ' + Err);
   F.RefreshAll; F.ShowChat; C.Rebuild; Pump;
@@ -264,18 +270,38 @@ begin
   Check(Pos('Sem ligação', CardText(C.View, 'pelosistema')) > 0, 'sem rede: ' + CardText(C.View, 'pelosistema'));
   Down := False; Press(C.View, 'pelosistema', 'Tentar de novo'); Pump(15);
   T := CardText(C.View, 'pelosistema');
-  Check((Pos('Carla Souza: ainda não foi', T) > 0) and (Pos('Bruno Lima: falta o e-mail', T) > 0) and (Pos('Enviar pelo sistema', T) = 0), 'quem falta convidar: ' + T);
+  Check((Pos('Carla Souza: ainda não está no cadastro', T) > 0) and (Pos('Bruno Lima: falta o e-mail', T) > 0) and (Pos('Enviar pelo sistema', T) = 0), 'quem falta convidar: ' + T);
   Shot('01_convidar');
+  { quem conduz pede, e nao convida }
+  Check(Pos('Convidar', T) = 0, 'sem convite daqui: ' + T);
+  Press(C.View, 'pelosistema', 'Pedir o cadastro de Carla'); Pump(15);
+  T := CardText(C.View, 'pelosistema'); Check(Asked and (PEmail = 'carla@exemplo.org') and (Pos('cadastro pedido', T) > 0) and (Pos('Enviar', T) = 0), 'pedido ao administrador: ' + T);
+  Shot('02_pedido_de_cadastro');
+
+  { ---- o administrador ---- }
+  G := TPJPeopleForm.CreateFor(F); G.OnAddress := @Owner_; G.OnInviteAddress := @Inviter; G.OnSaveAs := @H.Pick; G.Timer.Interval := 600000;
+  G.Show; G.Load; Pump;
+  T := CardText(G.List, 'carla@exemplo.org'); Check((Pos('Pedido por Marcelo, para o projeto "Suporte do motor"', T) > 0) and (Pos('Dispensar', T) > 0), 'pedido na tela do administrador: ' + T);
+  Fits(G, 'administrador'); Shot('02a_administrador');
   { desistir de salvar o arquivo nao deixa convite no banco }
-  Invite := Dir + 'carla.mpconvite'; H.FileName := ''; Press(C.View, 'pelosistema', 'Convidar Carla'); Check((PEmail = '') and (S.Code = ''), 'cancelar o arquivo nao convida');
-  H.FileName := Invite; Press(C.View, 'pelosistema', 'Convidar Carla'); Pump(15);
-  Check((PEmail = 'carla@exemplo.org') and PJLoadInvite(Invite, X, Err) and (X.Name = 'Carla Souza') and (X.By = 'Marcelo') and (X.Address.Host = '10.0.0.5'), 'convite gravado: ' + Err);
-  Check((S.Code <> '') and (Pos(S.Code, CardText(C.View, 'pelosistema')) > 0), 'o codigo aparece uma vez: ' + CardText(C.View, 'pelosistema'));
-  with TStringList.Create do try LoadFromFile(Invite); Check(Pos(S.Code, Text) = 0, 'o codigo nao vai no arquivo'); finally Free; end;
-  Check((Pos(S.Code, ProjectToJSONText(F.Doc)) = 0), 'nem no projeto');
-  Shot('02_codigo');
-  Press(C.View, 'pelosistema', 'Copiar o texto'); Check((Pos(S.Code, Clipboard.AsText) > 0) and (Pos('Entrar para aprovar', Clipboard.AsText) > 0), 'texto pronto: ' + Clipboard.AsText);
-  PCode := AINormalCode(S.Code); T := S.Code; Press(C.View, 'pelosistema', 'Já anotei'); Check(S.Code = '', 'depois some');
+  Invite := Dir + 'carla.mpconvite'; H.FileName := ''; Press(G.List, 'carla@exemplo.org', 'Cadastrar'); Check(Asked and (G.Code = ''), 'cancelar o arquivo nao convida');
+  Down := True; H.FileName := Invite; Press(G.List, 'carla@exemplo.org', 'Cadastrar'); Check((G.Code = '') and not FileExists(Invite) and (Pos('Sem ligação', G.StatusText) = 1), 'sem rede nao sobra arquivo: ' + G.StatusText); Fits(G, 'administrador sem rede');
+  Down := False; Press(G.List, 'carla@exemplo.org', 'Cadastrar');
+  Check(not Asked and PJLoadInvite(Invite, X, Err) and (X.Name = 'Carla Souza') and (X.Address.Host = '10.0.0.5'), 'convite gravado: ' + Err);
+  Check((G.Code <> '') and (Pos(G.Code, CardText(G.List, 'codigo')) > 0), 'o codigo aparece uma vez: ' + CardText(G.List, 'codigo'));
+  with TStringList.Create do try LoadFromFile(Invite); Check(Pos(G.Code, Text) = 0, 'o codigo nao vai no arquivo'); finally Free; end;
+  Shot('02b_codigo');
+  Press(G.List, 'codigo', 'Copiar o texto'); Check((Pos(G.Code, Clipboard.AsText) > 0) and (Pos('Entrar para aprovar', Clipboard.AsText) > 0), 'texto pronto: ' + Clipboard.AsText);
+  Code := G.Code; Press(G.List, 'codigo', 'Já anotei'); Check((G.Code = '') and (G.List.IndexOfId('codigo') < 0), 'depois some');
+  { a mao, com os erros }
+  G.BAdd.Click; Check(G.StatusText = 'Falta o nome.', 'sem nome'); G.EName.Text := 'Carla'; G.EEmail.Text := 'carla'; G.BAdd.Click; Check(G.StatusText = 'Falta o e-mail.', 'e-mail errado');
+  H.FileName := Dir + 'outra.mpconvite'; G.EEmail.Text := 'Carla@exemplo.org'; G.BAdd.Click; Check((Pos('já está no cadastro', G.StatusText) > 0) and (PCode = AINormalCode(Code)) and not FileExists(H.FileName), 'repetida: ' + G.StatusText);
+  { retirar pede confirmacao }
+  Press(G.List, 'carla@exemplo.org', 'Retirar'); T := CardText(G.List, 'carla@exemplo.org'); Check((PEmail <> '') and (Pos('sai de todos os projetos', T) > 0), 'confirma antes: ' + T); Shot('02c_retirar');
+  Press(G.List, 'carla@exemplo.org', 'Voltar'); Check(PEmail <> '', 'voltar nao retira');
+  G.SetBounds(0, 0, PJPx(560), PJPx(460)); Pump; Fits(G, 'administrador pequena'); G.Free; Pump;
+  Look(S); T := CardText(C.View, 'pelosistema'); Check((Pos('ainda não entrou', T) > 0) and (Pos('Enviar pelo sistema', T) > 0), 'a conversa ja pode enviar: ' + T);
+  T := Code;
   { enviar }
   I := F.Doc.Approval.RequestCount; Down := True; Press(C.View, 'pelosistema', 'Enviar pelo sistema'); Check((F.Doc.Approval.RequestCount = I) and (Reqs = nil), 'sem rede nada fica como enviado');
   Down := False; Press(C.View, 'pelosistema', 'Enviar pelo sistema'); Pump(15); Look(S);
@@ -359,7 +385,7 @@ end;
 
 { os mesmos passos nos outros idiomas: nada cortado e nada em portugues }
 procedure Tour;
-var L: TSuiteLang; A: TPJApproverForm; Pt: TStringList; N: string;
+var L: TSuiteLang; A: TPJApproverForm; G: TPJPeopleForm; Pt: TStringList; N, T: string;
 
   procedure Look_(const AWhere: string);
   var I: Integer; C, Left_: string;
@@ -377,6 +403,16 @@ var L: TSuiteLang; A: TPJApproverForm; Pt: TStringList; N: string;
     Check(Left_ = '', N + ', ' + AWhere + ' em portugues:' + Left_);
   end;
 
+  procedure Admin(const AWhere: string);
+  var I: Integer; C, Left_: string; Q: TStringList;
+  begin
+    Fits(G, N + ', administrador ' + AWhere); Left_ := ''; Q := TStringList.Create;
+    for I := 0 to G.ComponentCount - 1 do if (G.Components[I] is TControl) and TControl(G.Components[I]).IsVisible and not (G.Components[I] is TCustomEdit) then Q.Add(TControl(G.Components[I]).Caption);
+    for I := 0 to G.List.Count - 1 do Q.Add(G.List.Item(I).Text + '|' + string.Join('|', G.List.Item(I).Buttons));
+    for C in Q do if (Length(C) > 4) and (C <> 'E-mail') then if L = slPtBR then Pt.Add(C) else if Pt.IndexOf(C) >= 0 then Left_ := Left_ + ' "' + C + '"';
+    Q.Free; Check(Left_ = '', N + ', administrador ' + AWhere + ' em portugues:' + Left_);
+  end;
+
 begin
   Pt := TStringList.Create; Pt.Sorted := True; Pt.Duplicates := dupIgnore; Pt.CaseSensitive := True;
   for L in TSuiteLang do
@@ -388,7 +424,11 @@ begin
     A.EPass.Text := PW; A.BEnter.Click; Look_('lista');
     A.List.PressButton(A.List.IndexOfId('p1'), 0); Look_('ler'); A.BReject.Click; A.BSend.Click; Look_('recusar'); A.BCancel.Click;
     A.BApprove.Click; Look_('confirmar'); if Ord(L) mod 3 = 1 then Shot('30_' + N); A.BSend.Click; Look_('fim');
-    A.Free; Pump;
+    A.Free;
+    { o administrador, nos tres estados e na confirmacao }
+    G := TPJPeopleForm.CreateFor(F); G.OnAddress := @Owner_; G.Timer.Interval := 600000; G.SetBounds(0, 0, PJPx(560), PJPx(520)); G.Show;
+    G.Load; Pump; Admin('com senha'); G.List.PressButton(0, 1); Admin('retirar'); G.List.PressButton(0, 1); G.List.PressButton(0, 0); Admin('refazer'); G.List.PressButton(0, 1);
+    Asked := True; G.Load; Admin('pedido'); if Ord(L) mod 3 = 1 then Shot('31_' + N); Asked := False; T := PEmail; PEmail := ''; G.Load; Admin('vazio'); PEmail := T; G.Free; Pump;
   end;
   SuiteSetLang(slPtBR, False); Pt.Free;
 end;

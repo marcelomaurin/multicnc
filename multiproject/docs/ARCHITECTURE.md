@@ -374,7 +374,7 @@ como cronograma, mas atualiza o estado delas pelo estado agregado das tarefas de
 
 ### O aprovador entra no sistema (MA12)
 
-A regra mora no banco (`sql/migrations/008_approval_functions.sql`): as funções `approver_*` e `owner_*` são o único caminho até os pedidos e as respostas. `multiproject_approvalserver` chama as funções e grava a resposta no projeto; `multiproject_pg_link` faz a ligação e o arquivo de convite; `multiproject_approverdlg` é a janela de quem aprova; `multiproject_approvalsync` é o cartão na conversa de quem conduz, que pergunta ao servidor a cada 10 segundos fora da linha da tela. Os testes de tela trocam `PJMakeLink` por um servidor na memória. Instalação: `sql/admin/README.md`.
+A regra mora no banco (`sql/migrations/008_approval_functions.sql`): as funções `approver_*`, `owner_*` e `admin_*`, cada grupo com o seu acesso, são o único caminho até os pedidos e as respostas. `multiproject_approvalserver` chama as funções e grava a resposta no projeto; `multiproject_pg_link` faz a ligação e o arquivo de convite; `multiproject_approverdlg` é a janela de quem aprova; `multiproject_peopledlg` é o cadastro, só do administrador; `multiproject_approvalsync` é o cartão na conversa de quem conduz, que pergunta ao servidor a cada 10 segundos fora da linha da tela. Os testes de tela trocam `PJMakeLink` por um servidor na memória. Instalação: `sql/admin/README.md`.
 
 ## Contrato do plano da IA
 

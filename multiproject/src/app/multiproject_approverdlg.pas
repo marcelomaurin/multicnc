@@ -317,7 +317,6 @@ begin
         else if FFirst then
         begin
           LEnter.Caption := PJT('Primeira vez aqui: digite o código que veio com o convite e escolha uma senha sua.');
-          if FInvite.By <> '' then LEnter.Caption := Format(PJT('%s convidou você para aprovar "%s".'), [FInvite.By, FInvite.Project]) + ' ' + LEnter.Caption;
         end
         else LEnter.Caption := PJT('Entre com o seu e-mail e a sua senha.');
         LServer.Caption := ''; if FHas then LServer.Caption := Format(PJT('Servidor: %s'), [FInvite.Address.Host]);
@@ -400,7 +399,7 @@ var W, X, Y, Pad, Was, Turn: Integer; Below: Boolean;
 begin
   if FLaying or (View = nil) or (FTimer = nil) then Exit;
   FLaying := True;
-  { quando a faixa cresce, a LCL segura o rotulo dentro da altura antiga: a segunda volta acerta }
+  { a LCL pode mudar so o tamanho do rotulo na primeira volta, e a posicao na segunda }
   try for Turn := 1 to 3 do begin
     Pad := PJPx(24); Was := Top_.Height + Bottom.Height;
     X := ClientWidth - Pad; Right_(BLeave, PJPx(18)); Right_(BBack, PJPx(18)); Right_(BCompare, PJPx(18));
@@ -436,7 +435,7 @@ begin
     end;
     Bottom.Visible := (FPage <> apEnter) and (Y > PJPx(12));
     Bottom.Height := Y + PJPx(4);
-    if Top_.Height + Bottom.Height = Was then Break;
+    if (Turn > 1) and (Top_.Height + Bottom.Height = Was) then Break;
   end;
   finally FLaying := False; end;
 end;
@@ -478,7 +477,7 @@ begin
   finally Screen.Cursor := crDefault; end;
   if S <> ssOk then begin Fail(S); Exit; end;
   EPass.Text := ''; EPass2.Text := ''; ECode.Text := ''; FFirst := False;
-  Keep := FInvite; Keep.Email := Approver.Email; Keep.Name := Approver.Name; Keep.Project := ''; Keep.By := '';
+  Keep := FInvite; Keep.Email := Approver.Email; Keep.Name := Approver.Name;
   ForceDirectories(SuiteConfigDir); PJSaveInvite(SavedInvite, Keep);
   { voltou depois de a entrada vencer: continua lendo o mesmo pedido }
   if FAgain then begin FAgain := False; Go(apRead); SetMode(FAgainMode); ShowState; Exit; end;

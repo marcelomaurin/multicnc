@@ -1,4 +1,4 @@
-# MA12: entrega (Claude, 27/12/2026)
+# MA12: entrega (Claude, 27/12/2026; cadastro só pelo administrador em 28/12/2026)
 
 **Quem aprova já pode responder pelo próprio MultiProject.** Para usar, falta alguém preparar o PostgreSQL num servidor da rede: [instruções](../../../../sql/admin/README.md). Nenhum servidor nem usuário real foi criado.
 
@@ -6,7 +6,9 @@ Sem o banco ligado, nada muda: o pedido continua por Word e texto, com a respost
 
 ## Feito
 
-- **Convidar, na conversa.** O cartão "Responder pelo próprio MultiProject" grava um arquivo de convite e mostra um código. O arquivo vai por um caminho e o código por outro. O código vale uma vez, por 7 dias.
+- **Só o administrador cadastra** (decisão do usuário em 28/12/2026). Quem cuida do projeto pede pelo cartão da conversa, e o pedido aparece em **Projetos, Pessoas que aprovam**, tela que só existe no computador do administrador.
+- **Convite.** O administrador grava um arquivo e recebe um código. O arquivo vai por um caminho e o código por outro. O código vale uma vez, por 7 dias.
+- **Um cadastro serve para todos os projetos.** Quem cuida de cada projeto escolhe quem aprova entre os cadastrados. Retirar alguém tira de todos; as respostas já dadas ficam.
 - **Enviar pelo sistema.** Vai a documentação da versão, com as imagens. A conversa e as tarefas não vão.
 - **Projetos, Entrar para aprovar.** Janela só de quem aprova: entrar, lista **Para você aprovar**, leitura, comentário por trecho e três respostas. Abrir o arquivo de convite com o programa leva direto a ela.
 - **Versão nova** abre no que mudou.
@@ -15,9 +17,11 @@ Sem o banco ligado, nada muda: o pedido continua por Word e texto, com a respost
 - **A regra está no banco.** Os acessos novos não leem nem gravam a tabela de respostas; só chamam funções que conferem pessoa, papel, versão e pedido aberto. A hora é a do banco.
 - **Senha:** PBKDF2 com 600.000 voltas e sal por pessoa. Nem a senha nem o código ficam no banco, no convite, no projeto ou no computador. Depois de cinco erros, a espera começa em 1 minuto e dobra.
 
-Testes no Linux: `approvalserver` 85 com um PostgreSQL 16 de teste e 15 sem banco (novo), `approverui` 226 com servidor na memória, nos 11 idiomas (novo), `ui` 537, `i18n` 1834 com 1.919 textos, `ask` 192, `aiconfig` 136, `rules_ui` 34, `toolctx` 7, `refs` 41, console 20 de 20; CHATGPT: `test_aipasswordkey` 12 (novo). Para Win64, no Wine: `approverui` 226, `ui` 537 e `approvalserver` 15, sem banco.
+Testes no Linux: `approvalserver` 106 com um PostgreSQL 16 de teste e 15 sem banco (novo), `approverui` 348 com servidor na memória, nos 11 idiomas (novo), `ui` 537, `i18n` 1834 com 1.937 textos, `ask` 192, `aiconfig` 136, `rules_ui` 34, `toolctx` 7, `refs` 41, console 20 de 20; CHATGPT: `test_aipasswordkey` 12 (novo). Para Win64, no Wine: `approverui` 348, `ui` 537 e `approvalserver` 15, sem banco.
 
-![Convite e código](02_codigo.png)
+![Pedido de cadastro](02_pedido_de_cadastro.png)
+![Tela do administrador](02a_administrador.png)
+![Convite e código](02b_codigo.png)
 ![Enviado](03_enviado.png)
 ![Primeira vez](05_primeira_vez.png)
 ![Para você aprovar](06_lista.png)
@@ -29,10 +33,6 @@ Testes no Linux: `approvalserver` 85 com um PostgreSQL 16 de teste e 15 sem banc
 ![Sem ligação, com o texto guardado](10_sem_rede.png)
 ![Na conversa de quem pediu](12_na_conversa.png)
 
-## Decidido por enquanto
-
-- **Quem cadastra é quem cuida do projeto.** Foi perguntado ao usuário e ainda não há resposta. Se for outra pessoa, muda o acesso que pode convidar.
-
 ## Diferente da ficha
 
 - **Para você aprovar** fica no menu Projetos, e não na lateral.
@@ -40,8 +40,8 @@ Testes no Linux: `approvalserver` 85 com um PostgreSQL 16 de teste e 15 sem banc
 
 ## Limites
 
-- **O dono do banco pode tudo.** A regra só segura quem usa os dois acessos separados.
-- Quem convida conhece o código e poderia usá-lo antes da pessoa. Refazer o convite de quem já tinha senha fica registrado, e aparece junto da resposta.
+- **O dono do banco pode tudo.** A regra só segura quem usa os acessos separados.
+- O administrador conhece o código e poderia usá-lo antes da pessoa. Refazer o convite de quem já tinha senha fica registrado, e aparece junto da resposta.
 - O arquivo de convite leva a senha do acesso `multiproject_aprovador`. Sozinha ela não abre projeto nenhum.
 - Dispensar a aprovação com o programa fechado em seguida pode deixar o pedido aberto no banco. A resposta que vier não entra no projeto.
 - No Windows, a `libpq.dll` precisa ser posta ao lado do programa; o instalador ainda não a leva.

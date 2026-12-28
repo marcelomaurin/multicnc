@@ -26,7 +26,7 @@ type
   end;
 
   TPJServerState = (ssOk, ssWrong, ssBlocked, ssExpired, ssSession, ssRole, ssReplaced, ssCancelled, ssAnswered, ssReason,
-    ssRefused, ssProject, ssPeople, ssInvited, ssRegistered, ssShared, ssOffline);
+    ssRefused, ssProject, ssPeople, ssInvited, ssRegistered, ssOffline);
 
   TPJApprovalItem = record
     Id, Project, Print, By: string;
@@ -69,8 +69,14 @@ type
     property Token: string read FToken;
   end;
 
-  TPJInvited = record Name, Email: string; Registered, Expired: Boolean; end;
-  TPJInvitedList = array of TPJInvited;
+  TPJPersonState = (psAsked, psInvited, psExpired, psRegistered);
+  TPJPerson = record
+    Name, Email: string;
+    State: TPJPersonState;
+    Project, By: string;                 // em psAsked: para que projeto, e quem pediu
+    Projects: Integer;                   // em quantos aprova
+  end;
+  TPJPeople = array of TPJPerson;
 
   { o lado de quem conduz o projeto }
   TPJApprovalOwner = class
@@ -79,13 +85,27 @@ type
   public
     constructor Create(ALink: TPJServerLink);
     destructor Destroy; override;
-    function Invite(const AProjectId, AName, AEmail, ACode: string; AAgain: Boolean): TPJServerState;
-    function People(const AProjectId: string; out AList: TPJInvitedList): TPJServerState;
+    { a situacao de quem esta na lista do projeto; quem nao aparece ainda nao foi cadastrado }
+    function People(P: TPJProject; const AProjectId: string; out AList: TPJPeople): TPJServerState;
+    { pede o cadastro ao administrador }
+    function AskFor(P: TPJProject; const AProjectId, AName, AEmail: string): TPJServerState;
     { a ultima versao documentada. AImages: hash=arquivo }
     function Send(P: TPJProject; const AProjectId: string; AImages: TStrings): TPJServerState;
     function Cancel(const AProjectId: string): TPJServerState;
     { as respostas, para PJTakeAnswers }
     function Answers(const AProjectId: string; out AList: TJSONArray): TPJServerState;
+  end;
+
+  { so ele cadastra quem aprova (decisao do usuario em 28/12/2026) }
+  TPJApprovalAdmin = class
+  private
+    FLink: TPJServerLink;
+  public
+    constructor Create(ALink: TPJServerLink);
+    destructor Destroy; override;
+    function People(out AList: TPJPeople): TPJServerState;
+    function Invite(const AName, AEmail, ACode: string; AAgain: Boolean): TPJServerState;
+    function Remove(const AEmail: string): TPJServerState;
   end;
 
 const
@@ -94,9 +114,11 @@ const
   { o que passa disso nao vai no pedido, e a leitura diz que falta }
   PJ_IMAGES_MAX = 12 * 1024 * 1024;
 
-{ a resposta de owner_people: os convidados e a versao que espera resposta la }
-function PJReadPeople(O: TJSONObject; out AList: TPJInvitedList; out AVersion: Integer; out APrint: string): Boolean;
-function PJSamePeople(const A, B: TPJInvitedList): Boolean;
+{ os e-mails da lista de quem aprova, em JSON }
+function PJApproverEmails(P: TPJProject): string;
+{ a resposta de owner_people e admin_people: as pessoas e a versao que espera resposta la }
+function PJReadPeople(O: TJSONObject; out AList: TPJPeople; out AVersion: Integer; out APrint: string): Boolean;
+function PJSamePeople(const A, B: TPJPeople): Boolean;
 { a resposta de approver_list. False = nao e a lista }
 function PJReadList(O: TJSONObject; out AItems: TPJApprovalItems): Boolean;
 { '' = serve }
@@ -117,7 +139,7 @@ uses DateUtils;
 
 const
   STATES: array[TPJServerState] of string = ('ok', 'wrong', 'blocked', 'expired', 'session', 'role', 'replaced', 'cancelled', 'answered', 'reason',
-    'refused', 'project', 'people', 'invited', 'registered', 'shared', 'offline');
+    'refused', 'project', 'people', 'invited', 'registered', 'offline');
   DECISIONS: array[TAIApprovalDecision] of string = ('approved', 'rejected', 'changes');
 
 function StateOf(O: TJSONObject): TPJServerState;
@@ -168,8 +190,7 @@ begin
     ssAnswered: Result := PJT('Você já respondeu este pedido.');
     ssReason: Result := PJT('Falta escrever o motivo.');
     ssProject: Result := PJT('Este projeto não está mais no banco. Salve-o no banco de novo.');
-    ssPeople: Result := PJT('Ninguém foi convidado ainda para aprovar pelo sistema.');
-    ssShared: Result := PJT('Esta pessoa também aprova outros projetos. Quem cuida do banco é que pode refazer a senha dela.');
+    ssPeople: Result := PJT('Ninguém da lista foi cadastrado ainda. Peça ao administrador.');
     ssOffline: Result := PJT('Sem ligação com o servidor. Confira a rede e tente de novo.');
     else Result := PJT('O servidor não aceitou. Tente de novo; se continuar, atualize o MultiProject.');
   end;
@@ -355,15 +376,19 @@ begin
   inherited Destroy;
 end;
 
-function TPJApprovalOwner.Invite(const AProjectId, AName, AEmail, ACode: string; AAgain: Boolean): TPJServerState;
-var O: TJSONObject;
+function PJApproverEmails(P: TPJProject): string;
+var E: TJSONArray; X: TAIApprover;
 begin
-  O := FLink.Call('owner_invite', [AProjectId, AName, AEmail, AINormalCode(ACode), IntToStr(PJ_INVITE_DAYS), BoolToStr(AAgain, 'true', 'false')]);
-  try Result := StateOf(O); finally O.Free; end;
+  E := TJSONArray.Create;
+  try
+    for X in P.Approval.Rules.Approvers do if PJContactEmail(X.Contact) <> '' then E.Add(PJContactEmail(X.Contact));
+    Result := E.AsJSON;
+  finally E.Free; end;
 end;
 
-function PJReadPeople(O: TJSONObject; out AList: TPJInvitedList; out AVersion: Integer; out APrint: string): Boolean;
-var A: TJSONArray; I: Integer;
+function PJReadPeople(O: TJSONObject; out AList: TPJPeople; out AVersion: Integer; out APrint: string): Boolean;
+const STATES_: array[TPJPersonState] of string = ('asked', 'invited', 'expired', 'registered');
+var A: TJSONArray; I: Integer; S: TPJPersonState;
 begin
   AList := nil; AVersion := 0; APrint := ''; Result := StateOf(O) = ssOk; A := O.Get('items', TJSONArray(nil));
   if not Result or (A = nil) then Exit(False);
@@ -372,24 +397,69 @@ begin
   for I := 0 to A.Count - 1 do
   begin
     AList[I].Name := A.Objects[I].Get('name', ''); AList[I].Email := A.Objects[I].Get('email', '');
-    AList[I].Registered := A.Objects[I].Get('state', '') = 'registered'; AList[I].Expired := A.Objects[I].Get('state', '') = 'expired';
+    AList[I].Project := A.Objects[I].Get('project', ''); AList[I].By := A.Objects[I].Get('by', ''); AList[I].Projects := A.Objects[I].Get('projects', 0);
+    for S := Low(S) to High(S) do if STATES_[S] = A.Objects[I].Get('state', '') then AList[I].State := S;
   end;
 end;
 
-function PJSamePeople(const A, B: TPJInvitedList): Boolean;
+function PJSamePeople(const A, B: TPJPeople): Boolean;
 var I: Integer;
 begin
   Result := Length(A) = Length(B);
-  if Result then for I := 0 to High(A) do Result := Result and (A[I].Email = B[I].Email) and (A[I].Registered = B[I].Registered) and (A[I].Expired = B[I].Expired);
+  if Result then for I := 0 to High(A) do Result := Result and (A[I].Email = B[I].Email) and (A[I].State = B[I].State) and (A[I].Name = B[I].Name) and (A[I].Projects = B[I].Projects);
 end;
 
-function TPJApprovalOwner.People(const AProjectId: string; out AList: TPJInvitedList): TPJServerState;
-var O: TJSONObject; V: Integer; P: string;
+function TPJApprovalOwner.People(P: TPJProject; const AProjectId: string; out AList: TPJPeople): TPJServerState;
+var O: TJSONObject; V: Integer; S: string;
 begin
-  AList := nil; O := FLink.Call('owner_people', [AProjectId]);
+  AList := nil; O := FLink.Call('owner_people', [AProjectId, PJApproverEmails(P)]);
   try
-    Result := StateOf(O); if (Result = ssOk) and not PJReadPeople(O, AList, V, P) then Result := ssRefused;
+    Result := StateOf(O); if (Result = ssOk) and not PJReadPeople(O, AList, V, S) then Result := ssRefused;
   finally O.Free; end;
+end;
+
+function TPJApprovalOwner.AskFor(P: TPJProject; const AProjectId, AName, AEmail: string): TPJServerState;
+var O: TJSONObject;
+begin
+  O := FLink.Call('owner_ask', [AProjectId, AName, AEmail, P.Name, PJOwner(P)]);
+  try Result := StateOf(O); finally O.Free; end;
+end;
+
+{ ---------------- o administrador ---------------- }
+
+constructor TPJApprovalAdmin.Create(ALink: TPJServerLink);
+begin
+  inherited Create;
+  FLink := ALink;
+end;
+
+destructor TPJApprovalAdmin.Destroy;
+begin
+  FLink.Free;
+  inherited Destroy;
+end;
+
+function TPJApprovalAdmin.People(out AList: TPJPeople): TPJServerState;
+var O: TJSONObject; V: Integer; S: string;
+begin
+  AList := nil; O := FLink.Call('admin_people', []);
+  try
+    Result := StateOf(O); if (Result = ssOk) and not PJReadPeople(O, AList, V, S) then Result := ssRefused;
+  finally O.Free; end;
+end;
+
+function TPJApprovalAdmin.Invite(const AName, AEmail, ACode: string; AAgain: Boolean): TPJServerState;
+var O: TJSONObject;
+begin
+  O := FLink.Call('admin_invite', [AName, AEmail, AINormalCode(ACode), IntToStr(PJ_INVITE_DAYS), BoolToStr(AAgain, 'true', 'false')]);
+  try Result := StateOf(O); finally O.Free; end;
+end;
+
+function TPJApprovalAdmin.Remove(const AEmail: string): TPJServerState;
+var O: TJSONObject;
+begin
+  O := FLink.Call('admin_remove', [AEmail]);
+  try Result := StateOf(O); finally O.Free; end;
 end;
 
 function PJRequestDocument(P: TPJProject; AImages: TStrings): TJSONObject;
@@ -425,14 +495,13 @@ begin
 end;
 
 function TPJApprovalOwner.Send(P: TPJProject; const AProjectId: string; AImages: TStrings): TPJServerState;
-var O, D: TJSONObject; E: TJSONArray; X: TAIApprover; V: TAIDocVersion;
+var O, D: TJSONObject; V: TAIDocVersion;
 begin
-  V := P.Docs[P.Docs.Last]; D := PJRequestDocument(P, AImages); E := TJSONArray.Create;
+  V := P.Docs[P.Docs.Last]; D := PJRequestDocument(P, AImages);
   try
-    for X in P.Approval.Rules.Approvers do if PJContactEmail(X.Contact) <> '' then E.Add(PJContactEmail(X.Contact));
-    O := FLink.Call('owner_send', [AProjectId, P.Name, IntToStr(V.Number), V.Print, PJOwner(P), D.AsJSON, E.AsJSON]);
+    O := FLink.Call('owner_send', [AProjectId, P.Name, IntToStr(V.Number), V.Print, PJOwner(P), D.AsJSON, PJApproverEmails(P)]);
     try Result := StateOf(O); finally O.Free; end;
-  finally D.Free; E.Free; end;
+  finally D.Free; end;
 end;
 
 function TPJApprovalOwner.Cancel(const AProjectId: string): TPJServerState;
@@ -466,7 +535,7 @@ begin
     A.At := At; if A.At > Now then A.At := Now;
     A.Through := PJT('direto no sistema');
     if O.Find('again') is TJSONNumber then
-      A.Through := A.Through + ' (' + Format(PJT('com a senha refeita a pedido de quem conduz, em %s'), [DateTimeToStr(LocalTime(O.Get('again', Int64(0))))]) + ')';
+      A.Through := A.Through + ' (' + Format(PJT('com a senha refeita pelo administrador, em %s'), [DateTimeToStr(LocalTime(O.Get('again', Int64(0))))]) + ')';
     for X in P.Approval.Rules.Approvers do if (PJContactEmail(X.Contact) <> '') and (PJContactEmail(X.Contact) = O.Get('email', '')) then A.Approver := X.Id;
     Known := False;
     for K := 0 to P.Approval.AnswerCount - 1 do

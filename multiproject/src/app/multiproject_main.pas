@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -405,6 +405,7 @@ type
     procedure ReviewShow(Sender: TObject);
     procedure ReviewApproved(Sender: TObject);
     procedure ApproverClick(Sender: TObject);
+    procedure PeopleClick(Sender: TObject);
     function DatabaseId: string;
     function AgentTool(T: TPJTask; out ATool: TSuiteToolInfo): Boolean;
     function AgentProgram(T: TPJTask): string;
@@ -764,6 +765,7 @@ var
   Main: TMainMenu;
   Projects, Tasks, Sub: TMenuItem;
   I: Integer;
+  Address: TPJServerAddress;
 const
   ViewNames: array[0..3] of string = (
     'Gráfico de Gantt', 'Diagrama de rede', 'Quadro', 'Equipe');
@@ -801,6 +803,8 @@ begin
   Add(Projects, '-');
   Add(Projects, 'Configurar IA...', @ConfigureAIClick);
   Add(Projects, 'Entrar para aprovar...', @ApproverClick);
+  { so no computador do administrador }
+  if PJAdminAddress(Address) then Add(Projects, 'Pessoas que aprovam...', @PeopleClick);
 
   Tasks := Add(Main.Items, '&Tarefas');
   Add(Tasks, 'Buscar...', @FindTaskClick, VK_F);
@@ -4254,6 +4258,11 @@ begin
 end;
 
 { quem aprova usa o mesmo programa, numa janela so dele (MA12) }
+procedure TMultiProjectForm.PeopleClick(Sender: TObject);
+begin
+  PJShowPeople(Self);
+end;
+
 function TMultiProjectForm.DatabaseId: string;
 begin
   Result := FDBProjectId;

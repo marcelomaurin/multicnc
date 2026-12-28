@@ -21,7 +21,7 @@ type
 
   TPJInviteFile = record
     Address: TPJServerAddress;
-    Name, Email, Project, By: string;
+    Name, Email: string;
   end;
 
   TPJPGLink = class(TPJServerLink)
@@ -32,8 +32,10 @@ type
     function Call(const AName: string; const AArgs: array of string): TJSONObject; override;
   end;
 
-{ do config/postgres.ini: o acesso de quem conduz e o que vai nos convites. False = banco desligado }
+{ do config/postgres.ini: o acesso de quem conduz, o do administrador e o que vai nos convites.
+  False = banco desligado, ou este computador nao e o do administrador }
 function PJOwnerAddress(out A: TPJServerAddress): Boolean;
+function PJAdminAddress(out A: TPJServerAddress): Boolean;
 function PJInviteAddress(out A: TPJServerAddress; out Problem: string): Boolean;
 { '' = gravou }
 function PJSaveInvite(const AFile: string; const A: TPJInviteFile): string;
@@ -48,11 +50,12 @@ type
 
 const
   { so o que esta aqui pode ser chamado, com o tipo de cada parametro }
-  FUNCS: array[0..12] of TKnown = (
+  FUNCS: array[0..15] of TKnown = (
     (Name: 'approver_salt'; Types: 'text'), (Name: 'approver_login'; Types: 'text,text'), (Name: 'approver_join'; Types: 'text,text,text,integer,text'),
     (Name: 'approver_leave'; Types: 'text'), (Name: 'approver_list'; Types: 'text'), (Name: 'approver_read'; Types: 'text,uuid'),
-    (Name: 'approver_answer'; Types: 'text,uuid,integer,text,text,text,jsonb'), (Name: 'owner_people'; Types: 'uuid'),
-    (Name: 'owner_invite'; Types: 'uuid,text,text,text,integer,boolean'), (Name: 'owner_send'; Types: 'uuid,text,integer,text,text,jsonb,jsonb'),
+    (Name: 'approver_answer'; Types: 'text,uuid,integer,text,text,text,jsonb'), (Name: 'owner_people'; Types: 'uuid,jsonb'),
+    (Name: 'owner_ask'; Types: 'uuid,text,text,text,text'), (Name: 'admin_people'; Types: ''),
+    (Name: 'admin_invite'; Types: 'text,text,text,integer,boolean'), (Name: 'admin_remove'; Types: 'text'), (Name: 'owner_send'; Types: 'uuid,text,integer,text,text,jsonb,jsonb'),
     (Name: 'owner_cancel'; Types: 'uuid'), (Name: 'owner_answers'; Types: 'uuid'), (Name: ''; Types: ''));
   INVITE = 'MultiProject.ApproverInvite';
   MODES = ',disable,allow,prefer,require,verify-ca,verify-full,';
@@ -138,6 +141,19 @@ begin
   finally I.Free; end;
 end;
 
+function PJAdminAddress(out A: TPJServerAddress): Boolean;
+var I: TIniFile;
+begin
+  Result := PJOwnerAddress(A);
+  if not Result then Exit;
+  I := TIniFile.Create(ConfigName);
+  try
+    A.User := Trim(I.ReadString('admin', 'user', ''));
+    A.Key := GetEnvironmentVariable(Trim(I.ReadString('admin', 'password_env', 'MULTIPROJECT_ADMIN_PASSWORD')));
+  finally I.Free; end;
+  Result := A.User <> '';
+end;
+
 function PJInviteAddress(out A: TPJServerAddress; out Problem: string): Boolean;
 var I: TIniFile;
 begin
@@ -162,7 +178,7 @@ begin
   Result := '';
   O := TJSONObject.Create(['format', INVITE, 'schema_version', 1, 'host', A.Address.Host, 'port', A.Address.Port, 'database', A.Address.Database,
     'schema', A.Address.Schema, 'sslmode', A.Address.SSLMode, 'user', A.Address.User, 'access', A.Address.Key,
-    'name', A.Name, 'email', A.Email, 'project', A.Project, 'by', A.By]);
+    'name', A.Name, 'email', A.Email]);
   L := TStringList.Create;
   try
     L.Text := O.FormatJSON;
@@ -183,7 +199,7 @@ begin
       if O.Get('schema_version', 0) <> 1 then begin Err := PJT('Este convite é de uma versão mais nova. Atualize o MultiProject.'); Exit; end;
       A.Address.Host := O.Get('host', ''); A.Address.Port := O.Get('port', 0); A.Address.Database := O.Get('database', '');
       A.Address.Schema := O.Get('schema', ''); A.Address.SSLMode := O.Get('sslmode', ''); A.Address.User := O.Get('user', ''); A.Address.Key := O.Get('access', '');
-      A.Name := O.Get('name', ''); A.Email := O.Get('email', ''); A.Project := O.Get('project', ''); A.By := O.Get('by', '');
+      A.Name := O.Get('name', ''); A.Email := O.Get('email', '');
       Err := Problem_(A.Address); Result := Err = '';
     except
       on E: Exception do ;
