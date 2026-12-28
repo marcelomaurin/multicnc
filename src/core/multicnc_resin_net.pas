@@ -313,6 +313,11 @@ begin
   inherited Create;
   try
     FSock := TInetSocket.Create(Host, Port, TimeoutMs);
+    {$IFDEF UNIX}
+      {$IF DECLARED(MSG_NOSIGNAL)}
+      FSock.WriteFlags := MSG_NOSIGNAL;
+      {$ENDIF}
+    {$ENDIF}
   except
     on E: Exception do
       raise EResinNet.CreateFmt('Nao foi possivel conectar em %s:%d (%s). Confira o IP, se a impressora ' +
