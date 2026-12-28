@@ -308,24 +308,24 @@ end;
 function TCadSheetCanvas.SnapToViewPoint(var SX, SY: Double): Boolean;
 var
   I: Integer;
-  Tol, BestD, D, MX, MY: Double;
+  Tol, BestD, D, MX, MY, CursorX, CursorY: Double;
   L: TCadDrawLine;
 begin
   Result := SnapToCenter(SX, SY);
   if Result or (FDrawing = nil) then Exit;
   Tol := 6.0 / Max(0.5, FZoom);
-  BestD := Tol;
+  BestD := Tol; CursorX:=SX; CursorY:=SY;
   for I := 0 to High(FDrawing.Lines) do
   begin
     L := FDrawing.Lines[I];
     if (L.Layer <> 'VISIVEL') and (L.Layer <> 'CENTRO') then Continue;
-    D := Hypot(L.X1 - SX, L.Y1 - SY);
+    D := Hypot(L.X1 - CursorX, L.Y1 - CursorY);
     if D < BestD then begin BestD := D; SX := L.X1; SY := L.Y1; Result := True; end;
-    D := Hypot(L.X2 - SX, L.Y2 - SY);
+    D := Hypot(L.X2 - CursorX, L.Y2 - CursorY);
     if D < BestD then begin BestD := D; SX := L.X2; SY := L.Y2; Result := True; end;
     MX := (L.X1 + L.X2) * 0.5;
     MY := (L.Y1 + L.Y2) * 0.5;
-    D := Hypot(MX - SX, MY - SY);
+    D := Hypot(MX - CursorX, MY - CursorY);
     if D < BestD then begin BestD := D; SX := MX; SY := MY; Result := True; end;
   end;
 end;
@@ -706,7 +706,7 @@ begin
         end;
       stmDimP1:
         begin
-          SnapToViewPoint(SX, SY);
+          if not SnapToViewPoint(SX,SY) then Exit;
           if FDrawing <> nil then HitId := FDrawing.HitTestView(SX, SY) else HitId := 0;
           if HitId > 0 then
           begin
@@ -720,7 +720,8 @@ begin
         end;
       stmDimP2:
         begin
-          SnapToViewPoint(SX, SY);
+          if not SnapToViewPoint(SX,SY) then Exit;
+          if (FDrawing=nil) or (FDrawing.HitTestView(SX,SY)<>FToolViewId) then Exit;
           FToolX2 := SX; FToolY2 := SY;
           FToolMode := stmDimOffset;
           if Assigned(FOnToolStatus) then FOnToolStatus(Self);
@@ -982,3 +983,4 @@ begin
 end;
 
 end.
+

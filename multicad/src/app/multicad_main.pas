@@ -27,7 +27,7 @@ uses
   multicad_document, multicad_feature, multicad_refgeom, multicad_sketch, multicad_mesh,
   multicad_solver, multicad_extrude, multicad_revolve, multicad_rebuild,
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
-  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_hlr, multicad_sheet, multicad_sheetview, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
+  multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_hlr, multicad_sheet, multicad_sheetview, multicad_tol, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
@@ -93,6 +93,8 @@ type
     DrawHiddenCheck: TCheckBox;
     DrawFlipSecBtn, DrawMoveSecBtn: TSuiteButton;
     DrawRemoveBtn: TSuiteButton;
+    DrawAnnLabel: TLabel;
+    DrawDimBtn, DrawFitBtn, DrawGeomBtn, DrawFinishBtn, DrawAuditBtn, DrawRemoveAnnBtn: TSuiteButton;
     AddViewMenu: TPopupMenu;
     FUpdatingDrawPanel: Boolean;
     procedure BuildDrawingUI;
@@ -118,6 +120,12 @@ type
     procedure DrawRemoveViewClick(Sender: TObject);
     procedure DrawSectionClick(Sender: TObject);
     procedure DrawDetailClick(Sender: TObject);
+    procedure DrawAnnotationClick(Sender: TObject);
+    procedure DrawAnnotationSelected(Sender: TObject);
+    procedure DrawDimCreate(Sender: TObject; ViewId: Integer; X1,Y1,X2,Y2,OffsetMM: Double);
+    procedure DrawGeomCreate(Sender: TObject; ViewId: Integer; SX,SY: Double);
+    procedure DrawFinishCreate(Sender: TObject; ViewId: Integer; SX,SY: Double);
+    function DrawViewPoint(ViewId: Integer; SX,SY: Double; out X,Y,Sc:Double):Boolean;
     procedure DrawSheetSectionCreate(Sender: TObject; ViewId: Integer;
       X1, Y1, X2, Y2, TargetX, TargetY: Double);
     procedure DrawSheetDetailCreate(Sender: TObject; ViewId: Integer;
@@ -3322,6 +3330,31 @@ begin
   DrawRemoveBtn.SetLook(sbsSoft, clSuiteDanger, sikTrash);
   DrawRemoveBtn.OnClick := @DrawRemoveViewClick;
 
+  DrawAnnLabel := TLabel.Create(DrawRightPane);
+  DrawAnnLabel.Parent := DrawRightPane;
+  DrawAnnLabel.SetBounds(12,310,226,36);
+  DrawAnnLabel.AutoSize:=False; DrawAnnLabel.WordWrap:=True;
+  DrawAnnLabel.Caption:=CadTr('Cotas e anotações');
+
+  DrawDimBtn:=TSuiteButton.Create(DrawRightPane); DrawDimBtn.Parent:=DrawRightPane;
+  DrawDimBtn.SetBounds(12,350,108,30); DrawDimBtn.Caption:=CadTr('Cota');
+  DrawDimBtn.OnClick:=@DrawAnnotationClick;
+  DrawFitBtn:=TSuiteButton.Create(DrawRightPane); DrawFitBtn.Parent:=DrawRightPane;
+  DrawFitBtn.SetBounds(130,350,108,30); DrawFitBtn.Caption:=CadTr('Tolerância');
+  DrawFitBtn.OnClick:=@DrawAnnotationClick;
+  DrawGeomBtn:=TSuiteButton.Create(DrawRightPane); DrawGeomBtn.Parent:=DrawRightPane;
+  DrawGeomBtn.SetBounds(12,386,108,30); DrawGeomBtn.Caption:=CadTr('Geométrica');
+  DrawGeomBtn.OnClick:=@DrawAnnotationClick;
+  DrawFinishBtn:=TSuiteButton.Create(DrawRightPane); DrawFinishBtn.Parent:=DrawRightPane;
+  DrawFinishBtn.SetBounds(130,386,108,30); DrawFinishBtn.Caption:=CadTr('Acabamento');
+  DrawFinishBtn.OnClick:=@DrawAnnotationClick;
+  DrawAuditBtn:=TSuiteButton.Create(DrawRightPane); DrawAuditBtn.Parent:=DrawRightPane;
+  DrawAuditBtn.SetBounds(12,422,108,30); DrawAuditBtn.Caption:=CadTr('Conferência');
+  DrawAuditBtn.OnClick:=@DrawAnnotationClick;
+  DrawRemoveAnnBtn:=TSuiteButton.Create(DrawRightPane); DrawRemoveAnnBtn.Parent:=DrawRightPane;
+  DrawRemoveAnnBtn.SetBounds(130,422,108,30); DrawRemoveAnnBtn.Caption:=CadTr('Apagar');
+  DrawRemoveAnnBtn.OnClick:=@DrawAnnotationClick;
+
   FSheetCanvas := TCadSheetCanvas.Create(Self);
   FSheetCanvas.Parent := Self;
   FSheetCanvas.Align := alClient;
@@ -3332,6 +3365,10 @@ begin
   FSheetCanvas.OnPlaceView := @DrawSheetPlaceView;
   FSheetCanvas.OnSectionCreate := @DrawSheetSectionCreate;
   FSheetCanvas.OnDetailCreate := @DrawSheetDetailCreate;
+  FSheetCanvas.OnDimCreate:=@DrawDimCreate;
+  FSheetCanvas.OnGeomTolCreate:=@DrawGeomCreate;
+  FSheetCanvas.OnFinishCreate:=@DrawFinishCreate;
+  FSheetCanvas.OnSelectAnnotation:=@DrawAnnotationSelected;
   FSheetCanvas.OnToolStatus := @DrawSheetToolStatus;
 end;
 
@@ -3863,6 +3900,125 @@ begin
   FSheetCanvas.BeginDetailTool;
 end;
 
+function TMainForm.DrawViewPoint(ViewId:Integer; SX,SY:Double; out X,Y,Sc:Double):Boolean;
+var V:TCadSheetView; VB:TCadViewBounds; Sh:TCadSheet;
+begin
+  Result:=False;
+  if (Doc.SheetCount=0) or (FDrawing=nil) then Exit;
+  Sh:=Doc.Sheet(0); V:=Sh.FindViewById(ViewId);
+  if (V=nil) or (V.Kind=dvkIso) or not FDrawing.FindViewBounds(ViewId,VB) then begin
+    SetStatus(1,CadTr('Selecione uma vista ortogonal.')); Exit;
+  end;
+  Sc:=Sh.EffectiveViewScale(V);
+  if Sc<=0 then Exit;
+  X:=VB.OrigMinX+(SX-VB.MinX)/Sc;
+  Y:=VB.OrigMinY+(SY-VB.MinY)/Sc;
+  Result:=True;
+end;
+
+procedure TMainForm.DrawDimCreate(Sender:TObject; ViewId:Integer; X1,Y1,X2,Y2,OffsetMM:Double);
+var AX,AY,BX,BY,Sc,Val:Double; K:TCadSheetDimKind; D:TCadSheetDim;
+begin
+  if not DrawViewPoint(ViewId,X1,Y1,AX,AY,Sc) or
+     not DrawViewPoint(ViewId,X2,Y2,BX,BY,Sc) then Exit;
+  if Abs(BX-AX)>=Abs(BY-AY) then begin K:=sdkLinearH; Val:=Abs(BX-AX); end
+  else begin K:=sdkLinearV; Val:=Abs(BY-AY); end;
+  if Val<0.000001 then Exit;
+  D:=Doc.Sheet(0).AddDim(ViewId,K,AX,AY,BX,BY,Val);
+  D.OffsetMM:=OffsetMM;
+  FSheetCanvas.ClearAnnotationSelection;
+  FSheetCanvas.SelectedDimId:=D.Id;
+  Modified; RebuildDrawingSheet(False); DrawAnnotationSelected(Self);
+end;
+
+function DrawParseNumber(const S:string; out V:Double):Boolean;
+var FS:TFormatSettings;
+begin
+  FS:=DefaultFormatSettings; FS.DecimalSeparator:='.';
+  Result:=TryStrToFloat(StringReplace(Trim(S),',','.',[rfReplaceAll]),V,FS);
+  if Result then Result:=not IsNan(V) and not IsInfinite(V);
+end;
+
+procedure TMainForm.DrawAnnotationSelected(Sender:TObject);
+var D:TCadSheetDim;
+begin
+  if Doc.SheetCount=0 then Exit;
+  D:=Doc.Sheet(0).FindDimById(FSheetCanvas.SelectedDimId);
+  DrawFitBtn.Enabled:=D<>nil;
+  DrawRemoveAnnBtn.Enabled:=(D<>nil) or (FSheetCanvas.SelectedGeomTolId>0) or (FSheetCanvas.SelectedFinishId>0);
+  if D<>nil then begin
+    DrawAnnLabel.Caption:=D.FormatLabel;
+    if D.FeatureId>0 then DrawAnnLabel.Caption:=DrawAnnLabel.Caption+' — '+CadTr('Veio da peça');
+  end else DrawAnnLabel.Caption:=CadTr('Cotas e anotações');
+end;
+
+procedure TMainForm.DrawAnnotationClick(Sender:TObject);
+var Sh:TCadSheet; D:TCadSheetDim; S,Err:string; Up,Lo:Double; Findings:TStringList;
+begin
+  if Doc.SheetCount=0 then Exit;
+  Sh:=Doc.Sheet(0);
+  if Sender=DrawDimBtn then FSheetCanvas.BeginDimTool
+  else if Sender=DrawGeomBtn then FSheetCanvas.BeginGeomTolTool
+  else if Sender=DrawFinishBtn then FSheetCanvas.BeginFinishTool
+  else if Sender=DrawAuditBtn then begin
+    Findings:=TStringList.Create;
+    try CadAuditDrawing(Sh,FDrawing,Findings); ShowMessage(Findings.Text);
+    finally Findings.Free; end;
+  end else if Sender=DrawRemoveAnnBtn then begin
+    if Sh.RemoveDim(FSheetCanvas.SelectedDimId) or
+       Sh.RemoveGeomTol(FSheetCanvas.SelectedGeomTolId) or
+       Sh.RemoveFinish(FSheetCanvas.SelectedFinishId) then begin
+      FSheetCanvas.ClearAnnotationSelection; Modified; RebuildDrawingSheet(False);
+    end;
+  end else if Sender=DrawFitBtn then begin
+    D:=Sh.FindDimById(FSheetCanvas.SelectedDimId);
+    if D=nil then Exit;
+    S:=D.FitCode;
+    if not InputQuery(CadTr('Tolerância'),CadTr('Ajuste ISO 286 (ex.: H7, g6); vazio remove:'),S) then Exit;
+    S:=Trim(S);
+    if S='' then begin D.TolKind:=tkNone; D.FitCode:=''; D.TolPlus:=0; D.TolMinus:=0; end
+    else begin
+      if not CadIso286Lookup(D.Value,S,Up,Lo,Err) then begin ShowMessage(Err); Exit; end;
+      if MessageDlg(CadTr('Tolerância'),CadIso286FitSummary(D.Value,S),mtConfirmation,[mbOK,mbCancel],0)<>mrOK then Exit;
+      D.TolKind:=tkFit; D.FitCode:=S; D.TolPlus:=Up; D.TolMinus:=Lo; D.ShowLimits:=True;
+    end;
+    Modified; RebuildDrawingSheet(False);
+  end;
+  DrawAnnotationSelected(Self);
+end;
+
+procedure TMainForm.DrawGeomCreate(Sender:TObject; ViewId:Integer; SX,SY:Double);
+var X,Y,Sc,V:Double; S,Datum:string; K:Integer;
+begin
+  if not DrawViewPoint(ViewId,SX,SY,X,Y,Sc) then Exit;
+  S:='1';
+  if not InputQuery(CadTr('Tolerância geométrica'),CadTr('1 Planeza; 2 Perpendicularismo; 3 Paralelismo; 4 Posição; 5 Concentricidade'),S) then Exit;
+  if not TryStrToInt(S,K) or (K<1) or (K>5) then Exit;
+  S:='0,05';
+  if not InputQuery(CadTr('Tolerância geométrica'),CadTr('Valor em mm:'),S) then Exit;
+  if not DrawParseNumber(S,V) or (V<=0) then Exit;
+  Datum:='';
+  if K<>1 then begin
+    Datum:='A';
+    if not InputQuery(CadTr('Tolerância geométrica'),CadTr('Referência (A, B ou C):'),Datum) then Exit;
+    Datum:=UpperCase(Trim(Datum));
+    if (Datum<>'A') and (Datum<>'B') and (Datum<>'C') then Exit;
+  end;
+  Doc.Sheet(0).AddGeomTol(ViewId,TCadGeomTolKind(K),V,Datum,X,Y);
+  Modified; RebuildDrawingSheet(False);
+end;
+
+procedure TMainForm.DrawFinishCreate(Sender:TObject; ViewId:Integer; SX,SY:Double);
+var X,Y,Sc,V:Double; S:string;
+begin
+  if not DrawViewPoint(ViewId,SX,SY,X,Y,Sc) then Exit;
+  S:='1,6';
+  if not InputQuery(CadTr('Acabamento'),CadTr('Ra em micrômetros:'),S) then Exit;
+  if not DrawParseNumber(S,V) or (V<=0) then Exit;
+  Doc.Sheet(0).AddFinish(ViewId,V,X,Y);
+  Modified; RebuildDrawingSheet(False);
+end;
+
 procedure TMainForm.DrawSheetToolStatus(Sender: TObject);
 begin
   case FSheetCanvas.ToolMode of
@@ -3872,6 +4028,11 @@ begin
     stmDetailCenter: SetStatus(0, 'Detalhe: clique no centro da região numa vista (Esc cancela).');
     stmDetailRadius: SetStatus(0, 'Clique para definir o raio do detalhe.');
     stmDetailPlace: SetStatus(0, 'Clique na folha para posicionar o detalhe.');
+    stmDimP1: SetStatus(0, CadTr('Selecione o primeiro ponto da cota.'));
+    stmDimP2: SetStatus(0, CadTr('Selecione o segundo ponto na mesma vista.'));
+    stmDimOffset: SetStatus(0, CadTr('Posicione a linha de cota.'));
+    stmGeomTol: SetStatus(0, CadTr('Selecione uma vista para a tolerância geométrica.'));
+    stmFinish: SetStatus(0, CadTr('Selecione uma vista para o acabamento.'));
   else
     SetStatus(0, 'Pronto');
   end;
@@ -5246,3 +5407,4 @@ begin
 end;
 
 end.
+
