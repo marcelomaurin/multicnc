@@ -18,7 +18,7 @@ program test_agent_cycle;
 uses
   {$IFDEF UNIX}cthreads, cwstring,{$ENDIF}
   Classes, SysUtils, Process, aitasksheet, multisuite_agentmsg, multiproject_lang, multiproject_types, multiproject_document,
-  multiproject_json, multiproject_sheet, multiproject_agents, multiproject_agent_sample, multisuite_taskresult, multicad_document;
+  multiproject_json, multiproject_sheet, multiproject_artifacts, multiproject_agents, multiproject_agent_sample, multisuite_taskresult, multicad_document;
 
 type
   TBench = class
@@ -153,7 +153,7 @@ const
 { a peca simples, do pedido ao aceite. Falta o raio dos cantos na ficha, mas ele
   esta num requisito: o MultiProject responde sozinho }
 procedure TestWhole;
-var B: TBench; J: TPJAgentJob; T: QWord; Ok: Boolean;
+var B: TBench; J: TPJAgentJob; T: QWord; Ok: Boolean; S: string;
 begin
   Need('Raio dos cantos externos'); B := TBench.Create('inteiro');
   try
@@ -166,6 +166,14 @@ begin
     Check(FileExists(ChangeFileExt(B.Part, '.png')), 'imagem da peça');
     Check(B.Desk.Accept(J, 'Marcelo', '', Err), 'aceita no MultiProject: ' + Err);
     Check(B.App.Running, 'o MultiCAD continua aberto');
+    { o script fica com a tarefa; refazer guarda o anterior, se era outro (aqui, mexido a mao) }
+    S := ChangeFileExt(B.Part, '.mcscript');
+    Check(SameFileName(PJScriptFile(B.P.FindTask('T-0001'), B.Base + 'suporte.mproj'), S) and FileExists(S), 'script na tarefa: ' + B.P.FindTask('T-0001').Artifact.Script);
+    Check(Length(J.Log) > 5, 'registro com ' + IntToStr(Length(J.Log)) + ' linhas');
+    with TStringList.Create do try LoadFromFile(S); Add('// mexido a mao'); SaveToFile(S); finally Free; end;
+    Ok := B.Desk.Redo(B.P.FindTask('T-0001'), B.Part, Err); Check(Ok, 'gerar de novo: ' + Err);
+    Ok := B.Wait(jsDone); Check(Ok and (Tree(B.Part) = WHOLE), 'peça refeita: ' + Tree(B.Part) + B.Job.Doing + B.Job.Reason);
+    Check(FileExists(S) and FileExists(ChangeFileExt(B.Part, '') + ' (anterior 1).mcscript'), 'o script anterior fica guardado');
   finally B.Free; end;
 end;
 
