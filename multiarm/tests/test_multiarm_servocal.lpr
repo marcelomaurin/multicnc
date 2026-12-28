@@ -8,7 +8,8 @@ program test_multiarm_servocal;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Types, Classes, SysUtils, Math, fpjson, jsonparser, airobot_model, airobot_driver, airobot_objects,
-  multiarm_catalog, multiarm_protocol, multiarm_serialdriver, multiarm_gemini, multiarm_servocal, multiarm_movecheck, multiarm_video, multiarm_guard, multiarm_vision;
+  multiarm_catalog, multiarm_protocol, multiarm_serialdriver, multiarm_gemini, multiarm_servocal, multiarm_movecheck, multiarm_video, multiarm_guard, multiarm_vision,
+  aillmproviders;
 
 var
   Passed: Integer;
@@ -763,6 +764,40 @@ begin
   finally C.Free; H.D.Free; H.Free; M.Free; end;
 end;
 
+procedure TestChatGPTVision;
+var
+  L: TMALabelTexts; P: TMAImagePoints; E, Req: string;
+  Cfg: TAILLMProviderConfig; Prov: IAILLMProvider;
+begin
+  SetLength(L, 2);
+  L[0].Name := 'pivot'; L[0].Text := 'shoulder pivot';
+  L[1].Name := 'distal'; L[1].Text := 'elbow joint';
+  Check(ChatGPTParsePoints('```json' + LineEnding +
+    '[{"point":[500,250],"label":"pivot"},{"point":[400,600],"label":"distal"}]' + LineEnding + '```',
+    L, 640, 480, P, E) and P[0].Found and P[1].Found and
+    SameValue(P[0].X, 160, 0.5) and SameValue(P[0].Y, 240, 0.5), 'chatgpt parse pontos em markdown');
+  Check(ChatGPTValidModel('openai/gpt-4o-mini') and ChatGPTValidModel('qwen2.5vl:7b') and
+    not ChatGPTValidModel('../x?key=1'), 'chatgpt valida nome de modelo');
+
+  InitAILLMProviderConfig(Cfg);
+  Cfg.Model := 'gpt-4o-mini';
+  Cfg.UserPrompt := ChatGPTVisionPrompt(L);
+  Cfg.ImageBase64 := 'QUJD';
+  Cfg.ImageMimeType := 'image/jpeg';
+
+  Prov := TAILLMProviderFactory.CreateProvider(llmOpenAI);
+  Req := Prov.BuildRequest(Cfg);
+  Check((Pos('image_url', Req) > 0) and (Pos('data:image/jpeg;base64,QUJD', Req) > 0), 'openai envia imagem em base64');
+
+  Prov := TAILLMProviderFactory.CreateProvider(llmGemini);
+  Req := Prov.BuildRequest(Cfg);
+  Check((Pos('inlineData', Req) > 0) and (Pos('QUJD', Req) > 0), 'gemini via chatgpt envia inlineData');
+
+  Prov := TAILLMProviderFactory.CreateProvider(llmClaude);
+  Req := Prov.BuildRequest(Cfg);
+  Check((Pos('media_type', Req) > 0) and (Pos('QUJD', Req) > 0), 'claude via chatgpt envia image source');
+end;
+
 begin
   MAGeminiPost := @FakePost;
   TestPlan;
@@ -775,5 +810,6 @@ begin
   TestGemini;
   TestRun;
   TestPose;
+  TestChatGPTVision;
   Writeln('MultiArm servocal: OK checks=', Passed);
 end.

@@ -15,11 +15,19 @@ interface
 
 uses
   Classes, SysUtils, Math, base64, fpjson, jsonparser,
-  FPImage, FPWriteJPEG, airobot_objects;
+  FPImage, FPWriteJPEG, airobot_objects,
+  aiunifiedllm, aillmproviders;
 
 const
   MA_GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
-  MA_GEMINI_MODELS: array[0..1] of string = ('gemini-robotics-er-2-preview', 'gemini-3.8-flash');
+  MA_GEMINI_MODELS: array[0..1] of string = ('gemini-robotics-er-2-preview', 'gemini-2.5-flash');
+  MA_VISION_MODELS: array[0..4] of string = (
+    'gpt-4o-mini',
+    'gpt-4o',
+    'gemini-2.5-flash',
+    'gemini-robotics-er-2-preview',
+    'claude-sonnet-4-5'
+  );
   MA_GEMINI_TIMEOUT_MS = 60000;
 
 type
@@ -60,6 +68,11 @@ var
   MAGeminiPost: TMAGeminiPostFunc = nil;
 
 function ImageToJPEG(AImage: TAIVisionImage; AQuality: Integer = 90): RawByteString;
+function ChatGPTVisionPrompt(const ALabels: TMALabelTexts): string;
+function ChatGPTParsePoints(const AText: string; const ALabels: TMALabelTexts;
+  AWidth, AHeight: Integer; out APoints: TMAImagePoints; out AError: string): Boolean;
+function ChatGPTValidModel(const AModel: string): Boolean;
+function ChatGPTConfigReady(out AProviderName, AModelName: string): Boolean;
 function GeminiRequestBody(const AJPEG: RawByteString; const ALabels: TMALabelTexts): RawByteString;
 { resposta da API -> um ponto por rotulo, na ordem de ALabels }
 function GeminiParsePoints(const AResponse: RawByteString; const ALabels: TMALabelTexts;
@@ -68,6 +81,9 @@ function GeminiValidModel(const AModel: string): Boolean;
 { os pontos voltam na escala APointW x APointH; 0 = a da propria foto }
 function StartGeminiJob(const AKey, AModel: string; AImage: TAIVisionImage;
   const ALabels: TMALabelTexts; APointW: Integer = 0; APointH: Integer = 0): TMAGeminiJob;
+function StartChatGPTVisionJob(const AKey, AModel: string; AProviderKind: Integer;
+  AImage: TAIVisionImage; const ALabels: TMALabelTexts;
+  APointW: Integer = 0; APointH: Integer = 0): TMAGeminiJob;
 
 implementation
 
@@ -81,8 +97,10 @@ type
   TMAGeminiThread = class(TThread)
   private
     FResult: TMAGeminiJob;
-    FURL, FKey: string;
+    FURL, FKey, FModel: string;
+    FProviderKind: Integer;
     FBody: RawByteString;
+    FImageBase64: string;
     FLabels: TMALabelTexts;
     FW, FH: Integer;
   protected
@@ -135,18 +153,53 @@ begin
     if not (AModel[I] in ['a'..'z', 'A'..'Z', '0'..'9', '.', '-', '_']) then Exit(False);
 end;
 
+function ChatGPTValidModel(const AModel: string): Boolean;
+var I: Integer;
+begin
+  Result := (AModel <> '') and (Length(AModel) <= 120);
+  for I := 1 to Length(AModel) do
+    if not (AModel[I] in ['a'..'z', 'A'..'Z', '0'..'9', '.', '-', '_', '/', ':']) then Exit(False);
+end;
+
+function ChatGPTConfigReady(out AProviderName, AModelName: string): Boolean;
+var LLM: TAIUnifiedLLM; Loaded: Boolean;
+begin
+  Result := False;
+  AProviderName := '';
+  AModelName := '';
+  LLM := TAIUnifiedLLM.Create(nil);
+  try
+    Loaded := LLM.LoadConfigFromAppData('MultiArm');
+    if not Loaded then Loaded := LLM.LoadConfigFromAppData('ChatGPT');
+    if not Loaded then Exit;
+    if (LLM.ProviderKind in [llmAntigravity, llmCodex]) then Exit;
+    if (AILLMProviderAccess(LLM.ProviderKind) = paKey) and (Trim(LLM.Token) = '') then Exit;
+    AProviderName := AILLMProviderKindName(LLM.ProviderKind);
+    AModelName := Trim(LLM.Model);
+    Result := True;
+  finally
+    LLM.Free;
+  end;
+end;
+
+function ChatGPTVisionPrompt(const ALabels: TMALabelTexts): string;
+var I: Integer;
+begin
+  Result := 'The photo shows a small robot arm. Point to these places on the arm:' + LineEnding;
+  for I := 0 to High(ALabels) do
+    Result := Result + '- "' + ALabels[I].Name + '": ' + ALabels[I].Text + LineEnding;
+  Result := Result +
+    'Be as precise as possible: the points are used to measure joint angles. Use each label at most once. ' +
+    'If a place is hidden or you are not sure, leave it out; never guess. ' +
+    'Answer ONLY with a JSON array in this exact format: [{"point": [y, x], "label": "<label>"}]. ' +
+    'The coordinates [y, x] must be normalized integers from 0 to 1000 (y=0 top, y=1000 bottom, x=0 left, x=1000 right).';
+end;
+
 function GeminiRequestBody(const AJPEG: RawByteString; const ALabels: TMALabelTexts): RawByteString;
 var
-  Root, Content, Part, Data: TJSONObject; Contents, Parts: TJSONArray; I: Integer; Prompt: string;
+  Root, Content, Part, Data: TJSONObject; Contents, Parts: TJSONArray; Prompt: string;
 begin
-  Prompt := 'The photo shows a small robot arm. Point to these places on the arm:' + LineEnding;
-  for I := 0 to High(ALabels) do
-    Prompt := Prompt + '- "' + ALabels[I].Name + '": ' + ALabels[I].Text + LineEnding;
-  Prompt := Prompt +
-    'Be as precise as possible: the points are used to measure angles. Use each label at most once. ' +
-    'If a place is hidden or you are not sure, leave it out; never guess. ' +
-    'Answer only with JSON in this format: [{"point": [y, x], "label": "<label>"}]. ' +
-    'The points are in [y, x] format normalized to 0-1000.';
+  Prompt := ChatGPTVisionPrompt(ALabels);
   Root := TJSONObject.Create;
   try
     Contents := TJSONArray.Create; Root.Add('contents', Contents);
@@ -170,41 +223,29 @@ begin
   try Result := GetJSON(S); except FreeAndNil(Result); end;
 end;
 
-function GeminiParsePoints(const AResponse: RawByteString; const ALabels: TMALabelTexts;
+function ChatGPTParsePoints(const AText: string; const ALabels: TMALabelTexts;
   AWidth, AHeight: Integer; out APoints: TMAImagePoints; out AError: string): Boolean;
 var
-  D, Parts, Arr, Pt: TJSONData; I, J, A, B: Integer; Txt, L: string; O: TJSONObject; X, Y: Double;
+  Arr, Pt: TJSONData; I, J, A, B: Integer; L: string; O: TJSONObject; X, Y: Double;
 begin
   Result := False;
   AError := '';
   APoints := nil;
   SetLength(APoints, Length(ALabels));
-  Txt := '';
-  D := ParseJSON(AResponse);
-  try
-    if D <> nil then
-    begin
-      Parts := D.FindPath('candidates[0].content.parts');
-      if Parts is TJSONArray then
-        for I := 0 to Parts.Count - 1 do
-          if (Parts.Items[I] is TJSONObject) and not TJSONObject(Parts.Items[I]).Get('thought', False) then
-            Txt := Txt + TJSONObject(Parts.Items[I]).Get('text', '');
-    end;
-  finally D.Free; end;
   { alguns modelos embrulham a lista em ```json }
-  A := Pos('[', Txt);
+  A := Pos('[', AText);
   B := 0;
-  for I := Length(Txt) downto 1 do if Txt[I] = ']' then begin B := I; Break; end;
+  for I := Length(AText) downto 1 do if AText[I] = ']' then begin B := I; Break; end;
   if (A = 0) or (B < A) then
   begin
-    AError := 'O Google respondeu sem os pontos do braco.';
+    AError := 'A IA respondeu sem os pontos do braco.';
     Exit;
   end;
-  Arr := ParseJSON(Copy(Txt, A, B - A + 1));
+  Arr := ParseJSON(Copy(AText, A, B - A + 1));
   try
     if not (Arr is TJSONArray) then
     begin
-      AError := 'O Google respondeu sem os pontos do braco.';
+      AError := 'A IA respondeu sem os pontos do braco.';
       Exit;
     end;
     for I := 0 to Arr.Count - 1 do
@@ -227,6 +268,30 @@ begin
     end;
     Result := True;
   finally Arr.Free; end;
+end;
+
+function GeminiParsePoints(const AResponse: RawByteString; const ALabels: TMALabelTexts;
+  AWidth, AHeight: Integer; out APoints: TMAImagePoints; out AError: string): Boolean;
+var
+  D, Parts: TJSONData; I: Integer; Txt: string;
+begin
+  Result := False;
+  AError := '';
+  APoints := nil;
+  SetLength(APoints, Length(ALabels));
+  Txt := '';
+  D := ParseJSON(AResponse);
+  try
+    if D <> nil then
+    begin
+      Parts := D.FindPath('candidates[0].content.parts');
+      if Parts is TJSONArray then
+        for I := 0 to Parts.Count - 1 do
+          if (Parts.Items[I] is TJSONObject) and not TJSONObject(Parts.Items[I]).Get('thought', False) then
+            Txt := Txt + TJSONObject(Parts.Items[I]).Get('text', '');
+    end;
+  finally D.Free; end;
+  Result := ChatGPTParsePoints(Txt, ALabels, AWidth, AHeight, APoints, AError);
 end;
 
 function ErrorText(const AResponse: RawByteString): string;
@@ -326,35 +391,113 @@ begin
 end;
 {$ENDIF}
 
-procedure TMAGeminiThread.Execute;
-var Resp: RawByteString; Status: Integer; Err: string; Ok: Boolean;
+function InferProviderFromModelOrKey(const AModel, AKey: string;
+  ADefault: TAILLMProviderKind): TAILLMProviderKind;
+var M, K: string;
 begin
+  Result := ADefault;
+  M := LowerCase(Trim(AModel));
+  K := Trim(AKey);
+  if Pos('gemini', M) > 0 then Result := llmGemini
+  else if Pos('claude', M) > 0 then Result := llmClaude
+  else if (Pos('gpt-', M) = 1) or (Pos('o1', M) = 1) or (Pos('o3', M) = 1) or (Pos('o4', M) = 1) then
+    Result := llmOpenAI
+  else if Pos('/', M) > 0 then Result := llmOpenRouter
+  else if Pos('AIza', K) = 1 then Result := llmGemini
+  else if Pos('sk-ant-', K) = 1 then Result := llmClaude
+  else if Pos('sk-or-', K) = 1 then Result := llmOpenRouter
+  else if Pos('sk-', K) = 1 then Result := llmOpenAI;
+end;
+
+procedure TMAGeminiThread.Execute;
+var
+  Resp: RawByteString;
+  Status: Integer;
+  Err, LToken, LowErr: string;
+  Ok, Loaded: Boolean;
+  LLM: TAIUnifiedLLM;
+begin
+  Err := '';
+  LToken := '';
   try
-    if Assigned(MAGeminiPost) then Ok := MAGeminiPost(FURL, FKey, FBody, Resp, Status, Err)
-    else Ok := DefaultPost(FURL, FKey, FBody, Resp, Status, Err);
-    if not Ok then FResult.FFailure := gfRetry
-    else if Status <> 200 then
+    if Assigned(MAGeminiPost) then
     begin
-      Err := Trim(Format('O Google recusou o pedido (%d). %s', [Status, ErrorText(Resp)]));
-      if (Status = 429) or (Status >= 500) then FResult.FFailure := gfRetry
-      else FResult.FFailure := gfFatal;
+      Ok := MAGeminiPost(FURL, FKey, FBody, Resp, Status, Err);
+      if not Ok then FResult.FFailure := gfRetry
+      else if Status <> 200 then
+      begin
+        Err := Trim(Format('O Google recusou o pedido (%d). %s', [Status, ErrorText(Resp)]));
+        if (Status = 429) or (Status >= 500) then FResult.FFailure := gfRetry
+        else FResult.FFailure := gfFatal;
+      end
+      else if not GeminiParsePoints(Resp, FLabels, FW, FH, FResult.FPoints, Err) then
+        FResult.FFailure := gfRetry;
     end
-    else if not GeminiParsePoints(Resp, FLabels, FW, FH, FResult.FPoints, Err) then
-      FResult.FFailure := gfRetry;
+    else
+    begin
+      LLM := TAIUnifiedLLM.Create(nil);
+      try
+        Loaded := LLM.LoadConfigFromAppData('MultiArm');
+        if not Loaded then Loaded := LLM.LoadConfigFromAppData('ChatGPT');
+        if FProviderKind >= 0 then
+          LLM.ProviderKind := TAILLMProviderKind(FProviderKind)
+        else if not Loaded or (Trim(FKey) <> '') then
+          LLM.ProviderKind := InferProviderFromModelOrKey(FModel, FKey, LLM.ProviderKind);
+        if Trim(FModel) <> '' then LLM.Model := Trim(FModel);
+        if Trim(FKey) <> '' then LLM.Token := Trim(FKey);
+        LToken := LLM.Token;
+        if LLM.ProviderKind in [llmAntigravity, llmCodex] then
+        begin
+          FResult.FFailure := gfFatal;
+          Err := 'O provedor ' + AILLMProviderKindName(LLM.ProviderKind) +
+            ' nao suporta envio de imagem. Selecione OpenAI, Gemini, Claude, OpenRouter ou Ollama.';
+        end
+        else if (AILLMProviderAccess(LLM.ProviderKind) = paKey) and (Trim(LLM.Token) = '') then
+        begin
+          FResult.FFailure := gfFatal;
+          Err := 'Chave da API nao configurada no CHATGPT.';
+        end
+        else
+        begin
+          LLM.Timeout := MA_GEMINI_TIMEOUT_MS;
+          LLM.Temperature := 0.1;
+          LLM.MaxTokens := 1024;
+          LLM.Stream := False;
+          if not LLM.AskWithImage(ChatGPTVisionPrompt(FLabels), FImageBase64, 'image/jpeg') then
+          begin
+            Err := LLM.LastError;
+            LowErr := LowerCase(Err);
+            if (Pos('401', LowErr) > 0) or (Pos('403', LowErr) > 0) or
+               (Pos('400', LowErr) > 0) or (Pos('404', LowErr) > 0) or
+               (Pos('api key', LowErr) > 0) or (Pos('unauthorized', LowErr) > 0) or
+               (Pos('invalid', LowErr) > 0) then
+              FResult.FFailure := gfFatal
+            else
+              FResult.FFailure := gfRetry;
+          end
+          else if not ChatGPTParsePoints(LLM.LastResult, FLabels, FW, FH, FResult.FPoints, Err) then
+            FResult.FFailure := gfRetry;
+        end;
+      finally
+        LLM.Free;
+      end;
+    end;
   except
     on E: Exception do begin FResult.FFailure := gfRetry; Err := E.Message; end;
   end;
   { a chave nunca aparece numa mensagem }
   if FKey <> '' then Err := StringReplace(Err, FKey, '***', [rfReplaceAll]);
+  if (LToken <> '') and (LToken <> FKey) then Err := StringReplace(Err, LToken, '***', [rfReplaceAll]);
   FResult.FError := Err;
   UniqueString(FResult.FError);
   InterlockedExchange(FResult.FDone, 1);
   FResult.Release;
 end;
 
-function StartGeminiJob(const AKey, AModel: string; AImage: TAIVisionImage;
-  const ALabels: TMALabelTexts; APointW, APointH: Integer): TMAGeminiJob;
-var T: TMAGeminiThread;
+function StartChatGPTVisionJob(const AKey, AModel: string; AProviderKind: Integer;
+  AImage: TAIVisionImage; const ALabels: TMALabelTexts;
+  APointW, APointH: Integer): TMAGeminiJob;
+var T: TMAGeminiThread; JPEG: RawByteString;
 begin
   Result := TMAGeminiJob.Create;
   Result.FRefs := 2;
@@ -364,11 +507,24 @@ begin
   T.FURL := MA_GEMINI_URL + AModel + ':generateContent';
   T.FKey := AKey;
   UniqueString(T.FKey);
+  T.FModel := AModel;
+  UniqueString(T.FModel);
+  T.FProviderKind := AProviderKind;
   T.FLabels := Copy(ALabels);
   T.FW := AImage.Width; T.FH := AImage.Height;
   if (APointW > 0) and (APointH > 0) then begin T.FW := APointW; T.FH := APointH; end;
-  T.FBody := GeminiRequestBody(ImageToJPEG(AImage), ALabels);
+  JPEG := ImageToJPEG(AImage);
+  if Assigned(MAGeminiPost) then
+    T.FBody := GeminiRequestBody(JPEG, ALabels)
+  else
+    T.FImageBase64 := EncodeStringBase64(JPEG);
   T.Start;
+end;
+
+function StartGeminiJob(const AKey, AModel: string; AImage: TAIVisionImage;
+  const ALabels: TMALabelTexts; APointW, APointH: Integer): TMAGeminiJob;
+begin
+  Result := StartChatGPTVisionJob(AKey, AModel, -1, AImage, ALabels, APointW, APointH);
 end;
 
 end.

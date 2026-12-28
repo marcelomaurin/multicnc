@@ -54,6 +54,8 @@ type
     WorkingDir: string;
     AgentMode: string;
     SkipPermissions: Boolean;
+    ImageBase64: string;
+    ImageMimeType: string;
   end;
 
   TAILLMStreamDataEvent = procedure(Sender: TObject; const AData: string) of object;
@@ -472,9 +474,10 @@ end;
 function TAILLMProviderBase.BuildRequest(
   const AConfig: TAILLMProviderConfig): string;
 var
-  LRoot, LMessage: TJSONObject;
-  LMessages: TJSONArray;
+  LRoot, LMessage, LPart, LImageUrl: TJSONObject;
+  LMessages, LContentArr: TJSONArray;
   LReasoningOpenAI: Boolean;
+  LMime: string;
 begin
   LReasoningOpenAI := (GetProviderID = 'openai') and
     ((Pos('gpt-5', LowerCase(AConfig.Model)) = 1) or
@@ -505,7 +508,25 @@ begin
     end;
     LMessage := TJSONObject.Create;
     LMessage.Add('role', 'user');
-    LMessage.Add('content', AConfig.UserPrompt);
+    if Trim(AConfig.ImageBase64) <> '' then
+    begin
+      LMime := Trim(AConfig.ImageMimeType);
+      if LMime = '' then LMime := 'image/jpeg';
+      LContentArr := TJSONArray.Create;
+      LPart := TJSONObject.Create;
+      LPart.Add('type', 'text');
+      LPart.Add('text', AConfig.UserPrompt);
+      LContentArr.Add(LPart);
+      LPart := TJSONObject.Create;
+      LPart.Add('type', 'image_url');
+      LImageUrl := TJSONObject.Create;
+      LImageUrl.Add('url', 'data:' + LMime + ';base64,' + Trim(AConfig.ImageBase64));
+      LPart.Add('image_url', LImageUrl);
+      LContentArr.Add(LPart);
+      LMessage.Add('content', LContentArr);
+    end
+    else
+      LMessage.Add('content', AConfig.UserPrompt);
     LMessages.Add(LMessage);
     Result := LRoot.AsJSON;
   finally
@@ -807,8 +828,9 @@ end;
 function TAILLMGeminiProvider.BuildRequest(
   const AConfig: TAILLMProviderConfig): string;
 var
-  LRoot, LContent, LPart, LGeneration, LSystem: TJSONObject;
+  LRoot, LContent, LPart, LData, LGeneration, LSystem: TJSONObject;
   LContents, LParts, LSystemParts: TJSONArray;
+  LMime: string;
 begin
   LRoot := TJSONObject.Create;
   try
@@ -818,6 +840,17 @@ begin
     LContents.Add(LContent);
     LParts := TJSONArray.Create;
     LContent.Add('parts', LParts);
+    if Trim(AConfig.ImageBase64) <> '' then
+    begin
+      LMime := Trim(AConfig.ImageMimeType);
+      if LMime = '' then LMime := 'image/jpeg';
+      LData := TJSONObject.Create;
+      LData.Add('mimeType', LMime);
+      LData.Add('data', Trim(AConfig.ImageBase64));
+      LPart := TJSONObject.Create;
+      LPart.Add('inlineData', LData);
+      LParts.Add(LPart);
+    end;
     LPart := TJSONObject.Create;
     LPart.Add('text', AConfig.UserPrompt);
     LParts.Add(LPart);
@@ -892,8 +925,9 @@ end;
 function TAILLMClaudeProvider.BuildRequest(
   const AConfig: TAILLMProviderConfig): string;
 var
-  LRoot, LMessage: TJSONObject;
-  LMessages: TJSONArray;
+  LRoot, LMessage, LPart, LSource: TJSONObject;
+  LMessages, LContentArr: TJSONArray;
+  LMime: string;
 begin
   LRoot := TJSONObject.Create;
   try
@@ -911,7 +945,27 @@ begin
     LRoot.Add('messages', LMessages);
     LMessage := TJSONObject.Create;
     LMessage.Add('role', 'user');
-    LMessage.Add('content', AConfig.UserPrompt);
+    if Trim(AConfig.ImageBase64) <> '' then
+    begin
+      LMime := Trim(AConfig.ImageMimeType);
+      if LMime = '' then LMime := 'image/jpeg';
+      LContentArr := TJSONArray.Create;
+      LPart := TJSONObject.Create;
+      LPart.Add('type', 'image');
+      LSource := TJSONObject.Create;
+      LSource.Add('type', 'base64');
+      LSource.Add('media_type', LMime);
+      LSource.Add('data', Trim(AConfig.ImageBase64));
+      LPart.Add('source', LSource);
+      LContentArr.Add(LPart);
+      LPart := TJSONObject.Create;
+      LPart.Add('type', 'text');
+      LPart.Add('text', AConfig.UserPrompt);
+      LContentArr.Add(LPart);
+      LMessage.Add('content', LContentArr);
+    end
+    else
+      LMessage.Add('content', AConfig.UserPrompt);
     LMessages.Add(LMessage);
     Result := LRoot.AsJSON;
   finally

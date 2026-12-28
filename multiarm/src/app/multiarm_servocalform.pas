@@ -15,6 +15,7 @@ uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, StdCtrls, ExtCtrls, LCLType, IniFiles, base64,
   multisuite_controls, multisuite_icons, multisuite_i18n, multisuite_paths,
   airobot_model, airobot_driver, airobot_objects,
+  aillmproviders, aiunifiedllm,
   multiarm_vision, multiarm_catalog, multiarm_protocol, multiarm_serialdriver, multiarm_table,
   multiarm_gemini, multiarm_servocal, multiarm_movecheck, multiarm_camview;
 
@@ -59,7 +60,7 @@ type
     FCrop: TRect;              // pedaco enviado, em pixels da foto
     FJointMap: array of Integer;
     Photo: TPaintBox;
-    JointBox, CamBox, ModelBox: TComboBox;
+    JointBox, CamBox, ProviderBox, ModelBox: TComboBox;
     KeyEdit, SpanEdit, PosEdit, PhotosEdit, SpeedEdit, RefEdit: TEdit;
     RememberBox, VerifyBox: TCheckBox;
     HintLbl, StatusLbl: TLabel;
@@ -80,6 +81,8 @@ type
     procedure PhotoUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure LoadKey;
     procedure SaveKey;
+    function SelectedProviderKind: Integer;
+    function CheckAIReady(const AKey, AModel: string; out AError: string): Boolean;
     procedure CalChange(Sender: TObject);
     function CalMove(const APose: TAIRobotJointValues; ASpeed: Double; out AId: Int64; out AError: string): Boolean;
     function CalMoveStatus(AId: Int64; out AMessage: string): TAIRobotCommandStatus;
@@ -265,12 +268,25 @@ begin
   PhotosEdit := Edt(SuiteTr('Fotos por posicao'), '2', PANEL_X + 180, 130, 164);
   RefEdit := Edt(SuiteTr('Inclinacao da referencia na foto (graus)'), '0', PANEL_X, 188, 344);
 
-  Lbl(SuiteTr('Modelo do Google'), PANEL_X, 246, 344, 18);
+  Lbl(SuiteTr('Provedor IA (CHATGPT)'), PANEL_X, 246, 164, 18);
+  ProviderBox := TComboBox.Create(Self);
+  ProviderBox.Parent := Self; ProviderBox.Style := csDropDownList;
+  ProviderBox.SetBounds(PANEL_X, 266, 164, 28);
+  ProviderBox.Items.Add(SuiteTr('Auto (CHATGPT)'));
+  ProviderBox.Items.Add('OpenAI');
+  ProviderBox.Items.Add('Google Gemini');
+  ProviderBox.Items.Add('Anthropic Claude');
+  ProviderBox.Items.Add('OpenRouter');
+  ProviderBox.Items.Add('Ollama (local)');
+  ProviderBox.Items.Add('OpenAI-compatible');
+  ProviderBox.ItemIndex := 0;
+
+  Lbl(SuiteTr('Modelo'), PANEL_X + 180, 246, 164, 18);
   ModelBox := TComboBox.Create(Self);
-  ModelBox.Parent := Self; ModelBox.SetBounds(PANEL_X, 266, 344, 28);
-  for I := 0 to High(MA_GEMINI_MODELS) do ModelBox.Items.Add(MA_GEMINI_MODELS[I]);
+  ModelBox.Parent := Self; ModelBox.SetBounds(PANEL_X + 180, 266, 164, 28);
+  for I := 0 to High(MA_VISION_MODELS) do ModelBox.Items.Add(MA_VISION_MODELS[I]);
   ModelBox.ItemIndex := 0;
-  KeyEdit := Edt(SuiteTr('Sua chave da API do Google'), '', PANEL_X, 304, 344);
+  KeyEdit := Edt(SuiteTr('Chave da API (opcional se no CHATGPT)'), '', PANEL_X, 304, 344);
   KeyEdit.EchoMode := emPassword; KeyEdit.PasswordChar := '*';
   RememberBox := TCheckBox.Create(Self);
   RememberBox.Parent := Self; RememberBox.SetBounds(PANEL_X, 356, 344, 22);
@@ -370,14 +386,24 @@ begin
 end;
 
 procedure TMAServoCalForm.LoadKey;
-var Ini: TIniFile;
+var Ini: TIniFile; PName, MName: string; PIdx: Integer;
 begin
-  if not FileExists(ServoCalFile) then Exit;
-  Ini := TIniFile.Create(ServoCalFile);
-  try
-    KeyEdit.Text := Protect(Ini.ReadString('google', 'chave_dpapi', ''), False);
-    RememberBox.Checked := KeyEdit.Text <> '';
-  finally Ini.Free; end;
+  if FileExists(ServoCalFile) then
+  begin
+    Ini := TIniFile.Create(ServoCalFile);
+    try
+      KeyEdit.Text := Protect(Ini.ReadString('ai', 'chave_dpapi',
+        Ini.ReadString('google', 'chave_dpapi', '')), False);
+      RememberBox.Checked := KeyEdit.Text <> '';
+      PIdx := Ini.ReadInteger('ai', 'provider_idx', 0);
+      if (PIdx >= 0) and (PIdx < ProviderBox.Items.Count) then
+        ProviderBox.ItemIndex := PIdx;
+      MName := Trim(Ini.ReadString('ai', 'model', ''));
+      if MName <> '' then ModelBox.Text := MName;
+    finally Ini.Free; end;
+  end;
+  if ChatGPTConfigReady(PName, MName) and (ModelBox.Text = MA_VISION_MODELS[0]) and (MName <> '') then
+    ModelBox.Text := MName;
 end;
 
 procedure TMAServoCalForm.SaveKey;
@@ -387,9 +413,38 @@ begin
   ForceDirectories(ExtractFileDir(ServoCalFile));
   Ini := TIniFile.Create(ServoCalFile);
   try
-    if RememberBox.Checked then Ini.WriteString('google', 'chave_dpapi', Protect(Trim(KeyEdit.Text), True))
-    else Ini.DeleteKey('google', 'chave_dpapi');
+    Ini.WriteInteger('ai', 'provider_idx', ProviderBox.ItemIndex);
+    Ini.WriteString('ai', 'model', Trim(ModelBox.Text));
+    if RememberBox.Checked then Ini.WriteString('ai', 'chave_dpapi', Protect(Trim(KeyEdit.Text), True))
+    else Ini.DeleteKey('ai', 'chave_dpapi');
   finally Ini.Free; end;
+end;
+
+function TMAServoCalForm.SelectedProviderKind: Integer;
+begin
+  case ProviderBox.ItemIndex of
+    1: Result := Ord(llmOpenAI);
+    2: Result := Ord(llmGemini);
+    3: Result := Ord(llmClaude);
+    4: Result := Ord(llmOpenRouter);
+    5: Result := Ord(llmOllama);
+    6: Result := Ord(llmOpenAICompatible);
+  else
+    Result := -1;
+  end;
+end;
+
+function TMAServoCalForm.CheckAIReady(const AKey, AModel: string; out AError: string): Boolean;
+var Prov: Integer; PName, MName: string;
+begin
+  Result := True;
+  AError := '';
+  Prov := SelectedProviderKind;
+  if Trim(AKey) <> '' then Exit;
+  if (Prov >= 0) and (AILLMProviderAccess(TAILLMProviderKind(Prov)) = paLocal) then Exit;
+  if ChatGPTConfigReady(PName, MName) then Exit;
+  Result := False;
+  AError := SuiteTr('Configure a IA no CHATGPT ou digite a chave da API.');
 end;
 
 function TMAServoCalForm.OpenCamera(out AError: string): Boolean;
@@ -452,11 +507,12 @@ begin
   C.Plan := C.Pose.Joints[High(C.Pose.Joints)].Plan;
   C.ProbeOnly := True; C.Photos := 3; C.Crop := FCrop; C.SettleMs := 1000;
   C.Key := Trim(KeyEdit.Text); C.Model := Trim(ModelBox.Text);
+  C.ProviderKind := SelectedProviderKind; C.UseChatGPT := True;
   if not Num(RefEdit, -180, 180, C.ReferenceDeg) then Exit;
-  if C.Key = '' then begin SetInfo(SuiteTr('Digite a sua chave da API do Google.'), 2); Exit; end;
+  if not CheckAIReady(C.Key, C.Model, Err) then begin SetInfo(Err, 2); Exit; end;
   if not FHost.Confirm(SuiteTr('Ajustar o braco pela foto'),
     SuiteTr('O braco fica parado. Camera de lado, com o ombro, o cotovelo e a garra aparecendo.') + LineEnding +
-    Format(SuiteTr('%d fotos da camera serao enviadas ao Google.'), [C.Photos]) + ' ' + SuiteTr('Continuar?')) then Exit;
+    Format(SuiteTr('%d fotos da camera serao enviadas a IA (CHATGPT).'), [C.Photos]) + ' ' + SuiteTr('Continuar?')) then Exit;
   SaveKey;
   if not OpenCamera(Err) then begin SetInfo(Err, 2); Exit; end;
   D := FHost.Driver();
@@ -566,9 +622,10 @@ begin
   if not C.Plan.Supported then begin SetInfo(SuiteTr('Esta junta nao pode ser medida pela foto.'), 2); Exit; end;
   C.ProbeOnly := AProbe; C.LocalOnly := ALocal; C.Crop := FCrop;
   C.Key := Trim(KeyEdit.Text); C.Model := Trim(ModelBox.Text);
+  C.ProviderKind := SelectedProviderKind; C.UseChatGPT := True;
   C.SettleMs := 1000;
   if not Num(RefEdit, -180, 180, C.ReferenceDeg) then Exit;
-  if not ALocal and (C.Key = '') then begin SetInfo(SuiteTr('Digite a sua chave da API do Google.'), 2); Exit; end;
+  if not ALocal and not CheckAIReady(C.Key, C.Model, Err) then begin SetInfo(Err, 2); Exit; end;
   if not AProbe then
   begin
     if not Num(SpanEdit, 20, 180, C.SpanDeg) or not Num(SpeedEdit, 5, 100, C.Speed) then Exit;
@@ -596,7 +653,7 @@ begin
     if not FHost.Confirm(SuiteTr('Calibrar servos pela camera'),
       Format(SuiteTr('A junta %s vai se mover de %.0f a %.0f graus (servo) e voltar. As outras ficam paradas.'),
         [JointBox.Text, JointToStdAngle(T[0]), JointToStdAngle(T[High(T)])]) + LineEnding +
-      Format(SuiteTr('%d fotos da camera serao enviadas ao Google.'), [C.Positions * C.Photos]) + LineEnding +
+      Format(SuiteTr('%d fotos da camera serao enviadas a IA (CHATGPT).'), [C.Positions * C.Photos]) + LineEnding +
       SuiteTr('A area do braco esta livre e a parada de emergencia ao alcance?')) then
     begin
       SetInfo(SuiteTr('Ensaio cancelado.'));
@@ -604,7 +661,7 @@ begin
     end;
   end
   else if not ALocal and not FHost.Confirm(SuiteTr('Calibrar servos pela camera'),
-    Format(SuiteTr('%d fotos da camera serao enviadas ao Google.'), [1]) + ' ' + SuiteTr('Continuar?')) then Exit;
+    Format(SuiteTr('%d fotos da camera serao enviadas a IA (CHATGPT).'), [1]) + ' ' + SuiteTr('Continuar?')) then Exit;
   if not ALocal then SaveKey;
   if not OpenCamera(Err) then begin SetInfo(Err, 2); Exit; end;
   { a confirmacao espera o operador: o robo pode ter mudado de estado }

@@ -85,6 +85,8 @@ type
     ReferenceDeg: Double;          // inclinacao da linha de referencia na foto
     SettleMs: Integer;
     Key, Model: string;
+    ProviderKind: Integer;         // -1 = auto / config CHATGPT, >=0 = TAILLMProviderKind
+    UseChatGPT: Boolean;           // True = aceita chave/modelo salvos no CHATGPT (AppData) ou local
     ProbeOnly: Boolean;            // so uma foto, sem mover
     LocalOnly: Boolean;            // so fotografa, nada vai para o Google
     Pose: TMAPosePlan;             // com juntas: mede todas em Photos fotos, sem mover
@@ -774,8 +776,12 @@ begin
   AError := '';
   if Busy then begin AError := 'A calibracao ja esta em andamento.'; Exit; end;
   if not ACfg.Plan.Supported then begin AError := 'Esta junta nao pode ser medida pela foto.'; Exit; end;
-  if not ACfg.LocalOnly and (Trim(ACfg.Key) = '') then begin AError := 'Digite a sua chave da API do Google.'; Exit; end;
-  if not ACfg.LocalOnly and not GeminiValidModel(ACfg.Model) then begin AError := 'Nome de modelo do Google invalido.'; Exit; end;
+  if not ACfg.LocalOnly and not ACfg.UseChatGPT and (Trim(ACfg.Key) = '') then begin AError := 'Digite a sua chave da API.'; Exit; end;
+  if not ACfg.LocalOnly and (not ACfg.UseChatGPT or (Trim(ACfg.Model) <> '')) and not ChatGPTValidModel(ACfg.Model) then
+  begin
+    AError := 'Nome de modelo invalido.';
+    Exit;
+  end;
   if not ACfg.ProbeOnly and ((ACfg.Positions < 3) or (ACfg.Photos < 1) or
     (ACfg.Positions * ACfg.Photos < 4) or (ACfg.Plan.JointIndex > High(ACfg.StartPose))) then
   begin
@@ -1069,8 +1075,12 @@ begin
             Part := TAIVisionImage.Create(0, 0);
             try
               FSent := CropImage(FImage, Part, FCfg.Crop);
-              FJob := StartGeminiJob(FCfg.Key, FCfg.Model, Part, FCfg.Plan.Labels,
-                FSent.Right - FSent.Left, FSent.Bottom - FSent.Top);
+              if FCfg.UseChatGPT then
+                FJob := StartChatGPTVisionJob(FCfg.Key, FCfg.Model, FCfg.ProviderKind, Part, FCfg.Plan.Labels,
+                  FSent.Right - FSent.Left, FSent.Bottom - FSent.Top)
+              else
+                FJob := StartGeminiJob(FCfg.Key, FCfg.Model, Part, FCfg.Plan.Labels,
+                  FSent.Right - FSent.Left, FSent.Bottom - FSent.Top);
             finally Part.Free; end;
             SetState(csLocate, ANow);
             Exit;

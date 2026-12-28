@@ -28,6 +28,8 @@ type
     FRouter: TAIModelRouter;
     FOnStreamData: TAILLMStreamDataEvent;
     FProvider: IAILLMProvider;
+    FImageBase64: string;
+    FImageMimeType: string;
     procedure ApplyRouter;
     procedure SetRouter(AValue: TAIModelRouter);
   protected
@@ -35,7 +37,10 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     procedure Cancel;
+    procedure SetImageBase64(const ABase64: string; const AMimeType: string = 'image/jpeg');
+    procedure ClearImage;
     function Ask(const AUserPrompt: string): Boolean;
+    function AskWithImage(const AUserPrompt, ABase64: string; const AMimeType: string = 'image/jpeg'): Boolean;
     function AskText(const AUserPrompt: string): string;
     function ProviderCapabilities: TAICapabilities;
     function Supports(ACapability: TAICapability): Boolean;
@@ -152,6 +157,8 @@ begin
     Cfg.Stream := FStream;
     Cfg.WorkingDir := FWorkingDir;
     Cfg.AgentMode := FAgentMode;
+    Cfg.ImageBase64 := FImageBase64;
+    Cfg.ImageMimeType := FImageMimeType;
 
     Result := FProvider.Send(Cfg, FOnStreamData, Answer);
     if Result then
@@ -173,6 +180,29 @@ begin
     Result := FLastResult
   else
     Result := '';
+end;
+
+procedure TAIUnifiedLLM.SetImageBase64(const ABase64: string; const AMimeType: string);
+begin
+  FImageBase64 := ABase64;
+  FImageMimeType := AMimeType;
+end;
+
+procedure TAIUnifiedLLM.ClearImage;
+begin
+  FImageBase64 := '';
+  FImageMimeType := '';
+end;
+
+function TAIUnifiedLLM.AskWithImage(const AUserPrompt, ABase64: string;
+  const AMimeType: string): Boolean;
+begin
+  SetImageBase64(ABase64, AMimeType);
+  try
+    Result := Ask(AUserPrompt);
+  finally
+    ClearImage;
+  end;
 end;
 
 procedure TAIUnifiedLLM.Cancel;
