@@ -29,8 +29,13 @@ A lista utiliza o registro e os executáveis disponíveis. O setup 007 inclui:
 | LaserPCB | Montagem das formas dos componentes e preparação de PCB para laser |
 | LaserArt | Desenhos, textos, imagens e vetores para laser |
 | MultiArm | Ensino e execução de sequências com braços robóticos (simulação) |
+| MNote2 | Programação, edição de códigos, scripts e firmware |
 
-O décimo terceiro executável é a própria bandeja. MultiPCB foi removido; o projeto de placas está no MakePCB. O pacote não inclui `multisuite.exe` nem `multisuite_test_center.exe`.
+A própria bandeja é distribuída junto às ferramentas. MultiPCB foi removido; o projeto de placas está no MakePCB. O pacote não inclui `multisuite.exe` nem `multisuite_test_center.exe`.
+
+## Programação com MNote2
+
+Abra a categoria **PROGRAMAR** na bandeja e selecione **MNote2**, ou pesquise pelo nome. O editor é instalado como componente do setup completo, ao lado da bandeja; em desenvolvimento, a MultiSuite também procura `mnote2/src/MNote2` (ou `MNote2.exe` no Windows). Se o componente não estiver instalado, a bandeja informa que o executável não foi encontrado.
 
 ## Instalação Windows
 

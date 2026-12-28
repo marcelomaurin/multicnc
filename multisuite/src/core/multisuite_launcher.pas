@@ -62,6 +62,9 @@ begin
   try
     try
       P.Executable := Exe;
+      { MNote2 distribui temas, DLLs e outros recursos ao lado do editor. }
+      if Tool.ID = stiMNote2 then
+        P.CurrentDirectory := ExtractFileDir(ExpandFileName(Exe));
       Args := TSuiteLauncher.BuildArguments(ProjectRoot, AF, TaskFile, IsNew);
       try P.Parameters.Assign(Args); finally Args.Free; end;
       P.Options := []; P.Execute; Result := True;

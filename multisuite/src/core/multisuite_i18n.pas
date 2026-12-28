@@ -63,7 +63,7 @@ uses
   IniFiles, LazFileUtils, LazUTF8, ExtCtrls;
 
 const
-  TR_TABLE: array[0..124] of TTrEntry = (
+  TR_TABLE: array[0..127] of TTrEntry = (
     (S: (
       'Modelagem paramétrica de peças  /  MultiSuite',
       'Parametric part modeling  /  MultiSuite',
@@ -210,6 +210,9 @@ const
     (S: ('Editar', 'Edit', 'Editar', 'Modifica', 'Édition', 'Bearbeiten', 'Правка', '编辑', 'संपादित करें', '編集', 'تحرير')),
     (S: ('Exibir', 'View', 'Ver', 'Visualizza', 'Affichage', 'Ansicht', 'Вид', '视图', 'देखें', '表示', 'عرض')),
     (S: ('Inserir', 'Insert', 'Insertar', 'Inserisci', 'Insérer', 'Einfügen', 'Вставка', '插入', 'सम्मिलित करें', '挿入', 'إدراج')),
+    (S: ('Programar', 'Program', 'Programar', 'Programmare', 'Programmer', 'Programmieren', 'Программирование', '编程', 'प्रोग्रामिंग', 'プログラミング', 'البرمجة')),
+    (S: ('Programação, código e scripts', 'Programming, code and scripts', 'Programación, código y scripts', 'Programmazione, codice e script', 'Programmation, code et scripts', 'Programmierung, Code und Skripte', 'Программирование, код и скрипты', '编程、代码和脚本', 'प्रोग्रामिंग, कोड और स्क्रिप्ट', 'プログラミング、コードとスクリプト', 'البرمجة والكود والبرامج النصية')),
+    (S: ('Edite programas, scripts e firmware com o MNote2.', 'Edit programs, scripts and firmware with MNote2.', 'Edite programas, scripts y firmware con MNote2.', 'Modifica programmi, script e firmware con MNote2.', 'Modifiez programmes, scripts et firmware avec MNote2.', 'Programme, Skripte und Firmware mit MNote2 bearbeiten.', 'Редактируйте программы, скрипты и прошивки в MNote2.', '使用 MNote2 编辑程序、脚本和固件。', 'MNote2 से प्रोग्राम, स्क्रिप्ट और फर्मवेयर संपादित करें।', 'MNote2でプログラム、スクリプト、ファームウェアを編集します。', 'حرر البرامج والبرامج النصية والبرامج الثابتة باستخدام MNote2.')),
     (S: ('Ferramentas', 'Tools', 'Herramientas', 'Strumenti', 'Outils', 'Werkzeuge', 'Инструменты', '工具', 'उपकरण', 'ツール', 'أدوات')),
     (S: ('Sobre', 'About', 'Acerca de', 'Informazioni', 'À propos', 'Über', 'О программе', '关于', 'के बारे में', '情報', 'حول')),
     (S: ('Ajuda', 'Help', 'Ayuda', 'Aiuto', 'Aide', 'Hilfe', 'Справка', '帮助', 'सहायता', 'ヘルプ', 'مساعدة')),

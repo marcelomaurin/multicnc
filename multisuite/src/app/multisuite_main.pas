@@ -19,6 +19,7 @@ const
   SEC_TOOLS       = 6;
   SEC_SETTINGS    = 7;
   SEC_PLAN        = 8;   { novo: fica fora da sequencia para nao mudar os valores antigos }
+  SEC_PROGRAM     = 9;
 
 type
   TMultiSuiteForm = class(TForm)
@@ -132,7 +133,7 @@ begin
     stiMultiCNC, stiRouterPCB, stiMakeRouter, stiSimuCNC: Result := akGCode;
     stiMakePCB: Result := akPCB;
     stiMultiProject: Result := akProject;
-    stiMultiArm: Result := akOther;
+    stiMultiArm, stiMNote2: Result := akOther;
     stiRouterArt: Result := akRouterArt;
   end;
 end;
@@ -263,6 +264,7 @@ begin
   AddNavigationHeader('FLUXO');
   AddNavigationButton('Planejar', SEC_PLAN);
   AddNavigationButton('Projetar', SEC_DESIGN);
+  AddNavigationButton('Programar', SEC_PROGRAM);
   AddNavigationButton('Preparar', SEC_PREPARE);
   AddNavigationButton('Simular', SEC_SIMULATE);
   AddNavigationButton('Fabricar', SEC_MANUFACTURE);
@@ -405,7 +407,7 @@ end;
 
 procedure TMultiSuiteForm.ShowSection(ASection: Integer);
 begin
-  if ((ASection < SEC_HOME) or (ASection > SEC_SETTINGS)) and (ASection <> SEC_PLAN) then
+  if (ASection < SEC_HOME) or (ASection > SEC_PROGRAM) then
     ASection := SEC_HOME;
 
   CurrentSection := ASection;
@@ -415,6 +417,7 @@ begin
     SEC_HOME:        ShowHome;
     SEC_PROJECT:     ShowProject;
     SEC_PLAN,
+    SEC_PROGRAM,
     SEC_DESIGN,
     SEC_PREPARE,
     SEC_SIMULATE,
@@ -491,6 +494,8 @@ begin
   case ASection of
     SEC_PLAN:
       Result := AID = stiMultiProject;
+    SEC_PROGRAM:
+      Result := AID = stiMNote2;
     SEC_DESIGN:
       Result := AID in [stiMultiCAD, stiMakePCB, stiMakeRouter, stiRouterArt, stiLaserPCB, stiLaserArt];
     SEC_PREPARE:
@@ -690,6 +695,11 @@ begin
       begin
         TitleText := 'Projetar';
         SubtitleText := 'Crie geometrias, placas e conteudo para os processos de fabricacao.';
+      end;
+    SEC_PROGRAM:
+      begin
+        TitleText := 'Programar';
+        SubtitleText := 'Edite programas, scripts e firmware com o MNote2.';
       end;
     SEC_PREPARE:
       begin
@@ -1016,7 +1026,11 @@ begin
     else if Ext = '.mpcb' then C.ItemIndex := Registry.Find(stiMakePCB)
     else if Ext = '.massembly' then C.ItemIndex := Registry.Find(stiMultiAssembly)
     else if Ext = '.mcam' then C.ItemIndex := Registry.Find(stiMultiCAM)
-    else if Ext = '.mphysics' then C.ItemIndex := Registry.Find(stiMultiPhysics);
+    else if Ext = '.mphysics' then C.ItemIndex := Registry.Find(stiMultiPhysics)
+    else if (Ext = '.pas') or (Ext = '.lpr') or (Ext = '.py') or
+      (Ext = '.c') or (Ext = '.cpp') or (Ext = '.h') or (Ext = '.ino') or
+      (Ext = '.js') or (Ext = '.ts') or (Ext = '.java') or (Ext = '.sql') then
+      C.ItemIndex := Registry.Find(stiMNote2);
     B := TButton.Create(D); B.Parent := D; B.SetBounds(204, 90, 100, 32);
     B.Caption := 'Adicionar'; B.ModalResult := mrOK; B.Default := True;
     B := TButton.Create(D); B.Parent := D; B.SetBounds(314, 90, 100, 32);

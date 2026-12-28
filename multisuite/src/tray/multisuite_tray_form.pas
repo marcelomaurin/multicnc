@@ -595,6 +595,7 @@ begin
     stiRouterArt:     Result := sikRouterArt;
     stiMultiProject:  Result := sikProject;
     stiMultiArm:      Result := sikArm;
+    stiMNote2:        Result := sikTerminal;
     stiMultiAssembly: Result := sikAssembly;
     stiMultiPhysics, stiSimuCNC: Result := sikPhysics;
     stiMultiCAM:      Result := sikCAM;
@@ -617,6 +618,7 @@ begin
     stiRouterArt:     Result := C(180, 95, 24);
     stiMultiProject:  Result := C(2, 132, 199);
     stiMultiArm:      Result := C(13, 148, 136);
+    stiMNote2:        Result := C(79, 70, 229);
     stiLaserPCB:      Result := C(239, 68, 68);
     stiLaserArt:      Result := C(219, 39, 119);
     stiMultiCAM:      Result := C(217, 119, 6);
@@ -808,6 +810,7 @@ begin
 
   AddGroup('PLANEJAR', [stiMultiProject]);
   AddGroup('PROJETAR', [stiMultiCAD, stiMakePCB, stiMakeRouter, stiRouterArt, stiLaserPCB, stiLaserArt]);
+  AddGroup('PROGRAMAR', [stiMNote2]);
   AddGroup('PREPARAR', [stiMultiCAM, stiRouterPCB, stiMultiSlicer]);
   AddGroup('SIMULAR', [stiMultiPhysics, stiMultiAssembly, stiSimuCNC]);
   AddGroup('FABRICAR', [stiMultiCNC, stiMultiArm]);

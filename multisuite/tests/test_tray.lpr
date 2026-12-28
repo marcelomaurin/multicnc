@@ -1,9 +1,9 @@
 program test_tray;
 {$mode objfpc}{$H+}
 uses Interfaces, Forms, SysUtils, Classes, Controls, StdCtrls, LCLType,
-  multisuite_tray_form, multisuite_registry, multisuite_paths;
+  multisuite_tray_form, multisuite_registry, multisuite_paths, multisuite_types;
 var F: TTrayForm; R: TSuiteRegistry; I, J, Count: Integer;
-    T, First, ProjTile: TSuiteTile; Search: TSuiteSearchBox; Key: Word;
+    T, First, ProjTile, CodeTile: TSuiteTile; Search: TSuiteSearchBox; Key: Word;
 procedure Check(OK: Boolean; const Msg: string);
 begin if not OK then raise Exception.Create(Msg); end;
 begin
@@ -14,7 +14,7 @@ begin
     R := TSuiteRegistry.Create;
     try
       Check(not F.Visible, 'starts hidden until requested');
-      Search := nil; First := nil; ProjTile := nil; Count := 0;
+      Search := nil; First := nil; ProjTile := nil; CodeTile := nil; Count := 0;
       for I := 0 to F.ComponentCount - 1 do begin
         if F.Components[I] is TSuiteSearchBox then
           Search := TSuiteSearchBox(F.Components[I]);
@@ -26,11 +26,14 @@ begin
           Check(T.GroupTitle <> '', 'tool belongs to visual group');
           if First = nil then First := T;
           if (ProjTile = nil) and (T.GroupTitle = 'PROJETAR') then ProjTile := T;
+          if T.Title = 'MNote2' then CodeTile := T;
           Inc(Count);
         end;
       end;
       Check(Count = R.Count, 'all current tools represented');
       Check(Search <> nil, 'original search control restored');
+      Check((CodeTile <> nil) and (CodeTile.GroupTitle = 'PROGRAMAR') and
+        CodeTile.Matches('programar'), 'MNote2 in programming group and searchable');
       for I := 0 to R.Count - 1 do begin
         Count := 0;
         for J := 0 to F.ComponentCount - 1 do
@@ -42,11 +45,16 @@ begin
             end;
           end;
         Check(Count = 1, 'tool listed once: ' + R.Tool(I).Name);
-        Check(FileExists(ToolExecutable(R.Tool(I),
-          SuiteRootForExecutable(ParamStr(0)), ExtractFilePath(ParamStr(0)))), 'executable available: ' + R.Tool(I).Name);
+        { MNote2 e um componente opcional do instalador Windows, baixado
+          separadamente; seu caminho e testado em test_launcher_delivery. }
+        if R.Tool(I).ID <> stiMNote2 then
+          Check(FileExists(ToolExecutable(R.Tool(I),
+            SuiteRootForExecutable(ParamStr(0)), ExtractFilePath(ParamStr(0)))), 'executable available: ' + R.Tool(I).Name);
       end;
       F.ShowPanel;
       Application.ProcessMessages;
+      Search.Edit.Text := 'MNote2';
+      Check(CodeTile.Visible, 'MNote2 is visible after searching its name');
       Search.Edit.Text := 'SimuCNC';
       Count := 0;
       for I := 0 to F.ComponentCount - 1 do

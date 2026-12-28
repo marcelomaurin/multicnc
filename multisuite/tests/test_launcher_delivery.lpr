@@ -41,6 +41,26 @@ begin
     Check(SuiteRootForExecutable(Exe) = ExpandFileName(Repo), 'development root is detected by source marker');
     CopySelf(Installed + '/multicnc' + ExtractFileExt(Exe));
     Check(ExpandFileName(ToolExecutable(T, Repo, Installed)) = ExpandFileName(Installed + '/multicnc' + ExtractFileExt(Exe)), 'installed binary has priority');
+    T := R.Tool(R.Find(stiMNote2));
+    CopySelf(Repo + '/mnote2/src/MNote2' + ExtractFileExt(Exe));
+    Check(ExpandFileName(ToolExecutable(T, Repo, Installed)) =
+      ExpandFileName(Repo + '/mnote2/src/MNote2' + ExtractFileExt(Exe)), 'MNote2 dependency path');
+    CopySelf(Installed + '/MNote2' + ExtractFileExt(Exe));
+    Check(ExpandFileName(ToolExecutable(T, Repo, Installed)) =
+      ExpandFileName(Installed + '/MNote2' + ExtractFileExt(Exe)), 'installed MNote2 takes priority');
+    DeleteFile(Installed + '/MNote2' + ExtractFileExt(Exe));
+    S.Text := 'begin end.'; S.SaveToFile(Project + '/codigo com espacos.pas');
+    Check(TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'codigo com espacos.pas', ErrorText), 'MNote2 receives source file: ' + ErrorText);
+    Start := GetTickCount64;
+    while not FileExists(Project + '/args.txt') and (GetTickCount64 - Start < 5000) do Sleep(10);
+    Check(FileExists(Project + '/args.txt'), 'MNote2 child receives programming file');
+    S.LoadFromFile(Project + '/args.txt');
+    Check((S.Count = 4) and (S[2] = '--file') and
+      (S[3] = ExpandFileName(Project + '/codigo com espacos.pas')), 'source path survives launch');
+    Sleep(200); DeleteFile(Project + '/args.txt'); DeleteFile(Project + '/codigo com espacos.pas');
+    DeleteFile(Repo + '/mnote2/src/MNote2' + ExtractFileExt(Exe));
+    RemoveDir(Repo + '/mnote2/src'); RemoveDir(Repo + '/mnote2');
+    T := R.Tool(R.Find(stiMultiCNC));
     Artifact := Project + '/arquivo com espacos.nc'; S.Text := 'G0 X10'; S.SaveToFile(Artifact);
     Check(TSuiteLauncher.LaunchArtifact(T, Repo, Project, 'arquivo com espacos.nc', ErrorText), 'launcher accepts real artifact: ' + ErrorText);
     Start := GetTickCount64;
