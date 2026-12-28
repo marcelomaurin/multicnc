@@ -11,7 +11,9 @@ unit multiproject_analyst;
 
   Levantamento (MA03): a IA so anota o que a pessoa disse. Cada resposta traz o
   trecho da fala, e resposta com trecho que nao esta na conversa e recusada
-  inteira. Valor sugerido e troca de resposta esperam o clique da pessoa. }
+  inteira. Trocar uma resposta da pessoa espera o clique dela; o que o analista
+  escolhe por conta propria entra como estimativa, com o motivo, e aparece
+  separado no resumo que ela confirma. }
 
 {$mode objfpc}{$H+}
 
@@ -51,14 +53,17 @@ type
 const
   { conversa mandada de novo a cada pergunta; o que passar disso ja deve estar no objetivo }
   PJ_ANALYST_CONTEXT = 24000;
+  { a pessoa encerra as perguntas: o analista resolve o que falta }
+  PJ_FINISH = 'Decida o resto por mim';
 
+function PJWantsFinish(const AUserText: string): Boolean;
 function PJAnalystPrompt(P: TPJProject; const AUserText: string): string;
 { AContext vem de PJAnalystContext: as falas da pessoa e os assuntos conhecidos.
   Sem ele, anotacao nenhuma e aceita }
 function PJParseAnalyst(const Text: string; out R: TPJAnalystReply; out Reason: string; const AContext: string = ''): Boolean;
 function PJAnalystContext(P: TPJProject; const AUserText: string): string;
 { guarda a conversa e o que a pessoa respondeu, num passo de desfazer. Em
-  APending ficam as anotacoes que esperam o sim: valor sugerido e troca de resposta }
+  APending ficam as anotacoes que esperam o sim: troca do que a pessoa respondeu }
 procedure PJApplyAnalystTurn(P: TPJProject; const AUserText: string; const R: TPJAnalystReply; out APending: TPJSurveyUpdates);
 { o sim da pessoa a uma anotacao que esperava }
 function PJAcceptUpdate(P: TPJProject; const U: TPJSurveyUpdate; const R: TPJAnalystReply; out Err: string): Boolean;
@@ -93,6 +98,11 @@ begin
     if P.Refs[I].Note <> '' then O.Add('person_said', P.Refs[I].Note);
     if P.Refs[I].Choice <> '' then O.Add('round', P.Refs[I].Choice);
   end;
+end;
+
+function PJWantsFinish(const AUserText: string): Boolean;
+begin
+  Result := Pos(PJT(PJ_FINISH), Trim(AUserText)) = 1;
 end;
 
 function PJAnalystPrompt(P: TPJProject; const AUserText: string): string;
@@ -139,25 +149,40 @@ begin
           A.Add(PJConflictLabel(P, P.Conflicts[I].Sides[0].Ref) + ' / ' + PJConflictLabel(P, P.Conflicts[I].Sides[High(P.Conflicts[I].Sides)].Ref) + ': ' + P.Conflicts[I].Reason);
       O.Add('open_conflicts', A);
     end;
+    if P.Mode = pmAssisted then
+    begin
+      A := TJSONArray.Create; O.Add('asked_now', A);
+      for I := 0 to P.Survey.Count - 1 do if P.Survey[I].State = assAsking then A.Add(P.Survey[I].Id);
+      O.Add('turns', P.Conversation.Count div 2);
+      O.Add('finish', PJWantsFinish(AUserText));
+    end;
     O.Add('conversation', P.Conversation.RecentJSON(PJ_ANALYST_CONTEXT));
     O.Add('user_message', AUserText);
     Result :=
       'Você é o analista de um projeto de engenharia e conversa com quem pediu o projeto, em português simples.' + LineEnding +
       'Regras:' + LineEnding +
-      '- Sua tarefa é preencher survey, a lista do que é preciso saber. Pergunte o que está open, no máximo dois assuntos por vez, agrupando os parecidos. Nunca liste todos.' + LineEnding +
-      '- Aproveite tudo o que a pessoa já disse, nesta fala e nas anteriores. Não repita pergunta de item já resolvido.' + LineEnding +
-      '- Em survey_updates anote o que ficou sabido. state answered exige quote: um trecho copiado, palavra por palavra, de uma fala da pessoa (ou do current_objective). Sem trecho, não anote.' + LineEnding +
-      '- Não invente dado, medida, norma ou preço. Se a pessoa não sabe ou diz tanto faz, sugira com state estimated, value e basis (de onde veio o valor); só vale se ela aceitar.' + LineEnding +
-      '- state not_applicable exige basis com o motivo. Nos grupos what, how, limits e check exige também quote. No grupo spec você pode concluir sozinho, com o motivo.' + LineEnding +
-      '- value é curto, uma linha. new_items só para assunto próprio deste projeto, com group what, how, spec, limits ou check.' + LineEnding +
-      '- requirements: requisitos novos que se possa conferir, ligados a um item. Não repita os que já existem.' + LineEnding +
+      '- survey é a lista do que é preciso saber. A pessoa gosta de perguntas boas e perde a paciência com as irrelevantes. Antes de perguntar, pense: a resposta muda a forma, a medida, o material, o encaixe, o uso ou o preço DESTE projeto? Se não muda, não pergunte: resolva você, com o motivo.' + LineEnding +
+      '- Não pergunte o que dá para concluir ou calcular: peso de peça que será desenhada (sai do modelo), energia, velocidade ou emergência de peça parada, o que fazer se der errado numa peça decorativa, se um número veio de catálogo.' + LineEnding +
+      '- No máximo dois assuntos por vez, os que mais mudam o projeto primeiro. Nunca liste todos.' + LineEnding +
+      '- Aproveite tudo o que a pessoa já disse, nesta fala e nas anteriores: uma fala costuma responder vários itens. Uma ordem dela ("faça uma tampa", "impressa em modo simulado") é requisito, não assunto para perguntar.' + LineEnding +
+      '- item result: o pedido inteiro numa frase de até 200 letras, com tudo o que importa: o que é, medidas, material, como é feito e o que mais ela pediu. Refaça em toda resposta que trouxer novidade. Não é a finalidade: finalidade é purpose.' + LineEnding +
+      '- Cada assunto se pergunta uma vez. asked_now é o que você acabou de perguntar: não pergunte de novo. "Não sei", "tanto faz", "você decide" ou resposta pela metade fecham o assunto: anote estimated com o valor que você escolheu e o motivo em basis, e siga. Só volte a ele se a pessoa fez uma pergunta sobre ele.' + LineEnding +
+      '- Para sugerir, diga já o valor ("usei folga de 0,3 mm"); não pergunte se pode sugerir.' + LineEnding +
+      '- message: comece pela novidade ou pela pergunta. Não comece com "Entendi", não repita o que a pessoa disse e não liste o que anotou: o programa já mostra. Até duas frases, mais a pergunta.' + LineEnding +
+      '- turns é quantas vezes ela já respondeu. A partir de 6, só pergunte o que impede de começar; o resto, resolva você.' + LineEnding +
+      '- finish true: a pessoa pediu para você decidir o resto. Não pergunte nada: todo item open ou asking sai resolvido nesta resposta, com estimated ou not_applicable.' + LineEnding +
+      '- Em survey_updates anote o que ficou sabido. state answered exige quote: um trecho copiado, palavra por palavra, de uma fala da pessoa (ou do current_objective). Sem trecho, use estimated.' + LineEnding +
+      '- state estimated é escolha sua: value e basis (por que esse valor). A pessoa vê e corrige. Não invente norma, preço nem medida de coisa que já existe e que só ela pode medir: isso se pergunta.' + LineEnding +
+      '- state not_applicable exige basis com o motivo. Só result, purpose e done_when exigem também quote.' + LineEnding +
+      '- value é curto, uma linha, e já resolvido. Nunca "a definir", "a estimar" ou "não definida": se falta o número, escolha um com estimated. Não crie dois itens para a mesma coisa. new_items só para assunto próprio deste projeto, com group what, how, spec, limits ou check.' + LineEnding +
+      '- done_when: conclua do pedido, se der, citando a fala; tudo o que ela pediu tem de estar pronto.' + LineEnding +
+      '- requirements: tudo o que ela pediu e que se confere vira requisito, um por característica (medida, material, forma, processo, peça a mais), ligado a um item. Não repita os que já existem.' + LineEnding +
+      '- "Modo simulado" quer dizer preparar tudo como se fosse fabricar (modelo, fatiamento, código da máquina) e rodar só no simulador, sem ligar a máquina. É requisito, com o processo e a máquina que ela disser.' + LineEnding +
       '- asking: ids dos itens que a sua message pergunta, no máximo 2. quick_replies: até 3 respostas curtas prováveis, na voz da pessoa.' + LineEnding +
-      '- Texto longo da pessoa: resuma em message o que anotou e pergunte só o que falta. Assunto fora do projeto: responda curto e volte à pergunta.' + LineEnding +
+      '- Texto longo da pessoa: anote tudo e pergunte só o que falta. Assunto fora do projeto: responda curto e volte à pergunta.' + LineEnding +
       '- Se o projeto já tem objetivo e a lista está vazia, preencha pelo que existe e peça para a pessoa conferir.' + LineEnding +
-      '- Com tudo resolvido, não pergunte mais: diga que não tem mais dúvidas e peça para conferir o resumo que o programa mostra.' + LineEnding +
-      '- objective normalmente null: o programa escreve o objetivo pelo levantamento. Em doubts coloque só decisões em aberto que travam o projeto, ou a dúvida técnica que a pessoa disser que tem; normalmente vazio. ' +
-      'Cada uma com até 3 saídas em options: answer curta e effect, o que ela muda.' + LineEnding +
-      '- Se a resposta de uma dúvida depende de um número, pergunte se foi medido ou se é do catálogo.' + LineEnding +
+      '- Com tudo resolvido, não pergunte mais: diga em uma frase que já dá para conferir o resumo que o programa mostra.' + LineEnding +
+      '- objective normalmente null: o programa escreve o objetivo pelo levantamento. Em doubts coloque só decisões em aberto que travam o projeto, ou a dúvida técnica que a pessoa disser que tem; normalmente vazio. Cada uma com até 3 saídas em options: answer curta e effect, o que ela muda.' + LineEnding +
       '- choices: só quando ainda há dúvida sobre a forma, 2 ou 3 formas bem diferentes para a pessoa escolher, com title curto e detail com a diferença que importa. Normalmente []. ' +
       'Não use marca nem produto comercial, e não mande outra rodada com uma ainda em shown.' + LineEnding +
       '- references são as imagens e ideias já mostradas. Você não enxerga as imagens: use só person_said. Nunca tire medida de imagem; pergunte. rejected não serve: não proponha de novo.' + LineEnding +
@@ -170,7 +195,7 @@ begin
       '"survey_updates":[{"item":"purpose","state":"answered","value":"...","quote":"trecho da fala","basis":""}],' +
       '"new_items":[{"id":"flow","group":"spec","caption":"Vazão"}],"requirements":[{"text":"...","check":"como conferir","item":"purpose"}],' +
       '"asking":["users"],"quick_replies":["..."],"choices":[],"objective":null,"doubts":[{"question":"...","options":[{"answer":"...","effect":"..."}]}]}' + LineEnding +
-      'DADOS:' + LineEnding + O.AsJSON;
+      'DADOS:' + LineEnding + PJPromptData(O);
   finally
     O.Free;
   end;
@@ -203,13 +228,22 @@ begin
 end;
 
 function PJAnalystContext(P: TPJProject; const AUserText: string): string;
-var O, N: TJSONObject; I: Integer;
+var O, N: TJSONObject; A, B: TJSONArray; I: Integer;
 begin
   O := TJSONObject.Create;
   try
     O.Add('person', PersonText(P) + #10 + AUserText);
     N := TJSONObject.Create; O.Add('items', N);
-    for I := 0 to P.Survey.Count - 1 do N.Add(LowerCase(P.Survey[I].Id), P.Survey[I].Needed);
+    A := TJSONArray.Create; O.Add('asked', A);
+    B := TJSONArray.Create; O.Add('open', B);
+    O.Add('finish', PJWantsFinish(AUserText));
+    for I := 0 to P.Survey.Count - 1 do
+    begin
+      N.Add(LowerCase(P.Survey[I].Id), P.Survey[I].Needed);
+      { quem respondeu com outra pergunta ainda nao respondeu }
+      if (P.Survey[I].State = assAsking) and (Pos('?', AUserText) = 0) then A.Add(LowerCase(P.Survey[I].Id));
+      if not P.Survey.Resolved(I) then B.Add(LowerCase(P.Survey[I].Id));
+    end;
     Result := O.AsJSON;
   finally
     O.Free;
@@ -250,6 +284,25 @@ var C, Known, X: TJSONObject; D: TJSONData; A: TJSONArray; I: Integer; U: TPJSur
   function OneLine(const T: string): string;
   begin
     Result := Trim(StringReplace(StringReplace(T, #13, ' ', [rfReplaceAll]), #10, ' ', [rfReplaceAll]));
+  end;
+
+  function Has(const AKey, AId: string): Boolean;
+  var K: Integer; L: TJSONData;
+  begin
+    Result := False; L := C.Find(AKey);
+    if L is TJSONArray then for K := 0 to L.Count - 1 do Result := Result or (TJSONArray(L).Strings[K] = AId);
+  end;
+
+  function Solved(const AId: string): Boolean;
+  var K: Integer;
+  begin
+    Result := False;
+    for K := 0 to High(R.Updates) do Result := Result or (R.Updates[K].Item = AId);
+  end;
+
+  function LastSaid: string;
+  begin
+    Result := Copy(OneLine(Copy(Person, LastDelimiter(#10, Person) + 1, MaxInt)), 1, 200);
   end;
 
   procedure Must(const AId: string);
@@ -302,7 +355,21 @@ begin
       begin Text := OneLine(AIPlanString(X, 'text')); Check := OneLine(Opt('check')); Item := LowerCase(AIPlanString(X, 'item')); Must(Item); end;
     end;
     R.Asking := Texts(O, 'asking', 2);
-    for S in R.Asking do Must(S);
+    for S in R.Asking do
+    begin
+      Must(S);
+      if Has('asked', LowerCase(S)) then
+        raise EAIPlanContract.CreateFmt('%s: você acabou de perguntar isto e a pessoa respondeu "%s"; anote a resposta, ou decida você com estimated e basis, e siga para outro assunto', [S, LastSaid]);
+    end;
+    if C.Get('finish', False) then
+    begin
+      if Length(R.Asking) > 0 then raise EAIPlanContract.Create('a pessoa pediu para você decidir o resto: não pergunte mais nada');
+      S := '';
+      A := C.Find('open') as TJSONArray;
+      if A <> nil then
+        for I := 0 to A.Count - 1 do if not Solved(A.Strings[I]) then S := S + ' ' + A.Strings[I];
+      if S <> '' then raise EAIPlanContract.Create('a pessoa pediu para você decidir o resto; falta resolver:' + S);
+    end;
     R.Quick := Texts(O, 'quick_replies', 3);
     SetLength(R.Choices, List('choices', 3));
     if Length(R.Choices) = 1 then raise EAIPlanContract.Create('choices: 2 ou 3 formas, ou nenhuma');
@@ -410,8 +477,26 @@ begin
     if SameText(R.Reqs[I].Item, AItem) then P.Survey.AddRequirement(R.Reqs[I].Text, R.Reqs[I].Check, AItem, Now);
 end;
 
+{ o requisito acompanha a resposta. A frase do pedido inteiro muda a cada fala e
+  nao reescreve requisito nenhum }
+procedure FollowReqs(P: TPJProject; const AItem, AOld, ANew: string);
+begin
+  if (AOld <> '') and (ANew <> '') and (AOld <> ANew) and not SameText(AItem, PJ_RESULT) then P.Survey.ReplaceRequirements(AItem, AOld, ANew, Now);
+end;
+
+{ a resposta veio da pessoa? Entao so muda com o sim dela }
+function PJKeepsAnswer(P: TPJProject; I: Integer): Boolean;
+begin
+  with P.Survey[I] do
+  begin
+    Result := P.Survey.Resolved(I) and (Quote <> '');
+    { a frase do pedido e do analista, ate a pessoa escreve-la ou confirmar }
+    if SameText(Id, PJ_RESULT) then Result := Result and (P.Survey.Confirmed or (Quote = Value));
+  end;
+end;
+
 procedure PJApplyAnalystTurn(P: TPJProject; const AUserText: string; const R: TPJAnalystReply; out APending: TPJSurveyUpdates);
-var I, K, T: Integer; Err, G: string; Wait: Boolean; Ref: TAIReference;
+var I, K, T: Integer; Err, G, Old: string; Wait: Boolean; Ref: TAIReference;
 begin
   APending := nil;
   P.BeginChange('Conversa com o analista');
@@ -425,11 +510,18 @@ begin
       K := P.Survey.IndexOf(R.Updates[I].Item);
       if K < 0 then Continue;
       if P.Survey.Resolved(K) and SameText(P.Survey[K].Value, R.Updates[I].Value) and (R.Updates[I].State <> assNotApplicable) then Continue;
-      { valor sugerido, ou resposta que muda outra: quem decide e a pessoa }
-      Wait := (R.Updates[I].State = assEstimated) or P.Survey.Resolved(K);
+      { mudar o que a pessoa respondeu espera o sim dela. O que o analista
+        escolheu entra marcado como escolha dele, e ela confere no resumo }
+      Wait := PJKeepsAnswer(P, K);
+      Old := P.Survey[K].Value;
       if not Wait then
         with R.Updates[I] do
-          if P.Survey.SetItem(Item, State, Value, Basis, Quote, T, Now, Err) then begin AddReqs(P, R, Item); Continue; end;
+          if P.Survey.SetItem(Item, State, Value, Basis, Quote, T, Now, Err) then
+          begin
+            FollowReqs(P, Item, Old, Value);
+            AddReqs(P, R, Item);
+            Continue;
+          end;
       if Wait then begin SetLength(APending, Length(APending) + 1); APending[High(APending)] := R.Updates[I]; end;
     end;
     { requisito novo de item que ja estava resolvido }
@@ -472,7 +564,7 @@ begin
     Result := P.Survey.SetItem(U.Item, U.State, U.Value, U.Basis, U.Quote, P.Conversation.Count - 1, Now, Err);
     if Result then
     begin
-      if (Old <> '') and (Old <> U.Value) then P.Survey.ReplaceRequirements(U.Item, Old, U.Value, Now);
+      FollowReqs(P, U.Item, Old, U.Value);
       AddReqs(P, R, U.Item);
       PJCheckConflicts(P);
     end;
@@ -493,15 +585,38 @@ begin
   try
     { escrito pela propria pessoa: a resposta e a fala }
     Result := P.Survey.SetItem(AItem, assAnswered, AValue, '', AValue, T, Now, Err);
-    if Result and (Old <> '') and (Old <> Trim(AValue)) then P.Survey.ReplaceRequirements(AItem, Old, Trim(AValue), Now);
+    if Result then FollowReqs(P, AItem, Old, Trim(AValue));
     PJCheckConflicts(P);
   finally
     P.EndChange;
   end;
 end;
 
+{ o que a pessoa especificou e nao virou requisito some das tarefas: aqui vira }
+procedure AnswersToReqs(P: TPJProject);
+var I, K: Integer; Has: Boolean;
+
+  function HasDigit(const S: string): Boolean;
+  var C: Char;
+  begin
+    Result := False;
+    for C in S do Result := Result or (C in ['0'..'9']);
+  end;
+
+begin
+  for I := 0 to P.Survey.Count - 1 do
+  begin
+    if (P.Survey[I].State <> assAnswered) or (P.Survey[I].Group <> 'spec') then Continue;
+    { "simples" ou "sem carga" nao se confere; numero, material e assunto proprio do projeto, sim }
+    if (P.Survey[I].Id <> 'materials') and (P.Survey[I].Caption = '') and not HasDigit(P.Survey[I].Value) then Continue;
+    Has := False;
+    for K := 0 to P.Survey.RequirementCount - 1 do Has := Has or (P.Survey.InForce(K) and SameText(P.Survey.Requirements[K].Item, P.Survey[I].Id));
+    if not Has then P.Survey.AddRequirement(PJTopicText(P.Survey[I]) + ': ' + P.Survey[I].Value, '', P.Survey[I].Id, Now);
+  end;
+end;
+
 function PJConfirmUnderstanding(P: TPJProject; out Err: string): Boolean;
-var R: TPJAnalystReply; I: Integer; S, W: string; L: TStringList;
+var R: TPJAnalystReply; I: Integer; S, W, Whole: string; L: TStringList;
 
   procedure Crit(const T: string);
   var K: string;
@@ -517,37 +632,42 @@ begin
   PJCheckConflicts(P);
   Err := P.ConflictLock;
   if Err <> '' then Exit;
-  R := Default(TPJAnalystReply); R.HasObjective := True;
-  for I := 0 to P.Survey.Count - 1 do
-    with P.Survey[I] do
-    begin
-      if State = assNotApplicable then Continue;
-      { texto do documento da pessoa: sai no idioma em que ela trabalha }
-      S := Value;
-      if State = assEstimated then S := Format(PJT('%s (estimativa: %s)'), [Value, Basis]);
-      S := PJTopicText(P.Survey[I]) + ': ' + S;
-      if Id = 'purpose' then R.ShortText := Value;
-      if Id = 'done_when' then
-      begin
-        L := TStringList.Create;
-        try
-          L.Text := StringReplace(Value, ';', LineEnding, [rfReplaceAll]);
-          for W in L do Crit(W);
-        finally
-          L.Free;
-        end;
-      end
-      else if Group = 'limits' then R.Scope := R.Scope + S + LineEnding
-      else if Id <> 'purpose' then R.LongText := R.LongText + S + LineEnding;
-    end;
-  for I := 0 to P.Survey.RequirementCount - 1 do
-    if P.Survey.InForce(I) then Crit(P.Survey.Requirements[I].Text);
-  { o titulo escrito pela pessoa fica }
-  if (Trim(P.ObjectiveShort) <> '') or (R.ShortText = '') then R.ShortText := P.ObjectiveShort;
-  if R.ShortText = '' then R.ShortText := P.Name;
-  R.LongText := Trim(R.LongText); R.Scope := Trim(R.Scope);
+  R := Default(TPJAnalystReply); R.HasObjective := True; Whole := '';
   P.BeginChange('Confirmar o entendimento');
   try
+    AnswersToReqs(P);
+    for I := 0 to P.Survey.Count - 1 do
+      with P.Survey[I] do
+      begin
+        if State = assNotApplicable then Continue;
+        { texto do documento da pessoa: sai no idioma em que ela trabalha }
+        S := Value;
+        if State = assEstimated then S := Format(PJT('%s (estimativa: %s)'), [Value, Basis]);
+        S := PJTopicText(P.Survey[I]) + ': ' + S;
+        if Id = 'purpose' then R.ShortText := Value;
+        if Id = PJ_RESULT then Whole := Value;
+        if Id = 'done_when' then
+        begin
+          L := TStringList.Create;
+          try
+            L.Text := StringReplace(Value, ';', LineEnding, [rfReplaceAll]);
+            for W in L do Crit(W);
+          finally
+            L.Free;
+          end;
+        end
+        else if Group = 'limits' then R.Scope := R.Scope + S + LineEnding
+        else if Id <> PJ_RESULT then R.LongText := R.LongText + S + LineEnding;
+      end;
+    for I := 0 to P.Survey.RequirementCount - 1 do
+      if P.Survey.InForce(I) then Crit(P.Survey.Requirements[I].Text);
+    { o objetivo e o que vai ser feito, e nao so para que serve }
+    if Whole <> '' then R.ShortText := Whole;
+    { o titulo escrito pela pessoa fica }
+    if (Trim(P.ObjectiveShort) <> '') or (R.ShortText = '') then R.ShortText := P.ObjectiveShort;
+    if R.ShortText = '' then R.ShortText := P.Name;
+    if (Whole <> '') and (R.ShortText <> Whole) then R.LongText := Whole + LineEnding + R.LongText;
+    R.LongText := Trim(R.LongText); R.Scope := Trim(R.Scope);
     Result := P.Survey.Confirm(Now, Err) and PJApplyAnalystObjective(P, R, Err);
   finally
     P.EndChange;

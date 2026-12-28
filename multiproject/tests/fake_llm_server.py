@@ -172,6 +172,12 @@ class H(BaseHTTPRequestHandler):
             pedidos.append(body)
             vez = sum(1 for p in pedidos if p.get("model") == modelo)
         prompt = body["messages"][-1]["content"]
+        # pensa: gasta o limite sem escrever, ate ter espaco; sopensa: nunca escreve
+        limite = body.get("max_completion_tokens") or body.get("max_tokens") or 0
+        if modelo == "sopensa" or (modelo == "pensa" and limite < 10000):
+            return self.envia(200, {"id": "x", "object": "chat.completion", "model": modelo,
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": ""}, "finish_reason": "length"}],
+                "usage": {"completion_tokens": limite}})
         m = re.match(r"erro(\d+)$", modelo)
         if m:
             chave = self.headers.get("Authorization", "")

@@ -4,6 +4,7 @@
  "short": "Construir um motor DC escovado de 12 V para aula",
  "long": "Carcaça impressa, eixo torneado, base em MDF e placa que inverte o sentido.",
  "answers": {
+  "result": "Construir um motor DC escovado de 12 V para aula, com carcaça impressa, eixo torneado, base em MDF e placa que inverte o sentido",
   "purpose": "Mostrar numa aula como um motor DC escovado funciona",
   "users": "Alunos de curso técnico, com o professor ao lado",
   "place": "Mesa da sala de aula, dentro de casa",
@@ -29,6 +30,7 @@
  },
  "requirements": [
   {
+   "item": "speed",
    "text": "3000 rpm, 10% para mais ou para menos, a 12 V sem carga",
    "check": "Tacômetro óptico com 12 V medidos no motor"
   },
@@ -37,18 +39,22 @@
    "check": "Paquímetro em três alturas"
   },
   {
+   "item": "environment",
    "text": "A carcaça não deforma mais de 0,2 mm a 60 °C",
    "check": "Simulação, e paquímetro depois de 20 minutos ligado"
   },
   {
+   "item": "precision",
    "text": "Eixo de 5 mm de diâmetro e 80 mm de comprimento",
    "check": "Micrômetro e paquímetro"
   },
   {
+   "item": "power",
    "text": "Acionamento em 12 V e até 2 A, com inversão pelo sinal DIR",
    "check": "Trocar o sinal e olhar o sentido do eixo"
   },
   {
+   "item": "materials",
    "text": "Base em MDF de 3 mm que prende o motor e a placa e identifica o motor",
    "check": "Puxar com 10 N e ler o texto a 1 metro"
   }

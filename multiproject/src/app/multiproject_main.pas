@@ -68,6 +68,7 @@ type
     FAIItems: array of TMenuItem;
     FLoggedStatus: string;           // o ultimo aviso que foi para o registro
     FCreateAIButton: TSuiteButton;
+    FPhaseDoc: string; FPhase: Integer;   // a ultima etapa mostrada
     PhaseTip: THintWindow;
     FAskAnswer, FAskModel: string;
     FAskTries: Integer;
@@ -3201,6 +3202,13 @@ begin
   if StepBar.Count = 0 then
     for Ph := Low(Ph) to High(Ph) do StepBar.Add('', assFuture);
   if Known.Visible then Known.Rebuild;
+  { voltar de etapa sem dizer por que deixa a pessoa perdida }
+  if (FPhaseDoc = Doc.Id) and (Ord(PJPhase(Doc)) <> FPhase) then
+  begin
+    PJLogEvent('Etapa', 'mudou', Format('%d -> %d, %s', [FPhase + 1, Ord(PJPhase(Doc)) + 1, Doc.DecisionLock]));
+    if (Ord(PJPhase(Doc)) < FPhase) and (Doc.DecisionLock <> '') then SetStatus(Doc.DecisionLock, 2);
+  end;
+  FPhaseDoc := Doc.Id; FPhase := Ord(PJPhase(Doc));
   for Ph := Low(Ph) to High(Ph) do
   begin
     Info := PJPhaseInfo(Doc, Ph);
@@ -3257,6 +3265,11 @@ begin
   Chat.GoToLock;
 end;
 
+function SameWords(const A, B: string): Boolean;
+begin
+  Result := Trim(AdjustLineBreaks(A, tlbsLF)) = Trim(AdjustLineBreaks(B, tlbsLF));
+end;
+
 procedure TMultiProjectForm.ObjectiveApply(Sender: TObject);
 var D: TDateTime; I, N: Integer; Old: TPJCriteria; Err: string;
 begin
@@ -3270,8 +3283,10 @@ begin
   try
     Doc.Name := Trim(OName.Text);
     Doc.ObjectiveShort := Trim(OShort.Text);
-    Doc.ObjectiveLong := OLong.Text;
-    Doc.ObjectiveScope := OScope.Text;
+    { o campo troca so o fim de linha: isso nao e mudar o objetivo, e nao pode
+      derrubar a viabilidade ja aceita }
+    if not SameWords(Doc.ObjectiveLong, OLong.Text) then Doc.ObjectiveLong := OLong.Text;
+    if not SameWords(Doc.ObjectiveScope, OScope.Text) then Doc.ObjectiveScope := OScope.Text;
     N := 0;
     Doc.ObjectiveSuccess := nil;
     for I := 0 to OSuccess.Lines.Count - 1 do

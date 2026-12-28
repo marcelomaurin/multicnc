@@ -836,7 +836,7 @@ end;
 
 { levantamento na conversa: anotar, corrigir, trocar, estimar e confirmar }
 procedure TestSurveyUI;
-var A: TSurveyAnswer; I: Integer; U: string; Key: Word;
+var A: TSurveyAnswer; I: Integer; U, S: string; Key: Word;
 
   procedure Say(const AText, AJson: string);
   begin
@@ -867,10 +867,10 @@ begin
       '{"item":"sizes","state":"answered","value":"200 mm","quote":"200 mm de alcance"}],"requirements":[{"text":"Alcança 200 mm","item":"sizes"}],"asking":["users"],"quick_replies":["Só eu"]');
     Check(Pos('200 mm', ItemText('an-sizes')) > 0, 'a linha anotada aparece: ' + ItemText('an-sizes'));
     Check((F.Chat.QuickCaption(0) = 'Só eu') and (F.Chat.QuickCaption(1) = 'Não sei'), 'respostas prontas e a saida');
-    Check(F.Known.Visible and not F.Pages.Visible and (F.Known.CountText = '2 de 22') and not F.Known.SeeButton.Enabled, 'painel do que ja sabemos: ' + F.Known.CountText);
-    Check(Pos('Faltam 20', F.Known.HelpText) = 1, 'diz quantos faltam: ' + F.Known.HelpText);
-    Check((F.Known.List.RowCount = 27) and (F.Known.List.RowText(1) = 'Para que serve' + LineEnding + 'Pegar tampinhas') and
-      (F.Known.List.RowText(2) = 'Quem usa' + LineEnding + 'Perguntando agora') and F.Known.List.Lit('purpose'), 'linhas, a pergunta da vez e o recem-anotado aceso');
+    Check(F.Known.Visible and not F.Pages.Visible and (F.Known.CountText = '2 de 23') and not F.Known.SeeButton.Enabled, 'painel do que ja sabemos: ' + F.Known.CountText);
+    Check(Pos('Faltam 21', F.Known.HelpText) = 1, 'diz quantos faltam: ' + F.Known.HelpText);
+    Check((F.Known.List.RowCount = 28) and (F.Known.List.RowText(2) = 'Para que serve' + LineEnding + 'Pegar tampinhas') and
+      (F.Known.List.RowText(3) = 'Quem usa' + LineEnding + 'Perguntando agora') and F.Known.List.Lit('purpose'), 'linhas, a pergunta da vez e o recem-anotado aceso');
     Shot('40_anotado');
     { pelo teclado: assunto respondido abre a resposta, com a origem }
     Key := VK_F6; F.Chat.Input.SetFocus; F.OnKeyDown(F, Key, []);
@@ -905,24 +905,26 @@ begin
     Say('Não sei', '"message":"Quer ajuda com o peso?","asking":["load"]');
     Check((F.Chat.QuickCaption(0) = 'Me ajude a medir') and (F.Chat.QuickCaption(2) = 'Volto nisso depois'), 'tres saidas para quem nao sabe');
     Say('Sugira um valor', '"message":"Sugiro 3 g.","survey_updates":[{"item":"load","state":"estimated","value":"3 g","basis":"tampinha comum"}]');
-    Check((Value('load') = '') and (Pos('Valor sugerido', ItemText('espera-load')) = 1), 'sugestao espera');
-    Press('espera-load', 0);
-    Check(F.Doc.Survey[F.Doc.Survey.IndexOf('load')].State = assEstimated, 'estimativa aceita');
+    Check((F.Doc.Survey[F.Doc.Survey.IndexOf('load')].State = assEstimated) and (Pos('Escolhi:', ItemText('an-load')) > 0) and (F.Chat.View.IndexOfId('espera-load') < 0), 'escolha do analista aparece como dele, sem outro clique: ' + ItemText('an-load'));
+    Say('Sim', '"message":"Qual a cor?","asking":["looks"]');
+    Check(F.Chat.QuickCaption(1) = 'Decida o resto por mim', 'da para encerrar as perguntas: ' + F.Chat.QuickCaption(1));
+    Check(F.Chat.View.AtEnd, 'os botoes nao tapam a pergunta'); Shot('45_encerrar');
     U := '';
     for I := 0 to F.Doc.Survey.Count - 1 do
       if not F.Doc.Survey.Resolved(I) then
       begin
         if U <> '' then U := U + ',';
-        U := U + '{"item":"' + F.Doc.Survey[I].Id + '","state":"answered","value":"já resolvido","quote":"o resto está resolvido"}';
+        if F.Doc.Survey[I].Id = 'result' then S := 'Braço que pega tampinhas a 300 mm' else S := 'já resolvido';
+        U := U + '{"item":"' + F.Doc.Survey[I].Id + '","state":"answered","value":"' + S + '","quote":"o resto está resolvido"}';
       end;
     Say('O resto está resolvido', '"message":"Não tenho mais dúvidas.","survey_updates":[' + U + ']');
-    Check((Pos('Confira se entendi', ItemText('entendimento')) > 0) and (Pos('estimativa: tampinha', ItemText('entendimento')) > 0), 'o resumo mostra tudo e destaca a estimativa');
+    Check((Pos('Confira se entendi', ItemText('entendimento')) > 0) and (Pos('estimativa: tampinha', ItemText('entendimento')) > Pos('Escolhi por você', ItemText('entendimento'))) and (Pos('**Braço que pega', ItemText('entendimento')) > 0), 'o resumo mostra tudo e destaca a estimativa');
     Check(F.Doc.SurveyLock <> '', 'ainda parado ate a pessoa confirmar');
-    Shot('43_entendimento');
-    Check(F.Known.SeeButton.Enabled and (F.Known.CountText = '22 de 22'), 'ver o entendimento acende');
+    F.Chat.GoToLock; Pump; Shot('43_entendimento');
+    Check(F.Known.SeeButton.Enabled and (F.Known.CountText = '23 de 23'), 'ver o entendimento acende');
     F.Known.SeeButton.Click; Pump;
     Press('entendimento', 0);
-    Check(F.Doc.Survey.Confirmed and (F.Doc.ObjectiveShort = 'Pegar tampinhas') and (F.OShort.Text = 'Pegar tampinhas'), 'esta certo fecha e escreve o objetivo');
+    Check(F.Doc.Survey.Confirmed and (F.Doc.ObjectiveShort = 'Braço que pega tampinhas a 300 mm') and (F.OShort.Text = F.Doc.ObjectiveShort), 'esta certo fecha e escreve o objetivo');
     Check((F.Chat.View.IndexOfId('fechado') > 0) and (Pos('viabilidade', ItemText('avaliar')) > 0), 'diz o proximo passo: ' + ItemText('avaliar'));
     F.Chat.EditItem('sizes'); F.Chat.Input.Text := '310 mm'; F.Chat.SendButton.Click; Pump;
     Check(not F.Doc.Survey.Confirmed and (F.Chat.View.IndexOfId('entendimento') > 0), 'mudar depois reabre e pede para conferir');

@@ -20,7 +20,7 @@ uses
   aibackgroundask, aiunifiedllm, aillmproviders, aillmmodelcatalog, multisuite_controls, multisuite_icons, multiproject_dpi, multiproject_lang, multiproject_log;
 
 type
-  TPJAskFault = (afNone, afNoConfig, afNetwork, afKey, afLimit, afTimeout, afContract, afAccount, afOther);
+  TPJAskFault = (afNone, afNoConfig, afNetwork, afKey, afLimit, afTimeout, afContract, afAccount, afCut, afOther);
 
   { conferencia pura: so usa o texto e a copia do projeto em AContext }
   TPJAskCheck = function(const AText, AContext: string; out Reason: string): Boolean;
@@ -136,6 +136,8 @@ function PJProviderText(AKind: TAILLMProviderKind): string;
 function PJModelText(const ASpec: TPJAskSpec): string;
 { causa provavel pelo texto do erro do provedor }
 function PJClassifyAsk(const AError: string): TPJAskFault;
+{ resposta comprida (lista e fichas): mais espaco e mais tempo }
+procedure PJLongAnswer(var ASpec: TPJAskSpec);
 function PJAskFaultText(AFault: TPJAskFault; const APlace: string; ASeconds: Integer): string;
 function PJWaitText(AMs: Int64; const ABase: string; ARetrying: Boolean): string;
 
@@ -179,7 +181,7 @@ begin
     begin AWhy := PJT('IA não configurada'); Exit; end;
     ASpec.Provider := LLM.ProviderKind; ASpec.Endpoint := LLM.Endpoint; ASpec.Model := LLM.Model;
     ASpec.Token := LLM.Token; ASpec.Timeout := LLM.Timeout; ASpec.MaxTries := 3;
-    ASpec.MaxTokens := 3000; ASpec.Temperature := 0.2;
+    ASpec.MaxTokens := 6000; ASpec.Temperature := 0.2;
     Result := True;
   finally
     LLM.Free;
@@ -220,6 +222,26 @@ end;
 
 { ---------------- causas e textos ---------------- }
 
+const
+  MAX_TOKENS = 32000;
+  LONG_TIME = 240000;
+
+procedure PJLongAnswer(var ASpec: TPJAskSpec);
+begin
+  ASpec.MaxTokens := MAX_TOKENS div 2;
+  { ate 1000 o provedor le em segundos }
+  if (ASpec.Timeout >= 1000) and (ASpec.Timeout < LONG_TIME) then ASpec.Timeout := LONG_TIME
+  else if (ASpec.Timeout > 0) and (ASpec.Timeout < LONG_TIME div 1000) then ASpec.Timeout := LONG_TIME div 1000;
+end;
+
+{ modelo que pensa antes de responder pode gastar o limite todo pensando }
+function CutShort(const AError: string): Boolean;
+var S: string;
+begin
+  S := StringReplace(StringReplace(LowerCase(AError), ' ', '', [rfReplaceAll]), #10, '', [rfReplaceAll]);
+  Result := (Pos('"finish_reason":"length"', S) > 0) or (Pos('"stop_reason":"max_tokens"', S) > 0) or (Pos('"finishreason":"max_tokens"', S) > 0);
+end;
+
 function PJClassifyAsk(const AError: string): TPJAskFault;
 var S: string; Code: Integer;
 
@@ -231,6 +253,7 @@ var S: string; Code: Integer;
   end;
 
 begin
+  if CutShort(AError) then Exit(afCut);
   S := LowerCase(AError);
   { recusas dos provedores de conta: o programa oficial falta, esta sem conta ou com chave }
   if Has(['codex nao encontrado', '(agy) nao encontrado', 'nenhuma conta do chatgpt', 'chave de api, que cobra']) then Exit(afAccount);
@@ -263,6 +286,7 @@ begin
     afLimit: Result := PJT('A IA pediu para esperar um pouco.');
     afTimeout: Result := Format(PJT('A IA não respondeu em %d segundos.'), [ASeconds]);
     afAccount: Result := PJT('A conta da IA não está pronta para uso.');
+    afCut: Result := PJT('A IA gastou o limite pensando e não chegou a escrever.');
     afContract: Result := PJT('A IA respondeu, mas não de um jeito que eu consiga usar.');
     else Result := PJT('A IA devolveu um erro.');
   end;
@@ -395,6 +419,14 @@ begin
         { a RTL diz so "erro de leitura" quando o tempo acaba }
         if (F = afNetwork) and (Spec.Timeout > 0) and (GetTickCount64 - T >= Spec.Timeout - 50) then F := afTimeout;
         PJLog('AI', Format('ERRO_LLM (tentativa %d, %d s, fault=%d): %s', [ATries, Seconds, Ord(F), LLM.LastError]));
+        if (F = afCut) and (ATries < Spec.MaxTries) and (LLM.MaxTokens < MAX_TOKENS) then
+        begin
+          LLM.MaxTokens := Min(MAX_TOKENS, LLM.MaxTokens * 2);
+          if LLM.Timeout > 0 then LLM.Timeout := LLM.Timeout * 2;
+          PJLog('AI', Format('de novo, com limite de %d', [LLM.MaxTokens]));
+          Report(PJ_ASK_RETRY);
+          Continue;
+        end;
         Exit(Fail(F, LLM.LastError, AReason));
       end;
       AAnswer := LLM.LastResult;

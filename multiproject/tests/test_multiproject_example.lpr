@@ -39,7 +39,7 @@ begin
       Check((S <> '') and P.Survey.SetItem(P.Survey[I].Id, assAnswered, S, '', S, -1, Now, Err), P.Survey[I].Id);
     end;
     A := J.Arrays['requirements'];
-    for I := 0 to A.Count - 1 do P.Survey.AddRequirement(A.Objects[I].Get('text', ''), A.Objects[I].Get('check', ''), 'sizes', Now);
+    for I := 0 to A.Count - 1 do P.Survey.AddRequirement(A.Objects[I].Get('text', ''), A.Objects[I].Get('check', ''), A.Objects[I].Get('item', 'sizes'), Now);
     Check(PJConfirmUnderstanding(P, Err), Err);
     Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'Motores deste tipo e tamanho são comuns em kits de aula.'; Op.AssessedBy := 'Exemplo'; Op.AcceptedBy := P.Author;
     P.AddFeasibility(Op, Err); Check(P.FeasibilityLock = '', P.FeasibilityLock);

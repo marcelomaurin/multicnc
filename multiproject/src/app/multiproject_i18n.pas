@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1958] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1968] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -19983,19 +19983,6 @@ const
       'اختيار المحلل'
     )),
     (S: (
-      'Não se aplica: %s',
-      'Does not apply: %s',
-      'No se aplica: %s',
-      'Non si applica: %s',
-      'Ne s''applique pas : %s',
-      'Trifft nicht zu: %s',
-      'Неприменимо: %s',
-      '不适用：%s',
-      'लागू नहीं: %s',
-      '該当なし: %s',
-      'لا ينطبق: %s'
-    )),
-    (S: (
       'Medida',
       'Measurement',
       'Medida o valor',
@@ -25480,6 +25467,149 @@ const
       'लॉग नहीं खुल सका: %s',
       'ログを開けませんでした: %s',
       'تعذر فتح السجل: %s'
+    )),
+    (S: (
+      'O que vai ser feito',
+      'What will be made',
+      'Qué se va a hacer',
+      'Cosa verrà fatto',
+      'Ce qui sera fait',
+      'Was gemacht wird',
+      'Что будет сделано',
+      '要做什么',
+      'क्या बनाया जाएगा',
+      '何を作るか',
+      'ما الذي سيُصنع'
+    )),
+    (S: (
+      'Decida o resto por mim',
+      'Decide the rest for me',
+      'Decide el resto por mí',
+      'Decidi il resto per me',
+      'Décidez du reste pour moi',
+      'Entscheide den Rest für mich',
+      'Решите остальное за меня',
+      '其余由你决定',
+      'बाकी मेरे लिए तय करें',
+      '残りはお任せします',
+      'قرر الباقي نيابة عني'
+    )),
+    (S: (
+      'A IA gastou o limite pensando e não chegou a escrever.',
+      'The AI used up its limit thinking and never got to write.',
+      'La IA gastó el límite pensando y no llegó a escribir.',
+      'L''IA ha esaurito il limite pensando e non ha scritto nulla.',
+      'L''IA a épuisé sa limite en réfléchissant et n''a rien écrit.',
+      'Die KI hat ihr Limit beim Nachdenken verbraucht und nichts geschrieben.',
+      'ИИ истратил лимит на размышления и ничего не написал.',
+      'AI 把额度都用在思考上，没有写出内容。',
+      'एआई ने सीमा सोचने में ही खर्च कर दी और कुछ नहीं लिखा।',
+      'AIが考えるだけで上限を使い切り、何も書けませんでした。',
+      'استهلك الذكاء الاصطناعي الحد في التفكير ولم يكتب شيئًا.'
+    )),
+    (S: (
+      'Aceitar e escrever as fichas',
+      'Accept and write the sheets',
+      'Aceptar y escribir las fichas',
+      'Accetta e scrivi le schede',
+      'Accepter et rédiger les fiches',
+      'Annehmen und Blätter schreiben',
+      'Принять и написать карточки',
+      '接受并编写任务单',
+      'स्वीकारें और पत्रक लिखें',
+      '承認してシートを書く',
+      'قبول وكتابة البطاقات'
+    )),
+    (S: (
+      'A ficha diz tudo o que quem vai fazer precisa saber. Vão para %s os dados registrados no projeto; nenhum arquivo é envia' + 'do.',
+      'The sheet says everything the person doing the work needs to know. The data recorded in the project goes to %s; no file ' + 'is sent.',
+      'La ficha dice todo lo que necesita saber quien hará el trabajo. Los datos registrados en el proyecto van a %s; no se env' + 'ía ningún archivo.',
+      'La scheda dice tutto ciò che serve a chi eseguirà il lavoro. I dati registrati nel progetto vanno a %s; nessun file vien' + 'e inviato.',
+      'La fiche dit tout ce que l''exécutant doit savoir. Les données du projet vont à %s ; aucun fichier n''est envoyé.',
+      'Das Blatt sagt alles, was der Ausführende wissen muss. Die Projektdaten gehen an %s; keine Datei wird gesendet.',
+      'В карточке есть всё, что нужно исполнителю. Данные проекта отправляются в %s; файлы не отправляются.',
+      '任务单包含执行者需要知道的一切。项目中记录的数据会发送到 %s；不发送任何文件。',
+      'पत्रक में काम करने वाले के लिए ज़रूरी सब कुछ होता है। प्रोजेक्ट में दर्ज डेटा %s को जाता है; कोई फ़ाइल नहीं भेजी जाती।',
+      'シートには作業者に必要なことがすべて書かれます。プロジェクトの記録データは %s に送られます。ファイルは送信されません。',
+      'تقول البطاقة كل ما يحتاج المنفذ إلى معرفته. تُرسل بيانات المشروع المسجلة إلى %s؛ ولا يُرسل أي ملف.'
+    )),
+    (S: (
+      'Não consegui terminar estas. Posso tentar de novo:',
+      'I could not finish these. I can try again:',
+      'No pude terminar estas. Puedo intentarlo de nuevo:',
+      'Non sono riuscito a finire queste. Posso riprovare:',
+      'Je n''ai pas pu terminer celles-ci. Je peux réessayer :',
+      'Diese konnte ich nicht fertigstellen. Ich kann es erneut versuchen:',
+      'Эти закончить не удалось. Могу попробовать снова:',
+      '这些未能完成。我可以再试一次：',
+      'ये पूरे नहीं हो सके। मैं फिर कोशिश कर सकता हूँ:',
+      'これらは完了できませんでした。もう一度試せます：',
+      'لم أتمكن من إنهاء هذه. يمكنني المحاولة مرة أخرى:'
+    )),
+    (S: (
+      'Aceitar e escrever a documentação',
+      'Accept and write the documentation',
+      'Aceptar y escribir la documentación',
+      'Accetta e scrivi la documentazione',
+      'Accepter et rédiger la documentation',
+      'Annehmen und Dokumentation schreiben',
+      'Принять и написать документацию',
+      '接受并编写文档',
+      'स्वीकारें और दस्तावेज़ लिखें',
+      '承認して文書を書く',
+      'قبول وكتابة الوثائق'
+    )),
+    (S: (
+      'Etapa %d de 5: %s',
+      'Step %d of 5: %s',
+      'Paso %d de 5: %s',
+      'Fase %d di 5: %s',
+      'Étape %d sur 5 : %s',
+      'Schritt %d von 5: %s',
+      'Этап %d из 5: %s',
+      '第 %d 步，共 5 步：%s',
+      'चरण %d / 5: %s',
+      'ステップ %d / 5：%s',
+      'المرحلة %d من 5: %s'
+    )),
+    (S: (
+      'Escolhi por você, mude o que quiser',
+      'I chose these for you, change anything you like',
+      'Elegí por ti, cambia lo que quieras',
+      'Ho scelto io per te, cambia ciò che vuoi',
+      'J''ai choisi pour vous, changez ce que vous voulez',
+      'Für dich gewählt, ändere, was du willst',
+      'Выбрано за вас, меняйте что угодно',
+      '已替你选择，可随意更改',
+      'आपके लिए चुना, जो चाहें बदलें',
+      'こちらで選びました。自由に変更できます',
+      'اخترت لك هذه، غيّر ما تشاء'
+    )),
+    (S: (
+      'Escolhi:',
+      'I chose:',
+      'Elegí:',
+      'Ho scelto:',
+      'J''ai choisi :',
+      'Gewählt:',
+      'Выбрано:',
+      '已选择：',
+      'चुना:',
+      '選択：',
+      'اخترت:'
+    )),
+    (S: (
+      'Não se aplica: %s',
+      'Does not apply: %s',
+      'No se aplica: %s',
+      'Non si applica: %s',
+      'Ne s''applique pas : %s',
+      'Trifft nicht zu: %s',
+      'Неприменимо: %s',
+      '不适用：%s',
+      'लागू नहीं: %s',
+      '該当なし: %s',
+      'لا ينطبق: %s'
     ))
   );
 

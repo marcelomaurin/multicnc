@@ -597,7 +597,7 @@ begin
   if (AWish = '') and Assigned(OnConsent) then
     if not OnConsent(PJT('Montar a lista de tarefas'), Format(PJT('O que está registrado no projeto (documentação, requisitos, respostas e tarefas) vai para %s, para ela propor a lista e depois escrever as fichas. Nenhum arquivo é enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)])) then Exit;
   FRunning := True; FWork := swList; FNow := ''; FWish := AWish;
-  Spec.MaxTokens := 8000; Spec.Temperature := 0.2;
+  PJLongAnswer(Spec); Spec.Temperature := 0.2;
   Spec.System := 'Você planeja projetos de engenharia. Gere somente o contrato JSON solicitado.';
   Spec.Prompt := PJTaskListPrompt(FDoc, AWish); Spec.Context := PJSheetContext(FDoc, ''); Spec.Check := @PJCheckTaskList;
   FAsker.OnCancelled := @Cancelled;
@@ -678,13 +678,13 @@ begin
   Spec.Context := FContext;
   if Step = ssRead then
   begin
-    Spec.Temperature := 0.1; Spec.MaxTokens := 3000;
+    Spec.Temperature := 0.1; Spec.MaxTokens := 6000;
     Spec.System := 'Você executa tarefas técnicas e lê a ficha com desconfiança. Gere somente o contrato JSON solicitado.';
     Spec.Prompt := PJReviewPrompt(FDoc, T); Spec.Check := @PJCheckReview;
   end
   else
   begin
-    Spec.Temperature := 0.2; Spec.MaxTokens := 8000;
+    Spec.Temperature := 0.2; PJLongAnswer(Spec);
     Spec.System := 'Você escreve fichas técnicas completas e exatas. Gere somente o contrato JSON solicitado.';
     Spec.Prompt := PJSheetPrompt(FDoc, T, FWish); Spec.Check := @PJCheckSheet;
   end;
@@ -731,7 +731,7 @@ begin
     end;
     if Good then begin FBad := 0; Next; Exit; end;
   end
-  else if Side.Ask.Fault <> afContract then begin Stop; Changed; Say(Side.Ask.Text); Exit; end;
+  else if not (Side.Ask.Fault in [afContract, afCut]) then begin Stop; Changed; Say(Side.Ask.Text); Exit; end;
   { recusada: as outras seguem; duas seguidas, a IA nao esta dando conta }
   FFailed.Add(FNow); FWish := ''; Inc(FBad);
   if FBad < WEAK then begin Next; Exit; end;
@@ -918,7 +918,13 @@ begin
     if Length(L) > 12 then M.Text := M.Text + LineEnding + Format(PJT('E mais %d.'), [Length(L) - 12]);
     M.Text := Trim(M.Text);
     M.Detail := PJT('Todo requisito tem tarefa. Peça para juntar, dividir ou tirar antes de aceitar.');
-    Put(PJT('Aceitar a lista')); Put(PJT('Ver a lista')); if AI then Put(PJT('Mudar a lista…'));
+    if AI then
+    begin
+      Put(PJT('Aceitar e escrever as fichas'));
+      M.Detail := M.Detail + LineEnding + Format(PJT('A ficha diz tudo o que quem vai fazer precisa saber. Vão para %s os dados registrados no projeto; nenhum arquivo é enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
+    end
+    else Put(PJT('Aceitar a lista'));
+    Put(PJT('Ver a lista')); if AI then Put(PJT('Mudar a lista…'));
     Exit(True);
   end;
   PJSheetCount(FDoc, K, R, D);
@@ -946,6 +952,10 @@ begin
       M.Text := PJT('Cada ficha diz tudo o que quem vai fazer precisa saber: medidas, passos, riscos e como conferir. Escrevo uma por vez e releio cada uma.');
     end
     else M.Title := Format(PJT('Fichas prontas: %d de %d.'), [R, K]);
+    { diz qual ficou para tras, em vez de so um erro }
+    S := '';
+    for Id in PJSheetOrder(FDoc) do if FFailed.IndexOf(Id) >= 0 then S := S + LineEnding + '• ' + Id + ' ' + FDoc.FindTask(Id).Name;
+    if S <> '' then begin M.Accent := clSuiteWarning; M.Text := PJT('Não consegui terminar estas. Posso tentar de novo:') + S; end;
     if AI then
     begin
       M.Detail := Format(PJT('São de %d a %d pedidos à IA. O que está registrado no projeto vai para %s; nenhum arquivo é enviado.'), [N * 2 + U, (N + U) * 6, PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
@@ -1001,6 +1011,7 @@ begin
   if ACaption = PJT('Pausar') then Pause
   else if (ACaption = PJT('Ver a lista')) or (ACaption = PJT('Ver as fichas')) then Open('')
   else if ACaption = PJT('Aceitar a lista') then AcceptList
+  else if ACaption = PJT('Aceitar e escrever as fichas') then begin AcceptList; if PJListWaiting(FDoc) = nil then Write; end
   else if ACaption = PJT('Mudar a lista…') then begin FAskKind := akListWish; AskText(PJT('O que muda na lista? Exemplo: junte as duas tampas.'), ''); end
   else if (ACaption = PJT('Escrever as fichas')) or (ACaption = PJT('Continuar as fichas')) or (ACaption = PJT('Reler com a IA')) then Write
   else if ACaption = PJT('Liberar todas as prontas') then ReleaseReady

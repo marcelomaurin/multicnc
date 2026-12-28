@@ -132,6 +132,10 @@ var L: TPJStrings; Why, C, Facts_: string; N: Integer;
 begin
   Facts_ := 'RQ-01 | Alcance de 200 mm | até 1.500 reais | 0,5 kg | D-0002 | três vezes | 10 ciclos';
   Good('O RQ-01 pede 200 mm.', 'o que existe');
+  C := Facts_; Facts_ := 'Parecido | não se aplica (A pessoa não tem) | 1' + LineEnding + 'Medidas | Cubo com 40 mm de lado';
+  Good('O cubo tem 40 mm de lado.', 'medida depois de um "não se aplica"');
+  Bad('O cubo tem 40 cm de lado.', 'outra unidade ali tambem');
+  Facts_ := C;
   Good('Custa até 1500 reais e pesa 0,5 kg; são 10 ciclos, três vezes.', 'milhar e decimal');
   Good('O braço (D-0002) termina a frase com 200.', 'ponto final nao e decimal');
   Bad('O alcance é de 250 mm.', 'numero inventado');

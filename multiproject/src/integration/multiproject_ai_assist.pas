@@ -61,6 +61,10 @@ function PJApplyDurationUpdates(P: TPJProject; const A: TPJAdvice; out Applied: 
 function PJAdviceText(P: TPJProject; const A: TPJAdvice): string;
 function PJLocalAdviceText(P: TPJProject; Sched: TPJSchedule): string;
 function PJExtractJSON(const Text: string): string;
+{ os dados do pedido, para juntar as regras. Somar AsJSON (UTF8String) direto a
+  um texto escrito no codigo faz o compilador do Windows ler o texto como cp1252
+  e a IA recebe "VocÃª" no lugar de "Você" }
+function PJPromptData(D: TJSONData): string;
 function PJAIRepairPrompt(const OriginalPrompt, Previous, Reason: string): string;
 
 implementation
@@ -272,6 +276,11 @@ begin
     end;
   end;
   Result := Copy(Result, Start, MaxInt);
+end;
+
+function PJPromptData(D: TJSONData): string;
+begin
+  Result := D.AsJSON;
 end;
 
 function PJAIRepairPrompt(const OriginalPrompt, Previous, Reason: string): string;

@@ -6,7 +6,7 @@ function PJAIPlanPrompt(P: TPJProject): string;
 function PJImportAIPlan(P: TPJProject; const Text, ProviderModel: string; out Reason: string): Integer;
 implementation
 uses Classes, SysUtils, fpjson, aiplancontract, aitaskgraph, aiprojectduration,
-  multiproject_types, multiproject_json, multiproject_rules, multiproject_ai_resources, aijsonutils;
+  multiproject_types, multiproject_json, multiproject_rules, multiproject_ai_resources, multiproject_ai_assist, aijsonutils;
 { All document references emitted by the model must resolve against the existing
   catalogue. Paths and contents are never sent to the model. }
 function DocumentCatalog(P: TPJProject; Values: TJSONArray): TJSONArray;
@@ -97,7 +97,7 @@ begin
       '"tasks":[{"ref":"a1","parent_ref":"","name":"nome","short":"resumo","long":"descrição","kind":"part",'+
       '"process":"print3d","duration":"8h","tech_spec":{"items":[{"key":"material","value":"PETG","unit":""}],"text":""},'+
       '"func_spec":["critério"]}],"links":[],"notes":"premissas"}.'+
-      LineEnding+O.AsJSON;
+      LineEnding + PJPromptData(O);
   finally O.Free; end;
 end;
 function PJImportAIPlan(P: TPJProject; const Text, ProviderModel: string; out Reason: string): Integer;

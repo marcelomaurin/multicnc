@@ -205,6 +205,19 @@ No MultiProject, os comandos da barra lateral Novo/Abrir trabalham com .mproj lo
 
 **Limites e segurança:** a integração publicada salva o **JSON completo** do projeto no campo JSONB; as tabelas relacionais de tarefas, dependências e recursos ainda não são alimentadas nem consultadas pelo desktop. Falta integrar buscas e indicadores nessas tabelas, implementar autenticação/autorizações por usuário, API HTTPS para uso em nuvem e interface web. A conexão direta PostgreSQL deve ficar restrita a ambiente local ou rede privada confiável; não exponha a porta PostgreSQL à internet. O instalador precisa disponibilizar o cliente `libpq` compatível com cada plataforma. Sem compilação ou teste com PostgreSQL real nesta revisão.
 
+## Conversa do modo assistido (28/12/2026)
+
+Regras depois do primeiro teste real. O usuário gosta das perguntas; o que incomodou foi a pergunta irrelevante, a repetida e o pedido que não chegava às tarefas.
+
+- O assunto `result` ("O que vai ser feito") guarda o pedido inteiro numa frase e é refeito a cada fala. É ele que vira o objetivo, e não a finalidade. Projeto já confirmado antes disso não ganha o assunto e continua confirmado.
+- Só `result`, `purpose` e `done_when` exigem a fala da pessoa para não se aplicar. O resto o analista resolve sozinho, com o motivo.
+- Assunto perguntado e respondido não é perguntado de novo em seguida: a conferência recusa. "Decida o resto por mim" encerra as perguntas, e a resposta tem de resolver tudo.
+- O que o analista escolhe entra na hora como estimativa, sem um clique para cada valor, e aparece separado no resumo. O que a pessoa respondeu só muda com o sim dela.
+- O que ela especificou (número, material, assunto próprio) e não virou requisito vira ao confirmar. Se ela pediu impressão 3D, a lista de tarefas sem peça `print3d` é recusada.
+- Do resumo às fichas: "Está certo", "Aceitar e escrever a documentação", ler e confirmar, "Não precisa" (aprovação), "Aceitar e escrever as fichas". Cada cartão diz a etapa.
+- Resposta vazia porque o modelo gastou o limite pensando: o pedido se repete com o dobro do limite e do tempo, até 32000. Se ainda assim faltar uma ficha, as outras seguem e a conversa diz qual ficou.
+- Prompt: junte os dados com `PJPromptData(O)`, nunca `'texto' + O.AsJSON`. No Windows a segunda forma manda os acentos quebrados para a IA.
+
 ## Registro de erros
 
 O MultiProject grava o que acontece em `Documentos\logproj.log`, e **Projetos, Abrir o registro de erros** abre o arquivo.

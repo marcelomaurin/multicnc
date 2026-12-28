@@ -102,7 +102,7 @@ end;
 procedure FillSurvey(P: TPJProject);
 var Why: string; I: Integer;
 begin
-  Check((P.Decisions.OpenCount > 0) or (Pos('falta saber "Para que serve"', P.DecisionLock) > 0), 'sem levantamento o assistido fica parado: ' + P.DecisionLock);
+  Check((P.Decisions.OpenCount > 0) or (Pos('falta saber "O que vai ser feito"', P.DecisionLock) > 0), 'sem levantamento o assistido fica parado: ' + P.DecisionLock);
   for I := 0 to P.Survey.Count - 1 do P.Survey.SetItem(P.Survey[I].Id, assAnswered, 'x', '', 'x', -1, Now, Why);
   Check((P.Decisions.OpenCount > 0) or (Pos('confirmar o entendimento', P.DecisionLock) > 0), 'respondido nao basta: falta a pessoa confirmar');
   Check(P.Survey.Confirm(Now, Why) and (P.SurveyLock = ''), 'entendimento confirmado');
@@ -184,9 +184,9 @@ begin
   try
     Check(Pos('"survey"', ProjectToJSONText(P)) = 0, 'projeto manual continua com o arquivo de sempre');
     P.Mode := pmAssisted;
-    Check((P.Survey.Count = 22) and (P.Survey.FirstOpen = 0), 'os assuntos de sempre');
+    Check((P.Survey.Count = 23) and (P.Survey.FirstOpen = 0), 'os assuntos de sempre');
     { cinco caminhos param, com o nome do item }
-    A := 'Para que serve';
+    A := 'O que vai ser feito';
     Check(Pos(A, P.DecisionLock) > 0, 'o bloqueio diz o que falta: ' + P.DecisionLock);
     Check((PJGenerateSuggestions(P, Why, FN) < 0) and (Pos(A, Why) > 0), 'regras paradas: ' + Why);
     P.AddTask('', tkGeneral, 'Peca', '');
@@ -219,26 +219,28 @@ begin
       (P.Survey[P.Survey.IndexOf('reach')].Value = '200 mm'), 'troca de resposta espera');
     Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('reach')].Value = '300 mm'), 'troca aceita');
     Check((P.Survey.Requirements[0].State = arqReplaced) and (P.Survey.Requirements[1].Text = 'Alcança 300 mm'), 'o requisito acompanha');
-    { estimativa so vale com o aceite }
-    Check(Turn('Não sei o peso', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 1) and
-      not P.Survey.Resolved(P.Survey.IndexOf('load')), 'valor sugerido espera o aceite');
-    Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('load')].State = assEstimated), 'estimativa aceita');
+    { escolha do analista: entra marcada como dele, sem um clique para cada uma }
+    Check(Turn('Não sei o peso', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 0) and
+      (P.Survey[P.Survey.IndexOf('load')].State = assEstimated), 'escolha do analista fica marcada como dele');
+    Check(Turn('Pesa 5 g', Up('load', 'answered', '5 g', 'Pesa 5 g', ''), '', '', '') and (Length(W) = 0) and (P.Survey[P.Survey.IndexOf('load')].Value = '5 g'), 'a pessoa corrige a escolha dele sem outro clique');
+    Check(Turn('Tanto faz', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 1) and (P.Survey[P.Survey.IndexOf('load')].Value = '5 g'), 'escolha dele nao passa por cima da pessoa');
+    P.Undo; P.Undo;
     { corrigir: item e requisito num desfazer }
     Before := ProjectToJSONText(P);
     Check(PJCorrectItem(P, 'reach', '250 mm', Why) and (P.Survey.Requirements[2].Text = 'Alcança 250 mm'), 'corrigir');
     P.Undo; Check(ProjectToJSONText(P) = Before, 'corrigir num desfazer so'); P.Redo;
-    Check(not PJConfirmUnderstanding(P, Why) and (Pos('Quem usa', Why) > 0), 'nao confirma com item aberto: ' + Why);
+    Check(not PJConfirmUnderstanding(P, Why) and (Pos('O que vai ser feito', Why) > 0), 'nao confirma com item aberto: ' + Why);
     A := '';
     for I := 0 to P.Survey.Count - 1 do
       if not P.Survey.Resolved(I) then
       begin
         if A <> '' then A := A + ',';
-        if P.Survey[I].Needed then A := A + Up(P.Survey[I].Id, 'answered', 'pega em 5 s; solta na caixa', 'resolvido', '')
+        if P.Survey[I].Needed or (P.Survey[I].Group = 'limits') then A := A + Up(P.Survey[I].Id, 'answered', 'pega em 5 s; solta na caixa', 'resolvido', '')
         else A := A + Up(P.Survey[I].Id, 'not_applicable', '', '', 'não muda este projeto');
       end;
     Check(Turn('O resto está resolvido', A, '', '', '') and P.Survey.Complete, 'tudo respondido: ' + Why);
     Check(Pos('confirmar', P.DecisionLock) > 0, 'falta o sim');
-    Check(PJConfirmUnderstanding(P, Why) and (P.SurveyLock = '') and (P.ObjectiveShort = 'Pegar tampinhas'), 'esta certo: ' + Why);
+    Check(PJConfirmUnderstanding(P, Why) and (P.SurveyLock = '') and (P.ObjectiveShort = 'pega em 5 s; solta na caixa'), 'esta certo: ' + Why);
     Check((Length(P.ObjectiveSuccess) = 3) and (P.ObjectiveSuccess[2].Text = 'Alcança 250 mm') and (Pos('Alcance: 250 mm', P.ObjectiveLong) > 0) and
       (Pos('estimativa: tampinha comum', P.ObjectiveLong) > 0) and (Pos('Prazo', P.ObjectiveScope) > 0), 'o objetivo sai do levantamento');
     A := ProjectToJSONText(P);
@@ -256,6 +258,60 @@ begin
   finally
     P.Free; Q.Free; DeleteFile(FN);
   end;
+end;
+
+{ o pedido inteiro chega ao objetivo e aos requisitos; sem pergunta repetida }
+procedure TestAnalystHabits;
+var P, Q: TPJProject; R: TPJAnalystReply; W: TPJSurveyUpdates; Why, S, All: string; I: Integer;
+
+  function Reply(const AUpdates, AAsk: string): string;
+  begin
+    Result := '{"format":"MultiProject.AIAnalyst","schema_version":2,"message":"ok","survey_updates":[' + AUpdates + '],"asking":[' + AAsk + ']}';
+  end;
+  function Turn(const AUser, AUpdates, AAsk: string): Boolean;
+  begin
+    Result := PJParseAnalyst(Reply(AUpdates, AAsk), R, Why, PJAnalystContext(P, AUser));
+    if Result then PJApplyAnalystTurn(P, AUser, R, W);
+  end;
+
+begin
+  P := TPJProject.Create; Q := TPJProject.Create;
+  try
+    P.Mode := pmAssisted;
+    Check(Turn('Quero um cubo de 40 mm em PLA, impresso em 3D em modo simulado, para enfeite',
+      '{"item":"result","state":"answered","value":"Cubo de 40 mm em PLA","quote":"um cubo de 40 mm"},' +
+      '{"item":"purpose","state":"answered","value":"Enfeite","quote":"para enfeite"},' +
+      '{"item":"sizes","state":"answered","value":"Cubo de 40 mm","quote":"cubo de 40 mm"},' +
+      '{"item":"materials","state":"answered","value":"PLA","quote":"em PLA"}', '"looks"'), 'uma fala responde varios: ' + Why);
+    Check(not Turn('Não sei', '', '"looks"') and (Pos('acabou de perguntar', Why) > 0) and (Pos('Não sei', Why) > 0), 'nao pergunta de novo: ' + Why);
+    Check(PJParseAnalyst(Reply('', '"looks"'), R, Why, PJAnalystContext(P, 'Como assim?')), 'quem perguntou de volta ainda nao respondeu: ' + Why);
+    Check(Turn('Tanto faz', '{"item":"looks","state":"estimated","value":"Lisa","basis":"enfeite simples"},' +
+      '{"item":"result","state":"answered","value":"Cubo liso de 40 mm em PLA, impresso em 3D em modo simulado","quote":"impresso em 3D em modo simulado"}', '"place"') and (Length(W) = 0) and
+      (Pos('simulado', P.Survey[P.Survey.IndexOf('result')].Value) > 0), 'a frase do pedido cresce sem clique: ' + Why);
+    S := PJAnalystPrompt(P, 'Decida o resto por mim');
+    Check((Pos('"finish" : true', S) > 0) and (Pos('"asked_now" : ["place"]', S) > 0) and (Pos('"turns" : 2', S) > 0), 'o pedido leva o fim das perguntas');
+    Check(not Turn('Decida o resto por mim', '', '') and (Pos('falta resolver', Why) > 0) and (Pos('users', Why) > 0), 'encerrar resolve tudo: ' + Why);
+    All := '';
+    for I := 0 to P.Survey.Count - 1 do
+      if not P.Survey.Resolved(I) then
+      begin
+        if All <> '' then All := All + ',';
+        if P.Survey[I].Needed then All := All + '{"item":"' + P.Survey[I].Id + '","state":"estimated","value":"Cubo pronto no simulador","basis":"foi o pedido"}'
+        else All := All + '{"item":"' + P.Survey[I].Id + '","state":"not_applicable","basis":"peça parada"}';
+      end;
+    Check(not PJParseAnalyst(Reply(All, '"users"'), R, Why, PJAnalystContext(P, 'Decida o resto por mim')), 'encerrar nao pergunta mais');
+    Check(Turn('Decida o resto por mim', All, '') and P.Survey.Complete and (Length(W) = 0), 'encerrado numa resposta: ' + Why);
+    Check(PJConfirmUnderstanding(P, Why) and (P.ObjectiveShort = 'Cubo liso de 40 mm em PLA, impresso em 3D em modo simulado') and
+      (Pos('Para que serve: Enfeite', P.ObjectiveLong) > 0), 'o objetivo e o pedido, nao a finalidade: ' + P.ObjectiveShort);
+    S := '';
+    for I := 0 to P.Survey.RequirementCount - 1 do S := S + P.Survey.Requirements[I].Text + '|';
+    Check((Pos('40 mm', S) > 0) and (Pos('PLA', S) > 0) and (Pos('Lisa', S) = 0), 'o que ela especificou vira requisito: ' + S);
+    { projeto confirmado antes de existir a frase do pedido }
+    I := Pos('"id" : "result"', ProjectToJSONText(P)); Check(I > 0, 'a frase vai no arquivo');
+    S := StringReplace(ProjectToJSONText(P), '"id" : "result"', '"id" : "extra"', []);
+    ProjectFromJSONText(Q, S);
+    Check(Q.Survey.Confirmed and (Q.Survey.IndexOf('result') < 0), 'projeto antigo confirmado continua confirmado');
+  finally P.Free; Q.Free; end;
 end;
 
 procedure TestSnapshot;
@@ -519,6 +575,7 @@ begin
   TestSnapshot;
   TestAnalyst;
   TestSurvey;
+  TestAnalystHabits;
   TestDecisionLock;
   TestReview;
   if Failed = 0 then

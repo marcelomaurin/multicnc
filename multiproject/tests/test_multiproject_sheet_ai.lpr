@@ -52,6 +52,11 @@ begin
   Start;
   Check(Pos('RQ-02', PJTaskListPrompt(P)) > 0, 'pedido leva os requisitos');
   Check(PJCheckTaskList(LIST_OK, PJSheetContext(P, ''), Err) and (P.Count = 0), 'conferencia pura: ' + Err);
+  { pediu impresso: lista so de modelo digital nao serve }
+  P.Survey.AddRequirement('Tampa impressa em 3D em modo simulado', '', 'materials', Now);
+  Check(PJWantsPrint(P), 'pediu impressao');
+  Check((PJImportTaskList(P, StringReplace(Swap(LIST_OK, '"requirements":["', '"requirements":["RQ-03","'), '"print3d"', '"none"', [rfReplaceAll]), 'x', Err) = -1) and (Pos('impressão 3D', Err) > 0), 'lista sem impressao: ' + Err);
+  P.Survey.RejectRequirement('RQ-03');
   Refused(Swap(LIST_OK, '["RQ-02"]', '["RQ-07"]'), 'RQ-07', 'requisito inventado');
   Refused(Swap(LIST_OK, '["RQ-02"]', '[]'), 'requisito', 'tarefa sem requisito');
   Refused(Swap(Swap(LIST_OK, '["RQ-02"]', '["RQ-01"]'), '["RQ-01","RQ-02"]', '["RQ-01"]'), 'RQ-02', 'requisito sem tarefa');
@@ -115,6 +120,13 @@ begin
   Check((PJSheetStep(P, T, 0) = ssFix) and (PJSheetStep(P, T, PJ_SHEET_ROUNDS) = ssDone), 'corrige com limite');
   S := PJSheetPrompt(P, T); Check((Pos('missing diz', S) > 0) and (Pos('leve', S) > 0), 'pedido diz o que falta');
   Check(PJImportSheet(P, 'T-0001', Sheet('T-0001', SHEET_BODY), 'modelo', N, Err) and (N = 0) and (T.Sheet.WrittenBy = 'modelo'), 'corrigida: ' + Err);
+  { "parts" fechado cedo: as partes seguintes caem fora, e o conteudo vale }
+  S := Sheet('T-0001', SHEET_BODY);
+  Check(PJJoinParts(S) = S, 'ficha certa fica como veio');
+  J := Swap(S, ',"procedure":', '},"procedure":'); Delete(J, Length(J), 1);
+  Check((Pos('"procedure"', J) > 0) and PJCheckSheet(J, PJSheetContext(P, 'T-0001'), Err), 'partes fora do lugar sao juntadas: ' + Err);
+  Check(PJCheckSheet(Swap(S, ',"procedure":', '}},"procedure":'), PJSheetContext(P, 'T-0001'), Err), 'objeto fechado no meio tambem: ' + Err);
+  Check(not PJCheckSheet(Copy(J, 1, Pos('"acceptance"', J) - 2) + '}', PJSheetContext(P, 'T-0001'), Err) and (Pos('faltam', Err) > 0), 'parte que nao veio continua faltando: ' + Err);
   Check(PJSheetStep(P, T, 1) = ssRead, 'falta a segunda leitura');
   { segunda leitura }
   S := PJReviewPrompt(P, T);

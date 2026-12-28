@@ -370,6 +370,22 @@ begin
   Result := Abs(A - B) <= 1E-6 * (1 + Abs(B));
 end;
 
+{ cada celula por sua vez: num texto so, um "nao se aplica" la em cima faria a
+  medida seguinte ("nao 10 cm") deixar de contar }
+function FactQuantities(const S: string): TAIQuantities;
+var L: TStringList; T: string; Q: TAIQuantity;
+begin
+  Result := nil;
+  L := TStringList.Create;
+  try
+    L.Text := StringReplace(StringReplace(StringReplace(S, ' | ', LineEnding, [rfReplaceAll]), '. ', LineEnding, [rfReplaceAll]), ': ', LineEnding, [rfReplaceAll]);
+    for T in L do
+      for Q in AIFindQuantities(T) do begin SetLength(Result, Length(Result) + 1); Result[High(Result)] := Q; end;
+  finally
+    L.Free;
+  end;
+end;
+
 function PJCheckProse(const AProse, AFacts: string; out Reason: string): Boolean;
 const
   SPELLED: array[0..17] of string = ('tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'doze', 'quinze', 'vinte', 'trinta', 'cinquenta', 'cem', 'cento', 'duzentos', 'mil', 'dezenas');
@@ -401,7 +417,7 @@ begin
     for I := 0 to High(NP) do
       if not Known(NP[I]) then begin Reason := 'número que não existe nos registros: ' + FloatToStr(NP[I]); Exit; end;
     { o numero existe, mas com outra unidade? "200 g" nao e "200 mm" }
-    Q := AIFindQuantities(AProse); F := AIFindQuantities(AFacts);
+    Q := AIFindQuantities(AProse); F := FactQuantities(AFacts);
     for I := 0 to High(Q) do
     begin
       Ok := False;
@@ -466,7 +482,7 @@ begin
       'Responda no idioma de records, somente com este JSON:' + LineEnding +
       '{"format":"MultiProject.AIChapter","schema_version":1,"chapter":"' + AChapter + '","paragraphs":["..."]}' + LineEnding +
       'De 1 a 10 parágrafos, cada um com até 900 letras.' + LineEnding +
-      'DADOS:' + LineEnding + O.AsJSON;
+      'DADOS:' + LineEnding + PJPromptData(O);
   finally O.Free; end;
 end;
 

@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang, multiproject_log;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_phase, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang, multiproject_log;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -149,6 +149,8 @@ type
     procedure SetReadOnlyReason(const AValue: string);
     function BuildItems: TAIChatItems;
     function HasConsent(const ASpec: TPJAskSpec): Boolean;
+    function CanChain(out ASpec: TPJAskSpec): Boolean;
+    procedure MaybeAssess;
     procedure GiveConsent(const ASpec: TPJAskSpec);
   protected
     procedure Resize; override;
@@ -240,6 +242,7 @@ implementation
 const
   WELCOME = 'Conte o que você quer construir, do jeito que vier. Eu vou perguntando o que faltar, e nada será produzido antes de você confirmar.';
   KEPT = 'Sua mensagem está guardada.';
+  STAGE_CARDS: array[0..7] of string = ('entendimento', 'avaliar', 'parecer', 'documentar', 'documento', 'aprovar', 'preparar', 'fichas');
   EXAMPLES: array[0..2] of string = ('Um suporte para…', 'Uma máquina que…', 'Quero consertar…');
   PAGE = 60;
   INPUT_LINES = 6;
@@ -550,16 +553,29 @@ begin
 end;
 
 function TPJChatPanel.UnderstandingText: string;
-var G: TPJTopic; I: Integer; T: string;
+var G: TPJTopic; I: Integer; T, Mine, Off: string;
 begin
-  Result := '';
+  { primeiro o pedido inteiro; depois o que a pessoa disse, o que o analista
+    escolheu por ela e, numa linha so, o que nao entra }
+  Result := ''; Mine := ''; Off := '';
+  I := FDoc.Survey.IndexOf(PJ_RESULT);
+  if (I >= 0) and FDoc.Survey.Resolved(I) then Result := '**' + FDoc.Survey[I].Value + '**';
   for G in PJ_GROUPS do
   begin
     T := '';
     for I := 0 to FDoc.Survey.Count - 1 do
-      if FDoc.Survey[I].Group = G.Id then T := T + LineEnding + '• ' + PJTopicText(FDoc.Survey[I]) + ': ' + AnswerText(FDoc.Survey[I]);
+    begin
+      if (FDoc.Survey[I].Group <> G.Id) or (FDoc.Survey[I].Id = PJ_RESULT) then Continue;
+      case FDoc.Survey[I].State of
+        assEstimated: Mine := Mine + LineEnding + '• ' + PJTopicText(FDoc.Survey[I]) + ': ' + AnswerText(FDoc.Survey[I]);
+        assNotApplicable: begin if Off <> '' then Off := Off + ', '; Off := Off + PJTopicText(FDoc.Survey[I]); end;
+        else T := T + LineEnding + '• ' + PJTopicText(FDoc.Survey[I]) + ': ' + AnswerText(FDoc.Survey[I]);
+      end;
+    end;
     if T <> '' then Result := Result + LineEnding + LineEnding + PJGroupText(G.Id) + T;
   end;
+  if Mine <> '' then Result := Result + LineEnding + LineEnding + PJT('Escolhi por você, mude o que quiser') + Mine;
+  if Off <> '' then Result := Result + LineEnding + LineEnding + Format(PJT('Não se aplica: %s'), [Off]);
   T := PJRefsText(FDoc);
   if T <> '' then Result := Result + LineEnding + LineEnding + PJT('Imagens e referências') + LineEnding + T;
   Result := Trim(Result);
@@ -638,13 +654,25 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     end;
   end;
 
+  { a frase do pedido inteiro muda a cada fala: fica no painel e no resumo. O que
+    nao se aplica tambem so aparece no resumo }
+  function Noted(K, ATurn: Integer): Boolean;
+  begin
+    Result := (FDoc.Survey[K].Turn = ATurn) and FDoc.Survey.Resolved(K) and (FDoc.Survey[K].Id <> PJ_RESULT) and (FDoc.Survey[K].State <> assNotApplicable);
+  end;
+
+  function Lead(K: Integer): string;
+  begin
+    if FDoc.Survey[K].State = assEstimated then Result := PJT('Escolhi:') else Result := PJT('Anotado:');
+  end;
+
   { o que foi anotado nesta fala, lido do levantamento: corrigir muda a linha }
   procedure AddNotes(ATurn: Integer);
   var K, N: Integer; T: string;
   begin
     N := 0; T := '';
     for K := 0 to FDoc.Survey.Count - 1 do
-      if (FDoc.Survey[K].Turn = ATurn) and FDoc.Survey.Resolved(K) then
+      if Noted(K, ATurn) then
       begin
         Inc(N);
         T := T + LineEnding + '• ' + PJTopicText(FDoc.Survey[K]) + ': ' + AnswerText(FDoc.Survey[K]);
@@ -652,9 +680,9 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     if N = 0 then Exit;
     if N > 4 then begin Add(AIChatItem(cikNote, 'anotado' + IntToStr(ATurn), PJT('Anotado:') + T)); Exit; end;
     for K := 0 to FDoc.Survey.Count - 1 do
-      if (FDoc.Survey[K].Turn = ATurn) and FDoc.Survey.Resolved(K) then
+      if Noted(K, ATurn) then
       begin
-        M := AIChatItem(cikNote, 'an-' + FDoc.Survey[K].Id, PJT('Anotado:') + ' ' + PJTopicText(FDoc.Survey[K]) + ': ' + AnswerText(FDoc.Survey[K]));
+        M := AIChatItem(cikNote, 'an-' + FDoc.Survey[K].Id, Lead(K) + ' ' + PJTopicText(FDoc.Survey[K]) + ': ' + AnswerText(FDoc.Survey[K]));
         if FReadOnlyReason = '' then M.Link := PJT('Corrigir');
         Add(M);
       end;
@@ -925,7 +953,16 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     if FDraft4.Opinion.Verdict = afvViable then
     begin
       M.Title := PJT('Dá para fazer.'); M.Accent := clSuiteSuccess; M.MainButton := True;
-      if FReadOnlyReason = '' then M.Buttons := [PJT('Aceitar este escopo'), PJT('Quero falar sobre isso')];
+      if FReadOnlyReason = '' then
+      begin
+        M.Buttons := [PJT('Aceitar este escopo'), PJT('Quero falar sobre isso')];
+        { um clique so: aceitar ja segue para a documentacao }
+        if CanChain(Spec) then
+        begin
+          M.Buttons[0] := PJT('Aceitar e escrever a documentação');
+          M.Detail := M.Detail + LineEnding + Format(PJT('Com a IA, tudo o que está registrado no projeto vai para %s, para ela escrever os textos. Nenhum arquivo é enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
+        end;
+      end;
     end
     else
     begin
@@ -1066,7 +1103,7 @@ begin
     end
     else if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') then
       Add(AIChatItem(cikNote, 'fechado', PJT('Entendimento confirmado.')));
-  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do Add(M); if (Sync <> nil) and not FTalk.Busy and Sync.Card(FReadOnlyReason <> '', M) then Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); if Agents <> nil then for M in Agents.Cards(FReadOnlyReason <> '') do Add(M); end;
+  if (FDoc.Mode = pmAssisted) and (FPending = '') then begin AddReference; AddBroken; AddDoubt; if (Review <> nil) and Review.Card(M) then Add(M); AddFeasibility; AddDocument; if FState.Mode <> pmWaiting then for M in FTalk.Cards(FReadOnlyReason <> '') do if (M.Id <> 'preparar') or (Sheets = nil) or not Sheets.Running then Add(M); if (Sync <> nil) and not FTalk.Busy and Sync.Card(FReadOnlyReason <> '', M) then Add(M); if (Sheets <> nil) and Sheets.Card(M) then Add(M); if Agents <> nil then for M in Agents.Cards(FReadOnlyReason <> '') do Add(M); end;
   if FGallery and (FDoc.Refs.Count > 0) then AddGallery;
   if FDoc.Survey.IndexOf(FTopic) >= 0 then
   begin
@@ -1116,11 +1153,17 @@ begin
       end;
     pmNote: Add(AIChatItem(cikNote, 'nota', FState.Text));
   end;
+  { onde a pessoa esta: o mesmo numero e nome da barra de etapas }
+  if FDoc.Mode = pmAssisted then
+    for I := 0 to High(R) do
+      for S in STAGE_CARDS do
+        if (R[I].Id = S) and (R[I].Kind = cikCard) and (R[I].Badge = '') then
+          R[I].Badge := Format(PJT('Etapa %d de 5: %s'), [Ord(PJPhase(FDoc)) + 1, PhaseCaption(PJPhase(FDoc))]);
   Result := R;
 end;
 
 procedure TPJChatPanel.Rebuild;
-var I: Integer; Q: array[0..3] of string; Last, Said: string; S: TPJAskSpec; Why: string;
+var I: Integer; Q: array[0..3] of string; Last, Said: string; S: TPJAskSpec; Why: string; AtEnd: Boolean;
 begin
   if FBuilding or (FDoc = nil) or (FReadOnlyLabel = nil) then Exit;
   FBuilding := True;
@@ -1134,6 +1177,7 @@ begin
       end;
     FNeedConfig := (FReadOnlyReason = '') and not Assigned(OnReply) and not PJLoadAskSpec(S, Why);
     View.SetItems(BuildItems);
+    AtEnd := View.AtEnd;
     { atalhos: exemplos no comeco; depois, a saida de quem nao sabe }
     for I := 0 to 3 do Q[I] := '';
     Last := '';
@@ -1152,6 +1196,9 @@ begin
         for I := 0 to Min(2, High(FReply.Quick)) do Q[I] := FReply.Quick[I];
         for I := 0 to 3 do if Q[I] = '' then begin Q[I] := PJT('Não sei'); Break; end;
       end;
+      { quem ja respondeu bastante pode encerrar as perguntas }
+      if (FDoc.Mode = pmAssisted) and (FDoc.Conversation.Count >= 6) and not FDoc.Survey.Complete then
+        for I := 0 to 3 do if (Q[I] = '') or (I = 3) then begin Q[I] := PJT(PJ_FINISH); Break; end;
     end;
     if FEditing <> '' then
     begin
@@ -1165,6 +1212,8 @@ begin
     SendButton.ShowHint := SendButton.Hint <> '';
     if FStrip.Parent <> nil then LayoutStrip;
     LayoutBottom;
+    { os botoes que apareceram embaixo nao podem tapar a pergunta }
+    if AtEnd and not View.AtEnd then View.ScrollToEnd;
   finally
     FBuilding := False;
   end;
@@ -1439,6 +1488,8 @@ begin
   if (Sync <> nil) and Sync.Press(Id, S) then Exit;
   if FTalk.Press(Id, S, AButton, Wish) then
   begin
+    { dispensada a aprovacao, a lista de tarefas vem em seguida }
+    if (Wish = awNone) and ((Id = 'aprovar') or (Id = 'quemaprova')) and (FDoc.ApprovalStatus.State = aasWaived) and (FDoc.Count = 0) and CanChain(Spec) then Wish := awPrepare;
     if FReadOnlyReason = '' then ApprovalWish(Wish);
     Exit;
   end;
@@ -1469,6 +1520,11 @@ begin
       end;
     'parecer':
       if S = PJT('Aceitar este escopo') then RecordOpinion(afvViable, FDraft4.Opinion.Reasons)
+      else if S = PJT('Aceitar e escrever a documentação') then
+      begin
+        RecordOpinion(afvViable, FDraft4.Opinion.Reasons);
+        if (PJDocBlocked(FDoc) = '') and (FDoc.DocumentLock <> '') and Assigned(OnWriteDoc) then OnWriteDoc(True);
+      end
       else if S = PJT('Quero falar sobre isso') then SendText(PJT('Quero falar sobre a avaliação'))
       else if S = PJT('Nenhuma serve') then
       begin
@@ -1844,15 +1900,30 @@ begin
 end;
 
 procedure TPJChatPanel.ConfirmClick;
-var Err: string; Spec: TPJAskSpec;
+var Err: string;
 begin
   FShowAll := False;
   if not PJConfirmUnderstanding(FDoc, Err) then FState.Note(Err);
   Rebuild;
   View.ScrollToEnd;
   if Assigned(OnChanged) then OnChanged(Self);
-  if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') and (FDoc.Decisions.OpenCount = 0) and not Assigned(OnReply) and
-    PJLoadAskSpec(Spec, Err) and HasConsent(Spec) then AskFeasibility;
+  MaybeAssess;
+end;
+
+{ confirmado o resumo, a avaliacao vem sozinha }
+procedure TPJChatPanel.MaybeAssess;
+var Spec: TPJAskSpec;
+begin
+  if FDoc.Survey.Confirmed and (FDoc.FeasibilityLock <> '') and (FDoc.ConflictLock = '') and (FDoc.Decisions.OpenCount = 0) and
+    (FDraftScope <> FDoc.ScopeText) and (FReadOnlyReason = '') and not FAsker.Busy and CanChain(Spec) then AskFeasibility;
+end;
+
+{ da para seguir para o proximo passo sem outro clique? So com a IA pronta e o
+  envio ja permitido }
+function TPJChatPanel.CanChain(out ASpec: TPJAskSpec): Boolean;
+var Why: string;
+begin
+  Result := not Assigned(OnReply) and PJLoadAskSpec(ASpec, Why) and HasConsent(ASpec);
 end;
 
 procedure TPJChatPanel.UseObjective;
@@ -2011,6 +2082,8 @@ begin
   end;
   Rebuild;
   MaybeRead;
+  { a pessoa confirmou enquanto a IA ainda conferia }
+  MaybeAssess;
 end;
 
 { ---------------- imagens e referencias (MA05) ---------------- }
