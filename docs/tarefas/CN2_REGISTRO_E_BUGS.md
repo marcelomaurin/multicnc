@@ -39,7 +39,7 @@
 - a exportação não contém a senha usada no teste;
 - comentário nenhum é transmitido, e o programa termina no número certo de linhas.
 
-- HALOT: em `src/core/multicnc_resin_net.pas`, a resposta do `START_PRINT` é lida, e "Impressão iniciada" só aparece quando a impressora confirma; recusa mostra o motivo. Provar com o simulador HALOT-R6 do SimuCNC, sem equipamento real (achado em 27/12/2026).
+- HALOT: em `src/core/multicnc_resin_net.pas`, a resposta do `START_PRINT` é lida, e "Impressão iniciada" só aparece quando a impressora confirma; recusa mostra o motivo. Provar com o simulador HALOT-R6 do SimuCNC, sem equipamento real (achado em 27/12/2026). **Adiantado em 28/12/2026** para quem está no SimuCNC, junto com o `SIGPIPE` no Linux: ver `AGENTS.md`, recado de 28/12, 9h50.
 
 **13. Parar e perguntar.** Klipper: faz parte ou não?
 
