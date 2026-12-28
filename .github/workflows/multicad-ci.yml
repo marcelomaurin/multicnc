@@ -36,9 +36,16 @@ jobs:
           lazbuild --ws=nogui multicad/tests/test_tol.lpi
           lazbuild --ws=nogui multicad/tests/test_agentops.lpi
           lazbuild --ws=nogui multicad/tests/test_agentplan.lpi
-          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && timeout 200 ./test_sheet && timeout 200 ./test_hlr && ./test_tol && ./test_agentops && ./test_agentplan
+          lazbuild --ws=nogui multicad/tests/test_model_script_v1.lpi
+          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && timeout 200 ./test_sheet && timeout 200 ./test_hlr && ./test_tol && ./test_agentops && ./test_agentplan && ./test_model_script_v1
       - name: Build the application
         run: lazbuild --ws=gtk2 multicad/src/app/multicad.lpi
+      - name: Script rodado como o MNote2 roda, mostrado na janela aberta
+        run: |
+          set -e
+          lazbuild --ws=gtk2 multicad/tests/test_script_link.lpi
+          export MULTISUITE_CONFIG_DIR="$RUNNER_TEMP/script"; mkdir -p "$MULTISUITE_CONFIG_DIR"
+          cd multicad/tests && timeout 200 xvfb-run -a -s "-screen 0 1600x1000x24" ./test_script_link ../src/app/multicad
       - name: Peca feita por IA, do pedido do MultiProject ao aceite (IA de mentira)
         run: |
           set -e

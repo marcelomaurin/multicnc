@@ -30,7 +30,7 @@ uses
   multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_hlr, multicad_sheet, multicad_sheetview, multicad_tol, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
   multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
-  multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_text3ddlg,
+  multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_script_ui, multicad_text3ddlg,
   multicad_sweepop, multicad_profile, multicad_scale, multicad_scaleedit,
   multicad_rigeditor, multicad_avatar, multicad_avatarmesh, multicad_avatarimport, multicad_avatardlg, multicad_rig,
   multicad_aireview, multicad_aireviewdlg;
@@ -901,6 +901,7 @@ begin
   Command('Importar avatar do Assistente / glTF...',@ImportAvatarClick);
   Command('Esqueleto e movimentos...',@RigEditorClick);
   Command('Ajustar altura do avatar...',@SizeAvatarClick);
+  AddCadScriptMenu(MainMenuBar);
   Root:=Category('Sobre');
   Command('Sobre o MultiCAD',@AboutClick);Command('Abrir log',@LogClick);
 end;

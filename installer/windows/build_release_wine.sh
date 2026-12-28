@@ -79,6 +79,8 @@ mkdir -p "$APP/models/components"
 cp -r models/components/mec "$APP/models/components/"
 [ -d models/multiproject ] || { echo "Modelos ausentes: models/multiproject"; exit 1; }
 cp -r models/multiproject "$APP/models/"
+# ultima versao do MNote2, baixada do git (32 bits: fica fora de dist/app)
+python3 -I installer/windows/fetch_mnote2.py --dest "$DIST/mnote2"
 for exe in "$APP"/*.exe; do strip --strip-debug "$exe"; done
 # o Wine nao tem Times New Roman: test_sketch_text compara duas fontes diferentes
 "$WINE" reg add 'HKLM\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes' \

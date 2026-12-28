@@ -489,3 +489,20 @@ Regressao: `test_multicad` verifica projecao, eixo, volume e malha fechada; `tes
 ## Avatares, alturas e movimentos
 
 O menu **Avatar** cria humanoides articulados, importa projetos do Assistente/GLB/glTF e ajusta a altura do conjunto. Inclui pesos originais, biblioteca de animações, controle Pascal simultâneo e ajustes do esqueleto com IA. Veja [Gerar avatares](docs/GERAR_AVATARES.md).
+
+## Script em Pascal, com o MNote2
+
+O menu **Script** cria um script novo (`.mcscript`), abre um existente ou pede um à IA, sempre no MNote2. No MNote2,
+**Scripts, Executar (F5)** chama o MultiCAD, que monta a peça do zero e grava `<script>.mcad` ao lado do script:
+
+- uma janela do MultiCAD aberta, sem alteração por salvar e sem edição em andamento, mostra a peça. Sem janela assim, abre-se outra;
+- o script roda num processo separado: um erro volta ao MNote2 com linha e coluna, e a peça anterior fica como estava;
+- rodar de novo refaz a peça de mesmo nome do script (o MNote2 pergunta antes). Outra peça existente nunca é substituída.
+
+Procura do MNote2: `MULTICAD_MNOTE2_EXE`, o indicado pela pessoa, a pasta do `multicad.exe`, `../../MNote2/src`, `../../MNote2/bin` e
+`Program Files (x86)\MNote2`. O MNote2 aberto sozinho procura o `multicad.exe` na própria pasta ou em `MNOTE_MULTICAD_EXE`.
+
+Linha de comando: `multicad --script <arquivo> --result <novo.json> [--output <peca.mcad>] [--mode new] [--show yes|no]`.
+Linguagem: `docs/Linguagem Script MultiCAD.md`. Código: `multicad_script_cli.pas`, `multicad_scriptpost.pas`, `multicad_scriptlink.pas` e `multicad_script_ui.pas`.
+
+**Atenção:** o MNote2 2.87, ao abrir, encerra outro MNote2 já aberto sem salvar. O MultiCAD avisa antes de abri-lo.

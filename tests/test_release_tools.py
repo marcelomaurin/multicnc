@@ -156,5 +156,56 @@ class ReleaseChecks(unittest.TestCase):
             release.main()
 
 
+
+SPEC = importlib.util.spec_from_file_location("fetch_mnote2", Path(__file__).resolve().parents[1] / "installer/windows/fetch_mnote2.py")
+mnote2 = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(mnote2)
+
+
+class MNote2Checks(unittest.TestCase):
+    """O que vai do MNote2 para o instalador, com um repositorio de mentira."""
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.source, self.dest = Path(self.temp.name) / "s", Path(self.temp.name) / "d"
+        for pattern, _ in mnote2.FILES:
+            self.put(pattern.replace("*", "x"), b"x")
+        for tree in mnote2.TREES:
+            self.put(tree + "/sub/arquivo.dll", b"x")
+        self.put("src/MNote2.exe", pe(0x14C))
+        self.put("src/mnote_version.pas", b"MNOTE_APP_VERSION = '9.87';")
+        self.put("libs/oracle/win32/oci.dll", b"x")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def put(self, name, data):
+        (self.source / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.source / name).write_bytes(data)
+
+    def test_version_commit_and_hashes_are_recorded(self):
+        info = mnote2.stage(self.source, self.dest, "abc", "2026-12-28")
+        saved = json.loads((self.dest / "mnote2-versao.json").read_text(encoding="utf-8"))
+        self.assertEqual((saved["version"], saved["commit"]), ("9.87", "abc"))
+        self.assertEqual({f["path"]: f["sha256"] for f in info["files"]}["MNote2.exe"], hashlib.sha256(pe(0x14C)).hexdigest())
+        self.assertTrue((self.dest / "libmysql.dll").is_file())
+        self.assertFalse((self.dest / "libs/oracle").exists())
+
+    def test_missing_file_or_wrong_executable_stops_the_build(self):
+        self.put("src/MNote2.exe", b"version https://git-lfs.github.com/spec/v1")
+        with self.assertRaises(SystemExit):
+            mnote2.stage(self.source, self.dest, "abc", "")
+        self.put("src/MNote2.exe", pe(0x14C))
+        (self.source / "libs/sqlite/win32/sqlite3.dll").unlink()
+        with self.assertRaises(SystemExit):
+            mnote2.stage(self.source, self.dest, "abc", "")
+
+    def test_foreign_folder_is_never_erased(self):
+        self.dest.mkdir()
+        (self.dest / "meu.txt").write_text("x")
+        with patch("sys.argv", ["fetch", "--dest", str(self.dest)]), self.assertRaises(SystemExit):
+            mnote2.main()
+        self.assertTrue((self.dest / "meu.txt").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

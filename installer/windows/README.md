@@ -29,6 +29,14 @@ win64 no Wine (MULTICNC_TEST_RUNNER=wine), gera as imagens com prepare_images.py
 (Pillow) e o instalador com o ISCC.exe do Inno Setup 6.3+ no Wine (32 e 64 bits). O script
 mapeia Times New Roman para DejaVu Serif no Wine (teste de fontes do MultiCAD).
 
+## MNote2
+
+O build baixa a ultima versao do MNote2 do ramo `master` de `github.com/marcelomaurin/MNote2`
+(`fetch_mnote2.py`) para `dist/mnote2`, e o componente "MNote2" a instala na pasta do MultiSuite,
+ao lado do `multicad.exe`. A versao, o commit e o SHA-256 de cada arquivo ficam em `mnote2-versao.json`.
+O cliente da Oracle nao vai junto. Para repetir um instalador antigo, use `--ref <commit>`.
+Precisa de internet durante o build; na instalacao, nao.
+
 ## Conteudo e inicializacao
 
 Inclui MultiSuite Bandeja, MultiProject, MultiArm, MultiCAD, MultiAssembly,

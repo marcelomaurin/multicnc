@@ -13,7 +13,7 @@ uses
   mquery2, porradawebapi,
   SynEditHighlighter, SynEditTypes, codigo, jsonmain, ToolsFalar, ToolsOuvir,
   newproject, uProjetoDB, IA, uPdfText, uDocText, mnote_python_service,
-  mnote_version, mnote_ai_service, mnote_ide_shell, mnote_commands,
+  mnote_multicad_script, mnote_version, mnote_ai_service, mnote_ide_shell, mnote_commands,
   mnote_command_palette, mnote_search_panel, mnote_search_types,
   mnote_editor_theme, mnote_theme_applier, SynGutter, mnote_language_toolbar,
   mnote_language_registry, mnote_language_profile, mnote_multiarm_language, mnote_editor_options,
@@ -2317,7 +2317,7 @@ procedure TfrmMNote.StartCodeAction(AAction: TMNoteAICodeAction;
 var
   PageItem: TItem;
   CodeText, DeveloperMessage, ProjectRoot, FullName, RelativeName,
-  LanguageName, OriginText: string;
+  LanguageName, OriginText, CADInstructions: string;
   Estimate: TMNoteTokenEstimate;
   StartLine, EndLine: Integer;
   HasSelection: Boolean;
@@ -2344,7 +2344,10 @@ begin
     StartLine := 1;
     EndLine := PageItem.syn.Lines.Count;
   end;
-  Estimate := MNoteAI.EstimateContext(CodeText);
+  CADInstructions := '';
+  if SameText(PageItem.FileExt, '.mcscript') then
+    CADInstructions := MultiCADAIInstructions;
+  Estimate := MNoteAI.EstimateContext(CodeText + CADInstructions);
   meDialog.Lines.Text := Format('%s â€” estimativa: %d tokens + %d de margem; limite %d; %s',
     [ATitle, Estimate.EstimatedTokens, Estimate.SafetyMargin,
      Estimate.ContextLimit, Estimate.Method]);
@@ -2372,6 +2375,8 @@ begin
     'linguagem: ' + LanguageName + LineEnding +
     Format('linhas: %d-%d', [StartLine, EndLine]) + LineEnding +
     'origem: ' + OriginText;
+  if CADInstructions <> '' then
+    DeveloperMessage := DeveloperMessage + LineEnding + CADInstructions;
   FPendingAIQuestion := ATitle;
   FPendingAIInputWasVoice := False;
   if FIDEShell <> nil then FIDEShell.ShowToolWindow(twkAI);
@@ -2426,6 +2431,8 @@ begin
     '{"kind":"exact_replace|line_range|new_file","file":"relativo",' +
     '"expected_text":"obrigatório para replace/linha","new_text":"",' +
     '"expected_count":1,"start_line":1,"end_line":1,"content":"novo arquivo"}]}');
+  if SameText(PageItem.FileExt, '.mcscript') then
+    FAIProposalDeveloperMessage := FAIProposalDeveloperMessage + LineEnding + MultiCADAIInstructions;
   FPendingAIQuestion := 'Propor correção com IA para ' + RelativeName;
   FPendingAIInputWasVoice := False;
   FPendingAIProposal := True;
@@ -4666,6 +4673,12 @@ begin
 
   if Length(DevMsg) > 6000 then
     DevMsg := Copy(DevMsg, Length(DevMsg) - 5999, 6000);
+
+  { O catálogo deve entrar DEPOIS do limite da instrução geral,
+    para não ser truncado. A estimativa inclui a orientação inteira. }
+  if SameText(ExtractFileExt(ActivePath), '.mcscript') or
+    (Pos('multicad', LowerCase(edChat.Text)) > 0) then
+    DevMsg := DevMsg + LineEnding + MultiCADAIInstructions;
 
   Estimate := MNoteAI.EstimateContext(pergunta + DevMsg);
   meDialog.Lines.Text := Format('Contexto — estimativa: %d tokens + %d de margem; limite %d; %s',

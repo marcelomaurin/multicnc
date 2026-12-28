@@ -4,14 +4,18 @@ program multicad;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log, multicad_agentbar;
+  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log, multicad_agentbar,
+  multicad_script_cli, multicad_scriptlink;
 
 {$R *.res}
 
 var
   F: TMainForm;
   C: TSuiteContext;
+  ScriptExit: Integer;
 begin
+  { o MNote2 mandou rodar um script: monta a peca do zero, sem janela }
+  if CadScriptCommandLine(ScriptExit) then Halt(ScriptExit);
   CadLogStart;
   try
   try
@@ -31,6 +35,8 @@ begin
     F.SetNewTarget(C.NewFileName);
   ShowSuiteTaskPanel(F, C.TaskFile);
   StartCadAgent(F, C.TaskFile);
+  { com tarefa do MultiProject a janela e dela: a peca do script vai para outra }
+  if C.TaskFile = '' then StartCadScriptLink(F);
   if CadLogError<>'' then
     Application.MessageBox(PChar('Nao foi possivel gravar o log: '+CadLogError),'MultiCAD',0);
   Application.Run;

@@ -98,6 +98,9 @@ if (-not (Test-Path -LiteralPath $multiarmSamples)) { throw 'Exemplos ausentes: 
 $multiarmDest = Join-Path $app 'multiarm'
 New-Item -ItemType Directory -Force -Path $multiarmDest | Out-Null
 Copy-Item -LiteralPath $multiarmSamples -Destination $multiarmDest -Recurse -Force
+# Ultima versao do MNote2, baixada do git (32 bits: fica fora de dist\app)
+& $python '-I' (Join-Path $PSScriptRoot 'fetch_mnote2.py') '--dest' (Join-Path $dist 'mnote2')
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao baixar o MNote2.' }
 $strip = Join-Path (Split-Path $env:FPC) 'x86_64-win64-strip.exe'
 if (-not (Test-Path -LiteralPath $strip)) {
   $strip = Join-Path (Split-Path $env:FPC) 'strip.exe'

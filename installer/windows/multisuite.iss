@@ -58,6 +58,7 @@ Name: "tools\simucnc"; Description: "SimuCNC - Simulador de maquina (impressora,
 Name: "tools\multiproject"; Description: "MultiProject - Gestao de Projetos Mecanicos e Eletronicos (tarefas, grafo, Gantt)"; Types: full custom
 Name: "tools\multiarm"; Description: "MultiArm - Automacao com Bracos Roboticos (ensino, sequencias e simulacao)"; Types: full custom
 Name: "tools\multicad"; Description: "MultiCAD - Modelagem e Desenho CAD 2D/3D"; Types: full custom
+Name: "tools\mnote2"; Description: "MNote2 - Editor de programas e de scripts em Pascal do MultiCAD e do MultiArm"; Types: full custom
 Name: "tools\multiassembly"; Description: "MultiAssembly - Montagem Eletromecanica"; Types: full custom
 Name: "tools\multiphysics"; Description: "MultiPhysics - Simulacao Fisica, Termica e Dinamica"; Types: full custom
 Name: "tools\multicam"; Description: "MultiCAM - CAM e Simulacao CNC Router"; Types: full custom
@@ -98,6 +99,11 @@ Source: "..\..\dist\app\multiarm\samples\*"; DestDir: "{app}\multiarm\samples"; 
 Source: "..\..\dist\app\models\multiproject\*"; DestDir: "{app}\models\multiproject"; Components: tools\multiproject; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\app\multicad.exe"; DestDir: "{app}"; Components: tools\multicad; Flags: ignoreversion
 Source: "..\..\dist\app\mcad_occt.dll"; DestDir: "{app}"; Components: tools\multicad; Flags: ignoreversion
+; MNote2, ultima versao do git (fetch_mnote2.py). Fica ao lado do multicad.exe, que e onde ele o procura para rodar o script
+Source: "..\..\dist\mnote2\*"; Excludes: "\*.con,\db\*"; DestDir: "{app}"; Components: tools\mnote2; Flags: ignoreversion recursesubdirs createallsubdirs
+; estes a pessoa muda: atualizar nao apaga a conexao nem o banco dela
+Source: "..\..\dist\mnote2\*.con"; DestDir: "{app}"; Components: tools\mnote2; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\..\dist\mnote2\db\*"; DestDir: "{app}\db"; Components: tools\mnote2; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\..\dist\app\multiassembly.exe"; DestDir: "{app}"; Components: tools\multiassembly; Flags: ignoreversion
 Source: "..\..\dist\app\models\components\mec\*"; DestDir: "{app}\models\components\mec"; Components: tools\multiassembly; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\app\multiphysics.exe"; DestDir: "{app}"; Components: tools\multiphysics; Flags: ignoreversion
@@ -141,6 +147,7 @@ Name: "{autoprograms}\MultiSuite\SimuCNC"; Filename: "{app}\SimuCNC.exe"; Compon
 Name: "{autoprograms}\MultiSuite\MultiProject"; Filename: "{app}\multiproject.exe"; Components: tools\multiproject
 Name: "{autoprograms}\MultiSuite\MultiArm"; Filename: "{app}\multiarm.exe"; Components: tools\multiarm
 Name: "{autoprograms}\MultiSuite\MultiCAD"; Filename: "{app}\multicad.exe"; Components: tools\multicad
+Name: "{autoprograms}\MultiSuite\MNote2"; Filename: "{app}\MNote2.exe"; Components: tools\mnote2
 Name: "{autoprograms}\MultiSuite\MultiAssembly"; Filename: "{app}\multiassembly.exe"; Components: tools\multiassembly
 Name: "{autoprograms}\MultiSuite\MultiPhysics"; Filename: "{app}\multiphysics.exe"; Components: tools\multiphysics
 Name: "{autoprograms}\MultiSuite\MultiCAM"; Filename: "{app}\multicam.exe"; Components: tools\multicam

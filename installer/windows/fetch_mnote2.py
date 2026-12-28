@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Baixa do git a ultima versao do MNote2 e separa o que vai no instalador.
+
+O MNote2 e publicado no ramo master de github.com/marcelomaurin/MNote2, ja
+compilado. E a mesma lista de arquivos do instalador dele (instalador/MNote2.iss),
+menos o cliente da Oracle, que tem licenca propria e uns 180 MB.
+
+    python installer/windows/fetch_mnote2.py --dest dist/mnote2
+
+O MNote2 e de 32 bits: por isso fica fora de dist/app, onde so entram
+programas de 64 bits. mnote2-versao.json registra a versao, o commit e o
+SHA-256 de cada arquivo.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+
+REPO = "https://github.com/marcelomaurin/MNote2.git"
+FOLDERS = ("src", "bin", "db", "themes", "sample/gcc", "sample/python", "libs/mysql/win32/lib", "libs/postgres/win32",
+           "libs/mssql/win32", "libs/sqlite/win32", "runtime/python/libs/windows/x86")
+PYTHON = "runtime/python/libs/windows/x86"
+# (origem no repositorio, destino; destino terminado em / e uma pasta)
+FILES = (
+    ("src/MNote2.exe", ""), ("src/*.dci", ""), ("src/*list.txt", ""), ("src/run*.bat", ""), ("src/*_conexao.con", ""),
+    ("libs/mysql/win32/lib/libssl-1_1.dll", ""), ("libs/mysql/win32/lib/libcrypto-1_1.dll", ""),
+    ("src/libmysql32.dll", "libmysql.dll"), ("src/libmysql32.dll", ""),
+    ("libs/mysql/win32/lib/*.dll", "libs/mysql/win32/lib/"), ("libs/postgres/win32/*.dll", "libs/postgres/win32/"),
+    (PYTHON + "/libcrypto-3.dll", "libs/postgres/win32/"), (PYTHON + "/libssl-3.dll", "libs/postgres/win32/"),
+    (PYTHON + "/vcruntime140.dll", "libs/postgres/win32/"), ("libs/sqlite/win32/sqlite3.dll", "libs/sqlite/win32/"),
+    ("db/projeto_padrao.db", "db/"), ("themes/*.json", "themes/"),
+    ("sample/gcc/hello.c", "sample/gcc/"), ("sample/python/hello/hello.py", "sample/python/hello/"),
+    ("LICENSE", "licenses/MNote2/"),
+)
+TREES = ("libs/mssql/win32", PYTHON)
+SKIP = shutil.ignore_patterns(".gitkeep", "__pycache__", "*.pyc")
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def is_pe32(path):
+    with path.open("rb") as stream:
+        head = stream.read(64)
+        if len(head) < 64 or head[:2] != b"MZ":
+            return False
+        stream.seek(struct.unpack_from("<I", head, 60)[0])
+        pe = stream.read(6)
+    return pe[:4] == b"PE\0\0" and struct.unpack_from("<H", pe, 4)[0] == 0x14C
+
+
+def published_hash(source):
+    """SHA-256 do bin/MNote2.exe, que no git e so um ponteiro do LFS."""
+    pointer = source / "bin/MNote2.exe"
+    if not pointer.is_file() or pointer.stat().st_size > 1024:
+        return ""
+    found = re.search(r"^oid sha256:([0-9a-f]{64})$", pointer.read_text(encoding="ascii", errors="replace"), re.M)
+    return found.group(1) if found else ""
+
+
+def version_of(source):
+    found = re.search(r"MNOTE_APP_VERSION\s*=\s*'([^']+)'", (source / "src/mnote_version.pas").read_text(encoding="utf-8", errors="replace"))
+    if not found:
+        raise SystemExit("Versao do MNote2 nao encontrada em src/mnote_version.pas.")
+    return found.group(1)
+
+
+def stage(source, dest, commit, date):
+    """Copia de uma arvore do MNote2 para dest. Falta de arquivo interrompe."""
+    exe = source / "src/MNote2.exe"
+    if not exe.is_file() or not is_pe32(exe):
+        raise SystemExit("src/MNote2.exe ausente ou nao e um programa de 32 bits.")
+    published = published_hash(source)
+    if published and published != sha256(exe):
+        print("AVISO: src/MNote2.exe e bin/MNote2.exe do MNote2 sao diferentes. Vai o de src, como no instalador dele.")
+    for pattern, target in FILES:
+        found = sorted(source.glob(pattern))
+        if not found:
+            raise SystemExit("Arquivo do MNote2 ausente: " + pattern)
+        for path in found:
+            out = dest / target / path.name if target == "" or target.endswith("/") else dest / target
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, out)
+    for tree in TREES:
+        if not (source / tree).is_dir():
+            raise SystemExit("Pasta do MNote2 ausente: " + tree)
+        shutil.copytree(source / tree, dest / tree, ignore=SKIP, dirs_exist_ok=True)
+    info = {"name": "MNote2", "version": version_of(source), "repository": REPO, "commit": commit, "date": date,
+            "files": [{"path": p.relative_to(dest).as_posix(), "sha256": sha256(p)} for p in sorted(dest.rglob("*")) if p.is_file()]}
+    (dest / "mnote2-versao.json").write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return info
+
+
+def download(repo, ref, folder):
+    env = dict(os.environ, GIT_LFS_SKIP_SMUDGE="1", GIT_TERMINAL_PROMPT="0")
+
+    def git(*args):
+        return subprocess.run(["git", "-c", "core.longpaths=true", "-c", "core.autocrlf=false", *args], check=True, env=env,
+                              stdout=subprocess.PIPE, text=True, encoding="utf-8").stdout.strip()
+
+    # so as pastas usadas: o repositorio inteiro passa de 4 GB
+    git("init", "-q", str(folder))
+    git("-C", str(folder), "remote", "add", "origin", repo)
+    git("-C", str(folder), "sparse-checkout", "set", *FOLDERS)
+    git("-C", str(folder), "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref)
+    git("-C", str(folder), "checkout", "-q", "FETCH_HEAD")
+    return git("-C", str(folder), "log", "-1", "--format=%H"), git("-C", str(folder), "log", "-1", "--format=%cI")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dest", type=Path, required=True, help="pasta nova ou de uma execucao anterior")
+    parser.add_argument("--ref", default="master", help="ramo, tag ou commit (padrao: master, a ultima versao)")
+    parser.add_argument("--repo", default=REPO)
+    args = parser.parse_args()
+    dest = args.dest.resolve()
+    if dest.exists():
+        # so apaga o que este script criou
+        if any(dest.iterdir()) and not (dest / "mnote2-versao.json").is_file():
+            raise SystemExit("A pasta ja existe e nao e do MNote2 baixado: " + str(dest))
+        shutil.rmtree(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="mnote2-", ignore_cleanup_errors=True) as temp:
+        source = Path(temp) / "s"
+        try:
+            commit, date = download(args.repo, args.ref, source)
+        except subprocess.CalledProcessError as error:
+            raise SystemExit("Falha ao baixar o MNote2 do git: " + str(error))
+        # monta ao lado e troca no fim: uma falha nao deixa pasta pela metade
+        partial = dest.with_name(dest.name + ".parcial")
+        if partial.exists():
+            shutil.rmtree(partial)
+        partial.mkdir()
+        info = stage(source, partial, commit, date)
+        partial.rename(dest)
+    print(f"MNote2 {info['version']} ({commit[:7]}, {date}): {len(info['files'])} arquivos em {dest}")
+
+
+if __name__ == "__main__":
+    main()
