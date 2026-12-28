@@ -24,7 +24,9 @@ begin
       K := FindMachine('Creality', 'Ender-3 S1');
       Check(K >= 0, 'Ender-3 S1 no catalogo');
       P := MachinePrinterDef(MachineCatalog[K], 'Ender-3 S1 da oficina', 0, 0, 0);
+      St.PrintStartZ := -123.45;
       St := DefaultSliceSettings;
+      Check(St.PrintStartZ = 0, 'DefaultSliceSettings inicia PrintStartZ em 0');
       St.Printer.Name := P.Name;
       St.Printer.BedX := P.BedX; St.Printer.BedY := P.BedY; St.Printer.MaxZ := P.BedZ;
       St.StartGCode := P.StartGCode; St.EndGCode := P.EndGCode;

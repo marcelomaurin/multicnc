@@ -189,6 +189,7 @@ begin
   Result.RetractSpeed := 35;
   Result.RetractMinTravel := 1.5;
   Result.ZHop := 0;
+  Result.PrintStartZ := 0;
   Result.PressureAdvance := 0;
   Result.ArcFitting := True;
   Result.SkirtLoops := 1;
