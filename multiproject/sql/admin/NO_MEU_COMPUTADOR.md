@@ -106,13 +106,14 @@ cd /d "C:\Program Files\PostgreSQL\18\data"
 "C:\Program Files\Git\usr\bin\openssl.exe" req -new -x509 -days 3650 -nodes -subj "/CN=multiproject" -out server.crt -keyout server.key
 >> pg_hba.conf echo.
 >> pg_hba.conf echo hostssl multicnc multiproject_projeto,multiproject_administrador,multiproject_aprovador samenet scram-sha-256
+>> pg_hba.conf echo hostssl multicnc multiproject_projeto,multiproject_administrador,multiproject_aprovador fe80::/10 scram-sha-256
 psql -U postgres -c "ALTER SYSTEM SET ssl = on" -c "ALTER SYSTEM SET listen_addresses = '*'"
 net stop postgresql-x64-18
 net start postgresql-x64-18
 netsh advfirewall firewall add rule name="PostgreSQL MultiProject" dir=in action=allow protocol=TCP localport=5432 profile=private remoteip=localsubnet
 ```
 
-`samenet` e `localsubnet` deixam entrar só quem está na mesma rede. A rede do Windows precisa estar marcada como **Particular**.
+`samenet`, `fe80::/10` e `localsubnet` deixam entrar só quem está na mesma rede. A rede do Windows precisa estar marcada como **Particular**.
 
 ## 7. Conferir
 

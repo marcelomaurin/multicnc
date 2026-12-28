@@ -23,7 +23,8 @@ $PastaPG = "C:\Program Files\PostgreSQL\$Versao"
 if (-not $PastaBin) { $PastaBin = "$PastaPG\bin" }
 if (-not $PastaDados) { $PastaDados = "$PastaPG\data" }
 $Acessos = 'multiproject_projeto', 'multiproject_administrador', 'multiproject_aprovador'
-$LinhaRede = "hostssl $Banco $($Acessos -join ',') samenet scram-sha-256"
+# no Windows o samenet so conhece as redes IPv4; fe80::/10 nunca sai da rede local
+$LinhasRede = 'samenet', 'fe80::/10' | ForEach-Object { "hostssl $Banco $($Acessos -join ',') $_ scram-sha-256" }
 
 function Diga([string]$T) { Write-Host "`n$T" -ForegroundColor Cyan }
 function Pare([string]$T) { throw "PAROU: $T" }
@@ -57,8 +58,10 @@ function Parte-Admin {
   if (-not (Get-Service $Servico -ErrorAction SilentlyContinue)) {
     $exe = Get-ChildItem $Troca -Filter '*.exe' | Select-Object -First 1
     if (-not $exe) { Pare 'o instalador do PostgreSQL nao foi baixado.' }
+    Diga 'Conferindo a assinatura do instalador. Pode levar alguns minutos.'
     $a = Get-AuthenticodeSignature $exe.FullName
     if ($a.Status -ne 'Valid') { Pare "a assinatura do instalador nao confere ($($a.Status))." }
+    if ($a.SignerCertificate.Subject -notmatch 'CN=EnterpriseDB Corporation') { Pare 'o instalador nao e da EnterpriseDB.' }
     Diga 'Instalando o PostgreSQL. Leva alguns minutos.'
     $p = Start-Process $exe.FullName -ArgumentList '--optionfile', "`"$opcoes`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) { Pare "o instalador terminou com o codigo $($p.ExitCode)." }
@@ -75,8 +78,16 @@ function Parte-Admin {
     $p = Start-Process $ssl -ArgumentList "req -new -x509 -days 3650 -nodes -newkey rsa:3072 -config `"$cnf`" -subj /CN=multiproject -out `"$crt`" -keyout `"$key`"" -Wait -PassThru -WindowStyle Hidden
     if ($p.ExitCode -ne 0) { Pare 'nao consegui criar o certificado.' }
   }
+  # a chave so para o servico, os administradores e o sistema
+  $conta = (Get-CimInstance Win32_Service -Filter "Name='$Servico'").StartName
+  if ($conta -match 'Network ?Service') {
+    & icacls $key /inheritance:r /grant:r '*S-1-5-20:R' '*S-1-5-32-544:F' '*S-1-5-18:F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Pare 'nao consegui proteger a chave do certificado.' }
+  }
   $hba = Join-Path $PastaDados 'pg_hba.conf'
-  if (-not (Select-String -Path $hba -SimpleMatch $LinhaRede -Quiet)) { [IO.File]::AppendAllText($hba, "`r`n# MultiProject: so a rede local, com criptografia`r`n$LinhaRede`r`n") }
+  foreach ($l in $LinhasRede) {
+    if (-not (Select-String -Path $hba -SimpleMatch $l -Quiet)) { [IO.File]::AppendAllText($hba, "`r`n# MultiCNC: so a rede local, com criptografia`r`n$l`r`n") }
+  }
   $conf = Join-Path $PastaDados 'postgresql.conf'
   if (-not (Select-String -Path $conf -SimpleMatch '# MultiProject' -Quiet)) { [IO.File]::AppendAllText($conf, "`r`n# MultiProject`r`nssl = on`r`nlisten_addresses = '*'`r`n") }
   Restart-Service $Servico -Force
@@ -122,10 +133,10 @@ function Escreva-Ini([string]$Usuario, [switch]$Completo) {
 # O libpq e o que ele carrega, e so isso, para a pasta dos programas. Quem diz a lista e o
 # proprio Windows: carrega o libpq e olha o que veio junto da pasta do PostgreSQL.
 function Copie-Bibliotecas([string]$Destino) {
-  foreach ($e in Get-ChildItem $Destino -Filter '*.exe') {
+  foreach ($e in Get-ChildItem $Destino -Filter '*.exe' | Where-Object { $_.Name -notlike 'setup*' }) {
     $f = [IO.File]::OpenRead($e.FullName)
     try { $l = New-Object IO.BinaryReader($f); $f.Position = 0x3C; $f.Position = $l.ReadInt32() + 4; $maquina = $l.ReadUInt16() } finally { $f.Dispose() }
-    if ($maquina -ne 0x8664 -and $e.Name -notlike 'setup*') { Write-Host "$($e.Name) nao e de 64 bits e nao vai usar estas bibliotecas." -ForegroundColor Yellow }
+    if ($maquina -ne 0x8664) { Write-Host "$($e.Name) nao e de 64 bits e nao vai usar estas bibliotecas." -ForegroundColor Yellow }
   }
   if (-not ('Mp.Carga' -as [type])) {
     Add-Type -Namespace Mp -Name Carga -MemberDefinition '[DllImport("kernel32", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr LoadLibraryEx(string f, IntPtr h, uint o);'
@@ -215,7 +226,7 @@ ALTER ROLE dono PASSWORD '$Dono';
 SELECT 'CREATE DATABASE $Banco OWNER dono ENCODING ''UTF8'' TEMPLATE template0' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$Banco') \gexec
 "@ | Out-Null
 
-  if (-not $SemInstalar) { Diga 'Copiando as bibliotecas do PostgreSQL para a pasta dos programas.'; Copie-Bibliotecas (Split-Path -Parent $Programa) }
+  if (-not $SemInstalar) { Diga 'Copiando as bibliotecas do PostgreSQL para a pasta dos programas. Pode levar alguns minutos.'; Copie-Bibliotecas (Split-Path -Parent $Programa) }
 
   Diga 'Criando as tabelas. O MultiProject vai abrir e fechar sozinho.'
   New-Item -ItemType Directory (Split-Path -Parent $Ini) -Force | Out-Null
