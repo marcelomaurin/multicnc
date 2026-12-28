@@ -224,6 +224,20 @@ Regras depois do primeiro teste real. O usuário gosta das perguntas; o que inco
 - Sem agente no MultiCAD instalado, cada peça liberada ganha um cartão com "Abrir no MultiCAD", que abre o programa com a tarefa.
 - Prompt: junte os dados com `PJPromptData(O)`, nunca `'texto' + O.AsJSON`. No Windows a segunda forma manda os acentos quebrados para a IA.
 
+### Passo a passo (assistente)
+
+Pedido do usuário no terceiro teste: um assistente que vai avançando até a execução e a finalização do projeto.
+
+- Seis etapas fixas na barra de cima: Entender, Documentar, Aprovar, Tarefas, Executar, Finalizar. Quem calcula a etapa é `PJPhase`; nada disso é gravado, menos `finished` (`at`, `by`) no `.mproj`, que é opcional.
+- O rodapé do assistido tem "Voltar", "Avançar" e uma linha só: a etapa e o próximo passo, ou o que falta. O modo Tradicional não muda.
+- "Avançar" aperta o botão principal do cartão da etapa. Ele **nunca** escolhe pela pessoa: permissão, aprovação, conflito, dúvida e "refazer ou continuar" pedem o clique no cartão, e o rodapé diz isso. "Voltar" só mostra a etapa anterior, sem desfazer.
+- "Pode implementar", "pode seguir" e parecidas valem como "Avançar" (`PJWantsGo`: a frase inteira tem de ser desse tipo).
+- O analista disse "Pronto" ou não perguntou mais nada: o programa fecha o levantamento (`PJCloseSurvey`). O que não foi perguntado sai como `not_applicable` com a base `PJ_NOT_ASKED`, aparece como "não perguntei" no painel e não ocupa linha no resumo nem na documentação. **Resumo na tela nunca depende de a IA preencher tudo.**
+- Tarefas acaba quando a primeira ficha é liberada. Executar mostra uma tarefa por vez, peça e fabricação antes de conferir e montar, com "Pedir ao MultiCAD" ou "Abrir no ...". Tarefa que termina em arquivo só se conclui com o arquivo.
+- "Conferi, concluir a tarefa" registra os critérios com o nome e a data de quem conferiu.
+- No assistido, projeto sem tarefa de estudo não tem o marco "Liberado para fabricação": quem libera é a pessoa, na ficha. Havendo o marco, vale o marco.
+- "Finalizar o projeto" mostra os pontos a conferir, grava quem e quando, e dá para reabrir.
+
 ## Registro de erros
 
 O MultiProject grava o que acontece em `Documentos\logproj.log`, e **Projetos, Abrir o registro de erros** abre o arquivo.

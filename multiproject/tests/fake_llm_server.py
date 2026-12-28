@@ -118,7 +118,42 @@ def repacto(prompt, modelo):
     if modelo == "esquece": itens.pop()
     return {"format": "MultiProject.AIReview", "schema_version": 1, "review": re.search(r'"review":"([^"]*)"', prompt)[1], "items": itens}
 
+# ---- o assistente, do pedido ao fim: o analista diz "Pronto" e deixa assunto em aberto
+def ups(*itens):
+    return [dict(zip(("item", "state", "value", "quote", "basis"), i + ("",) * (5 - len(i)))) for i in itens]
+
+ANALISTA = {
+    "quero criar um cubo de 10cm de lado na impressora 3D.": {"message": "Para que será usado? Quer maciço ou oco?", "survey_updates": ups(
+        ("result", "answered", "Cubo de 100 mm de lado, impresso em 3D.", "quero criar um cubo de 10cm de lado na impressora 3D."),
+        ("sizes", "answered", "Lado de 100 mm", "10cm de lado"), ("done_when", "answered", "Cubo de 100 mm impresso em 3D.", "quero criar um cubo de 10cm de lado na impressora 3D.")),
+        "new_items": [{"id": "interior", "group": "spec", "caption": "Interior maciço ou oco"}],
+        "requirements": [{"text": "Lado de 100 mm", "check": "Paquímetro", "item": "sizes"}], "asking": ["purpose", "interior"]},
+    "Enfeite, oco": {"message": "Qual cor você quer?", "survey_updates": ups(
+        ("result", "answered", "Cubo decorativo oco de 100 mm de lado, impresso em 3D.", "quero criar um cubo de 10cm de lado na impressora 3D."),
+        ("purpose", "answered", "Enfeite", "Enfeite"), ("interior", "answered", "Oco", "oco"), ("materials", "estimated", "PLA", "", "Material comum para peças de enfeite."),
+        ("done_when", "answered", "Cubo decorativo oco de 100 mm de lado impresso em 3D.", "quero criar um cubo de 10cm de lado na impressora 3D.")),
+        "requirements": [{"text": "Interior oco", "check": "Ver no corte do modelo", "item": "interior"}], "asking": ["looks"], "quick_replies": ["Azul", "Branco"]},
+    "quero que seja impresso em PETG azul": {"message": "Pronto, confira o resumo.", "survey_updates": ups(
+        ("result", "answered", "Cubo decorativo oco de 100 mm de lado, impresso em 3D com PETG azul.", "quero que seja impresso em PETG azul"),
+        ("materials", "answered", "PETG", "impresso em PETG azul"), ("looks", "answered", "Azul", "PETG azul"),
+        ("done_when", "answered", "Cubo decorativo oco de 100 mm de lado, impresso em 3D com PETG azul.", "quero que seja impresso em PETG azul"))}}
+
+def analista(prompt, modelo):
+    fala = json.JSONDecoder().raw_decode(prompt[prompt.index("DADOS:") + 6:].lstrip())[0]["user_message"]
+    return dict({"format": "MultiProject.AIAnalyst", "schema_version": 2, "message": "", "survey_updates": [], "new_items": [], "requirements": [],
+                 "asking": [], "quick_replies": [], "choices": [], "objective": None, "doubts": []}, **ANALISTA[fala])
+
+def lista_cubo(prompt):
+    req = sorted(set(re.findall(r"RQ-\d+", prompt[prompt.index("DADOS:"):])))
+    def t(ref, name, kind, process, r, after):
+        return {"ref": ref, "name": name, "short": name + " do pedido", "kind": kind, "process": process, "duration": "2h", "requirements": r, "after": after}
+    return {"format": "MultiProject.AITaskList", "schema_version": 1, "tasks": [
+        t("a1", "Desenhar o cubo", "part", "print3d", req, []), t("a2", "Conferir o cubo pronto", "general", "none", req[:1], ["a1"])]}
+
 def certa(prompt, modelo=""):
+    if modelo == "cubo" and '"MultiProject.AITaskList"' in prompt: return lista_cubo(prompt)
+    if modelo == "cubo" and '"MultiProject.AIAnalyst"' in prompt: return analista(prompt, modelo)
+    if modelo == "cubo" and '"MultiProject.AICongruence"' in prompt: return {"format": "MultiProject.AICongruence", "schema_version": 1, "suspicions": []}
     if '"MultiProject.AITaskList"' in prompt: return lista()
     if '"MultiProject.AIReview"' in prompt: return repacto(prompt, modelo)
     if '"MultiProject.AISheetReview"' in prompt: return releitura(prompt, modelo)

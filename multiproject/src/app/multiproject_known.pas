@@ -11,7 +11,7 @@ interface
 uses
   Classes, SysUtils, Math, Controls, Forms, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, LazUTF8,
   aisurvey, multisuite_controls, multisuite_icons, multiproject_types, multiproject_document, multiproject_survey,
-  multiproject_dpi, multiproject_lang;
+  multiproject_analyst, multiproject_dpi, multiproject_lang;
 
 type
   TPJKnownEvent = procedure(Sender: TObject; const AItem: string) of object;
@@ -88,7 +88,7 @@ begin
     assAsking: Result := PJT('Perguntando agora');
     assAnswered: Result := X.Value;
     assEstimated: Result := Format(PJT('%s (estimativa: %s)'), [X.Value, X.Basis]);
-    assNotApplicable: Result := Format(PJT('não se aplica (%s)'), [X.Basis]);
+    assNotApplicable: if PJNotAsked(X) then Result := PJT('não perguntei') else Result := Format(PJT('não se aplica (%s)'), [X.Basis]);
     else Result := '';
   end;
 end;

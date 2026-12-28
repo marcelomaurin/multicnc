@@ -216,19 +216,19 @@ begin
     P.Undo;
     Check(not PJParseAnalyst(StringReplace(Format(V2, ['ok', '', '', '', '']), '"doubts":[]', '"doubts":[{"question":"x","options":[{"answer":"a"}]}]', []), R, Why), 'saida sem o que muda e recusada');
     { trocar o que ja foi dito por palavra antiga, ou por conta do analista, espera o sim }
-    Check(Turn('Hum', Up('reach', 'answered', '20 cm', 'uns 200 mm', ''), '', '', '') and (Length(W) = 1) and
+    Check(Turn('Hum', Up('reach', 'answered', '20 cm', 'uns 200 mm', ''), '', '', '"looks"') and (Length(W) = 1) and
       (P.Survey[P.Survey.IndexOf('reach')].Value = '200 mm'), 'troca de resposta espera');
     Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('reach')].Value = '20 cm'), 'troca aceita');
     P.Undo; P.Undo;
     { o valor novo esta na fala de agora: vale, sem perguntar se e para usar }
-    Check(Turn('Pensando melhor, 300 mm', Up('reach', 'answered', '300 mm', '300 mm', ''), '', '', '') and (Length(W) = 0) and
+    Check(Turn('Pensando melhor, 300 mm', Up('reach', 'answered', '300 mm', '300 mm', ''), '', '', '"looks"') and (Length(W) = 0) and
       (P.Survey[P.Survey.IndexOf('reach')].Value = '300 mm'), 'a pessoa acabou de dizer: vale');
     Check((P.Survey.Requirements[0].State = arqReplaced) and (P.Survey.Requirements[1].Text = 'Alcança 300 mm'), 'o requisito acompanha');
     { escolha do analista: entra marcada como dele, sem um clique para cada uma }
-    Check(Turn('Não sei o peso', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 0) and
+    Check(Turn('Não sei o peso', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '"place"') and (Length(W) = 0) and
       (P.Survey[P.Survey.IndexOf('load')].State = assEstimated), 'escolha do analista fica marcada como dele');
-    Check(Turn('Pesa 5 g', Up('load', 'answered', '5 g', 'Pesa 5 g', ''), '', '', '') and (Length(W) = 0) and (P.Survey[P.Survey.IndexOf('load')].Value = '5 g'), 'a pessoa corrige a escolha dele sem outro clique');
-    Check(Turn('Tanto faz', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 1) and (P.Survey[P.Survey.IndexOf('load')].Value = '5 g'), 'escolha dele nao passa por cima da pessoa');
+    Check(Turn('Pesa 5 g', Up('load', 'answered', '5 g', 'Pesa 5 g', ''), '', '', '"looks"') and (Length(W) = 0) and (P.Survey[P.Survey.IndexOf('load')].Value = '5 g'), 'a pessoa corrige a escolha dele sem outro clique');
+    Check(Turn('Tanto faz', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '"place"') and (Length(W) = 1) and (P.Survey[P.Survey.IndexOf('load')].Value = '5 g'), 'escolha dele nao passa por cima da pessoa');
     P.Undo; P.Undo;
     { corrigir: item e requisito num desfazer }
     Before := ProjectToJSONText(P);

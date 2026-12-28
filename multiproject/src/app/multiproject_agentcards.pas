@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils, Math, ExtCtrls, Graphics, aichatview, multisuite_agentmsg, multisuite_controls,
-  multiproject_types, multiproject_document, multiproject_lang, multiproject_sheet, multiproject_kinds, multiproject_agents, multiproject_sheetpanel, multiproject_pics;
+  multiproject_types, multiproject_document, multiproject_lang, multiproject_sheet, multiproject_kinds, multiproject_execute, multiproject_agents, multiproject_sheetpanel, multiproject_pics;
 
 type
   { o executavel que faz esta tarefa; '' = nao instalado }
@@ -381,6 +381,7 @@ begin
     begin
       T := FDoc.FindTask(Id);
       if (T.Kind <> tkPart) or (Desk.Find(Id) <> nil) or (FSkipped.IndexOf(Id) >= 0) or (T.State in [tsReview, tsInProgress]) then Continue;
+      if not PJNeedsFile(T) then Continue;      { ja desenhada: falta conferir e concluir }
       Why := Desk.CannotStart(T); if (Why <> '') and (Why <> PJT(PJ_SAVE_FIRST)) then Continue;
       App := PJKindInfo(T.Kind).ToolName; Exe := '';
       if Assigned(OnProgram) then Exe := OnProgram(T);
@@ -389,7 +390,7 @@ begin
       else if not Knows(Exe) then
       begin
         { um cartao com botao, e nao uma linha: e aqui que a execucao comeca }
-        Inc(Hand); if Hand > 3 then Break;
+        Inc(Hand); if Hand > 1 then Break;
         M := AIChatItem(cikCard, OFFER + Id, Format(PJT('O %s instalado ainda não trabalha sozinho: ele abre com a tarefa, você desenha e salva.'), [App]));
         M.Title := Format(PJT('A %s está liberada para fazer no %s.'), [Label_(Id), App]); M.Accent := clSuitePrimary; M.MainButton := True;
         M.Buttons := [Format(PJT('Abrir no %s'), [App])];

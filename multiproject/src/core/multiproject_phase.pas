@@ -1,7 +1,7 @@
 unit multiproject_phase;
 
-{ Fases do projeto assistido, num lugar so: Entender, Documentar, Aprovar,
-  Produzir e Pronto. A fase que o projeto pulou nunca aparece como
+{ Etapas do assistente, num lugar so: Entender, Documentar, Aprovar, Tarefas,
+  Executar e Finalizar. A fase que o projeto pulou nunca aparece como
   feita. Sem tela. }
 
 {$mode objfpc}{$H+}
@@ -12,7 +12,7 @@ uses
   SysUtils, aiapprovallog, multiproject_types, multiproject_document, multiproject_lang;
 
 type
-  TPJPhase = (phUnderstand, phDocument, phApprove, phProduce, phReady);
+  TPJPhase = (phUnderstand, phDocument, phApprove, phTasks, phProduce, phReady);
   TPJPhaseState = (psFuture, psCurrent, psWaiting, psDone, psMissing);
 
   TPJPhaseInfo = record
@@ -34,8 +34,9 @@ begin
     phUnderstand: Result := PJT('Entender');
     phDocument: Result := PJT('Documentar');
     phApprove: Result := PJT('Aprovar');
-    phProduce: Result := PJT('Produzir');
-    else Result := PJT('Pronto');
+    phTasks: Result := PJT('Tarefas');
+    phProduce: Result := PJT('Executar');
+    else Result := PJT('Finalizar');
   end;
 end;
 
@@ -57,6 +58,15 @@ begin
   end;
 end;
 
+{ a execucao comecou: alguma ficha liberada ou tarefa em andamento }
+function Started(P: TPJProject): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  for I := 0 to P.Count - 1 do
+    Result := Result or (P[I].Kind <> tkSummary) and ((P[I].State in [tsInProgress, tsReview, tsDone]) or (P[I].Sheet.ReleasedAt > 0));
+end;
+
 function PJPhase(P: TPJProject): TPJPhase;
 var Total, Open: Integer;
 begin
@@ -64,7 +74,7 @@ begin
   if P.DocumentLock <> '' then Exit(phDocument);
   if P.ApprovalLock <> '' then Exit(phApprove);
   Open := OpenTasks(P, Total);
-  if Total = 0 then Exit(phProduce);
+  if (Total = 0) or not Started(P) then Exit(phTasks);
   if (Open = 0) and (P.DecisionLock = '') then Exit(phReady);
   Result := phProduce;
 end;
@@ -100,15 +110,22 @@ begin
         else if P.Docs.Count = 0 then begin Result.State := psMissing; Result.Hint := PJT('Este projeto começou sem documentação.'); end
         else Result.Hint := P.ApprovalText;
       end;
-    phProduce:
+    phTasks:
       if (Result.State = psFuture) and (Current = phApprove) then Result.Hint := P.ApprovalLock
       else if Result.State = psFuture then Result.Hint := PJT('Só começa com a documentação confirmada.')
       else if Total = 0 then Result.Hint := PJT('O projeto está documentado. Falta criar as tarefas.')
+      else if (Result.State = psCurrent) and (P.DecisionLock <> '') then begin Result.State := psWaiting; Result.Hint := P.DecisionLock; end
+      else if Result.State = psCurrent then Result.Hint := PJT('Falta escrever e liberar as fichas das tarefas.')
+      else Result.Hint := Format(PJT('Tarefas criadas: %d.'), [Total]);
+    phProduce:
+      if Result.State = psFuture then Result.Hint := PJT('Só começa com as tarefas liberadas.')
       else if (Result.State = psCurrent) and (P.DecisionLock <> '') then
       begin Result.State := psWaiting; Result.Hint := P.DecisionLock; end
       else Result.Hint := Format(PJT('%d de %d tarefas concluídas.'), [Total - Open, Total]);
     phReady:
-      if Result.State = psCurrent then Result.Hint := PJT('Todas as tarefas estão concluídas.')
+      if (Result.State = psCurrent) and (P.FinishedAt > 0) then
+      begin Result.State := psDone; Result.Hint := Format(PJT('Projeto finalizado por %s em %s.'), [P.FinishedBy, FormatDateTime('dd"/"mm"/"yyyy', P.FinishedAt)]); end
+      else if Result.State = psCurrent then Result.Hint := PJT('Todas as tarefas estão concluídas. Falta finalizar o projeto.')
       else if Total = 0 then Result.Hint := PJT('Falta criar e concluir as tarefas.')
       else Result.Hint := Format(PJT('%d de %d tarefas concluídas.'), [Total - Open, Total]);
   end;

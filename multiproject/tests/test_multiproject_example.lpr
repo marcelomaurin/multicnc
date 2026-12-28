@@ -66,7 +66,7 @@ begin
     Check(PJSheetState(P, P[I]) = shUnread, AWhat + ': ' + P[I].Id + ' completa, esperando a leitura de uma pessoa');
   end;
   Check(PJLooseRequirements(P) = nil, AWhat + ': todo requisito tem tarefa');
-  Check(PJPhase(P) = phProduce, AWhat + ': na fase de produzir');
+  Check(PJPhase(P) = phTasks, AWhat + ': na fase das tarefas, com fichas por liberar');
 end;
 
 begin

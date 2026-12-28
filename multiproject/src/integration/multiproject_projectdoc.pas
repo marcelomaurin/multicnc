@@ -50,7 +50,7 @@ implementation
 
 uses
   jsonparser, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aiconflictlog, aiquantity, aiplancontract,
-  multiproject_survey, multiproject_conflicts, multiproject_ai_assist, multiproject_approval;
+  multiproject_survey, multiproject_analyst, multiproject_conflicts, multiproject_ai_assist, multiproject_approval;
 
 function PJDocStateText(S: TAIDocState): string;
 const NAMES: array[TAIDocState] of string = ('Rascunho', 'Confirmada', 'Enviada para aprovação', 'Aprovada', 'Recusada', 'Substituída');
@@ -94,7 +94,7 @@ var C: TAIDocChapter; B: TAIDocBlock; I, K, N: Integer; S, W: string;
   var J: Integer;
   begin
     J := P.Survey.IndexOf(AId);
-    if (J >= 0) and P.Survey.Resolved(J) then AIDocRow(T, [PJTopicText(P.Survey[J]), Answer(J)], P.Survey[J].Id);
+    if (J >= 0) and P.Survey.Resolved(J) and not PJNotAsked(P.Survey[J]) then AIDocRow(T, [PJTopicText(P.Survey[J]), Answer(J)], P.Survey[J].Id);
   end;
   procedure Group(const AGroup: string);
   var J: Integer;

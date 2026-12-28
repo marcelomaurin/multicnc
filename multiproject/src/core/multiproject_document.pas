@@ -200,6 +200,8 @@ type
     ProjectCalendarName: string;
     FabricationGate: Boolean;
     Mode: TPJProjectMode;
+    FinishedAt: TDateTime;         // projeto finalizado pela pessoa; 0 = ainda nao
+    FinishedBy: string;
     Decisions: TAIDecisionLog;     // duvidas e decisoes (CHATGPT / AI Project Core)
     Conversation: TAIChatTranscript; // conversa com o analista (idem)
     Survey: TAISurvey;             // o que ja sabemos e os requisitos (idem); ver multiproject_survey
@@ -538,6 +540,7 @@ begin
   ProjectCalendarName := PJ_CAL_STANDARD;
   FabricationGate := True;
   Mode := pmManual;
+  FinishedAt := 0; FinishedBy := '';
   Decisions.Clear;
   Reviews.Clear;
   Feasibility.Clear;

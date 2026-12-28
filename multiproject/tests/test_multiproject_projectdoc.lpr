@@ -88,7 +88,7 @@ begin
   Check((Pos('confirmar a versão 1', P.DecisionLock) > 0) and (PJPhase(P) = phDocument), 'rascunho espera a pessoa: ' + P.DecisionLock);
   Check(not PJConfirmDoc(P, '', Err) and (Err <> ''), 'confirmar pede quem');
   Check(PJConfirmDoc(P, 'Marcelo', Err) and (P.DocumentLock = '') and (PJPhase(P) = phApprove) and (PJPhaseInfo(P, phDocument).State = psDone), 'confirmada passa para a aprovacao: ' + Err + P.DecisionLock);
-  Check((P.DecisionLock <> '') and PJWaiveApproval(P, Err) and (P.DecisionLock = '') and (PJPhase(P) = phProduce), 'dispensada a aprovacao, libera: ' + Err + P.DecisionLock);
+  Check((P.DecisionLock <> '') and PJWaiveApproval(P, Err) and (P.DecisionLock = '') and (PJPhase(P) = phTasks), 'dispensada a aprovacao, libera: ' + Err + P.DecisionLock);
   P.Undo; Check(P.Docs[0].State = adsDraft, 'um desfazer'); P.Redo;
   { mudar uma medida envelhece na hora }
   Check(PJCorrectItem(P, 'sizes', 'Alcance de 210 mm', Err), 'corrigir: ' + Err);

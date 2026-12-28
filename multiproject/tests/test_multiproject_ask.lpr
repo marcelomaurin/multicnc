@@ -11,7 +11,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Process, IniFiles,
   multisuite_i18n, multisuite_controls, multiproject_types, multiproject_document, multiproject_conflicts, aiconflictlog, multiproject_main, multiproject_dpi,
-  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel, multiproject_revpanel, multiproject_review, multiproject_servo_sample;
+  multiproject_ask, multiproject_chat, aichatview, aireferencelog, multiproject_analyst, aisurvey, multiproject_feasibility, aifeasibilitylog, aidocversions, multiproject_projectdoc, multiproject_docpanel, aitasksheet, multiproject_json, multiproject_approval, multiproject_sheet, multiproject_sheet_ai, multiproject_sheetpanel, multiproject_revpanel, multiproject_review, multiproject_servo_sample, Math, multisuite_agentmsg, multiproject_agents, multiproject_agentcards, multiproject_fake_agent, aistepbar;
 
 type
   { bate a cada 25 ms; a maior distancia entre batidas e quanto a janela parou }
@@ -434,7 +434,7 @@ begin
   Use('lento1'); F.ShowChat;
   Check(Press('Aceitar e escrever as fichas') and (PJListWaiting(F.Doc) = nil) and D.Running and (Pos('1 de 3', D.Progress) > 0), 'aceita e ja escreve, num clique: ' + D.Progress);
   F.Chat.Rebuild; I := F.Chat.View.IndexOfId('fichas');
-  Check((I >= 0) and (Pos('Etapa 4 de 5', F.Chat.View.Item(I).Badge) = 1), 'o cartao diz a etapa: ' + F.Chat.View.Item(I).Badge); Pump(80); Shot('ficha_etapa');
+  Check((I >= 0) and (Pos('Etapa 4 de 6: Tarefas', F.Chat.View.Item(I).Badge) = 1), 'o cartao diz a etapa: ' + F.Chat.View.Item(I).Badge); Pump(80); Shot('ficha_etapa');
   D.Pause; Pump(50); Check(Sum = '0/3/0', 'pausada antes da primeira: ' + Sum);
   { o que faltou nao se refaz sozinho: a pessoa escolhe, uma vez so, e cada ficha e relida }
   Use('vago'); Check(Press('Escrever as fichas') or Press('Continuar as fichas'), 'cartao oferece escrever');
@@ -533,6 +533,105 @@ begin
   Check(Press('fichas', 'Aceitar e escrever as fichas') and F.SheetPanel.Running, 'aceitar a lista ja escreve');
   T := GetTickCount64; while F.SheetPanel.Running and (GetTickCount64 - T < 60000) do Pump(20);
   Check(F.Doc[0].Sheet.WrittenAt > 0, 'fichas escritas');
+end;
+
+{ o assistente inteiro: quatro falas e o botao Avancar, do pedido ao projeto
+  finalizado. O analista diz "Pronto" com assuntos em aberto, como a IA real faz }
+type
+  TWizardHost = class
+    A: TFakeAgent; Exe: string;
+    function Program_(T: TPJTask): string;
+    function Launch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+  end;
+
+function TWizardHost.Program_(T: TPJTask): string;
+begin
+  if T.Kind = tkPart then Result := Exe else Result := '';
+end;
+
+function TWizardHost.Launch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+begin
+  AErr := ''; A := TFakeAgent.Create(AArtifact, T.Id); Result := True;
+end;
+
+procedure TestWizard;
+const SAID: array[0..2] of string = ('quero criar um cubo de 10cm de lado na impressora 3D.', 'Enfeite, oco', 'quero que seja impresso em PETG azul');
+var S, Base, Seen: string; I, K, Clicks: Integer; H: TWizardHost; L: TStringList; T: QWord; Prog: TPJAgentProgram; Launch: TPJLaunchAgent;
+
+  procedure Idle;
+  begin
+    T := GetTickCount64;
+    repeat Pump(20) until not (F.Asker.Busy or F.DocPanel.Writing or F.SheetPanel.Running) or (GetTickCount64 - T > 60000);
+    Pump(60);
+  end;
+  function Card(const AId: string): string;
+  begin
+    F.Chat.Rebuild; I := F.Chat.View.IndexOfId(AId); Result := '';
+    if I >= 0 then Result := F.Chat.View.Item(I).Title + '|' + F.Chat.View.Item(I).Text;
+  end;
+  procedure Next;
+  begin
+    Inc(Clicks); Seen := Seen + LineEnding + '  ' + F.InfoLabel.Caption; F.NextButton.Click; Idle;
+  end;
+
+begin
+  F.Doc.Modified := False; F.NewProject(pmAssisted); F.ShowChat; F.Doc.Author := 'Marcelo'; F.Doc.Name := 'Cubo'; Clicks := 0; Seen := '';
+  Base := IncludeTrailingPathDelimiter(GetTempDir) + 'mp_assistente_' + IntToStr(GetTickCount64) + DirectorySeparator; ForceDirectories(Base);
+  H := TWizardHost.Create; H.Exe := Base + 'multicad'; L := TStringList.Create; L.Text := 'um programa com ' + SUITE_AGENT_FORMAT; L.SaveToFile(H.Exe); L.Free;
+  Prog := F.Agents.OnProgram; Launch := F.Agents.Desk.OnLaunch; F.Agents.OnProgram := @H.Program_; F.Agents.Desk.OnLaunch := @H.Launch;
+  SaveProjectFile(F.Doc, Base + 'cubo.mproj'); F.OpenFile(Base + 'cubo.mproj'); F.ShowChat; Use('cubo'); F.RefreshAll; Pump(50);
+  Check(F.NextButton.Visible and F.BackButton.Visible and not F.BackButton.Enabled and (Pos('Etapa 1 de 6: Entender', F.InfoLabel.Caption) = 1), 'comeca na etapa 1: ' + F.InfoLabel.Caption); Shot('passo_1');
+  for S in SAID do
+  begin
+    F.Chat.Input.Text := S; F.Chat.Send; Pump(60);
+    if F.Chat.View.IndexOfId('permissao') >= 0 then begin F.NextButton.Click; Pump(30); Check(not F.Asker.Busy, 'avancar nao da a permissao de envio'); F.Chat.View.PressButton(F.Chat.View.IndexOfId('permissao'), 0); end;
+    Idle;
+  end;
+  K := 0; for I := 0 to F.Chat.View.Count - 1 do if Pos('espera-', F.Chat.View.Item(I).Id) = 1 then Inc(K);
+  Check((K = 0) and (Pos('PETG azul', Card('entendimento')) > 0) and (Pos('Não se aplica', Card('entendimento')) = 0), 'depois do Pronto, o resumo esta na tela: ' + Card('entendimento')); Shot('passo_2');
+  Check(Pos('impresso', F.Doc.Survey[F.Doc.Survey.IndexOf('done_when')].Value) > 0, 'pronto quando continua sendo a peca impressa');
+  { a pessoa manda seguir: vale como o clique, sem pergunta nova }
+  F.Chat.Input.Text := 'pode implementar para mim?'; F.Chat.Send; Idle;
+  Check(F.Doc.Survey.Confirmed and (F.Doc.Survey.IndexOf('wall_thickness') < 0) and (Card('parecer') <> ''), 'pode implementar confirma o resumo e segue: ' + F.InfoLabel.Caption); Shot('passo_3');
+  Next; Check(Pos('Etapa 2 de 6', F.InfoLabel.Caption) = 1, 'documentacao escrita: ' + F.InfoLabel.Caption); Shot('passo_4');
+  { voltar mostra a etapa anterior sem desfazer nada }
+  F.BackButton.Click; Pump(50); Check((Pos('Etapa 1 de 6', F.InfoLabel.Caption) = 1) and (Pos('PETG azul', Card('entendimento')) > 0) and F.Doc.Survey.Confirmed, 'voltar: ' + F.InfoLabel.Caption); Shot('passo_voltar');
+  F.NextButton.Click; Pump(50); Check(F.DocPanel.IsVisible, 'e avancar traz de volta');
+  Next; Check((F.Doc.DocumentLock = '') and (Card('aprovar') <> ''), 'confirmada, falta dizer se precisa aprovar: ' + F.InfoLabel.Caption); Shot('passo_5');
+  Next; Check(F.Doc.ApprovalLock <> '', 'avancar nao dispensa a aprovacao pela pessoa');
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('aprovar'), 0); Idle;
+  Check((Pos('Etapa 4 de 6', F.InfoLabel.Caption) = 1) and (Pos('Proponho 2 tarefas', Card('fichas')) > 0), 'tarefas propostas: ' + F.InfoLabel.Caption); Shot('passo_6');
+  Next; Check(Pos('Etapa 4 de 6', F.InfoLabel.Caption) = 1, 'fichas escritas: ' + F.InfoLabel.Caption + ' ' + Card('fichas')); Shot('passo_7');
+  if Pos('Continuar como está', F.Chat.View.Item(Max(0, F.Chat.View.IndexOfId('fichas'))).Buttons[0]) > 0 then begin F.Chat.View.PressButton(F.Chat.View.IndexOfId('fichas'), 0); Idle; end else Next;
+  Check((Pos('Etapa 5 de 6: Executar', F.InfoLabel.Caption) = 1) and (Pos('Pedir ao MultiCAD', F.InfoLabel.Caption) > 0), 'execucao: ' + F.InfoLabel.Caption); Shot('passo_8');
+  Next; Check(H.A <> nil, 'o MultiCAD foi chamado: ' + F.StatusText + Seen);
+  if H.A <> nil then
+  begin
+    for I := 1 to 9 do begin H.A.Tick; F.Agents.Look; end; Pump(50);
+    Check(Pos('terminou', Card('ag-T-0001')) > 0, 'a peca voltou: ' + Card('ag-T-0001')); F.RefreshAll; Shot('passo_9');
+    if F.Agents.Desk[0].State = jsDone then begin F.Chat.View.PressButton(F.Chat.View.IndexOfId('ag-T-0001'), 0); Idle; end;
+    if F.Agents.Desk[0].State = jsDone then Writeln('   ', Card('ag-T-0001'));
+  end;
+  { imprimir vem antes de conferir, e termina com um arquivo }
+  Check((F.Doc.FindTask('T-0001').State = tsDone) and (Pos('Tarefa 2 de 3: T-0003 Imprimir', Card('executar')) > 0) and (Pos('Abrir no MultiSlicer', F.InfoLabel.Caption) > 0), 'aceita, vem a impressao: ' + Card('executar') + ' ' + F.InfoLabel.Caption); Shot('passo_10');
+  F.Doc.FindTask('T-0003').Artifact.Path := 'x.mslice'; F.Doc.FindTask('T-0003').Artifact.Hash := 'x'; F.Doc.FindTask('T-0003').Artifact.Status := 'valid'; F.RefreshAll;
+  Check(Pos('Conferi, concluir', F.InfoLabel.Caption) > 0, 'com o arquivo, falta conferir: ' + F.InfoLabel.Caption);
+  Next; Check((F.Doc.FindTask('T-0003').State = tsDone) and (Pos('Tarefa 3 de 3: T-0002', Card('executar')) > 0), 'concluida, vem a proxima: ' + Card('executar') + F.StatusText + Card('nota'));
+  Next; Check((F.Doc.FindTask('T-0002').State = tsDone) and (Pos('Etapa 6 de 6: Finalizar', F.InfoLabel.Caption) = 1), 'tudo feito: ' + F.InfoLabel.Caption + ' ' + Card('executar')); Shot('passo_11');
+  Next; Check((F.Doc.FinishedAt > 0) and (F.Doc.FinishedBy = 'Marcelo') and not F.NextButton.Enabled and (F.StepBar.Step(5).State = aistepbar.assDone) and (Pos('finalizado', Card('finalizar')) > 0), 'finalizado: ' + F.InfoLabel.Caption); Shot('passo_12');
+  Check((F.Doc.ObjectiveSuccess[0].State = csPassed) and (Pos('Marcelo', F.Doc.ObjectiveSuccess[0].Evidence) > 0), 'os criterios ficam com quem conferiu');
+  SaveProjectFile(F.Doc, Base + 'cubo.mproj'); F.Doc.Modified := False; F.OpenFile(Base + 'cubo.mproj'); F.ShowChat;
+  Check((F.Doc.FinishedAt > 0) and (Card('finalizar') <> ''), 'reaberto do arquivo, continua finalizado');
+  F.Chat.View.PressButton(F.Chat.View.IndexOfId('finalizar'), 0); Pump(50); Check((F.Doc.FinishedAt = 0) and F.NextButton.Enabled, 'da para reabrir');
+  Check(Clicks <= 10, Format('poucos cliques: %d%s', [Clicks, Seen]));
+  F.Doc.Modified := False; F.Agents.OnProgram := Prog; F.Agents.Desk.OnLaunch := Launch; H.A.Free; H.Free;
+  { projeto salvo por uma versao que parava no "Pronto" com assunto em aberto }
+  F.NewProject(pmAssisted); F.ShowChat;
+  PJAddAnalystTurn(F.Doc, 'Quero um cubo', 'Pronto, confira o resumo.');
+  F.Doc.Survey.SetItem('result', assAnswered, 'Cubo', '', 'um cubo', 0, Now, S); F.Doc.Survey.SetItem('purpose', assAnswered, 'Enfeite', '', 'x', 0, Now, S); F.RefreshAll; Pump(50);
+  Check((Card('fechar') <> '') and (Pos('Ver o resumo', F.InfoLabel.Caption) > 0), 'projeto parado mostra por onde seguir: ' + F.InfoLabel.Caption);
+  F.NextButton.Click; Pump(50); Check((Card('entendimento') <> '') and F.Doc.Survey.Complete and (Card('fechar') = ''), 'e o resumo aparece'); F.Doc.Modified := False;
+  Use('');
 end;
 
 { MA10: propor, discordar e refazer uma, falha, resposta incompleta, nada muda }
@@ -718,6 +817,7 @@ begin
   TestCongruence;
   TestProjectDoc;
   TestPath;
+  TestWizard;
   TestSheets;
   TestReview;
   TestDialogs;
