@@ -152,7 +152,7 @@ function CadTextAINormalizeEndpoint(Provider: TCadTextAIProvider; const Endpoint
 
 function CadTextAISend(Provider: TCadTextAIProvider;
   const Model, Key, Endpoint, SystemPrompt, UserPrompt: string;
-  out Answer, ErrorMsg: string; TimeoutMs: Integer = 120000): Boolean;
+  out Answer, ErrorMsg: string; TimeoutMs: Integer = 120000; MaxTokens: Integer = 4096): Boolean;
 
 implementation
 
@@ -403,7 +403,7 @@ begin
 end;
 
 function BuildPayload(Provider: TCadTextAIProvider;
-  const Model, SystemPrompt, UserPrompt: string): RawByteString;
+  const Model, SystemPrompt, UserPrompt: string; MaxTokens: Integer): RawByteString;
 var
   Root, Msg, Content, Part, Gen, SysObj: TJSONObject;
   Messages, Contents, Parts, SysParts: TJSONArray;
@@ -434,13 +434,13 @@ begin
       end;
       Gen := TJSONObject.Create;
       Root.Add('generationConfig', Gen);
-      Gen.Add('maxOutputTokens', 4096);
+      Gen.Add('maxOutputTokens', MaxTokens);
       Gen.Add('temperature', 0.7);
     end
     else if Provider = ctapClaude then
     begin
       Root.Add('model', Model);
-      Root.Add('max_tokens', 4096);
+      Root.Add('max_tokens', MaxTokens);
       if Pos('claude-3-', Model) = 1 then
         Root.Add('temperature', 0.7);
       if Trim(SystemPrompt) <> '' then
@@ -462,10 +462,10 @@ begin
          (Pos('o4', LowerCase(Model)) = 1));
       Root.Add('model', Model);
       if ReasoningOpenAI then
-        Root.Add('max_completion_tokens', 4096)
+        Root.Add('max_completion_tokens', MaxTokens)
       else
       begin
-        Root.Add('max_tokens', 4096);
+        Root.Add('max_tokens', MaxTokens);
         Root.Add('temperature', 0.7);
       end;
       Messages := TJSONArray.Create;
@@ -775,7 +775,7 @@ end;
 
 function CadTextAISend(Provider: TCadTextAIProvider;
   const Model, Key, Endpoint, SystemPrompt, UserPrompt: string;
-  out Answer, ErrorMsg: string; TimeoutMs: Integer): Boolean;
+  out Answer, ErrorMsg: string; TimeoutMs, MaxTokens: Integer): Boolean;
 var
   NormModel, URL, ErrDetail: string;
   Payload, RawResp: RawByteString;
@@ -801,7 +801,7 @@ begin
     Exit;
   end;
 
-  Payload := BuildPayload(Provider, NormModel, SystemPrompt, UserPrompt);
+  Payload := BuildPayload(Provider, NormModel, SystemPrompt, UserPrompt, MaxTokens);
   try
     {$IFDEF WINDOWS}
     if not SendHTTPWindows(Provider, URL, Key, Payload, RawResp, StatusCode, TimeoutMs) then
