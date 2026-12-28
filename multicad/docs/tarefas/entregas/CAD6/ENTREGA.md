@@ -1,5 +1,22 @@
 # CAD6: entrega
 
+## Atualização de 28/12, noite: a peça sai por script
+
+Pedido do usuário: "o ideal aqui é fazer por script". Onde este texto e o de baixo diferirem, vale este.
+
+- A IA escreve o programa em Pascal (`.mcscript`), e não mais a lista de operações. O MultiCAD roda numa cópia, mede, devolve o erro à IA (até 4 tentativas) e só então desenha. As operações ficam na árvore, editáveis. A lista antiga ainda é lida, para trabalhos já começados.
+- Medida solta, fora da ficha, é recusada na primeira tentativa. Depois, passa com aviso no registro e em `differences`.
+- O script fica ao lado da peça, com o mesmo nome. Ao refazer, o anterior vira `<peça> (anterior N).mcscript`. O `task_result` leva o arquivo com o papel `script`.
+- Painel de baixo (`multicad/src/app/multicad_scriptpanel.pas`): o pedido, o script e o registro ao vivo, com um botão para começar. Sem tarefa, abre em "Script, Gerar script com IA...". "Executar este script" roda o texto mudado pela pessoa, sem IA.
+- Configuração: abas "IA do Script" e "IA do Esqueleto", cada uma com os 16 provedores ou a mesma da IA de texto; o esqueleto mantém o servidor próprio.
+- Tripo e Meshy: a descrição é encurtada no limite de cada um (1024 e 800 caracteres), com aviso. Era isso que impedia a geração.
+- Script novo: `Arco`, `Revolver`, `CortarRevolucao`, `Renomear`, linha de centro, e `verticais` em `Filete` e `Chanfro`, que agora devolvem o número.
+- Pasta de mensagens trocada com a peça aberta: o agente percebe e lê a nova.
+
+Testes de 28/12: `test_agentplan` 61, `test_agentops` 65, `test_model_script_v1` 49, nos dois núcleos; `test_agent_ui` 52 ou 53 (uma só roda sem IA configurada); `test_ai_config` 213; `test_agent_cycle` 17. Todos com 0 falhas no Linux; `test_agentplan`, `test_agent_ui`, `test_ai_config` e `test_agent_cycle` também com os executáveis de Windows no Wine.
+
+**Não testado:** IA real, Tripo e Meshy reais, e Windows de verdade. As linhas do programa ("Linha 10: revolução...") e os motivos de erro saem só em português.
+
 O MultiCAD recebe a tarefa do MultiProject, pede à IA a lista de operações, confere, desenha, mede e devolve. **Falta o ensaio com uma IA real**: tudo abaixo usou uma IA de mentira.
 
 ## O que mudou

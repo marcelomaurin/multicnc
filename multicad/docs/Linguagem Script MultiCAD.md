@@ -80,7 +80,7 @@ O laço substitui quatro chamadas repetidas. **Atenção:** o teste atual desse 
 | Cortar | Profundidade:D | I; corte cego |
 | CortarTudo | — | I; corte passante ambos |
 | Chanfro | Operacao:I; Lado:S; Medida:D | Chanfro de topo/base |
-| Filete | Operacao:I; Lado:S; Raio:D | Arredondamento de topo/base |
+| Filete | Operacao:I; Lado:S; Raio:D | Arredondamento de topo, base ou `verticais` (cantos em pé). Devolve o número, para `Renomear` |
 | Rosca | Operacao:I; Medida:S; Comprimento,Folga:D | Rosca modelada |
 | Nominal | Medida:S | D; diâmetro nominal |
 | Passo | Medida:S | D; passo |

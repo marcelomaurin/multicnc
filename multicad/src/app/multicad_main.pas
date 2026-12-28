@@ -288,7 +288,6 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure SetStatus(I: Integer; const S: string);
-    procedure UpdatePartStatus;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -301,6 +300,7 @@ type
     OnUserEdit, OnOtherFile, OnSaved: TNotifyEvent;
     SavingAs: Boolean;          { durante Salvar como: a peca e a mesma }
     EmptyHint: string;          { como comecar, na barra de baixo; vazio = o texto de sempre }
+    procedure UpdatePartStatus;
     procedure SaveClick(Sender: TObject);
     function SaveTo(const AFile: string): Boolean;
     { ha um esboco ou uma operacao aberta para edicao }

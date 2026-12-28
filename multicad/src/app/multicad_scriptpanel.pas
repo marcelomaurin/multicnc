@@ -12,7 +12,7 @@ unit multicad_scriptpanel;
 interface
 
 uses
-  Classes, SysUtils, Controls, ExtCtrls, StdCtrls, Forms, multisuite_controls, multicad_agentplan, multicad_agentbar, multicad_main;
+  Classes, SysUtils, Graphics, Controls, ExtCtrls, StdCtrls, Forms, multisuite_controls, multicad_agentplan, multicad_agentbar, multicad_main;
 
 type
   TCadScriptPanel = class(TPanel)
@@ -153,13 +153,13 @@ procedure TCadScriptPanel.Open(const AText: string);
 begin
   if (Trim(AText) <> '') and not FTask then Ask.Text := Trim(AText);
   Visible := True; FSplit.Visible := True; FSplit.Top := Top - 1; FBar.Refresh_;
-  FMain.EmptyHint := CadTr('Peça vazia: use Gerar script e executar, aqui embaixo');
+  FMain.EmptyHint := CadTr('Peça vazia: use Gerar script e executar'); FMain.UpdatePartStatus;
   if not FTask and Ask.CanFocus then Ask.SetFocus;
 end;
 
 procedure TCadScriptPanel.HideClick(Sender: TObject);
 begin
-  Visible := False; FSplit.Visible := False; FMain.EmptyHint := '';
+  Visible := False; FSplit.Visible := False; FMain.EmptyHint := ''; FMain.UpdatePartStatus;
 end;
 
 function TCadScriptPanel.Wish: string;
@@ -184,7 +184,7 @@ procedure TCadScriptPanel.Titles(Sender: TObject);
   procedure Fit(B: TSuiteButton; const S: string);
   begin
     if B.Caption <> CadTr(S) then
-    begin B.Caption := CadTr(S); Canvas.Font := B.Font; B.Width := Canvas.TextWidth(B.Caption) + 26; end;
+    begin B.Caption := CadTr(S); Canvas.Font := B.Font; Canvas.Font.Style := [fsBold]; B.Width := Canvas.TextWidth(B.Caption) + 40; end;
   end;
 
 begin
