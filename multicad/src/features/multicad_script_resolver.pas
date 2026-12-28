@@ -74,10 +74,15 @@ begin
     for J:=0 to High(Routes) do if SameText(S,Routes[J].PublicName) then begin
       Inc(L); if Routes[J].Arity=A then Pick:=J;
     end;
-    if Pick<0 then Exit(ErrorAt(Format('%s: nenhuma assinatura com %d parametro(s)',[S,A]),T[I].Pos));
+    if Pick<0 then begin
+      { Identificadores sem parenteses podem ser variaveis de scripts legados. }
+      if (I+1>=N) or (WordAt(I+1)<>'(') then Continue;
+      Exit(ErrorAt(Format('%s: nenhuma assinatura com %d parametro(s)',[S,A]),T[I].Pos));
+    end;
     if Length(Routes[Pick].Symbol)<>T[I].Len then Exit(ErrorAt('Catalogo com simbolo de tamanho invalido',T[I].Pos));
     for J:=1 to T[I].Len do Code[T[I].Pos+J-1]:=Routes[Pick].Symbol[J];
   end;
   Result:=True;
 end;
 end.
+
