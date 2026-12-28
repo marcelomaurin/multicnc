@@ -24,6 +24,7 @@ begin
  Run('begin { Extrudar(1,2,3,4) } Mostrar(''Extrudar(1,2,3,4)''); EsbocoPlano(''superior''); Retangulo(0,0,40,20); Extrudar(10); end.','comentarios e strings nao reescritos',8000);
  { O furo no fallback Pascal usa 32 lados. Conferir volume da malha pelo
    poligono inscrito, nao fingir que o cilindro triangulado e exato. }
+ Run('var furo:Integer; begin EsbocoPlano(''superior''); Retangulo(0,0,40,20); furo:=Extrudar(10); end.','variavel legada chamada furo',8000);
  Run('var E,C,F:Integer; O:TFuro; begin EsbocoPlano(''superior''); Retangulo(0,0,40,20); C:=Extrudar(10); E:=EsbocoNaFace(C,''topo''); Ponto(0,0); FinalizarEsboco(E); O:=PadraoFuro; O.Esboco:=E; O.Tipo:=''simple''; O.Diametro:=4; F:=Furo(O); end.','furo completo',8000-0.5*32*4*Sin(2*Pi/32)*10);
  Run('var E,C,F:Integer; begin EsbocoPlano(''superior''); Retangulo(0,0,40,20); C:=Extrudar(10); E:=EsbocoNaFace(C,''topo''); Ponto(0,0); F:=Furo(E,4); end.','furo simples passante',8000-0.5*32*4*Sin(2*Pi/32)*10);
  Check(Abs(Pi*4*10-0.5*32*4*Sin(2*Pi/32)*10)<1.0,'aproximacao da malha de furo: erro de volume menor que 1 mm3');
@@ -31,3 +32,4 @@ begin
  Run('var P,E,A:Integer; begin P:=Plano(RefPlano(PlanoPadrao(''superior'')),20); A:=Eixo(''two_planes'',RefPlano(P),RefPlano(PlanoPadrao(''frontal''))); E:=Esboco(RefPlano(P)); Retangulo(0,0,40,20); Extrudar(E,10,False); end.','eixo por dois planos',8000);
  WriteLn('test_model_script_v1: ',Pass,' passaram, ',Fail,' falharam');if Fail>0 then Halt(1);
 end.
+
