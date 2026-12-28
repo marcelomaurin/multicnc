@@ -159,6 +159,8 @@ type
     procedure RefreshRigPose;
     procedure Redraw;
     procedure FitAll;
+    { a peca inteira, como esta na tela, num PNG }
+    function SavePicture(const AFile: string): Boolean;
     procedure SetView(V: TCadStdView);
     { Previa (malha nao possuida; nil apaga). }
     procedure SetPreview(AMesh: TCadMesh; AIsCut: Boolean);
@@ -217,7 +219,7 @@ function CadToColor(C: LongWord): TColor;
 
 implementation
 
-uses multicad_log;
+uses multicad_log, FPImage, FPWritePNG;
 
 const
   CUBE_SIZE = 44;
@@ -436,6 +438,29 @@ begin
     FNeedPresent := False;
     Present;
   end;
+end;
+
+function TCadView3D.SavePicture(const AFile: string): Boolean;
+var Img: TFPMemoryImage; Wr: TFPWriterPNG; X, Y: Integer; C: LongWord; K: TFPColor;
+begin
+  Result := False;
+  FitAll; RenderScene(1); FNeedPresent := True;
+  Img := TFPMemoryImage.Create(FRaster.Width, FRaster.Height); Wr := TFPWriterPNG.Create;
+  try
+    try
+      K.Alpha := $FFFF; Wr.WordSized := False;
+      for Y := 0 to FRaster.Height - 1 do
+        for X := 0 to FRaster.Width - 1 do
+        begin
+          C := FRaster.ColorAt(X, Y);
+          K.Red := ((C shr 16) and $FF) * $101; K.Green := ((C shr 8) and $FF) * $101; K.Blue := (C and $FF) * $101;
+          Img.Colors[X, Y] := K;
+        end;
+      Img.SaveToFile(AFile, Wr); Result := True;
+    except
+      on E: Exception do CadLogException('gravar a imagem ' + AFile, E);
+    end;
+  finally Wr.Free; Img.Free; end;
 end;
 
 procedure TCadView3D.SetPickSketchEntities(AValue: Boolean);

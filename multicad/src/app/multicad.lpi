@@ -37,7 +37,7 @@
    <Filename Value="multicad" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../../../src/shared/clipper2;../core;../sketch;../features;../kernel;../ui;../../../src/shared;../../../multisuite/src/core;$(LazarusDir)/components/PascalScript/Source" />
+   <OtherUnitFiles Value="../../../src/shared/clipper2;../core;../sketch;../features;../kernel;../ui;../../../src/shared;../../../multisuite/src/core;../../../third_party/chatgpt/AIProjectCore;$(LazarusDir)/components/PascalScript/Source" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

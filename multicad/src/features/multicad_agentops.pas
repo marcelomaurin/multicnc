@@ -1067,6 +1067,7 @@ begin
         'tamanho_y': R.Mm := Extent(Id, 1);
         'altura': R.Mm := Extent(Id, 2);
         'diametro': R.Mm := Diameter(Id);
+        'raio': R.Mm := Diameter(Id) / 2;
         'distancia_x': R.Mm := Gap(Id, 0);
         'distancia_y': R.Mm := Gap(Id, 1);
         'distancia_altura': R.Mm := Gap(Id, 2);
@@ -1138,7 +1139,7 @@ begin
     'Os dois valores de um ponto são [x, y] no plano superior, no topo e na base; [x, altura] no plano frontal, na frente e no fundo; [y, altura] no plano lateral, na direita e na esquerda. Uma forma dentro da outra vira vazio.'#10 +
     'Não existe outra operação. Se a peça precisar de uma, não troque por parecida: faça uma pergunta.'#10#10 +
     'MEDIDAS: para cada linha de "spec" que der para medir no sólido, {"nome":"o nome igual ao da ficha","como":"...","de":"id"}. ' +
-    '"como" é tamanho_x, tamanho_y, altura (da peça toda, ou só da operação "de"), diametro, distancia_x, distancia_y, distancia_altura, quantidade (dos furos de "de"), massa ou material. Deixe de fora o que não der para medir.'#10#10 +
+    '"como" é tamanho_x, tamanho_y, altura (da peça toda, ou só da operação "de"), diametro, raio (de um filete ou furo), distancia_x, distancia_y, distancia_altura, quantidade (dos furos de "de"), massa ou material. Deixe de fora o que não der para medir.'#10#10 +
     'PERGUNTAS: só quando falta uma medida sem a qual não dá para desenhar. Antes, procure em toda a ficha: ela pode estar numa frase. ' +
     'Não pergunte sobre impressora, cor, acabamento, preço, nem o que a ficha já diz. Junte tudo o que falta numa pergunta só, com 2 ou 3 opções completas, cada uma com todas as medidas e suas unidades: ' +
     '{"pergunta":"Que tamanho tem o suporte?","medida":"Tamanho do suporte","porque":"A ficha pede um suporte e não diz as medidas.",' +

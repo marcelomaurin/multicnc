@@ -33,9 +33,19 @@ jobs:
           lazbuild --ws=nogui multicad/tests/test_drawing.lpi
           lazbuild --ws=nogui multicad/tests/test_sheet.lpi
           lazbuild --ws=nogui multicad/tests/test_hlr.lpi
-          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && ./test_sheet && ./test_hlr
+          lazbuild --ws=nogui multicad/tests/test_agentops.lpi
+          lazbuild --ws=nogui multicad/tests/test_agentplan.lpi
+          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && ./test_sheet && ./test_hlr && ./test_agentops && ./test_agentplan
       - name: Build the application
         run: lazbuild --ws=gtk2 multicad/src/app/multicad.lpi
+      - name: Peca feita por IA, do pedido do MultiProject ao aceite (IA de mentira)
+        run: |
+          set -e
+          lazbuild --ws=gtk2 multicad/tests/test_agent_ui.lpi
+          lazbuild --ws=nogui multiproject/tests/test_agent_cycle.lpi
+          export HOME="$RUNNER_TEMP/casa" FAKE_CAD_DIR="$RUNNER_TEMP/ia"; mkdir -p "$HOME" "$FAKE_CAD_DIR"
+          cd multicad/tests && timeout 200 xvfb-run -a -s "-screen 0 1600x1000x24" ./test_agent_ui
+          timeout 200 xvfb-run -a -s "-screen 0 1600x1000x24" ../../multiproject/tests/test_agent_cycle ../src/app/multicad "$PWD/fake_cad_ai.py"
       - name: UI test (janela, vista 3D, esboco, PropertyManager)
         run: |
           set -e

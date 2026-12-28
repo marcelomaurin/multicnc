@@ -84,6 +84,7 @@ type
     procedure Begin_;
     procedure Ask;
     procedure TakeReply;
+    function Answered(const ASubject: string; out AAnswer: string): Boolean;
     procedure Again(const AError: string);
     procedure CheckStep;
     procedure StartDrawing;
@@ -104,6 +105,7 @@ type
     OnPicture: TCadPictureEvent;
     OnChanged: TNotifyEvent;    // o estado mudou: refazer a faixa
     OnModel: TNotifyEvent;      // a peca mudou: refazer a vista e guardar o desfazer
+    OnRebuilt: TNotifyEvent;    // reconstruida sem mudar: a vista tem malhas velhas
     constructor Create(ADoc: TCadDocument; ARB: TCadRebuilder; const AArtifact, ATaskFile, ATaskId: string);
     destructor Destroy; override;
     { depois de ligar os eventos: le o pedido, se houver }
@@ -138,10 +140,11 @@ type
 implementation
 
 uses
-  jsonparser, aisha256, multicad_log;
+  jsonparser, aisha256, aiquantity, multicad_log;
 
 const
   MAX_TRIES = 4;                // a primeira lista e tres correcoes
+  MAX_ANSWERS = 5;              // perguntas respondidas por pedido
   EMPTY_COUNT = 4;              // tres planos e a origem
 
 constructor TCadAgent.Create(ADoc: TCadDocument; ARB: TCadRebuilder; const AArtifact, ATaskFile, ATaskId: string);
@@ -279,9 +282,9 @@ begin
 end;
 
 procedure TCadAgent.ReadAll;
-var M: TSuiteAgentMessage; Fresh, Answered, HasResult, HasQuestion: Boolean; Replies: TStringList; Cancel, Subject: string; D: TJSONData;
+var M: TSuiteAgentMessage; Fresh, Came, HasResult, HasQuestion: Boolean; Replies: TStringList; Cancel, Subject: string; D: TJSONData;
 begin
-  Fresh := False; Answered := False; Cancel := ''; HasResult := False; HasQuestion := False;
+  Fresh := False; Came := False; Cancel := ''; HasResult := False; HasQuestion := False;
   Replies := TStringList.Create;
   try
     repeat
@@ -292,7 +295,7 @@ begin
         case M.Kind of
           SAK_REQUEST:
             begin
-              NewRequest(M); Fresh := True; Answered := False; Cancel := ''; Replies.Clear;
+              NewRequest(M); Fresh := True; Came := False; Cancel := ''; Replies.Clear;
               Pending(HasResult, HasQuestion);
             end;
           SAK_ANSWER:
@@ -300,8 +303,8 @@ begin
             begin
               Subject := M.Body.Get('subject', ''); if (Subject = '') and (M.ReplyTo = FQuestionId) then Subject := FQuestion.Subject;
               if Subject = '' then Subject := 'resposta';
-              FAnswers.Add(Subject + '=' + M.Body.Get('answer', ''));
-              Replies.Add(M.ReplyTo); Answered := True;
+              FAnswers.Add(StringReplace(Subject, '=', ' ', [rfReplaceAll]) + '=' + M.Body.Get('answer', ''));
+              Replies.Add(M.ReplyTo); Came := True;
               D := M.Body.Find('sheet');
               if D is TJSONObject then begin FreeAndNil(FSheetJSON); FSheetJSON := TJSONObject(D.Clone); end;
             end;
@@ -318,7 +321,7 @@ begin
       if HasQuestion and (Replies.IndexOf(FQuestionId) < 0) then begin BuildSheet; Go(casWaiting); Exit; end;
       Begin_;
     end
-    else if Answered and (FState = casWaiting) then
+    else if Came and (FState = casWaiting) then
     begin FQuestionId := ''; FTries := 0; BuildSheet; Ask; end;
   finally Replies.Free; end;
 end;
@@ -384,6 +387,15 @@ begin
   Go(casPlanning);
 end;
 
+{ este assunto ja foi respondido neste pedido? }
+function TCadAgent.Answered(const ASubject: string; out AAnswer: string): Boolean;
+var I: Integer;
+begin
+  Result := False; AAnswer := '';
+  for I := 0 to FAnswers.Count - 1 do
+    if AIFold(FAnswers.Names[I]) = AIFold(StringReplace(ASubject, '=', ' ', [rfReplaceAll])) then begin AAnswer := FAnswers.ValueFromIndex[I]; Result := True; end;
+end;
+
 procedure TCadAgent.TakeReply;
 var S, Err: string; O: TJSONObject; A: TJSONArray; I: Integer;
 begin
@@ -402,6 +414,11 @@ begin
     FTestRB.UseOcct := FRB.UseOcct; FTestRB.ChordTol := FRB.ChordTol;
     Go(casChecking); Exit;
   end;
+  { pergunta repetida nao chega a pessoa: a resposta ja esta na ficha }
+  if Answered(FPlan.Question(0).Subject, S) then
+  begin Again('você já perguntou "' + FPlan.Question(0).Subject + '", e a resposta foi: ' + S + '. Ela está na ficha. Use essa resposta.'); Exit; end;
+  if FAnswers.Count >= MAX_ANSWERS then
+  begin Again('já foram feitas ' + IntToStr(FAnswers.Count) + ' perguntas para esta peça. Desenhe com o que está na ficha.'); Exit; end;
   { uma pergunta por vez; a resposta entra na ficha e a lista e pedida de novo }
   FLastError := ''; FQuestion := FPlan.Question(0); FTries := 0;
   if FHasRequest then
@@ -493,6 +510,7 @@ procedure TCadAgent.Finish;
 var Err, Pic: string; M: TCadPlanMeasures; X: TCadPlanMeasure; F, L, D: TJSONArray; Skipped: TStringList;
 begin
   FRB.Rebuild;
+  if Assigned(OnRebuilt) then OnRebuilt(Self);
   if not FPlan.Finished(FRB, Err) then begin Status(FPlan.Done, 'parado: ' + Err); Go(casFailed, Err); Exit; end;
   Skipped := TStringList.Create;
   try

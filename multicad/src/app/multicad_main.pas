@@ -289,6 +289,16 @@ type
     function OpenFile(const AFile: string): Boolean;
     function BuildAIDiagnostic: string;
     procedure SetNewTarget(const AFile: string);
+  public
+    { para a faixa da peca feita por IA (multicad_agentbar): a pessoa mudou a
+      peca, e a pessoa trocou de arquivo }
+    OnUserEdit, OnOtherFile: TNotifyEvent;
+    { ha um esboco ou uma operacao aberta para edicao }
+    function Editing: Boolean;
+    { o agente mudou a peca: refaz a vista e guarda um passo de desfazer }
+    procedure AgentChanged;
+    procedure ConfigureAI;
+    function AIConfig: TCadAIConfig;
     { acesso para o teste de interface }
     property Document: TCadDocument read Doc;
     property Rebuilder: TCadRebuilder read RB;
@@ -949,6 +959,7 @@ end;
 procedure TMainForm.Modified;
 begin
   Doc.Modified := True;
+  if Assigned(OnUserEdit) then OnUserEdit(Self);
   UpdateCaption;
   { historia para desfazer (estado depois da alteracao) }
   if Assigned(FUndo) and not PM.Visible then
@@ -978,6 +989,7 @@ begin
     FreeAndNil(FEditor);
   end;
   Fn := Doc.FileName;
+  if Assigned(OnUserEdit) then OnUserEdit(Self);
   if not Doc.LoadFromJSON(AState, Err) then
   begin
     MessageDlg('Não foi possível desfazer: ' + Err, mtError, [mbOK], 0);
@@ -1863,6 +1875,7 @@ procedure TMainForm.NewClick(Sender: TObject);
 begin
   if not ConfirmDiscard then
     Exit;
+  if Assigned(OnOtherFile) then OnOtherFile(Self);
   CadLog('DOCUMENT.NEW','nova peca');
   FLastSketchId:=0;FPendingSketch:=False;
   Tree.Selected:=nil;
@@ -1881,6 +1894,7 @@ var
 begin
   if PM.Visible then EndEdit(False);
   if Assigned(FEditor) then ExitSketch(nil);
+  if Assigned(OnOtherFile) then OnOtherFile(Self);
   CadLog('DOCUMENT.OPEN',AFile);
   Result := Doc.LoadFromFile(AFile, Err);
   if not Result then
@@ -1927,6 +1941,7 @@ function TMainForm.SaveTo(const AFile: string): Boolean;
 var
   Err: string;
 begin
+  if Assigned(OnOtherFile) and not SameFileName(ExpandFileName(AFile), ExpandFileName(Doc.FileName)) then OnOtherFile(Self);
   CadLog('DOCUMENT.SAVE',AFile);
   Result := Doc.SaveToFile(AFile, Err);
   if not Result then
@@ -4567,6 +4582,32 @@ begin
   if FAIConfigLoaded then Exit;
   FAIConfig := LoadCadAIConfig;
   FAIConfigLoaded := True;
+end;
+
+function TMainForm.Editing: Boolean;
+begin
+  Result := PM.Visible or Assigned(FEditor) or FPendingSketch;
+end;
+
+procedure TMainForm.AgentChanged;
+var Keep: TNotifyEvent;
+begin
+  { a peca pode ter sido refeita: o que estava selecionado nao existe mais }
+  View.Selected.Clear; View.HighlightPrefix := ''; Tree.Selected := nil;
+  Keep := OnUserEdit; OnUserEdit := nil;
+  try
+    RebuildModel; View.FitAll; Modified;
+  finally OnUserEdit := Keep; end;
+end;
+
+procedure TMainForm.ConfigureAI;
+begin
+  ConfigureAIClick(nil);
+end;
+
+function TMainForm.AIConfig: TCadAIConfig;
+begin
+  EnsureAIConfig; Result := FAIConfig;
 end;
 
 procedure TMainForm.ConfigureAIClick(Sender: TObject);

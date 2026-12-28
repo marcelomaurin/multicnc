@@ -244,7 +244,8 @@ begin
     B.Open; B.Run(3); Check((B.Agent.State = casWaiting) and (B.CountOf(SAK_QUESTION) = 1) and (B.Agent.Question.Text <> ''), 'reaberto esperando: não pergunta de novo');
     O := TJSONObject.Create(['answer', 'Diâmetro 60 mm, altura 20 mm', 'origin', 'D-0001', 'origin_kind', 'developer', 'sheet', GetJSON(BALL_SHEET)]);
     if B.Project.Send(SAK_ANSWER, O, B.Last(SAK_QUESTION).Id, E) = '' then raise Exception.Create(E);
-    B.Answers.Add(BALL_PLAN); B.Run;
+    B.Answers.Add(BALL_ASK); B.Answers.Add(BALL_PLAN); B.Run;
+    Check((B.CountOf(SAK_QUESTION) = 1) and (Pos('já perguntou', B.Prompts[2]) > 0), 'a mesma pergunta duas vezes volta para a IA, e não para a pessoa');
     Check((B.Agent.State = casDone) and (B.Measure('Diâmetro da esfera') = '10 cm') and (B.Measure('Material') = 'ABS'), 'com a resposta, a esfera sai com 10 cm: ' + B.Measure('Diâmetro da esfera') + ' ' + B.Agent.Message_);
   finally B.Free; end;
 end;

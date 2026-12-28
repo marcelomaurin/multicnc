@@ -1,5 +1,7 @@
 # CAD6: o MultiCAD faz a peça pedida pelo MultiProject
 
+> **Entregue em 28/12/2026**, sem ensaio com IA real. O que ficou diferente desta ficha: [ENTREGA.md](entregas/CAD6/ENTREGA.md).
+
 **1. Contexto.** O lado do MultiProject está pronto (MA11, [entrega](../../../multiproject/docs/tarefas/entregas/MA11/ENTREGA.md)): ele pede, acompanha, responde, confere e aceita. Foi testado com um programa de mentira. Falta o MultiCAD responder. Enquanto isso, o MultiProject diz "O MultiCAD instalado ainda não trabalha sozinho" e oferece só abrir.
 
 **2. Finalidade.** Provar o ciclo inteiro com uma peça de verdade, medida de verdade.

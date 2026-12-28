@@ -4,7 +4,7 @@ program multicad;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log;
+  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log, multicad_agentbar;
 
 {$R *.res}
 
@@ -30,6 +30,7 @@ begin
     SameText(ExtractFileExt(C.NewFileName), '.mcad') then
     F.SetNewTarget(C.NewFileName);
   ShowSuiteTaskPanel(F, C.TaskFile);
+  StartCadAgent(F, C.TaskFile);
   if CadLogError<>'' then
     Application.MessageBox(PChar('Nao foi possivel gravar o log: '+CadLogError),'MultiCAD',0);
   Application.Run;
