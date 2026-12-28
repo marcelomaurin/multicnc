@@ -10,7 +10,7 @@ program multiproject;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, SysUtils, Forms, Dialogs, multiproject_main, multisuite_context, multiproject_pg_bootstrap, multiproject_approverdlg;
+  Interfaces, SysUtils, Forms, Dialogs, multiproject_main, multisuite_context, multiproject_pg_bootstrap, multiproject_approverdlg, multiproject_log;
 
 {$R *.res}
 
@@ -28,9 +28,12 @@ begin
     PJBootstrapPostgres(DBStatus);
   except
     on E: Exception do
+    begin
+      PJLogError('banco', 'ao abrir o programa');
       MessageDlg('PostgreSQL - inicializacao',
         E.Message + LineEnding + 'O modo local continua disponivel.',
         mtWarning, [mbOK], 0);
+    end;
   end;
   C := ReadSuiteContext;
   FN := C.FileName;

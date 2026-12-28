@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_log, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -66,6 +66,7 @@ type
     FSideWidth: Integer;
     FAIButtons: array of record Button: TSuiteButton; HintText: string; end;
     FAIItems: array of TMenuItem;
+    FLoggedStatus: string;           // o ultimo aviso que foi para o registro
     FCreateAIButton: TSuiteButton;
     PhaseTip: THintWindow;
     FAskAnswer, FAskModel: string;
@@ -407,6 +408,9 @@ type
     procedure ApproverClick(Sender: TObject);
     procedure PeopleClick(Sender: TObject);
     procedure DatabaseClick(Sender: TObject);
+    procedure LogClick(Sender: TObject);
+    { o que ninguem tratou: vai para o registro, e a mensagem aparece como antes }
+    procedure AppException(Sender: TObject; E: Exception);
     function DatabaseId: string;
     function AgentTool(T: TPJTask; out ATool: TSuiteToolInfo): Boolean;
     function AgentProgram(T: TPJTask): string;
@@ -581,6 +585,7 @@ constructor TMultiProjectForm.Create(AOwner: TComponent);
 var Sidebar: TScrollBox; K: TPJTaskKind;
 begin
   inherited CreateNew(AOwner, 1);
+  if not Assigned(Application.OnException) then Application.OnException := @AppException;
   Caption := 'MultiProject • MultiSuite';
   Width := 1360; Height := 880;
   Constraints.MinWidth := 1024; Constraints.MinHeight := 680;
@@ -728,6 +733,7 @@ begin
   OnActivate := nil;
   FreeAndNil(Asker);       { cancela e espera pouco }
   Application.RemoveAsyncCalls(Self);
+  if TMethod(Application.OnException).Data = Pointer(Self) then Application.OnException := nil;
   for K := Low(K) to High(K) do FIcons[K].Free;
   Sched.Free;
   Doc.Free;
@@ -804,6 +810,7 @@ begin
   Add(Projects, '-');
   Add(Projects, 'Configurar IA...', @ConfigureAIClick);
   Add(Projects, 'Banco de dados do MultiCNC...', @DatabaseClick);
+  Add(Projects, 'Abrir o registro de erros', @LogClick);
   Add(Projects, 'Entrar para aprovar...', @ApproverClick);
   { so no computador do administrador }
   if PJAdminAddress(Address) then Add(Projects, 'Pessoas que aprovam...', @PeopleClick);
@@ -1960,6 +1967,13 @@ end;
 procedure TMultiProjectForm.SetStatus(const AText: string; AKind: Integer);
 begin
   { 0 normal, 1 sucesso, 2 aviso, 3 erro }
+  if (AKind > 0) and (AText <> FLoggedStatus) then
+    case AKind of
+      1: PJLog('TELA', AText);
+      2: PJLog('AVISO', AText);
+      3: PJLogError('tela', AText);
+    end;
+  FLoggedStatus := AText;
   StatusLabel.Caption := PJTMsg(AText);
   StatusLabel.Hint := StatusLabel.Caption;
   case AKind of
@@ -4276,6 +4290,22 @@ begin
     { a mensagem do banco pode trazer endereco e usuario }
     on E: Exception do SetStatus(PJT('Configuração salva, mas não consegui entrar no banco. Use Testar a conexão para saber o motivo.'), 3);
   end;
+end;
+
+procedure TMultiProjectForm.LogClick(Sender: TObject);
+begin
+  if not FileExists(PJLogFilePath) or not OpenDocument(PJLogFilePath) then
+    SetStatus(Format(PJT('Não consegui abrir o registro: %s'), [PJLogFilePath]), 2);
+end;
+
+procedure TMultiProjectForm.AppException(Sender: TObject; E: Exception);
+var S: string;
+begin
+  S := 'sem tratamento';
+  if Sender <> nil then S := S + ', em ' + Sender.ClassName;
+  if (Sender is TComponent) and (TComponent(Sender).Name <> '') then S := S + ' ' + TComponent(Sender).Name;
+  PJLogException(S, E);
+  Application.ShowException(E);
 end;
 
 function TMultiProjectForm.DatabaseId: string;

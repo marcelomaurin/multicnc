@@ -9,7 +9,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, LCLType, FileUtil,
-  multisuite_controls, multisuite_database, multiproject_lang, multiproject_dpi, multiproject_pg_link, multiproject_pg_store;
+  multisuite_controls, multisuite_database, multiproject_log, multiproject_lang, multiproject_dpi, multiproject_pg_link, multiproject_pg_store;
 
 type
   TPJDatabaseForm = class(TForm)
@@ -103,6 +103,7 @@ end;
 
 procedure TPJDatabaseForm.Say(const S: string; AColor: TColor);
 begin
+  if AColor = clSuiteDanger then PJLog('AVISO', 'banco de dados: ' + S);
   LStatus.Font.Color := AColor; LStatus.Caption := S; Place(nil);
 end;
 

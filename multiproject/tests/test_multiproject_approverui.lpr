@@ -11,7 +11,7 @@ uses
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, LCLIntf, StdCtrls, Clipbrd, Process, fpjson, jsonparser,
   aiapprovallog, aichatview, aidocview, aidocversions, aisha256, aipasswordkey, multisuite_controls, multisuite_paths, multisuite_i18n,
   multiproject_lang, multiproject_dpi, multiproject_types, multiproject_document, multiproject_json, multiproject_projectdoc, multiproject_approval, multiproject_refs, aireferencelog,
-  multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_approvalsync, multiproject_peopledlg, multiproject_databasedlg, multisuite_database, multiproject_pg_store, IniFiles, multiproject_main, multiproject_chat, multiproject_agent_sample;
+  multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_approvalsync, multiproject_peopledlg, multiproject_databasedlg, multisuite_database, multiproject_log, multiproject_pg_store, IniFiles, multiproject_main, multiproject_chat, multiproject_agent_sample;
 
 const
   PW = 'uma frase bem comprida';
@@ -286,6 +286,9 @@ begin
   { ninguem escuta nesta porta }
   D := LoadSuiteDatabase; D.Host := '127.0.0.1'; D.Port := 1; S := PJTestDatabase(D, 'segredo-1', Tables);
   Check((S <> '') and (Pos('segredo', S) = 0) and (Pos('127', S) = 0), 'erro sem endereco nem senha: ' + S);
+  { o motivo de verdade fica no registro, sem a senha }
+  L := TStringList.Create; L.LoadFromFile(PJLogFilePath); S := L.Text; L.Free;
+  Check((Pos(SuiteConfigDir, PJLogFilePath) = 1) and (Pos('[ERRO] banco de dados: teste', S) > 0) and (Pos('segredo-1', S) = 0), 'motivo no registro: ' + PJLogFilePath);
   DeleteFile(SuiteDatabaseFile);
 end;
 

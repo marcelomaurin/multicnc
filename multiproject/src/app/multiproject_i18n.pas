@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1956] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1958] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -25454,6 +25454,32 @@ const
       'परियोजनाएँ, MultiCNC डेटाबेस में सर्वर, पोर्ट, डेटाबेस और उपयोगकर्ता जाँचें',
       '「プロジェクト」の「MultiCNC データベース」でサーバー、ポート、データベース、ユーザーを確認してください',
       'تحقق من الخادم والمنفذ وقاعدة البيانات والمستخدم في المشاريع، قاعدة بيانات MultiCNC'
+    )),
+    (S: (
+      'Abrir o registro de erros',
+      'Open the error log',
+      'Abrir el registro de errores',
+      'Apri il registro degli errori',
+      'Ouvrir le journal des erreurs',
+      'Fehlerprotokoll öffnen',
+      'Открыть журнал ошибок',
+      '打开错误日志',
+      'त्रुटि लॉग खोलें',
+      'エラーログを開く',
+      'فتح سجل الأخطاء'
+    )),
+    (S: (
+      'Não consegui abrir o registro: %s',
+      'Could not open the log: %s',
+      'No pude abrir el registro: %s',
+      'Non sono riuscito ad aprire il registro: %s',
+      'Impossible d''ouvrir le journal : %s',
+      'Das Protokoll konnte nicht geöffnet werden: %s',
+      'Не удалось открыть журнал: %s',
+      '无法打开日志：%s',
+      'लॉग नहीं खुल सका: %s',
+      'ログを開けませんでした: %s',
+      'تعذر فتح السجل: %s'
     ))
   );
 

@@ -45,7 +45,7 @@ function PJLoadInvite(const AFile: string; out A: TPJInviteFile; out Err: string
 
 implementation
 
-uses IniFiles, DB, SQLDB, PQConnection, multiproject_pg_store;
+uses IniFiles, DB, SQLDB, PQConnection, multiproject_pg_store, multiproject_log;
 
 type
   TKnown = record Name, Types: string; end;
@@ -107,10 +107,13 @@ begin
       T.Commit;
     except
       on E: EPJServer do raise;
-      on E: EInOutError do raise EPJServer.Create(PJT('Falta a biblioteca do PostgreSQL neste computador (libpq). Veja as instruções de instalação.'));
-      { a mensagem do banco pode trazer endereco e usuario: nao vai para a tela }
+      on E: EInOutError do begin PJLogError('servidor', AName); raise EPJServer.Create(PJT('Falta a biblioteca do PostgreSQL neste computador (libpq). Veja as instruções de instalação.')); end;
+      { a mensagem do banco pode trazer endereco e usuario: vai para o registro, e nao para a tela }
       on E: EDatabaseError do
+      begin
+        PJLogError('servidor', AName);
         if C.Connected then raise EPJServer.Create(PJServerText(ssRefused)) else raise EPJServer.Create(PJServerText(ssOffline));
+      end;
     end;
   finally
     Q.Free;
@@ -184,9 +187,9 @@ begin
       Q.SQL.Text := 'SELECT 1 FROM pg_tables WHERE schemaname = :s AND tablename = ''schema_migrations''';
       Q.Params.ParamByName('s').AsString := A.Schema; Q.Open; Tables := not Q.EOF; Q.Close; T.Commit;
     except
-      { a mensagem do banco pode trazer endereco e usuario: nao vai para a tela }
-      on E: EInOutError do Result := PJT('Falta a biblioteca do PostgreSQL neste computador (libpq). Veja as instruções de instalação.');
-      on E: EDatabaseError do Result := PJT('Não consegui entrar no banco. Confira o endereço, o usuário e a senha, e se o servidor está ligado.');
+      { a mensagem do banco pode trazer endereco e usuario: vai para o registro, e nao para a tela }
+      on E: EInOutError do begin PJLogError('banco de dados', 'teste'); Result := PJT('Falta a biblioteca do PostgreSQL neste computador (libpq). Veja as instruções de instalação.'); end;
+      on E: EDatabaseError do begin PJLogError('banco de dados', 'teste'); Result := PJT('Não consegui entrar no banco. Confira o endereço, o usuário e a senha, e se o servidor está ligado.'); end;
     end;
   finally
     Q.Free;

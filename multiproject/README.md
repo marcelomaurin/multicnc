@@ -204,3 +204,15 @@ O desktop passou a oferecer, em **Projetos > Nuvem (opcional)**, operações exp
 No MultiProject, os comandos da barra lateral Novo/Abrir trabalham com .mproj locais; quando um registro do banco estiver aberto, Salvar atualiza o banco, e Projetos > Salvar cópia em arquivo permite exportar o projeto para disco.
 
 **Limites e segurança:** a integração publicada salva o **JSON completo** do projeto no campo JSONB; as tabelas relacionais de tarefas, dependências e recursos ainda não são alimentadas nem consultadas pelo desktop. Falta integrar buscas e indicadores nessas tabelas, implementar autenticação/autorizações por usuário, API HTTPS para uso em nuvem e interface web. A conexão direta PostgreSQL deve ficar restrita a ambiente local ou rede privada confiável; não exponha a porta PostgreSQL à internet. O instalador precisa disponibilizar o cliente `libpq` compatível com cada plataforma. Sem compilação ou teste com PostgreSQL real nesta revisão.
+
+## Registro de erros
+
+O MultiProject grava o que acontece em `Documentos\logproj.log`, e **Projetos, Abrir o registro de erros** abre o arquivo.
+
+- `[ERRO]`: o que deu errado, com a mensagem original, a classe do erro e, quando houve exceção, a função e a linha do código. Vale também para o erro que ninguém tratou e para o motivo do banco, que a tela não mostra.
+- `[AVISO]` e `[TELA]`: o que a barra de baixo mostrou. `[EVENT]` e `[AI]`: os passos, os pedidos e as respostas da IA. É o que mostra como se chegou ao erro.
+- `[SESSION]`: abertura e fechamento, com o caminho e a data do programa e a versão do Windows.
+- Chaves e senhas viram `***`. **O texto das conversas com a IA fica inteiro:** leia antes de mandar o arquivo a alguém.
+- Com 10 MB ele vira `logproj.anterior.log` e começa outro. Só existem esses dois.
+
+No código: `PJLogError`, em `src/core/multiproject_log.pas`. Chamada dentro de um `except`, ela junta sozinha a exceção e o caminho. Com `MULTISUITE_CONFIG_DIR`, como nos testes, o arquivo fica naquela pasta.

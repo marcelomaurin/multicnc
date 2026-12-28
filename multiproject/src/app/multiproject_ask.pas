@@ -407,7 +407,7 @@ begin
       try
         Ok := Spec.Check(AAnswer, Spec.Context, AReason);
       except
-        on E: Exception do begin Ok := False; AReason := E.Message; end;
+        on E: Exception do begin PJLogError('IA', 'ao conferir a resposta'); Ok := False; AReason := E.Message; end;
       end;
       if Ok then
       begin

@@ -10,7 +10,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Dialogs, Clipbrd, LCLType,
-  aichatview, aipasswordkey, multisuite_controls, multisuite_icons, multiproject_lang, multiproject_dpi,
+  aichatview, aipasswordkey, multisuite_controls, multisuite_icons, multiproject_log, multiproject_lang, multiproject_dpi,
   multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg;
 
 type
@@ -110,6 +110,7 @@ end;
 
 procedure TPJPeopleForm.Say(const S: string; ABad: Boolean);
 begin
+  if ABad then PJLog('AVISO', 'pessoas que aprovam: ' + S);
   LStatus.Caption := S; if ABad then LStatus.Font.Color := clSuiteDanger else LStatus.Font.Color := clSuiteText;
   Place(nil);
 end;

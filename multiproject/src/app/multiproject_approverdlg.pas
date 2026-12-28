@@ -12,7 +12,7 @@ uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Dialogs, LCLType, Base64, fpjson, jsonparser, IniFiles,
   aidocversions, aidocview, aichatview, aiapprovallog, aisha256,
   multisuite_controls, multisuite_icons, multisuite_paths, multiproject_lang, multiproject_dpi,
-  multiproject_approvalserver, multiproject_pg_link;
+  multiproject_approvalserver, multiproject_log, multiproject_pg_link;
 
 type
   { uma chamada ao servidor fora da linha da tela }
@@ -276,6 +276,7 @@ end;
 
 procedure TPJApproverForm.Say(const S: string; ABad: Boolean);
 begin
+  if ABad and (S <> '') then PJLog('AVISO', 'aprovar: ' + S);
   if FPage = apEnter then LError.Caption := S
   else begin LStatus.Caption := S; if ABad then LStatus.Font.Color := clSuiteDanger else LStatus.Font.Color := clSuiteText; end;
   Place(nil);
