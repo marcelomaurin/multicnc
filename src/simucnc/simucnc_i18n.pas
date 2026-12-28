@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  SIMUCNC_I18N_TR: array[0..145] of TTrEntry = (
+  SIMUCNC_I18N_TR: array[0..146] of TTrEntry = (
     (S: (
       'SimuCNC - Simulador de equipamento CNC',
       'SimuCNC - CNC machine simulator',
@@ -964,7 +964,7 @@ const
       'الطاولة'
     )),
     (S: (
-      'Dimensoes da mesa e limites de trabalho (X, Y, Z)',
+      'Dimensões da mesa e limites de trabalho (X, Y, Z)',
       'Table dimensions and work limits (X, Y, Z)',
       'Dimensiones de la mesa y límites de trabajo (X, Y, Z)',
       'Dimensioni del piano e limiti di lavoro (X, Y, Z)',
@@ -977,7 +977,7 @@ const
       'أبعاد الطاولة وحدود العمل (X, Y, Z)'
     )),
     (S: (
-      'Limpar peca',
+      'Limpar peça',
       'Clear part',
       'Limpiar pieza',
       'Pulisci pezzo',
@@ -990,7 +990,7 @@ const
       'مسح القطعة'
     )),
     (S: (
-      'Limpa a peca 3D, o historico de trajetoria e reinicia o simulador',
+      'Limpa a peça 3D, o histórico de trajetória e reinicia o simulador',
       'Clears the 3D part and toolpath history and restarts the simulator',
       'Limpia la pieza 3D y el historial de trayectoria y reinicia el simulador',
       'Pulisce il pezzo 3D e lo storico del percorso e riavvia il simulatore',
@@ -1003,7 +1003,7 @@ const
       'يمسح القطعة ثلاثية الأبعاد وسجل المسار ويعيد تشغيل المحاكي'
     )),
     (S: (
-      'Posicao real da maquina (MPos) - coordenadas fisicas absolutas',
+      'Posição real da máquina (MPos) - coordenadas físicas absolutas',
       'Machine position (MPos) - absolute physical coordinates',
       'Posición real de la máquina (MPos) - coordenadas físicas absolutas',
       'Posizione reale della macchina (MPos) - coordinate fisiche assolute',
@@ -1016,7 +1016,7 @@ const
       'موضع الآلة الفعلي (MPos) - إحداثيات فيزيائية مطلقة'
     )),
     (S: (
-      'Posicao de trabalho (WPos) - deslocada pela origem G92',
+      'Posição de trabalho (WPos) - deslocada pela origem G92',
       'Work position (WPos) - offset by the G92 origin',
       'Posición de trabajo (WPos) - desplazada por el origen G92',
       'Posizione di lavoro (WPos) - spostata dall''origine G92',
@@ -1029,7 +1029,7 @@ const
       'موضع العمل (WPos) - مُزاح بأصل G92'
     )),
     (S: (
-      'HOME G28: nao definido',
+      'HOME G28: não definido',
       'HOME G28: not set',
       'HOME G28: no definido',
       'HOME G28: non definito',
@@ -1042,7 +1042,7 @@ const
       'HOME G28: غير محدد'
     )),
     (S: (
-      'Referencia HOME armazenada (G28.1)',
+      'Referência HOME armazenada (G28.1)',
       'Stored HOME reference (G28.1)',
       'Referencia HOME almacenada (G28.1)',
       'Riferimento HOME memorizzato (G28.1)',
@@ -1055,7 +1055,7 @@ const
       'مرجع HOME المخزن (G28.1)'
     )),
     (S: (
-      'Origem: zero fisico',
+      'Origem: zero físico',
       'Origin: physical zero',
       'Origen: cero físico',
       'Origine: zero fisico',
@@ -1068,7 +1068,7 @@ const
       'الأصل: الصفر الفيزيائي'
     )),
     (S: (
-      'Origem: G92 ativa (zero da peca)',
+      'Origem: G92 ativa (zero da peça)',
       'Origin: G92 active (work zero)',
       'Origen: G92 activo (cero de pieza)',
       'Origine: G92 attiva (zero pezzo)',
@@ -1081,7 +1081,7 @@ const
       'الأصل: G92 نشط (صفر القطعة)'
     )),
     (S: (
-      'Origem fisica da maquina ativa (sem deslocamento G92)',
+      'Origem física da máquina ativa (sem deslocamento G92)',
       'Machine physical origin active (no G92 offset)',
       'Origen físico de la máquina activo (sin desplazamiento G92)',
       'Origine fisica della macchina attiva (senza spostamento G92)',
@@ -1911,6 +1911,19 @@ const
       'फ़ाइल का अनुमानित समय',
       'ファイルの推定時間',
       'الوقت المقدر في الملف'
+    )),
+    (S: (
+      'Volume',
+      'Volume',
+      'Volumen',
+      'Volume',
+      'Volume',
+      'Volumen',
+      'Объём',
+      '体积',
+      'आयतन',
+      '体積',
+      'الحجم'
     ))
   );
 
