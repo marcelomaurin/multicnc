@@ -44,10 +44,11 @@ begin
   SetBounds(0,0,Min(920,Screen.Width-30),Min(680,Screen.Height-80));
   Constraints.MinWidth:=520; Constraints.MinHeight:=430; Color:=clSuiteSurface;
   FServer:=THalotSimServer.Create; FPreview:=TBitmap.Create; FPreviewLayer:=-1;
-  FHeader:=TSuiteHeader.Create(Self); FHeader.Parent:=Self; FHeader.Align:=alTop; FHeader.Height:=72;
+  FHeader:=TSuiteHeader.Create(Self); FHeader.Name:='HalotHeader'; FHeader.Parent:=Self; FHeader.SetBounds(0,0,ClientWidth,72); FHeader.Align:=alTop;
   FHeader.Setup('Simulador HALOT-R6','Somente simulação local: 127.0.0.1:18188',sikCNC);
   FHeader.OnLangChange:=@LanguageChanged;
-  Panel:=TPanel.Create(Self); Panel.Parent:=Self; Panel.Align:=alTop; Panel.Height:=104;
+  Panel:=TPanel.Create(Self); Panel.Name:='HalotControls'; Panel.Parent:=Self;
+  Panel.SetBounds(0,FHeader.Top+FHeader.Height,ClientWidth,104); Panel.Align:=alTop; Panel.Caption:='';
   Panel.BevelOuter:=bvNone; Panel.Color:=clSuiteCard;
   FStart:=TSuiteButton.Create(Self); FStart.Name:='HalotStart'; FStart.Parent:=Panel; FStart.SetBounds(12,8,132,32);
   FStart.Caption:='Iniciar TCP'; FStart.SetLook(sbsSolid,clSuiteSuccess,sikPlay); FStart.OnClick:=@StartClick;
