@@ -17,6 +17,39 @@ Se parar no meio, abra de novo. Ele não mexe em outro PostgreSQL que já exista
 
 Para mudar o endereço ou a senha depois: **Projetos, Banco de dados do MultiCNC**.
 
+## Para a IA que for instalar
+
+O usuário decidiu em 28/12/2026 que a instalação no DESKTOP-BU2LE4L fica com outra IA. Ela só vale com o pedido dele a você.
+
+**Antes**
+
+1. `git fetch origin fila` e avance a cópia local, sem tocar no que não estiver commitado. Precisa conter `12dc829` (instalador) e `f716c5a` (programa).
+2. `bin\multiproject.exe` precisa conter o texto `MULTICNC_DB_PASSWORD`. Sem isso o instalador para logo no início.
+3. O MultiProject precisa estar fechado. Se estiver aberto, peça ao usuário para fechar.
+4. Não pode existir serviço `postgresql*`, nem outro programa na porta 5432. Se existir, pare e pergunte.
+
+**Durante**
+
+- Abra `instalar_no_windows.cmd` numa janela visível, com o usuário na frente do computador. **Quem digita a senha e responde ao Windows é ele.** Nunca peça a senha, nem a leia, escreva ou guarde.
+- São 419 MB de download. A conferência da assinatura e a cópia das bibliotecas podem levar alguns minutos sem nada mudar na tela.
+- O MultiProject abre sozinho para criar as tabelas e deve fechar sozinho. Se a janela pedir, o usuário fecha.
+- Termina com **PRONTO**. Se aparecer **PAROU**, leia o motivo, corrija e abra de novo: o que já foi feito não se repete, e a senha pedida passa a ser a mesma da primeira vez.
+
+**Conferir no fim**
+
+1. Serviço `postgresql-x64-18` em execução e automático.
+2. Em `bin`, `libpq.dll` e as outras que o instalador listou em **Bibliotecas**.
+3. `%LOCALAPPDATA%\Maurinsoft\MultiSuite\banco.ini` com `user=multiproject_projeto` e **sem senha** dentro. Se ainda disser `user=dono`, a instalação não terminou.
+4. As variáveis `MULTICNC_DB_PASSWORD`, `MULTIPROJECT_ADMIN_PASSWORD` e `MULTIPROJECT_APPROVER_PASSWORD` existem no usuário do Windows. Confira só que existem, sem mostrar o valor.
+5. Regra de firewall `PostgreSQL MultiProject`: só rede particular e sub-rede local.
+6. Abra o MultiProject pelo `bin`. Em **Projetos, Banco de dados do MultiCNC**, **Testar a conexão** responde "A conexão funcionou." **Projetos, Pessoas que aprovam** aparece e abre sem erro.
+
+**Depois**
+
+- Não cadastre nenhuma pessoa: isso é do administrador, que é o usuário.
+- Envie ao git as DLLs novas do `bin`, uma a uma, e nada mais. Nunca envie `banco.ini`.
+- Atualize "O que foi testado", no fim deste arquivo. Defeito no instalador: escreva em "Dúvidas do outro agente", no `AGENTS.md`, com a mensagem exata.
+
 # O mesmo, à mão
 
 Os comandos vão no **Prompt de Comando** (`cmd`), um bloco por vez. Troque `18` se instalar outra versão.
@@ -135,4 +168,6 @@ Em **Projetos, Banco de dados do MultiCNC**, desmarque **Usar o banco de dados**
 
 ## O que foi testado
 
-Os comandos SQL, os acessos, a criptografia obrigatória e o `samenet` foram testados num PostgreSQL 16 no Linux. A parte do banco de `instalar_no_windows.ps1` também rodou lá, do começo ao fim e repetida. O download, a instalação, a cópia das bibliotecas, o certificado e o firewall ainda não foram executados em nenhum Windows.
+Os comandos SQL, os acessos, a criptografia obrigatória e o `samenet` foram testados num PostgreSQL 16 no Linux. A parte do banco de `instalar_no_windows.ps1` também rodou lá, do começo ao fim e repetida.
+
+No DESKTOP-BU2LE4L, sem instalar, funcionaram: a leitura do script pelo PowerShell 5.1, o download, a assinatura, o comando do certificado e a função que copia as bibliotecas (com outra DLL no lugar do `libpq`). **Ainda não rodaram em nenhum Windows:** a instalação do PostgreSQL, a autorização de administrador, o reinício do serviço, a regra de firewall, a criação do banco e o `libpq.dll` verdadeiro.
