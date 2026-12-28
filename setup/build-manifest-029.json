@@ -1,6 +1,6 @@
 {
   "version": "0.29",
-  "source_commit": "d186c6aa254be6b0bfed286f3ac18fc948bb0a33",
+  "source_commit": "e7edab1887bcdf7e75696625b2bc580fe1202e36",
   "source_dirty": true,
   "os": "windows",
   "arch": "amd64",
@@ -8,7 +8,7 @@
   "fpc": "3.2.2",
   "lazarus": "4.6",
   "console_tests_executed": true,
-  "console_tests": 157,
+  "console_tests": 173,
   "files": [
     {
       "path": "componentes_pcb.json",
@@ -25,6 +25,10 @@
     {
       "path": "documentation/docs/AUTO_UPDATE_WINDOWS.md",
       "sha256": "c7a56c0a36c2ef610977355c31236fb219b41b766f97e2fc91c3da321199b946"
+    },
+    {
+      "path": "documentation/docs/BANCO_DE_DADOS.md",
+      "sha256": "7564b24b870b3bc6c5a221e938520704b670205ce432843c03244bfb81957c57"
     },
     {
       "path": "documentation/docs/bugs.md",
@@ -60,7 +64,7 @@
     },
     {
       "path": "documentation/docs/index.html",
-      "sha256": "20989e35a1c01a673a8b83d2750b845a4887fbbc824baecf62122f8deae06906"
+      "sha256": "775e338f142b5fc3428b77fb95808e084584de267967e9c918388e01a798fadb"
     },
     {
       "path": "documentation/docs/JOYSTICK.md",
@@ -125,6 +129,10 @@
     {
       "path": "documentation/docs/Manuals/README.md",
       "sha256": "64e62702c2211be8e2c164d46d6c28089cdce640314a57a699d3b2731292b783"
+    },
+    {
+      "path": "documentation/docs/MENSAGENS_ENTRE_PROGRAMAS.md",
+      "sha256": "4afdc7dfeec5827e330740d0e21ab146b795fcf8bce7ca81e8f28217e993ce40"
     },
     {
       "path": "documentation/docs/MULTIPROJECT.md",
@@ -764,7 +772,7 @@
     },
     {
       "path": "documentation/docs/tarefas/CN2_REGISTRO_E_BUGS.md",
-      "sha256": "e8c14cfc453bfcbf884f8fede511332fce306f9737a0800aaf93aee4431c393d"
+      "sha256": "44787d4f2b6cca36eb47679fa66b84fe6fb0975b7058ab5a7aa75a000f6f78d4"
     },
     {
       "path": "documentation/docs/tarefas/CN3_ZERO_FRAME_E_TROCA.md",
@@ -776,7 +784,7 @@
     },
     {
       "path": "documentation/docs/tarefas/README.md",
-      "sha256": "6269d693c9df6de89527f9720b79dd9c2a97f65e1fab48a87773299f038fa01a"
+      "sha256": "7a0cd92606df11654a59d7bdc7ac1c4d9cbf3efd0e87c3cd541ecaf94ec0f43f"
     },
     {
       "path": "documentation/imgs/both.png",
@@ -1708,7 +1716,7 @@
     },
     {
       "path": "documentation/mnote2/docs/tarefas/README.md",
-      "sha256": "9800b8d106db03928c31de8f43955e6104c12a913918d1d153b5857ba96423a8"
+      "sha256": "e84254fa6e848f736bd0b9e0d61017f7c9454ee866fe6ffb95e6fda8c05137d1"
     },
     {
       "path": "documentation/mnote2/docs/tarefas/telas/gerar_telas.py",
@@ -2588,7 +2596,7 @@
     },
     {
       "path": "documentation/multiarm/docs/tarefas/README.md",
-      "sha256": "c82124784f86433d0f2fdd562dd7f5e08d7b3231b80c4b18c618db013ed94e00"
+      "sha256": "16f95cbaaf147ff998ec135537c828fee77c889e9bee4700dc04b3defae52fe0"
     },
     {
       "path": "documentation/multiarm/docs/tasks.md",
@@ -2695,8 +2703,44 @@
       "sha256": "a5522973b7030030b5df3e50e72bda67b0d0e9b613ebdf3a5590c6e7a5549733"
     },
     {
+      "path": "documentation/multicad/docs/tarefas/CAD6_AGENTE_DO_MULTIPROJECT.md",
+      "sha256": "52a6d5dad131a8a73a15db89fb34d0fb839baeb612f0ffcdfa2b1ef4ac5c70a9"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD0/ENTREGA.md",
+      "sha256": "e5fdee7e5763582e3ffdc2cf9e6cf062690d6aa1884f47e57de32af03c7ba69c"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD1/ENTREGA.md",
+      "sha256": "05ea69c49cbaf093e18b081b14decd8166ca7140869f690f9b6694a8e4e42407"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD2/ENTREGA.md",
+      "sha256": "8cba8c6b47c61593c4809c3060397eec2daddc43088441a1fab7413b52187c47"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD2/revisao_claude/corte_e_detalhe.png",
+      "sha256": "4947e716d9b82c8941854ed14712a2bf93e461e5c7397b2f9f07dac700c34328"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD2/revisao_claude/folha_centro_errado.png",
+      "sha256": "fd9a07de653dd7a731727d0af793638d2a14cfb76dcdb0d491ff182584f9aa85"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md",
+      "sha256": "ad88a9b149bb34b5416d98bf76af1addca13a061aa126b26e26fd8da59e743a3"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD2/revisao_claude/segunda_corte_preto.png",
+      "sha256": "5bf96bbf17cf638d505d92783b44c4347e2b077968cc1b0a5d141a600cd399db"
+    },
+    {
+      "path": "documentation/multicad/docs/tarefas/entregas/CAD2/revisao_claude/terceira_corte_certo.png",
+      "sha256": "734d60509d943892d7fedbc58b3bf721410a2ed07d53ec3eacca0f8377faa6cd"
+    },
+    {
       "path": "documentation/multicad/docs/tarefas/README.md",
-      "sha256": "d09135964733cea5d3a5426b8dddf5a42ac124c02fe7ceb80224bc00386ca194"
+      "sha256": "2c29f5ff808d9330d0fea3f56f5ee8e653c51dd0f08155d08148dd0696935c7e"
     },
     {
       "path": "documentation/multicad/docs/tarefas/telas/gerar_telas.py",
@@ -2940,7 +2984,7 @@
     },
     {
       "path": "documentation/multiphysics/docs/tarefas/PF1_T_TRADUCAO.md",
-      "sha256": "479c6053cabd6d0588d7d718fc415a76b1656eaeb13e387f8babf99c13d0b2da"
+      "sha256": "4f0da72c67c055c1d77a8f71efbaa31e1111f0ad0f8d0ef7c2de44bb3498ae13"
     },
     {
       "path": "documentation/multiphysics/docs/tarefas/PF2_CNC_TRES_EIXOS.md",
@@ -2968,7 +3012,7 @@
     },
     {
       "path": "documentation/multiphysics/docs/tarefas/README.md",
-      "sha256": "c3d5bb980b16841118fc40631f80b37a7eca17e4c2869077aaa36ae0ff9029b3"
+      "sha256": "e6e9d63ea332915855388490bc1f5ba529a149c82ae9182dcc271d5eebd5f2b5"
     },
     {
       "path": "documentation/multiphysics/docs/tarefas/telas/gerar_telas.py",
@@ -2992,11 +3036,11 @@
     },
     {
       "path": "documentation/multiproject/docs/APROVACAO_DO_PROJETO.md",
-      "sha256": "2fbe3f3107d1c7d428d6d3aa4e4237220619ca351bc8ae5b92cca890e2d7829a"
+      "sha256": "8c1eacc10f41c5784d04bfa0e2ad7b48e8f62fbeaf249b5d53b104492f5a98d1"
     },
     {
       "path": "documentation/multiproject/docs/ARCHITECTURE.md",
-      "sha256": "408987d0770421f28b9d07ab09ddf0409ef9033f1712ee8c7fc2e275b99684a1"
+      "sha256": "76b35e6e8964f592ce2c9ef3f11b980de4f873eaac5e376115811943ddcdfaaf"
     },
     {
       "path": "documentation/multiproject/docs/ARQUITETURA_AGENTES_ESPECIALIZADOS.md",
@@ -3004,7 +3048,7 @@
     },
     {
       "path": "documentation/multiproject/docs/CONVERSA_COMO_CENTRO.md",
-      "sha256": "68a2705f9e5647123ee11c47e1efa37ff2274bc3385d9f1cbec20405c0aac507"
+      "sha256": "d4eeec2f5df5ca9dec0a3bfd99784449ca81329320bb2aae12b5383925f2fedd"
     },
     {
       "path": "documentation/multiproject/docs/DOCUMENTACAO_DAS_TAREFAS.md",
@@ -3040,7 +3084,7 @@
     },
     {
       "path": "documentation/multiproject/docs/TAREFA.md",
-      "sha256": "6f7802ed6330b2db05df622321407b7ab5ea716434633693129d46062042eea4"
+      "sha256": "642c08ef7ce289204f6932e6b6bd1a9a32b0334b640fddf866b2139d3214377b"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/entregas/CONFIGURAR_IA/antigravity.png",
@@ -3311,6 +3355,270 @@
       "sha256": "161628352f8b921ba354fae26035c8e8e2b2bc53e3891616be49b237445d9dff"
     },
     {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/60_anexos.png",
+      "sha256": "992faee2216b20186cd57ff255c9732b4eca2afce1f4cfcc4660815ca8732933"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/61_imagem.png",
+      "sha256": "6fc5436fe379b84156c61c37d8180a6f446b24b6b6d0a4602d26b6f4ef80e479"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/62_endereco.png",
+      "sha256": "1250bc3623c3c56f06bd4cc14332e5bfc207595ca55734fa0f2580b9312de630"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/63_escolha.png",
+      "sha256": "c2d3603386347408163cd7d59426ef3bea9838c7255e84039ca82ae1e816a42b"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/64_galeria.png",
+      "sha256": "a0be67a6d1e2a9c605415e9b85fef71d535118618ac43a611bd66fd3c04de74a"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/65_ampliada.png",
+      "sha256": "b659b5f6b22245e327efaccd3da2c13455a12ff40995414ede97a22608bc0f08"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/66_movida.png",
+      "sha256": "40775e49c1cf438d0cc0e0df7c96c3d807fd95bc239cc0cad411735fb3b0f043"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/67_desenhos.png",
+      "sha256": "c873eb9fadfa805bdd2be4544d0688c1635f41e964d6df78aee52f181374ecf4"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA05/ENTREGA.md",
+      "sha256": "b8d9cd8a2abf35df6f3adc00576d416ece6c336c07982a49392579a9eb922065"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA06/70_conta.png",
+      "sha256": "31bc4dc8944aec67d970a063db222f26d221f3017f10055972ad63657ed13e46"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA06/71_motivo.png",
+      "sha256": "b38a969f85b00fd31b2e117afe4b93abd917a94d1acfec9807fcba55c6bb3feb"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA06/72_conferido.png",
+      "sha256": "6e7c3c89760066db16215e9bcc509fb263f125caeaec068e53fbb12a32d61e6e"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA06/73_suspeita_da_ia.png",
+      "sha256": "a71f67a2cf5203d95a212072b27272a523a408bbd885ea903fd3106efd8b9e32"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA06/ENTREGA.md",
+      "sha256": "936239ff2eb7de49164705b9f78051c201add0b2a1851c3a00b8de9383199d1c"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/80_oferta.png",
+      "sha256": "b170f03af5179ce3dcaa61aab353622c72c8a67fdfd5a9bdc0154451677d9a6c"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/81_folha.png",
+      "sha256": "fe958bdcca8ba243123dfcb04451898e4174b9b5d588658ebc763b66383d6d3a"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/82_falar_sobre.png",
+      "sha256": "2f6c2e6a8fd8adf9df07cc4d48fbf5d9dcb5070e8f4404f765a784fbba4af97b"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/83_capitulo_recusado.png",
+      "sha256": "1decc98248de186b56583d01320a3348d1dbe14ca5f19354e1624a2aa561ee91"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/84_comparar.png",
+      "sha256": "e505c79e3ac4d04cc51220dcc7b3e06fefbd79f1cd6514570425380146febb2e"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/ENTREGA.md",
+      "sha256": "864d90c8b84a8316d38324e4c3fdd110dc3f7170aa0cf62a74cd70cd9e90aceb"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA07/exemplo_braco.docx",
+      "sha256": "710b961be602a965c9d8c4b2a84d8a0d086e7c56f2df670bc5f205c431d98319"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/90_pergunta.png",
+      "sha256": "8dd85b453254a6e0d99c2854126282e1613e09f9e90db3c7da8b1ab635031eee"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/91_espera.png",
+      "sha256": "3a80db13cc24f9b2e30054fc220936b1c226d91c8ef8f821698ab18dd1d39886"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/92_folha.png",
+      "sha256": "6886905e55d4bc2db232a764722e25c72766f81401b9ba604ef0c42a1f253fff"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/93_registro.png",
+      "sha256": "b49e57a484df0ea6c3e2f03177ebb9039df1a6cfc44f63607c153fb521ac59c5"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/94_versao_2.png",
+      "sha256": "beda97720848c2e59e153360fed8d7accce728db04b6c2bd81cce63b263ec51d"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/95_aprovada.png",
+      "sha256": "fb91ede45f44d8fd4c5cd7d9f979c999c5179629d85ac913b2426398b6adc674"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA08/ENTREGA.md",
+      "sha256": "837acf2dd0225dd46a685532f750395adc0d6f6df3b26088085ea0b1117dca00"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA09/90_lista.png",
+      "sha256": "86e35a2ccc5d4698ed31db14d7950e7bb5efdafbc08a68c2a608dd81732652eb"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA09/91_escrevendo.png",
+      "sha256": "198ec7246e39e42dfc851c8aa3d690741f13a2c54c6269b55b92e636b35be0c0"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA09/92_ficha.png",
+      "sha256": "ae6d51e19a9a284f29f931a96cec9e84ee0f0587f199b49e21f0b1cfabf489bc"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA09/93_falta.png",
+      "sha256": "835521a0bd16532b15fda6b59aa579a8b26c09709d3a1c5ac88b717f5d00965f"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA09/94_ia_fraca.png",
+      "sha256": "e040993395f6de30ad33ef4373da70033469a1cc5695872ec469a929ce9c1677"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA09/ENTREGA.md",
+      "sha256": "bcf1746b05790dafbf915bf07a7d4212c634dd038d91ce556d5b2bd003845d29"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA10/100_cartao.png",
+      "sha256": "90771325a4c406b0c80a2c5cbece6e9c23fe22487e5ebfdaf270fddacac55399"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA10/101_quem_paga.png",
+      "sha256": "9b7c57ae94034c5359805ce903d75fb5c69f1b39e1f27f9f23b860603b539a3d"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA10/102_mudar.png",
+      "sha256": "67dbadadf302ffb023d3026f58b8c631116be49028a241fb836bff58f1ffb60c"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA10/103_juntas.png",
+      "sha256": "8b1815fb8e140b19b640a7cccf05d068e89b5fedb07866bc989dc7a8b9b897ed"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA10/104_aprovar.png",
+      "sha256": "51430d455dddbd084be8fa1f662d2fd11ca4eecc2bb71ba48c89f74dbb9a7552"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA10/ENTREGA.md",
+      "sha256": "0814b9f6e28e061965b5920646393d63bec9b62459598139f0e8e5ac0c39653b"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/120_pedir.png",
+      "sha256": "65e747907e7c40e9eba7c67c9e7f1a9931313809887b7d7dc0ca0662737e4d31"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/121_andamento.png",
+      "sha256": "9a95e291d04cc2968c7afa336ff7b638d85a1ffe4a15114fd6d14c411716356c"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/122_resposta_do_projeto.png",
+      "sha256": "b06e511a193f162821ab0ef9204fa3dd34c021f3faaccea2c8178adad30dcb1f"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/123_pergunta.png",
+      "sha256": "78e0ecc04df72cc4cced54c0d18e96a57cc355d4daf8d23dcd194d2dc12188d5"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/124_pronta.png",
+      "sha256": "2cbabf52da0e7d6c3fdcc91dc336ac378f450f00db183a3184de70eb9a4463e8"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/125_fora_do_pedido.png",
+      "sha256": "0a6ee057f4cf30de3b409dde23626d770f438f79095fbf65f1e99258fc0cf971"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/126_varios.png",
+      "sha256": "d101aaa73b1eeda0e504b02afd0c7c9ac68f21fe366eed919302479adb66b4d0"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA11/ENTREGA.md",
+      "sha256": "afa6a3488bd32f4253c6fd30be8351cdbeffa131454f3c85afdc79e4b864b2fe"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/02_pedido_de_cadastro.png",
+      "sha256": "76a009a379bd962794b822ad19ac20e00b9cb55ba5e51716d1cb645d62fb612e"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/02a_administrador.png",
+      "sha256": "2d44f95eceebcfedd9bebb48a14d4cb8fe7a66aecdd9666a4b9b7f3eedae5d96"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/02b_codigo.png",
+      "sha256": "4961ac07f07a1f117614e1944a99c521dba7567a94476e0c2c7b9ed87f9c3506"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/03_enviado.png",
+      "sha256": "7b7bce1c78865093069657467fd6631d3f5fa776e22580e066d76a7206b0e8e6"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/05_primeira_vez.png",
+      "sha256": "6d32d7cd23fb9e845633f4694e680dfe6500ea9e010cec3aa53e6c8620ef8c64"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/06_lista.png",
+      "sha256": "99794d91a6e236864cca71c3f71679b215c7a1992a9774288405f57133e570a6"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/07_ler.png",
+      "sha256": "2a7429a3d6756ec354338a18ac8c47a99a5719eaa5c89d73da167a1426d9e22e"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/10_sem_rede.png",
+      "sha256": "c7d0de193e3eae66406ef3902aab1734551b3386a9c28715fe54195020616c95"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/12_na_conversa.png",
+      "sha256": "eb46d4dbf6d089f32acfe794be55753324576d23c472dcaefe442f7150b6d274"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/13_o_que_mudou.png",
+      "sha256": "d89fbee71e2dfe26d6ebb54f7183ae12b72a62c1b45fe62cf86a9594f2743b72"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/14_trocada.png",
+      "sha256": "85e1c2f58020ea0e6397cabfc3a2954795c77972a819e7e06b5ef4b16b22862e"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/15_confirmar.png",
+      "sha256": "69350e246eff4409a2250dccd580d38b4fdbff22a0f65b1a669a1902dd11ce02"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/16_aprovado.png",
+      "sha256": "d51743569cc336312c2acf150dc5933e627b72b465e9cf6de630605968134360"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MA12/ENTREGA.md",
+      "sha256": "b760b983f989c559d4fe32adeba1ec6652141972d4f3accbb5ee261d9c3c4b3b"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MENU/01_menus.png",
+      "sha256": "1706b89cce8246aa203a8cdf05a88cd3270a7d54992223a626d93c8dac3b9570"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MENU/02_botao_novo.png",
+      "sha256": "6f6fbbfa7fc580649e16114aabcecbe33dfd1fc267253a2f1fdae547f896183f"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MENU/03_buscar.png",
+      "sha256": "b928eae2f8775fd8038234c6e2b8797171fa6ce1f5ca54d902c1cb552f43b269"
+    },
+    {
+      "path": "documentation/multiproject/docs/tarefas/entregas/MENU/ENTREGA.md",
+      "sha256": "0e3550e87e4672fce7f784549bdb0e62ab824b607587ee6523be74af4bd3dd52"
+    },
+    {
       "path": "documentation/multiproject/docs/tarefas/entregas/TRADUCAO/ar_etapa1.png",
       "sha256": "9c889137631861f56b8bcdda15a2218b7f7db4344ed3d85802e952bca5371cef"
     },
@@ -3340,7 +3648,7 @@
     },
     {
       "path": "documentation/multiproject/docs/tarefas/GUIA_DE_INTERFACE.md",
-      "sha256": "35eeff90b60c26498678843e1a0c77429749577cc73c00f0c10b7f83e8b9243a"
+      "sha256": "aa8b0b6bf1d330bc605bdda51900a01ab85d70d2dcb5ba664169efa97ed0e0f2"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA00_PREPARACAO.md",
@@ -3364,35 +3672,35 @@
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA05_REFERENCIAS.md",
-      "sha256": "6da65230f91b14a5e4e3de3c72fa4c68ee8186f1973303d26c7738a47e064bef"
+      "sha256": "86ec767c4f5e90f3ef38af790aba7d6ce330a047e826956b21d683a1f2a44d32"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA06_CONTRADICOES.md",
-      "sha256": "0dd4d659a2bffa4d797a1cdfb77dc0653ef93f251698ad7022c8d9daa71c1a66"
+      "sha256": "8ddd88dfe93922230b7080471f6534039f7433e133a1e5a0e1d7499378fce59a"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA07_DOCUMENTACAO.md",
-      "sha256": "75ddb0568752c123e4aa98eea59368227aa2607e15254dcc8c1b69960bf9c38f"
+      "sha256": "2c6b3a272095b01a9f524130fce95d1d425fdc632e58b44f4219db3c5a907fc4"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA08_APROVACAO.md",
-      "sha256": "4cdce9f5b6ac28371276d9f1cbf5cc34b9d323d1d97db76f42f478169d23244a"
+      "sha256": "691f48807e4bd866d41f93d10b7946d96142994a07c7acce5ab7a383844ee4f5"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA09_FICHAS.md",
-      "sha256": "a8bc0ad353d8db6f2a6cf64ca69b677d1fe755503c7cde6f0bd33c10801ec03a"
+      "sha256": "9d78586884cada97a76bae61a59e7cbc904df7995d6574f76ea9a653903d5804"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA10_REPACTUACAO.md",
-      "sha256": "7ef0b4837252319a24f44bd7fb5883de13780ada3d2f6a0a767d9da735a26a84"
+      "sha256": "006a73376d6d42d450c9e36f3554ca9864a88dc389ba171e6fe18572715b28f6"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA11_PRIMEIRO_AGENTE.md",
-      "sha256": "be43cb32e39d43cd8ad1f15d90befff4981a3e55f20f1c8cbe13520093908d25"
+      "sha256": "7720c04dd7e4a4a7ad28c80050f99119a05150d849479873337bc8b4518a0ed1"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/MA12_APROVADOR_NO_SISTEMA.md",
-      "sha256": "015643dbc50739259f6c9264e404ee9a1ea82e91c60a8cff61a9bb4717272294"
+      "sha256": "616bf0ccecdbad37597aaf65c335a5fe01ad3c70c4790569d3968fe4c477b3fb"
     },
     {
       "path": "documentation/multiproject/docs/tarefas/README.md",
@@ -3431,16 +3739,24 @@
       "sha256": "cd3aa7ff6265cc678859076ee3ea4a1275b16ee0b0d6df13447d02a5dc257b40"
     },
     {
+      "path": "documentation/multiproject/examples/motor_dc_assistido.mproj",
+      "sha256": "07e387648b870427916db6fd2bcd877dd74dbba20c047bec52d4346447a9c794"
+    },
+    {
+      "path": "documentation/multiproject/examples/motor_dc_fichas.json",
+      "sha256": "b04287279cc7c0091437307b632b0c7576b93e43f766bcac9322be6cc4bc63f8"
+    },
+    {
       "path": "documentation/multiproject/examples/motor_dc_inicial.mproj",
       "sha256": "936e4e13c5162e2532035b6451c214c1ee9468a02f16c2e338c9263ab50e9974"
     },
     {
       "path": "documentation/multiproject/examples/README.md",
-      "sha256": "fdcf6550fa9ea8263833b6a65f08a23beec1e3ea503467abb65e3e3ad3f0d0d4"
+      "sha256": "94a6df4f29d3536ca1d7d760a0ee6af5ee97efc3747453676cf6a65114087953"
     },
     {
       "path": "documentation/multiproject/README.md",
-      "sha256": "34472b6f837b8c6148e50058f4b6200477d6f466fabb8a15fbef5253ee175f27"
+      "sha256": "0afb71151a3001615a0d7fc7b72f52ed43c3fa9cfffa96801fd98ff53a0476e5"
     },
     {
       "path": "documentation/multislicer/docs/AGENTE_INTEGRACAO_MULTIPROJECT.md",
@@ -4236,7 +4552,7 @@
     },
     {
       "path": "multicad.exe",
-      "sha256": "a276b680678431278faf69051876c9ad1064897538061d401505d47dc46bbf32"
+      "sha256": "a8c2444a8bab1b44ae150830839951a30816e9b94cc7b479c01baad97e64ebed"
     },
     {
       "path": "multicam.exe",
@@ -4248,11 +4564,11 @@
     },
     {
       "path": "multiphysics.exe",
-      "sha256": "53635d6712627b914d73b69377c62886ccc53e548c949a72ed454f7737b2db6f"
+      "sha256": "5bd45c85f2a1fc23c5365583c447394945c5b5eb51d513b62c27a46f6bf0a5f2"
     },
     {
       "path": "multiproject.exe",
-      "sha256": "299eb06f4bfae037a03c2dc15d684a5e852547477a9b9dfb279103eec722e03f"
+      "sha256": "53c688bd23f27f75d07779d9fa18485e9061fa96cda549476f637bba389bcf84"
     },
     {
       "path": "multislicer.exe",
@@ -4264,7 +4580,7 @@
     },
     {
       "path": "qa-tests.json",
-      "sha256": "caaf994262d8e09f36e6fdc87682de26a40127494ed233a3b559293cab57bcba"
+      "sha256": "f12de0b955552d7ae3018eaf2f133709f832fff9514a09915c64da8b03790abe"
     },
     {
       "path": "routeart.exe",
@@ -4276,7 +4592,7 @@
     },
     {
       "path": "SimuCNC.exe",
-      "sha256": "f45c9d8a2a0a3171611916fa490ae7e1cb964972c7a55b13be85885199346ce8"
+      "sha256": "4af368c8e3e6374062fb41bc577f8a20c1dee5045f0d1b6329048384b96d97db"
     },
     {
       "path": "tests/laserart/test_calibration_matrix.exe",
@@ -4356,67 +4672,79 @@
     },
     {
       "path": "tests/multicad/test_avatar.exe",
-      "sha256": "039367a7c25dd4c1a519352898eb68bbdbb69f4e8460e21ae2becc1f966990bb"
+      "sha256": "556e046bec874c4dd0704cf8e3e4c93893f434cf836d625042b211229ce5dde7"
     },
     {
       "path": "tests/multicad/test_blend_sequence.exe",
-      "sha256": "dc0875c82368684e44dec7350d6aba1d2e92693381d818be6f2df76e0afbc84c"
+      "sha256": "1e4a2bae7b07e18e4a6f1bfa2d6b7f7abe8a9c3dbef10b5b410dc4af110b882f"
     },
     {
       "path": "tests/multicad/test_cad_import.exe",
-      "sha256": "41d745b68d34b384407d9de8667eeb6685cee5b316cdc7fb6a2ba54226f8c7dd"
+      "sha256": "50fc131f63c7e73b23076b60258cba263410fd3f41edb6207ac5648753e96f71"
     },
     {
       "path": "tests/multicad/test_draft.exe",
-      "sha256": "edffb5ffdf94a367beb72aa4c72b1f5ece107b5bfdbfd72006d413680054edea"
+      "sha256": "5b4834a92d327ea07abbe1f163b3f0da12b6da1dccf1b94cd8cc5aa1917d6619"
     },
     {
       "path": "tests/multicad/test_drawing.exe",
-      "sha256": "87f2264da3d4a87f407e2025f9d7e86d21877b7b50d2b6e059cae036aeba1538"
+      "sha256": "e6457fd13378d8a2030884fb0818b61b59c904321ebadd511eeef0fe96e4a83c"
+    },
+    {
+      "path": "tests/multicad/test_hlr.exe",
+      "sha256": "d292300c0c0fa7da86a5566e401e9640abc329a1373686a43e29f098ce571a83"
     },
     {
       "path": "tests/multicad/test_log.exe",
-      "sha256": "49e8b1a7d90ae2be3d265d042a33989637566115f6338b5bbbd79f5bc4c80626"
+      "sha256": "ad6977826e62ff2eb914c15dee49d9c9db6f6424fb348f07f01129bdc6b210fb"
     },
     {
       "path": "tests/multicad/test_model_script.exe",
-      "sha256": "61ce9eaedba2123f49a23e056d5a27237884c7dbe29687552122d2f6baef4124"
+      "sha256": "490494d1a2083c0f1303fe98ba6ea2cc08e763550fb7da1a05b0d23885371483"
     },
     {
       "path": "tests/multicad/test_multicad.exe",
-      "sha256": "cde9dd2657ec4c03f89fb0a542af2c63aa0464e4df5c96385b1a53ad9ea59714"
+      "sha256": "b91ab2982812ee172e61da7c42cd128d171c04312007293f388aa5cf6a227131"
     },
     {
       "path": "tests/multicad/test_rib.exe",
-      "sha256": "e6920d9c88d9ef40369a1ca65e57b1748fad2a5400fef4ffd73f3de2928bde6e"
+      "sha256": "a28574f877d907a42ed4a46f9f00a21405d55dbe4ec76bb450dc5980d23e6543"
     },
     {
       "path": "tests/multicad/test_rig_motion.exe",
-      "sha256": "83899d5d50c623fb63b69476077868cc0768b36a377569356efddcdd347f9f0c"
+      "sha256": "efb17fc7b12202bf0995edd4f1ec9ccfab1a5e547417fa8573a2ba698c229144"
     },
     {
       "path": "tests/multicad/test_scale.exe",
-      "sha256": "b8173d210807cbb15b4bdac16432aa48dd37d04e02d6d33dc18d47044ff733a8"
+      "sha256": "4e09a19c0240cc24cc2dd66fbdbc5e36ca54c5b720e92d876eed4df351555055"
+    },
+    {
+      "path": "tests/multicad/test_sheet.exe",
+      "sha256": "cebcecb625100a3f28e168a50a68c68bb7a1a0fccf9d22c7041a8d665d510815"
     },
     {
       "path": "tests/multicad/test_sketch_pattern.exe",
-      "sha256": "ad490f7669afefd3396e9d50b5170a31c368a216cfd8200113deae29c9083237"
+      "sha256": "43492c2dd53f68b10a903763662465ccb3cab803f4f8d6194ed8775631875603"
     },
     {
       "path": "tests/multicad/test_sketch_text.exe",
-      "sha256": "4ee6701a0dafd786d190e0feebf4f0312826d2868ea19c7eeb76dfe8b274b3dc"
+      "sha256": "02a432a26a8746e28349d94b1b1cc9891881b16b2aa60a5a6200cfdb6155fcf2"
     },
     {
       "path": "tests/multicad/test_sketch_tools.exe",
-      "sha256": "c4a8004972f0a3f05f790cc0febd614efa1c8104b90ee1c0328c0a763e5c9ec2"
+      "sha256": "4411e59efe109cfa6062bb96a533c944b81d038b4610632e7033948b133a0a9d"
     },
     {
       "path": "tests/multicad/test_sketch_trim.exe",
-      "sha256": "dff792d264d2b5de332fdc86e5cdf1426d55e66c43935a2d7eac738de029cf13"
+      "sha256": "42e4875f7158f552af2bb32ad94f1d892465dd3e26b1a4c60c4d711d4f17f808"
     },
     {
       "path": "tests/multicad/test_smart_dimension.exe",
-      "sha256": "9e76d229a7b37006806c846f32fc89038cd60ab4d375fd08c09b0d1f0fe42d6c"
+      "sha256": "5d6e9a85681425432d469fb3b4f0344fd54723360f04f4f28cbdf58ea487e3d8"
+    },
+    {
+      "path": "tests/multicad/test_tol.exe",
+      "sha256": "33a1ab3336cc0293bea05bb3cb185afa9f41b4e1335c4f16815c610e95af3ef5"
     },
     {
       "path": "tests/multicam/test_advanced_mechanical.exe",
@@ -4597,6 +4925,14 @@
     {
       "path": "tests/multicnc/test_simu_temperature_control.exe",
       "sha256": "fafac56942282bec2a403bed205e11fe64e62c763ccf1f89cf0e3b6e11fa7c70"
+    },
+    {
+      "path": "tests/multicnc/test_simucnc_halot.exe",
+      "sha256": "b461f45664e4324a337a38b5e8d8cc265996a47448d081c6db4188db5bbe9331"
+    },
+    {
+      "path": "tests/multicnc/test_simucnc_protocol.exe",
+      "sha256": "f98caeac3694ef65bdbe3d6783ab144b5064079adcf3a4e1db276d130d572fce"
     },
     {
       "path": "tests/multicnc/test_simulator.exe",
@@ -4787,40 +5123,84 @@
       "sha256": "2e763acd9f84a2ec28e6a597e25b6743c70ee810e514b7fbad63659ddacaaa0e"
     },
     {
+      "path": "tests/multiproject/fake_agent.exe",
+      "sha256": "b44e7413bdef44b13799d926ccd934ee30513d12cdd8a6169c6e304e16d33399"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_agentmsg.exe",
+      "sha256": "894c83493c07e1bfcd3ad6c5f52c089cb41ebb6255057350437b15759a8788b0"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_agents.exe",
+      "sha256": "cb24d79ae674ee86d6d2f37e735e42f21ca374cf677139018ec315d07c2cab5c"
+    },
+    {
       "path": "tests/multiproject/test_multiproject_ai.exe",
-      "sha256": "a7a6d6bb464c2b769a453e6954185b45891e04633ff088e45ae04556e5be647a"
+      "sha256": "8ffbc8e4fb6a52586ae71995395ae765603c84b78a3d1e7a370374b3793c87d9"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_approval.exe",
+      "sha256": "d81cbedbf1daf443a3ed06d55f5f5ade08974d48d62c68afd4502c0acf349bd9"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_approvalserver.exe",
+      "sha256": "05dd7de9240edd85f30e502c2ff20c716e1e78430d02814eae71613cd6b41727"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_conflicts.exe",
+      "sha256": "afe9fd19ab00f00bc86c12a69a9989b00193880954cbf9ee9e0b78cc41f1686b"
     },
     {
       "path": "tests/multiproject/test_multiproject_core.exe",
-      "sha256": "681ee25a0a24e9f369ad21c1c0bfca2f9e96b3177fefc7c9769894ebf50179dc"
+      "sha256": "8a812db88c7f0845f33fb31f70ffb286f6b59acb06431464e1b3c8a87bde15b0"
     },
     {
       "path": "tests/multiproject/test_multiproject_costs.exe",
-      "sha256": "ae9f109f2f874fb3227d9801599d7ddc12987cc6c80f39652089e28bb349f2df"
+      "sha256": "c462af3411fb172561116cccf94f147114715733842ab1153f9ba03cd10dd4ac"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_example.exe",
+      "sha256": "77e1b329db9e1dcf23bfedcb0f9ad1a0d140913d0cd9555487c27cd81adcbb22"
     },
     {
       "path": "tests/multiproject/test_multiproject_graph.exe",
-      "sha256": "8c27de3c174cc20e960ae67b18b90711ae0d1f3d1f94bd510cc60ab9ec3304b6"
+      "sha256": "11cefe34b4134598279ffbb56c4f19ceee1ce4031b08ca731eb7a6f818567648"
     },
     {
       "path": "tests/multiproject/test_multiproject_links.exe",
-      "sha256": "bafc5598a968d3bc07d1c21e352540f3475b6494bb0eeb943ef1e1547bde0bfc"
+      "sha256": "0683d85f586e317e689198b343abcbe415b1c84075a8faae65208ac49a642801"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_projectdoc.exe",
+      "sha256": "3eb92d0f6ddf93fcf9b01c039984a9286875b8f6349b74b59775b802c8161862"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_repact.exe",
+      "sha256": "f7fe271051e73dc6a1c0c5cf96eca0f65472d0070de6d5ca8cbba12d61cdae2e"
     },
     {
       "path": "tests/multiproject/test_multiproject_resources.exe",
-      "sha256": "1f248974525194f7951c6a242e00aec93a529fbe5f1ac328f71d1ea2ba6ebb8a"
+      "sha256": "633014b3099fbb455bc0e952df6a09bfd65a5099e427bce57d18c797bd3bac59"
     },
     {
       "path": "tests/multiproject/test_multiproject_rules.exe",
-      "sha256": "a2a8db098f52c9891a440938365f9de2d444109cdff31baeb5a5280c7fde079c"
+      "sha256": "23cc199118d1720e1a7d39a1f40b774efeb695ff4b3d7f081f1fea6fb00ff7d4"
     },
     {
       "path": "tests/multiproject/test_multiproject_schedule.exe",
-      "sha256": "17a7a97112b86dfab962b103ad912fa24a2e7bc9f2683b23bbb4d0ac2735467e"
+      "sha256": "0aec6a0b9e3a0b319a2476f8e54fa2b14dd4c0858104cd9b1b34dffe2342220e"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_sheet.exe",
+      "sha256": "a475a016d6866e5a77f9aad909126eb7c977a2248931a5690771a6568e04eaa0"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_sheet_ai.exe",
+      "sha256": "33a385777b9166392b94349be9ea0838c5e33fc32ac6127e2f7428efd5c229e0"
     },
     {
       "path": "tests/multiproject/test_multiproject_states.exe",
-      "sha256": "9187bf386c64ff100b9fe8fb5ecf8cc95fd08bdfaf8d04f77485921190a2c5f7"
+      "sha256": "4a5ec3e45c6a4519b738379289023231d9d21afd429a2593580674bd214db080"
     },
     {
       "path": "tests/multislicer/test_commercial_materials.exe",

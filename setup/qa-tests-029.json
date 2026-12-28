@@ -152,6 +152,16 @@
       "exit_code": 0
     },
     {
+      "source": "tests/test_simucnc_halot.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "tests/test_simucnc_protocol.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "tests/test_simulator.lpr",
       "status": "passed",
       "exit_code": 0
@@ -632,6 +642,11 @@
       "exit_code": 0
     },
     {
+      "source": "multicad/tests/test_hlr.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "multicad/tests/test_log.lpr",
       "status": "passed",
       "exit_code": 0
@@ -662,6 +677,11 @@
       "exit_code": 0
     },
     {
+      "source": "multicad/tests/test_sheet.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "multicad/tests/test_sketch_pattern.lpr",
       "status": "passed",
       "exit_code": 0
@@ -683,6 +703,11 @@
     },
     {
       "source": "multicad/tests/test_smart_dimension.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_tol.lpr",
       "status": "passed",
       "exit_code": 0
     },
@@ -717,7 +742,37 @@
       "exit_code": 0
     },
     {
+      "source": "multiproject/tests/fake_agent.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_agentmsg.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_agents.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "multiproject/tests/test_multiproject_ai.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_approval.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_approvalserver.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_conflicts.lpr",
       "status": "passed",
       "exit_code": 0
     },
@@ -732,12 +787,27 @@
       "exit_code": 0
     },
     {
+      "source": "multiproject/tests/test_multiproject_example.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
       "source": "multiproject/tests/test_multiproject_graph.lpr",
       "status": "passed",
       "exit_code": 0
     },
     {
       "source": "multiproject/tests/test_multiproject_links.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_projectdoc.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_repact.lpr",
       "status": "passed",
       "exit_code": 0
     },
@@ -753,6 +823,16 @@
     },
     {
       "source": "multiproject/tests/test_multiproject_schedule.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_sheet.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiproject/tests/test_multiproject_sheet_ai.lpr",
       "status": "passed",
       "exit_code": 0
     },
