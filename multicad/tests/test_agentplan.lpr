@@ -104,7 +104,7 @@ var E: string;
 begin
   Shut; Doc := TCadDocument.Create; Doc.NewPart; RB := TCadRebuilder.Create(Doc);
   { sem OpenCascade a esfera na malha fina demora minutos }
-  if not OcctAvailable then RB.ChordTol := 0.2;
+  if not OcctAvailable then RB.ChordTol := 4;
   if FileExists(Part) then begin if not Doc.LoadFromFile(Part, E) then raise Exception.Create(E); end else Doc.FileName := Part;
   RB.Rebuild;
   Agent := TCadAgent.Create(Doc, RB, Part, Dir + 'T-0001.task.json', 'T-0001');
