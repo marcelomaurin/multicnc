@@ -13,7 +13,7 @@ implementation
 
 uses SysUtils, Math, Forms, Controls, StdCtrls, ComCtrls, ExtCtrls, Spin,
   Dialogs, fpjson, jsonparser, multicad_types, multicad_mesh, multicad_rig,
-  multicad_motion, multicad_rigscript, multicad_rigai, multicad_view3d;
+  multicad_motion, multicad_rigscript, multicad_rigai, multicad_view3d, multicad_textai, multicad_i18n;
 
 type
   TCadRigEditor = class(TForm)
@@ -33,11 +33,13 @@ type
     FStatus: TLabel;
     FTimer: TTimer;
     FJob: TCadRigAIJob;
+    FDest: TLabel;
     FMotion: TCadMotion;
     FBase: TCadRig;
     FStart: QWord;
     FIndex: Integer;
     FLoading, FClosing: Boolean;
+    procedure ShowDestination;
     procedure RefreshList(Index: Integer);
     procedure SelectSegment(Sender: TObject);
     procedure ApplyFields;
@@ -159,7 +161,7 @@ begin
   Page:=Tab('Criar esqueleto com IA');
   Bar:=TPanel.Create(Self); Bar.Parent:=Page; Bar.Align:=alBottom; Bar.Height:=60;
   Button(Bar,'Configurar IA',@ConfigureAI,140); Button(Bar,'Gerar proposta',@GenerateRig,150);
-  LabelAt(Bar,'Envia descrição, dimensões e amostras da malha ao endpoint configurado.',300,6);
+  FDest:=TLabel.Create(Self);FDest.Parent:=Bar;FDest.Name:='RigDestination';FDest.SetBounds(300,6,800,18);ShowDestination;
   LabelAt(Bar,'Confira e ajuste a proposta na prévia antes de salvar no projeto.',300,29);
   FPrompt:=Memo(Page); FPrompt.Text:='Descreva o personagem/objeto, a pose e quais partes devem se mover.';
   Page:=Tab('JSON do esqueleto');
@@ -496,20 +498,34 @@ begin
 end;
 
 procedure TCadRigEditor.ConfigureAI(Sender: TObject);
-begin if FJob=nil then EditCadAIConfig(Self,FConfig); end;
+begin if FJob=nil then begin EditCadAIConfig(Self,FConfig);ShowDestination; end; end;
+
+procedure TCadRigEditor.ShowDestination;
+var P: TCadTextAIProvider; M,K,E: string;
+begin
+  if FConfig.Rig.Use=cauOwn then begin M:=FConfig.RigModel;E:=FConfig.RigEndpoint;end
+  else begin CadAIPick(FConfig,FConfig.Rig,P,M,K,E);E:=CadTextAIProviderNames[P];end;
+  FDest.Caption:=Format(CadTr('Envia descrição, dimensões e amostras da malha para: %s, %s.'),[E,M]);
+end;
 
 procedure TCadRigEditor.GenerateRig(Sender: TObject);
-var Meshes: array of TCadMesh; I: Integer;
+var Meshes: array of TCadMesh; I: Integer; P: TCadTextAIProvider; M,K,E: string;
 begin
   if FJob<>nil then Exit;
   try
     StopMotion(nil);
-    if Trim(FConfig.RigModel)='' then raise Exception.Create('Configure o modelo e endpoint da IA do esqueleto.');
+    CadAIPick(FConfig,FConfig.Rig,P,M,K,E);
+    if (FConfig.Rig.Use<>cauOwn) and CadTextAIRequiresKey[P] and (Trim(K)='') then
+      raise Exception.Create(Format(CadTr('Falta a chave de %s. Abra Configurar IA.'),[CadTextAIProviderNames[P]]));
+    if (FConfig.Rig.Use=cauOwn) and (Trim(FConfig.RigModel)='') then raise Exception.Create('Configure o modelo e endpoint da IA do esqueleto.');
     if Trim(FPrompt.Text)='' then raise Exception.Create('Descreva o esqueleto desejado.');
     SetLength(Meshes,FRB.BodyCount);
     for I:=0 to High(Meshes) do Meshes[I]:=FRB.Body(I).Mesh;
-    FJob:=TCadRigAIJob.Create(CadRigGeometryContext(Meshes),FPrompt.Text,
-      FConfig.RigEndpoint,FConfig.RigKey,FConfig.RigModel,FDoc.Rig);
+    if FConfig.Rig.Use=cauOwn then
+      FJob:=TCadRigAIJob.Create(CadRigGeometryContext(Meshes),FPrompt.Text,
+        FConfig.RigEndpoint,FConfig.RigKey,FConfig.RigModel,FDoc.Rig)
+    else
+      FJob:=TCadRigAIJob.CreateFor(CadRigGeometryContext(Meshes),FPrompt.Text,P,E,K,M,FDoc.Rig);
     FPages.Enabled:=False;FList.Enabled:=False;TControl(FindComponent('RigTools')).Enabled:=False;TControl(FindComponent('RigPlayback')).Enabled:=False;
     FJob.Start; FStatus.Caption:='Gerando proposta de esqueleto com IA…';
   except on E: Exception do FStatus.Caption:=E.Message; end;

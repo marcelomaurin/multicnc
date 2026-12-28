@@ -52,10 +52,10 @@ implementation
 uses
   Math, uPSCompiler, uPSRuntime, uPSDebugger, uPSUtils, multicad_feature,
   multicad_sketch, multicad_extrude, multicad_refgeom, multicad_mesh,
-  multicad_blend, multicad_threads, multicad_threadop, multicad_materials, multicad_script_resolver, multicad_hole;
+  multicad_blend, multicad_threads, multicad_threadop, multicad_materials, multicad_script_resolver, multicad_hole, multicad_revolve;
 
 const
-  COMMANDS: array[0..26] of TCadScriptCommand = (
+  COMMANDS: array[0..28] of TCadScriptCommand = (
     (Name: 'NovaPeca'; Decl: 'procedure NovaPeca(Nome: string);';
       Help: 'Dá nome à peça.'; Snippet: 'NovaPeca(''Minha peça'');'),
     (Name: 'Material'; Decl: 'procedure Material(Nome: string);';
@@ -78,6 +78,10 @@ const
       Help: 'Polígono regular dentro de um círculo.'; Snippet: 'Poligono(0, 0, 20, 5);'),
     (Name: 'Linha'; Decl: 'procedure Linha(X1: Double; Y1: Double; X2: Double; Y2: Double);';
       Help: 'Linha de um ponto a outro. O contorno precisa fechar.'; Snippet: 'Linha(0, 0, 10, 0);'),
+    (Name: 'Arco'; Decl: 'function Arco(CX: Double; CY: Double; X1: Double; Y1: Double; X2: Double; Y2: Double): Integer;';
+      Help: 'Arco: centro, começo e fim, no sentido contrário ao do relógio.'; Snippet: 'Arco(0, 0, 0, -10, 0, 10);'),
+    (Name: 'Renomear'; Decl: 'procedure Renomear(Operacao: Integer; Nome: string);';
+      Help: 'Dá nome a uma operação da árvore.'; Snippet: 'Renomear(corpo, ''Base'');'),
     (Name: 'Extrudar'; Decl: 'function Extrudar(Altura: Double): Integer;';
       Help: 'Levanta o desenho e vira sólido.'; Snippet: 'corpo := Extrudar(10);'),
     (Name: 'NovoCorpo'; Decl: 'function NovoCorpo(Altura: Double): Integer;';
@@ -86,10 +90,10 @@ const
       Help: 'Corta o sólido com o desenho, até a profundidade dada.'; Snippet: 'corte := Cortar(5);'),
     (Name: 'CortarTudo'; Decl: 'function CortarTudo: Integer;';
       Help: 'Corta o sólido de lado a lado com o desenho.'; Snippet: 'furo := CortarTudo;'),
-    (Name: 'Chanfro'; Decl: 'procedure Chanfro(Operacao: Integer; Lado: string; Medida: Double);';
-      Help: 'Quebra a quina do ''topo'' ou da ''base'' (45 graus).'; Snippet: 'Chanfro(corpo, ''topo'', 1);'),
-    (Name: 'Filete'; Decl: 'procedure Filete(Operacao: Integer; Lado: string; Raio: Double);';
-      Help: 'Arredonda a quina do ''topo'' ou da ''base''.'; Snippet: 'Filete(corpo, ''topo'', 1);'),
+    (Name: 'Chanfro'; Decl: 'function Chanfro(Operacao: Integer; Lado: string; Medida: Double): Integer;';
+      Help: 'Quebra a quina do ''topo'', da ''base'' ou os cantos em pé, ''verticais'' (45 graus).'; Snippet: 'Chanfro(corpo, ''topo'', 1);'),
+    (Name: 'Filete'; Decl: 'function Filete(Operacao: Integer; Lado: string; Raio: Double): Integer;';
+      Help: 'Arredonda a quina do ''topo'', da ''base'' ou os cantos em pé, ''verticais''.'; Snippet: 'Filete(corpo, ''topo'', 1);'),
     (Name: 'Rosca'; Decl: 'procedure Rosca(Operacao: Integer; Medida: string; Comprimento: Double; Folga: Double);';
       Help: 'Rosca de verdade num pino ou num furo. Comprimento 0 = inteiro.'; Snippet: 'Rosca(corpo, ''M8'', 0, 0.15);'),
     (Name: 'Nominal'; Decl: 'function Nominal(Medida: string): Double;';
@@ -114,7 +118,7 @@ const
 
 
 const
-  ROUTES: array[0..23] of TCadScriptRoute = (
+  ROUTES: array[0..32] of TCadScriptRoute = (
     (PublicName:'Plano'; Symbol:'MC001'; Arity:2),
     (PublicName:'Plano'; Symbol:'MC002'; Arity:4),
     (PublicName:'Plano'; Symbol:'MC003'; Arity:8),
@@ -138,9 +142,18 @@ const
     (PublicName:'CortarTudo'; Symbol:'MC00000021'; Arity:2),
     (PublicName:'Furo'; Symbol:'MC22'; Arity:1),
     (PublicName:'Furo'; Symbol:'MC23'; Arity:2),
-    (PublicName:'Furo'; Symbol:'MC24'; Arity:3));
-  HIDDEN: array[0..12] of string = ('MCRawPlane', 'MCRawAxis', 'MCRawSketch', 'MCRawFinish', 'MCRawExtBegin', 'MCRawExtStart', 'MCRawExtDir', 'MCRawExtThin', 'MCRawExtScope', 'MCRawExtCommit', 'MCRawHole', 'MCApplyExt', 'MCApplyHole');
-  RAW_COMMANDS: array[0..14] of TCadScriptCommand = (
+    (PublicName:'Furo'; Symbol:'MC24'; Arity:3),
+    (PublicName:'Linha'; Symbol:'Linha'; Arity:4),
+    (PublicName:'Linha'; Symbol:'MC025'; Arity:5),
+    (PublicName:'Revolver'; Symbol:'MC000026'; Arity:1),
+    (PublicName:'Revolver'; Symbol:'MC000027'; Arity:2),
+    (PublicName:'Revolver'; Symbol:'MC000028'; Arity:3),
+    (PublicName:'CortarRevolucao'; Symbol:'MC0000000000029'; Arity:1),
+    (PublicName:'CortarRevolucao'; Symbol:'MC0000000000030'; Arity:2),
+    (PublicName:'CortarRevolucao'; Symbol:'MC0000000000031'; Arity:3),
+    (PublicName:'Arco'; Symbol:'Arco'; Arity:6));
+  HIDDEN: array[0..15] of string = ('MCRawPlane', 'MCRawAxis', 'MCRawSketch', 'MCRawFinish', 'MCRawExtBegin', 'MCRawExtStart', 'MCRawExtDir', 'MCRawExtThin', 'MCRawExtScope', 'MCRawExtCommit', 'MCRawHole', 'MCApplyExt', 'MCApplyHole', 'MCRawLine', 'MCRawRevolve', 'MCApplyRev');
+  RAW_COMMANDS: array[0..16] of TCadScriptCommand = (
     (Name:'PlanoPadrao'; Decl:'function PlanoPadrao(Nome:string):Integer;'; Help:''; Snippet:''),
     (Name:'RefPlano'; Decl:'function RefPlano(Id:Integer):string;'; Help:''; Snippet:''),
     (Name:'RefEixo'; Decl:'function RefEixo(Id:Integer):string;'; Help:''; Snippet:''),
@@ -155,8 +168,10 @@ const
     (Name:'MCRawExtThin'; Decl:'procedure MCRawExtThin(UsarDir2,Fino:Boolean; TipoFino:string; E1,E2:Double; Inv,Tampar:Boolean; Tampa:Double);'; Help:''; Snippet:''),
     (Name:'MCRawExtScope'; Decl:'procedure MCRawExtScope(Contornos:string; Mesclar,Flip,Todos,Auto:Boolean; Corpos:string);'; Help:''; Snippet:''),
     (Name:'MCRawExtCommit'; Decl:'function MCRawExtCommit:Integer;'; Help:''; Snippet:''),
-    (Name:'MCRawHole'; Decl:'function MCRawHole(Esboco: Integer; Tipo: string; Medida: string; Ajuste: string; PassoFino: Boolean; Diametro: Double; Condicao: string; Profundidade: Double; PontaBroca: Boolean; Inverter: Boolean; ComprimentoRosca: Double):Integer;'; Help:''; Snippet:''));
-  PUBLIC_EXTRA: array[0..25] of TCadScriptCommand = (
+    (Name:'MCRawHole'; Decl:'function MCRawHole(Esboco: Integer; Tipo: string; Medida: string; Ajuste: string; PassoFino: Boolean; Diametro: Double; Condicao: string; Profundidade: Double; PontaBroca: Boolean; Inverter: Boolean; ComprimentoRosca: Double):Integer;'; Help:''; Snippet:''),
+    (Name:'MCRawLine'; Decl:'procedure MCRawLine(X1,Y1,X2,Y2:Double; Tipo:string);'; Help:''; Snippet:''),
+    (Name:'MCRawRevolve'; Decl:'function MCRawRevolve(Corte:Boolean; Esboco:Integer; Eixo,Condicao:string; Angulo:Double; Inverter,UsarDirecao2:Boolean; Angulo2:Double; Contornos:string; Mesclar,InverterLadoCorte:Boolean):Integer;'; Help:''; Snippet:''));
+  PUBLIC_EXTRA: array[0..33] of TCadScriptCommand = (
     (Name:'Plano'; Decl:'function Plano(Base:string; Distancia:Double):Integer;'; Help:'Plano deslocado'; Snippet:''),
     (Name:'Plano'; Decl:'function Plano(Tipo,R1,R2:string; Valor:Double):Integer;'; Help:'Plano por tipo e referencias'; Snippet:''),
     (Name:'Plano'; Decl:'function Plano(Tipo,R1,R2,R3:string; Distancia,Angulo:Double; Inverter:Boolean; Quantidade:Integer):Integer;'; Help:'Plano completo'; Snippet:''),
@@ -182,7 +197,15 @@ const
     (Name:'RefEixo'; Decl:'function RefEixo(Id:Integer):string;'; Help:'RefEixo'; Snippet:''),
     (Name:'Ponto'; Decl:'function Ponto(X,Y:Double):Integer;'; Help:'Ponto'; Snippet:''),
     (Name:'PadraoExtrusao'; Decl:'function PadraoExtrusao(Corte:Boolean):TExtrusao;'; Help:'Opcoes padrao'; Snippet:''),
-    (Name:'PadraoFuro'; Decl:'function PadraoFuro:TFuro;'; Help:'Opcoes padrao de furo'; Snippet:''));
+    (Name:'PadraoFuro'; Decl:'function PadraoFuro:TFuro;'; Help:'Opcoes padrao de furo'; Snippet:''),
+    (Name:'Linha'; Decl:'procedure Linha(X1,Y1,X2,Y2:Double; Tipo:string);'; Help:'Tipo: normal, apoio ou centro. A linha de centro e o eixo da revolucao'; Snippet:''),
+    (Name:'Revolver'; Decl:'function Revolver(Esboco:Integer; Angulo:Double):Integer;'; Help:'Gira o desenho em torno da linha de centro dele. 360 = volta inteira'; Snippet:''),
+    (Name:'Revolver'; Decl:'function Revolver(Esboco:Integer; Eixo:string; Angulo:Double):Integer;'; Help:'Gira em torno de um eixo: RefEixo(id)'; Snippet:''),
+    (Name:'Revolver'; Decl:'function Revolver(Op:TRevolucao):Integer;'; Help:'Revolucao completa'; Snippet:''),
+    (Name:'CortarRevolucao'; Decl:'function CortarRevolucao(Esboco:Integer; Angulo:Double):Integer;'; Help:'Tira material girando o desenho'; Snippet:''),
+    (Name:'CortarRevolucao'; Decl:'function CortarRevolucao(Esboco:Integer; Eixo:string; Angulo:Double):Integer;'; Help:'Tira material em torno de um eixo'; Snippet:''),
+    (Name:'CortarRevolucao'; Decl:'function CortarRevolucao(Op:TRevolucao):Integer;'; Help:'Corte por revolucao completo'; Snippet:''),
+    (Name:'PadraoRevolucao'; Decl:'function PadraoRevolucao(Corte:Boolean):TRevolucao;'; Help:'Opcoes padrao de revolucao'; Snippet:''));
   SCRIPT_HEADER =
     'function PadraoExtrusao(Corte:Boolean):TExtrusao; begin Result.Inicio:=''sketch_plane''; Result.ReferenciaInicio:=''''; Result.DeslocamentoInicio:=0; Result.InverterInicio:=False; Result.UsarDirecao2:=False; Result.Fino:=False; Result.TipoFino:=''one_direction''; Result.Espessura1:=1; Result.Espessura2:=1; Result.InverterFino:=False; Result.TamparExtremidades:=False; Result.EspessuraTampa:=1; Result.Contornos:=''''; Result.Mesclar:=True; Result.InverterLadoCorte:=False; Result.EscopoTodos:=True; Result.EscopoAutomatico:=True; Result.Corpos:=''''; Result.Direcao1.Condicao:=''blind''; Result.Direcao1.Profundidade:=10; Result.Direcao1.Expressao:=''''; Result.Direcao1.Inverter:=False; Result.Direcao1.ReferenciaDirecao:=''''; Result.Direcao1.Alvo:=''''; Result.Direcao1.Deslocamento:=0; Result.Direcao1.InverterDeslocamento:=False; Result.Direcao1.TransladarSuperficie:=False; Result.Direcao1.Inclinacao:=0; Result.Direcao1.InclinacaoParaFora:=False; Result.Direcao2.Condicao:=''blind''; Result.Direcao2.Profundidade:=10; Result.Direcao2.Expressao:=''''; Result.Direcao2.Inverter:=False; Result.Direcao2.ReferenciaDirecao:=''''; Result.Direcao2.Alvo:=''''; Result.Direcao2.Deslocamento:=0; Result.Direcao2.InverterDeslocamento:=False; Result.Direcao2.TransladarSuperficie:=False; Result.Direcao2.Inclinacao:=0; Result.Direcao2.InclinacaoParaFora:=False; end;' + #10 +
     'function PadraoFuro:TFuro; begin Result.Esboco:=0; Result.Tipo:=''clearance''; Result.Medida:=''M6''; Result.Ajuste:=''normal''; Result.PassoFino:=False; Result.Diametro:=6; Result.Condicao:=''through_all''; Result.Profundidade:=10; Result.PontaBroca:=True; Result.Inverter:=False; Result.ComprimentoRosca:=0; end;' + #10 +
@@ -207,11 +230,20 @@ const
     'function MC00000021(Esboco:Integer; Op:TExtrusao):Integer; begin Result:=MCApplyExt(Esboco,3,Op);end;' + #10 +
     'function MC22(Op:TFuro):Integer; begin Result:=MCApplyHole(Op);end;' + #10 +
     'function MC23(Esboco:Integer; Diametro:Double):Integer; var O:TFuro;begin O:=PadraoFuro;O.Esboco:=Esboco;O.Tipo:=''simple'';O.Diametro:=Diametro;Result:=MCApplyHole(O);end;' + #10 +
-    'function MC24(Esboco:Integer; Diametro,Profundidade:Double):Integer; var O:TFuro;begin O:=PadraoFuro;O.Esboco:=Esboco;O.Tipo:=''simple'';O.Diametro:=Diametro;O.Condicao:=''blind'';O.Profundidade:=Profundidade;Result:=MCApplyHole(O);end;' + #10;
-  HEADER_LINES = 24;
+    'function MC24(Esboco:Integer; Diametro,Profundidade:Double):Integer; var O:TFuro;begin O:=PadraoFuro;O.Esboco:=Esboco;O.Tipo:=''simple'';O.Diametro:=Diametro;O.Condicao:=''blind'';O.Profundidade:=Profundidade;Result:=MCApplyHole(O);end;' + #10 +
+    'procedure MC025(X1,Y1,X2,Y2:Double; Tipo:string); begin MCRawLine(X1,Y1,X2,Y2,Tipo);end;' + #10 +
+    'function PadraoRevolucao(Corte:Boolean):TRevolucao; begin Result.Esboco:=0; Result.Eixo:=''''; Result.Condicao:=''blind''; Result.Angulo:=360; Result.Inverter:=False; Result.UsarDirecao2:=False; Result.Angulo2:=0; Result.Contornos:=''''; Result.Mesclar:=not Corte; Result.InverterLadoCorte:=False; end;' + #10 +
+    'function MCApplyRev(C:Boolean; O:TRevolucao):Integer; begin Result:=MCRawRevolve(C,O.Esboco,O.Eixo,O.Condicao,O.Angulo,O.Inverter,O.UsarDirecao2,O.Angulo2,O.Contornos,O.Mesclar,O.InverterLadoCorte); end;' + #10 +
+    'function MC000026(Op:TRevolucao):Integer; begin Result:=MCApplyRev(False,Op);end;' + #10 +
+    'function MC000027(Esboco:Integer; Angulo:Double):Integer; begin Result:=MCRawRevolve(False,Esboco,'''',''blind'',Angulo,False,False,0,'''',True,False);end;' + #10 +
+    'function MC000028(Esboco:Integer; Eixo:string; Angulo:Double):Integer; begin Result:=MCRawRevolve(False,Esboco,Eixo,''blind'',Angulo,False,False,0,'''',True,False);end;' + #10 +
+    'function MC0000000000029(Op:TRevolucao):Integer; begin Result:=MCApplyRev(True,Op);end;' + #10 +
+    'function MC0000000000030(Esboco:Integer; Angulo:Double):Integer; begin Result:=MCRawRevolve(True,Esboco,'''',''blind'',Angulo,False,False,0,'''',False,False);end;' + #10 +
+    'function MC0000000000031(Esboco:Integer; Eixo:string; Angulo:Double):Integer; begin Result:=MCRawRevolve(True,Esboco,Eixo,''blind'',Angulo,False,False,0,'''',False,False);end;' + #10;
+  HEADER_LINES = 33;
 
 type
-  TCadScriptSide = (ssTop, ssBase);
+  TCadScriptSide = (ssTop, ssBase, ssVertical);
 
   {$M+}
   TCadModelAPI = class
@@ -242,7 +274,7 @@ type
     function SideOf(const S: string): TCadScriptSide;
     function CapFace(X: TCadExtrude; ASide: TCadScriptSide): string;
     function SideEdges(X: TCadExtrude; ASide: TCadScriptSide): TCadStrArray;
-    procedure Blend(AOp: Integer; const ASide: string; ASize: Double; AFillet: Boolean);
+    function Blend(AOp: Integer; const ASide: string; ASize: Double; AFillet: Boolean): Integer;
     function Thread(const ASize: string): TCadThread;
     procedure Hex(const ASize: string; out K, H, N: Double);
     procedure Positive(AValue: Double; const AName: string);
@@ -262,6 +294,10 @@ type
     procedure MCRawExtScope(Contornos:string; Mesclar,Flip,Todos,Auto:Boolean; Corpos:string);
     function MCRawExtCommit:Integer;
     function MCRawHole(Esboco: Integer; Tipo: string; Medida: string; Ajuste: string; PassoFino: Boolean; Diametro: Double; Condicao: string; Profundidade: Double; PontaBroca: Boolean; Inverter: Boolean; ComprimentoRosca: Double):Integer;
+    procedure MCRawLine(X1,Y1,X2,Y2:Double; Tipo:string);
+    function MCRawRevolve(Corte:Boolean; Esboco:Integer; Eixo,Condicao:string; Angulo:Double; Inverter,UsarDirecao2:Boolean; Angulo2:Double; Contornos:string; Mesclar,InverterLadoCorte:Boolean):Integer;
+    procedure Renomear(Operacao: Integer; Nome: string);
+    function Arco(CX: Double; CY: Double; X1: Double; Y1: Double; X2: Double; Y2: Double): Integer;
     procedure NovaPeca(Nome: string);
     procedure Material(Nome: string);
     procedure Mostrar(Texto: string);
@@ -277,8 +313,8 @@ type
     function NovoCorpo(Altura: Double): Integer;
     function Cortar(Profundidade: Double): Integer;
     function CortarTudo: Integer;
-    procedure Chanfro(Operacao: Integer; Lado: string; Medida: Double);
-    procedure Filete(Operacao: Integer; Lado: string; Raio: Double);
+    function Chanfro(Operacao: Integer; Lado: string; Medida: Double): Integer;
+    function Filete(Operacao: Integer; Lado: string; Raio: Double): Integer;
     procedure Rosca(Operacao: Integer; Medida: string; Comprimento: Double; Folga: Double);
     function Nominal(Medida: string): Double;
     function Passo(Medida: string): Double;
@@ -426,7 +462,8 @@ function TCadModelAPI.SideOf(const S: string): TCadScriptSide;
 begin
   if SameText(Trim(S), 'topo') then Result := ssTop
   else if SameText(Trim(S), 'base') then Result := ssBase
-  else raise Exception.Create('Lado desconhecido: ''' + S + '''. Use ''topo'' ou ''base''.');
+  else if SameText(Trim(S), 'verticais') then Result := ssVertical
+  else raise Exception.Create('Lado desconhecido: ''' + S + '''. Use ''topo'' ou ''base''. Em Filete e Chanfro, também ''verticais''.');
 end;
 
 function TCadModelAPI.CapFace(X: TCadExtrude; ASide: TCadScriptSide): string;
@@ -435,6 +472,7 @@ var
   D: TCadVec3;
   Info: TCadFaceInfo;
 begin
+  if ASide = ssVertical then raise Exception.Create('Use ''topo'' ou ''base'': ''verticais'' vale só em Filete e Chanfro.');
   D := UpDir(X);
   if ASide = ssBase then D := VNeg(D);
   for B := 0 to RB.BodyCount - 1 do
@@ -488,12 +526,16 @@ begin
       for I := 0 to M.TriCount - 1 do
       begin
         T := M.Tris[I];
-        if (M.Faces[T.Face].Surf <> skPlane) or (VDot(VNorm(M.Faces[T.Face].Axis), D) < 0.999) then Continue;
+        if M.Faces[T.Face].Surf <> skPlane then Continue;
+        { cantos em pe: entre duas laterais planas }
+        if ASide = ssVertical then begin if not Lateral[T.Face] then Continue; end
+        else if VDot(VNorm(M.Faces[T.Face].Axis), D) < 0.999 then Continue;
         V[0] := T.A; V[1] := T.B; V[2] := T.C;
         for K := 0 to 2 do
         begin
           G := Edges.IndexOf(IntToStr(V[(K + 1) mod 3]) + '_' + IntToStr(V[K]));
           if G < 0 then Continue;
+          if (ASide = ssVertical) and ((PtrInt(Edges.Objects[G]) <= T.Face) or (M.Faces[PtrInt(Edges.Objects[G])].Surf <> skPlane)) then Continue;
           Ref := CadEdgeRef(M.Faces[T.Face].Name, M.Faces[PtrInt(Edges.Objects[G])].Name);
           if Seen.IndexOf(Ref) >= 0 then Continue;
           Seen.Add(Ref);
@@ -546,7 +588,7 @@ begin
     CurrentBody := RB.Body(RB.BodyCount - 1).Name;
 end;
 
-procedure TCadModelAPI.Blend(AOp: Integer; const ASide: string; ASize: Double; AFillet: Boolean);
+function TCadModelAPI.Blend(AOp: Integer; const ASide: string; ASize: Double; AFillet: Boolean): Integer;
 var
   E: TCadStrArray;
   F: TCadBlendBase;
@@ -566,8 +608,8 @@ begin
   end;
   F.Edges := E;
   Doc.AddFeature(F);
-  if AFillet then Build(F, 'filete de ' + Mm(ASize) + ' mm')
-  else Build(F, 'chanfro de ' + Mm(ASize) + ' mm');
+  if AFillet then Result := Build(F, 'filete de ' + Mm(ASize) + ' mm')
+  else Result := Build(F, 'chanfro de ' + Mm(ASize) + ' mm');
 end;
 
 function TCadModelAPI.Thread(const ASize: string): TCadThread;
@@ -689,6 +731,54 @@ begin
   except on E: Exception do Fail(E.Message); end;
 end;
 
+procedure TCadModelAPI.MCRawLine(X1,Y1,X2,Y2:Double; Tipo:string);
+begin
+  try
+    if Sqrt(Sqr(X2 - X1) + Sqr(Y2 - Y1)) < 1E-6 then
+      raise Exception.Create('A linha começa e termina no mesmo ponto.');
+    if SameText(Trim(Tipo), 'normal') then Sketch.AddLine(X1, Y1, X2, Y2)
+    else if SameText(Trim(Tipo), 'apoio') then Sketch.AddLine(X1, Y1, X2, Y2, True)
+    else if SameText(Trim(Tipo), 'centro') then Sketch.AddCenterline(X1, Y1, X2, Y2)
+    else raise Exception.Create('Tipo de linha desconhecido: ''' + Tipo + '''. Use ''normal'', ''apoio'' ou ''centro''.');
+  except on E: Exception do Fail(E.Message); end;
+end;
+
+function TCadModelAPI.Arco(CX: Double; CY: Double; X1: Double; Y1: Double; X2: Double; Y2: Double): Integer;
+var R1, R2: Double;
+begin
+  Result := 0;
+  try
+    R1 := Sqrt(Sqr(X1 - CX) + Sqr(Y1 - CY)); R2 := Sqrt(Sqr(X2 - CX) + Sqr(Y2 - CY));
+    if R1 < 1E-6 then raise Exception.Create('O arco começa no próprio centro.');
+    if Abs(R1 - R2) > 1E-3 then
+      raise Exception.CreateFmt('O arco começa a %s mm do centro e termina a %s mm. As duas distâncias precisam ser iguais.', [Mm(R1), Mm(R2)]);
+    if Sqrt(Sqr(X2 - X1) + Sqr(Y2 - Y1)) < 1E-6 then raise Exception.Create('O arco começa e termina no mesmo ponto. Para a volta inteira, use Circulo.');
+    Result := Sketch.AddArc(CX, CY, X1, Y1, X2, Y2);
+  except on E: Exception do Fail(E.Message); end;
+end;
+
+procedure TCadModelAPI.Renomear(Operacao: Integer; Nome: string);
+var F, Other: TCadFeature; C: Char;
+begin
+  try
+    F := Doc.FindById(Operacao); Nome := Trim(Nome);
+    if F = nil then raise Exception.Create('Este número não é de uma operação da peça.');
+    if Nome = '' then raise Exception.Create('Dê um nome para a operação.');
+    { separam as partes dos nomes de face }
+    for C in Nome do if C in ['|', '/', '@', '"', ':', #0..#31] then
+      raise Exception.Create('O nome da operação não pode ter | / @ " nem dois-pontos.');
+    Other := Doc.FindByName(Nome);
+    if (Other <> nil) and (Other <> F) then raise Exception.Create('Já existe uma operação com o nome ''' + Nome + '''.');
+    if F.Name = Nome then Exit;
+    { as faces levam o nome da operacao: quem ja aponta para elas se perderia }
+    if (Doc.Count > 0) and (Doc.Feature(Doc.Count - 1) <> F) then
+      raise Exception.Create('Dê o nome logo depois de criar a operação, antes da seguinte.');
+    if CurrentBody = F.Name then CurrentBody := Nome;
+    F.Name := Nome; RB.Invalidate; RB.Rebuild;
+    if (CurrentBody <> '') and (RB.FindBody(CurrentBody) = nil) and (RB.BodyCount > 0) then CurrentBody := RB.Body(RB.BodyCount - 1).Name;
+  except on X: Exception do Fail(X.Message); end;
+end;
+
 function TCadModelAPI.Extrudar(Altura: Double): Integer;
 begin
   Result := 0;
@@ -717,15 +807,17 @@ begin
   except on X: Exception do Fail(X.Message); end;
 end;
 
-procedure TCadModelAPI.Chanfro(Operacao: Integer; Lado: string; Medida: Double);
+function TCadModelAPI.Chanfro(Operacao: Integer; Lado: string; Medida: Double): Integer;
 begin
-  try Blend(Operacao, Lado, Medida, False);
+  Result := 0;
+  try Result := Blend(Operacao, Lado, Medida, False);
   except on X: Exception do Fail(X.Message); end;
 end;
 
-procedure TCadModelAPI.Filete(Operacao: Integer; Lado: string; Raio: Double);
+function TCadModelAPI.Filete(Operacao: Integer; Lado: string; Raio: Double): Integer;
 begin
-  try Blend(Operacao, Lado, Raio, True);
+  Result := 0;
+  try Result := Blend(Operacao, Lado, Raio, True);
   except on X: Exception do Fail(X.Message); end;
 end;
 
@@ -946,6 +1038,40 @@ begin Result:=0; H:=nil; try try if not (Doc.FindById(Esboco) is TCadSketch) the
  V:=H.Validate; if V<>'' then raise Exception.Create(V); Doc.AddFeature(H); Result:=H.Id; H:=nil; SketchId:=0; Build(Doc.FindById(Result),'furo parametrico');
  except on X:Exception do Fail(X.Message);end; finally H.Free;end;end;
 
+function TCadModelAPI.MCRawRevolve(Corte:Boolean; Esboco:Integer; Eixo,Condicao:string; Angulo:Double; Inverter,UsarDirecao2:Boolean; Angulo2:Double; Contornos:string; Mesclar,InverterLadoCorte:Boolean):Integer;
+var X:TCadRevolve; K:TCadRevolveCond; Found:Boolean; L:TStringList; V:string; V0:Double; I:Integer;
+begin
+  Result := 0; X := nil;
+  try
+    try
+      if not (Doc.FindById(Esboco) is TCadSketch) or (TCadSketch(Doc.FindById(Esboco)).EntityCount = 0) then raise Exception.Create('Esboço ausente ou vazio.');
+      if (SketchId <> 0) and (SketchId <> Esboco) then raise Exception.Create('Finalize o esboço ativo antes.');
+      if IsNan(Angulo) or IsInfinite(Angulo) or IsNan(Angulo2) or IsInfinite(Angulo2) then raise Exception.Create('Ângulo inválido.');
+      if Corte and (RB.BodyCount = 0) then raise Exception.Create('Ainda não há sólido para cortar.');
+      Found := False;
+      for K := Low(TCadRevolveCond) to High(TCadRevolveCond) do
+        if SameText(CAD_REVOLVE_COND_CODES[K], Condicao) then begin Found := True; Break; end;
+      if not Found then raise Exception.Create('Condição de revolução desconhecida: ''' + Condicao + '''. Use ''blind'' ou ''mid_plane''.');
+      if Corte then X := TCadRevolveCut.Create else X := TCadRevolve.Create;
+      X.SketchId := Esboco; X.AxisRef := Trim(Eixo); X.Cond := K; X.Angle := Angulo; X.Reverse := Inverter;
+      X.UseDir2 := UsarDirecao2; X.Angle2 := Angulo2; X.Merge := Mesclar; X.FlipSide := InverterLadoCorte;
+      L := TStringList.Create;
+      try
+        L.Delimiter := ';'; L.StrictDelimiter := True; L.DelimitedText := Contornos; SetLength(X.Contours, L.Count);
+        for I := 0 to L.Count - 1 do
+        begin if Trim(L[I]) = '' then raise Exception.Create('Contorno vazio.'); X.Contours[I] := Trim(L[I]); end;
+      finally L.Free; end;
+      V := X.Validate; if V <> '' then raise Exception.Create(V);
+      V0 := RB.TotalVolume; Doc.AddFeature(X); Result := X.Id; SketchId := 0; X := nil;
+      if Corte then V := 'corte por revolução de ' else V := 'revolução de ';
+      Build(Doc.FindById(Result), V + Mm(Angulo) + '°');
+      if Corte and (RB.TotalVolume > V0 - 1E-6) then raise Exception.Create('O corte não tirou material. Confira a posição do desenho.');
+      if not Corte and (RB.TotalVolume < V0 + 1E-6) then raise Exception.Create('A revolução não acrescentou material. Confira a posição do desenho.');
+      if not Corte and (not Mesclar or (CurrentBody = '') or (RB.FindBody(CurrentBody) = nil)) then CurrentBody := RB.Body(RB.BodyCount - 1).Name;
+    except on E: Exception do Fail(E.Message); end;
+  finally X.Free; end;
+end;
+
 { ---- execucao ---- }
 
 function ModelUses(Sender: TPSPascalCompiler; const Name: tbtString): Boolean;
@@ -956,6 +1082,7 @@ begin
     Sender.AddTypeS('TDirecaoExtrusao','record Condicao:string; Profundidade:Double; Expressao:string; Inverter:Boolean; ReferenciaDirecao:string; Alvo:string; Deslocamento:Double; InverterDeslocamento:Boolean; TransladarSuperficie:Boolean; Inclinacao:Double; InclinacaoParaFora:Boolean; end');
     Sender.AddTypeS('TExtrusao','record Inicio:string; ReferenciaInicio:string; DeslocamentoInicio:Double; InverterInicio:Boolean; Direcao1:TDirecaoExtrusao; Direcao2:TDirecaoExtrusao; UsarDirecao2:Boolean; Fino:Boolean; TipoFino:string; Espessura1:Double; Espessura2:Double; InverterFino:Boolean; TamparExtremidades:Boolean; EspessuraTampa:Double; Contornos:string; Mesclar:Boolean; InverterLadoCorte:Boolean; EscopoTodos:Boolean; EscopoAutomatico:Boolean; Corpos:string; end');
     Sender.AddTypeS('TFuro','record Esboco:Integer; Tipo:string; Medida:string; Ajuste:string; PassoFino:Boolean; Diametro:Double; Condicao:string; Profundidade:Double; PontaBroca:Boolean; Inverter:Boolean; ComprimentoRosca:Double; end');
+    Sender.AddTypeS('TRevolucao','record Esboco:Integer; Eixo:string; Condicao:string; Angulo:Double; Inverter:Boolean; UsarDirecao2:Boolean; Angulo2:Double; Contornos:string; Mesclar:Boolean; InverterLadoCorte:Boolean; end');
     for I := 0 to High(COMMANDS) do Sender.AddDelphiFunction(COMMANDS[I].Decl);
     for I := 0 to High(RAW_COMMANDS) do Sender.AddDelphiFunction(RAW_COMMANDS[I].Decl);
   end;

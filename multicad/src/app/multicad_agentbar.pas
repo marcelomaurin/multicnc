@@ -22,13 +22,22 @@ type
     FMain: TMainForm;
     FAgent: TCadAgent;
     FTimer: TTimer;
+    FAsk: TCadAskAI;
     FText, FMore: TLabel;
     FAnswer: TComboBox;
     FRow: TPanel;
     FButtons: array[0..2] of TSuiteButton;
     FUsed: Integer;
     FLang, FShown: string;
-    FHidden, FBusy, FForceReady: Boolean;
+    FHidden, FBusy, FForceReady, FDocked: Boolean;
+    FSince: QWord;
+    FSaid: Integer;
+    procedure Hook(const AArtifact, ATaskFile: string);
+    procedure Log(const AText: string; ABad: Boolean);
+    procedure ScriptCame(Sender: TObject);
+    procedure Saved(Sender: TObject);
+    procedure AgainClick(Sender: TObject);
+    procedure SaveClick(Sender: TObject);
     procedure Timer(Sender: TObject);
     procedure Changed(Sender: TObject);
     procedure ModelChanged(Sender: TObject);
@@ -53,11 +62,16 @@ type
     procedure SheetClick(Sender: TObject);
     procedure HideClick(Sender: TObject);
   public
+    { para o painel do script, que hospeda a faixa }
+    OnLog: TCadAgentLog;
+    OnScript, OnState, OnHide: TNotifyEvent;
+    OnWish: function: string of object;
     { AArtifact: a peca da tarefa. AAsk: outra IA no lugar da configurada (testes) }
-    constructor CreateFor(AMain: TMainForm; const AArtifact, ATaskFile: string; AAsk: TCadAskAI = nil);
+    constructor CreateFor(AMain: TMainForm; const AArtifact, ATaskFile: string; AAsk: TCadAskAI = nil; AHost: TWinControl = nil);
     destructor Destroy; override;
     { para o teste de interface }
     procedure Press(I: Integer);
+    procedure Refresh_;
     procedure ForceReady;
     function Caption_: string;
     function ButtonCaption(I: Integer): string;
@@ -70,112 +84,7 @@ function StartCadAgent(AMain: TMainForm; const ATaskFile: string): TCadAgentBar;
 
 implementation
 
-uses fpjson, jsonparser, URIParser, multicad_i18n, multicad_aiconfig, multicad_log;
-
-type
-  { a resposta fica viva enquanto alguem precisar dela: a faixa ou o pedido }
-  TReply = class(TInterfacedObject, ICadPlanReply)
-  private
-    FLock: TRTLCriticalSection;
-    FReady: Boolean;
-    FAnswer, FError: string;
-  public
-    constructor Create;
-    destructor Destroy; override;
-    procedure Give(const AAnswer, AError: string);
-    function Ready: Boolean;
-    function Answer: string;
-    function Error: string;
-  end;
-
-  TAskThread = class(TThread)
-  private
-    FReply: TReply;
-    FHold: ICadPlanReply;
-    FProvider: TCadTextAIProvider;
-    FModel, FKey, FEndpoint, FSystem, FUser: string;
-  protected
-    procedure Execute; override;
-  end;
-
-constructor TReply.Create;
-begin
-  inherited Create; InitCriticalSection(FLock);
-end;
-
-destructor TReply.Destroy;
-begin
-  DoneCriticalSection(FLock);
-  inherited Destroy;
-end;
-
-procedure TReply.Give(const AAnswer, AError: string);
-begin
-  EnterCriticalSection(FLock);
-  try FAnswer := AAnswer; FError := AError; FReady := True; finally LeaveCriticalSection(FLock); end;
-end;
-
-function TReply.Ready: Boolean;
-begin
-  EnterCriticalSection(FLock); Result := FReady; LeaveCriticalSection(FLock);
-end;
-
-function TReply.Answer: string;
-begin
-  Result := FAnswer;
-end;
-
-function TReply.Error: string;
-begin
-  Result := FError;
-end;
-
-procedure TAskThread.Execute;
-var A, E: string; Tokens: Integer;
-begin
-  A := ''; E := '';
-  { estes modelos recusam um limite de resposta maior }
-  Tokens := 16000;
-  if (Pos('claude-3-5', FModel) = 1) or (Pos('deepseek-chat', FModel) = 1) or (Pos('gpt-3.5', FModel) = 1) then Tokens := 4096;
-  try
-    if not CadTextAISend(FProvider, FModel, FKey, FEndpoint, FSystem, FUser, A, E, 300000, Tokens) and (E = '') then E := 'sem resposta';
-  except
-    on X: Exception do E := X.Message;
-  end;
-  FReply.Give(A, E); FHold := nil;
-end;
-
-{ ---------------- a permissao ---------------- }
-
-function ConsentFile: string;
-begin
-  Result := IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'envio_ia.txt';
-end;
-
-function HasConsent(const AWho: string): Boolean;
-var L: TStringList;
-begin
-  Result := False;
-  if not FileExists(ConsentFile) then Exit;
-  L := TStringList.Create;
-  try
-    try L.LoadFromFile(ConsentFile); Result := L.IndexOf(AWho) >= 0;
-    except on E: Exception do CadLogException('ler ' + ConsentFile, E); end;
-  finally L.Free; end;
-end;
-
-procedure SaveConsent(const AWho: string);
-var L: TStringList;
-begin
-  L := TStringList.Create;
-  try
-    try
-      if FileExists(ConsentFile) then L.LoadFromFile(ConsentFile);
-      if L.IndexOf(AWho) < 0 then L.Add(AWho);
-      ForceDirectories(ExtractFilePath(ConsentFile)); L.SaveToFile(ConsentFile);
-    except on E: Exception do CadLogException('gravar ' + ConsentFile, E); end;
-  finally L.Free; end;
-end;
+uses fpjson, jsonparser, multicad_i18n, multicad_aiask, multicad_aiconfig, multicad_log;
 
 { ---------------- a faixa ---------------- }
 
@@ -198,11 +107,12 @@ begin
   Result := TCadAgentBar.CreateFor(AMain, AMain.Document.FileName, ATaskFile);
 end;
 
-constructor TCadAgentBar.CreateFor(AMain: TMainForm; const AArtifact, ATaskFile: string; AAsk: TCadAskAI);
+constructor TCadAgentBar.CreateFor(AMain: TMainForm; const AArtifact, ATaskFile: string; AAsk: TCadAskAI; AHost: TWinControl);
 var I: Integer;
 begin
   inherited Create(AMain);
-  FMain := AMain; Visible := False; Parent := AMain; Align := alTop; Top := AMain.CommandTabs.Top + AMain.CommandTabs.Height + 1;
+  FMain := AMain; Visible := False; Align := alTop; FDocked := AHost <> nil; FAsk := AAsk;
+  if FDocked then Parent := AHost else begin Parent := AMain; Top := AMain.CommandTabs.Top + AMain.CommandTabs.Height + 1; end;
   BevelOuter := bvNone; Color := clSuiteCard; Caption := ''; Height := 44;
   FRow := TPanel.Create(Self); FRow.Parent := Self; FRow.Align := alRight; FRow.BevelOuter := bvNone; FRow.Color := Color; FRow.Caption := '';
   for I := 0 to High(FButtons) do
@@ -212,16 +122,38 @@ begin
   FText := TLabel.Create(Self); FText.Parent := Self; FText.AutoSize := False; FText.Font.Style := [fsBold]; FText.Font.Color := clSuiteText; FText.ShowAccelChar := False;
   FMore := TLabel.Create(Self); FMore.Parent := Self; FMore.AutoSize := False; FMore.Font.Color := clSuiteMuted; FMore.ShowAccelChar := False; FMore.WordWrap := True; FMore.ShowHint := True;
   FAnswer := TComboBox.Create(Self); FAnswer.Parent := Self; FAnswer.Visible := False;
-  FAgent := TCadAgent.Create(AMain.Document, AMain.Rebuilder, AArtifact, ATaskFile, TaskIdOf(ATaskFile));
-  FAgent.OnAsk := AAsk;
-  FAgent.OnReady := @AIReady;
-  if AAsk = nil then FAgent.OnAsk := @AskText;
-  FAgent.OnPicture := @Picture; FAgent.OnChanged := @Changed; FAgent.OnModel := @ModelChanged; FAgent.OnRebuilt := @Rebuilt;
-  AMain.OnUserEdit := @UserEdit; AMain.OnOtherFile := @OtherFile;
+  Hook(AArtifact, ATaskFile);
+  AMain.OnUserEdit := @UserEdit; AMain.OnOtherFile := @OtherFile; AMain.OnSaved := @Saved;
   OnResize := @Changed;
   FBusy := True; try FAgent.Start; finally FBusy := False; end;
   Fill;
   FTimer := TTimer.Create(Self); FTimer.Interval := 200; FTimer.OnTimer := @Timer;
+end;
+
+procedure TCadAgentBar.Hook(const AArtifact, ATaskFile: string);
+var Id: string;
+begin
+  Id := ''; if ATaskFile <> '' then Id := TaskIdOf(ATaskFile);
+  FAgent := TCadAgent.Create(FMain.Document, FMain.Rebuilder, AArtifact, ATaskFile, Id);
+  FAgent.OnAsk := FAsk; if FAsk = nil then FAgent.OnAsk := @AskText;
+  FAgent.OnReady := @AIReady;
+  FAgent.OnPicture := @Picture; FAgent.OnChanged := @Changed; FAgent.OnModel := @ModelChanged; FAgent.OnRebuilt := @Rebuilt;
+  FAgent.OnLog := @Log; FAgent.OnScript := @ScriptCame;
+end;
+
+procedure TCadAgentBar.Log(const AText: string; ABad: Boolean);
+begin
+  if Assigned(OnLog) then OnLog(AText, ABad);
+end;
+
+procedure TCadAgentBar.ScriptCame(Sender: TObject);
+begin
+  if Assigned(OnScript) then OnScript(Self);
+end;
+
+procedure TCadAgentBar.Saved(Sender: TObject);
+begin
+  if FAgent <> nil then FAgent.Saved;
 end;
 
 destructor TCadAgentBar.Destroy;
@@ -233,6 +165,7 @@ begin
 end;
 
 procedure TCadAgentBar.Timer(Sender: TObject);
+var N: Integer;
 begin
   if FBusy or (FAgent = nil) then Exit;
   { desligado durante o passo: um passo longo nao pode emendar no outro, senao
@@ -244,6 +177,15 @@ begin
       if (FAgent.State = casDrawing) and FMain.Editing then FAgent.UserEdited;
       FAgent.Tick(Application.ModalLevel > 0);
       if FLang <> CAD_LANG_CODES[CadCurrentLang] then Fill;
+      { a IA pode demorar minutos: a janela mostra que continua esperando }
+      if FAgent.State <> casPlanning then FSince := 0
+      else
+      begin
+        if FSince = 0 then begin FSince := GetTickCount64; FSaid := 0; end;
+        N := (GetTickCount64 - FSince) div 1000;
+        if FDocked and (N > 0) then Say(FText.Caption, Format(CadTr('Esperando a resposta há %d s.'), [N]));
+        if N >= FSaid + 20 then begin FSaid := N; Log(Format(CadTr('Esperando a resposta há %d s.'), [N]), False); end;
+      end;
     except
       { erro num passo nao pode virar uma janela de erro a cada passo do relogio }
       on E: Exception do begin CadLogException('peca por IA', E); FAgent.Stop; end;
@@ -254,6 +196,7 @@ end;
 procedure TCadAgentBar.Changed(Sender: TObject);
 begin
   if FAgent <> nil then Fill;
+  if Assigned(OnState) then OnState(Self);
 end;
 
 procedure TCadAgentBar.ModelChanged(Sender: TObject);
@@ -275,7 +218,14 @@ end;
 procedure TCadAgentBar.OtherFile(Sender: TObject);
 begin
   if FAgent = nil then Exit;
-  FTimer.Enabled := False; FMain.OnUserEdit := nil; FMain.OnOtherFile := nil;
+  { sem tarefa, Salvar como nao troca de peca: o script continua com ela }
+  if FDocked and FMain.SavingAs and (FAgent.TaskId = '') then Exit;
+  FAgent.Leaving('a pessoa abriu outra peça no MultiCAD');
+  if FDocked then
+  begin
+    FAgent.OnChanged := nil; FAgent.Close; FreeAndNil(FAgent); Hook('', ''); ScriptCame(nil); Changed(nil); Exit;
+  end;
+  FTimer.Enabled := False; FMain.OnUserEdit := nil; FMain.OnOtherFile := nil; FMain.OnSaved := nil;
   FAgent.OnChanged := nil; if not (FAgent.State in [casIdle, casDone, casHand]) then FAgent.TakeOver;
   FAgent.Close; FreeAndNil(FAgent); Visible := False;
 end;
@@ -285,35 +235,30 @@ begin
   Result := FMain.View3D.SavePicture(AFile);
 end;
 
-{ quem recebe a ficha, para a permissao: servico e endereco }
+{ quem recebe a ficha, para a permissao }
 function TCadAgentBar.Provider(out ALocal: Boolean): string;
-var C: TCadAIConfig; U: TURI;
+var C: TCadAIConfig; P: TCadTextAIProvider; M, K, E: string;
 begin
-  C := FMain.AIConfig; ALocal := False; Result := CadTextAIProviderIDs[C.TextProvider];
-  if C.TextProvider = ctapAntigravity then Exit;
-  U := ParseURI(CadTextAINormalizeEndpoint(C.TextProvider, C.TextEndpoints[C.TextProvider]));
-  ALocal := SameText(U.Host, 'localhost') or (U.Host = '127.0.0.1') or (U.Host = '[::1]') or (U.Host = '::1');
-  Result := Result + ' ' + LowerCase(U.Host);
+  C := FMain.AIConfig; CadAIPick(C, C.Script, P, M, K, E); Result := CadAIWho(P, E, ALocal);
 end;
 
 function TCadAgentBar.AIReady: TCadAIReady;
-var C: TCadAIConfig; Local: Boolean; Who: string;
+var C: TCadAIConfig; Local: Boolean; Who, M, K, E: string; P: TCadTextAIProvider;
 begin
   if FForceReady then Exit(carReady);
   C := FMain.AIConfig;
-  if CadTextAIRequiresKey[C.TextProvider] and (Trim(C.TextKeys[C.TextProvider]) = '') then Exit(carMissing);
+  CadAIPick(C, C.Script, P, M, K, E);
+  if CadTextAIRequiresKey[P] and (Trim(K) = '') then Exit(carMissing);
   Who := Provider(Local);
-  if Local or HasConsent(Who) then Result := carReady else Result := carConsent;
+  if Local or CadAIHasConsent(Who) then Result := carReady else Result := carConsent;
 end;
 
 function TCadAgentBar.AskText(const ASystem, AUser: string): ICadPlanReply;
-var C: TCadAIConfig; T: TAskThread; R: TReply;
+var C: TCadAIConfig; P: TCadTextAIProvider; M, K, E: string;
 begin
-  C := FMain.AIConfig; R := TReply.Create; Result := R;
-  T := TAskThread.Create(True); T.FreeOnTerminate := True;
-  T.FReply := R; T.FHold := R; T.FProvider := C.TextProvider; T.FModel := C.TextModels[C.TextProvider]; T.FKey := C.TextKeys[C.TextProvider];
-  T.FEndpoint := C.TextEndpoints[C.TextProvider]; T.FSystem := ASystem; T.FUser := AUser;
-  T.Start;
+  C := FMain.AIConfig; CadAIPick(C, C.Script, P, M, K, E);
+  Log(CadTextAIProviderNames[P] + ', ' + M, False);
+  Result := CadAskAI(P, M, K, E, ASystem, AUser);
 end;
 
 { ---------------- o que aparece ---------------- }
@@ -335,7 +280,7 @@ begin
 end;
 
 procedure TCadAgentBar.Fill;
-var S, Id, Doing: string; Local, Ask, Vis: Boolean; I, N, W, H: Integer; C: TCadAIConfig;
+var M, K, E: string; P: TCadTextAIProvider; S, Id, Doing: string; Local, Ask, Vis: Boolean; I, N, W, H: Integer; C: TCadAIConfig;
 begin
   FLang := CAD_LANG_CODES[CadCurrentLang]; Id := FAgent.TaskId; Local := FAgent.LocalMode; Ask := False;
   S := FAgent.Message_ + '|' + IntToStr(Ord(FAgent.State));
@@ -345,41 +290,56 @@ begin
     FRow.Width := 4; FUsed := 0;
     for I := 0 to High(FButtons) do FButtons[I].Visible := False;
     case FAgent.State of
+      casIdle:
+        if FDocked then
+        begin
+          Say(CadTr('Escreva abaixo o que a peça deve ser, e clique em Gerar script e executar.'), CadTr('A IA escreve o script em Pascal, o MultiCAD roda e a peça aparece.'));
+          Button('Gerar script e executar', @AcceptClick, True); Button('Configurar', @ConfigureClick); if Assigned(OnHide) then Button('Fechar', @HideClick);
+        end
+        else Say('', '');
       casOffer:
+        if FDocked then
+        begin
+          Say(CadTr('Para começar, clique em Gerar script e executar.'), Format(CadTr('A IA lê a ficha da %s, escreve o script em Pascal, o MultiCAD roda e confere as medidas.'), [Id]));
+          Button('Gerar script e executar', @AcceptClick, True); Button('Configurar', @ConfigureClick);
+        end
+        else
         begin
           Say(Format(CadTr('A IA pode desenhar a peça da %s com as medidas da ficha.'), [Id]), '');
-          Button('Desenhar com IA', @AcceptClick, True); Button('Ver a ficha', @SheetClick); Button('Agora não', @HideClick);
+          Button('Desenhar com IA', @AcceptClick, True); if Id <> '' then Button('Ver a ficha', @SheetClick); Button('Agora não', @HideClick);
         end;
       casKeep:
         begin
           Say(CadTr('Esta peça tem trabalho feito à mão.'), CadTr('Refazer com IA começa a peça de novo. Desfazer traz a de agora de volta.'));
-          Button('Refazer com IA', @AcceptClick, True); Button('Deixar como está', @TakeClick); Button('Ver a ficha', @SheetClick);
+          Button('Refazer com IA', @AcceptClick, True); Button('Deixar como está', @TakeClick); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casNoAI:
         begin
           Say(CadTr('Falta configurar a IA no MultiCAD.'), CadTr('Escolha o serviço da IA de texto e informe a chave.'));
-          Button('Configurar', @ConfigureClick, True); Button('Ver a ficha', @SheetClick);
+          Button('Configurar', @ConfigureClick, True); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casConsent:
         begin
-          C := FMain.AIConfig;
-          Say(Format(CadTr('Para desenhar, o texto da ficha vai para %s. Pode enviar?'), [CadTextAIProviderNames[C.TextProvider]]), CadTr('A resposta vale também para as próximas peças.'));
-          Button('Pode enviar', @ConsentClick, True); Button('Agora não', @TakeClick); Button('Ver a ficha', @SheetClick);
+          C := FMain.AIConfig; CadAIPick(C, C.Script, P, M, K, E);
+          if Id = '' then S := CadTr('Para desenhar, o que você escreveu vai para %s. Pode enviar?') else S := CadTr('Para desenhar, o texto da ficha vai para %s. Pode enviar?');
+          Say(Format(S, [CadTextAIProviderNames[P]]), CadTr('A resposta vale também para as próximas peças.'));
+          Button('Pode enviar', @ConsentClick, True); Button('Agora não', @TakeClick); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casPlanning, casChecking:
         begin
-          if FAgent.State = casPlanning then S := CadTr('A IA está lendo a ficha da %s e montando a lista de operações.')
-          else S := CadTr('Conferindo as operações da %s antes de desenhar.');
-          Say(Format(S, [Id]), '');
-          Button('Parar', @StopClick); Button('Ver a ficha', @SheetClick);
+          if FAgent.State = casPlanning then S := CadTr('A IA está escrevendo o script.')
+          else S := CadTr('Rodando o script e conferindo as medidas.');
+          Say(S, '');
+          Button('Parar', @StopClick); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casDrawing:
         begin
           N := FAgent.Plan.Done; Doing := '';
           if N < FAgent.Plan.Count then begin Doing := FAgent.Plan.Title(N); Inc(N); end;
           if Local then S := CadTr('Desenhando a %s, passo %d de %d.') else S := CadTr('Fazendo a %s para o MultiProject, passo %d de %d.');
-          Say(Format(S, [Id, N, FAgent.Plan.Count]), Doing);
-          Button('Parar', @StopClick); Button('Ver a ficha', @SheetClick);
+          if Id = '' then S := Format(CadTr('Desenhando a peça, passo %d de %d.'), [N, FAgent.Plan.Count]) else S := Format(S, [Id, N, FAgent.Plan.Count]);
+          Say(S, Doing);
+          Button('Parar', @StopClick); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casWaiting:
         begin
@@ -387,32 +347,49 @@ begin
           if Local then S := CadTr('Falta uma medida para desenhar.') else S := CadTr('Esperando uma resposta no MultiProject.');
           Say(S, FAgent.Question.Text);
           if Local then Button('Responder', @AnswerClick, True);
-          Button('Ver a ficha', @SheetClick);
+          if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casPaused:
         begin
           Say(CadTr('Pausado, porque você mudou a peça.'), '');
-          Button('Continuar daqui', @ContinueClick, True); Button('Assumir a peça', @TakeClick); Button('Ver a ficha', @SheetClick);
+          Button('Continuar daqui', @ContinueClick, True); Button('Assumir a peça', @TakeClick); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casStopped:
         if FAgent.Cancelled then
         begin Say(CadTr('O MultiProject parou este trabalho.'), FAgent.Message_); Button('Fechar', @HideClick); end
         else
-        begin Say(CadTr('Parado por você.'), ''); Button('Continuar', @ContinueClick, True); Button('Assumir a peça', @TakeClick); Button('Ver a ficha', @SheetClick); end;
+        begin Say(CadTr('Parado por você.'), ''); Button('Continuar', @ContinueClick, True); Button('Assumir a peça', @TakeClick); if Id <> '' then Button('Ver a ficha', @SheetClick); end;
       casFailed:
         begin
-          Say(CadTr('A IA não conseguiu fazer a peça.'), FAgent.Message_);
-          Button('Tentar de novo', @AcceptClick, True); Button('Configurar', @ConfigureClick); Button('Assumir a peça', @TakeClick);
+          if FAgent.ByHand then
+          begin Say(CadTr('O script parou com erro. A peça não foi mudada.'), FAgent.Message_); Button('Gerar de novo com IA', @AgainClick, True); end
+          else
+          begin Say(CadTr('A IA não conseguiu fazer a peça.'), FAgent.Message_); Button('Tentar de novo', @AcceptClick, True); end;
+          Button('Configurar', @ConfigureClick); Button('Assumir a peça', @TakeClick);
         end;
       casHand:
+        if Local then
+        begin
+          Say(CadTr('A peça está com você.'), ''); Button('Gerar de novo com IA', @AgainClick);
+          if Assigned(OnHide) then Button('Fechar', @HideClick);
+        end
+        else
         begin
           Say(CadTr('A peça está com você.'), CadTr('Quando terminar, ela é medida e entregue ao MultiProject.'));
-          Button('Entregar ao MultiProject', @DeliverClick, True); Button('Ver a ficha', @SheetClick);
+          Button('Entregar ao MultiProject', @DeliverClick, True); if Id <> '' then Button('Ver a ficha', @SheetClick);
         end;
       casDone:
         begin
           if Local then S := 'A peça foi desenhada, medida e salva.' else S := 'A peça foi medida e entregue ao MultiProject.';
-          Say(CadTr('Pronto.'), CadTr(S)); Button('Fechar', @HideClick);
+          if FAgent.TaskId = '' then S := 'A peça foi desenhada. Confira e salve.';
+          Say(CadTr('Pronto.'), CadTr(S));
+          if FDocked then
+          begin
+            if FAgent.TaskId = '' then Button('Salvar a peça', @SaveClick, True);
+            if Local then Button('Gerar de novo com IA', @AgainClick);
+            if Assigned(OnHide) then Button('Fechar', @HideClick);
+          end
+          else Button('Fechar', @HideClick);
         end;
       else Say('', '');
     end;
@@ -436,7 +413,7 @@ begin
     end;
     FAnswer.Visible := Ask;
     { a peca assumida sem MultiProject esperando nao precisa de faixa }
-    Vis := not FHidden and (FAgent.State <> casIdle) and not ((FAgent.State = casHand) and Local);
+    Vis := FDocked or not FHidden and (FAgent.State <> casIdle) and not ((FAgent.State = casHand) and Local);
     if Height <> H then Height := H;
     if Visible <> Vis then
     begin if Vis then Top := FMain.CommandTabs.Top + FMain.CommandTabs.Height + 1; Visible := Vis; end;
@@ -463,9 +440,34 @@ begin
   FButtons[I].Click;
 end;
 
+procedure TCadAgentBar.Refresh_;
+begin
+  if FAgent <> nil then Fill;
+end;
+
 { ---------------- os botoes ---------------- }
 
-procedure TCadAgentBar.AcceptClick(Sender: TObject); begin FAgent.Accept; end;
+procedure TCadAgentBar.AcceptClick(Sender: TObject);
+var S: string;
+begin
+  { sem tarefa, o pedido e o que esta escrito no painel }
+  if FDocked and FAgent.LocalMode and (FAgent.TaskId = '') and (FAgent.State in [casIdle, casFailed]) and Assigned(OnWish) then
+  begin S := OnWish(); if S = '' then Exit; FAgent.Describe(S); end;
+  FAgent.Accept;
+end;
+
+procedure TCadAgentBar.AgainClick(Sender: TObject);
+var S: string;
+begin
+  if (FAgent.TaskId = '') and Assigned(OnWish) then begin S := OnWish(); if S = '' then Exit; FAgent.Describe(S); end;
+  FAgent.Again_;
+end;
+
+procedure TCadAgentBar.SaveClick(Sender: TObject);
+begin
+  FMain.SaveClick(Sender);
+end;
+
 procedure TCadAgentBar.ContinueClick(Sender: TObject); begin FAgent.Continue_; end;
 procedure TCadAgentBar.StopClick(Sender: TObject); begin FAgent.Stop; end;
 procedure TCadAgentBar.TakeClick(Sender: TObject); begin FAgent.TakeOver; end;
@@ -475,17 +477,19 @@ procedure TCadAgentBar.AnswerClick(Sender: TObject); begin FAgent.AnswerHere(FAn
 procedure TCadAgentBar.ConsentClick(Sender: TObject);
 var Local: Boolean;
 begin
-  SaveConsent(Provider(Local)); FAgent.Accept;
+  CadAISaveConsent(Provider(Local)); FAgent.Accept;
 end;
 
 procedure TCadAgentBar.ConfigureClick(Sender: TObject);
 begin
   FMain.ConfigureAI;
-  if AIReady <> carMissing then FAgent.Accept;
+  { configurar nao e mandar comecar }
+  if (AIReady <> carMissing) and (FAgent.State in [casNoAI, casFailed]) then FAgent.Accept;
 end;
 
 procedure TCadAgentBar.HideClick(Sender: TObject);
 begin
+  if FDocked then begin if Assigned(OnHide) then OnHide(Self); Exit; end;
   FHidden := True; Fill;
 end;
 

@@ -4,7 +4,7 @@ program multicad;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log, multicad_agentbar,
+  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multicad_log, multicad_scriptpanel,
   multicad_script_cli, multicad_scriptlink;
 
 {$R *.res}
@@ -33,8 +33,7 @@ begin
   if (C.NewFileName <> '') and not FileExists(C.NewFileName) and
     SameText(ExtractFileExt(C.NewFileName), '.mcad') then
     F.SetNewTarget(C.NewFileName);
-  ShowSuiteTaskPanel(F, C.TaskFile);
-  StartCadAgent(F, C.TaskFile);
+  StartCadScriptPanel(F, C.TaskFile);
   { com tarefa do MultiProject a janela e dela: a peca do script vai para outra }
   if C.TaskFile = '' then StartCadScriptLink(F);
   if CadLogError<>'' then

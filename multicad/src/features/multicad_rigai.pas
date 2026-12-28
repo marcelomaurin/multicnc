@@ -4,21 +4,27 @@ unit multicad_rigai;
 
 interface
 
-uses Classes, SysUtils, fpjson, multicad_mesh, multicad_rig;
+uses Classes, SysUtils, fpjson, multicad_mesh, multicad_rig, multicad_textai;
 
 function CadRigGeometryContext(const Meshes: array of TCadMesh): string;
 function ParseCadRigAIResponse(const Response: string; BaseRig: TCadRig = nil): TCadRig;
+{ so o texto que a IA escreveu, sem o envelope do servico }
+function ParseCadRigAIText(const Text: string; BaseRig: TCadRig = nil): TCadRig;
 
 type
   TCadRigAIJob = class(TThread)
   private
     FContext, FPrompt, FEndpoint, FKey, FModel, FError: string;
     FRig, FBaseRig: TCadRig;
+    FService: Boolean;
+    FProvider: TCadTextAIProvider;
     procedure ReadProgress(Sender: TObject; const ContentLength, CurrentPos: Int64);
   protected
     procedure Execute; override;
   public
     constructor Create(const Context, Prompt, Endpoint, Key, Model: string; BaseRig:TCadRig = nil);
+    { por um dos servicos da IA de texto }
+    constructor CreateFor(const Context, Prompt: string; Provider: TCadTextAIProvider; const Endpoint, Key, Model: string; BaseRig: TCadRig = nil);
     destructor Destroy; override;
     function TakeRig: TCadRig; { after Finished + WaitFor }
     function IsCancelled: Boolean;
@@ -27,7 +33,7 @@ type
 
 implementation
 
-uses Math, jsonparser, URIParser, multicad_types,
+uses Math, jsonparser, URIParser, multicad_types, multicad_aiask,
   {$IFDEF WINDOWS}Windows, WinHttp{$ELSE}fphttpclient, opensslsockets{$ENDIF};
 
 type
@@ -70,14 +76,21 @@ begin
 end;
 
 function ParseCadRigAIResponse(const Response: string; BaseRig: TCadRig): TCadRig;
-var D,Content: TJSONData; S: string; P: SizeInt;O,C:TJSONObject;Changes:TJSONArray;I,J,K:Integer;Seg:TCadRigSegment;Bone,Channel:string;
+var D,Content: TJSONData;
 begin
   D:=GetJSON(Response,True);
   try
     Content:=D.FindPath('choices[0].message.content');
     if Content=nil then Content:=D.FindPath('message.content');
     if not (Content is TJSONString) then raise Exception.Create('A IA não retornou o JSON do esqueleto.');
-    S:=Trim(Content.AsString);
+    Result:=ParseCadRigAIText(Content.AsString,BaseRig);
+  finally D.Free; end;
+end;
+
+function ParseCadRigAIText(const Text: string; BaseRig: TCadRig): TCadRig;
+var Content: TJSONData; S: string; P: SizeInt;O,C:TJSONObject;Changes:TJSONArray;I,J,K:Integer;Seg:TCadRigSegment;Bone,Channel:string;
+begin
+    S:=Trim(Text);
     if Copy(S,1,3)='```' then
     begin
       P:=Pos(#10,S);
@@ -115,7 +128,6 @@ begin
         end;
       except Result.Free; raise; end;
     finally Content.Free; end;
-  finally D.Free; end;
 end;
 
 constructor TCadRigAIJob.Create(const Context, Prompt, Endpoint, Key, Model: string;BaseRig:TCadRig);
@@ -123,6 +135,12 @@ begin
   inherited Create(True);
   FContext:=Context; FPrompt:=Prompt; FEndpoint:=Endpoint; FKey:=Key; FModel:=Model;
   if BaseRig<>nil then FBaseRig:=BaseRig.Clone;
+end;
+
+constructor TCadRigAIJob.CreateFor(const Context, Prompt: string; Provider: TCadTextAIProvider; const Endpoint, Key, Model: string; BaseRig: TCadRig);
+begin
+  Create(Context,Prompt,Endpoint,Key,Model,BaseRig);
+  FService:=True; FProvider:=Provider;
 end;
 
 destructor TCadRigAIJob.Destroy;
@@ -204,7 +222,7 @@ const Instructions =
   'For a rigid CAD part you may set face_prefixes to supplied exact face_names separated by semicolons; '+
   'omit it for automatic vertex binding. Do not invent mesh face names. '+
   'Do not return scripts. The user will review the proposal.';
-var Body,Existing,E:TJSONObject;Messages,Joints:TJSONArray;Text,SystemText,Bone:string;URI:TURI;I,J:Integer;Seg:TCadRigSegment;
+var Body,Existing,E:TJSONObject;Messages,Joints:TJSONArray;Text,SystemText,Bone:string;URI:TURI;I,J:Integer;Seg:TCadRigSegment;Reply_:ICadAIReply;
     {$IFNDEF WINDOWS}Client: TFPHTTPClient; Input: TStringStream; Reply: TLimitedReply;{$ENDIF}
 begin
   Body:=nil;
@@ -213,6 +231,7 @@ begin
     try
       if Terminated then Exit;
       URI:=ParseURI(FEndpoint,False);
+      if not FService then
       if ((URI.Protocol<>'https') and (URI.Protocol<>'http')) or (URI.Host='') or
          (URI.Username<>'') or (URI.Password<>'') or (FModel='') or
          (Pos(#13,FKey)>0) or (Pos(#10,FKey)>0) then
@@ -244,6 +263,15 @@ begin
           ' Rotation angle is degrees; translation angle is millimeters. Optional min_angle, max_angle, pivot and tip. '+
           'All pivot/tip positions are absolute millimeters, Y up. Keep proportions and relative heights. '+
           'Use only available axes. Do not add, delete or rename bones. Do not return scripts or a replacement rig.';
+      end;
+      if FService then
+      begin
+        Reply_:=CadAskAI(FProvider,FModel,FKey,FEndpoint,SystemText,FPrompt+LineEnding+FContext);
+        { cancelar nao espera o servico: a resposta que chegar depois se perde }
+        while not Reply_.Ready do begin if Terminated then Exit; Sleep(50); end;
+        if Reply_.Error<>'' then raise Exception.Create(Reply_.Error);
+        FRig:=ParseCadRigAIText(Reply_.Answer,FBaseRig);
+        Exit;
       end;
       Messages.Add(TJSONObject.Create(['role','system','content',SystemText]));
       Messages.Add(TJSONObject.Create(['role','user','content',FPrompt+LineEnding+FContext]));

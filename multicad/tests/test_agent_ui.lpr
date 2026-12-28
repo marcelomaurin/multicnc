@@ -8,7 +8,7 @@ program test_agent_ui;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Graphics, Classes, SysUtils, fpjson, jsonparser, multisuite_agentmsg, multicad_types, multicad_document, multicad_occt, multicad_i18n,
-  multicad_main, multicad_agentplan, multicad_agentbar, multicad_textai, multicad_aiconfig, multisuite_i18n;
+  multicad_main, multicad_agentplan, multicad_agentbar, multicad_scriptpanel, multicad_textai, multicad_aiconfig, multisuite_i18n;
 
 const
   SHEET = '{"purpose":{"text":"Esfera decorativa com suporte."},"spec":{"items":[{"name":"Diâmetro da esfera","value":"10","unit":"cm"},{"name":"Material","value":"ABS"}]}}';
@@ -16,6 +16,10 @@ const
   LIST = '{"operacoes":[{"op":"extrudar","id":"base","nome":"Suporte","perfil":[{"forma":"circulo","diametro":"M2"}],"altura":"M3"},' +
     '{"op":"esfera","id":"bola","nome":"Esfera","diametro":"M1","altura_centro":"M1/2 + M3/2"},{"op":"filete","id":"quina","nome":"Quina de baixo","de":"base","lado":"base","raio":"M3/4/2"},{"op":"material","nome":"ABS"}],' +
     '"medidas":[{"nome":"Diâmetro da esfera","como":"diametro","de":"bola"},{"nome":"Material","como":"material"}]}';
+
+  PROGRAM_ = '```pascal'#10'const'#10'  M1 = 100; { diâmetro }'#10'var'#10'  D, C: Integer;'#10'begin'#10'  D := EsbocoPlano(''frontal'');'#10'  Linha(0, 0, 0, M1, ''centro'');'#10 +
+    '  Arco(0, M1/2, 0, 0, 0, M1);'#10'  Linha(0, M1, 0, 0);'#10'  C := Revolver(D, 360);'#10'  Renomear(C, ''Bola'');'#10'  Material(''ABS'');'#10'  Mostrar(''esfera inteira'');'#10'end.'#10'```'#10 +
+    '```json'#10'{"perguntas":[],"medidas":[{"nome":"Diâmetro da esfera","como":"tamanho_x"},{"nome":"Material","como":"material"}]}'#10'```';
 
 type
   TReply = class(TInterfacedObject, ICadPlanReply)
@@ -36,6 +40,7 @@ var
   Shots, Dir, Part, Err: string;
   F: TMainForm;
   Bar: TCadAgentBar;
+  Panel: TCadScriptPanel;
   AI: TAI;
   Box: TSuiteAgentBox;
   L: TCadLang;
@@ -104,6 +109,53 @@ begin
   Result := 0; while (F.Document.Count > 4) and (Result < 20) do begin F.DoUndo; Inc(Result); end;
 end;
 
+{ uma peca vazia na janela }
+procedure Blank(const AName: string);
+begin
+  F.Document.NewPart; F.Document.FileName := AName; F.Rebuilder.Invalidate; F.RefreshModel; F.Document.Modified := False;
+end;
+
+{ o painel de baixo: o script, o registro e como comecar }
+procedure TestPanel;
+var L: TCadLang; I: Integer; S: string;
+begin
+  FreeAndNil(Bar); Part := Dir + 'T-0004_bola.mcad'; Blank(Part); CadSetLang(slPtBR);
+  Panel := TCadScriptPanel.CreateFor(F, Part, Dir + 'T-0003.task.json', @AI.Ask); Bar := Panel.Bar; Bar.ForceReady; Application.ProcessMessages;
+  Check(Panel.Visible and Bar.Visible and (Bar.Agent.State = casOffer) and (Pos('Gerar script e executar', Bar.ButtonCaption(0)) > 0), 'com tarefa, o painel abre com o botão de começar: ' + Bar.Caption_);
+  Check((Pos('Diâmetro da esfera: 10 cm', Panel.Ask.Text) > 0) and Panel.Ask.ReadOnly and (Panel.LogBox.Lines.Count >= 2), 'mostra o que a tarefa pede'); Shot('12_painel');
+  AI.Next := PROGRAM_; AI.Hold := True; Bar.Press(0); I := 0; while (Pos('resposta há', Bar.Caption_) = 0) and (I < 600) do begin Application.ProcessMessages; Sleep(5); Inc(I); end;
+  Check((Pos('resposta há', Bar.Caption_) > 0) and not Panel.RunButton.Enabled, 'enquanto a IA pensa, conta os segundos: ' + Bar.Caption_); Shot('13_painel_ia');
+  AI.Hold := False; Wait(casDone);
+  Check((Bar.Agent.State = casDone) and (Pos('Revolver(D, 360)', Panel.Script.Text) > 0) and FileExists(ChangeFileExt(Part, '.mcscript')), 'o script aparece, roda e fica salvo: ' + Bar.Caption_ + ' ' + Bar.Agent.Message_);
+  Check((Pos('esfera inteira', Panel.LogBox.Text) > 0) and (Pos('10 cm', Panel.LogBox.Text) > 0) and (Pos('.mcscript', Panel.LogBox.Text) > 0) and (Panel.LogBox.Lines.Count > 10), 'o registro conta os passos, as medidas e o arquivo'); Shot('14_painel_pronto');
+  { a pessoa muda o script }
+  Panel.Script.Text := StringReplace(Panel.Script.Text, 'M1 = 100', 'M1 = 60', []); I := AI.Calls; Panel.RunButton.Click; Wait(casDone);
+  Check((AI.Calls = I) and (Bar.Agent.State = casDone) and (Pos('x 60 mm (', Panel.LogBox.Text) > 0), 'Executar este script roda sem IA');
+  Panel.Script.Text := 'begin nada end.'; Panel.RunButton.Click; Wait(casFailed);
+  Check((Bar.Agent.State = casFailed) and (Pos('ERRO', Panel.LogBox.Text) > 0), 'o erro aparece no registro: ' + Bar.Caption_); Shot('15_painel_erro');
+  for L := Low(TCadLang) to High(TCadLang) do
+  begin
+    CadSetLang(L); Bar.Agent.OnChanged(nil); Application.ProcessMessages;
+    Check((L = slPtBR) or (Panel.RunButton.Caption <> 'Executar este script'), CAD_LANG_CODES[L] + ': ' + Panel.RunButton.Caption);
+    if L = slDeDE then Shot('16_painel_de');
+  end;
+  CadSetLang(slPtBR);
+  FreeAndNil(Panel); Bar := nil; Blank('');
+  { sem tarefa }
+  Panel := TCadScriptPanel.CreateFor(F, '', '', @AI.Ask); Bar := Panel.Bar; Application.ProcessMessages;
+  Check(not Panel.Visible, 'sem tarefa o painel fica guardado'); Panel.Open(''); Application.ProcessMessages; Bar.ForceReady;
+  Check(Panel.Visible and not Panel.Ask.ReadOnly, 'e abre pelo menu Script'); Shot('17_painel_livre');
+  I := AI.Calls; Bar.Press(0); Check((AI.Calls = I) and (Bar.Agent.State = casIdle) and (Pos('ERRO', Panel.LogBox.Text) > 0), 'sem descrição, diz o que falta');
+  Panel.Ask.Text := 'Uma esfera de 100 mm em ABS'; AI.Next := PROGRAM_; Bar.Press(0); Wait(casDone);
+  Check((Bar.Agent.State = casDone) and (F.Document.Count > 4), 'a descrição vira peça: ' + Bar.Caption_); Shot('18_livre_pronto');
+  { salvar com nome: o script vai junto, e o trabalho continua o mesmo }
+  F.SaveTo(Dir + 'Minha bola.mcad'); Application.ProcessMessages;
+  Check(FileExists(Dir + 'Minha bola.mcad') and FileExists(Dir + 'Minha bola.mcscript') and (Bar.Agent.State = casDone), 'ao salvar a peça, o script vai junto');
+  S := Dir + 'outra2.mcad'; F.Document.SaveToFile(S, Err); F.Document.FileName := Dir + 'Minha bola.mcad'; F.OpenFile(S);
+  Check((Bar.Agent <> nil) and (Bar.Agent.State = casIdle) and (Panel.Script.Text = '') and Panel.Visible, 'outra peça: o painel recomeça vazio');
+  FreeAndNil(Panel); Bar := nil; F.Document.Modified := False;
+end;
+
 begin
   if ParamCount > 0 then Shots := ParamStr(1);
   Dir := IncludeTrailingPathDelimiter(GetTempDir) + 'mcad_agentui_' + IntToStr(GetProcessID) + DirectorySeparator; ForceDirectories(Dir);
@@ -160,6 +212,7 @@ begin
   Check((Bar.Agent = nil) and not Bar.Visible and (F.Document.FileName = S), 'outro arquivo: a faixa sai, e nada é gravado nele');
   F.MarkModified; for N := 1 to 30 do begin Application.ProcessMessages; Sleep(10); end;
   F.Document.Modified := False;
+  TestPanel;
   WriteLn(Format('PASS test_agent_ui: %d verificações, falhas=%d', [Passed + Failed, Failed]));
   Box.Free; F.Free; AI.Free;
   if Failed > 0 then Halt(1);

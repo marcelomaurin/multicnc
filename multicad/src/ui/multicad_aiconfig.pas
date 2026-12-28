@@ -7,6 +7,15 @@ interface
 uses Classes, multicad_text3d, multicad_textai;
 
 type
+  { qual IA faz um trabalho: a mesma da aba de texto, outro servico, ou (so no
+    esqueleto) um servidor proprio com endereco, modelo e chave separados }
+  TCadAIUse = (cauSame, cauOther, cauOwn);
+  TCadAIChoice = record
+    Use: TCadAIUse;
+    Provider: TCadTextAIProvider;
+    Model: string;
+  end;
+
   TCadAIConfig = record
     { IA de Desenho 3D (STL) }
     Provider: TCadAIProvider;
@@ -16,9 +25,14 @@ type
     TextModels: array[TCadTextAIProvider] of string;
     TextKeys: array[TCadTextAIProvider] of string;
     TextEndpoints: array[TCadTextAIProvider] of string;
-    { IA do esqueleto dos avatares: chat compativel com OpenAI }
+    { quem escreve o script da peca, e quem propoe o esqueleto. Chave e endereco sao os do servico, acima }
+    Script, Rig: TCadAIChoice;
+    { servidor proprio do esqueleto: chat compativel com OpenAI }
     RigEndpoint, RigModel, RigKey: string;
   end;
+
+{ o servico, o modelo, a chave e o endereco de uma escolha. Nao vale para cauOwn }
+procedure CadAIPick(const C: TCadAIConfig; const W: TCadAIChoice; out P: TCadTextAIProvider; out AModel, AKey, AEndpoint: string);
 
 function LoadCadAIConfig: TCadAIConfig;
 function LoadCadAIConfigFrom(const FileName: string): TCadAIConfig;
@@ -30,11 +44,36 @@ implementation
 uses
   {$IFDEF WINDOWS}Windows, Base64,{$ELSE}BaseUnix,{$ENDIF}
   SysUtils, IniFiles, LazFileUtils, LazUTF8, Forms, Controls, StdCtrls,
-  ComCtrls, multicad_log;
+  ComCtrls, multicad_i18n, multicad_log;
 
 const
   RigDefaultEndpoint = 'http://127.0.0.1:8095/v1/chat/completions';
   ModelVariables: array[TCadAIProvider] of string = ('MESHY_3D_MODEL', 'TRIPO3D_MODEL');
+
+  UseCodes: array[TCadAIUse] of string = ('texto', 'outro', 'proprio');
+
+procedure CadAIPick(const C: TCadAIConfig; const W: TCadAIChoice; out P: TCadTextAIProvider; out AModel, AKey, AEndpoint: string);
+begin
+  if W.Use = cauOther then begin P := W.Provider; AModel := CadTextAINormalizeModel(P, W.Model); end
+  else begin P := C.TextProvider; AModel := C.TextModels[P]; end;
+  AKey := C.TextKeys[P]; AEndpoint := C.TextEndpoints[P];
+end;
+
+function LoadChoice(Ini: TMemIniFile; const Section: string; ADefault: TCadAIUse): TCadAIChoice;
+var U: TCadAIUse; S: string;
+begin
+  Result.Use := ADefault; S := Ini.ReadString(Section, 'uso', '');
+  for U := Low(TCadAIUse) to High(TCadAIUse) do if S = UseCodes[U] then Result.Use := U;
+  if not CadTextAIProviderFromName(Ini.ReadString(Section, 'servico', ''), Result.Provider) then
+  begin Result.Provider := ctapOpenAI; if Result.Use = cauOther then Result.Use := ADefault; end;
+  Result.Model := CadTextAINormalizeModel(Result.Provider, Ini.ReadString(Section, 'modelo_servico', ''));
+end;
+
+procedure SaveChoice(Ini: TMemIniFile; const Section: string; const W: TCadAIChoice);
+begin
+  Ini.WriteString(Section, 'uso', UseCodes[W.Use]); Ini.WriteString(Section, 'servico', CadTextAIProviderIDs[W.Provider]);
+  Ini.WriteString(Section, 'modelo_servico', W.Model);
+end;
 
 {$IFDEF WINDOWS}
 type
@@ -112,6 +151,7 @@ begin
   if Result.RigEndpoint = '' then Result.RigEndpoint := RigDefaultEndpoint;
   Result.RigModel := Trim(GetEnvironmentVariableUTF8('MULTICAD_RIG_MODEL'));
   Result.RigKey := Trim(GetEnvironmentVariableUTF8('MULTICAD_RIG_KEY'));
+  if Result.RigModel <> '' then Result.Rig.Use := cauOwn;
   if not FileExistsUTF8(FileName) then Exit;
   Ini := TMemIniFile.Create(FileName);
   try
@@ -164,6 +204,10 @@ begin
 
     Result.RigEndpoint := Ini.ReadString('Esqueleto.IA', 'endpoint', Result.RigEndpoint);
     Result.RigModel := Ini.ReadString('Esqueleto.IA', 'modelo', Result.RigModel);
+    { arquivo de antes das escolhas: quem tinha servidor proprio continua com ele }
+    if Trim(Result.RigModel) <> '' then Result.Rig := LoadChoice(Ini, 'Esqueleto.IA', cauOwn)
+    else Result.Rig := LoadChoice(Ini, 'Esqueleto.IA', cauSame);
+    Result.Script := LoadChoice(Ini, 'Script.IA', cauSame);
     {$IFDEF WINDOWS}
     if Ini.ReadString('Esqueleto.IA', 'chave_dpapi', '') <> '' then
     try
@@ -226,6 +270,7 @@ begin
       Ini.WriteString(Section, 'chave_dpapi', ConvertKey(Config.TextKeys[TextProv], True));
       {$ENDIF}
     end;
+    SaveChoice(Ini, 'Script.IA', Config.Script); SaveChoice(Ini, 'Esqueleto.IA', Config.Rig);
     Ini.WriteString('Esqueleto.IA', 'endpoint', Config.RigEndpoint);
     Ini.WriteString('Esqueleto.IA', 'modelo', Config.RigModel);
     {$IFDEF WINDOWS}
@@ -256,6 +301,10 @@ begin
   SaveCadAIConfigTo(ConfigPath, Config);
 end;
 
+const
+  UseTabs: array[0..1] of string = ('IA do Script', 'IA do Esqueleto');
+  UseNames: array[0..1] of string = ('AIScript', 'AIRig');
+
 type
   TCadAIConfigDialog = class(TForm)
   private
@@ -268,8 +317,11 @@ type
     FProvidersText, FModelText: TComboBox;
     FEndpointText, FKeyText: TEdit;
     FModelLabelText, FEndpointLabelText, FKeyLabelText: TLabel;
-    { Aba Esqueleto }
-    FRigEndpoint, FRigModel, FRigKey: TEdit;
+    { Abas Script (0) e Esqueleto (1) }
+    FUse, FUseModel: array[0..1] of TComboBox;
+    FUseEndpoint, FUseKey: array[0..1] of TEdit;
+    FUseNote: array[0..1] of TLabel;
+    FShowing: Boolean;
     FStatus: TLabel;
     FDraft: TCadAIConfig;
     procedure Remember3DFields;
@@ -278,6 +330,12 @@ type
     procedure RememberTextFields;
     procedure ShowTextFields;
     procedure ProviderTextChanged(Sender: TObject);
+    procedure TextTyped(Sender: TObject);
+    function Choice(I: Integer): TCadAIChoice;
+    procedure SetChoice(I: Integer; const W: TCadAIChoice);
+    procedure ShowChoice(I: Integer);
+    procedure UseChanged(Sender: TObject);
+    procedure UseTyped(Sender: TObject);
   public
     constructor Create(AOwner: TComponent; const Config: TCadAIConfig); reintroduce;
     function Edit(var Config: TCadAIConfig): Boolean;
@@ -287,7 +345,9 @@ constructor TCadAIConfigDialog.Create(AOwner: TComponent; const Config: TCadAICo
 var
   Provider3D: TCadAIProvider;
   ProviderText: TCadTextAIProvider;
-  TabText, Tab3D, TabRig: TTabSheet;
+  TabText, Tab3D: TTabSheet;
+  TabUse: array[0..1] of TTabSheet;
+  I: Integer;
   Button: TButton;
 
   function PutLabel(AParent: TWinControl; const Text: string; Y: Integer): TLabel;
@@ -299,13 +359,12 @@ var
     Result.Caption := Text;
   end;
 
-  function PutEdit(AParent: TWinControl; const AName, AText: string; Y: Integer): TEdit;
+  function PutEdit(AParent: TWinControl; const AName: string; Y: Integer): TEdit;
   begin
     Result := TEdit.Create(Self);
     Result.Name := AName;
     Result.Parent := AParent;
     Result.SetBounds(12, Y, 432, 26);
-    Result.Text := AText;
   end;
 
   function PutButton(const Text: string; X, Y, Value: Integer): TButton;
@@ -338,9 +397,12 @@ begin
   Tab3D.PageControl := FTabs;
   Tab3D.Caption := 'IA de Desenho 3D';
 
-  TabRig := TTabSheet.Create(FTabs);
-  TabRig.PageControl := FTabs;
-  TabRig.Caption := 'IA do Esqueleto';
+  for I := 0 to 1 do
+  begin
+    TabUse[I] := TTabSheet.Create(FTabs);
+    TabUse[I].PageControl := FTabs;
+    TabUse[I].Caption := CadTr(UseTabs[I]);
+  end;
 
   { ---- Aba IA de Texto ---- }
   PutLabel(TabText, 'Provedor padrão (Texto)', 10);
@@ -397,15 +459,27 @@ begin
   FKey3D.SetBounds(12, 138, 432, 26);
   FKey3D.PasswordChar := '*';
 
-  { ---- Aba IA do Esqueleto (avatares) ---- }
-  PutLabel(TabRig, 'Endpoint de chat (compatível com OpenAI ou Ollama)', 10);
-  FRigEndpoint := PutEdit(TabRig, 'AIRigEndpoint', FDraft.RigEndpoint, 30);
-  PutLabel(TabRig, 'Modelo de linguagem', 64);
-  FRigModel := PutEdit(TabRig, 'AIRigModel', FDraft.RigModel, 84);
-  FRigModel.TextHint := 'Nome exato do modelo no servidor';
-  PutLabel(TabRig, 'Chave API (opcional para servidor local)', 118);
-  FRigKey := PutEdit(TabRig, 'AIRigKey', FDraft.RigKey, 138);
-  FRigKey.PasswordChar := '*';
+  { ---- Abas IA do Script e IA do Esqueleto ---- }
+  for I := 0 to 1 do
+  begin
+    PutLabel(TabUse[I], CadTr('Provedor'), 6);
+    FUse[I] := TComboBox.Create(Self);
+    FUse[I].Name := UseNames[I] + 'Use'; FUse[I].Parent := TabUse[I]; FUse[I].SetBounds(12, 24, 432, 26);
+    FUse[I].Style := csDropDownList; FUse[I].DropDownCount := 18; FUse[I].Tag := I;
+    FUse[I].Items.Add(CadTr('A mesma da IA de Texto'));
+    for ProviderText := Low(TCadTextAIProvider) to High(TCadTextAIProvider) do
+      FUse[I].Items.Add(CadTextAIProviderNames[ProviderText]);
+    if I = 1 then FUse[I].Items.Add(CadTr('Servidor próprio (compatível com OpenAI ou Ollama)'));
+    PutLabel(TabUse[I], CadTr('Modelo'), 54);
+    FUseModel[I] := TComboBox.Create(Self);
+    FUseModel[I].Name := UseNames[I] + 'Model'; FUseModel[I].Parent := TabUse[I]; FUseModel[I].SetBounds(12, 72, 432, 26); FUseModel[I].Tag := I;
+    PutLabel(TabUse[I], 'Endpoint / CLI', 102);
+    FUseEndpoint[I] := PutEdit(TabUse[I], UseNames[I] + 'Endpoint', 120); FUseEndpoint[I].Tag := I;
+    PutLabel(TabUse[I], CadTr('Chave API'), 150);
+    FUseKey[I] := PutEdit(TabUse[I], UseNames[I] + 'Key', 168); FUseKey[I].Tag := I; FUseKey[I].PasswordChar := '*';
+    FUseNote[I] := PutLabel(TabUse[I], '', 200);
+    FUseNote[I].AutoSize := False; FUseNote[I].WordWrap := True; FUseNote[I].SetBounds(12, 200, 432, 36);
+  end;
 
   {$IFDEF WINDOWS}
   PutLabel(Self, 'As chaves ficam protegidas no perfil do Windows.', 292);
@@ -425,9 +499,100 @@ begin
 
   ShowTextFields;
   Show3DFields;
+  for I := 0 to 1 do
+  begin
+    ShowChoice(I);
+    FUse[I].OnChange := @UseChanged; FUseModel[I].OnChange := @UseTyped;
+    FUseEndpoint[I].OnChange := @UseTyped; FUseKey[I].OnChange := @UseTyped;
+  end;
+  FModelText.OnChange := @TextTyped; FEndpointText.OnChange := @TextTyped; FKeyText.OnChange := @TextTyped;
   FProvidersText.OnChange := @ProviderTextChanged;
   FProviders3D.OnChange := @Provider3DChanged;
   ActiveControl := FProvidersText;
+end;
+
+{ as abas mostram a mesma chave e o mesmo endereco de cada servico: o que se digita
+  numa vale na hora para as outras }
+procedure TCadAIConfigDialog.TextTyped(Sender: TObject);
+begin
+  if FShowing then Exit;
+  RememberTextFields; ShowChoice(0); ShowChoice(1);
+end;
+
+function TCadAIConfigDialog.Choice(I: Integer): TCadAIChoice;
+begin
+  if I = 0 then Result := FDraft.Script else Result := FDraft.Rig;
+end;
+
+procedure TCadAIConfigDialog.SetChoice(I: Integer; const W: TCadAIChoice);
+begin
+  if I = 0 then FDraft.Script := W else FDraft.Rig := W;
+end;
+
+procedure TCadAIConfigDialog.ShowChoice(I: Integer);
+var W: TCadAIChoice; P: TCadTextAIProvider; M, K, E: string; N: Integer; Was: Boolean;
+begin
+  Was := FShowing; FShowing := True;
+  try
+    W := Choice(I); CadAIPick(FDraft, W, P, M, K, E);
+    case W.Use of
+      cauSame: FUse[I].ItemIndex := 0;
+      cauOther: FUse[I].ItemIndex := 1 + Ord(P);
+      cauOwn: begin FUse[I].ItemIndex := FUse[I].Items.Count - 1; M := FDraft.RigModel; K := FDraft.RigKey; E := FDraft.RigEndpoint; end;
+    end;
+    if (W.Use = cauOwn) or CadTextAIAllowsCustomModel[P] then FUseModel[I].Style := csDropDown else FUseModel[I].Style := csDropDownList;
+    FUseModel[I].Items.Clear;
+    if W.Use <> cauOwn then for N := 0 to CadTextAIModelCount(P) - 1 do FUseModel[I].Items.Add(CadTextAIModelAt(P, N));
+    FUseModel[I].ItemIndex := FUseModel[I].Items.IndexOf(M);
+    if FUseModel[I].Style = csDropDown then FUseModel[I].Text := M;
+    FUseEndpoint[I].Text := E; FUseKey[I].Text := K;
+    FUseModel[I].Enabled := W.Use <> cauSame; FUseEndpoint[I].Enabled := W.Use <> cauSame;
+    FUseKey[I].Enabled := (W.Use = cauOwn) or ((W.Use = cauOther) and (P <> ctapAntigravity));
+    case W.Use of
+      cauSame: FUseNote[I].Caption := CadTr('Usa o que está na aba IA de Texto. Para trocar só aqui, escolha outro provedor.');
+      cauOther: FUseNote[I].Caption := CadTr('A chave e o endereço são os mesmos desse provedor na aba IA de Texto.');
+      cauOwn: FUseNote[I].Caption := CadTr('Endereço, modelo e chave só desta aba. Em servidor local a chave é opcional.');
+    end;
+  finally FShowing := Was; end;
+end;
+
+procedure TCadAIConfigDialog.UseChanged(Sender: TObject);
+var W: TCadAIChoice; I, N: Integer;
+begin
+  if FShowing then Exit;
+  I := TComponent(Sender).Tag; N := FUse[I].ItemIndex; if N < 0 then Exit;
+  W := Choice(I);
+  if N = 0 then W.Use := cauSame
+  else if N > Ord(High(TCadTextAIProvider)) + 1 then W.Use := cauOwn
+  else
+  begin
+    W.Use := cauOther; W.Provider := TCadTextAIProvider(N - 1);
+    { comeca pelo modelo que este servico ja tem }
+    W.Model := FDraft.TextModels[W.Provider];
+  end;
+  SetChoice(I, W); ShowChoice(I); FStatus.Caption := '';
+end;
+
+procedure TCadAIConfigDialog.UseTyped(Sender: TObject);
+var W: TCadAIChoice; I: Integer;
+begin
+  if FShowing then Exit;
+  I := TComponent(Sender).Tag; W := Choice(I);
+  case W.Use of
+    cauOther:
+      begin
+        W.Model := Trim(FUseModel[I].Text); SetChoice(I, W);
+        FDraft.TextEndpoints[W.Provider] := CadTextAINormalizeEndpoint(W.Provider, FUseEndpoint[I].Text);
+        FDraft.TextKeys[W.Provider] := Trim(FUseKey[I].Text);
+        FShowing := True;
+        try if FDraft.TextProvider = W.Provider then ShowTextFields; ShowChoice(1 - I);
+        finally FShowing := False; end;
+      end;
+    cauOwn:
+      begin
+        FDraft.RigEndpoint := Trim(FUseEndpoint[I].Text); FDraft.RigModel := Trim(FUseModel[I].Text); FDraft.RigKey := Trim(FUseKey[I].Text);
+      end;
+  end;
 end;
 
 procedure TCadAIConfigDialog.Remember3DFields;
@@ -482,7 +647,9 @@ procedure TCadAIConfigDialog.ShowTextFields;
 var
   I: Integer;
   ProviderName, SelectedModel: string;
+  Was: Boolean;
 begin
+  Was := FShowing; FShowing := True;
   ProviderName := CadTextAIProviderNames[FDraft.TextProvider];
   SelectedModel := CadTextAINormalizeModel(FDraft.TextProvider, FDraft.TextModels[FDraft.TextProvider]);
   FDraft.TextModels[FDraft.TextProvider] := SelectedModel;
@@ -530,6 +697,7 @@ begin
     FKeyText.TextHint := 'Opcional para provedor local/CLI';
   end;
   FKeyText.Text := FDraft.TextKeys[FDraft.TextProvider];
+  FShowing := Was;
 end;
 
 procedure TCadAIConfigDialog.ProviderTextChanged(Sender: TObject);
@@ -537,7 +705,7 @@ begin
   if FProvidersText.ItemIndex < 0 then Exit;
   RememberTextFields;
   FDraft.TextProvider := TCadTextAIProvider(FProvidersText.ItemIndex);
-  ShowTextFields;
+  ShowTextFields; ShowChoice(0); ShowChoice(1);
   FStatus.Caption := '';
 end;
 
@@ -552,10 +720,9 @@ begin
   begin
     RememberTextFields;
     Remember3DFields;
-    FDraft.RigEndpoint := Trim(FRigEndpoint.Text);
-    FDraft.RigModel := Trim(FRigModel.Text);
-    FDraft.RigKey := Trim(FRigKey.Text);
     FStatus.Caption := '';
+    if (FDraft.Rig.Use = cauOwn) and (Trim(FDraft.RigModel) = '') then
+      FStatus.Caption := CadTr('Informe o modelo do servidor próprio, na aba IA do Esqueleto.');
     if (Pos(#10, FDraft.RigKey) > 0) or (Pos(#13, FDraft.RigKey) > 0) or (Pos(#0, FDraft.RigKey) > 0) then
       FStatus.Caption := 'Confira a chave da IA do esqueleto.';
     if FStatus.Caption <> '' then Continue;

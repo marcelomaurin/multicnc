@@ -4,16 +4,40 @@ unit multicad_text3ddlg;
 
 interface
 
-uses Classes, multicad_generatedmesh, multicad_aiconfig;
+uses Classes, multicad_generatedmesh, multicad_aiconfig, multicad_text3d;
 
 { APrompt: texto inicial (ex.: especificacao da tarefa do MultiProject) }
 function GenerateCadMesh(Owner: TComponent; var Config: TCadAIConfig; const APrompt: string = ''): TCadGeneratedMesh;
 
+const
+  { tamanho do texto que cada servico aceita, em caracteres }
+  CAD_MESH_PROMPT_MAX: array[TCadAIProvider] of Integer = (800, 1024);
+
+{ encurta no fim de uma frase ou linha, para o texto nao terminar no meio }
+function CadShortPrompt(const AText: string; AMax: Integer): string;
+
+var
+  { a pessoa preferiu fazer a peca por script (multicad_scriptpanel) }
+  CadMeshToScript: procedure(const AText: string) of object = nil;
+
 implementation
 
-uses SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Spin, Dialogs, LazUTF8, LCLIntf,
-  multicad_text3d, multicad_document, multicad_rebuild, multicad_view3d,
+uses SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, Spin, Dialogs, LazUTF8, LCLIntf,
+  multicad_document, multicad_i18n, multicad_rebuild, multicad_view3d,
   multicad_camera, multicad_feature, multicad_log;
+
+function CadShortPrompt(const AText: string; AMax: Integer): string;
+var N, Best: Integer;
+begin
+  Result := Trim(AText); if UTF8Length(Result) <= AMax then Exit;
+  Result := UTF8Copy(Result, 1, AMax); Best := 0;
+  for N := 1 to Length(Result) do
+    if (Result[N] = #10) or ((Result[N] in ['.', ';', '!', '?']) and (N < Length(Result)) and (Result[N + 1] in [' ', #13, #10])) then Best := N;
+  { sem frase: na ultima palavra }
+  if Best < Length(Result) div 2 then
+  begin Best := Length(Result); while (Best > 1) and (Result[Best] <> ' ') do Dec(Best); if Best = 1 then Best := Length(Result); end;
+  Result := Trim(Copy(Result, 1, Best));
+end;
 
 type
   TCadText3DDialog = class(TForm)
@@ -25,7 +49,9 @@ type
     FImage: TButton;
     FSize: TFloatSpinEdit;
     FSizeReference:TComboBox;
-    FStatus: TLabel;
+    FStatus, FCount: TLabel;
+    FWhole: string;             { o texto inteiro, antes de encurtar }
+    FShort: Boolean;
     FGenerate, FCancel, FConfigure, FOpenLog, FInsert: TButton;
     FTimer: TTimer;
     FJob: TCadText3DJob;
@@ -34,6 +60,8 @@ type
     FPreview: TCadView3D;
     FPreviewDoc: TCadDocument;
     FPreviewRebuild: TCadRebuilder;
+    procedure PromptChanged(Sender: TObject);
+    procedure PutPrompt(const AText: string);
     procedure GenerateClick(Sender: TObject);
     procedure GenerateImageClick(Sender: TObject);
     procedure StartGeneration(const ImageFile: string);
@@ -86,6 +114,8 @@ begin
   FPrompt.Parent := Self;
   FPrompt.SetBounds(16, 35, 392, 88);
   FPrompt.ScrollBars := ssAutoVertical;
+  FPrompt.Name := 'AIPrompt'; FPrompt.Lines.Clear;
+  FCount := LabelAt('', 14); FCount.Name := 'AIPromptCount'; FCount.AutoSize := False; FCount.Alignment := taRightJustify; FCount.SetBounds(200, 14, 208, 18);
 
   LabelAt('Provedor', 132);
   FProvider := TComboBox.Create(Self);
@@ -133,6 +163,8 @@ begin
   FStatus.WordWrap := True;
   FConfigure := ButtonAt('Configurar IA', 16, @ConfigureClick);
   FOpenLog := ButtonAt('Abrir log', 147, @OpenLogClick);
+  if Assigned(CadMeshToScript) then
+    with ButtonAt(CadTr('Fazer por script'), 278, nil) do begin Name := 'AIByScript'; ModalResult := mrRetry; Width := 130; Top := 260; end;
   FCancel := ButtonAt('Cancelar', 573, @CancelClick);
   FCancel.Cancel := True;
   FInsert := ButtonAt('Inserir peça', 704, nil);
@@ -147,6 +179,7 @@ begin
   FPreview.SetBounds(427, 35, 400, 337);
   FPreview.SetView(svIso);
   LabelAt('Prévia 3D', 14).Left := 427;
+  FPrompt.OnChange := @PromptChanged;
   ProviderChanged(nil);
   FTimer := TTimer.Create(Self);
   FTimer.Enabled := False;
@@ -180,6 +213,26 @@ begin
   FTimer.Enabled := Running;
 end;
 
+{ o contador, e o aviso de que o texto foi encurtado }
+procedure TCadText3DDialog.PromptChanged(Sender: TObject);
+var N, Top_: Integer;
+begin
+  if Sender <> nil then FShort := False;
+  N := UTF8Length(Trim(FPrompt.Text)); Top_ := CAD_MESH_PROMPT_MAX[TCadAIProvider(FProvider.ItemIndex)];
+  FCount.Caption := Format(CadTr('%d de %d caracteres'), [N, Top_]);
+  if N > Top_ then FCount.Font.Color := clRed else FCount.Font.Color := clDefault;
+  if FShort then FStatus.Caption := Format(CadTr('O texto da tarefa foi encurtado para %d caracteres, o máximo deste provedor. Confira antes de gerar.'), [Top_])
+  else if FJob = nil then FStatus.Caption := '';
+end;
+
+procedure TCadText3DDialog.PutPrompt(const AText: string);
+var S: string;
+begin
+  FWhole := Trim(AText); S := CadShortPrompt(FWhole, CAD_MESH_PROMPT_MAX[TCadAIProvider(FProvider.ItemIndex)]);
+  FPrompt.OnChange := nil; FPrompt.Text := S; FPrompt.OnChange := @PromptChanged;
+  FShort := S <> FWhole; PromptChanged(nil);
+end;
+
 procedure TCadText3DDialog.ProviderChanged(Sender: TObject);
 var
   Provider: TCadAIProvider;
@@ -206,6 +259,8 @@ begin
   else
     FNotice.Caption := 'A Meshy recebe o texto. A geração pode consumir créditos.';
   FImage.Enabled := Provider = capTripo;
+  { o limite muda com o provedor. O que a pessoa escreveu nao e trocado }
+  if FShort then PutPrompt(FWhole) else PromptChanged(nil);
 end;
 
 procedure TCadText3DDialog.ModelChanged(Sender: TObject);
@@ -247,8 +302,14 @@ begin
   if Model = '' then Model := FConfig.Models[Provider];
   Key := FConfig.Keys[Provider];
   if Key = '' then Key := Trim(GetEnvironmentVariableUTF8(CadAIKeyVariables[Provider]));
-  if (ImageFile = '') and ((Prompt = '') or (UTF8Length(Prompt) > 800)) then
-    FStatus.Caption := 'Informe uma descrição de até 800 caracteres.'
+  if (ImageFile = '') and (Prompt = '') then
+    FStatus.Caption := CadTr('Descreva a peça antes de gerar.')
+  else if (ImageFile = '') and (UTF8Length(Prompt) > CAD_MESH_PROMPT_MAX[Provider]) then
+  begin
+    { gerar gasta creditos: a pessoa confere o texto encurtado e clica de novo }
+    PutPrompt(Prompt);
+    FStatus.Caption := Format(CadTr('O texto passava do limite e foi encurtado para %d caracteres. Confira e clique de novo em Gerar por texto.'), [CAD_MESH_PROMPT_MAX[Provider]]);
+  end
   else if (Key = '') or (Pos(#10, Key) > 0) or (Pos(#13, Key) > 0) or (Pos(#0, Key) > 0) then
     FStatus.Caption := 'Abra Configurar IA e informe a chave de ' + ProviderName + '.'
   else if not CadAIModelCompatible(Provider, Model) then
@@ -379,13 +440,15 @@ begin
 end;
 
 function GenerateCadMesh(Owner: TComponent; var Config: TCadAIConfig; const APrompt: string): TCadGeneratedMesh;
-var Dialog: TCadText3DDialog;
+var Dialog: TCadText3DDialog; R: Integer; Text: string;
 begin
-  Result := nil;
+  Result := nil; Text := '';
   Dialog := TCadText3DDialog.Create(Owner, Config);
   try
-    if (APrompt <> '') and (Trim(Dialog.FPrompt.Text) = '') then Dialog.FPrompt.Text := APrompt;
-    if Dialog.ShowModal = mrOk then
+    if (APrompt <> '') and (Trim(Dialog.FPrompt.Text) = '') then Dialog.PutPrompt(APrompt);
+    R := Dialog.ShowModal;
+    Text := Dialog.FPrompt.Text; if Dialog.FShort then Text := Dialog.FWhole;
+    if R = mrOk then
     begin
       Result := Dialog.FResult;
       Dialog.FResult := nil;
@@ -394,6 +457,7 @@ begin
   finally
     Dialog.Free;
   end;
+  if (R = mrRetry) and Assigned(CadMeshToScript) then CadMeshToScript(Text);
 end;
 
 end.

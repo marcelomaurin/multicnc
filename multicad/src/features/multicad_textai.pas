@@ -157,7 +157,7 @@ function CadTextAISend(Provider: TCadTextAIProvider;
 implementation
 
 uses
-  {$IFDEF WINDOWS}Windows, WinHttp,{$ELSE}ctypes,{$ENDIF}
+  {$IFDEF WINDOWS}Windows, WinHttp,{$ELSE}fphttpclient, opensslsockets,{$ENDIF}
   fpjson, jsonparser, URIParser, process, multicad_log;
 
 const
@@ -773,6 +773,28 @@ begin
 end;
 {$ENDIF}
 
+{$IFNDEF WINDOWS}
+function SendHTTP(Provider: TCadTextAIProvider; const URL, Key: string;
+  const Payload: RawByteString; out RawResp: RawByteString; out StatusCode: Integer; TimeoutMs: Integer): Boolean;
+var C: TFPHTTPClient; Body: TStringStream; Reply: TMemoryStream;
+begin
+  C := TFPHTTPClient.Create(nil); Body := TStringStream.Create(Payload); Reply := TMemoryStream.Create;
+  try
+    if TimeoutMs <= 0 then TimeoutMs := 120000;
+    C.AllowRedirect := False; C.ConnectTimeout := 15000; C.IOTimeout := TimeoutMs;
+    C.AddHeader('Content-Type', 'application/json'); C.AddHeader('Accept', 'application/json');
+    if Provider = ctapClaude then
+    begin C.AddHeader('x-api-key', Key); C.AddHeader('anthropic-version', '2023-06-01'); end
+    else if (Provider <> ctapGemini) and (Trim(Key) <> '') then C.AddHeader('Authorization', 'Bearer ' + Key);
+    C.RequestBody := Body;
+    C.HTTPMethod('POST', URL, Reply, []);
+    if Reply.Size > JSONResponseLimit then raise Exception.Create('A resposta excede o tamanho suportado.');
+    StatusCode := C.ResponseStatusCode; SetString(RawResp, PChar(Reply.Memory), Reply.Size);
+    Result := True;
+  finally Reply.Free; Body.Free; C.Free; end;
+end;
+{$ENDIF}
+
 function CadTextAISend(Provider: TCadTextAIProvider;
   const Model, Key, Endpoint, SystemPrompt, UserPrompt: string;
   out Answer, ErrorMsg: string; TimeoutMs, MaxTokens: Integer): Boolean;
@@ -803,16 +825,11 @@ begin
 
   Payload := BuildPayload(Provider, NormModel, SystemPrompt, UserPrompt, MaxTokens);
   try
-    {$IFDEF WINDOWS}
-    if not SendHTTPWindows(Provider, URL, Key, Payload, RawResp, StatusCode, TimeoutMs) then
+    if not {$IFDEF WINDOWS}SendHTTPWindows{$ELSE}SendHTTP{$ENDIF}(Provider, URL, Key, Payload, RawResp, StatusCode, TimeoutMs) then
     begin
       ErrorMsg := 'Falha na comunicação com ' + CadTextAIProviderNames[Provider] + '.';
       Exit;
     end;
-    {$ELSE}
-    ErrorMsg := 'Envio HTTP de IA de texto ainda não implementado neste sistema.';
-    Exit;
-    {$ENDIF}
   except
     on E: Exception do
     begin

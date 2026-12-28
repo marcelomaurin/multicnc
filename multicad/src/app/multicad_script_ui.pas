@@ -5,6 +5,11 @@ uses Classes, Menus;
 { Menu "Script": quem escreve e manda rodar e o MNote2; o MultiCAD o abre com o
   script e mostra a peca que ele rodar (multicad_scriptlink). }
 procedure AddCadScriptMenu(AMenu:TMainMenu);
+{ abre um script no MNote2 }
+procedure CadEditScript(const ASource,AFile:string);
+var
+  { mostra o painel do script (multicad_scriptpanel), com este pedido ja escrito }
+  CadScriptAIOpen:procedure(const AText:string) of object=nil;
 { MNote2 a usar; vazio se nao foi achado }
 function FindMNote2:string;
 { Antes do commit 52ff36a (2.87), o MNote2 encerra o que ja estiver aberto quando outro comeca, sem
@@ -13,9 +18,7 @@ function FindMNote2:string;
 function MNote2Running:Boolean;
 function MNote2HandsOver(const Exe:string):Boolean;
 implementation
-uses {$IFDEF WINDOWS}Windows,JwaTlHelp32,{$ELSE}BaseUnix,{$ENDIF} SysUtils, IniFiles, Dialogs, Controls, Process, multicad_i18n, multicad_diagnostics, multicad_aiconfig, multicad_textai,
-  multicad_modelscript, multicad_script_cli, multicad_document, multicad_rebuild,
-  multicad_mesh, multicad_units;
+uses {$IFDEF WINDOWS}Windows,JwaTlHelp32,{$ELSE}BaseUnix,{$ENDIF} SysUtils, IniFiles, Dialogs, Controls, Process, multicad_i18n, multicad_diagnostics;
 type
   TCadScriptMenu=class(TComponent)
     procedure OpenClick(Sender:TObject);
@@ -192,40 +195,25 @@ begin
   except on E:Exception do Fail(E.Message);end;
 end;
 procedure TCadScriptMenu.AIClick(Sender:TObject);
-var C:TCadAIConfig; Provider:TCadTextAIProvider; Prompt,Answer,Err,Fn,SysPrompt,Exe:string;
-  Doc:TCadDocument; R:TCadRebuilder; L:TStringList; X:TCadScriptResult; I:Integer;
 begin
-  Exe:=Editor;if Exe='' then Exit;
-  Prompt:='';
-  if not InputQuery(CadTr('Gerar script com IA'),CadTr('Descreva a peça e suas dimensões em mm:'),Prompt) then Exit;
-  if Trim(Prompt)='' then Exit;
+  if Assigned(CadScriptAIOpen) then CadScriptAIOpen('');
+end;
+{ O arquivo ja gravado abre direto, se for o mesmo texto; senao pede um nome. }
+procedure CadEditScript(const ASource,AFile:string);
+var M:TCadScriptMenu; Exe,Fn:string; L:TStringList; Same:Boolean;
+begin
+  M:=TCadScriptMenu.Create(nil);
   try
-    C:=LoadCadAIConfig; Provider:=C.TextProvider;
-    SysPrompt:='Crie uma peça paramétrica MultiCAD. Responda SOMENTE com código Pascal Script completo, sem Markdown. '+
-      'Use exclusivamente os comandos do catálogo; medidas em mm, graus e ponto decimal. '+
-      'Use os códigos de condição aceitos, IDs retornados pelas operações e referências explícitas. '+
-      'Não use arquivos, rede, processos, APIs externas ou identificadores internos. '+
-      'Não invente funções. Para extrusão simples use EsbocoPlano, Retangulo e Extrudar; para furos use esboço na face e Ponto. '+
-      'As capacidades são experimentais: não use plano com quantidade maior que 1.'+LineEnding+CadScriptCapabilitiesJSON;
-    if not CadTextAISend(Provider,C.TextModels[Provider],C.TextKeys[Provider],
-      C.TextEndpoints[Provider],SysPrompt,Prompt,Answer,Err) then
-      raise Exception.Create(CadTr('A IA não respondeu')+': '+Err);
-    Answer:=Trim(Answer);
-    { Não executar texto de explicação/fences, nem alterar a peça aberta. }
-    if Pos('```',Answer)>0 then raise Exception.Create(CadTr('A IA não devolveu só o script. Tente de novo.'));
-    Doc:=TCadDocument.Create; R:=nil; L:=nil;
-    try
-      R:=TCadRebuilder.Create(Doc); L:=TStringList.Create;
-      X:=CadRunModelScript(Answer,Doc,R,L);
-      if not X.Ok then raise Exception.CreateFmt(CadTr('O script tem erro na linha %d, coluna %d: %s'),[X.Line,X.Col,X.Error]);
-      if R.BodyCount=0 then raise Exception.Create(CadTr('O script não criou nenhum sólido.'));
-      for I:=0 to R.BodyCount-1 do if not R.Body(I).Mesh.CheckClosed(Err) then
-        raise Exception.Create(CadTr('A peça do script não ficou fechada')+': '+Err);
-      if CadMessageDlg(Format(CadTr('O script funciona e a peça tem %s mm³. Salvar e abrir no MNote2?'),[CadFmt(R.TotalVolume,1)]),
-        mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
-    finally L.Free; R.Free; Doc.Free;end;
-    if SaveNew(Answer,Fn) then LaunchEditor(Exe,Fn);
+    Exe:=M.Editor;if Exe='' then Exit;
+    Same:=False;
+    if (AFile<>'') and FileExists(AFile) then begin
+      L:=TStringList.Create;
+      try L.LoadFromFile(AFile);Same:=Trim(AdjustLineBreaks(L.Text))=Trim(AdjustLineBreaks(ASource));finally L.Free;end;
+    end;
+    if Same then M.LaunchEditor(Exe,AFile)
+    else if M.SaveNew(ASource,Fn) then M.LaunchEditor(Exe,Fn);
   except on E:Exception do Fail(E.Message);end;
+  M.Free;
 end;
 procedure AddCadScriptMenu(AMenu:TMainMenu);
 var H:TCadScriptMenu; Root:TMenuItem;

@@ -23,6 +23,7 @@ begin O:=TJSONObject.Create;try
   O.Add('direction_fields','Condicao:string; Profundidade:Double; Expressao:string; Inverter:Boolean; ReferenciaDirecao:string; Alvo:string; Deslocamento:Double; InverterDeslocamento:Boolean; TransladarSuperficie:Boolean; Inclinacao:Double; InclinacaoParaFora:Boolean');
   O.Add('extrusion_fields','Inicio:string; ReferenciaInicio:string; DeslocamentoInicio:Double; InverterInicio:Boolean; Direcao1:TDirecaoExtrusao; Direcao2:TDirecaoExtrusao; UsarDirecao2:Boolean; Fino:Boolean; TipoFino:string; Espessura1:Double; Espessura2:Double; InverterFino:Boolean; TamparExtremidades:Boolean; EspessuraTampa:Double; Contornos:string; Mesclar:Boolean; InverterLadoCorte:Boolean; EscopoTodos:Boolean; EscopoAutomatico:Boolean; Corpos:string');
   O.Add('hole_fields','Esboco:Integer; Tipo:string; Medida:string; Ajuste:string; PassoFino:Boolean; Diametro:Double; Condicao:string; Profundidade:Double; PontaBroca:Boolean; Inverter:Boolean; ComprimentoRosca:Double');
+  O.Add('revolve_fields','Esboco:Integer; Eixo:string; Condicao:string; Angulo:Double; Inverter:Boolean; UsarDirecao2:Boolean; Angulo2:Double; Contornos:string; Mesclar:Boolean; InverterLadoCorte:Boolean');
   A:=TJSONArray.Create; O.Add('methods',A);
   for I:=0 to CadScriptCommandCount-1 do begin C:=CadScriptCommand(I); M:=TJSONObject.Create; A.Add(M);
     M.Add('name',C.Name); M.Add('signature',C.Decl); M.Add('help',C.Help); M.Add('snippet',C.Snippet); M.Add('implemented',True);

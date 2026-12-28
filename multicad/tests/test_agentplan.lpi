@@ -3,13 +3,14 @@
  <ProjectOptions>
   <Version Value="12"/>
   <General><Title Value="test_agentplan"/><UseAppBundle Value="False"/><ResourceType Value="res"/></General>
+  <RequiredPackages Count="1"><Item1><PackageName Value="LCL"/></Item1></RequiredPackages>
   <BuildModes Count="1"><Item1 Name="Default" Default="True"/></BuildModes>
   <Units Count="1"><Unit0><Filename Value="test_agentplan.lpr"/><IsPartOfProject Value="True"/></Unit0></Units>
  </ProjectOptions>
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_agentplan"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/core;../src/sketch;../src/features;../src/kernel;../src/ui;../../src/shared;../../src/shared/clipper2;../../third_party/chatgpt/AIProjectCore;$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_agentplan"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../src/core;../src/sketch;../src/features;../src/kernel;../src/ui;../../src/shared;../../multisuite/src/core;../../src/shared/clipper2;../../third_party/chatgpt/AIProjectCore;$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_agentplan"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
  </CompilerOptions>
 </CONFIG>

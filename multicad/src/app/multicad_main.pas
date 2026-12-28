@@ -169,10 +169,8 @@ type
     procedure ApplicationError(Sender: TObject; E: Exception);
     procedure NewClick(Sender: TObject);
     procedure OpenClick(Sender: TObject);
-    procedure SaveClick(Sender: TObject);
     procedure SaveAsClick(Sender: TObject);
     function ConfirmDiscard: Boolean;
-    function SaveTo(const AFile: string): Boolean;
     procedure UpdateCaption;
     { modelo }
     procedure RebuildModel;
@@ -300,7 +298,11 @@ type
   public
     { para a faixa da peca feita por IA (multicad_agentbar): a pessoa mudou a
       peca, e a pessoa trocou de arquivo }
-    OnUserEdit, OnOtherFile: TNotifyEvent;
+    OnUserEdit, OnOtherFile, OnSaved: TNotifyEvent;
+    SavingAs: Boolean;          { durante Salvar como: a peca e a mesma }
+    EmptyHint: string;          { como comecar, na barra de baixo; vazio = o texto de sempre }
+    procedure SaveClick(Sender: TObject);
+    function SaveTo(const AFile: string): Boolean;
     { ha um esboco ou uma operacao aberta para edicao }
     function Editing: Boolean;
     { o agente mudou a peca: refaz a vista e guarda um passo de desfazer }
@@ -933,6 +935,8 @@ begin
     SetStatus(1, Format('%d corpo(s)  |  volume %s mm³  |  %s: %s kg',
       [RB.BodyCount, CadFmt(RB.TotalVolume, 1), M.Name, CadFmt(RB.MassKg, 3)]));
   end
+  else if EmptyHint <> '' then
+    SetStatus(1, EmptyHint)
   else
     SetStatus(1, 'Peça vazia: comece por um esboço (aba Esboço)');
 end;
@@ -1950,14 +1954,18 @@ function TMainForm.SaveTo(const AFile: string): Boolean;
 var
   Err: string;
 begin
-  if Assigned(OnOtherFile) and not SameFileName(ExpandFileName(AFile), ExpandFileName(Doc.FileName)) then OnOtherFile(Self);
+  SavingAs := True;
+  try
+    if Assigned(OnOtherFile) and not SameFileName(ExpandFileName(AFile), ExpandFileName(Doc.FileName)) then OnOtherFile(Self);
+  finally SavingAs := False; end;
   CadLog('DOCUMENT.SAVE',AFile);
   Result := Doc.SaveToFile(AFile, Err);
   if not Result then
   begin
     CadLog('ERROR.FILE',AFile+': '+Err);
     CadMessageDlg('Não foi possível salvar:' + LineEnding + Err, mtError, [mbOK], 0);
-  end;
+  end
+  else if Assigned(OnSaved) then OnSaved(Self);
   UpdateCaption;
 end;
 

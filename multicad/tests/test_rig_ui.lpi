@@ -10,7 +10,7 @@
  <CompilerOptions>
   <Version Value="11"/>
   <Target><Filename Value="test_rig_ui"/></Target>
-  <SearchPaths><OtherUnitFiles Value="../src/core;../src/sketch;../src/features;../src/kernel;../src/ui;../../src/shared;../../src/shared/clipper2;$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_rig_ui"/></SearchPaths>
+  <SearchPaths><OtherUnitFiles Value="../src/core;../src/sketch;../src/features;../src/kernel;../src/ui;../../src/shared;../../multisuite/src/core;../../src/shared/clipper2;$(LazarusDir)/components/PascalScript/Source"/><UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/test_rig_ui"/></SearchPaths>
   <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
  </CompilerOptions>
 </CONFIG>
