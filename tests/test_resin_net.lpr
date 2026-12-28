@@ -107,7 +107,8 @@ begin
 end;
 
 procedure TestFake;
-var S: TResinNetSettings; Dir, Msg: string;
+var S: TResinNetSettings; Dir, Msg, BusyFile: string;
+    FS1, FS2: TFileStream;
 begin
   Dir := IncludeTrailingPathDelimiter(GetEnvironmentVariable('RESIN_FAKE_DIR'));
   S := DefaultResinNetSettings;
@@ -121,6 +122,27 @@ begin
     on E: EResinNet do Check(Pos('TOKEN_ERROR', E.Message) > 0, 'HALOT recusa senha errada');
   end;
   S.Password := 'abcdef';
+  BusyFile := Dir + 'ocupada_halot.cxdlp';
+  FS1 := TFileStream.Create(Dir + 'peca_halot.cxdlp', fmOpenRead or fmShareDenyNone);
+  try
+    FS2 := TFileStream.Create(BusyFile, fmCreate);
+    try
+      FS2.CopyFrom(FS1, 0);
+    finally
+      FS2.Free;
+    end;
+  finally
+    FS1.Free;
+  end;
+  try
+    Msg := ResinSendFile(S, BusyFile, nil);
+    Check(False, 'HALOT ocupada deve recusar START_PRINT: ' + Msg);
+  except
+    on E: EResinNet do
+      Check((Pos('PRINT_BUSY', E.Message) > 0) and (Pos('Impressao iniciada', E.Message) = 0),
+        'HALOT ocupada recusa START_PRINT com motivo (' + E.Message + ')');
+  end;
+  DeleteFile(BusyFile);
   try
     Msg := ResinTestConnection(S);
     Check(Pos('1.2.3-fake', Msg) > 0, 'HALOT: teste de conexao (' + Msg + ')');

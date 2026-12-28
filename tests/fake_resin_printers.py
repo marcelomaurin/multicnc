@@ -171,9 +171,16 @@ def halot(c):
             ws.send_text({"cmd": "START_FILE", "errorcode": 0, "compress": "true"})
         elif cmd == "START_PRINT":
             ok = msg.get("token") in HALOT_TOKENS
-            with lock:
-                received["halot"]["printed"] = msg["filename"] if ok else "TOKEN_ERROR"
-            ws.send_text({"cmd": "START_PRINT", "printStatus": "PRINT_PROCESSING"})
+            if ok and msg.get("filename", "").startswith("ocupada_"):
+                ws.send_text({"cmd": "START_PRINT", "printStatus": "PRINT_BUSY", "errorcode": 1})
+            elif not ok:
+                with lock:
+                    received["halot"]["printed"] = "TOKEN_ERROR"
+                ws.send_text({"cmd": "START_PRINT", "printStatus": "TOKEN_ERROR", "errorcode": 1})
+            else:
+                with lock:
+                    received["halot"]["printed"] = msg["filename"]
+                ws.send_text({"cmd": "START_PRINT", "printStatus": "PRINT_PROCESSING"})
 
 
 def halot_key(data):

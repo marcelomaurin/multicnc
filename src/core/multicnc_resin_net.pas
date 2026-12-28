@@ -976,8 +976,8 @@ end;
 
 function HalotSend(const S: TResinNetSettings; const AFileName: string; Progress: TResinNetProgress): string;
 var
-  Addr, Name, Key, St: string; Port: Word; H: THalot; Data, Chunk: TBytes; R: TJSONObject;
-  Size, Offset, Received, Prev: Int64; Compress: Boolean; Stalled, Check: Integer;
+  Addr, Name, Key, St, Why: string; Port: Word; H: THalot; Data, Chunk: TBytes; R: TJSONObject;
+  Size, Offset, Received, Prev: Int64; Compress: Boolean; Stalled, Check, Err: Integer;
 begin
   SplitHostPort(S.Host, HALOT_PORT, Addr, Port);
   Data := LoadFileBytes(AFileName);
@@ -1048,7 +1048,20 @@ begin
     begin
       R := H.Request(TJSONObject.Create(['cmd', 'START_PRINT', 'filename', Name, 'token', H.Token]));
       try
-        Result := Result + ' Impressao iniciada.';
+        Err := JsonInt(R, 'errorcode', 0);
+        St := UpperCase(Trim(JsonStr(R, 'printStatus')));
+        if (Err = 0) and ((St = 'PRINT_PROCESSING') or (St = 'PRINT_STARTED') or (St = 'PRINT_PRINTING')) then
+          Result := Result + ' Impressao iniciada.'
+        else if (Err = 0) and (St = '') then
+          Result := Result + ' A impressora nao confirmou o inicio da impressao; confira na tela dela.'
+        else
+        begin
+          Why := St;
+          if Why = '' then Why := JsonStr(R, 'message');
+          if Why = '' then Why := JsonStr(R, 'msg');
+          if Why = '' then Why := Format('errorcode=%d', [Err]);
+          raise EResinNet.CreateFmt('%s Mas a impressora recusou iniciar a impressao (%s).', [Result, Why]);
+        end;
       finally
         R.Free;
       end;
