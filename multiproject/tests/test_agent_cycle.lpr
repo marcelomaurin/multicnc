@@ -60,9 +60,10 @@ begin
   {$IFDEF WINDOWS}
   Dir := GetEnvironmentVariable('LOCALAPPDATA') + '\MultiCAD\privado\';
   {$ELSE}
-  Dir := GetEnvironmentVariable('HOME') + '/.config/MultiCAD/privado/';
+  { o GitHub define XDG_CONFIG_HOME, e o MultiCAD o respeita }
+  Dir := GetEnvironmentVariable('XDG_CONFIG_HOME'); if Dir = '' then Dir := GetEnvironmentVariable('HOME') + '/.config';
   { a permissao de envio, que a pessoa da uma vez na faixa }
-  WriteText(GetEnvironmentVariable('HOME') + '/.config/multicad/envio_ia.txt', 'antigravity');
+  WriteText(Dir + '/multicad/envio_ia.txt', 'antigravity'); Dir := Dir + '/MultiCAD/privado/';
   {$ENDIF}
   if Pos('http', Address) = 1 then
     WriteText(Dir + 'configuracao-ia.ini', '[Geral]'#10'texto=openai-compatible'#10'[Texto.openai-compatible]'#10'modelo=teste'#10'endpoint=' + Address)

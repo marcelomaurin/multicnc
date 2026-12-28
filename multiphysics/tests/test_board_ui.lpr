@@ -5,7 +5,7 @@ program test_board_ui;
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, ComCtrls, Types,
   multisuite_controls, multisuite_context, multisuite_i18n, makepcb_model, makepcb_library, makepcb_route, multiphysics_board,
-  multiphysics_boardsim, multiphysics_boardstation, multiphysics_tests, multiphysics_main, multiphysics_check;
+  multiphysics_boardsim, multiphysics_boardstation, multiphysics_tests, multiphysics_main, multiphysics_i18n, multiphysics_check;
 type
   TViewAccess = class(TBoardView);
 var

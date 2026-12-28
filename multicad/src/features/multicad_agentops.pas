@@ -97,6 +97,7 @@ type
     procedure DoRevolve(O: TJSONObject; const AName: string; ASphere: Boolean);
     procedure DoBlend(O: TJSONObject; const AName: string; AFillet: Boolean);
     procedure DoMaterial(O: TJSONObject);
+    function ColorOf(O: TJSONObject; const AMaterial: string): Integer;
     function Local(ASketch: Integer; AKind: Char; const P: TCadVec2): TCadVec2;
     function FreeName(const AName: string): string;
     procedure ScopeTo(F: TCadFeature; const AFace: string);
@@ -908,13 +909,42 @@ begin
   if F.State = fsWarning then Bad(F.Message);
 end;
 
+const
+  { o comeco da palavra: serve para branco e branca }
+  COLOR_STEMS: array[0..10] of string = ('branc', 'pret', 'cinza', 'vermelh', 'azul', 'verde', 'amarel', 'laranja', 'marrom', 'rox', 'rosa');
+  COLOR_NAMES: array[0..10] of string = ('branco', 'preto', 'cinza', 'vermelho', 'azul', 'verde', 'amarelo', 'laranja', 'marrom', 'roxo', 'rosa');
+  COLOR_VALUES: array[0..10] of LongInt = ($F0F0F0, $303236, $9A9EA3, $CC3333, $2F6FD0, $3A9A4A, $F0C828, $EE8020, $7A4A2A, $7A45A8, $E88AAE);
+
+{ a cor dita em S; -1 = nenhuma conhecida }
+function ColorIn(const S: string): Integer;
+var F: string;
+begin
+  F := ' ' + AIFold(S);
+  for Result := 0 to High(COLOR_STEMS) do if Pos(' ' + COLOR_STEMS[Result], F) > 0 then Exit;
+  Result := -1;
+end;
+
+{ so a aparencia na tela, e so quando a ficha diz: "cor" da lista, a linha Cor,
+  ou a palavra logo depois do material ("ABS branco") }
+function TCadPlan.ColorOf(O: TJSONObject; const AMaterial: string): Integer;
+var K: Integer;
+begin
+  Result := ColorIn(StrOf(O, 'cor'));
+  if (Result >= 0) and FSheet.Mentions(' ' + COLOR_STEMS[Result]) then Exit;
+  K := FSheet.FindAsk('Cor');
+  if K >= 0 then begin Result := ColorIn(FSheet.Asks[K].Value); if Result >= 0 then Exit; end;
+  for Result := 0 to High(COLOR_STEMS) do if FSheet.Mentions(AMaterial + ' ' + COLOR_STEMS[Result]) then Exit;
+  Result := -1;
+end;
+
 procedure TCadPlan.DoMaterial(O: TJSONObject);
-var M: TCadMaterial; N: string;
+var M: TCadMaterial; N: string; C: Integer;
 begin
   N := StrOf(O, 'nome');
   if not CadFindMaterial(N, M) then Bad('o material "' + N + '" não está na tabela do MultiCAD');
   if not FSheet.Mentions(N) then Bad('o material "' + N + '" não está na ficha');
-  FDoc.Material := M.Name;
+  FDoc.Material := M.Name; FDoc.MaterialColor := -1; C := ColorOf(O, M.Name);
+  if C >= 0 then FDoc.MaterialColor := COLOR_VALUES[C];
   FRB.Rebuild;
 end;
 
@@ -1048,7 +1078,7 @@ var A: TJSONArray; I, K: Integer; O: TJSONObject; R: TCadPlanMeasure; How, Name:
     end;
   end;
 
-var P: TPoints; Id: string;
+var P: TPoints; Id: string; C: Integer;
 begin
   Result := nil; FDoc := ADoc; FRB := ARB;
   if FRoot = nil then Exit;
@@ -1072,7 +1102,13 @@ begin
         'distancia_y': R.Mm := Gap(Id, 1);
         'distancia_altura': R.Mm := Gap(Id, 2);
         'quantidade': begin R.Value := IntToStr(Rounds(Id, V, P)); R.UnitName := ''; end;
-        'material': begin R.Value := ADoc.Material; R.UnitName := ''; end;
+        'material':
+          begin
+            R.Value := ADoc.Material; R.UnitName := '';
+            { a ficha pede a cor junto: responde com a que a peca tem }
+            if ColorIn(FSheet.Asks[K].Value) >= 0 then
+              for C := 0 to High(COLOR_VALUES) do if ADoc.MaterialColor = COLOR_VALUES[C] then R.Value := R.Value + ' ' + COLOR_NAMES[C];
+          end;
         'massa':
           case LowerCase(R.UnitName) of
             'g': R.Value := CadPlanNumber(ARB.MassKg * 1000);
@@ -1133,7 +1169,7 @@ begin
     '{"op":"revolucionar","id":"anel","nome":"Anel","centro":["0","0"],"perfil_rz":[["M1/2","0"],["M2/2","0"],["M2/2","M3"],["M1/2","M3"]]}  gira um contorno fechado de pontos [raio, altura] em torno de um eixo em pé. Também aceita "corte":true.'#10 +
     '{"op":"filete","id":"cantos","nome":"Cantos","de":"placa","lado":"verticais","raio":"M7"}  lado topo, base ou verticais (os cantos em pé).'#10 +
     '{"op":"chanfro","id":"quebra","nome":"Quina","de":"placa","lado":"topo","medida":"M8"}'#10 +
-    '{"op":"material","nome":"PETG"}  só se a ficha disser o material. Nomes: ' + Names + '.'#10 +
+    '{"op":"material","nome":"PETG","cor":"branco"}  só se a ficha disser o material, e "cor" só se ela disser a cor. Nomes: ' + Names + '.'#10 +
     'FORMAS: {"forma":"retangulo","centro":["0","0"],"tamanho":["M1","M2"]}, {"forma":"circulo","centro":["0","0"],"diametro":"M1"}, ' +
     '{"forma":"regular","centro":["0","0"],"lados":6,"diametro":"M1"}, {"forma":"poligono","pontos":[["0","0"],["M1","0"],["0","M2"]]}. ' +
     'Os dois valores de um ponto são [x, y] no plano superior, no topo e na base; [x, altura] no plano frontal, na frente e no fundo; [y, altura] no plano lateral, na direita e na esquerda. Uma forma dentro da outra vira vazio.'#10 +
