@@ -155,7 +155,7 @@ jobs:
           deps += suite.dependency_flags()
           flags = shlex.split(os.environ.get('MULTICNC_TEST_FLAGS', ''))
           cmd = [os.environ.get('FPC', 'fpc'), '-Mobjfpc', '-Sh', '-O1',
-                 *flags, *deps, '-Fu' + str(root/'src/simucnc'),
+                 *flags, *deps, '-Fu' + str(root/'src/simucnc'), '-Fu' + str(root/'src/shared'),
                  '-FU' + str(units), '-FE' + str(output),
                  str(root/'tests/test_simucnc_view.lpr')]
           result = suite.execute(cmd, timeout=180)
