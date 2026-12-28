@@ -145,9 +145,9 @@ begin
   end;
 end;
 function PJCanStartFabrication(P: TPJProject; T: TPJTask; out Reason: string): Boolean;
-var IDs: TStringList; N, I: Integer; Pred: TPJTask;
+var IDs: TStringList; N, I: Integer; Pred: TPJTask; Gate: Boolean;
 begin
-  Reason := ''; Result := True;
+  Reason := ''; Result := True; Gate := False;
   if not P.FabricationGate or not PJIsFabrication(T.Kind) or (T.Origin.By <> 'rule') then Exit;
   Result := False; Reason := Format(PJT('%s: aguarda o marco Liberado para fabricação concluído'), [T.Id]);
   IDs := TStringList.Create;
@@ -159,11 +159,15 @@ begin
       begin
         Pred := P.FindTask(P.Links[I].FromId);
         if Pred = nil then Continue;
+        Gate := Gate or (Pred.Origin.Rule = 'A05') and (Pred.State <> tsCancelled);
         if (Pred.Origin.Rule = 'A05') and (Pred.State = tsDone) then begin Reason := ''; Exit(True); end;
         if IDs.IndexOf(Pred.Id) < 0 then IDs.Add(Pred.Id);
       end;
       Inc(N);
     end;
+    { sem estudo no projeto o marco nunca nasce. No assistido quem libera e a
+      pessoa, na ficha, e a fabricacao anda. Havendo marco, vale o marco }
+    if not Gate and (P.Mode = pmAssisted) and (T.Sheet.ReleasedAt > 0) then begin Reason := ''; Result := True; end;
   finally IDs.Free; end;
 end;
 procedure ReadAssemblyChecklist(P: TPJProject; T: TPJTask; const ProjectFile: string; var Warnings: string);

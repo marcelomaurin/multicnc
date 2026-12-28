@@ -305,10 +305,12 @@ begin
   if Clash then O.Add('conflicts', P.Conflicts.ToJSON);
   if P.Docs.Count > 0 then O.Add('documents', P.Docs.ToJSON);
   if not P.Approval.Empty then O.Add('approval', P.Approval.ToJSON);
+  if P.FinishedAt > 0 then O.Add('finished', TJSONObject.Create(['at', AIDateToISO(P.FinishedAt), 'by', P.FinishedBy]));
   Result := AIJSONMergeKnown(P.Raw, O);
   if (P.Refs.Count = 0) and (Result.IndexOfName('references') >= 0) then Result.Delete('references');
   if (P.Docs.Count = 0) and (Result.IndexOfName('documents') >= 0) then Result.Delete('documents');
   if P.Approval.Empty and (Result.IndexOfName('approval') >= 0) then Result.Delete('approval');
+  if (P.FinishedAt = 0) and (Result.IndexOfName('finished') >= 0) then Result.Delete('finished');
   if not Clash and (Result.IndexOfName('conflicts') >= 0) then Result.Delete('conflicts');
   { Raw guarda o arquivo lido: sem isto, um levantamento apagado voltaria }
   if not Asked then
@@ -593,7 +595,7 @@ var
   { tudo e lido antes de alterar o documento }
   NId, NName, NRev, NAuthor, NShort, NLong, NScope: string;
   NSuccess: TPJCriteria;
-  NStart, NStatus: TDateTime;
+  NStart, NStatus, NFinAt: TDateTime; NFinBy: string;
   NFrom: TPJScheduleFrom;
   NMpd, NMpw, NNext, NCrit: Int64;
   NCalName: string;
@@ -812,6 +814,8 @@ begin
         if (Obj.Find(S) <> nil) and not (Obj.Find(S) is TJSONObject) then
           raise EAIJSONFormat.Create('deveria ser um objeto');
         NApproval.LoadJSON(AIJSONObj(Obj, S));
+        S := 'finished'; NFinAt := 0; NFinBy := '';
+        if Obj.Find(S) is TJSONObject then begin NFinAt := AIJSONDate(AIJSONObj(Obj, S), 'at'); NFinBy := AIJSONStr(AIJSONObj(Obj, S), 'by'); end;
       except on E: EAIJSONFormat do raise EPJFormat.Create(S + ': ' + E.Message); end;
     except
       NDecisions.Free;
@@ -845,6 +849,7 @@ begin
     P.ProjectCalendarName := NCalName;
     P.FabricationGate := NGate; P.Mode := NMode; P.EnabledRules := NRules;
     P.CriticalSlack := NCrit;
+    P.FinishedAt := NFinAt; P.FinishedBy := NFinBy;
     if CalList <> nil then P.AdoptCalendars(CalList) else P.ResetCalendars;
     P.Raw.Free;
     P.Raw := TJSONObject(Obj.Clone);

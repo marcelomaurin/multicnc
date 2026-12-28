@@ -85,7 +85,7 @@ begin
   Check((P.DecisionLock = PJT('Falta dizer se este projeto precisa de aprovação.')) and (PJPhase(P) = phApprove) and (PJPhaseInfo(P, phApprove).State = psCurrent), 'pergunta: ' + P.DecisionLock);
   Check(Pos('"approval"', ProjectToJSONText(P)) = 0, 'sem escolha, o arquivo nao tem a chave');
   Refused('sem escolha');
-  Check(PJWaiveApproval(P, Err) and (P.DecisionLock = '') and (PJPhase(P) = phProduce) and (PJPhaseInfo(P, phApprove).State = psDone) and
+  Check(PJWaiveApproval(P, Err) and (P.DecisionLock = '') and (PJPhase(P) = phTasks) and (PJPhaseInfo(P, phApprove).State = psDone) and
     (P.ApprovalText = 'Aprovação dispensada por Marcelo.'), 'dispensada libera e diz quem: ' + P.ApprovalText);
   Check(PJNeedApproval(P, Err) and (Pos('quem aprova', P.DecisionLock) > 0), 'mudou de ideia: falta quem');
   Check(not PJSendRequest(P, Err) and (Err <> ''), 'sem aprovador nao se pede');

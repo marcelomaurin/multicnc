@@ -55,8 +55,21 @@ const
   PJ_ANALYST_CONTEXT = 24000;
   { a pessoa encerra as perguntas: o analista resolve o que falta }
   PJ_FINISH = 'Decida o resto por mim';
+  { a base do assunto que ficou sem pergunta: na tela e no documento ele nao ocupa linha }
+  PJ_NOT_ASKED = 'Não foi perguntado: não impede de começar.';
 
 function PJWantsFinish(const AUserText: string): Boolean;
+{ "pode implementar", "vamos em frente": a frase inteira e um pedido para seguir.
+  Com qualquer outra palavra ("pode fazer com 80 mm") nao e, e vai para o analista }
+function PJWantsGo(const AUserText: string): Boolean;
+{ "ok", "está certo": so vale com o resumo na tela }
+function PJSaysYes(const AUserText: string): Boolean;
+{ fecha a lista quando nao ha mais o que perguntar. O que ficou sem pergunta sai
+  como nao se aplica, dizendo isso; False e o assunto em AAsk: ainda falta }
+function PJCloseSurvey(P: TPJProject; AForce: Boolean; out AAsk: string): Boolean;
+{ da para mostrar o resumo sem perguntar mais nada? }
+function PJCanClose(P: TPJProject): Boolean;
+function PJNotAsked(const X: TAISurveyItem): Boolean;
 function PJAnalystPrompt(P: TPJProject; const AUserText: string): string;
 { AContext vem de PJAnalystContext: as falas da pessoa e os assuntos conhecidos.
   Sem ele, anotacao nenhuma e aceita }
@@ -103,6 +116,95 @@ end;
 function PJWantsFinish(const AUserText: string): Boolean;
 begin
   Result := Pos(PJT(PJ_FINISH), Trim(AUserText)) = 1;
+end;
+
+{ palavras da frase, em minusculas e sem pontuacao }
+function WordsOf(const S: string): TStringArray;
+var U: UnicodeString; I: Integer; T: string;
+begin
+  U := UnicodeLowerCase(UTF8Decode(S));
+  for I := 1 to Length(U) do if Pos(U[I], UnicodeString('.,;:!?"''…()')) > 0 then U[I] := ' ';
+  T := Trim(UTF8Encode(U));
+  while Pos('  ', T) > 0 do T := StringReplace(T, '  ', ' ', [rfReplaceAll]);
+  Result := nil;
+  if T <> '' then Result := T.Split([' ']);
+end;
+
+function Listed(const AWord, AList: string): Boolean;
+begin
+  Result := Pos(' ' + AWord + ' ', AList) > 0;
+end;
+
+function PJWantsGo(const AUserText: string): Boolean;
+const
+  VERBS = ' implementar implementa implemente fazer faz faça fazê-la fazê-lo seguir segue siga prosseguir prossiga continuar continua continue ' +
+    'começar começa comece executar executa execute gerar gera gere criar cria crie produzir produz produza avançar avança avance construir construa ' +
+    'desenhar desenha desenhe bora ';
+  FILL = ' ok sim então agora já por favor pode podemos vamos quero que você para pra mim nós assim mesmo isso tudo em frente adiante e o a os as ' +
+    'projeto peça peças tarefa tarefas modelo desenho está certo tá bom beleza ';
+var W: string; Any: Boolean;
+begin
+  Result := False; Any := False;
+  for W in WordsOf(AUserText) do
+    if Listed(W, VERBS) then Any := True
+    else if not Listed(W, FILL) then Exit;
+  Result := Any or (Pos('em frente', LowerCase(AUserText)) > 0);
+end;
+
+function PJSaysYes(const AUserText: string): Boolean;
+const YES = ' ok sim está tá certo certa tudo bom beleza perfeito perfeita isso mesmo aprovado confirmo confirmado concordo correto pode ser é ';
+var W: string;
+begin
+  Result := (WordsOf(AUserText) <> nil) and (Pos('?', AUserText) = 0);
+  for W in WordsOf(AUserText) do Result := Result and Listed(W, YES);
+end;
+
+function PJNotAsked(const X: TAISurveyItem): Boolean;
+begin
+  Result := (X.State = assNotApplicable) and ((X.Basis = PJT(PJ_NOT_ASKED)) or (X.Basis = PJ_NOT_ASKED));
+end;
+
+function PJCanClose(P: TPJProject): Boolean;
+var I, K: Integer;
+begin
+  K := P.Survey.IndexOf(PJ_RESULT); if K < 0 then K := P.Survey.IndexOf('purpose');
+  Result := (K >= 0) and P.Survey.Resolved(K) and P.Survey.Resolved(P.Survey.IndexOf('purpose'));
+  for I := 0 to P.Survey.Count - 1 do Result := Result and (P.Survey[I].State <> assAsking);
+end;
+
+function PJCloseSurvey(P: TPJProject; AForce: Boolean; out AAsk: string): Boolean;
+var I, K, T: Integer; Whole, Err: string;
+
+  function Open(const AId: string): Boolean;
+  begin
+    Result := (P.Survey.IndexOf(AId) >= 0) and not P.Survey.Resolved(P.Survey.IndexOf(AId));
+  end;
+
+begin
+  Result := False; AAsk := ''; T := P.Conversation.Count - 1; Whole := '';
+  if Open(PJ_RESULT) then
+  begin
+    { a frase do pedido e a da propria pessoa }
+    for I := 0 to P.Conversation.Count - 1 do
+      if (Whole = '') and (P.Conversation[I].Role = acrUser) then
+        Whole := UTF8Encode(Copy(UTF8Decode(Trim(StringReplace(StringReplace(P.Conversation[I].Text, #13, ' ', [rfReplaceAll]), #10, ' ', [rfReplaceAll]))), 1, 200));
+    if Whole = '' then begin AAsk := PJ_RESULT; Exit; end;
+  end;
+  if Open('purpose') and not AForce then begin AAsk := 'purpose'; Exit; end;
+  P.BeginChange('Fechar o levantamento');
+  try
+    if Whole <> '' then P.Survey.SetItem(PJ_RESULT, assAnswered, Whole, '', Whole, T, Now, Err);
+    K := P.Survey.IndexOf(PJ_RESULT); if K >= 0 then Whole := P.Survey[K].Value else Whole := P.ObjectiveShort;
+    if Open('purpose') then P.Survey.SetItem('purpose', assEstimated, PJT('Não informado'), PJT('Você pediu para seguir.'), '', T, Now, Err);
+    if Whole = '' then Whole := P.Survey[P.Survey.IndexOf('purpose')].Value;
+    if Open('done_when') then P.Survey.SetItem('done_when', assEstimated, Whole, PJT('É o que você pediu.'), '', T, Now, Err);
+    for I := 0 to P.Survey.Count - 1 do
+      if not P.Survey.Resolved(I) then P.Survey.SetItem(P.Survey[I].Id, assNotApplicable, '', PJT(PJ_NOT_ASKED), '', T, Now, Err);
+    PJCheckConflicts(P);
+    Result := P.Survey.Complete;
+  finally
+    P.EndChange;
+  end;
 end;
 
 function PJAnalystPrompt(P: TPJProject; const AUserText: string): string;
@@ -154,7 +256,7 @@ begin
       A := TJSONArray.Create; O.Add('asked_now', A);
       for I := 0 to P.Survey.Count - 1 do if P.Survey[I].State = assAsking then A.Add(P.Survey[I].Id);
       O.Add('turns', P.Conversation.Count div 2);
-      O.Add('finish', PJWantsFinish(AUserText));
+      O.Add('finish', PJWantsFinish(AUserText) or PJWantsGo(AUserText));
     end;
     O.Add('conversation', P.Conversation.RecentJSON(PJ_ANALYST_CONTEXT));
     O.Add('user_message', AUserText);
@@ -177,13 +279,14 @@ begin
       '- state estimated é escolha sua: value e basis (por que esse valor). A pessoa vê e corrige. Não invente norma, preço nem medida de coisa que já existe e que só ela pode medir: isso se pergunta.' + LineEnding +
       '- state not_applicable exige basis com o motivo. Só result, purpose e done_when exigem também quote.' + LineEnding +
       '- value é curto, uma linha, e já resolvido. Nunca "a definir", "a estimar" ou "não definida": se falta o número, escolha um com estimated. Não crie dois itens para a mesma coisa. new_items só para assunto próprio deste projeto, com group what, how, spec, limits ou check.' + LineEnding +
-      '- done_when: conclua do pedido, se der, citando a fala; tudo o que ela pediu tem de estar pronto.' + LineEnding +
+      '- done_when: conclua do pedido, se der, citando a fala; tudo o que ela pediu tem de estar pronto. Pediu impressa, pronto é a peça impressa, não só o modelo.' + LineEnding +
       '- requirements: tudo o que ela pediu e que se confere vira requisito, um por característica (medida, material, forma, processo, peça a mais), ligado a um item. Não repita os que já existem.' + LineEnding +
       '- "Modo simulado" quer dizer preparar tudo como se fosse fabricar (modelo, fatiamento, código da máquina) e rodar só no simulador, sem ligar a máquina. É requisito, com o processo e a máquina que ela disser.' + LineEnding +
       '- asking: ids dos itens que a sua message pergunta, no máximo 2. quick_replies: até 3 respostas curtas prováveis, na voz da pessoa.' + LineEnding +
       '- Texto longo da pessoa: anote tudo e pergunte só o que falta. Assunto fora do projeto: responda curto e volte à pergunta.' + LineEnding +
       '- Se o projeto já tem objetivo e a lista está vazia, preencha pelo que existe e peça para a pessoa conferir.' + LineEnding +
-      '- Com tudo resolvido, não pergunte mais: message é "Pronto, confira o resumo.".' + LineEnding +
+      '- Quando já dá para começar a desenhar, não pergunte mais: message é "Pronto, confira o resumo." e asking vazio. Item open que não muda este projeto pode ficar open, sem survey_updates: o programa fecha.' + LineEnding +
+      '- Depois do "Pronto" não invente assunto novo. Medida que falta e que você pode escolher (parede, folga, furo) entra como estimated, sem perguntar.' + LineEnding +
       '- objective normalmente null: o programa escreve o objetivo pelo levantamento. Em doubts coloque só decisões em aberto que travam o projeto, ou a dúvida técnica que a pessoa disser que tem; normalmente vazio. Cada uma com até 3 saídas em options: answer curta e effect, o que ela muda.' + LineEnding +
       '- choices: só quando ainda há dúvida sobre a forma, 2 ou 3 formas bem diferentes para a pessoa escolher, com title curto e detail com a diferença que importa. Normalmente []. ' +
       'Não use marca nem produto comercial, e não mande outra rodada com uma ainda em shown.' + LineEnding +
@@ -230,7 +333,7 @@ begin
 end;
 
 function PJAnalystContext(P: TPJProject; const AUserText: string): string;
-var O, N: TJSONObject; A, B: TJSONArray; I: Integer;
+var O, N: TJSONObject; A, B: TJSONArray; I: Integer; Go: Boolean;
 begin
   O := TJSONObject.Create;
   try
@@ -238,13 +341,15 @@ begin
     N := TJSONObject.Create; O.Add('items', N);
     A := TJSONArray.Create; O.Add('asked', A);
     B := TJSONArray.Create; O.Add('open', B);
-    O.Add('finish', PJWantsFinish(AUserText));
+    { mandou seguir: so o que esta sendo perguntado precisa de um valor }
+    Go := PJWantsGo(AUserText);
+    O.Add('finish', PJWantsFinish(AUserText) or Go);
     for I := 0 to P.Survey.Count - 1 do
     begin
       N.Add(LowerCase(P.Survey[I].Id), P.Survey[I].Needed);
       { quem respondeu com outra pergunta ainda nao respondeu }
       if (P.Survey[I].State = assAsking) and (Pos('?', AUserText) = 0) then A.Add(LowerCase(P.Survey[I].Id));
-      if not P.Survey.Resolved(I) then B.Add(LowerCase(P.Survey[I].Id));
+      if not P.Survey.Resolved(I) and (not Go or (P.Survey[I].State = assAsking)) then B.Add(LowerCase(P.Survey[I].Id));
     end;
     Result := O.AsJSON;
   finally
@@ -497,7 +602,7 @@ begin
   begin
     Result := P.Survey.Resolved(I) and (Quote <> '');
     { a frase do pedido e do analista, ate a pessoa escreve-la ou confirmar }
-    if SameText(Id, PJ_RESULT) then Result := Result and (P.Survey.Confirmed or (Quote = Value));
+    if SameText(Id, PJ_RESULT) or SameText(Id, 'done_when') then Result := Result and (P.Survey.Confirmed or (Quote = Value));
   end;
 end;
 
@@ -515,8 +620,7 @@ end;
 
 { o que aparece na conversa: a pergunta, sem o recado antes dela. O que o analista
   escolheu esta no resumo; se a pessoa perguntou algo, a resposta fica inteira }
-function PJShortReply(P: TPJProject; const AUserText: string; const R: TPJAnalystReply): string;
-var I, K: Integer; Left_: Boolean;
+function PJShortReply(P: TPJProject; const AUserText: string; const R: TPJAnalystReply; const AAsk: string): string;
 begin
   Result := Trim(R.Message);
   if (Pos('?', AUserText) > 0) or (Length(R.Doubts) > 0) or (Length(R.Choices) > 0) or R.HasObjective then Exit;
@@ -526,24 +630,35 @@ begin
     Exit;
   end;
   if (Pos('?', Result) > 0) or P.Survey.Confirmed then Exit;
-  Left_ := False;
-  for I := 0 to P.Survey.Count - 1 do
-    if not P.Survey.Resolved(I) then
-    begin
-      K := High(R.Updates);
-      while (K >= 0) and not SameText(R.Updates[K].Item, P.Survey[I].Id) do Dec(K);
-      Left_ := Left_ or (K < 0);
-    end;
-  if not Left_ then Result := PJT('Pronto, confira o resumo.');
+  if AAsk <> '' then Exit(AAsk);
+  Result := PJT('Pronto, confira o resumo.');
 end;
 
 procedure PJApplyAnalystTurn(P: TPJProject; const AUserText: string; const R: TPJAnalystReply; out APending: TPJSurveyUpdates);
-var I, K, T: Integer; Err, G, Old: string; Wait: Boolean; Ref: TAIReference;
+var I, K, T: Integer; Err, G, Old, Ask: string; Wait, Close, Force: Boolean; Ref: TAIReference;
 begin
   APending := nil;
+  { ele nao pergunta mais nada: a lista se fecha aqui, e o resumo aparece. "Pronto"
+    com assunto em aberto deixava a pessoa sem saida }
+  Close := (P.Mode = pmAssisted) and (R.Asking = nil) and (R.Doubts = nil) and (R.Choices = nil) and not R.HasObjective and (Pos('?', R.Message) = 0) and not P.Survey.Confirmed;
+  Force := PJWantsGo(AUserText) or PJWantsFinish(AUserText); Ask := '';
+  if P.Mode = pmAssisted then
+  begin
+    for I := 0 to P.Survey.Count - 1 do
+      if P.Survey[I].State = assAsking then
+        { respondeu com outra pergunta: a que ele fez continua valendo }
+        if Pos('?', AUserText) > 0 then Close := Close and Force
+        else if SameText(P.Survey[I].Id, 'purpose') then Force := True;
+    K := P.Survey.IndexOf('purpose');
+    if Close and not Force and (K >= 0) and not P.Survey.Resolved(K) then
+    begin
+      Ask := PJT('Para que serve?');
+      for I := 0 to High(R.Updates) do if SameText(R.Updates[I].Item, 'purpose') then Ask := '';
+    end;
+  end;
   P.BeginChange('Conversa com o analista');
   try
-    if P.Mode = pmAssisted then G := PJShortReply(P, AUserText, R) else G := R.Message;
+    if P.Mode = pmAssisted then G := PJShortReply(P, AUserText, R, Ask) else G := R.Message;
     PJAddAnalystTurn(P, AUserText, G);
     if P.Mode <> pmAssisted then Exit;
     T := P.Conversation.Count - 1;
@@ -555,6 +670,8 @@ begin
       if P.Survey.Resolved(K) and SameText(P.Survey[K].Value, R.Updates[I].Value) and (R.Updates[I].State <> assNotApplicable) then Continue;
       { as maquinas do cadastro valem mais que a suposicao dele }
       if SameText(R.Updates[I].Item, 'resources') and P.Survey.Resolved(K) and (R.Updates[I].State = assEstimated) then Continue;
+      { antes do resumo, o pronto quando e o que ela pediu: a suposicao dele nao o encolhe }
+      if SameText(R.Updates[I].Item, 'done_when') and (P.Survey[K].State = assAnswered) and (R.Updates[I].State = assEstimated) and not P.Survey.Confirmed then Continue;
       { mudar o que a pessoa respondeu espera o sim dela. O que o analista
         escolheu entra marcado como escolha dele, e ela confere no resumo }
       Wait := PJKeepsAnswer(P, K);
@@ -583,6 +700,8 @@ begin
       if (K >= 0) and P.Survey.Resolved(K) and not Wait then P.Survey.AddRequirement(R.Reqs[I].Text, R.Reqs[I].Check, R.Reqs[I].Item, Now);
     end;
     P.Survey.Asking(R.Asking);
+    if Ask <> '' then P.Survey.Asking(['purpose'])
+    else if Close and not PJCloseSurvey(P, Force, G) and (G <> '') then P.Survey.Asking([G]);
     { formas para escolher: so mostradas; quem decide e a pessoa. Uma rodada por vez }
     Wait := False;
     for I := 0 to P.Refs.Count - 1 do Wait := Wait or ((P.Refs[I].State = arsShown) and (P.Refs[I].Choice <> ''));

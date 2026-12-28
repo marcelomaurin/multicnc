@@ -70,6 +70,7 @@ type
     FCreateAIButton: TSuiteButton;
     FGoOn, FGoConfirm, FGoRedo: Boolean;               // depois do texto, termina as fichas que a revisao mudou
     FPhaseDoc: string; FPhase: Integer;   // a ultima etapa mostrada
+    FLook: Integer;                       // etapa anterior aberta pelo Voltar; -1 = a do projeto
     PhaseTip: THintWindow;
     FAskAnswer, FAskModel: string;
     FAskTries: Integer;
@@ -151,6 +152,12 @@ type
     procedure RefreshLock;
     procedure TabClick(Sender: TObject);
     procedure PhaseClick(Sender: TObject; AStep: Integer);
+    procedure NameNav;
+    function LookedPhase: Integer;
+    procedure ShowPhase(N: Integer);
+    procedure RefreshWizard;
+    procedure LayoutWizard;
+    procedure ChatOpenTask(Sender: TObject; const AId: string);
     procedure ChatChanged(Sender: TObject);
     procedure SplitterMoved(Sender: TObject);
     procedure KnownItem(Sender: TObject; const AItem: string);
@@ -180,6 +187,8 @@ type
     procedure LayoutActions;
     procedure LayoutSidebar;
     procedure FormResizeUI(Sender: TObject);
+    procedure BackClick(Sender: TObject);
+    procedure NextClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure NavClick(Sender: TObject);
     procedure ViewClick(Sender: TObject);
@@ -319,6 +328,7 @@ type
     FooterPanel: TPanel;
     StatusLabel, InfoLabel: TLabel;
     ValidateButton, GenerateButton, OpenToolButton: TSuiteButton;
+    BackButton, NextButton: TSuiteButton;  // o assistente, etapa por etapa
     LockButton: TSuiteButton;       // assistido parado: leva ao cartao que resolve
     AcceptSuggestionButton, RejectSuggestionButton: TSuiteButton;
     GateBox: TCheckBox;
@@ -688,7 +698,7 @@ begin
   DocPanel.OnTalk := @DocTalk; DocPanel.OnOrigin := @DocOrigin; DocPanel.OnStatus := @DocStatus;
   DocPanel.Side.Ask.OnConfigure := @ConfigureAIClick; DocPanel.Side.Ask.OnRetry := @DocRetry;
   Chat.OnWriteDoc := @DocWrite; Chat.OnReadDoc := @DocRead;
-  Chat.OnSaveWord := @DocWord; Chat.OnPrepare := @PrepareTasks; DocPanel.OnApproval := @DocApproval;
+  Chat.OnOpenTask := @ChatOpenTask; Chat.OnSaveWord := @DocWord; Chat.OnPrepare := @PrepareTasks; DocPanel.OnApproval := @DocApproval;
   SheetPanel := TPJSheetPanel.CreateFor(Self, Doc, Asker);
   SheetPanel.Visible := False; SheetPanel.Parent := WorkPanel; SheetPanel.Align := alClient;
   SheetPanel.Side.Visible := False; SheetPanel.Side.Parent := RightPanel; SheetPanel.Side.Align := alClient;
@@ -758,6 +768,11 @@ begin
   LockButton.SetLook(sbsSolid, clSuiteWarning, sikSend); LockButton.Visible := False;
   PauseButton := Btn(FooterPanel, 'Pausar', 0, 15, 110, sikClose, @PauseClick);
   PauseButton.SetLook(sbsOutline, clSuitePrimary); PauseButton.Visible := False;
+  { o assistente: os dois botoes que levam o projeto do pedido ao fim }
+  BackButton := Btn(FooterPanel, 'Voltar', 0, 15, 110, sikArrowLeft, @BackClick);
+  BackButton.SetLook(sbsOutline, clSuitePrimary, sikArrowLeft); BackButton.Visible := False;
+  NextButton := Btn(FooterPanel, 'Avançar', 0, 15, 190, sikArrowRight, @NextClick);
+  NextButton.SetLook(sbsSolid, clSuitePrimary, sikArrowRight); NextButton.Visible := False;
   GenerateButton := Btn(FooterPanel, 'Gerar tarefas', 0, 15, 150, sikWand, @GenerateClick);
   GenerateButton.Hint := 'Propor tarefas pelas especificações, estados e regras do projeto';
   GenerateButton.ShowHint := True;
@@ -1621,7 +1636,7 @@ end;
 procedure TMultiProjectForm.ApplyLanguage;
 var I, X: Integer;
 begin
-  SuiteTranslateForm(Self);
+  SuiteTranslateForm(Self); NameNav;
   { barra de vistas: largura pelo texto }
   X := ViewButtons[0].Left;
   for I := 0 to High(BarTools) do
@@ -1796,10 +1811,35 @@ begin
   end;
 end;
 
+{ no assistido, embaixo ficam so Voltar e Avancar; a ferramenta da tarefa aparece
+  nas vistas do projeto }
+procedure TMultiProjectForm.LayoutWizard;
+var X: Integer;
+begin
+  X := FooterPanel.ClientWidth - PJPx(18);
+  NextButton.Width := Max(PJPx(190), PJButtonNeeds(NextButton, True)); NextButton.Left := X - NextButton.Width;
+  BackButton.Width := Max(PJPx(110), PJButtonNeeds(BackButton, True)); BackButton.Left := NextButton.Left - BackButton.Width - PJPx(10);
+  X := BackButton.Left;
+  if OpenToolButton.Visible then begin OpenToolButton.Left := X - OpenToolButton.Width - PJPx(10); X := OpenToolButton.Left; end;
+  if PauseButton.Visible then begin PauseButton.Left := X - PauseButton.Width - PJPx(10); X := PauseButton.Left; end;
+  StatusLabel.Width := Max(120, X - PJPx(30)); InfoLabel.Width := StatusLabel.Width;
+end;
+
 procedure TMultiProjectForm.FormResizeUI(Sender: TObject);
+var Assisted: Boolean;
 begin
   if FooterPanel = nil then Exit;
   LayoutSidebar;
+  Assisted := Doc.Mode = pmAssisted;
+  BackButton.Visible := Assisted; NextButton.Visible := Assisted;
+  ValidateButton.Visible := not Assisted; GenerateButton.Visible := not Assisted;
+  OpenToolButton.Visible := not Assisted or not ((ChatPlace = cpCenter) or (ChatPlace = cpDoc) or (ChatPlace = cpSheet) or (ChatPlace = cpReview));
+  if Assisted then
+  begin
+    LayoutWizard;
+    if Gantt <> nil then Gantt.TableWidth := Min(PJPx(498), Max(PJPx(220), Gantt.ClientWidth - PJPx(280)));
+    Exit;
+  end;
   OpenToolButton.Left := FooterPanel.ClientWidth - OpenToolButton.Width - PJPx(18);
   GenerateButton.Left := OpenToolButton.Left - GenerateButton.Width - 10;
   ValidateButton.Left := GenerateButton.Left - ValidateButton.Width - 10;
@@ -2065,6 +2105,8 @@ begin
   if (T<>nil) and (T.Kind=tkRouter) and SameText(T.TechValue('ferramenta_sugerida'),'MultiCAM') then OpenToolButton.Caption:=PJT('Abrir no MultiCAM');
   if (T <> nil) and PJKindInfo(T.Kind).Fabrication and PJIsGCode(T.Artifact.Path) and
     FileExists(PJArtifactFile(T, ArtifactProjectFile)) then OpenToolButton.Caption := PJT('Abrir no MultiCNC');
+  { no assistido o rodape e do passo a passo }
+  RefreshWizard;
 end;
 
 procedure TMultiProjectForm.RefreshChains;
@@ -3125,6 +3167,18 @@ begin
   end;
 end;
 
+{ no assistido quem numera as etapas e a barra de cima: a lateral fica sem numero }
+procedure TMultiProjectForm.NameNav;
+var I: Integer; S: string;
+begin
+  for I := 0 to 6 do
+  begin
+    S := PJT(PJ_STEPS[I]);
+    if Doc.Mode = pmAssisted then S := Trim(Copy(S, 2, MaxInt));
+    if Nav[I].Caption <> S then Nav[I].Caption := S;
+  end;
+end;
+
 procedure TMultiProjectForm.PlaceChat;
 var Assisted, Center, Reading, Sheet, Rev: Boolean; I: Integer; Host: TWinControl;
 begin
@@ -3144,6 +3198,7 @@ begin
       if FFlow[I].C = FTaskTips then if Assisted then Inc(FFlow[I].Top, PJPx(42)) else Dec(FFlow[I].Top, PJPx(42));
     ReflowPage(1);
   end;
+  NameNav;
   if ChatButton.Visible <> Assisted then begin ChatButton.Visible := Assisted; AIProjectButton.Visible := not Assisted; LayoutSidebar; end;
   { o que muda de lugar e o painel inteiro: rolagem, rascunho e espera vao junto }
   if Center then Host := WorkPanel else Host := RightPanel;
@@ -3214,6 +3269,7 @@ begin
   On_ := Doc.DecisionLock <> '';
   LockButton.Hint := Doc.DecisionLock; LockButton.ShowHint := True;
   if (SheetPanel <> nil) and (PauseButton.Visible <> SheetPanel.Running) then begin PauseButton.Visible := SheetPanel.Running; FormResizeUI(nil); end;
+  if Doc.Mode = pmAssisted then On_ := False;      { o Avancar leva ate la }
   if On_ = LockButton.Visible then Exit;
   LockButton.Visible := On_;
   FormResizeUI(nil);
@@ -3238,6 +3294,7 @@ begin
     PJLogEvent('Etapa', 'mudou', Format('%d -> %d, %s', [FPhase + 1, Ord(PJPhase(Doc)) + 1, Doc.DecisionLock]));
     if (Ord(PJPhase(Doc)) < FPhase) and (Doc.DecisionLock <> '') then SetStatus(Doc.DecisionLock, 2);
   end;
+  if (FPhaseDoc <> Doc.Id) or (Ord(PJPhase(Doc)) <> FPhase) then FLook := -1;
   FPhaseDoc := Doc.Id; FPhase := Ord(PJPhase(Doc));
   for Ph := Low(Ph) to High(Ph) do
   begin
@@ -3245,6 +3302,7 @@ begin
     StepBar.SetCaption(Ord(Ph), PhaseCaption(Ph));
     StepBar.SetState(Ord(Ph), STATES[Info.State], Info.Hint);
   end;
+  RefreshWizard;
   Wait := Chat.WaitsPerson and not ((ChatPlace = cpCenter) or ChatTab);
   ChatDot.Visible := Wait;
   if Wait then
@@ -3257,18 +3315,90 @@ begin
   ChatButton.ShowHint := True;
 end;
 
+{ ---------------- o assistente ---------------- }
+
+{ a etapa que a pessoa esta olhando: a do projeto, ou uma anterior depois do Voltar }
+function TMultiProjectForm.LookedPhase: Integer;
+begin
+  Result := Ord(PJPhase(Doc));
+  if (FLook >= 0) and (FLook < Result) then Result := FLook;
+end;
+
+procedure TMultiProjectForm.RefreshWizard;
+var N, Cur: Integer; S: string;
+begin
+  if (NextButton = nil) or (Chat = nil) or (Doc.Mode <> pmAssisted) then Exit;
+  if OpenToolButton.Visible <> (ChatPlace = cpSide) then FormResizeUI(nil);
+  Cur := Ord(PJPhase(Doc)); N := LookedPhase;
+  BackButton.Enabled := N > 0;
+  NextButton.Enabled := (N < Cur) or not (Chat.Working or DocPanel.Writing) and not ((Cur = Ord(phReady)) and (Doc.FinishedAt > 0));
+  if N < Cur then S := Format(PJT('Você voltou para ver esta etapa. Avançar leva de volta à etapa %d.'), [Cur + 1])
+  else if DocPanel.Writing then S := DocPanel.Progress
+  else if (ChatPlace = cpDoc) and (Doc.DocumentLock <> '') and Doc.DocCurrent then S := Format(PJT('Próximo passo: %s'), [PJT('Confirmar a documentação')])
+  else S := Chat.NextText;
+  InfoLabel.Caption := Format(PJT('Etapa %d de %d: %s'), [N + 1, Ord(High(TPJPhase)) + 1, PhaseCaption(TPJPhase(N))]) + '  •  ' + S;
+  InfoLabel.Hint := InfoLabel.Caption; InfoLabel.ShowHint := True;
+  InfoLabel.Font.Color := clSuiteText;
+  NextButton.Hint := S; NextButton.ShowHint := True;
+end;
+
+{ abre a tela da etapa }
+procedure TMultiProjectForm.ShowPhase(N: Integer);
+begin
+  case TPJPhase(N) of
+    phUnderstand: begin ShowChat; if Doc.Survey.Confirmed then Chat.ShowUnderstanding; end;
+    phDocument: if Doc.Docs.Count > 0 then ShowDoc else begin ShowChat; Chat.GoToLock; end;
+    phTasks: if Doc.Count > 0 then SheetPanel.Open('') else begin ShowChat; Chat.GoToLock; end;
+  else
+    begin ShowChat; Chat.GoToStep; end;
+  end;
+end;
+
+procedure TMultiProjectForm.BackClick(Sender: TObject);
+var N: Integer;
+begin
+  N := LookedPhase - 1;
+  { aprovacao dispensada nao tem o que ver }
+  if (N = Ord(phApprove)) and (Doc.ApprovalStatus.State = aasWaived) then Dec(N);
+  if N < 0 then Exit;
+  FLook := N; ShowPhase(N); RefreshWizard;
+end;
+
+procedure TMultiProjectForm.NextClick(Sender: TObject);
+var N, Cur: Integer;
+begin
+  Cur := Ord(PJPhase(Doc)); N := LookedPhase;
+  if N < Cur then
+  begin
+    Inc(N);
+    if (N = Ord(phApprove)) and (N < Cur) and (Doc.ApprovalStatus.State = aasWaived) then Inc(N);
+    if N >= Cur then FLook := -1 else FLook := N;
+    ShowPhase(N);
+  end
+  else if (ChatPlace = cpDoc) and Doc.DocCurrent and (Doc.DocumentLock <> '') and not DocPanel.Writing then
+  begin
+    DocPanel.Confirm;
+    if Doc.DocumentLock = '' then begin ShowChat; Chat.GoToStep; end;
+  end
+  else if ChatPlace <> cpCenter then begin ShowChat; Chat.GoToStep; end
+  else Chat.Advance;
+  RefreshWizard;
+end;
+
+procedure TMultiProjectForm.ChatOpenTask(Sender: TObject; const AId: string);
+begin
+  GoToTask(AId);
+end;
+
 { fase feita ou atual: mostra o resultado; futura: diz o que falta }
 procedure TMultiProjectForm.PhaseClick(Sender: TObject; AStep: Integer);
 var R: TRect; P: TPoint;
 begin
   if StepBar.Step(AStep).State in [assDone, assCurrent, assWaiting] then
-    case TPJPhase(AStep) of
-      phUnderstand: if StepBar.Step(AStep).State = assDone then ShowStep(0) else ShowChat;
-      phDocument: if Doc.Docs.Count > 0 then ShowDoc else begin ShowChat; Chat.GoToLock; end;
-      phApprove: begin ShowChat; Chat.GoToLock; end;
-      phProduce: ShowStep(5);
-      phReady: ShowStep(6);
-    end
+  begin
+    if AStep < Ord(PJPhase(Doc)) then FLook := AStep else FLook := -1;
+    ShowPhase(AStep); RefreshWizard;
+  end
   else
   begin
     if PhaseTip = nil then begin PhaseTip := THintWindow.Create(Self); PhaseTip.HideInterval := 5000; PhaseTip.AutoHide := True; end;

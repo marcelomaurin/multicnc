@@ -908,7 +908,7 @@ begin
     { nao sei: tres saidas; valor sugerido so com o aceite }
     Say('Não sei', '"message":"Quer ajuda com o peso?","asking":["load"]');
     Check((F.Chat.QuickCaption(0) = 'Me ajude a medir') and (F.Chat.QuickCaption(2) = 'Volto nisso depois'), 'tres saidas para quem nao sabe');
-    Say('Sugira um valor', '"message":"Sugiro 3 g.","survey_updates":[{"item":"load","state":"estimated","value":"3 g","basis":"tampinha comum"}]');
+    Say('Sugira um valor', '"message":"Sugiro 3 g.","survey_updates":[{"item":"load","state":"estimated","value":"3 g","basis":"tampinha comum"}],"asking":["place"]');
     Check((F.Doc.Survey[F.Doc.Survey.IndexOf('load')].State = assEstimated) and (Pos('Escolhi:', ItemText('an-load')) > 0) and (F.Chat.View.IndexOfId('espera-load') < 0), 'escolha do analista aparece como dele, sem outro clique: ' + ItemText('an-load'));
     Say('Sim', '"message":"Qual a cor?","asking":["looks"]');
     Check(F.Chat.QuickCaption(1) = 'Decida o resto por mim', 'da para encerrar as perguntas: ' + F.Chat.QuickCaption(1));
@@ -957,7 +957,7 @@ begin
   F.Doc.AddDecision('Usamos o servo comprado?', 'x', 'T-0003', Why);
   F.Doc.AddDecision('Qual a cor?', 'x', '', Why);
   F.ShowStep(1); F.RefreshAll; Pump;
-  Check(F.LockButton.Visible and (Pos('na conversa', F.LockButton.Hint) > 0), 'o rodape oferece Responder: ' + F.LockButton.Hint);
+  Check(F.NextButton.Visible and not F.LockButton.Visible and (Pos('Falta a sua escolha', F.InfoLabel.Caption) > 0), 'o rodape diz o que falta: ' + F.InfoLabel.Caption);
   F.LockButton.Click; Pump;
   Check((F.Chat.Parent <> F.RightPanel) and (Pos('Usamos o servo', ItemText('duvida')) > 0) and (Pos('T-0003', ItemText('duvida')) > 0), 'Responder leva ao cartao da mais antiga');
   Check((Pos('E mais 1', ItemText('duvida')) > 0) and (Pos('Qual a cor', ItemText('duvida')) = 0), 'uma por vez, dizendo quantas faltam');
@@ -1351,7 +1351,7 @@ begin
   Check(PJConfirmUnderstanding(F.Doc, Why), 'entendimento: ' + Why); Accept;
   F.RefreshAll; C.Rebuild; C.GoToLock; Pump;
   I := C.View.IndexOfId('documentar');
-  Check((I >= 0) and (Pos('12 capítulos', C.View.Item(I).Text) > 0) and (Length(C.View.Item(I).Buttons) = 1) and F.LockButton.Visible, 'a conversa oferece escrever; sem IA, so o programa');
+  Check((I >= 0) and (Pos('12 capítulos', C.View.Item(I).Text) > 0) and (Length(C.View.Item(I).Buttons) = 1) and (Pos('Escrever sem a IA', F.InfoLabel.Caption) > 0), 'a conversa oferece escrever; sem IA, so o programa');
   if I < 0 then Exit;
   Shot('80_documentar');
   C.View.PressButton(I, 0); Pump;
@@ -1380,7 +1380,7 @@ begin
   Shot('84_confirmada');
   { mudou uma medida: desatualizada na hora }
   PJCorrectItem(F.Doc, 'sizes', 'Alcance de 210 mm', Why); F.Doc.Survey.SwapRequirement('RQ-01', 'Alcance de 210 mm a partir da base', Now); F.RefreshAll; Pump;
-  Check((Pos('desatualizada', D.Side.StateText) > 0) and not D.Side.Button(daWrite).Visible and F.LockButton.Visible, 'envelhece na hora; antes de escrever, falta conferir o resto');
+  Check((Pos('desatualizada', D.Side.StateText) > 0) and not D.Side.Button(daWrite).Visible and F.NextButton.Enabled, 'envelhece na hora; antes de escrever, falta conferir o resto');
   PJConfirmUnderstanding(F.Doc, Why); if F.Doc.FeasibilityLock <> '' then Accept; F.RefreshAll; Pump;
   Check(D.Side.Button(daWrite).IsVisible and (Pos('versão 2', D.Side.BodyText) > 0), 'oferece a versao 2: ' + D.Side.BodyText);
   Shot('85_desatualizada');
@@ -1449,7 +1449,7 @@ begin
   F.Doc.Survey.AddRequirement('Alcance de 200 mm a partir da base', 'Régua', 'sizes', Now);
   Ready;
   { precisa ou nao: decisao da pessoa, nenhum botao em destaque }
-  Check(Has('aprovar') and not C.View.Item(C.View.IndexOfId('aprovar')).MainButton and F.LockButton.Visible and (F.StepBar.Step(Ord(phApprove)).State = aistepbar.assCurrent), 'pergunta sem sugerir: ' + Card('aprovar'));
+  Check(Has('aprovar') and not C.View.Item(C.View.IndexOfId('aprovar')).MainButton and (Pos('Falta a sua escolha', F.InfoLabel.Caption) > 0) and (F.StepBar.Step(Ord(phApprove)).State = aistepbar.assCurrent), 'pergunta sem sugerir: ' + Card('aprovar'));
   Shot('90_precisa_aprovar');
   { nao precisa: libera e diz quem dispensou; da para voltar atras }
   Press('aprovar', 0);
@@ -1464,7 +1464,7 @@ begin
   Check(FileExists(Saver.FileName) and Has('pedido'), 'o Word sai daqui, e nada foi marcado como enviado'); DeleteFile(Saver.FileName);
   Press('pedido', 1); Check((Pos('Peço a sua aprovação da versão 1', Clipboard.AsText) > 0) and (F.Doc.Approval.RequestCount = 0), 'texto copiado: ' + Clipboard.AsText);
   Press('pedido', 2);
-  Check(Has('aguarda') and (F.Doc.Approval.RequestCount = 1) and not C.WaitsPerson and F.LockButton.Visible and (Pos('Carla Souza, Bruno Lima', F.Doc.ApprovalLock) > 0), 'esperando: ' + Card('aguarda'));
+  Check(Has('aguarda') and (F.Doc.Approval.RequestCount = 1) and not C.WaitsPerson and F.NextButton.Visible and (Pos('Carla Souza, Bruno Lima', F.Doc.ApprovalLock) > 0), 'esperando: ' + Card('aguarda'));
   Shot('92_aguardando');
   { nada e produzido }
   Check((PJPhase(F.Doc) = phApprove) and not (F.StepBar.Step(Ord(phProduce)).State in [aistepbar.assDone, aistepbar.assCurrent]), 'produzir continua fechado');
@@ -1531,7 +1531,7 @@ begin
   Check((F.Doc.Decisions.Count = 1) and (F.Doc.Decisions[0].Ref = 'T-0002'), 'duvida ligada a tarefa selecionada');
   Check(F.Doc.Decisions[0].Question = 'Qual a temperatura máxima da carcaça?', 'acentos preservados');
   Check(F.DecisionList.Items.Count = 1, 'duvida aparece na lista');
-  Check(F.LockButton.Visible and (Pos('parado', F.LockButton.Hint) > 0), 'rodape diz que parou: ' + F.LockButton.Hint);
+  Check(F.NextButton.Visible and (Pos('Falta a sua escolha', F.InfoLabel.Caption) > 0), 'rodape diz que parou: ' + F.InfoLabel.Caption);
   Shot('12_parado');
   F.DecisionList.ItemIndex := 0;
   AnswerDecision(1);
