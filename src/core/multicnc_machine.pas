@@ -283,7 +283,9 @@ begin
       begin
         ClearPending;
         FState := msError;
+        Inc(FErrorCount);
         FLastError := 'Failed to send command to controller';
+        if FFirstControllerError='' then FFirstControllerError:=FLastError;
         Break;
       end;
     end;
@@ -516,9 +518,12 @@ begin
     if Assigned(FOnSend) then FOnSend(C);
     Result := FTransport.Send(C);
   end;
-  if not Result then Exit(Reject('Failed to send stop command'));
+  if not Result then begin
+    ClearPending; FState:=msError;
+    Exit(Reject('Failed to send stop command'));
+  end;
   Off := FProtocol.BuildSafeOffCommands(FMachineType);
-  if Off <> '' then EnqueueLines(Off, False);
+  if Off <> '' then Result:=EnqueueLines(Off, False);
 end;
 
 function TMultiCNCMachine.Jog(AAxis: TAxis; ADistance, AFeed: Double): Boolean;

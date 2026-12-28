@@ -106,5 +106,26 @@ begin
   finally
     Src.Free;
   end;
-  Writeln('Laser feed: OK checks=', Checks);
+  Src:=TStringList.Create;
+  try
+    Src.Add('m03s700 ; S900 comment');
+    Src.Add('G1 X1 F100 S100');
+    Src.Add('G1 X2 S0');
+    S:=DefaultLaserSettings;
+    S.PassPower:=20; S.MaxPower:=15; S.PassCount:=2; S.PassZStep:=0.1;
+    OutLines:=TransformGCodeForLaser(Src,S);
+    try
+      Check(OutLines.IndexOf('M4S150 ; S900 comment')>=0,'compact mode and power cap');
+      Check(OutLines.IndexOf('G1 X1 F100 S100')>=0,'lower source modulation preserved');
+      Check(OutLines.IndexOf('G1 X2 S0')>=0,'zero source power preserved');
+      Check(OutLines.IndexOf('M5 S0')>=0,'known initial off state');
+      Check(OutLines.IndexOf('G91')>=0,'Z step uses separate modal command');
+      Check(OutLines.IndexOf('G90')>OutLines.IndexOf('G91'),'absolute mode restored');
+      S.PassPower:=0;
+    finally OutLines.Free;end;
+    OutLines:=TransformGCodeForLaser(Src,S);
+    try Check(OutLines.IndexOf('M4S0 ; S900 comment')>=0,'zero configured power never raises output');
+    finally OutLines.Free;end;
+  finally Src.Free;end;
+  Writeln('Laser feed and power: OK checks=', Checks);
 end.

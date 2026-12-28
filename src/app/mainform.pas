@@ -2960,7 +2960,7 @@ begin
   BtnFraming.Enabled := Session.Connected and Session.ControllerReady and not Busy and not Alarm and (Session.Count > 0);
   BtnZeroAssist.Enabled := (Session.Count > 0) and not Busy;
   BtnStart.Enabled := Session.Connected and Session.ControllerReady and not Busy and not Alarm and (Session.Count > 0) and
-    ((CommunicationMode.ItemIndex <> 2) or (Report.Errors = 0));
+    (Report.Errors = 0);
   BtnPause.Enabled := Session.State = ssRunning;
   BtnResume.Enabled := Session.State = ssPaused;
   BtnOutline.Enabled := Session.Connected and Session.ControllerReady and not Busy and
@@ -3918,8 +3918,8 @@ begin
       end;
     end;
 
-    if (CommunicationMode.ItemIndex = 2) and (Report.Errors > 0) then begin
-      Log('Corrija os erros de analise antes de simular.'); Exit;
+    if Report.Errors > 0 then begin
+      Log('Corrija os erros de analise antes de executar.'); Exit;
     end;
     SyncLaserSettingsFromUI;
 
