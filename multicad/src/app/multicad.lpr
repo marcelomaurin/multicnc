@@ -4,14 +4,17 @@ program multicad;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log;
+  Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log,
+  multicad_script_cli;
 
 {$R *.res}
 
 var
   F: TMainForm;
   C: TSuiteContext;
+  ScriptExit: Integer;
 begin
+  if CadScriptCommandLine(ScriptExit) then Halt(ScriptExit);
   CadLogStart;
   try
   try
