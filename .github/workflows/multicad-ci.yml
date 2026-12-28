@@ -33,9 +33,10 @@ jobs:
           lazbuild --ws=nogui multicad/tests/test_drawing.lpi
           lazbuild --ws=nogui multicad/tests/test_sheet.lpi
           lazbuild --ws=nogui multicad/tests/test_hlr.lpi
+          lazbuild --ws=nogui multicad/tests/test_tol.lpi
           lazbuild --ws=nogui multicad/tests/test_agentops.lpi
           lazbuild --ws=nogui multicad/tests/test_agentplan.lpi
-          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && ./test_sheet && ./test_hlr && ./test_agentops && ./test_agentplan
+          cd multicad/tests && ./test_multicad && ./test_log && ./test_smart_dimension && ./test_blend_sequence && ./test_sketch_pattern && ./test_sketch_trim && ./test_sketch_text && ./test_sketch_tools && ./test_cad_import && ./test_draft && ./test_rib && MULTICAD_KERNEL=pascal ./test_rib && ./test_drawing && timeout 200 ./test_sheet && timeout 200 ./test_hlr && ./test_tol && ./test_agentops && ./test_agentplan
       - name: Build the application
         run: lazbuild --ws=gtk2 multicad/src/app/multicad.lpi
       - name: Peca feita por IA, do pedido do MultiProject ao aceite (IA de mentira)
@@ -62,19 +63,28 @@ jobs:
           lazbuild --ws=gtk2 multicad/tests/test_sketch_text_ui.lpi
           lazbuild --ws=gtk2 multicad/tests/test_thread_gear_ui.lpi
           lazbuild --ws=gtk2 multicad/tests/test_sketch_tools_ui.lpi
-          cd multicad/tests && timeout 200 xvfb-run -a -s "-screen 0 1600x1000x24" ./test_multicad_ui shots
-          timeout 200 xvfb-run -a ./test_extrude_ui
-          timeout 200 xvfb-run -a ./test_selection_ui
-          timeout 200 xvfb-run -a ./test_sketch_visibility_ui
-          timeout 200 xvfb-run -a ./test_cut_failure_ui
-          timeout 200 xvfb-run -a ./test_plane_cancel_ui
-          timeout 200 xvfb-run -a ./test_smart_dimension_ui
-          timeout 200 xvfb-run -a ./test_blend_sequence_ui
-          timeout 200 xvfb-run -a ./test_sketch_pattern_ui
-          timeout 200 xvfb-run -a ./test_sketch_trim_ui
-          timeout 200 xvfb-run -a ./test_sketch_text_ui
-          timeout 200 xvfb-run -a ./test_thread_gear_ui
-          timeout 200 xvfb-run -a ./test_sketch_tools_ui
+          cd multicad/tests
+          failures=0
+          for test in test_multicad_ui test_extrude_ui test_selection_ui test_sketch_visibility_ui test_cut_failure_ui test_plane_cancel_ui test_smart_dimension_ui test_blend_sequence_ui test_sketch_pattern_ui test_sketch_trim_ui test_sketch_text_ui test_thread_gear_ui test_sketch_tools_ui; do
+            echo "::group::$test"
+            started=$(date +%s)
+            rc=0
+            if [ "$test" = test_multicad_ui ]; then
+              timeout 200 xvfb-run -a -s "-screen 0 1600x1000x24" "./$test" shots || rc=$?
+            else
+              timeout 200 xvfb-run -a "./$test" || rc=$?
+            fi
+            echo "$test: $(( $(date +%s) - started )) s (exit $rc)"
+            if [ "$rc" -eq 124 ]; then
+              echo "::error::$test passed the 200 s timeout"
+              failures=1
+            elif [ "$rc" -ne 0 ]; then
+              echo "::error::$test failed (exit $rc)"
+              failures=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failures"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -124,6 +134,10 @@ jobs:
           lazbuild test_sketch_text.lpi
           if errorlevel 1 exit /b 1
           test_sketch_text.exe
+          if errorlevel 1 exit /b 1
+          lazbuild test_tol.lpi
+          if errorlevel 1 exit /b 1
+          test_tol.exe
           if errorlevel 1 exit /b 1
           cd ..\..
           lazbuild multicad\src\app\multicad.lpi
