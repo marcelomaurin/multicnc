@@ -1,8 +1,23 @@
 # O banco no meu computador, na rede local
 
-Passo a passo para Windows, com o PostgreSQL no mesmo computador do MultiProject (decisão do usuário em 28/12/2026). É feito uma vez. O computador precisa estar ligado quando alguém for aprovar.
+Para Windows, com o PostgreSQL no mesmo computador do MultiProject (decisão do usuário em 28/12/2026). É feito uma vez. O computador precisa estar ligado quando alguém for aprovar. O banco é o mesmo para todo o MultiCNC: veja `docs/BANCO_DE_DADOS.md`, na raiz.
 
 **Nunca abra a porta 5432 no roteador.** Quem aprova usa a mesma rede, ou uma VPN.
+
+## O jeito curto
+
+Feche o MultiProject e abra `instalar_no_windows.cmd`, nesta pasta, com dois cliques. Ele pede:
+
+1. **uma senha nova**, a do administrador do PostgreSQL, digitada duas vezes. Anote num lugar seguro;
+2. **a sua autorização** na janela do Windows.
+
+O resto ele faz sozinho: baixa e instala o PostgreSQL 18, cria o banco `multicnc`, as tabelas e os três acessos, copia as bibliotecas para a pasta dos programas, liga a criptografia e abre a porta só para a rede local. As senhas dos acessos são sorteadas e ficam nas variáveis do seu usuário do Windows.
+
+Se parar no meio, abra de novo. Ele não mexe em outro PostgreSQL que já exista no computador.
+
+Para mudar o endereço ou a senha depois: **Projetos, Banco de dados do MultiCNC**.
+
+# O mesmo, à mão
 
 Os comandos vão no **Prompt de Comando** (`cmd`), um bloco por vez. Troque `18` se instalar outra versão.
 
@@ -19,23 +34,23 @@ Abra **Editar as variáveis de ambiente para sua conta** no menu Iniciar, escolh
 Escolha a senha do dono do banco no lugar de `SENHA_DO_DONO`. Ela só serve para criar as tabelas.
 
 ```bat
-psql -U postgres -c "CREATE ROLE dono LOGIN PASSWORD 'SENHA_DO_DONO'" -c "CREATE DATABASE projetos OWNER dono ENCODING 'UTF8' TEMPLATE template0"
+psql -U postgres -c "CREATE ROLE dono LOGIN PASSWORD 'SENHA_DO_DONO'" -c "CREATE DATABASE multicnc OWNER dono ENCODING 'UTF8' TEMPLATE template0"
 ```
 
 ## 3. Criar as tabelas pelo MultiProject
 
-Copie `multiproject\config\postgres.example.ini` para `bin\config\postgres.ini` e deixe assim:
+Copie os arquivos `lib*.dll` de `C:\Program Files\PostgreSQL\18\bin` para a pasta `bin` do MultiCNC. Depois crie o arquivo `%LOCALAPPDATA%\Maurinsoft\MultiSuite\banco.ini` assim:
 
 ```ini
 [postgres]
 enabled=1
 host=127.0.0.1
 port=5432
-database=projetos
+database=multicnc
 user=dono
 schema=multiproject
 sslmode=prefer
-password_env=MULTIPROJECT_DB_PASSWORD
+password_env=MULTICNC_DB_PASSWORD
 migrations_dir=C:\projetos\maurinsoft\multicnc\multiproject\sql\migrations
 ```
 
@@ -43,7 +58,7 @@ Abra o programa por este `cmd`, só desta vez, e depois feche:
 
 ```bat
 cd /d C:\projetos\maurinsoft\multicnc\bin
-set MULTIPROJECT_DB_PASSWORD=SENHA_DO_DONO
+set MULTICNC_DB_PASSWORD=SENHA_DO_DONO
 multiproject.exe
 ```
 
@@ -53,12 +68,12 @@ Ele pergunta três senhas novas, duas vezes cada. Anote.
 
 ```bat
 cd /d C:\projetos\maurinsoft\multicnc\multiproject\sql\admin
-psql -U postgres -d projetos -v schema=multiproject -f criar_acessos.sql
+psql -U postgres -d multicnc -v schema=multiproject -f criar_acessos.sql
 ```
 
 ## 5. Usar os acessos
 
-Em `bin\config\postgres.ini`, troque `user=dono` por `user=multiproject_projeto` e acrescente no fim o texto abaixo. Em `host`, ponha o nome deste computador, que o comando `hostname` mostra.
+Em `banco.ini`, troque `user=dono` por `user=multiproject_projeto` e acrescente no fim o texto abaixo. Em `host`, ponha o nome deste computador, que o comando `hostname` mostra.
 
 ```ini
 [admin]
@@ -75,7 +90,7 @@ sslmode=require
 Guarde as três senhas do passo 4 no seu usuário do Windows:
 
 ```bat
-setx MULTIPROJECT_DB_PASSWORD "SENHA_DE_QUEM_CONDUZ"
+setx MULTICNC_DB_PASSWORD "SENHA_DE_QUEM_CONDUZ"
 setx MULTIPROJECT_ADMIN_PASSWORD "SENHA_DO_ADMINISTRADOR"
 setx MULTIPROJECT_APPROVER_PASSWORD "SENHA_DE_QUEM_APROVA"
 ```
@@ -90,7 +105,7 @@ Abra o `cmd` **como administrador**. O certificado é feito com o `openssl` que 
 cd /d "C:\Program Files\PostgreSQL\18\data"
 "C:\Program Files\Git\usr\bin\openssl.exe" req -new -x509 -days 3650 -nodes -subj "/CN=multiproject" -out server.crt -keyout server.key
 >> pg_hba.conf echo.
->> pg_hba.conf echo hostssl projetos multiproject_projeto,multiproject_administrador,multiproject_aprovador samenet scram-sha-256
+>> pg_hba.conf echo hostssl multicnc multiproject_projeto,multiproject_administrador,multiproject_aprovador samenet scram-sha-256
 psql -U postgres -c "ALTER SYSTEM SET ssl = on" -c "ALTER SYSTEM SET listen_addresses = '*'"
 net stop postgresql-x64-18
 net start postgresql-x64-18
@@ -102,7 +117,7 @@ netsh advfirewall firewall add rule name="PostgreSQL MultiProject" dir=in action
 ## 7. Conferir
 
 ```bat
-psql "host=NOME-DO-COMPUTADOR dbname=projetos user=multiproject_aprovador sslmode=require" -c "SELECT 1"
+psql "host=NOME-DO-COMPUTADOR dbname=multicnc user=multiproject_aprovador sslmode=require" -c "SELECT 1"
 ```
 
 Pede a senha de quem aprova e responde `1`. Repita em outro computador da rede, se tiver.
@@ -115,8 +130,8 @@ Pede a senha de quem aprova e responde `1`. Repita em outro computador da rede, 
 
 ## Voltar atrás
 
-Com `enabled=0` em `postgres.ini`, o MultiProject volta a trabalhar sem banco. Nada é apagado.
+Em **Projetos, Banco de dados do MultiCNC**, desmarque **Usar o banco de dados**. O MultiProject volta a trabalhar sem banco. Nada é apagado.
 
 ## O que foi testado
 
-Os comandos SQL, os acessos, a criptografia obrigatória e o `samenet` foram testados num PostgreSQL 16 no Linux. A instalação e os comandos do Windows ainda não foram executados em nenhum computador.
+Os comandos SQL, os acessos, a criptografia obrigatória e o `samenet` foram testados num PostgreSQL 16 no Linux. A parte do banco de `instalar_no_windows.ps1` também rodou lá, do começo ao fim e repetida. O download, a instalação, a cópia das bibliotecas, o certificado e o firewall ainda não foram executados em nenhum Windows.

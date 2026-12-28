@@ -11,7 +11,7 @@ unit multiproject_pg_link;
 interface
 
 uses
-  Classes, SysUtils, fpjson, jsonparser, multiproject_approvalserver, multiproject_lang;
+  Classes, SysUtils, fpjson, jsonparser, multisuite_database, multiproject_approvalserver, multiproject_lang;
 
 type
   TPJServerAddress = record
@@ -32,18 +32,20 @@ type
     function Call(const AName: string; const AArgs: array of string): TJSONObject; override;
   end;
 
-{ do config/postgres.ini: o acesso de quem conduz, o do administrador e o que vai nos convites.
+{ da configuracao do banco (PJPGConfigFile): o acesso de quem conduz, o do administrador e o que vai nos convites.
   False = banco desligado, ou este computador nao e o do administrador }
 function PJOwnerAddress(out A: TPJServerAddress): Boolean;
 function PJAdminAddress(out A: TPJServerAddress): Boolean;
 function PJInviteAddress(out A: TPJServerAddress; out Problem: string): Boolean;
+{ abre e fecha uma conexao com esta configuracao. '' = entrou; Tables = as tabelas do MultiProject existem }
+function PJTestDatabase(const D: TSuiteDatabase; const APassword: string; out Tables: Boolean): string;
 { '' = gravou }
 function PJSaveInvite(const AFile: string; const A: TPJInviteFile): string;
 function PJLoadInvite(const AFile: string; out A: TPJInviteFile; out Err: string): Boolean;
 
 implementation
 
-uses IniFiles, DB, SQLDB, PQConnection;
+uses IniFiles, DB, SQLDB, PQConnection, multiproject_pg_store;
 
 type
   TKnown = record Name, Types: string; end;
@@ -120,24 +122,18 @@ begin
   Result := TJSONObject(D);
 end;
 
-function ConfigName: string;
-begin
-  Result := Trim(GetEnvironmentVariable('MULTIPROJECT_DB_CONFIG'));
-  if Result = '' then Result := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'config' + DirectorySeparator + 'postgres.ini';
-end;
-
 function PJOwnerAddress(out A: TPJServerAddress): Boolean;
 var I: TIniFile;
 begin
   A := Default(TPJServerAddress); Result := False;
-  if not FileExists(ConfigName) then Exit;
-  I := TIniFile.Create(ConfigName);
+  if not FileExists(PJPGConfigFile) then Exit;
+  I := TIniFile.Create(PJPGConfigFile);
   try
     Result := I.ReadBool('postgres', 'enabled', False);
     A.Host := Trim(I.ReadString('postgres', 'host', '127.0.0.1')); A.Database := Trim(I.ReadString('postgres', 'database', ''));
     A.User := Trim(I.ReadString('postgres', 'user', '')); A.Port := I.ReadInteger('postgres', 'port', 5432);
     A.Schema := Trim(I.ReadString('postgres', 'schema', 'multiproject')); A.SSLMode := Trim(I.ReadString('postgres', 'sslmode', 'prefer'));
-    A.Key := GetEnvironmentVariable(Trim(I.ReadString('postgres', 'password_env', 'MULTIPROJECT_DB_PASSWORD')));
+    A.Key := SuiteDatabasePassword(Trim(I.ReadString('postgres', 'password_env', 'MULTIPROJECT_DB_PASSWORD')));
   finally I.Free; end;
 end;
 
@@ -146,10 +142,10 @@ var I: TIniFile;
 begin
   Result := PJOwnerAddress(A);
   if not Result then Exit;
-  I := TIniFile.Create(ConfigName);
+  I := TIniFile.Create(PJPGConfigFile);
   try
     A.User := Trim(I.ReadString('admin', 'user', ''));
-    A.Key := GetEnvironmentVariable(Trim(I.ReadString('admin', 'password_env', 'MULTIPROJECT_ADMIN_PASSWORD')));
+    A.Key := SuiteDatabasePassword(Trim(I.ReadString('admin', 'password_env', 'MULTIPROJECT_ADMIN_PASSWORD')));
   finally I.Free; end;
   Result := A.User <> '';
 end;
@@ -159,17 +155,44 @@ var I: TIniFile;
 begin
   Problem := ''; Result := False;
   if not PJOwnerAddress(A) then begin Problem := PJT('Ligue o banco de dados para convidar pelo sistema.'); Exit; end;
-  I := TIniFile.Create(ConfigName);
+  I := TIniFile.Create(PJPGConfigFile);
   try
     A.Host := Trim(I.ReadString('approver', 'host', A.Host)); A.Port := I.ReadInteger('approver', 'port', A.Port);
     A.User := Trim(I.ReadString('approver', 'user', '')); A.SSLMode := Trim(I.ReadString('approver', 'sslmode', 'require'));
-    A.Key := GetEnvironmentVariable(Trim(I.ReadString('approver', 'password_env', 'MULTIPROJECT_APPROVER_PASSWORD')));
+    A.Key := SuiteDatabasePassword(Trim(I.ReadString('approver', 'password_env', 'MULTIPROJECT_APPROVER_PASSWORD')));
   finally I.Free; end;
   if A.User = '' then Problem := PJT('Falta preparar no banco o acesso de quem aprova. Veja as instruções de instalação.')
   else if (LowerCase(A.Host) = 'localhost') or (Pos('127.', A.Host) = 1) or (A.Host = '::1') then
     Problem := PJT('O endereço do servidor é este computador, e o convite não serviria em outro. Escreva o endereço dele na rede.')
   else Problem := Problem_(A);
   Result := Problem = '';
+end;
+
+function PJTestDatabase(const D: TSuiteDatabase; const APassword: string; out Tables: Boolean): string;
+var C: TPQConnection; T: TSQLTransaction; Q: TSQLQuery; A: TPJServerAddress;
+begin
+  Result := ''; Tables := False;
+  if not SuiteDatabaseComplete(D) then Exit(PJT('O endereço do servidor está incompleto.'));
+  A := Default(TPJServerAddress); PJOwnerAddress(A);
+  C := TPQConnection.Create(nil); T := TSQLTransaction.Create(nil); Q := TSQLQuery.Create(nil);
+  try
+    C.HostName := D.Host; C.DatabaseName := D.Name; C.UserName := D.User; C.Password := APassword; C.CharSet := 'UTF8'; C.LoginPrompt := False;
+    C.Params.Values['port'] := IntToStr(D.Port); C.Params.Values['sslmode'] := D.SSLMode; C.Params.Values['connect_timeout'] := '5';
+    C.Transaction := T; T.Database := C; Q.Database := C; Q.Transaction := T;
+    try
+      C.Connected := True; T.StartTransaction;
+      Q.SQL.Text := 'SELECT 1 FROM pg_tables WHERE schemaname = :s AND tablename = ''schema_migrations''';
+      Q.Params.ParamByName('s').AsString := A.Schema; Q.Open; Tables := not Q.EOF; Q.Close; T.Commit;
+    except
+      { a mensagem do banco pode trazer endereco e usuario: nao vai para a tela }
+      on E: EInOutError do Result := PJT('Falta a biblioteca do PostgreSQL neste computador (libpq). Veja as instruções de instalação.');
+      on E: EDatabaseError do Result := PJT('Não consegui entrar no banco. Confira o endereço, o usuário e a senha, e se o servidor está ligado.');
+    end;
+  finally
+    Q.Free;
+    if T.Active then try T.Rollback; except end;
+    T.Free; C.Free;
+  end;
 end;
 
 function PJSaveInvite(const AFile: string; const A: TPJInviteFile): string;

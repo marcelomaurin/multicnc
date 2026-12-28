@@ -3,7 +3,7 @@ unit multiproject_approvalsync;
 { O lado de quem conduz, na conversa (MA12): pedir o cadastro de quem aprova, mandar a versao
   pelo sistema e receber a resposta sem recarregar.
 
-  So aparece com o banco ligado em config/postgres.ini. Sem ele, fica o pedido por
+  So aparece com o banco ligado (docs/BANCO_DE_DADOS.md). Sem ele, fica o pedido por
   Word e texto, como antes. O servidor e perguntado fora da linha da tela. }
 
 {$mode objfpc}{$H+}

@@ -182,6 +182,8 @@ de validação e de fabricação; o usuário confirma cada uma antes de entrar n
 **Pendências:** definir modelo relacional multi-projeto, API, conectores de persistência, portal web, Gantt/Timeline consolidados e testes de isolamento, autorização, concorrência e recuperação. **Esta seção apenas documenta a direção e não afirma implantação ou teste realizado.**
 
 
+> **Desde 28/12/2026** o banco é um só para todo o MultiCNC, em `banco.ini`, com tela em **Projetos, Banco de dados do MultiCNC**. Veja `docs/BANCO_DE_DADOS.md`. `config/postgres.ini`, citado abaixo, só vale enquanto `banco.ini` não existir.
+
 ## PostgreSQL: inicialização opcional e múltiplos projetos (base inicial — 30/10/2026)
 
 A estrutura `sql/migrations/` contém **seis scripts numerados**: organizações, projetos, tarefas, dependências, recursos e atribuições. Em cada abertura do desktop, a unidade `src/io/multiproject_pg_bootstrap.pas` procura a configuração `config/postgres.ini` **junto ao executável** (ou no caminho indicado em `MULTIPROJECT_DB_CONFIG`). Se `enabled=true`, abre PostgreSQL e executa apenas migrações ainda não registradas em `multiproject.schema_migrations`. Cada migração tem uma transação e bloqueio de concorrência; uma falha reverte a migração e mostra aviso, sem excluir o projeto JSON local.

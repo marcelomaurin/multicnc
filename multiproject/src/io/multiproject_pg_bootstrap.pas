@@ -1,6 +1,6 @@
 unit multiproject_pg_bootstrap;
 
-{ PostgreSQL bootstrap. Opt-in: config/postgres.ini or MULTIPROJECT_DB_CONFIG.
+{ PostgreSQL bootstrap. Opt-in: a configuracao unica do MultiCNC (PJPGConfigFile).
   Runs only numbered single-statement SQL migrations, each in its own
   transaction. No project content is imported or overwritten here. }
 
@@ -16,7 +16,7 @@ function PJBootstrapPostgres(out AStatus: string): Boolean;
 implementation
 
 uses
-  Classes, IniFiles, SQLDB, PQConnection;
+  Classes, IniFiles, SQLDB, PQConnection, multisuite_database, multiproject_pg_store;
 
 function SQLIdentifier(const S: string): string;
 var I: Integer;
@@ -84,10 +84,7 @@ var
 begin
   Result := False;
   AStatus := 'Banco desabilitado: projetos locais continuam disponíveis';
-  ConfigPath := Trim(GetEnvironmentVariable('MULTIPROJECT_DB_CONFIG'));
-  if ConfigPath = '' then
-    ConfigPath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
-      'config' + DirectorySeparator + 'postgres.ini';
+  ConfigPath := PJPGConfigFile;
   if not FileExists(ConfigPath) then Exit;
 
   Cfg := TIniFile.Create(ConfigPath);
@@ -108,7 +105,7 @@ begin
   end;
   if (Host = '') or (DatabaseName = '') or (Username = '') or
      (Port < 1) or (Port > 65535) then
-    raise Exception.Create('Confira host, database, user e port no postgres.ini');
+    raise Exception.Create('Confira o servidor, a porta, o banco e o usuário em Projetos, Banco de dados do MultiCNC');
   if not ((SSLMode = 'disable') or (SSLMode = 'allow') or
      (SSLMode = 'prefer') or (SSLMode = 'require') or
      (SSLMode = 'verify-ca') or (SSLMode = 'verify-full')) then
@@ -125,7 +122,7 @@ begin
     Conn.HostName := Host;
     Conn.DatabaseName := DatabaseName;
     Conn.UserName := Username;
-    Conn.Password := GetEnvironmentVariable(PasswordEnv);
+    Conn.Password := SuiteDatabasePassword(PasswordEnv);
     Conn.LoginPrompt := False;
     Conn.CharSet := 'UTF8';
     Conn.Params.Values['port'] := IntToStr(Port);

@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -406,6 +406,7 @@ type
     procedure ReviewApproved(Sender: TObject);
     procedure ApproverClick(Sender: TObject);
     procedure PeopleClick(Sender: TObject);
+    procedure DatabaseClick(Sender: TObject);
     function DatabaseId: string;
     function AgentTool(T: TPJTask; out ATool: TSuiteToolInfo): Boolean;
     function AgentProgram(T: TPJTask): string;
@@ -802,6 +803,7 @@ begin
   Add(Sub, '&Excluir da nuvem...', @DeleteDBClick);
   Add(Projects, '-');
   Add(Projects, 'Configurar IA...', @ConfigureAIClick);
+  Add(Projects, 'Banco de dados do MultiCNC...', @DatabaseClick);
   Add(Projects, 'Entrar para aprovar...', @ApproverClick);
   { so no computador do administrador }
   if PJAdminAddress(Address) then Add(Projects, 'Pessoas que aprovam...', @PeopleClick);
@@ -2494,7 +2496,7 @@ begin
   Result := False;
   if not PJPGEnabled then
   begin
-    SetStatus(PJT('PostgreSQL desabilitado; use o arquivo .mproj local.'), 2);
+    SetStatus(PJT('O banco está desligado. Ligue em Projetos, Banco de dados do MultiCNC.'), 2);
     Exit;
   end;
   try
@@ -2533,7 +2535,7 @@ var
 begin
   if not PJPGEnabled then
   begin
-    SetStatus(PJT('PostgreSQL desabilitado. Arquivos locais continuam disponíveis.'), 2);
+    SetStatus(PJT('O banco está desligado. Ligue em Projetos, Banco de dados do MultiCNC.'), 2);
     Exit;
   end;
   try
@@ -2577,7 +2579,7 @@ var
 begin
   if not PJPGEnabled then
   begin
-    SetStatus(PJT('PostgreSQL desabilitado.'), 2);
+    SetStatus(PJT('O banco está desligado. Ligue em Projetos, Banco de dados do MultiCNC.'), 2);
     Exit;
   end;
   try
@@ -4261,6 +4263,19 @@ end;
 procedure TMultiProjectForm.PeopleClick(Sender: TObject);
 begin
   PJShowPeople(Self);
+end;
+
+procedure TMultiProjectForm.DatabaseClick(Sender: TObject);
+var S: string;
+begin
+  if not PJShowDatabase(Self) then Exit;
+  if not PJPGEnabled then begin SetStatus(PJT('Banco desligado. Os projetos continuam em arquivos.'), 1); Exit; end;
+  try
+    PJBootstrapPostgres(S); SetStatus(PJT('Banco de dados ligado.'), 1);
+  except
+    { a mensagem do banco pode trazer endereco e usuario }
+    on E: Exception do SetStatus(PJT('Configuração salva, mas não consegui entrar no banco. Use Testar a conexão para saber o motivo.'), 3);
+  end;
 end;
 
 function TMultiProjectForm.DatabaseId: string;

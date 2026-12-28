@@ -19,6 +19,9 @@ type
   end;
   TPJStoredProjects = array of TPJStoredProject;
 
+{ a configuracao unica do MultiCNC; sem ela, a antiga config/postgres.ini ao lado do programa.
+  MULTIPROJECT_DB_CONFIG troca o arquivo so para o MultiProject }
+function PJPGConfigFile: string;
 function PJPGEnabled: Boolean;
 procedure PJPGList(out AProjects: TPJStoredProjects);
 procedure PJPGCreate(const AName, ADocument: string;
@@ -32,25 +35,28 @@ procedure PJPGDelete(const AId: string; AExpectedRevision: Int64);
 implementation
 
 uses
-  Classes, IniFiles, SQLDB, PQConnection;
+  Classes, IniFiles, SQLDB, PQConnection, multisuite_database;
 
 const
   DEFAULT_ORG = '00000000-0000-4000-8000-000000000001';
 
-function ConfigName: string;
+function PJPGConfigFile: string;
+var Old: string;
 begin
   Result := Trim(GetEnvironmentVariable('MULTIPROJECT_DB_CONFIG'));
-  if Result = '' then
-    Result := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
-      'config' + DirectorySeparator + 'postgres.ini';
+  if Result <> '' then Exit;
+  Result := SuiteDatabaseFile;
+  if FileExists(Result) then Exit;
+  Old := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'config' + DirectorySeparator + 'postgres.ini';
+  if FileExists(Old) then Result := Old;
 end;
 
 function PJPGEnabled: Boolean;
 var Ini: TIniFile;
 begin
   Result := False;
-  if not FileExists(ConfigName) then Exit;
-  Ini := TIniFile.Create(ConfigName);
+  if not FileExists(PJPGConfigFile) then Exit;
+  Ini := TIniFile.Create(PJPGConfigFile);
   try
     Result := Ini.ReadBool('postgres', 'enabled', False);
   finally
@@ -79,8 +85,8 @@ var
 begin
   C := nil; Tx := nil;
   if not PJPGEnabled then
-    raise Exception.Create('PostgreSQL opcional desabilitado. Copie config/postgres.example.ini para config/postgres.ini e habilite enabled=true.');
-  Ini := TIniFile.Create(ConfigName);
+    raise Exception.Create('O banco está desligado. Ligue em Projetos, Banco de dados do MultiCNC.');
+  Ini := TIniFile.Create(PJPGConfigFile);
   try
     Host := Trim(Ini.ReadString('postgres', 'host', '127.0.0.1'));
     DBName := Trim(Ini.ReadString('postgres', 'database', ''));
@@ -106,7 +112,7 @@ begin
     C.HostName := Host;
     C.DatabaseName := DBName;
     C.UserName := Username;
-    C.Password := GetEnvironmentVariable(PassVar);
+    C.Password := SuiteDatabasePassword(PassVar);
     C.CharSet := 'UTF8';
     C.LoginPrompt := False;
     C.Params.Values['port'] := IntToStr(Port);

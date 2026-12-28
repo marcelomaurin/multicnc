@@ -11,7 +11,7 @@ uses
   Interfaces, Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, LCLIntf, StdCtrls, Clipbrd, Process, fpjson, jsonparser,
   aiapprovallog, aichatview, aidocview, aidocversions, aisha256, aipasswordkey, multisuite_controls, multisuite_paths, multisuite_i18n,
   multiproject_lang, multiproject_dpi, multiproject_types, multiproject_document, multiproject_json, multiproject_projectdoc, multiproject_approval, multiproject_refs, aireferencelog,
-  multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_approvalsync, multiproject_peopledlg, multiproject_main, multiproject_chat, multiproject_agent_sample;
+  multiproject_approvalserver, multiproject_pg_link, multiproject_approverdlg, multiproject_approvalsync, multiproject_peopledlg, multiproject_databasedlg, multisuite_database, multiproject_pg_store, IniFiles, multiproject_main, multiproject_chat, multiproject_agent_sample;
 
 const
   PW = 'uma frase bem comprida';
@@ -253,6 +253,42 @@ begin
   F.RefreshAll; F.Chat.Rebuild; Pump;
 end;
 
+var
+  TestAnswer, TestGot: string;
+  TestTables: Boolean;
+
+function FakeTest(const D: TSuiteDatabase; const APassword: string; out Tables: Boolean): string;
+begin
+  TestGot := D.Host + ':' + IntToStr(D.Port) + '/' + D.Name + ' ' + D.User + ' ' + D.SSLMode + ' ' + APassword; Tables := TestTables; Result := TestAnswer;
+end;
+
+{ a configuracao unica: arquivo, senha fora dele e a janela }
+procedure Database_;
+var D: TSuiteDatabase; B: TPJDatabaseForm; L: TStringList; I: TIniFile; A: TPJServerAddress; Tables: Boolean; S: string;
+begin
+  D := LoadSuiteDatabase; Check(not D.Enabled and not FileExists(SuiteDatabaseFile) and not PJPGEnabled, 'sem arquivo, banco desligado');
+  B := TPJDatabaseForm.CreateFor(F); B.OnTest := @FakeTest; B.Show; Pump; Fits(B, 'banco vazio');
+  B.CUse.Checked := True; B.BSave.Click; Check((B.ModalResult = mrNone) and (Pos('Preencha', B.StatusText) = 1) and not FileExists(SuiteDatabaseFile), 'falta o usuario: ' + B.StatusText);
+  B.EHost.Text := 'servidor'; B.EPort.Text := '70000'; B.EUser.Text := 'maria'; B.BTest.Click; Check((TestGot = '') and (Pos('Preencha', B.StatusText) = 1), 'porta impossivel');
+  B.EPort.Text := '5433'; B.EPassword.Text := 'segredo-1'; B.CSecure.Checked := True; TestAnswer := ''; TestTables := False; B.BTest.Click;
+  Check((TestGot = 'servidor:5433/multicnc maria require segredo-1') and (Pos('ainda não tem as tabelas', B.StatusText) > 0), 'teste: ' + TestGot); Fits(B, 'banco sem tabelas'); Shot('40_banco');
+  TestTables := True; B.BTest.Click; Check(B.StatusText = 'A conexão funcionou.', 'teste bom');
+  { outro programa guarda a propria secao no mesmo arquivo }
+  I := TIniFile.Create(SuiteDatabaseFile); I.WriteString('admin', 'user', 'chefe'); I.Free;
+  B.BSave.Click; B.Free;
+  L := TStringList.Create; L.LoadFromFile(SuiteDatabaseFile); Check((Pos('segredo', L.Text) = 0) and (Pos('chefe', L.Text) > 0), 'senha fora do arquivo, e a outra secao fica: ' + L.Text); L.Free;
+  D := LoadSuiteDatabase; Check(D.Enabled and (D.Host = 'servidor') and (D.Port = 5433) and (D.SSLMode = 'require') and (D.PasswordVar = 'MULTICNC_DB_PASSWORD'), 'gravou');
+  Check(PJPGEnabled and PJOwnerAddress(A) and (A.Host = 'servidor') and (A.Database = 'multicnc') and (A.User = 'maria') and (A.Key = SuiteDatabasePassword(D.PasswordVar)), 'o MultiProject le o mesmo');
+  Check(PJAdminAddress(A) and (A.User = 'chefe') and (A.Host = 'servidor'), 'administrador no mesmo lugar');
+  { reabrir nao mostra a senha, e vazio mantem }
+  B := TPJDatabaseForm.CreateFor(F); B.OnTest := @FakeTest; B.Show; Pump; S := B.EPassword.Text; Check((S = '') and B.CSecure.Checked, 'reabrir nao mostra a senha');
+  B.CSecure.Checked := False; B.CUse.Checked := False; B.BSave.Click; Check((B.ModalResult = mrOk) and not PJPGEnabled and (LoadSuiteDatabase.SSLMode = 'prefer'), 'desligar mantem o endereco'); B.Free;
+  { ninguem escuta nesta porta }
+  D := LoadSuiteDatabase; D.Host := '127.0.0.1'; D.Port := 1; S := PJTestDatabase(D, 'segredo-1', Tables);
+  Check((S <> '') and (Pos('segredo', S) = 0) and (Pos('127', S) = 0), 'erro sem endereco nem senha: ' + S);
+  DeleteFile(SuiteDatabaseFile);
+end;
+
 procedure Run;
 var C: TPJChatPanel; S: TPJApprovalSync; A: TPJApproverForm; R: TAIApprovalRules; Err, T, Invite, Code: string; G: TPJPeopleForm; I: Integer; X: TPJInviteFile;
 begin
@@ -385,7 +421,7 @@ end;
 
 { os mesmos passos nos outros idiomas: nada cortado e nada em portugues }
 procedure Tour;
-var L: TSuiteLang; A: TPJApproverForm; G: TPJPeopleForm; Pt: TStringList; N, T: string;
+var L: TSuiteLang; A: TPJApproverForm; G: TPJPeopleForm; Pt: TStringList; N, T: string; B: TPJDatabaseForm;
 
   procedure Look_(const AWhere: string);
   var I: Integer; C, Left_: string;
@@ -401,6 +437,20 @@ var L: TSuiteLang; A: TPJApproverForm; G: TPJPeopleForm; Pt: TStringList; N, T: 
     for I := 0 to A.List.Count - 1 do
       if A.List.IsVisible then if L = slPtBR then Pt.Add(A.List.Item(I).Text) else if Pt.IndexOf(A.List.Item(I).Text) >= 0 then Left_ := Left_ + ' "' + A.List.Item(I).Text + '"';
     Check(Left_ = '', N + ', ' + AWhere + ' em portugues:' + Left_);
+  end;
+
+  procedure Bank(const AWhere: string);
+  var I: Integer; C, Left_: string;
+  begin
+    Fits(B, N + ', banco ' + AWhere); Left_ := '';
+    for I := 0 to B.ComponentCount - 1 do if (B.Components[I] is TControl) and not (B.Components[I] is TCustomEdit) then
+    begin
+      C := TControl(B.Components[I]).Caption;
+      { a mesma palavra nos dois idiomas }
+      if ((L = slEsES) and (C = 'Cancelar')) or ((L = slItIT) and (C = 'Porta')) then Continue;
+      if Length(C) > 4 then if L = slPtBR then Pt.Add(C) else if Pt.IndexOf(C) >= 0 then Left_ := Left_ + ' "' + C + '"';
+    end;
+    Check(Left_ = '', N + ', banco ' + AWhere + ' em portugues:' + Left_);
   end;
 
   procedure Admin(const AWhere: string);
@@ -429,6 +479,9 @@ begin
     G := TPJPeopleForm.CreateFor(F); G.OnAddress := @Owner_; G.Timer.Interval := 600000; G.SetBounds(0, 0, PJPx(560), PJPx(520)); G.Show;
     G.Load; Pump; Admin('com senha'); G.List.PressButton(0, 1); Admin('retirar'); G.List.PressButton(0, 1); G.List.PressButton(0, 0); Admin('refazer'); G.List.PressButton(0, 1);
     Asked := True; G.Load; Admin('pedido'); if Ord(L) mod 3 = 1 then Shot('31_' + N); Asked := False; T := PEmail; PEmail := ''; G.Load; Admin('vazio'); PEmail := T; G.Free; Pump;
+    { o banco, na largura minima }
+    B := TPJDatabaseForm.CreateFor(F); B.OnTest := @FakeTest; B.Width := PJPx(480); B.Show; Pump; Bank('aberto'); B.EUser.Text := ''; B.BTest.Click; Bank('falta');
+    B.EUser.Text := 'maria'; TestAnswer := ''; TestTables := False; B.BTest.Click; Bank('sem tabelas'); if Ord(L) mod 3 = 1 then Shot('41_' + N); B.Free; Pump;
   end;
   SuiteSetLang(slPtBR, False); Pt.Free;
 end;
@@ -438,12 +491,12 @@ begin
   Dir := IncludeTrailingPathDelimiter(GetTempDir) + 'mp_aprui_' + IntToStr(GetProcessID) + DirectorySeparator; ForceDirectories(Dir);
   { nunca a configuracao de verdade }
   if GetEnvironmentVariable('MULTISUITE_CONFIG_DIR') = '' then begin Writeln('falta MULTISUITE_CONFIG_DIR'); Halt(2); end;
-  DeleteFile(SuiteConfigDir + 'aprovacao.mpconvite');
+  DeleteFile(SuiteConfigDir + 'aprovacao.mpconvite'); DeleteFile(SuiteDatabaseFile);
   for I := 1 to ParamCount - 1 do if ParamStr(I) = '--shot' then Prefix := ParamStr(I + 1);
   InitCriticalSection(Lock); PJMakeLink := @NewFake; H := THost.Create;
   RequireDerivedFormResource := False; Application.Initialize; Application.OnException := @H.OnException;
   Application.CreateForm(TMultiProjectForm, F); F.SetBounds(0, 0, 1360, 860); F.Show; Pump;
-  try Run; Tour; finally F.Doc.Modified := False; end;
+  try Database_; Run; Tour; finally F.Doc.Modified := False; end;
   F.Free;
   if Failed = 0 then Writeln(Format('PASS: %d checks (convite, entrada, leitura, resposta e conversa)', [Passed])) else begin Writeln(Format('FAIL: %d de %d checks', [Failed, Passed + Failed])); Halt(1); end;
 end.
