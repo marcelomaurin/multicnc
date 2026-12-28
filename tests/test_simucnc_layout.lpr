@@ -2,9 +2,19 @@ program test_simucnc_layout;
 {$mode objfpc}{$H+}
 uses Interfaces, Forms, SysUtils, Controls, ComCtrls, ExtCtrls,
   simuform, simucnc_halot_form, multisuite_i18n, multisuite_controls;
-var F:TMainForm; Pages:TPageControl; MachineScroll:TScrollBox;
+type
+  TTestErrors = class
+    procedure OnException(Sender:TObject; E:Exception);
+  end;
+var Errors:TTestErrors;
+    F:TMainForm; Pages:TPageControl; MachineScroll:TScrollBox;
     SimulationPanel, TrafficPanel, Toolbar:TPanel; Header:TSuiteHeader;
     View:TControl; L:TSuiteLang; I:Integer; Resin:THalotSimForm;
+procedure TTestErrors.OnException(Sender:TObject; E:Exception);
+begin
+  Writeln(StdErr,'FAIL test_simucnc_layout: ',E.ClassName,': ',E.Message);
+  Halt(1);
+end;
 procedure Check(Condition:Boolean; const Msg:string);
 begin
   if not Condition then raise Exception.Create(Msg);
@@ -19,8 +29,8 @@ begin
           (C.Top+C.Height<=Toolbar.ClientHeight),'Toolbar control outside bounds: '+C.Caption);
   end;
 end;
+procedure Run;
 begin
-  Application.Initialize;
   F:=TMainForm.Create(nil);
   try
     F.Show; Application.ProcessMessages;
@@ -72,5 +82,20 @@ begin
     Writeln('PASS: compact/wide layouts, three reachable panes, 11 languages, toolbar bounds, HALOT window');
   finally
     F.Free;
+  end;
+end;
+
+begin
+  RequireDerivedFormResource:=False;
+  Errors:=TTestErrors.Create;
+  Application.OnException:=@Errors.OnException;
+  try
+    try
+      Application.Initialize;
+      Run;
+    except on E:Exception do Errors.OnException(nil,E); end;
+  finally
+    Application.OnException:=nil;
+    Errors.Free;
   end;
 end.
