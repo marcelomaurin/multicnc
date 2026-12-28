@@ -18,7 +18,7 @@ uses
   mnote_static_completion_provider, mnote_document_completion_provider,
   mnote_snippet_completion_provider, mnote_project_symbol_index,
   mnote_database_completion_provider, mnote_pascal_symbol_parser,
-  mnote_token_parser, mnote_multiarm_completion_provider;
+  mnote_multicad_script, mnote_token_parser, mnote_multiarm_completion_provider;
 
 type
   TFuncPosition = record
@@ -286,6 +286,7 @@ procedure TItem.ConfigureCompletionProviders;
 var
   Profile: TMNoteLanguageProfile;
   Provider: IMNoteCompletionProvider;
+  CADValues: TStringList;
 begin
   FreeAndNil(FCompletionAggregator);
   FCompletionAggregator := TMNoteCompletionAggregator.Create;
@@ -300,6 +301,17 @@ begin
   Provider := TMNoteStaticCompletionProvider.Create(Profile.ID, 'linguagem',
     FPalavrasReservadas);
   FCompletionAggregator.AddProvider(Provider);
+  if SameText(Profile.ID, 'multicad') then
+  begin
+    CADValues := TStringList.Create;
+    try
+      MultiCADCompletion(CADValues);
+      Provider := TMNoteStaticCompletionProvider.Create(Profile.ID, 'MultiCAD Script', CADValues);
+      FCompletionAggregator.AddProvider(Provider);
+    finally
+      CADValues.Free;
+    end;
+  end;
   Provider := TMNoteSnippetCompletionProvider.Create;
   FCompletionAggregator.AddProvider(Provider);
   Provider := TMNoteDocumentCompletionProvider.Create;
@@ -1101,7 +1113,19 @@ var
   Output: string;
   filenamerun: string;
   PyMainModule: PPyObject;
+  CADReport: string;
 begin
+  if SameText(FileExt, '.mcscript') then
+  begin
+    FError := not MultiCADRun(IncludeTrailingPathDelimiter(DirName)+FileName,
+      CADReport, FFileError, FLinhaError, FColumError);
+    if FResultado <> nil then
+    begin
+      FResultado.Lines.Text := CADReport;
+      if FError then FResultado.Lines.Add(FFileError);
+    end;
+    Exit;
+  end;
   case FItemType of
     ti_PY:
       begin
