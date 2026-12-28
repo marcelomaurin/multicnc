@@ -153,7 +153,7 @@ begin
 end;
 
 procedure TGCodeTrace.Add(X1, Y1, Z1, X2, Y2, Z2: Double; ARapid: Boolean; ASourceLine: Integer);
-var I, Block: Int64;
+var K: Integer; I, Block: Int64;
 begin
   { a aproximacao inicial (rapido) e movimentos so em Z nao contam na area }
   if (Abs(X2 - X1) >= 1e-10) or (Abs(Y2 - Y1) >= 1e-10) then begin
@@ -164,8 +164,8 @@ begin
   if FCount >= MAX_TRACE_SEGMENTS then begin
     { escolha irregular: pegar sempre o par eliminaria todos os cortes de um
       programa que alterna corte e deslocamento }
-    for I := 0 to MAX_TRACE_SEGMENTS div 2 - 1 do
-      FSegments[I] := FSegments[I * 2 + ((I * 40503) shr 7) and 1];
+    for K := 0 to MAX_TRACE_SEGMENTS div 2 - 1 do
+      FSegments[K] := FSegments[K * 2 + ((K * 40503) shr 7) and 1];
     FCount := MAX_TRACE_SEGMENTS div 2;
     FStride := FStride * 2;
     FTruncated := True;

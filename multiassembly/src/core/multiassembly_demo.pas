@@ -89,6 +89,7 @@ begin
   Wire('PSU', '24V', 'DRVZ', 'VMOT', '24V');
   Wire('ESTOP', 'NC', 'CTRL', 'ESTOP', 'Seguranca');
 
+  R := Default(TMechanicalRelation);
   R.PitchMM := 0; R.Ratio := 1; R.Distance := 0;
   R.Axis.X := 0; R.Axis.Y := 0; R.Axis.Z := 0;
   R.A := 'MX'; R.B := 'FRAME'; R.Kind := mrAxis;

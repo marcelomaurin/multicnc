@@ -37,7 +37,7 @@ begin
     Check(FindPrinter(B,'Creality Ender-3 V2 Neo')>=0,'dedicated native Neo preset');
     Check(PRINTER_PROFILE_COUNT=40,'40 controller models');
     Check(C[FindMachine('UltiMaker','S7')].Extruder=ekBowden,'UltiMaker uses Bowden');
-    Check(C[FindMachine('UltiMaker','S7')].FilamentDia=2.85,'UltiMaker preserves 2.85 mm filament');
+    Check(Abs(C[FindMachine('UltiMaker','S7')].FilamentDia-2.85)<1e-6,'UltiMaker preserves 2.85 mm filament');
     Check(C[FindMachine('Flashforge','Adventurer 5M')].MaxSpeed=0,'travel speed is not a print-speed claim');
     Check(C[FindMachine('Flashforge','Adventurer 5M')].MaxTravelSpeed=600,'travel speed retained separately');
     Check(FindMachine('Creality','Ender-3 V2 Unknown')=-1,'unknown legacy variant not mapped to base model');
