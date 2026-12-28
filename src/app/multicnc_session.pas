@@ -35,7 +35,7 @@ type
     FBounds: TGCodeBounds;
     FLaserSettings: TLaserSettings;
     FMachineKind: TMachineType;
-    FFramingActive: Boolean;
+    FFramingActive, FFramingCompleted: Boolean;
     FFinishing: Boolean;     { aguarda confirmacao dos comandos de desligamento }
     { parada M0: 0 nenhuma, 1 esperando a maquina terminar, 2 esperando o operador }
     FHold, FHoldSerial: Integer;
@@ -98,6 +98,8 @@ type
     function GetFirmwareDescription:string;
     function Fail(const Reason: string): Boolean;
     procedure RequestPositionAfterMotion;
+    function CheckTravelBounds(const B: TGCodeBounds; out Reason: string): Boolean;
+    procedure ResetFraming;
   public
     constructor Create;
     destructor Destroy; override;
@@ -177,6 +179,7 @@ type
     property EnvelopeY: Double read FEnvelopeY;
     property EnvelopeZ: Double read FEnvelopeZ;
     property FramingActive: Boolean read FFramingActive;
+    property FramingCompleted: Boolean read FFramingCompleted;
     property MachineType: TMachineType read FMachineKind;
     property HomePosition: TMachinePosition read GetHomePosition;
     property HomePositionSet: Boolean read GetHomePositionSet;
@@ -409,6 +412,7 @@ end;
 
 procedure TSimulationSession.ReleaseConnection;
 begin
+  ResetFraming;
   FRequestedFeed:=-1;FRequestedFan:=-1;FUnitScale:=1;
   FJoystickMotion:=False;
   FJoystickFault:=False;
@@ -644,7 +648,7 @@ begin
     TGCodeAnalyzer.Analyze(Commands, FBounds);
     FFileName := FileName;
     FIndex := 0;
-    FFramingActive := False;
+    ResetFraming;
     if Connected then FState := ssIdle else FState := ssDisconnected;
   finally
     Source.Free;
@@ -676,8 +680,31 @@ begin
   finally Lines.Free; end;
 end;
 
+procedure TSimulationSession.ResetFraming;
+begin
+  if FFramingActive then begin FLines.Assign(FLoadedLines); FIndex:=0; end;
+  FFramingActive:=False; FFramingCompleted:=False;
+end;
+
+function TSimulationSession.CheckTravelBounds(const B: TGCodeBounds; out Reason: string): Boolean;
+  function AxisOK(const A: string; Lo,Hi,Travel:Double; SignedZ:Boolean):Boolean;
+  begin
+    Result:=True;
+    if Travel<=0 then Exit;
+    Result:=(Hi-Lo<=Travel+0.001) and (Hi<=Travel+0.001) and
+      ((SignedZ and (Lo>=-Travel-0.001)) or ((not SignedZ) and (Lo>=-0.001)));
+    if not Result then Reason:=Format('Trajetoria fora do curso de trabalho do eixo %s (%.3f..%.3f; curso %.3f mm)',[A,Lo,Hi,Travel],InvariantFS);
+  end;
+begin
+  Reason:='';
+  Result:=not B.HasMotion or
+    (AxisOK('X',B.MinX,B.MaxX,FEnvelopeX,False) and
+     AxisOK('Y',B.MinY,B.MaxY,FEnvelopeY,False) and
+     AxisOK('Z',B.MinZ,B.MaxZ,FEnvelopeZ,FMachineKind=mtRouter));
+end;
+
 function TSimulationSession.RunFraming(const AFramingLines: TStrings): Boolean;
-var Reason: string;
+var Reason: string; B:TGCodeBounds;
 begin
   if FJoystickMotion then Exit(Fail('Solte o joystick e aguarde o movimento terminar'));
   if FRequireGrblReply and not ControllerReady then
@@ -687,11 +714,14 @@ begin
   if (FProtocolKind=pkGRBL) and not CheckProgramCompatibility(AFramingLines,'GRBL',Reason) then
     Exit(Fail(Reason));
   if FState in [ssRunning, ssPaused] then Exit(Fail('Machine is busy with another program'));
-  if FMachine.GetState in [msAlarm, msError] then
-    Exit(Fail('Machine in alarm: unlock or home before starting'));
+  if FMachine.GetState<>msIdle then
+    Exit(Fail('Aguarde a controladora ficar ociosa antes do contorno'));
   if FMachine.PendingLines > 0 then
     Exit(Fail('Aguarde a controladora concluir os comandos pendentes'));
+  TGCodeAnalyzer.Analyze(AFramingLines,B);
+  if not CheckTravelBounds(B,Reason) then Exit(Fail(Reason));
 
+  FFramingCompleted := False;
   FFramingActive := True;
   FMachine.ResetControllerError;
   FFinishing := False;
@@ -712,6 +742,7 @@ begin
   Reason:='';Result:=True;
   if FProtocolKind=pkGRBL then Result:=CheckProgramCompatibility(FOriginalLines,'GRBL',Reason)
   else Result:=CheckProgramCompatibility(FOriginalLines,'Marlin',Reason);
+  if Result then Result:=CheckTravelBounds(FBounds,Reason);
   if Result and (FMachineKind=mtPrinter3D) and (FProtocolKind=pkMarlin) then begin
     Result:=AuditPrintProgram(FOriginalLines,FMaxPrintHotend,FMaxPrintBed,Reason);
     if Result and FBounds.HasMotion and
@@ -724,7 +755,7 @@ begin
 end;
 
 function TSimulationSession.Start: Boolean;
-var Transformed: TStringList; I: Integer; Reason, StopText: string; Flip: Boolean;
+var Transformed: TStringList; I: Integer; Reason, StopText: string; Flip: Boolean; ActualBounds:TGCodeBounds;
 begin
   if FJoystickMotion then Exit(Fail('Solte o joystick e aguarde o movimento terminar'));
   if not Connected then Exit(Fail('Machine disconnected'));
@@ -754,7 +785,7 @@ begin
       if IsProgramStop(FLoadedLines[I], StopText, Flip) and Flip then
         Exit(Fail('Programa de duas faces: use 1 passada na aba Laser. As passadas ja estao no arquivo do LaserPCB.'));
 
-  FFramingActive := False;
+  ResetFraming;
   FFinishing := False;
   FHold := 0; FToolCode := ''; FToolS := '';
   FMachine.ResetControllerError;
@@ -762,6 +793,8 @@ begin
   begin
     Transformed := TransformGCodeForLaser(FLoadedLines, FLaserSettings);
     try
+      TGCodeAnalyzer.Analyze(Transformed,ActualBounds);
+      if not CheckTravelBounds(ActualBounds,Reason) then Exit(Fail(Reason));
       FLines.Assign(Transformed);
     finally
       Transformed.Free;
@@ -788,7 +821,7 @@ procedure TSimulationSession.AbortFault(const Reason:string);
 var Stopped:Boolean;
 begin
   FState:=ssError; FLastError:=Reason; FHold:=0; FJoystickMotion:=False;
-  FFinishing:=False;
+  FFinishing:=False; ResetFraming;
   if Assigned(FMachine) then begin
     FMachine.ClearQueue;
     Stopped:=Connected and FMachine.Stop;
@@ -904,10 +937,22 @@ begin
   begin
     if FFramingActive then
     begin
+      { A recepcao de G1 nao garante que o movimento terminou.
+        A barreira aguarda o planner; M5 desliga a ferramenta. }
+      if not FFinishing then begin
+        FFinishing:=True;
+        if FProtocolKind=pkGRBL then FinishCommands:='M5'+LineEnding+'G4 P0'
+        else FinishCommands:='M5'+LineEnding+'M400';
+        if not FMachine.SendGCode(FinishCommands) then begin
+          AbortFault('Falha na barreira do contorno: '+FMachine.LastError); Exit;
+        end;
+        CheckFirmwareFaults;
+        if (FState<>ssRunning) or (FMachine.PendingLines>0) then Exit;
+      end;
       FLines.Assign(FLoadedLines);
       FIndex := 0;
-      FFramingActive := False;
-      FState := ssIdle;
+      FFramingActive := False; FFramingCompleted:=True;
+      FFinishing:=False; FState := ssIdle;
       if Assigned(FOnLog) then FOnLog('Contorno (framing) concluido.');
     end
     else
@@ -950,7 +995,7 @@ begin
       FLastError := TChatGPTSerialTransport(FTransportObject).LastError;
       if FLastError <> '' then Diag(FLastError);
     end;
-    FMachine.ClearQueue;
+    FMachine.ClearQueue; ResetFraming;
     if FLastError = '' then FLastError := 'Conexao perdida; verifique a maquina antes de reiniciar';
     FState := ssError; Exit;
   end;
@@ -1007,7 +1052,7 @@ begin
   if not (FState in [ssRunning, ssPaused]) then Exit;
   if not Connected then
   begin
-    FState := ssError;
+    FState := ssError; ResetFraming;
     FLastError := 'Connection lost while program was running';
     Exit;
   end;
@@ -1068,12 +1113,7 @@ begin
   FJoystickMotion:=False;
   FHold := 0;
   Result := FMachine.Stop;
-  if FFramingActive then
-  begin
-    FLines.Assign(FLoadedLines);
-    FIndex := 0;
-    FFramingActive := False;
-  end;
+  ResetFraming;
   { GRBL is waiting for its reset banner. Do not enqueue commands that
     would be refused. Stop means request sent, not verified hardware state. }
   if Result then begin

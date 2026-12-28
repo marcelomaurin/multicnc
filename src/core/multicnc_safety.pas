@@ -122,7 +122,7 @@ class function TSafetyValidator.CheckMoveTo(AState: TMachineState;
 
 begin
   Reason := '';
-  if AState in [msDisconnected, msConnecting, msAlarm, msError] then
+  if AState<>msIdle then
   begin
     Reason := 'Machine state does not allow motion';
     Exit(False);

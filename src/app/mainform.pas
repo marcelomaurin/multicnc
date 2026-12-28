@@ -8,7 +8,7 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   Dialogs, Graphics, Spin, Math, StrUtils, LazUTF8, LCLType, multisuite_numfmt,
   multicnc_types, multicnc_session, multicnc_simulator, multicnc_gcode_analyzer, multicnc_laser_config,
   multicnc_printer_profiles, multicnc_router_profiles, multicnc_laser_profiles, multicnc_equipment, ailistserialdevices, multisuite_icons,
-  multisuite_controls, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
+  multisuite_controls, multisuite_i18n, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
   multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration,
   multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net, multicnc_resin_export, multisuite_taskresult;
 
@@ -77,6 +77,7 @@ type
     ActionsBar, DroPanel: TPanel;
     TabImages: TImageList;
     LastState: TSessionState;
+    FStartAfterFraming, FFrameConfirmed: Boolean;
     Progress: TProgressBar;
     Timer: TTimer;
     Status: TStatusBar;
@@ -183,6 +184,7 @@ type
     procedure OpenClick(Sender: TObject);
     procedure CommandClick(Sender: TObject);
     procedure FramingClick(Sender: TObject);
+    function BeginFraming: Boolean;
     procedure OutlineClick(Sender: TObject);
     procedure ShowProgram(FirstLine: Integer);
     procedure ProgramRangeNote;
@@ -3798,8 +3800,14 @@ begin
 end;
 
 procedure TMainForm.FramingClick(Sender: TObject);
+begin
+  BeginFraming;
+end;
+
+function TMainForm.BeginFraming: Boolean;
 var FramingGCode: TStringList; PowerS: Integer; FrameBounds: TGCodeBounds;
 begin
+  Result:=False;
   if not Session.Connected then
   begin
     Log('Connect the equipment before framing.');
@@ -3828,7 +3836,7 @@ begin
   end;
   SyncLaserSettingsFromUI;
   if Session.LaserSettings.FramingLaser then
-    PowerS := LaserCalcPowerS(Session.LaserSettings, Session.LaserSettings.FramingPower)
+    PowerS := LaserCalcPowerS(Session.LaserSettings, Min(Session.LaserSettings.FramingPower, Session.LaserSettings.MaxPower))
   else
     PowerS := 0;
 
@@ -3840,7 +3848,8 @@ begin
        Session.LaserSettings.FramingFeed,
        IfThen(Session.LaserSettings.FramingLaser, Format('ON in test mode (%.0f%% = S%d)', [Session.LaserSettings.FramingPower, PowerS]), 'OFF')],
       InvariantFS));
-    if not Session.RunFraming(FramingGCode) then
+    Result:=Session.RunFraming(FramingGCode);
+    if not Result then
       Log('Failed to start framing: ' + Session.LastError);
   finally
     FramingGCode.Free;
@@ -3924,17 +3933,11 @@ begin
     SyncLaserSettingsFromUI;
 
     { Execute framing before start in laser mode if enabled }
-    if (MachineType.ItemIndex = 1) and Session.LaserSettings.FrameBeforeStart and Session.Bounds.HasMotion then
+    if (MachineType.ItemIndex = 1) and Session.LaserSettings.FrameBeforeStart and not FFrameConfirmed then
     begin
-      FramingClick(Sender);
-      if MessageDlg('Positioning Confirmation',
-        'Framing path has been executed.' + LineEnding + LineEnding +
-        'Is the workpiece positioned correctly on the bed to start the job?',
-        mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
-      begin
-        Log('Job start aborted by operator after framing.');
-        Exit;
-      end;
+      if FStartAfterFraming then Exit;
+      FStartAfterFraming:=BeginFraming;
+      Exit; { Tick aguarda a barreira antes de perguntar; nunca inicia aqui. }
     end;
 
     OK := Session.Start;
@@ -3946,7 +3949,7 @@ begin
     if Session.WaitingOperator then begin AskOperator; UpdateControls; Exit; end;
     OK := Session.Resume;
   end
-  else if Sender = BtnStop then OK := Session.Stop
+  else if Sender = BtnStop then begin FStartAfterFraming:=False; OK := Session.Stop; end
   else if Sender = BtnHome then OK := Session.Home(FeedRate.Value)
   else if Sender = BtnSetHome then begin
     OK := Session.SetHome(PosHome);
@@ -4023,6 +4026,19 @@ begin
     LastState := Session.State;
   end;
   UpdateControls;
+  if FStartAfterFraming and not Session.FramingActive then begin
+    FStartAfterFraming:=False;
+    if Session.FramingCompleted and (Session.State=ssIdle) and Session.Connected then begin
+      if MessageDlg(SuiteTr('Confirmacao do posicionamento'),
+        SuiteTr('Contorno concluido pela controladora. A peca esta posicionada corretamente para iniciar?'),
+        mtConfirmation,[mbYes,mbNo],0,mbNo)=mrYes then begin
+        if Session.FramingCompleted and (Session.State=ssIdle) and Session.Connected then begin
+          FFrameConfirmed:=True;
+          try CommandClick(BtnStart); finally FFrameConfirmed:=False; end;
+        end else Log('Inicio cancelado: estado da controladora alterado.');
+      end else Log('Inicio cancelado pelo operador apos o contorno.');
+    end else Log('Inicio cancelado: contorno nao concluido.');
+  end;
   { por ultimo: a janela segura este Tick, mas o temporizador continua }
   if Session.WaitingOperator and (Session.HoldSerial <> AskedHold) then
   begin

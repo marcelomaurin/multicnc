@@ -156,6 +156,7 @@ var
   Txt: string;
   Flip2: Boolean;
   L: TLaserSettings;
+  Frame:TStringList;
   N: Integer;
 begin
   { reconhecimento }
@@ -240,6 +241,33 @@ begin
   Check(S.Start,'router ativo para testar falha');
   T.OnData('error:22'#10); S.Tick;
   Check((S.State=ssError) and (Pos(#24,T.Realtime)>0),'erro solicita parada imediata');
+  { acks dos movimentos nao concluem contorno sem a barreira }
+  Prepare(mtLaser,['G0 X1','G1 X10 F100']);
+  Frame:=TStringList.Create;
+  try
+    Frame.Add('G0 X1'); Frame.Add('G1 X10 F100');
+    S.SetWorkEnvelope(20,20,0);
+    Check(S.RunFraming(Frame) and S.FramingActive and not S.FramingCompleted,'inicia contorno');
+    T.Ack(2); S.Tick;
+    Check(S.FramingActive and not S.FramingCompleted and (Sent('G4 P0')>=0),'espera barreira do planner');
+    Check(not S.Start,'bloqueia trabalho enquanto contorno ativo');
+    T.Ack(2); S.Tick;
+    Check(S.FramingCompleted and (S.State=ssIdle) and (S.Count=2),'barreira confirmada restaura programa');
+    Check(S.RunFraming(Frame),'contorno seguinte');
+    T.OnData('error:22'#10); S.Tick;
+    Check(not S.FramingCompleted and not S.FramingActive and (S.State=ssError),'falha invalida o contorno');
+    Prepare(mtLaser,['G0 X1','G1 X30 F100']);
+    S.SetWorkEnvelope(20,20,0);
+    Check(not S.Start and (T.Sent.Count=0),'programa excede curso X antes de enviar');
+    Frame.Add('G1 Y30');
+    Check(not S.RunFraming(Frame) and (T.Sent.Count=0),'contorno fora do curso Y bloqueado');
+    Prepare(mtRouter,['G0 Z8','G1 Z-8 F100']);
+    S.SetWorkEnvelope(20,20,10);
+    Check(not S.Start and (T.Sent.Count=0),'amplitude Z excede curso sem excluir corte negativo');
+    Prepare(mtRouter,['G0 Z2','G1 Z-5 F100']);
+    S.SetWorkEnvelope(20,20,10);
+    Check(S.Start,'corte router com Z negativo valido');
+  finally Frame.Free; end;
   S.Free;
   S := nil;
   Writeln('PASS: ', Checks, ' checks (M0, troca de face, pausa e falha)');
