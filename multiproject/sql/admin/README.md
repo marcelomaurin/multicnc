@@ -1,6 +1,6 @@
 # Aprovação pelo sistema: preparar o servidor
 
-Para quem cuida do PostgreSQL. É feito uma vez. Precisa do PostgreSQL 13 ou mais novo.
+Para quem cuida do PostgreSQL. No Windows, com o banco no próprio computador, siga [NO_MEU_COMPUTADOR.md](NO_MEU_COMPUTADOR.md). É feito uma vez. Precisa do PostgreSQL 13 ou mais novo.
 
 1. **Rede.** O servidor atende só a rede local ou uma VPN. **Nunca abra a porta do PostgreSQL para a internet.**
 2. **Tabelas.** Abra o MultiProject uma vez com o dono do banco em `config/postgres.ini`. Ele cria o que falta.
@@ -41,7 +41,7 @@ Para quem cuida do PostgreSQL. É feito uma vez. Precisa do PostgreSQL 13 ou mai
    ```
 
    A tela dele é **Projetos, Pessoas que aprovam**. Ela só aparece com essa parte preenchida. O `[approver]` é o acesso que vai dentro dos convites.
-7. **Windows:** o programa precisa da `libpq.dll` de 64 bits ao lado dele, em cada computador que usa o banco. Ela vem com o PostgreSQL.
+7. **Windows:** o programa precisa da `libpq.dll` de 64 bits e das outras `lib*.dll` da pasta `bin` do PostgreSQL ao lado dele, em cada computador que usa o banco.
 
 Depois de atualizar o MultiProject, repita o passo 2 e rode `acessos_direitos.sql`.
 

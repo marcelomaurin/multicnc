@@ -1,6 +1,6 @@
 # MA12: entrega (Claude, 27/12/2026; cadastro só pelo administrador em 28/12/2026)
 
-**Quem aprova já pode responder pelo próprio MultiProject.** Para usar, falta alguém preparar o PostgreSQL num servidor da rede: [instruções](../../../../sql/admin/README.md). Nenhum servidor nem usuário real foi criado.
+**Quem aprova já pode responder pelo próprio MultiProject.** Para usar, falta alguém preparar o PostgreSQL num servidor da rede: [passo a passo para o seu computador](../../../../sql/admin/NO_MEU_COMPUTADOR.md) ou [instruções gerais](../../../../sql/admin/README.md). Nenhum servidor nem usuário real foi criado.
 
 Sem o banco ligado, nada muda: o pedido continua por Word e texto, com a resposta informada por quem conduz.
 
@@ -44,6 +44,6 @@ Testes no Linux: `approvalserver` 106 com um PostgreSQL 16 de teste e 15 sem ban
 - O administrador conhece o código e poderia usá-lo antes da pessoa. Refazer o convite de quem já tinha senha fica registrado, e aparece junto da resposta.
 - O arquivo de convite leva a senha do acesso `multiproject_aprovador`. Sozinha ela não abre projeto nenhum.
 - Dispensar a aprovação com o programa fechado em seguida pode deixar o pedido aberto no banco. A resposta que vier não entra no projeto.
-- No Windows, a `libpq.dll` precisa ser posta ao lado do programa; o instalador ainda não a leva.
+- No Windows, a `libpq.dll` e as outras `lib*.dll` do PostgreSQL precisam estar ao lado do programa; o instalador ainda não as leva.
 - **Não testado:** servidor real em rede, Windows ligado ao PostgreSQL, conexão com certificado, e uma pessoa de verdade fazendo o caminho em 5 minutos.
 - Os textos nos outros idiomas foram feitos por IA e não foram revistos por falantes.
