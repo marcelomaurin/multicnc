@@ -33,6 +33,7 @@ uses
 
 type
   TMADoubleArray = array of Double;
+  TMAIntArray = array of Integer;
 
   TMAMeasurePlan = record
     Supported: Boolean;
@@ -141,6 +142,11 @@ type
     constructor Create;
     destructor Destroy; override;
     function Start(const ACfg: TMACalConfig; ANow: QWord; out AError: string): Boolean;
+    { a mesma conta com os pontos marcados pelo operador, na ordem de APose.Labels.
+      AStart = pose do programa; vazio = so mede. Nada e enviado nem movido }
+    function MeasurePoints(const APose: TMAPosePlan; const APoints: TMAImagePoints;
+      const AStart: TAIRobotJointValues; AWidth, AHeight: Integer; const ADepth: TAIDepthMap;
+      out AError: string): Boolean;
     procedure Cancel(const AReason: string);
     procedure Poll(ANow: QWord);
     function Busy: Boolean;
@@ -176,6 +182,8 @@ function BuildMeasurePlan(AModel: TAIRobotModel; AJoint: Integer): TMAMeasurePla
 function BuildPosePlan(AModel: TAIRobotModel): TMAPosePlan;
 { a correcao que faz o programa mostrar o angulo da foto: so desloca, a escala fica }
 function ShiftCorrection(const AOld: TMAServoCorrection; ADiff: Double): TMAServoCorrection;
+{ em que ordem o operador marca os pontos: da base para a garra (indices em Labels) }
+function ClickOrder(const APose: TMAPosePlan): TMAIntArray;
 { angulo na foto (graus, anti-horario); False se faltou ponto ou estao juntos demais.
   ASide: para que lado o braco aponta na foto, de 1 (direita) a -1 (esquerda) }
 function ImageAngle(const APlan: TMAMeasurePlan; const P: TMAImagePoints; AReferenceDeg: Double;
@@ -364,6 +372,16 @@ begin
   if not Result.Active then begin Result.Scale := 1; Result.Offset := 0; end;
   Result.Active := True;
   Result.Offset := Result.Offset + ADiff;
+end;
+
+function ClickOrder(const APose: TMAPosePlan): TMAIntArray;
+var I: Integer;
+begin
+  Result := nil;
+  if Length(APose.Joints) = 0 then Exit;
+  SetLength(Result, Length(APose.Joints) + 1);
+  Result[0] := APose.Joints[0].Points[0];
+  for I := 0 to High(APose.Joints) do Result[I + 1] := APose.Joints[I].Points[1];
 end;
 
 function ImageAngle(const APlan: TMAMeasurePlan; const P: TMAImagePoints; AReferenceDeg: Double;
@@ -817,6 +835,46 @@ begin
     BeginMove(ANow);
   end;
   Result := Busy;
+  if not Result then AError := FMessage;
+end;
+
+function TMAServoCalibrator.MeasurePoints(const APose: TMAPosePlan; const APoints: TMAImagePoints;
+  const AStart: TAIRobotJointValues; AWidth, AHeight: Integer; const ADepth: TAIDepthMap;
+  out AError: string): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  AError := '';
+  if Busy then begin AError := 'A calibracao ja esta em andamento.'; Exit; end;
+  FReadings := nil;
+  if (Length(APose.Joints) = 0) or (Length(APoints) <> Length(APose.Labels)) then
+  begin
+    AError := 'Este braco nao pode ser medido pela foto.';
+    Exit;
+  end;
+  FCfg := Default(TMACalConfig);
+  FCfg.Pose := APose;
+  FCfg.Plan := APose.Joints[High(APose.Joints)].Plan;
+  FCfg.Plan.Labels := APose.Labels;
+  FCfg.StartPose := Copy(AStart);
+  FCfg.Photos := 1; FCfg.ProbeOnly := True; FCfg.LocalOnly := True;
+  FPoints := Copy(APoints);
+  FDepth := Copy(ADepth);
+  FImage.SetSize(AWidth, AHeight);
+  FPoseLeft := False; FArmDistance := 0; FUsed3D := False;
+  FPoseA := nil; FPoseS := nil; FPose3 := nil;
+  SetLength(FPoseA, Length(APose.Joints));
+  SetLength(FPoseS, Length(APose.Joints));
+  SetLength(FPose3, Length(APose.Joints));
+  AddPosePhoto;
+  for I := 0 to High(FPoseA) do
+    if Length(FPoseA[I]) = 0 then
+    begin
+      AError := 'Dois pontos ficaram perto demais. Aproxime a camera do braco e marque de novo.';
+      Exit;
+    end;
+  FinishPose;
+  Result := FOutcome = coDone;
   if not Result then AError := FMessage;
 end;
 

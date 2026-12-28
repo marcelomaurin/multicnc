@@ -13,7 +13,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Classes, SysUtils, Math, Forms, Graphics,
   Menus, airobot_model, airobot_driver, airobot_objects, airobot_fakedriver,
-  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, multiarm_vision, multiarm_camview, multiarm_audit, multiarm_protocol, multiarm_gemini, multiarm_servocal, multiarm_servocalform, multiarm_liveform, multiarm_movecheck, aijoystick, multiarm_joystick, multisuite_i18n, multisuite_controls, StdCtrls, Controls, FileUtil;
+  multiarm_catalog, multiarm_program, multiarm_runner, multiarm_serialdriver, multiarm_main, multiarm_vision, multiarm_camview, multiarm_view, multiarm_audit, multiarm_protocol, multiarm_gemini, multiarm_servocal, multiarm_servocalform, multiarm_liveform, multiarm_movecheck, aijoystick, multiarm_joystick, multisuite_i18n, multisuite_controls, StdCtrls, Controls, FileUtil;
 
 var
   Checks, Failures: Integer;
@@ -342,6 +342,218 @@ begin
   CalArm(X, Y, X2, Y2);
   AResponse := '{"candidates":[{"content":{"parts":[{"text":"[' + P('proximal', 250, 300) + ',' + P('pivot', X, Y) + ',' +
     P('distal', X2, Y2) + ']"}]}}]}';
+end;
+
+type
+  TViewMouse = class(TMAArmView);
+  TCamMouse = class(TMACameraView);
+
+{ etapa Visao: pontos no braco viram a calibracao; etapa Manual: arrastar no desenho }
+procedure TestArmPoints;
+var OldFactory: TMACameraFactoryFunc; K, N, I: Integer; V: TViewMouse; Q: TAIRobotJointValues; T0: QWord; P: TPoint; S: string;
+
+  procedure ClickAt(U, W: Double);
+  var A: TPoint;
+  begin
+    A := F.CameraView.ImageToViewPublic(U, W);
+    TCamMouse(F.CameraView).MouseDown(mbLeft, [], A.X, A.Y);
+    TCamMouse(F.CameraView).MouseUp(mbLeft, [], A.X, A.Y);
+  end;
+
+  { ombro em (300,300), elos de 100 px: 45 graus e -30 no cotovelo }
+  procedure MarkArm;
+  begin
+    ClickAt(300, 300);
+    ClickAt(370.7, 229.3);
+    ClickAt(467.3, 203.4);
+  end;
+
+  procedure WaitIdle;
+  begin
+    T0 := GetTickCount64;
+    Pump(100);
+    while (F.Driver.State = rdsMoving) and (GetTickCount64 - T0 < 15000) do Pump(10);
+  end;
+
+  procedure Drag(ANode, DX, DY: Integer; ARelease: Boolean = True);
+  var J: Integer;
+  begin
+    P := V.NodePoint(ANode);
+    V.MouseDown(mbLeft, [ssLeft], P.X, P.Y);
+    for J := 1 to 10 do V.MouseMove([ssLeft], P.X + DX * J div 10, P.Y + DY * J div 10);
+    if ARelease then V.MouseUp(mbLeft, [], P.X + DX, P.Y + DY);
+  end;
+
+  procedure Shot(const AName: string);
+  var Pic: TPortableNetworkGraphic; B: TBitmap;
+  begin
+    if ShotDir = '' then Exit;
+    B := F.GetFormImage; Pic := TPortableNetworkGraphic.Create;
+    try
+      Pic.Assign(B);
+      Pic.SaveToFile(IncludeTrailingPathDelimiter(ShotDir) + AName + '.png');
+    finally Pic.Free; B.Free; end;
+  end;
+
+begin
+  OldFactory := MACameraFactory;
+  MACameraFactory := @CalCameraFactory;
+  MAConfirmConnect := @FakeConfirmDetect;
+  MACreateSerialLink := @CalLinkFactory;
+  ConfirmAnswer := True;
+  try
+    F.StopClick(nil);
+    F.Driver.Disconnect;
+    F.SetSimulation(False);
+    Pump(50);
+    { desligado: video, pontos e so a medida }
+    F.ShowStep(5);
+    F.VisionCamBox.ItemIndex := F.VisionCamBox.Items.IndexOf('cam_teste');
+    F.VisionCamBox.OnChange(nil);
+    Check(not F.CamLiveOn and not F.CameraView.HasImage, 'ao vivo: comeca desligado');
+    F.ArmCalMarkClick(nil);
+    T0 := GetTickCount64;
+    while not F.CameraView.HasImage and (GetTickCount64 - T0 < 5000) do Pump(10);
+    Check(F.CamLiveOn and F.CameraView.HasImage, 'ao vivo: marcar sem imagem liga o video: ' + F.StatusText);
+    Check(Pos('Ponto 1 de 3', F.StatusText) > 0, 'pontos: diz o que clicar primeiro: ' + F.StatusText);
+    F.ArmCalSolveClick(nil);
+    Check(Pos('marque todos os pontos', F.StatusText) > 0, 'pontos: calcular sem pontos nao faz nada: ' + F.StatusText);
+    MarkArm;
+    Check(Length(F.CameraView.ArmMarks) = 3, 'pontos: os tres cliques entraram');
+    Pump(300);
+    Check((Length(F.CameraView.ArmMarks) = 3) and F.CamLiveOn, 'pontos: continuam na tela com o video andando');
+    F.ArmCalSolveClick(nil);
+    Check((Pos('nada foi ajustado', F.StatusText) > 0) and (Pos('45', F.ArmCalInfo.Caption) > 0) and (Pos('-30', F.ArmCalInfo.Caption) > 0),
+      'pontos: desligado so mede: ' + F.ArmCalInfo.Caption + ' / ' + F.StatusText);
+
+    F.ConnectClick(nil);
+    Check((F.Driver.State = rdsConnected) and (LastUILink <> nil), 'pontos: conecta: ' + F.StatusText);
+    if LastUILink = nil then Exit;
+    LastUILink.Push('BRACO:1=90'#10'BRACO:2=130'#10'BRACO:3=70'#10'MAN para ajuda'#10);
+    Pump(50);
+    F.Driver.AuthorizePhysicalMotion('teste');
+    F.EnableClick(nil);
+    Pump(300);
+    Check(F.Driver.State = rdsEnabled, 'pontos: habilita: ' + F.StatusText);
+    F.ArmCalRemoveClick(nil);
+    Pump(50);
+    Check(SameValue(F.Driver.JointPositions[2], 40, 0.1) and SameValue(F.Driver.JointPositions[3], -20, 0.1), 'pontos: programa sem calibracao');
+    { pontos de antes de habilitar nao servem: a pose era desconhecida }
+    F.ArmCalMarkClick(nil);
+    MarkArm;
+    Shot('9h_pontos_no_braco');
+    N := LastUILink.Sent.Count;
+    F.ArmCalSolveClick(nil);
+    Pump(200);
+    Check((LastUILink.Sent.Count = N) and SameValue(F.Driver.JointPositions[2], 45, 1) and SameValue(F.Driver.JointPositions[3], -30, 1),
+      Format('pontos: Calcular ja calibra e o braco nao se move: %.1f %.1f ', [F.Driver.JointPositions[2], F.Driver.JointPositions[3]]) + F.StatusText);
+    Check(Pos('Braco calibrado', F.StatusText) > 0, 'pontos: avisa que calibrou: ' + F.StatusText);
+    Shot('9i_braco_calibrado');
+    F.ArmCalSolveClick(nil);
+    Check(SameValue(F.Driver.JointPositions[2], 45, 1), 'pontos: calcular de novo nao soma duas vezes');
+    { o movimento usa a calibracao: 50 graus no programa = 45 no servo }
+    F.ArmCalMarkClick(nil);
+    MarkArm;
+    LastUILink.Push('BRACO:3=80'#10);
+    Pump(100);
+    F.ArmCalSolveClick(nil);
+    Check(Pos('mudou de posicao', F.StatusText) > 0, 'pontos: braco andou depois dos pontos: ' + F.StatusText);
+    LastUILink.Push('BRACO:3=70'#10);
+    Pump(100);
+
+    { mesa: o mesmo X e Y duas vezes e recusado na hora }
+    F.VisionStore.FindCamera('cam_teste').Calibration.Clear;
+    F.CameraView.Mode := ctmCalibrate;
+    ClickAt(100, 100); ClickAt(200, 200);
+    Check((F.VisionStore.FindCamera('cam_teste').Calibration.PointCount = 1) and (Pos('ja foi usado', F.StatusText) > 0),
+      'mesa: X e Y repetidos sao recusados: ' + F.StatusText);
+    F.VisionStore.FindCamera('cam_teste').Calibration.Clear;
+    F.CameraView.Mode := ctmView;
+
+    { arrastar no desenho }
+    F.ShowStep(2);
+    Check(not F.CamLiveOn, 'ao vivo: sair da etapa Visao desliga a camera');
+    V := TViewMouse(F.ArmView);
+    V.SetPreset(mvpFront);
+    F.CopyPoseClick(nil);
+    Pump(100);
+    F.MoveOnRelease.Checked := False;
+    Q := Copy(F.Driver.JointPositions);
+    N := LastUILink.Sent.Count;
+    K := F.ArmView.NodePoint(3).Y;
+    Drag(3, 6, -14);
+    Pump(200);
+    Check((LastUILink.Sent.Count = N) and (F.ArmView.NodePoint(3).Y < K) and not SameValue(F.Target[2], Q[2], 0.5) and
+      SameValue(F.Target[3], Round(Q[3]), 1) and SameValue(F.Target[1], Q[1], 0.5),
+      Format('arrastar o cotovelo gira so o ombro e, sem Mover ao soltar, nada sai: %.1f %.1f %.1f / %.1f %.1f %.1f y %d %d n %d ', [Q[1], Q[2], Q[3], F.Target[1], F.Target[2], F.Target[3], K, F.ArmView.NodePoint(3).Y, LastUILink.Sent.Count - N]) + F.StatusText);
+    F.MoveOnRelease.Checked := True;
+    Pump(200);
+    Check(LastUILink.Sent.Count = N, 'arrastar: marcar a opcao nao envia o ajuste de antes');
+    F.CopyPoseClick(nil);
+    Pump(100);
+    Drag(3, 6, -14, False);
+    Pump(200);
+    Check((LastUILink.Sent.Count = N) and F.ArmView.ArmDragging, 'arrastar: com o botao apertado nada sai');
+    Shot('9j_arrastando');
+    P := F.ArmView.NodePoint(3);
+    V.MouseUp(mbLeft, [], P.X, P.Y);
+    Q := Copy(F.Target);
+    WaitIdle;
+    Check((LastUILink.Sent.Count > N) and SameValue(F.Driver.JointPositions[2], Q[2], 1), Format('arrastar: ao soltar o braco acompanha: %.1f %.1f ', [F.Driver.JointPositions[2], Q[2]]) + F.StatusText);
+    S := '';
+    for I := N to LastUILink.Sent.Count - 1 do S := S + LastUILink.Sent[I] + ' ';
+    { o servo recebe o angulo com a calibracao: 90 + programa - 5 }
+    Check(Pos(IntToStr(Round(90 + Q[2] - 5)), S) > 0, 'arrastar: o servo recebe o angulo calibrado: ' + S);
+    { garra -> cotovelo; de cima -> base }
+    F.CopyPoseClick(nil);
+    Q := Copy(F.Target);
+    Drag(4, 0, 12, False);
+    Check(not SameValue(F.Target[3], Q[3], 0.5) and SameValue(F.Target[2], Q[2], 0.6), 'arrastar a garra dobra o cotovelo');
+    N := LastUILink.Sent.Count;
+    F.StopClick(nil);
+    P := F.ArmView.NodePoint(4);
+    V.MouseUp(mbLeft, [], P.X, P.Y);
+    Pump(200);
+    Check((LastUILink.Sent.Count - N <= 1) and (F.Driver.State <> rdsMoving), 'arrastar: PARAR no meio cancela o ajuste');
+    if F.Driver.State <> rdsEnabled then F.EnableClick(nil);
+    Pump(200);
+    F.MoveOnRelease.Checked := False;
+    F.CopyPoseClick(nil);
+    V.SetPreset(mvpTop);
+    Q := Copy(F.Target);
+    Drag(4, 0, 30);
+    Check(not SameValue(F.Target[1], Q[1], 0.5) and SameValue(F.Target[2], Q[2], 0.6) and SameValue(F.Target[3], Q[3], 0.6), Format('arrastar de cima gira a base: %.1f %.1f %.1f / %.1f %.1f %.1f', [Q[1], Q[2], Q[3], F.Target[1], F.Target[2], F.Target[3]]));
+    { fora dos limites o alvo para no limite }
+    V.SetPreset(mvpFront);
+    F.CopyPoseClick(nil);
+    Drag(3, -600, 600);
+    Check((F.Target[2] >= F.Prog.Profile.Joints[2].MinValue) and (F.Target[2] <= F.Prog.Profile.Joints[2].MaxValue), 'arrastar: respeita o limite da junta');
+    { desligado so o desenho muda, e habilitar depois nao move }
+    F.ShowStep(5);
+    F.ArmCalRemoveClick(nil);
+    Check(SameValue(F.Driver.JointPositions[3], -20, 90) and (Pos('removida', F.StatusText) > 0), 'pontos: remover calibracao: ' + F.StatusText);
+    F.ShowStep(2);
+    F.MoveOnRelease.Checked := True;
+    F.Driver.Disconnect;
+    Pump(50);
+    F.HomeClick(nil);
+    Pump(50);
+    Drag(3, 6, -14);
+    Check(Pos('So o desenho mudou', F.StatusText) > 0, 'arrastar desligado: ' + F.StatusText);
+    F.ConnectClick(nil);
+    LastUILink.Push('BRACO:1=90'#10'BRACO:2=130'#10'BRACO:3=70'#10'MAN para ajuda'#10);
+    Pump(50);
+    F.Driver.AuthorizePhysicalMotion('teste');
+    F.EnableClick(nil);
+    Pump(400);
+    S := LastUILink.Sent.Text;
+    Check((F.Driver.State = rdsEnabled) and (Pos('MOVESERVO', S) = 0) and (Pos('MOVEPASSO', S) = 0), 'arrastar: habilitar depois nao move o braco: ' + S);
+    F.MoveOnRelease.Checked := False;
+    F.StopClick(nil);
+    F.Driver.Disconnect;
+  finally
+    MACameraFactory := OldFactory;
+  end;
 end;
 
 procedure TestServoCal;
@@ -1016,6 +1228,7 @@ begin
 
   try
     TestServoCal;
+    TestArmPoints;
   except
     on E: Exception do
     begin

@@ -10,6 +10,11 @@ unit multiarm_view;
   Esta vista e de programacao, nao o simulador 3D com colisao e cameras
   sinteticas (tarefas S01 a S03).
 
+  Com CanDragArm, arrastar uma parte do braco muda o alvo de uma junta so: a que
+  leva aquela parte (cotovelo -> ombro, garra -> cotovelo, coluna -> esteira; de
+  cima, garra ou cotovelo -> giro da base). A vista so avisa: quem manda no robo
+  e a tela principal.
+
   Mouse: arrastar com o botao esquerdo gira, com o direito ou o do meio
   desloca, roda amplia. Duplo clique ajusta. }
 
@@ -24,7 +29,26 @@ uses
 type
   TMAViewPreset = (mvp3D, mvpFront, mvpSide, mvpTop);
 
+  { APose = alvo com a junta AJoint mudada; ADone = o operador soltou o botao }
+  TMAArmDragEvent = procedure(Sender: TObject; const APose: TAIRobotJointValues;
+    AJoint: Integer; ADone: Boolean) of object;
+  TMAArmTargetFunc = function: TAIRobotJointValues of object;
+
   TMAArmView = class(TCustomControl)
+  private
+    FCanDragArm: Boolean;
+    FArmJoint, FArmNode: Integer;     // junta e parte sendo arrastadas; -1 = nenhuma
+    FArmPose: TAIRobotJointValues;
+    FArmValue: Double;
+    FArmGrab: TPointF;                // do mouse ao centro da parte
+    FOnArmDrag: TMAArmDragEvent;
+    FOnArmTarget: TMAArmTargetFunc;
+    function ArmTarget: TAIRobotJointValues;
+    function NodeAt(const Q: TAIRobotJointValues; X, Y: Integer): Integer;
+    function NodeOf(const Q: TAIRobotJointValues; ANode: Integer): TAIRobotVec3;
+    function PixelsPerUnit(const Q: TAIRobotJointValues; AJoint, ANode: Integer; out D: TPointF): Boolean;
+    function JointFor(ANode: Integer): Integer;
+    procedure DragArmTo(X, Y: Integer);
   private
     FModel: TAIRobotModel;
     FActual, FGhost: TAIRobotJointValues;
@@ -62,6 +86,14 @@ type
     procedure SetPreset(APreset: TMAViewPreset);
     procedure Fit;
     procedure ZoomBy(AFactor: Double);
+    { ponto na tela de uma parte do alvo: 0 = primeira junta, a ultima e a garra }
+    function NodePoint(ANode: Integer): TPoint;
+    function ArmDragging: Boolean;
+    procedure CancelArmDrag;
+    property CanDragArm: Boolean read FCanDragArm write FCanDragArm;
+    { o alvo de verdade: o tracejado pode ser o passo escolhido na sequencia }
+    property OnArmTarget: TMAArmTargetFunc read FOnArmTarget write FOnArmTarget;
+    property OnArmDrag: TMAArmDragEvent read FOnArmDrag write FOnArmDrag;
     { texto no canto (ex.: "Simulacao - driver de teste") }
     property Caption: string read FCaption write FCaption;
   end;
@@ -86,11 +118,13 @@ begin
   DoubleBuffered := True;
   Color := clSuiteCard;
   FScale := 1;
+  FArmJoint := -1;
   SetPreset(mvp3D);
 end;
 
 procedure TMAArmView.SetModel(AModel: TAIRobotModel);
 begin
+  FArmJoint := -1;
   FModel := AModel;
   if FModel <> nil then
   begin
@@ -395,9 +429,140 @@ begin
   end;
 end;
 
+function TMAArmView.NodeOf(const Q: TAIRobotJointValues; ANode: Integer): TAIRobotVec3;
+var F: TAIRobotPoses;
+begin
+  F := FModel.JointFrames(Q);
+  Result := F[EnsureRange(ANode, 0, High(F))].P;
+end;
+
+function TMAArmView.ArmTarget: TAIRobotJointValues;
+begin
+  if Assigned(FOnArmTarget) then Result := FOnArmTarget() else Result := FGhost;
+end;
+
+function TMAArmView.NodePoint(ANode: Integer): TPoint;
+var Q: TAIRobotJointValues;
+begin
+  Result := Point(-1, -1);
+  Q := ArmTarget;
+  if (FModel = nil) or (Length(Q) <> FModel.JointCount) then Exit;
+  Result := Pt(NodeOf(Q, ANode));
+end;
+
+function TMAArmView.ArmDragging: Boolean;
+begin
+  Result := FArmJoint >= 0;
+end;
+
+procedure TMAArmView.CancelArmDrag;
+begin
+  FArmJoint := -1;
+end;
+
+{ a parte do braco debaixo do mouse: a articulacao mais perto ou o elo que chega nela }
+function TMAArmView.NodeAt(const Q: TAIRobotJointValues; X, Y: Integer): Integer;
+const NEAR_PX = 11;
+var F: TAIRobotPoses; I: Integer; A, B: TPointF; T, L, D, Best: Double;
+begin
+  Result := -1;
+  if (FModel = nil) or (FModel.JointCount = 0) or (Length(Q) <> FModel.JointCount) then Exit;
+  F := FModel.JointFrames(Q);
+  Best := NEAR_PX;
+  { da garra para a base: articulacoes no mesmo lugar valem pela mais distante }
+  for I := High(F) downto 0 do
+  begin
+    B := Project(F[I].P);
+    D := Hypot(X - B.X, Y - B.Y);
+    if D < Best then begin Best := D; Result := I; end;
+  end;
+  if Result >= 0 then Exit;
+  Best := NEAR_PX - 3;
+  for I := High(F) downto 1 do
+  begin
+    A := Project(F[I - 1].P); B := Project(F[I].P);
+    L := Sqr(B.X - A.X) + Sqr(B.Y - A.Y);
+    if L < 1 then Continue;
+    T := EnsureRange(((X - A.X) * (B.X - A.X) + (Y - A.Y) * (B.Y - A.Y)) / L, 0, 1);
+    D := Hypot(X - A.X - T * (B.X - A.X), Y - A.Y - T * (B.Y - A.Y));
+    if D < Best then begin Best := D; Result := I; end;
+  end;
+end;
+
+{ quanto a parte anda na tela por grau (ou mm) da junta. False = quase nao anda ou anda para o fundo }
+function TMAArmView.PixelsPerUnit(const Q: TAIRobotJointValues; AJoint, ANode: Integer; out D: TPointF): Boolean;
+var A, B: TAIRobotJointValues; VA, VB: TAIRobotVec3; PA, PB: TPointF; L: Double;
+begin
+  A := Copy(Q); B := Copy(Q);
+  A[AJoint] := A[AJoint] - 0.5; B[AJoint] := B[AJoint] + 0.5;
+  VA := NodeOf(A, ANode); VB := NodeOf(B, ANode);
+  PA := Project(VA); PB := Project(VB);
+  D.X := PB.X - PA.X; D.Y := PB.Y - PA.Y;
+  L := Sqrt(Sqr(VB.X - VA.X) + Sqr(VB.Y - VA.Y) + Sqr(VB.Z - VA.Z));
+  Result := (L > 0.05) and (Hypot(D.X, D.Y) >= 0.3 * L * FScale);
+end;
+
+function TMAArmView.JointFor(ANode: Integer): Integer;
+var J, Pass: Integer; Turns: Boolean; D: TPointF;
+begin
+  for Pass := 1 to 2 do
+    for J := Min(ANode, FModel.JointCount - 1) downto 0 do
+    begin
+      { de cima quem gira e a base; de lado e na vista 3D, os elos }
+      Turns := (FModel.Joints[J].Kind = jkRevolute) and (Abs(FModel.Joints[J].Axis.Z) > 0.98);
+      if (Pass = 1) and ((FModel.Joints[J].Kind <> jkRevolute) or (Turns <> (FPitch > 60))) then Continue;
+      if PixelsPerUnit(FArmPose, J, ANode, D) then Exit(J);
+    end;
+  Result := -1;
+end;
+
+procedure TMAArmView.DragArmTo(X, Y: Integer);
+var I: Integer; P, D: TPointF; Step, V: Double; Q: TAIRobotJointValues;
+begin
+  Q := Copy(FArmPose);
+  V := FArmValue;
+  for I := 1 to 12 do
+  begin
+    Q[FArmJoint] := V;
+    if not PixelsPerUnit(Q, FArmJoint, FArmNode, D) then Break;
+    P := Project(NodeOf(Q, FArmNode));
+    Step := ((X + FArmGrab.X - P.X) * D.X + (Y + FArmGrab.Y - P.Y) * D.Y) / (Sqr(D.X) + Sqr(D.Y));
+    if FModel.Joints[FArmJoint].Kind = jkRevolute then Step := EnsureRange(Step, -10, 10);
+    V := EnsureRange(V + Step, FModel.Joints[FArmJoint].MinValue, FModel.Joints[FArmJoint].MaxValue);
+    if Abs(Step) < 0.05 then Break;
+  end;
+  FArmValue := V;
+  { de um em um, como nos controles ao lado }
+  FArmPose[FArmJoint] := EnsureRange(Round(V), FModel.Joints[FArmJoint].MinValue, FModel.Joints[FArmJoint].MaxValue);
+end;
+
 procedure TMAArmView.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var N: Integer; P: TPointF;
 begin
   inherited MouseDown(Button, Shift, X, Y);
+  FArmJoint := -1;
+  if FCanDragArm and (Button = mbLeft) and Assigned(FOnArmDrag) and (FModel <> nil) and
+    (Length(ArmTarget) = FModel.JointCount) then
+  begin
+    N := NodeAt(ArmTarget, X, Y);
+    if N < 0 then N := NodeAt(FActual, X, Y);
+    if N >= 0 then
+    begin
+      FArmPose := Copy(ArmTarget);
+      FArmNode := N;
+      FArmJoint := JointFor(N);
+      if FArmJoint >= 0 then
+      begin
+        FArmValue := FArmPose[FArmJoint];
+        P := Project(NodeOf(FArmPose, N));
+        FArmGrab.X := P.X - X; FArmGrab.Y := P.Y - Y;
+        FLastPt := Point(X, Y);
+        FDragging := False;
+        SetFocus;
+        Exit;
+      end;
+    end;
+  end;
   FDragging := True;
   FDragButton := Button;
   FLastPt := Point(X, Y);
@@ -408,7 +573,20 @@ procedure TMAArmView.MouseMove(Shift: TShiftState; X, Y: Integer);
 var DX, DY: Integer;
 begin
   inherited MouseMove(Shift, X, Y);
-  if not FDragging then Exit;
+  if FArmJoint >= 0 then
+  begin
+    if (X = FLastPt.X) and (Y = FLastPt.Y) then Exit;
+    FLastPt := Point(X, Y);
+    DragArmTo(X, Y);
+    FOnArmDrag(Self, FArmPose, FArmJoint, False);
+    Exit;
+  end;
+  if not FDragging then
+  begin
+    if FCanDragArm and (FModel <> nil) and ((NodeAt(ArmTarget, X, Y) >= 0) or (NodeAt(FActual, X, Y) >= 0)) then Cursor := crHandPoint
+    else Cursor := crDefault;
+    Exit;
+  end;
   DX := X - FLastPt.X; DY := Y - FLastPt.Y;
   FLastPt := Point(X, Y);
   if FDragButton = mbLeft then
@@ -425,8 +603,16 @@ begin
 end;
 
 procedure TMAArmView.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var J: Integer;
 begin
   inherited MouseUp(Button, Shift, X, Y);
+  if (FArmJoint >= 0) and (Button = mbLeft) then
+  begin
+    J := FArmJoint;
+    FArmJoint := -1;
+    FOnArmDrag(Self, FArmPose, J, True);
+    Exit;
+  end;
   FDragging := False;
 end;
 

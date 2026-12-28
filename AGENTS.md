@@ -385,6 +385,7 @@ Continua com o Claude (decisão do usuário em 27/12/2026). As fichas MA00 a MA1
 - O prazo da esteira cresce com o percurso.
 - Calibração, decisão do usuário (24/12/2026): a câmera entende os ângulos dos segmentos e **o programa** se ajusta. É o botão **Ajustar o braço pela foto** (`BuildPosePlan`, `TMAServoCalibrator.Readings`): três fotos, braço parado, corrige ombro e cotovelo juntos. O ensaio com movimento ficou como opção. Falta provar com câmera, Google e braço reais.
 - **Não mudar o firmware** (decisão do usuário, 24/12/2026): a cópia em `multiarm/firmware/` é idêntica à do Doctor e tudo se resolve no programa. Limites da placa que ficam: `BRACOOFF` não solta os servos (o programa avisa). `MOVEPASSO` não lê o fim de curso no caminho: o driver anda em trechos de 100 passos com `MOVEDIR=0` entre eles e para quando chega `FLGFIMA2=ON` (`BeltStep`). `POSFIMSERVA` não manda `flgComando=false`.
+- **Pedido do usuário em 28/12/2026, feito:** etapa Visão com vídeo ao vivo e **Calibrar o braço** (clicar ombro, cotovelo e garra; **Calcular** aplica a correção na hora, `MeasurePoints` e `ApplyPoseReadings`), e etapa Manual com o braço arrastável no desenho (`TMAArmView.OnArmDrag`). O braço real só acompanha conectado, habilitado e com **Mover ao soltar**; ajuste feito desligado não vira movimento ao habilitar. X e Y repetidos na calibração da mesa são recusados. Provado com placa e câmera simuladas; falta o braço real.
 
 ### MultiPhysics: decisão do usuário (24/12/2026)
 
