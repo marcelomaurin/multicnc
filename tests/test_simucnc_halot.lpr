@@ -1,7 +1,8 @@
 program test_simucnc_halot;
 {$mode objfpc}{$H+}
 uses Classes, SysUtils, Math, fpjson, jsonparser, multisuite_cxdlp, multisuite_resin_catalog,
-  multicnc_resin_net, simucnc_halot, simucnc_halot_server;
+  multicnc_resin_net, simucnc_halot, simucnc_halot_server,
+  multicnc_resin_job, multicnc_resin_export, multislicer_mesh, multislicer_pipeline, multislicer_resin;
 procedure Check(OK:Boolean; const Msg:string);
 begin if not OK then raise Exception.Create(Msg); end;
 function Fixture(const Model:string; Large:Boolean=False):TBytes;
@@ -56,6 +57,51 @@ begin
     Writeln('PASS HALOT-R6 job CRC/model/layers, local protocol, pause, rate, disk fault');
   finally S.Free; J.Free; end;
 end;
+{ CN4: use the real MultiSlicer slicing and MultiCNC native export pipeline.
+  Compare the simulator to the original slicer report, not a hand-set header. }
+procedure TestSlicerTiming;
+var Mesh:TMesh; Sl:TResinSlicer; Settings:TResinSettings; Rep:TResinReport;
+    Job:TResinJob; M:TResinModel; K:Integer; Base,ZipFN,NativeFN,Err,Msg:string;
+    FS:TFileStream; D:TBytes; J:THalotSimJob; Difference:Double;
+begin
+  Base:=GetTempFileName(GetTempDir(False),'halot');
+  ZipFN:=Base+'.zip'; NativeFN:=Base+'.cxdlpv4';
+  Mesh:=TMesh.Create; Sl:=TResinSlicer.Create; J:=THalotSimJob.Create;
+  try
+    K:=FindResinModel('Creality','HALOT-R6');
+    Check(K>=0,'HALOT-R6 missing in catalog');
+    M:=RESIN_MODELS[K];
+    Settings:=ResinSettingsFor(M,RESIN_MATERIALS[0]);
+    Settings.Supports:=False; Settings.JobName:='simucnc-timing';
+    Settings.LayerHeight:=0.05; Settings.BottomLayers:=2;
+    Settings.AntiAlias:=1;
+    AddBox(Mesh,40,30,0,42,32,0.30);
+    Rep:=Sl.SliceToZip(Mesh,Settings,ZipFN);
+    Check((Rep.Layers>Settings.BottomLayers) and (Rep.Seconds>0),
+      'slicer report must include bottom and normal layers');
+    Check(LoadResinJob(ZipFN,Job,Err),'load slicer ZIP: '+Err);
+    Check(ResinCanExport(M),'native HALOT export unavailable');
+    Msg:=ExportResinJob(Job,M,NativeFN,nil); Writeln(Msg);
+    FS:=TFileStream.Create(NativeFN,fmOpenRead);
+    try
+      Check(FS.Size>0,'native file empty');
+      SetLength(D,FS.Size); FS.ReadBuffer(D[0],Length(D));
+    finally FS.Free; end;
+    J.Load(D);
+    Check((J.Count=Rep.Layers) and (J.ResX=M.ResX) and (J.ResY=M.ResY),
+      'native layer count or resolution differs from slicer');
+    Difference:=100*Abs(J.Seconds-Rep.Seconds)/Rep.Seconds;
+    Writeln(Format('MultiSlicer %.3f s; native header %d s; SimuCNC %.3f s; difference %.3f%%; layers %d',
+      [Rep.Seconds,J.SecondsHeader,J.Seconds,Difference,J.Count]));
+    Check(Difference<=2.0,'simulator timing differs more than 2% from MultiSlicer');
+    Check(Abs(J.SecondsHeader-Rep.Seconds)<=Max(0.5,Rep.Seconds*0.02),
+      'native header timing differs from MultiSlicer');
+    Writeln('PASS CN4 real MultiSlicer ZIP/native HALOT-R6 timing <= 2%');
+  finally
+    J.Free; Sl.Free; Mesh.Free;
+    DeleteFile(NativeFN); DeleteFile(ZipFN); DeleteFile(Base);
+  end;
+end;
 procedure Serve;
 var S:THalotSimServer; StartAt,Last:QWord;
 begin
@@ -99,5 +145,6 @@ end;
 begin
   if FindCmdLineSwitch('server') then Serve
   else if FindCmdLineSwitch('client') then Client
+  else if FindCmdLineSwitch('slicer') then TestSlicerTiming
   else TestLocal;
 end.
