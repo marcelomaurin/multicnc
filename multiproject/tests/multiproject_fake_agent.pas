@@ -28,6 +28,8 @@ type
     Wrong: string;                 // esta medida sai 1 a mais
     Skip: string;                  // e esta ele nao mede
     Difference: string;
+    Script: string;                // cria este script ao lado da peca, e avisa
+    WaitFor: string;               // espera a pessoa na janela dele, com este motivo
     Picture: string;               // imagem que entrega junto, na pasta da peca
     BadHash, Waiting, Cancelled, Done: Boolean;
     LastAnswer, LastOrigin, LastAdjust, Refused: string;
@@ -138,6 +140,16 @@ begin
     if Subject <> '' then O.Add('subject', Subject);
     FQuestionId := FBox.Send(SAK_QUESTION, O, '', Err); Waiting := True;
     Exit;
+  end;
+  if WaitFor <> '' then
+  begin
+    FBox.Send(SAK_STATUS, TJSONObject.Create(['step', Step, 'steps', Steps, 'doing', WaitFor, 'wait', True]), '', Err);
+    Exit;
+  end;
+  if (Script <> '') and (Step = 0) then
+  begin
+    with TStringList.Create do try Text := 'program Peca;'; SaveToFile(ExtractFilePath(FArtifact) + Script); finally Free; end;
+    FBox.Send(SAK_STATUS, TJSONObject.Create(['step', 0, 'steps', 1, 'doing', 'script pronto', 'script', Script]), '', Err);
   end;
   Inc(Step);
   FBox.Send(SAK_STATUS, TJSONObject.Create(['step', Step, 'steps', Steps, 'doing', WORK[(Step - 1) mod 7 + 1]]), '', Err);

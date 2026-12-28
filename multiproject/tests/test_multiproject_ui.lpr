@@ -1733,7 +1733,7 @@ begin
 end;
 
 procedure TestAgents;
-var H: TAgentHost; Base, Id, Why: string; Launch: TPJLaunchAgent; Prog: TPJAgentProgram; Parts: TAISheetParts; J: TPJAgentJob; K: Integer; L: TStringList;
+var H: TAgentHost; Base, Id, Why: string; Launch: TPJLaunchAgent; Prog: TPJAgentProgram; Parts: TAISheetParts; J: TPJAgentJob; K: Integer; L: TStringList; Ok: Boolean;
 
   { cartao cujo id comeca assim }
   function Card(const AId: string): string;
@@ -1846,6 +1846,28 @@ begin
   Show_('ag-', '134_agente_quadro');
   Press('ag-', 'Parar a T-0003'); Press('ag-T-0003', 'Parar mesmo'); Check((F.Agents.Desk.Find('T-0003').State = jsStopped) and F.Agents.Desk.Find('T-0001').Busy, 'para so aquele');
   F.Doc.Modified := False; F.NewProject(pmManual); Pump; Check((Card('ag') = '') and not F.Agents.Timer.Enabled, 'Tradicional nao mostra nem olha pasta');
+  { Tradicional: botao direito na tarefa, e o andamento numa janela }
+  FreeAndNil(H.A); BuildPlate(F.Doc); F.Doc.Mode := pmManual; SaveProjectFile(F.Doc, Base + 'comum.mproj'); F.Doc.Modified := False; F.OpenFile(Base + 'comum.mproj'); F.ShowStep(1); Pump;
+  F.TaskMenu.Tag := 1; Ok := False; F.SelectTask('T-0002'); F.SelectTask('T-0001');
+  F.TaskContext(F.Gantt, Point(20, (F.Gantt.BarRect(F.Gantt.IndexOfId('T-0001')).Top + F.Gantt.BarRect(F.Gantt.IndexOfId('T-0001')).Bottom) div 2), Ok);
+  Check(Ok and (F.TaskMenu.Items.Count >= 4) and (F.TaskMenu.Items[0].Caption = 'Gerar com IA') and F.TaskMenu.Items[0].Enabled, 'menu da tarefa do MultiCAD: ' + F.TaskMenu.Items[0].Caption + ' ' + F.TaskMenu.Items[1].Caption);
+  F.TaskMenu.Items[0].Click; Pump;
+  Check((H.A <> nil) and (F.AgentWindow <> nil) and F.AgentWindow.Visible and (F.AgentWindow.View.Count = 1), 'abre o andamento: ' + F.StatusText);
+  if (H.A = nil) or (F.AgentWindow = nil) then Exit;
+  H.A.Script := 'T-0001_placa.mcscript'; H.A.WaitFor := 'Falta permitir o envio da ficha'; Run(2);
+  Check((Pos('espera você na janela dele', F.AgentWindow.View.Item(0).Title) > 0) and (Pos('Falta permitir', F.AgentWindow.View.Item(0).Text) > 0), 'diz que espera a pessoa: ' + F.AgentWindow.View.Item(0).Title);
+  H.A.WaitFor := ''; Run(4);
+  Check((Pos('Passo 4 de 7: corte', F.AgentWindow.View.Item(0).Text) > 0) and (Pos('Peça feita por script', F.AgentWindow.View.Item(0).Detail) > 0) and (F.AgentWindow.View.Item(0).Link = ''), 'cada passo aparece: ' + F.AgentWindow.View.Item(0).Text + F.AgentWindow.View.Item(0).Link);
+  F.AgentWindow.BringToFront; Shot('135_andamento');
+  F.TaskContext(F.Gantt, Point(-1, -1), Ok); Check(not F.TaskMenu.Items[0].Enabled and (Pos('já está fazendo', F.TaskMenu.Items[1].Caption) > 0), 'trabalhando, o menu diz por que nao: ' + F.TaskMenu.Items[1].Caption);
+  { oito linhas cabem; a nona esconde a primeira, e o link mostra tudo }
+  Run(1); Check((F.AgentWindow.View.Item(0).Link = 'Ver o registro inteiro') and (Pos('Pedido enviado', F.AgentWindow.View.Item(0).Text) = 0) and (Pos('Passo 5 de 7', F.AgentWindow.View.Item(0).Text) > 0), 'registro longo mostra o fim: ' + F.AgentWindow.View.Item(0).Text);
+  Run(3); Check((Pos('terminou a T-0001', F.AgentWindow.View.Item(0).Title) > 0) and (F.Doc.FindTask('T-0001').Artifact.Script <> ''), 'pronta, com o script na tarefa: ' + F.AgentWindow.View.Item(0).Title);
+  F.AgentWindow.BringToFront; Shot('136_andamento_pronto');
+  F.TaskContext(F.Gantt, Point(-1, -1), Ok);
+  Check((F.TaskMenu.Items[0].Caption = 'Gerar de novo com IA') and F.TaskMenu.Items[0].Enabled and (F.TaskMenu.Items[2].Caption = 'Ver o script'), 'e da para gerar de novo: ' + F.TaskMenu.Items[2].Caption);
+  F.TaskMenu.Items[0].Click; Run(1); Check((F.Agents.Desk.Find('T-0001').State = jsWorking) and (H.A.Runs = 2), 'refazendo');
+  F.TaskMenu.Tag := 0; F.Doc.Modified := False; F.NewProject(pmManual); Pump; Check(not F.AgentWindow.Visible, 'outro projeto fecha o andamento');
   F.Agents.OnProgram := Prog; F.Agents.Desk.OnLaunch := Launch; F.Agents.Timer.Interval := 1000;
   H.A.Free; H.Free;
 end;

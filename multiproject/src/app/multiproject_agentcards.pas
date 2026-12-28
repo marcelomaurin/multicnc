@@ -12,7 +12,7 @@ unit multiproject_agentcards;
 interface
 
 uses
-  Classes, SysUtils, Math, ExtCtrls, Graphics, aichatview, multisuite_agentmsg, multisuite_controls,
+  Classes, SysUtils, Math, ExtCtrls, Graphics, Forms, Controls, StdCtrls, Dialogs, aichatview, multisuite_agentmsg, multisuite_controls,
   multiproject_types, multiproject_document, multiproject_lang, multiproject_sheet, multiproject_kinds, multiproject_execute, multiproject_agents, multiproject_sheetpanel, multiproject_pics;
 
 type
@@ -26,6 +26,7 @@ type
     FStopping, FAdjusting: string;       // tarefa esperando a confirmacao de Parar, ou o texto
     FAdjustKind: (akAdjust, akAccept);
     FStates: TStringList;                // tarefa=ultimo estado dito no rodape
+    FOpenLogs: TStringList;              // registro inteiro, e nao so o fim
     FSkipped: TStringList;               // a pessoa disse que faz ela mesma
     FPics: TStringList;                  // imagens dos cartoes; a vista aponta para elas
     FExe: string;
@@ -50,6 +51,7 @@ type
     { a pessoa abre o programa para fazer ou ver a tarefa }
     OnOpenTool: TPJSheetEvent;
     OnChanged, OnProgress: TNotifyEvent;   // o projeto mudou; so o andamento mudou
+    OnTick: TNotifyEvent;                  // a cada segundo, enquanto ha trabalho
     OnStatus: TPJSheetEvent;
     OnAsk: TPJSheetAsk;
     constructor CreateFor(AOwner: TComponent; ADoc: TPJProject);
@@ -59,9 +61,16 @@ type
     { olha a pasta agora }
     procedure Look;
     function Cards(AReadOnly: Boolean): TAIChatItems;
+    { so o desta tarefa, para a janela de andamento }
+    function CardOf(const ATaskId: string): TAIChatItems;
+    { a pessoa pediu pelo botao direito: gera a peca de novo com a IA }
+    function Redo(T: TPJTask): Boolean;
+    procedure ShowScriptFile(const AFile: string);
     { False = o cartao nao e daqui }
     function Press(const AId, ACaption: string): Boolean;
     function PressLink(const AId: string): Boolean;
+    { o que o programa faz agora, e ha quanto tempo; '' = nenhum trabalhando neste cartao }
+    function Live(const AId: string): string;
     { a imagem do cartao, em tamanho grande }
     function Shown(const AId: string): TPJShownList;
     { "MultiCAD, T-0003, parado"; '' = a duvida nao veio de um programa }
@@ -81,14 +90,14 @@ constructor TPJAgentCards.CreateFor(AOwner: TComponent; ADoc: TPJProject);
 begin
   inherited Create(AOwner);
   FDoc := ADoc; Desk := TPJAgentDesk.Create(ADoc);
-  FStates := TStringList.Create; FSkipped := TStringList.Create; FPics := TStringList.Create; FPics.OwnsObjects := True;
+  FStates := TStringList.Create; FSkipped := TStringList.Create; FOpenLogs := TStringList.Create; FPics := TStringList.Create; FPics.OwnsObjects := True;
   FTimer := TTimer.Create(Self); FTimer.Enabled := False; FTimer.Interval := 1000; FTimer.OnTimer := @Tick;
 end;
 
 destructor TPJAgentCards.Destroy;
 begin
   FTimer.Enabled := False;
-  Desk.Free; FStates.Free; FSkipped.Free; FPics.Free;
+  Desk.Free; FStates.Free; FSkipped.Free; FOpenLogs.Free; FPics.Free;
   inherited Destroy;
 end;
 
@@ -106,7 +115,7 @@ end;
 
 procedure TPJAgentCards.ProjectOpened;
 begin
-  FStopping := ''; FAdjusting := ''; FStates.Clear; FSkipped.Clear; FPics.Clear;
+  FStopping := ''; FAdjusting := ''; FStates.Clear; FSkipped.Clear; FOpenLogs.Clear; FPics.Clear;
   if Assigned(OnProjectFile) then Desk.Open(OnProjectFile()) else Desk.Open('');
   FTimer.Enabled := Desk.Watching;
 end;
@@ -131,6 +140,7 @@ end;
 procedure TPJAgentCards.Tick(Sender: TObject);
 begin
   Look;
+  if FTimer.Enabled and Assigned(OnTick) then OnTick(Self);
 end;
 
 { o rodape diz so a mudanca, uma vez }
@@ -139,7 +149,7 @@ var I: Integer; S: string; J: TPJAgentJob;
 begin
   for I := 0 to Desk.Count - 1 do
   begin
-    J := Desk[I]; S := IntToStr(Ord(J.State));
+    J := Desk[I]; S := IntToStr(Ord(J.State) + 100 * Ord(J.Waits));
     if FStates.Values[J.TaskId] = S then Continue;
     FStates.Values[J.TaskId] := S;
     if J.State = jsAsking then Say(Format(PJT('Parado na %s: o %s tem uma pergunta para você.'), [J.TaskId, J.App]))
@@ -197,6 +207,30 @@ begin
   Result[0].Detail := Format(PJT('Desenho feito pelo %s'), [J.App]);
 end;
 
+function TPJAgentCards.Live(const AId: string): string;
+var J: TPJAgentJob; N: Integer;
+begin
+  Result := '';
+  if Pos(CARD, AId) <> 1 then Exit;
+  J := Desk.Find(Copy(AId, Length(CARD) + 1, MaxInt));
+  if (J = nil) or not J.Busy or J.Waits or (J.Log = nil) then Exit;
+  N := (GetTickCount64 - J.Since) div 1000;
+  Result := Format('%s: %s (%d:%.2d)', [J.App, J.Log[High(J.Log)].Text, N div 60, N mod 60]);
+end;
+
+procedure TPJAgentCards.ShowScriptFile(const AFile: string);
+var W: TForm; M: TMemo; L: TStringList;
+begin
+  L := TStringList.Create; W := TForm.CreateNew(nil);
+  try
+    try L.LoadFromFile(AFile); except on E: Exception do begin Say(E.Message); Exit; end; end;
+    W.Caption := ExtractFileName(AFile); W.Position := poScreenCenter; W.Width := 760; W.Height := 560;
+    M := TMemo.Create(W); M.Parent := W; M.Align := alClient; M.ReadOnly := True; M.WordWrap := False; M.ScrollBars := ssAutoBoth;
+    M.Font.Name := {$IFDEF WINDOWS}'Consolas'{$ELSE}'Monospace'{$ENDIF}; M.Lines.Assign(L);
+    W.ShowModal;
+  finally W.Free; L.Free; end;
+end;
+
 { ---------------- os cartoes ---------------- }
 
 function MeasureLine(const M: TPJMeasure): string;
@@ -212,7 +246,7 @@ end;
 
 function TPJAgentCards.JobCard(J: TPJAgentJob): TAIChatItem;
 const STATES: array[TPJMeasureState] of string = ('certo', 'FORA', 'não medido', 'conferir');
-var M: TPJMeasure; S: string; Free_: Boolean; Pic: TBitmap;
+var M: TPJMeasure; S: string; Free_: Boolean; Pic: TBitmap; K: Integer;
 
   procedure Put(const S: string);
   begin
@@ -226,6 +260,20 @@ var M: TPJMeasure; S: string; Free_: Boolean; Pic: TBitmap;
     Result.Text := Result.Text + S;
   end;
 
+  { o que ja aconteceu, com a hora; o fim, ou tudo quando a pessoa pede }
+  procedure Story(ALast: Integer);
+  const DOT: array[Boolean] of string = ('', '✗ ');
+  var I, First: Integer;
+  begin
+    if J.Log = nil then Exit;
+    First := 0;
+    if FOpenLogs.IndexOf(J.TaskId) >= 0 then begin if Length(J.Log) > ALast then Result.Link := PJT('Ver menos'); end
+    else if Length(J.Log) > ALast then begin First := Length(J.Log) - ALast; Result.Link := PJT('Ver o registro inteiro'); end;
+    if First > High(J.Log) then Exit;
+    if Result.Text <> '' then Line('');
+    for I := First to High(J.Log) do Line(FormatDateTime('hh":"nn":"ss', J.Log[I].When) + '  ' + DOT[J.Log[I].Bad] + J.Log[I].Text);
+  end;
+
   procedure Row(const S: string);
   begin
     SetLength(Result.Rows, Length(Result.Rows) + 1); Result.Rows[High(Result.Rows)] := S;
@@ -235,12 +283,31 @@ begin
   Result := AIChatItem(cikCard, CARD + J.TaskId, ''); Result.Accent := clSuitePrimary; Result.Badge := J.App + ', ' + J.TaskId;
   Free_ := FDoc.DecisionLock = '';
   case J.State of
-    jsOpening: begin Result.Title := Format(PJT('Abrindo o %s para fazer a %s.'), [J.App, Label_(J.TaskId)]); Put(PJT('Parar')); end;
+    jsOpening:
+      begin
+        if J.Seen then
+        begin
+          Result.Title := Format(PJT('O %s abriu e vai começar a %s.'), [J.App, Label_(J.TaskId)]);
+          Line(Format(PJT('Se ele não andar, olhe a janela do %s: ele pode estar pedindo a sua permissão ou a configuração da IA.'), [J.App]));
+        end
+        else Result.Title := Format(PJT('Abrindo o %s para fazer a %s.'), [J.App, Label_(J.TaskId)]);
+        Story(6); Put(PJT('Parar'));
+      end;
     jsWorking:
       begin
         Result.Title := Format(PJT('O %s está fazendo a %s.'), [J.App, Label_(J.TaskId)]);
-        if J.Step > 0 then Line(Format(PJT('Passo %d de %d: %s'), [J.Step, J.Steps, J.Doing]));
-        Put(PJT('Parar'));
+        if J.Waits then
+        begin
+          Result.Accent := clSuiteWarning; Result.Title := Format(PJT('O %s espera você na janela dele, na %s.'), [J.App, Label_(J.TaskId)]);
+          Line(J.Doing);
+        end;
+        Story(8); Put(PJT('Parar'));
+      end;
+    jsAsking:
+      begin
+        Result.Accent := clSuiteWarning; Result.Title := J.Question.Text; Line(J.Question.Why);
+        for K := 0 to Min(3, High(J.Question.Options)) do Put(J.Question.Options[K].Answer);
+        Put(PJT('Responder…')); Put(PJT('Parar'));
       end;
     jsAnswered:
       begin
@@ -253,15 +320,22 @@ begin
         if J.Step > 0 then Result.Title := Format(PJT('O %s parou no passo %d de %d da %s.'), [J.App, J.Step, J.Steps, Label_(J.TaskId)])
         else Result.Title := Format(PJT('O %s parou a %s.'), [J.App, Label_(J.TaskId)]);
         if J.Reason <> '' then Line(J.Reason);
-        Line(PJT('O que ele fez até agora está guardado.'));
+        Line(PJT('O que ele fez até agora está guardado.')); Story(4);
         if Free_ then begin Put(PJT('Pedir de novo')); Put(PJT('Fazer eu mesmo')); end;
       end;
     jsFell:
       begin
         Result.Accent := clSuiteWarning;
         if J.Reason <> '' then begin Result.Title := Format(PJT('Não consegui abrir o %s.'), [J.App]); Line(PJTMsg(J.Reason)); end
+        else if J.Silent then
+        begin
+          Result.Title := Format(PJT('O %s parou de dar sinal na %s.'), [J.App, Label_(J.TaskId)]);
+          Line(PJT('Ele pode estar ocupado. Se a janela dele está aberta, espere: eu volto sozinho quando ele responder.'));
+        end
         else if J.Step > 0 then Result.Title := Format(PJT('O %s fechou no passo %d de %d da %s.'), [J.App, J.Step, J.Steps, Label_(J.TaskId)])
         else Result.Title := Format(PJT('O %s está fechado, e a %s não terminou.'), [J.App, Label_(J.TaskId)]);
+        if (J.Reason = '') and not J.Silent then Line(Format(PJT('Continuar abre o %s de novo, e ele segue de onde parou.'), [J.App]));
+        Story(6);
         if Free_ then
         begin
           if J.Reason <> '' then Put(PJT('Tentar de novo')) else Put(PJT('Continuar'));
@@ -271,7 +345,7 @@ begin
     jsMute:
       begin
         Result.Accent := clSuiteWarning; Result.Title := Format(PJT('O %s abriu, mas não respondeu ao pedido da %s.'), [J.App, Label_(J.TaskId)]);
-        Line(PJT('Pode ser uma versão antiga, que ainda não trabalha sozinha, ou ele está esperando você numa janela.'));
+        Line(PJT('Pode ser uma versão antiga, que ainda não trabalha sozinha, ou ele está esperando você numa janela.')); Story(4);
         Put(PJT('Tentar de novo')); Put(PJT('Fazer eu mesmo'));
       end;
     jsDone:
@@ -290,7 +364,7 @@ begin
         else
         begin
           Result.Accent := clSuiteSuccess; Result.Title := Format(PJT('O %s terminou a %s.'), [J.App, Label_(J.TaskId)]);
-          Line(PJT('Todas as medidas da ficha conferem.'));
+          if J.Result.Loose or (J.Result.Measures = nil) then Line(PJT('A tarefa não pede medidas em número: confira a peça.')) else Line(PJT('Todas as medidas da ficha conferem.'));
         end;
         if J.Result.Measures <> nil then
         begin
@@ -299,6 +373,7 @@ begin
         end;
         Pic := Picture(J.Result.Image);
         if Pic <> nil then begin SetLength(Result.Images, 1); Result.Images[0].Picture := Pic; Result.Images[0].Caption := Label_(J.TaskId); end;
+        Story(0);
         if Free_ then
           if J.Result.Problems <> nil then Put(PJT('Pedir de novo'))
           else if Desk.Differs(J) then begin Put(PJT('Pedir ajuste…')); Put(PJT('Aceitar assim mesmo…')); end
@@ -307,15 +382,46 @@ begin
       end;
     else ;
   end;
+  if (J.Script <> '') and FileExists(J.Script) then begin Result.Detail := Format(PJT('Peça feita por script: %s'), [ExtractFileName(J.Script)]); Put(PJT('Ver o script')); end;
   if J.State in [jsStopped, jsFell, jsMute] then Result.MainButton := Length(Result.Buttons) > 1;
-  if (FStopping = J.TaskId) and (J.State in [jsOpening, jsWorking, jsAnswered]) then
+  if (FStopping = J.TaskId) and (J.State in [jsOpening, jsWorking, jsAsking, jsAnswered]) then
   begin
     Result.Accent := clSuiteWarning; Result.Buttons := nil;
-    Result.Text := '';
+    Result.Text := ''; Result.Link := '';
     if J.Step > 0 then Line(Format(PJT('O %s está no passo %d. O que ele fez até agora fica guardado.'), [J.App, J.Step]))
     else Line(PJT('Ele ainda não começou a desenhar: nada se perde.'));
     Put(PJT('Parar mesmo')); Put(PJT('Deixar continuar'));
   end;
+end;
+
+function TPJAgentCards.CardOf(const ATaskId: string): TAIChatItems;
+var J: TPJAgentJob; T: TPJTask;
+begin
+  Result := nil; J := Desk.Find(ATaskId); T := FDoc.FindTask(ATaskId);
+  if (J = nil) or (T = nil) then Exit;
+  SetLength(Result, 1);
+  if J.State = jsAccepted then
+  begin
+    Result[0] := AIChatItem(cikCard, CARD + ATaskId, ''); Result[0].Accent := clSuiteSuccess; Result[0].Badge := J.App + ', ' + ATaskId;
+    Result[0].Title := Format(PJT('%s aceita.'), [Label_(ATaskId)]);
+  end
+  else Result[0] := JobCard(J);
+end;
+
+function TPJAgentCards.Redo(T: TPJTask): Boolean;
+var F, Err: string; K: Integer;
+begin
+  Result := False;
+  if (T = nil) or FReadOnly or not Assigned(OnArtifact) then Exit;
+  Err := Desk.CannotRedo(T);
+  if Err <> '' then begin Say(PJTMsg(Err)); Exit; end;
+  { sem arquivo de projeto, OnArtifact pede para salvar }
+  F := OnArtifact(T); if F = '' then Exit;
+  SameFile;
+  K := FSkipped.IndexOf(T.Id); if K >= 0 then FSkipped.Delete(K);
+  Result := Desk.Redo(T, F, Err);
+  Changed;
+  if Result then Say(Format(PJT('Abrindo o %s para fazer a %s.'), [PJKindInfo(T.Kind).ToolName, Label_(T.Id)])) else Say(PJTMsg(Err));
 end;
 
 function TPJAgentCards.Cards(AReadOnly: Boolean): TAIChatItems;
@@ -399,7 +505,7 @@ begin
       end
       else
       begin
-        M := AIChatItem(cikCard, OFFER + Id, PJT('Ele segue a ficha liberada e mede a peça no fim. Se faltar um dado, a pergunta aparece aqui. Nada vai para máquina.'));
+        M := AIChatItem(cikCard, OFFER + Id, Format(PJT('Clique em "Pedir ao %s" para começar. Ele abre, a IA desenha a peça pela ficha, e cada passo aparece aqui. Se ele precisar de você, eu aviso. Nada vai para máquina.'), [App]));
         M.Title := Format(PJT('O %s pode fazer a %s.'), [App, Label_(Id)]); M.Accent := clSuitePrimary; M.MainButton := True;
         M.Buttons := [Format(PJT('Pedir ao %s'), [App]), PJT('Fazer eu mesmo')];
       end;
@@ -457,7 +563,14 @@ begin
     if Ok then Say(Format(PJT('Abrindo o %s para fazer a %s.'), [PJKindInfo(T.Kind).ToolName, Label_(Id)]));
   end
   else if J = nil then Exit
+  else if (J.State = jsAsking) and (FStopping <> Id) and (ACaption <> PJT('Parar')) then
+  begin
+    Who := ACaption;
+    if ACaption = PJT('Responder…') then begin Who := ''; if not InputQuery(J.App + ', ' + Id, J.Question.Text, Who) then Exit; end;
+    Ok := Desk.Reply(J, Who, Err);
+  end
   else if ACaption = PJT('Parar') then begin FStopping := Id; if Assigned(OnProgress) then OnProgress(Self); Exit; end
+  else if ACaption = PJT('Ver o script') then begin ShowScriptFile(J.Script); Exit; end
   else if ACaption = PJT('Deixar continuar') then begin FStopping := ''; if Assigned(OnProgress) then OnProgress(Self); Exit; end
   else if ACaption = PJT('Parar mesmo') then begin FStopping := ''; Ok := Desk.Stop(J, PJT('Parado por você.'), Err); end
   else if ACaption = PJT('Continuar') then Ok := Desk.Resume(J, Err)
@@ -474,7 +587,12 @@ begin
     if ACaption = PJT('Pedir ajuste…') then begin FAdjustKind := akAdjust; Who := PJT('O que ele deve mudar? A ficha continua valendo.'); end
     else begin FAdjustKind := akAccept; Who := PJT('Por que aceita diferente do pedido? O motivo fica no projeto.'); end;
     FAdjusting := Id;
-    if Assigned(OnAsk) then OnAsk(Who, '', @Told);
+    if FDoc.Mode <> pmAssisted then
+    begin
+      { sem conversa na tela: a pergunta abre numa janela }
+      Err := ''; if InputQuery(J.App + ', ' + Id, Who, Err) then Told(Self, Err) else FAdjusting := '';
+    end
+    else if Assigned(OnAsk) then OnAsk(Who, '', @Told);
     Exit;
   end
   else if Assigned(OnOpenTool) then begin OnOpenTool(Self, Id); Exit; end;
@@ -485,7 +603,14 @@ end;
 function TPJAgentCards.PressLink(const AId: string): Boolean;
 var S, Err: string; I: Integer; J: TPJAgentJob;
 begin
-  Result := (Pos(NOTE, AId) = 1) or (Pos(OFFER, AId) = 1);
+  Result := (Pos(NOTE, AId) = 1) or (Pos(OFFER, AId) = 1) or (Pos(CARD, AId) = 1);
+  if Result and (Pos(CARD, AId) = 1) then
+  begin
+    S := Copy(AId, Length(CARD) + 1, MaxInt); I := FOpenLogs.IndexOf(S);
+    if I >= 0 then FOpenLogs.Delete(I) else FOpenLogs.Add(S);
+    if Assigned(OnProgress) then OnProgress(Self);
+    Exit;
+  end;
   if not Result or FReadOnly then Exit;
   if Pos(OFFER, AId) = 1 then begin if Assigned(OnOpenTool) then OnOpenTool(Self, Copy(AId, Length(OFFER) + 1, MaxInt)); Exit; end;
   S := Copy(AId, Length(NOTE) + 1, MaxInt); I := LastDelimiter('-', S);

@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_log, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aiapprovallog, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multisuite_agentmsg, multiproject_agents, multiproject_agentcards, multiproject_agentwindow, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_log, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aiapprovallog, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -52,8 +52,8 @@ type
     FDBRevision: Int64;
     FDBArtifactProjectFile: string; // local workspace anchor, independent of JSONB persistence
     ArtifactTimer: TTimer;
-    ArtifactPathEdit: TEdit;
-    OpenCNCButton: TSuiteButton;
+    ArtifactPathEdit, ScriptEdit: TEdit;
+    OpenCNCButton, ScriptButton: TSuiteButton;
     LatheButton: TSuiteButton;
     FLoadedWork: string;           // trabalho mostrado ao abrir a tarefa
     ChainTitleLabel, SuggestTitleLabel: TLabel;
@@ -345,6 +345,8 @@ type
     SideAIButton, SideNowButton: TSuiteButton;
     FileButtons: array[0..3] of TSuiteButton;
     NewMenu: TPopupMenu;           { do botao Novo: assistido ou tradicional }
+    TaskMenu: TPopupMenu;          { botao direito numa tarefa }
+    AgentWindow: TPJAgentWindow;   { andamento, no modo Tradicional }
     FilterCombo, GroupCombo: TComboBox;
     CriticalBox: TCheckBox;
     { objetivo }
@@ -431,6 +433,13 @@ type
     function AgentLaunch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
     procedure AgentOpenTool(Sender: TObject; const AId: string);
     procedure AgentProgress(Sender: TObject);
+    procedure AgentTick(Sender: TObject);
+    procedure TaskContext(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+    procedure RedoPartClick(Sender: TObject);
+    procedure ProgressClick(Sender: TObject);
+    procedure ScriptClick(Sender: TObject);
+    procedure MenuTaskPageClick(Sender: TObject);
+    procedure ShowAgentProgress(const AId: string);
     function InReview: Boolean;
     procedure ReviewApproveClick(Sender: TObject);
     procedure ReviewSnapshotClick(Sender: TObject);
@@ -457,6 +466,10 @@ function FormatBRDateTime(D: TDateTime): string;
 implementation
 
 uses multiproject_i18n;
+
+type
+  { o evento existe em todo controle, mas as vistas nao o publicam }
+  TMenuAccess = class(TControl);
 
 const
   NO_ICON = -77;      { botao que nunca leva icone }
@@ -680,6 +693,8 @@ begin
   Team.OnReassign := @TeamReassign;
   Team.OnIsWorkingDay := @GanttWorkingDay;
   Team.Visible := False;
+  TaskMenu := TPopupMenu.Create(Self);
+  TMenuAccess(Gantt).OnContextPopup := @TaskContext; TMenuAccess(Network).OnContextPopup := @TaskContext; TMenuAccess(Board).OnContextPopup := @TaskContext; TMenuAccess(Team).OnContextPopup := @TaskContext;
 
   { medidas de 100% para a escala do Windows; as vistas tem as suas }
   PJFitDpi(Self);
@@ -715,7 +730,7 @@ begin
   Chat.Review := ReviewPanel;
   Agents := TPJAgentCards.CreateFor(Self, Doc);
   Agents.OnProjectFile := @ArtifactProjectFile; Agents.OnProgram := @AgentProgram; Agents.OnArtifact := @AgentArtifact;
-  Agents.OnChanged := @ChatChanged; Agents.OnProgress := @AgentProgress; Agents.OnOpenTool := @AgentOpenTool;
+  Agents.OnChanged := @ChatChanged; Agents.OnProgress := @AgentProgress; Agents.OnTick := @AgentTick; Agents.OnOpenTool := @AgentOpenTool;
   Agents.OnStatus := @DocStatus; Agents.OnAsk := @SheetAsk; Agents.Desk.OnLaunch := @AgentLaunch;
   Chat.Agents := Agents;
   Sync := TPJApprovalSync.CreateFor(Self, Doc);
@@ -1435,6 +1450,9 @@ begin
   TToolLabel := Lbl(S, '', 16, Y, 290, 44); Inc(Y, 50);
   ArtifactPathEdit := Edit(S, 'Arquivo (caminho copiável)', Y);
   ArtifactPathEdit.ReadOnly := True; Inc(Y, 54);
+  ScriptEdit := Edit(S, 'Script da peça (caminho copiável)', Y);
+  ScriptEdit.ReadOnly := True; Inc(Y, 54);
+  ScriptButton := Btn(S, 'Ver o script', 16, Y, 290, sikTerminal, @ScriptClick); Inc(Y, 42);
   Btn(S, 'Vincular arquivo...', 16, Y, 290, sikImport, @LinkArtifactClick); Inc(Y, 42);
   Btn(S, 'Vincular documento...', 16, Y, 290, sikImport, @LinkDocumentClick); Inc(Y, 42);
   Btn(S, 'Organizar documentos da tarefa', 16, Y, 290, sikFolder, @OrganizeDocumentsClick); Inc(Y, 42);
@@ -2988,7 +3006,7 @@ begin
   else Chat.ReadOnlyReason := '';
   if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
   FGoOn := False;
-  Agents.ReadOnly := Chat.ReadOnlyReason <> ''; Agents.ProjectOpened; Sync.ProjectOpened;
+  Agents.ReadOnly := Chat.ReadOnlyReason <> ''; Agents.ProjectOpened; if AgentWindow <> nil then AgentWindow.ShowNothing; Sync.ProjectOpened;
   Chat.ProjectOpened;
   Known.ProjectOpened;
   DocPanel.ReadOnly := Chat.ReadOnlyReason <> ''; DocPanel.ProjectOpened;
@@ -3414,6 +3432,7 @@ procedure TMultiProjectForm.ChatChanged(Sender: TObject);
 begin
   if CurrentStep = 0 then LoadObjectivePage;
   RefreshAll;
+  if AgentWindow <> nil then AgentWindow.Renew;
   RefreshFeasibility;
   if FGoOn and not DocPanel.Writing then Application.QueueAsyncCall(@GoOn, 0);
 end;
@@ -3478,6 +3497,7 @@ begin
     Doc.EndChange;
   end;
   RefreshAll;
+  if AgentWindow <> nil then AgentWindow.Renew;
   RefreshFeasibility;
   if Doc.FeasibilityLock <> '' then SetStatus(Format(PJT('Objetivo atualizado. %s'), [Doc.FeasibilityLock]), 2)
   else SetStatus(PJT('Objetivo atualizado.'), 1);
@@ -4545,7 +4565,95 @@ end;
 { so o andamento mudou: a conversa se refaz, o resto da tela nao }
 procedure TMultiProjectForm.AgentProgress(Sender: TObject);
 begin
-  Chat.Rebuild;
+  Chat.Rebuild; RefreshWizard;
+  if AgentWindow <> nil then AgentWindow.Renew;
+end;
+
+{ o tempo anda no rodape: a pessoa ve que ha alguem trabalhando }
+procedure TMultiProjectForm.AgentTick(Sender: TObject);
+begin
+  RefreshWizard;
+end;
+
+{ botao direito: escolhe a tarefa debaixo do ponteiro e diz o que da para fazer }
+procedure TMultiProjectForm.TaskContext(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+var T: TPJTask; K: Integer; Id, Why, App: string; P: TPoint;
+
+  function Add(const ACaption: string; AClick: TNotifyEvent): TMenuItem;
+  begin
+    Result := TMenuItem.Create(TaskMenu); Result.Caption := ACaption; Result.OnClick := AClick; Result.Enabled := (AClick <> nil) or (ACaption = '-');
+    TaskMenu.Items.Add(Result);
+  end;
+
+begin
+  Handled := True; Id := '';
+  { pelo teclado nao ha ponteiro: vale a selecionada }
+  if (MousePos.X >= 0) and (MousePos.Y >= 0) then
+  begin
+    if Sender = Gantt then begin K := Gantt.RowAtY(MousePos.Y); if K >= 0 then Id := Gantt.Row(K).Id; end
+    else if Sender = Network then begin K := Network.NodeAt(MousePos.X, MousePos.Y); if K >= 0 then Id := Network.Node(K).Id; end
+    else if Sender = Board then begin K := Board.CardAt(MousePos.X, MousePos.Y); if K >= 0 then Id := Board.Card(K).Id; end
+    else if Sender = Team then begin K := Team.BarAt(MousePos.X, MousePos.Y); if K >= 0 then Id := Team.Bar(K).Id; end;
+    if Id = '' then Exit;
+    SelectTask(Id);
+  end
+  else MousePos := Point(40, 40);
+  T := SelectedTask;
+  if T = nil then Exit;
+  TaskMenu.Items.Clear; App := KindToolName(T.Kind);
+  if T.Kind = tkPart then
+  begin
+    Why := Agents.Desk.CannotRedo(T);
+    if (Why = '') and (Agents.OnProgram(T) = '') then Why := Format(PJT('O %s não está instalado junto do MultiProject.'), [App]);
+    if (Why = '') and not SuiteProgramHasAgent(Agents.OnProgram(T)) then Why := Format(PJT('O %s instalado é antigo e não desenha com IA.'), [App]);
+    if FileExists(PJArtifactFile(T, ArtifactProjectFile)) then Id := PJT('Gerar de novo com IA') else Id := PJT('Gerar com IA');
+    if Why = '' then Add(Id, @RedoPartClick)
+    else begin Add(Id, nil); Add(PJTMsg(Why), nil); end;
+    if Agents.Desk.Find(T.Id) <> nil then Add(PJT('Ver o andamento'), @ProgressClick);
+    if FileExists(PJScriptFile(T, ArtifactProjectFile)) then Add(PJT('Ver o script'), @ScriptClick);
+    Add('-', nil);
+  end;
+  if App <> '' then Add(Format(PJT('Abrir no %s'), [App]), @OpenToolClick);
+  Add(PJT('Página da tarefa'), @MenuTaskPageClick);
+  P := TControl(Sender).ClientToScreen(MousePos);
+  if TaskMenu.Tag = 0 then TaskMenu.PopUp(P.X, P.Y);      { 1 = teste, que so le os itens }
+end;
+
+procedure TMultiProjectForm.RedoPartClick(Sender: TObject);
+var Id: string;
+begin
+  if SelectedTask = nil then Exit;
+  Id := FSelectedId;
+  if Agents.Redo(SelectedTask) or (Agents.Desk.Find(Id) <> nil) then ShowAgentProgress(Id);
+end;
+
+procedure TMultiProjectForm.ProgressClick(Sender: TObject);
+begin
+  if SelectedTask <> nil then ShowAgentProgress(SelectedTask.Id);
+end;
+
+{ no assistido o andamento e o cartao da conversa; no Tradicional, uma janela }
+procedure TMultiProjectForm.ShowAgentProgress(const AId: string);
+var K: Integer;
+begin
+  if (Doc.Mode = pmAssisted) and (Agents.Desk.Find(AId) <> nil) and (Agents.Desk.Find(AId).State <> jsAccepted) then
+  begin
+    ShowChat; Chat.Rebuild; K := Chat.View.IndexOfId('ag-' + AId);
+    if K >= 0 then Chat.View.ScrollToItem(K) else Chat.View.ScrollToEnd;
+    Exit;
+  end;
+  if AgentWindow = nil then AgentWindow := TPJAgentWindow.CreateFor(Self, Agents);
+  AgentWindow.ShowTask(AId, AId + ' ' + Doc.FindTask(AId).Name);
+end;
+
+procedure TMultiProjectForm.ScriptClick(Sender: TObject);
+begin
+  if SelectedTask <> nil then Agents.ShowScriptFile(PJScriptFile(SelectedTask, ArtifactProjectFile));
+end;
+
+procedure TMultiProjectForm.MenuTaskPageClick(Sender: TObject);
+begin
+  if SelectedTask <> nil then ChatOpenTask(Sender, SelectedTask.Id);
 end;
 
 procedure TMultiProjectForm.OpenToolClick(Sender: TObject);
@@ -4679,6 +4787,7 @@ begin
     IfThen(T.Artifact.RunStatus <> '', LineEnding + Format(PJT('Execução: %s em %s - %s'), [RunStatusCaption(T.Artifact.RunStatus), T.Artifact.RunAt, T.Artifact.RunMessage]), '');
   TToolLabel.Hint := TToolLabel.Caption; TToolLabel.ShowHint := True;
   ArtifactPathEdit.Text := PJArtifactFile(T, ArtifactProjectFile);
+  ScriptEdit.Text := PJScriptFile(T, ArtifactProjectFile); ScriptButton.Enabled := FileExists(ScriptEdit.Text);
   LatheButton.Enabled := T.Kind=tkLathe;
   OpenCNCButton.Enabled := PJKindInfo(T.Kind).Fabrication and
     PJIsGCode(T.Artifact.Path) and FileExists(ArtifactPathEdit.Text);

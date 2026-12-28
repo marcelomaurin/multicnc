@@ -2087,7 +2087,12 @@ begin
   begin
     if not IsChoice(K) then Exit(Format(PJT('Próximo passo: %s'), [View.Item(K).Buttons[0]]));
     if (View.Item(K).Id = 'fichas') and (Sheets <> nil) and Sheets.Running then Exit(Sheets.Progress);
-    if Pos('ag-', View.Item(K).Id) = 1 then Exit(View.Item(K).Title);
+    if Pos('ag-', View.Item(K).Id) = 1 then
+    begin
+      if Agents <> nil then Result := Agents.Live(View.Item(K).Id) else Result := '';
+      if Result = '' then Result := View.Item(K).Title;
+      Exit;
+    end;
     Exit(PJT('Falta a sua escolha, no cartão da conversa.'));
   end;
   if FDoc.Survey.Confirmed then begin if FDoc.DecisionLock <> '' then Result := FDoc.DecisionLock else Result := PJPhaseInfo(FDoc, PJPhase(FDoc)).Hint; end

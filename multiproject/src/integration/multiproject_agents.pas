@@ -57,8 +57,15 @@ type
   TPJJobResult = record
     Present: Boolean;
     Measures: TPJMeasures; // as que estao fora primeiro
+    Loose: Boolean;        // tarefa sem medida pedida: Measures traz so o que foi medido
     Differences, Problems: TPJStrings;   // o que o agente disse; o que impede de aceitar
     Primary, PrimaryHash, Image: string;
+  end;
+
+  TPJJobLine = record      // uma linha do registro que a pessoa le
+    When: TDateTime;
+    Text: string;
+    Bad: Boolean;
   end;
 
   TPJAgentJob = class
@@ -67,6 +74,12 @@ type
     State: TPJJobState;
     Step, Steps: Integer;
     Doing: string;
+    Waits: Boolean;                // o programa espera a pessoa na janela dele
+    Seen: Boolean;                 // deu sinal desde que foi aberto agora
+    Silent: Boolean;               // jsFell por falta de sinal, e nao porque fechou
+    Script: string;                // o script que faz a peca, no disco; '' = nao disse
+    Since: QWord;                  // desde quando esta nisto
+    Log: array of TPJJobLine;
     Notes: array of TPJJobNote;
     Question: TPJJobQuestion;      // a ultima feita
     Result: TPJJobResult;
@@ -75,6 +88,9 @@ type
     Raw: TJSONObject;              // o ultimo task_result
     destructor Destroy; override;
     function Busy: Boolean;
+    { a repetida nao entra. ASort: refazendo pelos arquivos, entra no lugar pela
+      hora; ao vivo a ordem e a de chegada, porque a mensagem so traz segundos }
+    procedure Tell(const AText: string; AWhen: TDateTime; ABad: Boolean = False; ASort: Boolean = False);
   end;
 
   TPJLaunchAgent = function(T: TPJTask; const AArtifact: string; out AErr: string): Boolean of object;
@@ -82,6 +98,7 @@ type
   TPJAgentDesk = class
   private
     FDoc: TPJProject;
+    FMoved: Boolean;               // o ultimo pedido abriu uma pasta nova
     FFile: string;
     FJobs: TObjectList;
     function GetCount: Integer;
@@ -93,6 +110,9 @@ type
     procedure AskPerson(J: TPJAgentJob; T: TPJTask; const AFound: TPJRecords);
     function SendAnswer(J: TPJAgentJob; T: TPJTask; const AText, AOrigin, AKind: string): Boolean;
     function Request(J: TPJAgentJob; T: TPJTask; const AAdjust: string; out AErr: string): Boolean;
+    { a pasta tem mensagens de outra historia (projeto refeito no mesmo lugar, ou
+      revisao desfeita): o programa recusaria o pedido calado. Guarda e comeca outra }
+    function SetOldTalkAside(J: TPJAgentJob; out AMoved: Boolean; out AErr: string): Boolean;
     function DoubtOf(J: TPJAgentJob): Integer;
     function SheetJSON(T: TPJTask): TJSONObject;
     procedure StopOthers(AExcept: TPJAgentJob; const AReason: string);
@@ -116,6 +136,11 @@ type
     function Resume(J: TPJAgentJob; out AErr: string): Boolean;
     { pedido novo; AAdjust = o que a pessoa quer diferente }
     function Again(J: TPJAgentJob; const AAdjust: string; out AErr: string): Boolean;
+    { gerar a peca de novo com a IA, a pedido da pessoa e em qualquer modo. '' = pode }
+    function CannotRedo(T: TPJTask): string;
+    function Redo(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+    { modo Tradicional: a pessoa responde direto, sem virar duvida do projeto }
+    function Reply(J: TPJAgentJob; const AText: string; out AErr: string): Boolean;
     function Stop(J: TPJAgentJob; const AReason: string; out AErr: string): Boolean;
     { a resposta automatica nao serve: vira duvida }
     function Reopen(J: TPJAgentJob; ANote: Integer; out AErr: string): Boolean;
@@ -159,6 +184,29 @@ end;
 function TPJAgentJob.Busy: Boolean;
 begin
   Result := State in [jsOpening, jsWorking];
+end;
+
+procedure TPJAgentJob.Tell(const AText: string; AWhen: TDateTime; ABad, ASort: Boolean);
+const MAX_LINES = 300;
+var I: Integer;
+begin
+  I := Length(Log);
+  while ASort and (I > 0) and (Log[I - 1].When > AWhen) do Dec(I);
+  if (Trim(AText) = '') or ((I > 0) and (Log[I - 1].Text = Trim(AText))) then Exit;
+  if Length(Log) >= MAX_LINES then begin if I = 0 then Exit; Delete(Log, 0, 1); Dec(I); end;
+  Insert(Default(TPJJobLine), Log, I);
+  Log[I].When := AWhen; Log[I].Text := Trim(AText); Log[I].Bad := ABad; Since := GetTickCount64;
+end;
+
+{ a hora que a mensagem traz; sem ela, agora }
+function SentAt(M: TSuiteAgentMessage): TDateTime;
+var Y, O, D, H, N, S: Integer; T: string; Day, Hour: TDateTime;
+begin
+  Result := Now; T := M.Sent;
+  if Length(T) < 19 then Exit;
+  if TryStrToInt(Copy(T, 1, 4), Y) and TryStrToInt(Copy(T, 6, 2), O) and TryStrToInt(Copy(T, 9, 2), D) and TryStrToInt(Copy(T, 12, 2), H) and
+    TryStrToInt(Copy(T, 15, 2), N) and TryStrToInt(Copy(T, 18, 2), S) and (Y > 0) and (O > 0) and (D > 0) and (H >= 0) and (N >= 0) and (S >= 0) and
+    TryEncodeDate(Y, O, D, Day) and TryEncodeTime(H, N, S, 0, Hour) then Result := Day + Hour;
 end;
 
 { ---------------- medidas ---------------- }
@@ -268,8 +316,16 @@ begin
 end;
 
 function TPJAgentDesk.SheetJSON(T: TPJTask): TJSONObject;
+var A: TAISheetParts;
 begin
-  Result := AISheetPartsToJSON(PJSheetParts(T));
+  A := PJSheetParts(T);
+  { sem ficha escrita, vai o que a tarefa ja diz }
+  if T.Sheet.WrittenAt = 0 then
+  begin
+    if A[aspContext].Text = '' then A[aspContext].Text := Trim(T.Name + LineEnding + T.LongDesc);
+    if A[aspPurpose].Text = '' then A[aspPurpose].Text := T.ShortDesc;
+  end;
+  Result := AISheetPartsToJSON(A);
 end;
 
 function TPJAgentDesk.Attach(T: TPJTask; const AArtifact, AApp: string): TPJAgentJob;
@@ -284,7 +340,7 @@ procedure TPJAgentDesk.Open(const AProjectFile: string);
 var I, K: Integer; J: TPJAgentJob; L: TList; M: TSuiteAgentMessage; F: string; O: TJSONData; Cancelled: Boolean; N: TPJJobNote;
 begin
   FJobs.Clear; FFile := AProjectFile;
-  if (FFile = '') or (FDoc.Mode <> pmAssisted) then Exit;
+  if FFile = '' then Exit;
   for I := 0 to FDoc.Count - 1 do
   begin
     F := PJArtifactFile(FDoc[I], FFile);
@@ -295,13 +351,16 @@ begin
     begin
       M := TSuiteAgentMessage(L[K]);
       case M.Kind of
-        SAK_REQUEST: begin J.RequestId := M.Id; J.Notes := nil; Cancelled := False; J.Reason := ''; end;
-        SAK_CANCEL: begin Cancelled := True; J.Reason := M.Body.Get('reason', ''); end;
+        SAK_REQUEST: begin J.RequestId := M.Id; J.Notes := nil; Cancelled := False; J.Reason := ''; J.Log := nil; J.Script := ''; J.Tell(Format(PJT('Pedido enviado ao %s.'), [J.App]), SentAt(M), False, True); end;
+        SAK_CANCEL: begin Cancelled := True; J.Reason := M.Body.Get('reason', ''); J.Tell(PJT('Parado.') + ' ' + J.Reason, SentAt(M), False, True); end;
         SAK_ANSWER:
+          begin
+          J.Tell(Format(PJT('Resposta enviada: %s'), [M.Body.Get('answer', '')]), SentAt(M), False, True);
           if M.Body.Get('origin_kind', '') = 'record' then
           begin
             N := Default(TPJJobNote); N.QuestionId := M.ReplyTo; N.Answer := M.Body.Get('answer', ''); N.Ref := M.Body.Get('origin', ''); N.Text := M.Body.Get('origin_text', '');
             SetLength(J.Notes, Length(J.Notes) + 1); J.Notes[High(J.Notes)] := N;
+          end;
           end;
       end;
     end;
@@ -320,8 +379,10 @@ begin
 end;
 
 { uma mensagem que vale entra no estado; nada e respondido aqui }
+function SafePath(const ABase, ARoot, APath: string): string; forward;
+
 procedure TPJAgentDesk.Take(J: TPJAgentJob; M: TSuiteAgentMessage; AReplay: Boolean);
-var A: TJSONArray; I: Integer;
+var A: TJSONArray; I: Integer; S: string;
 begin
   if (M.Request <> J.RequestId) or not (M.Refused in [sarNone, sarRevision]) then Exit;
   { de antes de o projeto mudar de revisao: conta a historia, mas nao vale como resultado }
@@ -329,12 +390,19 @@ begin
   case M.Kind of
     SAK_STATUS:
       begin
+        if J.Silent then begin J.Silent := False; J.Tell(Format(PJT('O %s voltou a responder.'), [J.App]), Now); end;
         J.Step := M.Body.Get('step', 0); J.Steps := M.Body.Get('steps', 0); J.Doing := M.Body.Get('doing', '');
+        J.Waits := M.Body.Get('wait', False); J.Seen := True;
+        S := M.Body.Get('script', '');
+        if S <> '' then begin S := SafePath(ExtractFilePath(J.Artifact), ExtractFilePath(ExpandFileName(FFile)), S); if S <> '' then J.Script := S; end;
+        if J.Step > 0 then S := Format(PJT('Passo %d de %d: %s'), [J.Step, J.Steps, J.Doing]) else S := J.Doing;
+        J.Tell(S, SentAt(M), M.Body.Get('error', False), AReplay);
         { depois de parado ele ainda pode contar que terminou o passo }
         if J.State in [jsOpening, jsMute, jsFell] then J.State := jsWorking;
       end;
     SAK_QUESTION:
       begin
+        J.Waits := False; J.Tell(Format(PJT('Perguntou: %s'), [M.Body.Get('question', '')]), SentAt(M), False, AReplay);
         J.Question := Default(TPJJobQuestion);
         J.Question.Id := M.Id; J.Question.Text := M.Body.Get('question', ''); J.Question.Part := M.Body.Get('part', '');
         J.Question.Why := M.Body.Get('why', ''); J.Question.Subject := M.Body.Get('subject', '');
@@ -346,7 +414,7 @@ begin
         if (J.State <> jsStopped) then J.State := jsAsking;
       end;
     SAK_RESULT:
-      if J.State <> jsStopped then begin FreeAndNil(J.Raw); J.Raw := TJSONObject(M.Body.Clone); J.State := jsDone; end;
+      if J.State <> jsStopped then begin J.Waits := False; J.Tell(PJT('Peça medida e entregue.'), SentAt(M), False, AReplay); FreeAndNil(J.Raw); J.Raw := TJSONObject(M.Body.Clone); J.State := jsDone; end;
   end;
 end;
 
@@ -379,6 +447,7 @@ begin
     begin Put(R.Problems, Format(PJT('O arquivo "%s" mudou depois de pronto.'), [ExtractFileName(F)])); Continue; end;
     if Role = 'primary' then begin R.Primary := F; R.PrimaryHash := LowerCase(A.Objects[I].Get('sha256', '')); end;
     if (Role = 'image') and (R.Image = '') then R.Image := F;
+    if Role = 'script' then J.Script := F;
   end;
   if (R.Primary = '') and (R.Problems = nil) then Put(R.Problems, PJT('Nenhum arquivo da peça foi entregue.'));
   if (R.Primary <> '') and not SameText(R.Primary, ExpandFileName(J.Artifact)) then Put(R.Problems, Format(PJT('A peça foi entregue em outro arquivo: %s.'), [ExtractFileName(R.Primary)]));
@@ -397,6 +466,13 @@ begin
     if not Found then M := PJCheckMeasure(X.Name, X.Value, X.UnitName, X.Tolerance, '', '');
     SetLength(All, Length(All) + 1); All[High(All)] := M;
   end;
+  { nada foi pedido em numero: mostra o que foi medido, para a pessoa conferir }
+  if All = nil then
+    for K := 0 to L.Count - 1 do
+    begin
+      R.Loose := True; M := Default(TPJMeasure); M.State := msOk; M.Name := L.Objects[K].Get('name', ''); M.Got := Trim(L.Objects[K].Get('value', '') + ' ' + L.Objects[K].Get('unit', ''));
+      SetLength(All, Length(All) + 1); All[High(All)] := M;
+    end;
   for I := 0 to 3 do
     for M in All do
       if M.State = TPJMeasureState((I + 1) mod 4) then begin SetLength(R.Measures, Length(R.Measures) + 1); R.Measures[High(R.Measures)] := M; end;
@@ -423,6 +499,7 @@ begin
     Result := True;
   until False;
   if (J.State = jsDone) and (Before <> jsDone) then CheckResult(J, FDoc.FindTask(J.TaskId), FFile);
+  if (J.Script <> '') and PJLinkScript(FDoc, FDoc.FindTask(J.TaskId), FFile, J.Script) then Touched := True;
 end;
 
 { a duvida aberta por esta pergunta; -1 = ainda nenhuma. A ultima, porque Corrigir
@@ -451,7 +528,7 @@ begin
   J.Box.Revision := FDoc.Revision;
   O := TJSONObject.Create(['answer', AText, 'origin', AOrigin, 'origin_kind', AKind, 'sheet', SheetJSON(T), 'sheet_sha256', PJSheetPrint(T)]);
   Result := J.Box.Send(SAK_ANSWER, O, J.Question.Id, Err) <> '';
-  if Result then begin J.State := jsWorking; J.Reason := ''; end else J.Reason := Err;
+  if Result then begin J.State := jsWorking; J.Reason := ''; J.Tell(Format(PJT('Resposta enviada: %s'), [AText]), Now); end else J.Reason := Err;
 end;
 
 function TPJAgentDesk.AnswerAlone(J: TPJAgentJob; T: TPJTask): Boolean;
@@ -535,7 +612,11 @@ begin
     if Read(J, False) then Result := True;
     Old := J.State;
     if (J.State = jsAnswered) and (FDoc.Decisions.OpenCount > 0) then J.State := jsAsking;
-    if J.State in [jsAsking, jsAnswered] then
+    if (FDoc.Mode <> pmAssisted) and (J.State in [jsAsking, jsAnswered]) then
+    begin
+      if J.Box.Replied(J.Question.Id, SAK_ANSWER) then begin J.State := jsWorking; Result := True; end;
+    end
+    else if J.State in [jsAsking, jsAnswered] then
     begin
       K := DoubtOf(J);
       if K < 0 then
@@ -563,7 +644,7 @@ begin
         else J.State := jsAnswered;
       end;
     end
-    else if J.Busy and (FDoc.Decisions.OpenCount > 0) then
+    else if (FDoc.Mode = pmAssisted) and J.Busy and (FDoc.Decisions.OpenCount > 0) then
     begin
       { duvida que nasceu fora daqui para todos; a que saiu do Corrigir espera a resposta }
       K := DoubtOf(J);
@@ -574,9 +655,26 @@ begin
     { o programa esta aberto? }
     if J.State in [jsOpening, jsWorking, jsFell, jsMute] then
       case J.Box.Pulse of
-        sapAlive: if J.State in [jsFell, jsMute] then J.State := jsWorking;
-        sapClosed: J.State := jsFell;
-        sapSilent: J.State := jsFell;
+        sapAlive:
+          begin
+            if not J.Seen and (J.State in [jsOpening, jsMute]) then begin J.Tell(Format(PJT('O %s abriu e recebeu a tarefa.'), [J.App]), Now); Result := True; end;
+            J.Seen := True;
+            if J.State in [jsFell, jsMute] then
+            begin
+              if J.Silent then J.Tell(Format(PJT('O %s voltou a responder.'), [J.App]), Now);
+              if J.Step > 0 then J.State := jsWorking else J.State := jsOpening;
+              J.Silent := False;
+            end;
+          end;
+        sapClosed, sapSilent:
+          { acabou de ser aberto: o sinal pode ser de outra janela dele, que estava saindo }
+          if (J.State <> jsOpening) or J.Seen or (GetTickCount64 - J.Started >= QWord(OpenMs)) then
+          begin
+            Sent := J.Box.Pulse = sapSilent;
+            if J.State <> jsFell then
+              if Sent then J.Tell(Format(PJT('O %s parou de dar sinal.'), [J.App]), Now, True) else J.Tell(Format(PJT('O %s fechou antes de terminar.'), [J.App]), Now, True);
+            J.State := jsFell; J.Silent := Sent; J.Waits := False;
+          end;
         sapNever:
           if (J.State = jsOpening) and (GetTickCount64 - J.Started >= QWord(OpenMs)) then J.State := jsMute
           else if (J.State = jsWorking) and (J.Started = 0) then J.State := jsFell;
@@ -603,10 +701,32 @@ begin
   if FFile = '' then Result := PJT(PJ_SAVE_FIRST);
 end;
 
+function TPJAgentDesk.SetOldTalkAside(J: TPJAgentJob; out AMoved: Boolean; out AErr: string): Boolean;
+var L: TList; I, N: Integer; Older: Boolean; F, S: string;
+begin
+  Result := True; AMoved := False; AErr := ''; Older := False;
+  L := J.Box.Mine;
+  if L.Count > 0 then
+  begin
+    S := TSuiteAgentMessage(L[L.Count - 1]).Revision;
+    if S <> FDoc.Revision then for I := 0 to L.Count - 1 do Older := Older or (TSuiteAgentMessage(L[I]).Revision = FDoc.Revision);
+  end;
+  for I := 0 to L.Count - 1 do TObject(L[I]).Free;
+  L.Free;
+  if not Older then Exit;
+  F := ExcludeTrailingPathDelimiter(SuiteAgentFolder(J.Artifact)); N := 1;
+  while DirectoryExists(F + '.antes-' + IntToStr(N)) do Inc(N);
+  if not RenameFile(F, F + '.antes-' + IntToStr(N)) then
+  begin AErr := Format(PJT('Não consegui guardar a conversa antiga desta peça. Feche o %s e tente de novo.'), [J.App]); Exit(False); end;
+  AMoved := True;
+  FreeAndNil(J.Box); J.Box := TSuiteAgentBox.Create(SuiteAgentFolder(J.Artifact), sasProject, 'MultiProject', J.TaskId, FDoc.Revision); J.Box.SilentMs := SilentMs;
+end;
+
 function TPJAgentDesk.Request(J: TPJAgentJob; T: TPJTask; const AAdjust: string; out AErr: string): Boolean;
 var O: TJSONObject; Id, Why: string;
 begin
   Result := False; AErr := '';
+  if not SetOldTalkAside(J, FMoved, AErr) then Exit;
   try
     PJWriteTaskContext(FDoc, T, FFile, J.Artifact);
   except on E: Exception do begin AErr := E.Message; Exit; end; end;
@@ -617,6 +737,7 @@ begin
   if Id = '' then Exit;
   J.RequestId := Id; J.State := jsOpening; J.Step := 0; J.Steps := 0; J.Doing := ''; J.Notes := nil; J.Question := Default(TPJJobQuestion); J.Result := Default(TPJJobResult);
   J.Reason := ''; FreeAndNil(J.Raw);
+  J.Waits := False; J.Seen := False; J.Silent := False; J.Script := ''; J.Log := nil; J.Tell(Format(PJT('Pedido enviado ao %s.'), [J.App]), Now);
   if T.State <> tsInProgress then SetTaskState(FDoc, T.Id, tsInProgress, Why);
   Result := True;
 end;
@@ -637,15 +758,54 @@ begin
   Result := Resume(J, AErr);
 end;
 
+function TPJAgentDesk.CannotRedo(T: TPJTask): string;
+var J: TPJAgentJob;
+begin
+  Result := '';
+  if (T = nil) or (T.Kind <> tkPart) then Exit(PJT('Esta tarefa não é feita por um agente.'));
+  if FDoc.DecisionLock <> '' then Exit(FDoc.DecisionLock);
+  if (FDoc.Mode = pmAssisted) and (PJSheetState(FDoc, T) <> shReleased) then Exit(T.Id + ': ' + PJSheetStateText(PJSheetState(FDoc, T)));
+  if T.State in [tsCancelled, tsSuggested] then Exit(T.Id + ': ' + StateCaption(T.State));
+  J := Find(T.Id);
+  if (J <> nil) and (J.State in [jsOpening, jsWorking, jsAsking, jsAnswered]) then Exit(Format(PJT('O %s já está fazendo a %s.'), [J.App, T.Id]));
+end;
+
+function TPJAgentDesk.Redo(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
+var J: TPJAgentJob;
+begin
+  Result := False; AErr := CannotRedo(T);
+  if (AErr = '') and (FFile = '') then AErr := PJT(PJ_SAVE_FIRST);
+  if (AErr = '') and not Assigned(OnLaunch) then AErr := PJT('Ferramenta não cadastrada');
+  if AErr <> '' then Exit;
+  J := Find(T.Id);
+  if (J <> nil) and SameFileName(J.Artifact, ExpandFileName(AArtifact)) then Exit(Again(J, '', AErr));
+  if J <> nil then FJobs.Remove(J);
+  J := Attach(T, ExpandFileName(AArtifact), PJKindInfo(T.Kind).ToolName);
+  if not ForceDirectories(ExtractFilePath(J.Artifact)) then begin AErr := PJT('Não foi possível criar a pasta'); FJobs.Remove(J); Exit; end;
+  if not Request(J, T, '', AErr) then begin FJobs.Remove(J); Exit; end;
+  if T.Artifact.Path = '' then PJLinkArtifact(FDoc, T, FFile, J.Artifact);
+  Result := Resume(J, AErr);
+end;
+
+function TPJAgentDesk.Reply(J: TPJAgentJob; const AText: string; out AErr: string): Boolean;
+var T: TPJTask;
+begin
+  Result := False; AErr := ''; T := FDoc.FindTask(J.TaskId);
+  if (T = nil) or (J.State <> jsAsking) or (Trim(AText) = '') then Exit;
+  Result := SendAnswer(J, T, Trim(AText), 'pessoa', 'developer');
+  if not Result then AErr := J.Reason;
+end;
+
 function TPJAgentDesk.Resume(J: TPJAgentJob; out AErr: string): Boolean;
 var T: TPJTask;
 begin
   AErr := ''; T := FDoc.FindTask(J.TaskId);
   if (T = nil) or not Assigned(OnLaunch) then Exit(False);
   if FDoc.DecisionLock <> '' then begin AErr := FDoc.DecisionLock; Exit(False); end;
-  J.Box.ForgetPulse; J.Started := GetTickCount64;
+  J.Box.ForgetPulse; J.Started := GetTickCount64; J.Seen := False; J.Silent := False; J.Waits := False; J.Reason := '';
+  J.Tell(Format(PJT('Abrindo o %s.'), [J.App]), Now);
   Result := OnLaunch(T, J.Artifact, AErr);
-  if Result then J.State := jsOpening else begin J.State := jsFell; J.Reason := AErr; end;
+  if Result then J.State := jsOpening else begin J.State := jsFell; J.Reason := AErr; J.Tell(AErr, Now, True); end;
 end;
 
 function TPJAgentDesk.Again(J: TPJAgentJob; const AAdjust: string; out AErr: string): Boolean;
@@ -653,13 +813,13 @@ var T: TPJTask; Alive: Boolean; P: TSuiteAgentPulse; Err: string;
 begin
   Result := False; T := FDoc.FindTask(J.TaskId);
   if (T = nil) or (FDoc.DecisionLock <> '') then begin AErr := FDoc.DecisionLock; Exit; end;
-  if PJSheetState(FDoc, T) <> shReleased then begin AErr := T.Id + ': ' + PJSheetStateText(PJSheetState(FDoc, T)); Exit; end;
+  if (FDoc.Mode = pmAssisted) and (PJSheetState(FDoc, T) <> shReleased) then begin AErr := T.Id + ': ' + PJSheetStateText(PJSheetState(FDoc, T)); Exit; end;
   { aberto, ele le o pedido novo ali mesmo }
   P := J.Box.Pulse; Alive := P in [sapAlive, sapUnsure];
   if (J.State in [jsOpening, jsWorking, jsAsking]) then Stop(J, PJT('Pedido refeito.'), Err);
   Result := Request(J, T, AAdjust, AErr);
   if not Result then Exit;
-  if Alive then J.Started := GetTickCount64 else Result := Resume(J, AErr);
+  if Alive and not FMoved then J.Started := GetTickCount64 else Result := Resume(J, AErr);
 end;
 
 function TPJAgentDesk.Stop(J: TPJAgentJob; const AReason: string; out AErr: string): Boolean;
@@ -667,7 +827,7 @@ begin
   AErr := '';
   if J.State in [jsStopped, jsAccepted, jsDone] then Exit(True);
   Result := J.Box.Send(SAK_CANCEL, TJSONObject.Create(['reason', AReason]), '', AErr) <> '';
-  if Result then begin J.State := jsStopped; J.Reason := AReason; end;
+  if Result then begin J.State := jsStopped; J.Reason := AReason; J.Waits := False; J.Tell(PJT('Parado.') + ' ' + AReason, Now); end;
 end;
 
 function TPJAgentDesk.Reopen(J: TPJAgentJob; ANote: Integer; out AErr: string): Boolean;

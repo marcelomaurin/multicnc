@@ -41,6 +41,7 @@ type
     RunStatus, RunAt, RunMessage: string;
     { arquivo que uma revisao derrubou: continua guardado, mas nao vale mais }
     RevokedHash, RevokedIn: string;
+    Script: string;      // o script que faz a peca, relativo ao projeto
   end;
   TPJOrigin = record
     By, Rule, Scope: string;

@@ -239,6 +239,13 @@ Pedido do usuário no terceiro teste: um assistente que vai avançando até a ex
 - No assistido, projeto sem tarefa de estudo não tem o marco "Liberado para fabricação": quem libera é a pessoa, na ficha. Havendo o marco, vale o marco.
 - "Finalizar o projeto" mostra os pontos a conferir, grava quem e quando, e dá para reabrir.
 
+### Peça feita pelo MultiCAD
+
+- O cartão mostra um registro ao vivo, com a hora de cada passo, e o rodapé conta há quanto tempo está nele. Vem dos `status` do MultiCAD (`docs/MENSAGENS_ENTRE_PROGRAMAS.md`).
+- "Espera você na janela dele", "parou de dar sinal" e "fechou" são três avisos diferentes. Sem sinal não quer dizer fechado: quando ele volta a responder, o cartão volta sozinho. Enquanto o programa abre, o sinal de saída de uma janela antiga não conta.
+- O script fica guardado na tarefa (`artifact.script`), com "Ver o script" no cartão, no menu e na página da tarefa.
+- **Botão direito** numa tarefa do MultiCAD, no Gantt, na rede, no quadro ou na equipe: "Gerar com IA" ou "Gerar de novo com IA", nos dois modos. Quando não dá, o menu diz por quê. No Tradicional o andamento abre numa janela (`multiproject_agentwindow.pas`). Quem guarda o script anterior é o MultiCAD.
+
 ## Registro de erros
 
 O MultiProject grava o que acontece em `Documentos\logproj.log`, e **Projetos, Abrir o registro de erros** abre o arquivo.

@@ -371,8 +371,81 @@ begin
   finally B.Free; end;
 end;
 
+function Story(J: TPJAgentJob): string;
+var I: Integer;
 begin
-  TestRecords; TestMeasures; TestGood; TestAlone; TestAsk; TestConflict; TestReopenNote; TestFall; TestStop; TestBad; TestOldRevision;
+  Result := ''; for I := 0 to High(J.Log) do Result := Result + '|' + J.Log[I].Text;
+end;
+
+{ o registro que a pessoa le, o programa que espera por ela, e o script na tarefa }
+procedure TestStory;
+var B: TBench; J: TPJAgentJob; S, F: string; T: TPJTask; Q: TPJProject;
+begin
+  B := TBench.Create('registro');
+  try
+    T := B.P.FindTask('T-0001'); B.Desk.Start(T, B.Part, Err); J := B.Job;
+    Check(Story(J) = '|Pedido enviado ao MultiCAD.|Abrindo o MultiCAD.', 'comeca pelo pedido: ' + Story(J));
+    B.A.WaitFor := 'Falta permitir o envio da ficha'; B.Run(2);
+    Check(J.Waits and J.Seen and (J.State = jsWorking) and (Pos('|Falta permitir o envio da ficha', Story(J)) > 0), 'esperando a pessoa: ' + Story(J));
+    B.A.WaitFor := ''; B.A.Script := 'T-0001_placa.mcscript'; B.Run(2);
+    Check(not J.Waits and (Pos('|script pronto|Passo 1 de 7: esboço|Passo 2 de 7: extrusão', Story(J)) > 0), 'cada passo e uma linha: ' + Story(J));
+    F := 'pecas' + DirectorySeparator + 'T-0001_placa.mcscript';
+    Check((T.Artifact.Script = F) and SameFileName(PJScriptFile(T, B.Base + 'suporte.mproj'), B.Base + F), 'script vinculado na tarefa: ' + T.Artifact.Script);
+    Check((PJSheetState(B.P, T) = shReleased), 'e a ficha continua liberada');
+    SaveProjectFile(B.P, B.Base + 'outro.mproj'); Q := TPJProject.Create;
+    try LoadProjectFile(Q, B.Base + 'outro.mproj'); Check(Q.FindTask('T-0001').Artifact.Script = F, 'vai e volta no arquivo'); finally Q.Free; end;
+    { sem sinal nao e fechado }
+    Sleep(200); B.Desk.Poll; Check((J.State = jsFell) and J.Silent, 'sem sinal, e nao fechado');
+    B.Run(1); Check((J.State = jsWorking) and not J.Silent and (Pos('voltou a responder', Story(J)) > 0), 'voltou: ' + Story(J));
+    B.A.Close; B.Desk.Poll; Check((J.State = jsFell) and not J.Silent and (Pos('fechou antes de terminar', Story(J)) > 0), 'fechou: ' + Story(J));
+    { reaberto: o sinal de saida da janela velha nao derruba a nova }
+    B.Desk.OpenMs := 5000; B.Desk.Resume(J, Err); B.A.Close; B.Desk.Poll;
+    Check(J.State = jsOpening, 'abrindo, o sinal velho nao conta');
+    B.Desk.OpenMs := 150; Sleep(200); B.Desk.Poll; Check(J.State = jsFell, 'passado o tempo, conta');
+    { refeito pelos arquivos }
+    S := Story(J); B.Desk.Open(B.Base + 'suporte.mproj');
+    Check((Pos('|Pedido enviado ao MultiCAD.', Story(B.Job)) = 1) and (Pos('|script pronto|Passo 1 de 7: esboço', Story(B.Job)) > 0) and (B.Job.Script <> ''), 'reaberto, o registro volta: ' + Story(B.Job));
+  finally B.Free; end;
+end;
+
+{ botao direito: gerar de novo, com a peca ja aceita e no modo Tradicional }
+procedure TestRedo;
+var Ok: Boolean; B: TBench; J: TPJAgentJob; T: TPJTask; S: string;
+begin
+  B := TBench.Create('de novo');
+  try
+    T := B.P.FindTask('T-0001'); B.Desk.Start(T, B.Part, Err); J := B.Job; Check(B.Desk.CannotRedo(T) <> '', 'trabalhando, nao da para pedir outra');
+    B.Run(8); Check((J.State = jsDone) and B.Desk.Accept(J, 'Marcelo', '', Err), 'aceita: ' + Err);
+    S := J.RequestId; Check((B.Desk.CannotRedo(T) = '') and B.Desk.Redo(T, B.Part, Err) and (J.RequestId <> S) and J.Busy and (T.State = tsInProgress), 'aceita tambem se refaz: ' + Err);
+    B.Run(8); Check(J.State = jsDone, 'e termina de novo');
+    Check(B.Desk.CannotRedo(B.P.FindTask('T-0002')) <> '', 'so tarefa do MultiCAD');
+  finally B.Free; end;
+  B := TBench.Create('pasta usada');
+  try
+    { outro projeto ja usou esta pasta, e foi ate a revisao B }
+    T := B.P.FindTask('T-0001'); B.P.Revision := 'A'; B.Desk.Start(T, B.Part, Err); B.Run(8);
+    B.P.Revision := 'B'; Check(B.Desk.Redo(T, B.Part, Err), 'na B: ' + Err); B.Run(8);
+    B.P.Revision := 'A'; B.A.Close; FreeAndNil(B.A); B.Desk.Open(B.Base + 'suporte.mproj');
+    { quem trabalhava ja fechou: a mesa percebe, e so entao o menu deixa refazer }
+    Sleep(200); B.Run(2); Check(B.Desk.CannotRedo(T) = '', 'pode refazer: ' + B.Desk.CannotRedo(T));
+    Ok := B.Desk.Redo(T, B.Part, Err); Check(Ok, 'projeto refeito na A: ' + Err); B.Run(8);
+    Check((B.Job.State = jsDone) and DirectoryExists(B.Part + '.agent.antes-1'), 'o pedido chega, e a conversa antiga fica guardada: ' + Story(B.Job));
+  finally B.Free; end;
+  B := TBench.Create('tradicional');
+  try
+    B.P.Mode := pmManual; T := B.P.FindTask('T-0001'); T.Sheet.Free; T.Sheet := TAITaskSheet.Create; B.Desk.Open(B.Base + 'suporte.mproj');
+    Check(B.Desk.CannotStart(T) <> '', 'a oferta sozinha continua so do assistido');
+    Check((B.Desk.CannotRedo(T) = '') and B.Desk.Redo(T, B.Part, Err), 'pedido no Tradicional: ' + Err); J := B.Job;
+    B.A.AskAt := 3; B.A.Subject := 'Folga'; B.A.Question := 'Qual é a folga?'; B.Run(4);
+    Check((J.State = jsAsking) and (B.P.Decisions.OpenCount = 0), 'a pergunta nao vira duvida do projeto');
+    Check(B.Desk.Reply(J, '0,2 mm', Err), 'respondida: ' + Err); B.Run(7);
+    Check((B.A.LastAnswer = '0,2 mm') and (J.State = jsDone) and (J.Result.Problems = nil), 'e termina: ' + Story(J));
+    Check(B.Desk.Accept(J, 'Marcelo', 'conferida', Err), 'aceita: ' + Err);
+  finally B.Free; end;
+end;
+
+begin
+  TestStory; TestRedo; TestRecords; TestMeasures; TestGood; TestAlone; TestAsk; TestConflict; TestReopenNote; TestFall; TestStop; TestBad; TestOldRevision;
   Writeln('verificacoes=', Passed + Failed, ' falhas=', Failed);
   if Failed = 0 then Writeln('PASS test_multiproject_agents') else Halt(1);
 end.

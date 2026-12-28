@@ -109,6 +109,7 @@ begin
   begin
     Spec.Add('revoked_hash', T.Artifact.RevokedHash); Spec.Add('revoked_in', T.Artifact.RevokedIn);
   end;
+  if T.Artifact.Script <> '' then Spec.Add('script', T.Artifact.Script);
   O.Add('artifact', Spec);
   Spec := TJSONObject.Create;
   Spec.Add('by', T.Origin.By); Spec.Add('rule', T.Origin.Rule);
@@ -471,6 +472,7 @@ begin
       Result.Artifact.RunMessage := AIJSONStr(Spec, 'run_msg');
       Result.Artifact.RevokedHash := AIJSONStr(Spec, 'revoked_hash');
       Result.Artifact.RevokedIn := AIJSONStr(Spec, 'revoked_in');
+      Result.Artifact.Script := AIJSONStr(Spec, 'script');
     end;
     Spec := AIJSONObj(O, 'origin');
     if Spec <> nil then

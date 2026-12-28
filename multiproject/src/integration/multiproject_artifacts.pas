@@ -4,6 +4,12 @@ interface
 uses Classes, SysUtils, multiproject_document, multiproject_types, multiproject_lang;
 function PJArtifactFile(T: TPJTask; const ProjectFile: string): string;
 procedure PJLinkArtifact(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string);
+const
+  PJ_SCRIPT_EXT = '.mcscript';     // o script do MultiCAD, ao lado da peca e com o mesmo nome
+{ o script que faz a peca desta tarefa, com o caminho inteiro; '' = nao ha }
+function PJScriptFile(T: TPJTask; const ProjectFile: string): string;
+{ guarda na tarefa onde esta o script. False = ja estava, ou o arquivo nao existe }
+function PJLinkScript(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string): Boolean;
 function PJRefreshArtifacts(P: TPJProject; const ProjectFile: string; ForceCheck: Boolean; out Warnings: string): Boolean;
 { copia "peca.mcad" para "peca_rev_A.mcad", ao lado, quando a revisao o derrubou.
   Nunca passa por cima de um arquivo. AKept: as copias feitas agora, uma por linha }
@@ -70,6 +76,26 @@ begin
     T.Artifact.Size := -1; T.Artifact.MTime := -1; T.Artifact.Status := 'none';
   finally P.EndChange; end;
 end;
+function PJScriptFile(T: TPJTask; const ProjectFile: string): string;
+begin
+  Result := '';
+  if (T = nil) or (ProjectFile = '') or (T.Artifact.Script = '') then Exit;
+  Result := StringReplace(StringReplace(T.Artifact.Script, '\', DirectorySeparator, [rfReplaceAll]), '/', DirectorySeparator, [rfReplaceAll]);
+  if (ExtractFileDrive(Result) = '') and (Result[1] <> DirectorySeparator) then Result := ExpandFileName(ExtractFilePath(ExpandFileName(ProjectFile)) + Result);
+end;
+
+function PJLinkScript(P: TPJProject; T: TPJTask; const ProjectFile, FileName: string): Boolean;
+var S: string;
+begin
+  Result := False;
+  if (T = nil) or (ProjectFile = '') or (FileName = '') or not FileExists(FileName) then Exit;
+  S := ExtractRelativePath(ExtractFilePath(ExpandFileName(ProjectFile)), ExpandFileName(FileName));
+  if S = T.Artifact.Script then Exit;
+  P.BeginChange('Vincular o script da peça');
+  try T.Artifact.Script := S; finally P.EndChange; end;
+  Result := True;
+end;
+
 function PJKeepRevoked(P: TPJProject; const ProjectFile: string; out AKept, AErr: string): Boolean;
 var I: Integer; F, N: string; A, B: TFileStream;
 begin
@@ -108,6 +134,11 @@ begin
     begin
       T := P[I]; FN := PJArtifactFile(T, ProjectFile);
       if FN = '' then Continue;
+      { feito no MultiCAD sem pedido daqui: o script fica ao lado da peca }
+      if (T.Kind = tkPart) and FileExists(ChangeFileExt(FN, PJ_SCRIPT_EXT)) and not FileExists(PJScriptFile(T, ProjectFile)) then
+      begin
+        BeginUpdate; T.Artifact.Script := ExtractRelativePath(ExtractFilePath(ExpandFileName(ProjectFile)), ExpandFileName(ChangeFileExt(FN, PJ_SCRIPT_EXT))); Result := True;
+      end;
       Size := -1; MTime := -1; Hash := '';
       if FindFirst(FN, faAnyFile, SR) = 0 then
       begin

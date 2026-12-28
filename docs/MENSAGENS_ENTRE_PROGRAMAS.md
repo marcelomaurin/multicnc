@@ -23,13 +23,29 @@ Cada lado só escreve os seus, com número próprio e sem buracos. Grava num `.t
 | `kind` | De | `body` |
 | --- | --- | --- |
 | `task_request` | MultiProject | `artifact`, `task_file`, `sheet` (as 14 partes), `sheet_sha256` |
-| `status` | agente | `step`, `steps`, `doing` |
+| `status` | agente | `step`, `steps` (no mínimo 1), `doing`; e, se for o caso, `wait`, `script`, `error` (abaixo) |
 | `question` | agente | `question`, `part`, `why`, `options` (`answer`, `effect`), e `subject` (o nome da medida que falta: "Raio dos cantos externos") |
 | `answer` | MultiProject | `answer`, `origin` (`RQ-03`, `D-0002`…), `origin_kind` (`record` ou `developer`), `sheet`, `sheet_sha256` |
-| `task_result` | agente | `files` (`path` relativo à pasta do artefato, `sha256`, `role`: `primary`, `export`, `image`), `measures` (`name` igual ao da ficha, `value`, `unit`), `differences` (textos) |
+| `task_result` | agente | `files` (`path` relativo à pasta do artefato, `sha256`, `role`: `primary`, `export`, `image`, `script`), `measures` (`name` igual ao da ficha, `value`, `unit`), `differences` (textos) |
 | `cancel` | MultiProject | `reason` |
 
 `part` usa os nomes da ficha: `spec`, `interfaces`, `procedure`…
+
+### O que a pessoa vê enquanto espera
+
+Cada `status` vira uma linha, com a hora, no registro que o MultiProject mostra. Mande um em cada fase, mesmo sem contagem (`step` 0, `steps` 1), com uma frase curta em `doing`: "Escrevendo o script", "Medindo a peça". Três campos opcionais:
+
+| Campo | Quando |
+| --- | --- |
+| `wait`: true | o programa parou e espera a pessoa **na janela dele** (permissão, IA por configurar, pausado). `doing` diz o motivo |
+| `script` | o arquivo que faz a peça, relativo à pasta do artefato, assim que existir. O MultiProject guarda o caminho na tarefa (`artifact.script` no `.mproj`) |
+| `error`: true | `doing` é um erro |
+
+O script do MultiCAD fica ao lado da peça, com o mesmo nome e extensão `.mcscript`. Feito sem pedido do MultiProject, ele é achado por esse nome.
+
+No modo Tradicional não há dúvida no projeto: a pessoa responde a `question` na janela de andamento, e a tarefa sem ficha manda em `sheet` o que ela já diz.
+
+Se a pasta de mensagens já passou para outra revisão e o projeto voltou a uma anterior (projeto refeito no mesmo lugar), o pedido seria recusado. O MultiProject renomeia a pasta para `<peça>.agent.antes-1`, `-2`..., e começa outra. Nada é apagado.
 
 ## Regras de quem executa
 
