@@ -1286,14 +1286,14 @@ begin
   ACanvas.Font.Size := 8;
   ACanvas.Font.Color := RGBToColor(100, 116, 139);
   ACanvas.TextOut(16, ClientHeight - 40,
-    SuiteTr('Arrastar: girar   |   Botao direito: mover   |   Roda: zoom   |   Duplo clique: restaurar'));
+    SuiteTr('Arrastar: girar   |   Botão direito: mover   |   Roda: zoom   |   Duplo clique: restaurar'));
   case FKind of
     smkPrinter: Title := Format(SuiteTr('Mesa %.0f x %.0f mm  |  Altura %.0f mm  |  Laranja: filamento depositado  |  Trechos: %d'),
       [FVolumeX, FVolumeY, FVolumeZ, FSegCount], InvariantFS);
     smkRouter: Title := Format(SuiteTr('Mesa %.0f x %.0f mm  |  Curso Z %.0f mm  |  Fresa %.2f mm  |  Sulcos mais escuros = mais profundos  |  Trechos: %d'),
       [FVolumeX, FVolumeY, FVolumeZ, FToolDiameter, FSegCount], InvariantFS);
   else
-    Title := Format(SuiteTr('Area %.0f x %.0f mm  |  Queima mais escura = mais potencia  |  Trechos: %d'),
+    Title := Format(SuiteTr('Área %.0f x %.0f mm  |  Queima mais escura = mais potência  |  Trechos: %d'),
       [FVolumeX, FVolumeY, FSegCount], InvariantFS);
   end;
   ACanvas.TextOut(16, ClientHeight - 22, Title);

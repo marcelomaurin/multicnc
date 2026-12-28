@@ -171,7 +171,7 @@ const
       'ليزر CNC (GRBL): وحدة ليزر تحفر/تقطع اللوح'
     )),
     (S: (
-      'CONEXAO',
+      'CONEXÃO',
       'CONNECTION',
       'CONEXIÓN',
       'CONNESSIONE',
@@ -184,7 +184,7 @@ const
       'الاتصال'
     )),
     (S: (
-      'Comunicacao',
+      'Comunicação',
       'Communication',
       'Comunicación',
       'Comunicazione',
@@ -1263,7 +1263,7 @@ const
       'الليزر متوقف'
     )),
     (S: (
-      'Arrastar: girar   |   Botao direito: mover   |   Roda: zoom   |   Duplo clique: restaurar',
+      'Arrastar: girar   |   Botão direito: mover   |   Roda: zoom   |   Duplo clique: restaurar',
       'Drag: rotate   |   Right button: pan   |   Wheel: zoom   |   Double-click: reset',
       'Arrastrar: girar   |   Botón derecho: mover   |   Rueda: zoom   |   Doble clic: restaurar',
       'Trascina: ruota   |   Tasto destro: sposta   |   Rotella: zoom   |   Doppio clic: ripristina',
@@ -1302,7 +1302,7 @@ const
       'الطاولة %.0f x %.0f مم  |  شوط Z %.0f مم  |  الفريزة %.2f مم  |  الأخاديد الأغمق = أعمق  |  المقاطع: %d'
     )),
     (S: (
-      'Area %.0f x %.0f mm  |  Queima mais escura = mais potencia  |  Trechos: %d',
+      'Área %.0f x %.0f mm  |  Queima mais escura = mais potência  |  Trechos: %d',
       'Area %.0f x %.0f mm  |  Darker burn = more power  |  Segments: %d',
       'Área %.0f x %.0f mm  |  Quemado más oscuro = más potencia  |  Tramos: %d',
       'Area %.0f x %.0f mm  |  Bruciatura più scura = più potenza  |  Tratti: %d',

@@ -307,8 +307,8 @@ begin
     sbsOutline, clSuitePrimary, sikSlicer, @ResinClick);
   ResinButton.Hint := 'Abre o simulador da impressora de resina Creality HALOT-R6';
   Y := 232;
-  SectionTitle(LeftBar, 'CONEXAO', sikPlug, Y);
-  SideLabel(LeftBar, 'Comunicacao', SB_X, Y + 28, SB_HALF);
+  SectionTitle(LeftBar, 'CONEXÃO', sikPlug, Y);
+  SideLabel(LeftBar, 'Comunicação', SB_X, Y + 28, SB_HALF);
   ModeCombo := TComboBox.Create(Self); ModeCombo.Parent := LeftBar;
   ModeCombo.SetBounds(SB_X, Y + 48, SB_HALF, 28);
   ModeCombo.Items.Add('Serial'); ModeCombo.Items.Add('TCP'); ModeCombo.ItemIndex := 0;
@@ -423,10 +423,10 @@ begin
 
   { ---------------- Centro: barra de vista, 3D e leitura de posicao }
   Center := TPanel.Create(Self); Center.Name := 'SimulationPanel'; Center.Parent := Self; Center.Align := alClient;
-  Center.BevelOuter := bvNone; Center.Color := clSuiteSurface; Center.ParentColor := False;
+  Center.Caption := ''; Center.BevelOuter := bvNone; Center.Color := clSuiteSurface; Center.ParentColor := False;
 
   Toolbar := TPanel.Create(Self); Toolbar.Name := 'ViewToolbar'; Toolbar.Parent := Center; Toolbar.Align := alTop; Toolbar.Height := 52;
-  Toolbar.BevelOuter := bvNone; Toolbar.Color := clSuiteCard; Toolbar.ParentColor := False;
+  Toolbar.Caption := ''; Toolbar.BevelOuter := bvNone; Toolbar.Color := clSuiteCard; Toolbar.ParentColor := False;
   Toolbar.OnPaint := @CardPaint;
   for I := 0 to 2 do
   begin
@@ -447,7 +447,7 @@ begin
   FrameCheck := TCheckBox.Create(Self); FrameCheck.Name := 'WorkVolumeCheck'; FrameCheck.Parent := Toolbar; FrameCheck.Caption := SuiteTr('Volume');
   FrameCheck.SetBounds(314, 15, 100, 24); FrameCheck.AutoSize := True; FrameCheck.OnChange := @FrameChanged;
   FrameCheck.Hint := 'Mostra ou oculta o contorno do volume de trabalho';
-  ConfigButton := SideButton(Toolbar, 'Mesa', 398, 10, 80, 32, sbsOutline, clSuitePrimary, sikGear, @ConfigClick);
+  ConfigButton := SideButton(Toolbar, 'Mesa', 398, 10, 110, 32, sbsOutline, clSuitePrimary, sikGear, @ConfigClick);
   ConfigButton.Hint := 'Dimensões da mesa e limites de trabalho (X, Y, Z)';
   ResetButton := SideButton(Toolbar, 'Limpar peça', 484, 10, 120, 32, sbsOutline, clSuiteDanger, sikTrash, @ResetClick);
   ResetButton.Hint := 'Limpa a peça 3D, o histórico de trajetória e reinicia o simulador';
@@ -579,6 +579,8 @@ begin
   Gap:=Max(6,HeaderBar.Height div 9); X:=Gap; Y:=Gap; H:=0;
   for I:=Low(Items) to High(Items) do
   begin
+    if Items[I] is TSuiteButton then
+      Items[I].Width:=Max(84,Canvas.TextWidth(TSuiteButton(Items[I]).Caption)+42);
     if (X>Gap) and (X+Items[I].Width+Gap>Toolbar.ClientWidth) then
     begin X:=Gap; Inc(Y,H+Gap); H:=0; end;
     Items[I].Left:=X; Items[I].Top:=Y;
