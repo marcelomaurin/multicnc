@@ -5,7 +5,7 @@ program multicad;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, SysUtils, multicad_main, multisuite_context, multisuite_taskpanel, multicad_log,
-  multicad_script_cli;
+  multicad_script_cli, multicad_script_ui;
 
 {$R *.res}
 
@@ -23,6 +23,7 @@ begin
   Application.Initialize;
   C := ReadSuiteContext;
   Application.CreateForm(TMainForm,F);
+  InstallMultiCADScriptMenu(F);
   F.Hint := 'Projeto: ' + C.ProjectRoot;
   F.Show;
   Application.ProcessMessages;
