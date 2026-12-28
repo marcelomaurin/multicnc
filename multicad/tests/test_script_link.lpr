@@ -132,6 +132,18 @@ begin
       and CadHasTranslation('Gerar script com IA...', L), 'menu Script em ' + CAD_LANG_CODES[L]);
   end;
   SuiteSetLang(slPtBR);
+  { o texto cai na divisa de um bloco de leitura }
+  with TStringList.Create do
+  try
+    Text := StringOfChar('x', 1 shl 20 - 5) + 'MNote2.OpenFiles';
+    SaveToFile(Dir + 'novo.bin');
+    Text := StringOfChar('x', 1 shl 20 + 9) + 'MNote2.OpenFile';
+    SaveToFile(Dir + 'velho.bin');
+  finally
+    Free;
+  end;
+  Check(MNote2HandsOver(Dir + 'novo.bin') and not MNote2HandsOver(Dir + 'velho.bin') and not MNote2HandsOver(Dir + 'falta.bin'),
+    'so avisa quando o MNote2 encerra o outro');
 
   J.Free;
   WriteLn('test_script_link: ', Passed, ' passaram, ', Failed, ' falharam');

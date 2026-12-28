@@ -7,9 +7,11 @@ uses Classes, Menus;
 procedure AddCadScriptMenu(AMenu:TMainMenu);
 { MNote2 a usar; vazio se nao foi achado }
 function FindMNote2:string;
-{ O MNote2 encerra o que ja estiver aberto quando outro comeca, sem salvar:
-  por isso o MultiCAD pergunta antes de abri-lo de novo. }
+{ Ate a 2.87, o MNote2 encerra o que ja estiver aberto quando outro comeca, sem
+  salvar: por isso o MultiCAD pergunta antes de abri-lo de novo. Depois dela, ele
+  entrega o script ao que ja esta aberto, e nao ha o que perguntar. }
 function MNote2Running:Boolean;
+function MNote2HandsOver(const Exe:string):Boolean;
 implementation
 uses {$IFDEF WINDOWS}Windows,JwaTlHelp32,{$ELSE}BaseUnix,{$ENDIF} SysUtils, IniFiles, Dialogs, Controls, Process, multicad_i18n, multicad_diagnostics, multicad_aiconfig, multicad_textai,
   multicad_modelscript, multicad_script_cli, multicad_document, multicad_rebuild,
@@ -112,10 +114,30 @@ begin
     try I.WriteString('MNote2','exe',Result);finally I.Free;end;
   finally D.Free;end;
 end;
+{ O MNote2 que entrega o script leva este texto (mnote_single_instance.pas) }
+function MNote2HandsOver(const Exe:string):Boolean;
+const MARK='MNote2.OpenFiles'; BLOCK=1 shl 20;
+var F:TFileStream; S:string; N,Keep:Integer;
+begin
+  Result:=False;
+  try
+    F:=TFileStream.Create(Exe,fmOpenRead or fmShareDenyNone);
+    try
+      SetLength(S,BLOCK+Length(MARK));Keep:=0;
+      repeat
+        N:=F.Read(S[Keep+1],BLOCK);
+        Result:=Pos(MARK,Copy(S,1,Keep+N))>0;
+        if Result or (N<=0) then Break;
+        N:=Keep+N;Keep:=Length(MARK)-1;if Keep>N then Keep:=N;
+        Move(S[N-Keep+1],S[1],Keep);
+      until False;
+    finally F.Free;end;
+  except on EStreamError do Result:=False;end;
+end;
 procedure TCadScriptMenu.LaunchEditor(const Exe,FileName:string);
 var S:string; P:TProcess; I:Integer;
 begin
-  if MNote2Running and (CadMessageDlg(Format(CadTr('O MNote2 já está aberto e vai fechar para abrir este script. Salve lá o que você mudou antes de continuar.'+
+  if MNote2Running and not MNote2HandsOver(Exe) and (CadMessageDlg(Format(CadTr('O MNote2 já está aberto e vai fechar para abrir este script. Salve lá o que você mudou antes de continuar.'+
     ' Script: %s. Abrir agora?'),[FileName]),mtWarning,[mbYes,mbNo],0)<>mrYes) then Exit;
   P:=TProcess.Create(nil);
   try
