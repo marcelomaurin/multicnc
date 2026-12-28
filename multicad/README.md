@@ -505,5 +505,6 @@ Procura do MNote2: `MULTICAD_MNOTE2_EXE`, o indicado pela pessoa, a pasta do `mu
 Linha de comando: `multicad --script <arquivo> --result <novo.json> [--output <peca.mcad>] [--mode new] [--show yes|no]`.
 Linguagem: `docs/Linguagem Script MultiCAD.md`. Código: `multicad_script_cli.pas`, `multicad_scriptpost.pas`, `multicad_scriptlink.pas` e `multicad_script_ui.pas`.
 
-Com o MNote2 já aberto, o script abre em outra aba dele. Até a 2.87, o MNote2 encerrava o outro sem salvar: com essas versões, o
+Com o MNote2 já aberto, o script abre em outra aba dele. Antes do commit `52ff36a` (28/12/2026, ainda versão
+2.87), o MNote2 encerrava o outro sem salvar: com esses, o
 MultiCAD avisa antes de abri-lo.

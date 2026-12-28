@@ -7,7 +7,7 @@ uses Classes, Menus;
 procedure AddCadScriptMenu(AMenu:TMainMenu);
 { MNote2 a usar; vazio se nao foi achado }
 function FindMNote2:string;
-{ Ate a 2.87, o MNote2 encerra o que ja estiver aberto quando outro comeca, sem
+{ Antes do commit 52ff36a (2.87), o MNote2 encerra o que ja estiver aberto quando outro comeca, sem
   salvar: por isso o MultiCAD pergunta antes de abri-lo de novo. Depois dela, ele
   entrega o script ao que ja esta aberto, e nao ha o que perguntar. }
 function MNote2Running:Boolean;
