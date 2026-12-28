@@ -77,7 +77,8 @@ begin
       Application.CreateForm(TMainForm,Main);
       Check(Application.MainForm=Main,'Main form registered for application shutdown');
       Main.Position:=poDesigned;Main.SetBounds(-2400,20,1360,860);Main.Show;
-      Check((Main.Menu.Items.Count=7) and (Main.Menu.Items[5].Caption='Avatar'),'Classic menu categories present');
+      Check((Main.Menu.Items.Count=8) and (Main.Menu.Items[5].Caption='Avatar') and
+        (Main.Menu.Items.Find('Script')<>nil),'Classic menu categories present');
       Check(Main.CommandTabs.Top>=Main.CommandRibbon.Top+Main.CommandRibbon.Height,
         'CommandManager tabs below commands');
       Check(Main.OpenFile(FileName),'Open test part');Application.ProcessMessages;
