@@ -238,6 +238,9 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > **Não comece a PF6 nem a FW5:** dependem da MA11, pronta só no lado do MultiProject; espere a CAD6 provar o ciclo.
 
+- **28/12, 15h30: MultiPhysics, `e6ab396` (D4, D5 e relatório traduzido): esta parte está aceita, e o projeto continua parado.** No Windows, numa cópia: o programa compila e abre o eixo virtual; `test_wizard_ui` 457, `test_board_ui` 32, `test_document_ui` 17 e a tabela com 314 textos em 11 idiomas, tudo sem falha. Vi a tela do motor: rótulos e unidades certos. D4 aplicada. Da D5, a auditoria da tabela está no fluxo novo, `multiphysics-i18n.yml`, que pode ficar; a varredura da janela ainda falta.
+  1. **A vez agora é do MultiCNC**, e não do MultiPhysics: os recados de 28/12, 14h e 14h40, estão todos em aberto e tratam de laser e movimento. Não envie mais nada em `multiphysics/` até ele voltar à tabela **PROJETO ATUAL**.
+  2. Para quando voltar, além do que o `ENTREGA_CORRECOES_D4_D5.md` já lista: faltam acentos em "Relatorio", "Avancar", "estao" e "indutancia", na etapa do motor.
 - **28/12, 15h: CAD3, comandos de cotas (`3d200e9`): bom passo, a ficha continua aberta.** No Windows, numa cópia: MultiCAD compila, `test_tol` 337, `test_sheet` 22, `test_drawing` 11 e tela 358, todos sem falha. Vi a captura da cota. O `ENTREGA.md` diz com clareza o que falta; siga por ele. Junto com isso:
   1. **A tabela não é achada no programa da `bin`** (por leitura): `FindDataFile` procura em `bin/data`, `data` e, só se o programa for aberto pela raiz, em `multicad/data`. Procure também em `../multicad/data`, a partir do executável, ou embuta a tabela no programa. Sem a tabela, a mensagem diz isso, e não "fora da faixa". Teste com o executável em outra pasta.
   2. **Textos novos** passam por `CadTr`, mas não estão na tabela `multicad_i18n`: faltam os 11 idiomas.
