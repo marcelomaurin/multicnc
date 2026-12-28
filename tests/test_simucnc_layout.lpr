@@ -1,6 +1,6 @@
 program test_simucnc_layout;
 {$mode objfpc}{$H+}
-uses Interfaces, Forms, SysUtils, Controls, ComCtrls, ExtCtrls,
+uses Interfaces, Forms, SysUtils, Controls, ComCtrls, ExtCtrls, StdCtrls,
   simuform, simucnc_halot_form, multisuite_i18n, multisuite_controls;
 type
   TTestErrors = class
@@ -9,7 +9,7 @@ type
 var Errors:TTestErrors;
     F:TMainForm; Pages:TPageControl; MachineScroll:TScrollBox;
     SimulationPanel, TrafficPanel, Toolbar:TPanel; Header:TSuiteHeader;
-    View:TControl; L:TSuiteLang; I:Integer; Resin:THalotSimForm;
+    View:TControl; Volume:TCheckBox; PositionPanel:TPanel; L:TSuiteLang; I:Integer; Resin:THalotSimForm;
 procedure TTestErrors.OnException(Sender:TObject; E:Exception);
 begin
   Writeln(StdErr,'FAIL test_simucnc_layout: ',E.ClassName,': ',E.Message);
@@ -41,6 +41,9 @@ begin
     Toolbar:=F.FindComponent('ViewToolbar') as TPanel;
     Header:=F.FindComponent('SimuHeader') as TSuiteHeader;
     View:=F.FindComponent('PrinterView') as TControl;
+    Volume:=F.FindComponent('WorkVolumeCheck') as TCheckBox;
+    PositionPanel:=F.FindComponent('PositionPanel') as TPanel;
+    Check((Volume<>nil) and (PositionPanel<>nil) and (PositionPanel.Caption=''),'DRO panel caption leaked');
     F.SetBounds(0,0,1024,690); Application.ProcessMessages;
     Check(F.Width<=1024,'Form minimum width exceeds 1024');
     Check(Pages.Visible and (Pages.PageCount=3),'Compact layout lacks three pages');
@@ -64,6 +67,7 @@ begin
       Check(Pages.Pages[0].Caption=SuiteTr('EQUIPAMENTO'),'Untranslated machine tab');
       Check(Pages.Pages[1].Caption=SuiteTr('Simulação'),'Untranslated simulation tab');
       Check(Pages.Pages[2].Caption=SuiteTr('REGISTRO'),'Untranslated traffic tab');
+      Check(Volume.Caption=SuiteTr('Volume'),'Untranslated work volume');
       CheckToolbar;
     end;
     F.SetBounds(0,0,1400,780); Application.ProcessMessages;
@@ -78,6 +82,9 @@ begin
       Check(Assigned(Resin.FindComponent('HalotStart')),'HALOT start unavailable');
       Check(Assigned(Resin.FindComponent('HalotView')),'HALOT view unavailable');
       Check(Assigned(Resin.FindComponent('HalotState')),'HALOT status unavailable');
+      Check((Resin.FindComponent('HalotControls') as TPanel).Top >=
+        (Resin.FindComponent('HalotHeader') as TControl).Top + (Resin.FindComponent('HalotHeader') as TControl).Height,
+        'HALOT controls are above or overlap the header');
     finally Resin.Free; end;
     Writeln('PASS: compact/wide layouts, three reachable panes, 11 languages, toolbar bounds, HALOT window');
   finally
