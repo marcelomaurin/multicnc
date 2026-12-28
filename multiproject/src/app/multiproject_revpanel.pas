@@ -20,7 +20,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, Forms, Graphics, LCLType, LCLIntf,
   aireviewcycle, aidecisionlog, aicostmodel, aiapprovallog, aichatview,
   multisuite_controls, multisuite_icons, multiproject_types, multiproject_document, multiproject_dpi, multiproject_lang,
-  multiproject_review, multiproject_ask, multiproject_sheetpanel;
+  multiproject_review, multiproject_ask, multiproject_sheet, multiproject_sheetpanel;
 
 type
   TPJRunStyle = (rsPlain, rsMuted, rsOld, rsNew);
@@ -96,6 +96,7 @@ type
     procedure Resize; override;
     procedure VisibleChanged; override;
   public
+    AsIs: Boolean;                // aprovada sem mudar nada: OnApproved pergunta por aqui
     Side: TPJReviewSide;
     OnChanged, OnShow, OnApproved: TNotifyEvent;
     OnTalk, OnStatus: TPJSheetEvent;
@@ -124,6 +125,7 @@ type
     procedure Refuse(const AReason: string);
     procedure Back;
     procedure Approve;
+    procedure KeepAsIs;
     procedure Talk;
     procedure Retry(Sender: TObject);
     function Running: Boolean;
@@ -843,6 +845,18 @@ begin
   Changed; Say(Err);
 end;
 
+{ a pessoa nao quer refazer: a resposta fica, e a producao continua }
+procedure TPJReviewPanel.KeepAsIs;
+var Err: string;
+begin
+  if not CanAct then Exit;
+  if not PJReviewKeep(FDoc, Who, Err) then begin Changed; Say(Err); Exit; end;
+  PJKeepSheets(FDoc, Who, True);
+  AsIs := True;
+  try if Assigned(OnApproved) then OnApproved(Self); finally AsIs := False; end;
+  Changed; Say(PJT('Nada muda nas atividades. O trabalho continua de onde parou.'));
+end;
+
 { ---------------- a IA ---------------- }
 
 procedure TPJReviewPanel.Propose(const AOnly, AWish: string);
@@ -950,14 +964,14 @@ begin
   AI := PJLoadAskSpec(Spec, S);
   if (Length(C.Items) = 0) and (P < Length(L)) then
   begin
-    M.Title := PJT('Resposta guardada. Agora vamos ver o que ela muda.');
+    M.Title := PJT('Resposta guardada. Quer rever as atividades numa segunda revisão, ou continuar como está?');
     M.Text := Format(PJT('São %d atividades, desde a primeira. O projeto só muda quando você aprovar.'), [Length(L)]);
     if AI then
     begin
       M.Detail := Format(PJT('Um pedido à IA. A dúvida, a resposta e as fichas vão para %s; nenhum arquivo é enviado.'), [PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
       Put(PJT('Preparar a revisão'));
     end;
-    Put(PJT('Conferir sem a IA'));
+    Put(PJT('Continuar como está')); Put(PJT('Conferir sem a IA'));
     Exit(True);
   end;
   if Length(C.Items) > 0 then M.Title := Format(PJT('Revisão pela metade: %d de %d conferidas.'), [Length(C.Items), Length(C.Items) + Length(L)])
@@ -974,6 +988,7 @@ var I: Integer;
 begin
   if (ACaption = PJT('Preparar a revisão')) or (ACaption = PJT('Preparar as que faltam')) then begin Open; Propose; end
   else if ACaption = ApproveCaption then Approve
+  else if ACaption = PJT('Continuar como está') then KeepAsIs
   else if ACaption = PJT('Cancelar') then begin FAsker.Cancel; Cancelled(Self); end
   else if (Side.Ask.Mode = pmFailed) and (ACaption <> PJT('Conferir sem a IA')) then
   begin

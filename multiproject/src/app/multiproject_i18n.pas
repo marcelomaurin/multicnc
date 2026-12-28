@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..1968] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..1981] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -19489,19 +19489,6 @@ const
       'اقرأ كل واحدة كأنك ستنفذها ثم أكّد.'
     )),
     (S: (
-      'Fichas que precisam de você: %d.',
-      'Sheets that need you: %d.',
-      'Fichas que te necesitan: %d.',
-      'Schede che hanno bisogno di te: %d.',
-      'Fiches qui ont besoin de vous : %d.',
-      'Datenblätter, die Sie brauchen: %d.',
-      'Карт, где нужны вы: %d.',
-      '需要您处理的任务单：%d。',
-      'विवरण पत्र जिन्हें आपकी ज़रूरत है: %d।',
-      '対応が必要なシート: %d。',
-      'بطاقات تحتاج إليك: %d.'
-    )),
-    (S: (
       'Abrir a primeira',
       'Open the first one',
       'Abrir la primera',
@@ -20098,19 +20085,6 @@ const
       '%s पूरा करता है',
       '%s を満たす',
       'تلبي %s'
-    )),
-    (S: (
-      'Ficha da %s',
-      'Sheet for %s',
-      'Ficha de %s',
-      'Scheda di %s',
-      'Fiche de %s',
-      'Datenblatt zu %s',
-      'Карта %s',
-      '%s 的任务单',
-      '%s का विवरण पत्र',
-      '%s のシート',
-      'بطاقة %s'
     )),
     (S: (
       'Fichas das tarefas',
@@ -21530,19 +21504,6 @@ const
       'عرض المراجعة'
     )),
     (S: (
-      'Resposta guardada. Agora vamos ver o que ela muda.',
-      'Answer saved. Now let''s see what it changes.',
-      'Respuesta guardada. Ahora veamos qué cambia.',
-      'Risposta salvata. Ora vediamo cosa cambia.',
-      'Réponse enregistrée. Voyons maintenant ce qu''elle change.',
-      'Antwort gespeichert. Nun sehen wir, was sie ändert.',
-      'Ответ сохранён. Теперь посмотрим, что он меняет.',
-      '回答已保存。现在看看它改变了什么。',
-      'उत्तर सहेजा गया। अब देखें इससे क्या बदलता है।',
-      '回答を保存しました。何が変わるか見ていきましょう。',
-      'حُفظت الإجابة. لنرَ الآن ما الذي تغيّره.'
-    )),
-    (S: (
       'São %d atividades, desde a primeira. O projeto só muda quando você aprovar.',
       'There are %d activities, from the first one. The project only changes when you approve.',
       'Son %d actividades, desde la primera. El proyecto solo cambia cuando usted apruebe.',
@@ -22854,19 +22815,6 @@ const
       '%s चरण %d / %d पर बंद हो गया, कार्य %s।',
       '%s は手順 %d/%d で閉じました（%s）。',
       'أُغلق %s في الخطوة %d من %d في %s.'
-    )),
-    (S: (
-      'O %s instalado ainda não trabalha sozinho. A %s está liberada para você desenhar.',
-      'The installed %s does not work on its own yet. %s is released for you to draw.',
-      'El %s instalado todavía no trabaja solo. La %s está liberada para que usted la dibuje.',
-      'Il %s installato non lavora ancora da solo. %s è rilasciata e può disegnarla lei.',
-      'Le %s installé ne travaille pas encore seul. %s est libérée pour que vous la dessiniez.',
-      'Das installierte %s arbeitet noch nicht selbstständig. %s ist zum Zeichnen freigegeben.',
-      'Установленный %s ещё не работает сам. %s выпущена, её можно чертить.',
-      '已安装的 %s 还不能自动工作。%s 已发布，可由您绘制。',
-      'लगा हुआ %s अभी खुद काम नहीं करता। %s आपके बनाने के लिए जारी है।',
-      'インストール済みの %s はまだ自動では作業しません。%s は描ける状態です。',
-      'إصدار %s المثبت لا يعمل وحده بعد. %s معتمدة لترسمها أنت.'
     )),
     (S: (
       'O %s já está fazendo a %s.',
@@ -25610,6 +25558,227 @@ const
       'लागू नहीं: %s',
       '該当なし: %s',
       'لا ينطبق: %s'
+    )),
+    (S: (
+      'Continuar como está',
+      'Continue as is',
+      'Continuar tal como está',
+      'Continua così',
+      'Continuer tel quel',
+      'So weitermachen',
+      'Продолжить как есть',
+      '按现状继续',
+      'जैसा है वैसे जारी रखें',
+      'このまま続ける',
+      'المتابعة كما هو'
+    )),
+    (S: (
+      'Refazer numa segunda revisão',
+      'Redo in a second revision',
+      'Rehacer en una segunda revisión',
+      'Rifare in una seconda revisione',
+      'Refaire dans une seconde révision',
+      'In zweiter Revision überarbeiten',
+      'Переделать во второй ревизии',
+      '在第二次修订中重做',
+      'दूसरे संशोधन में फिर बनाएँ',
+      '第2版として作り直す',
+      'إعادة العمل في مراجعة ثانية'
+    )),
+    (S: (
+      'Quer refazer numa segunda revisão, ou continuar como está?',
+      'Redo in a second revision, or continue as is?',
+      '¿Quiere rehacer en una segunda revisión o continuar tal como está?',
+      'Vuoi rifare in una seconda revisione o continuare così?',
+      'Refaire dans une seconde révision, ou continuer tel quel ?',
+      'In einer zweiten Revision überarbeiten oder so weitermachen?',
+      'Переделать во второй ревизии или продолжить как есть?',
+      '要在第二次修订中重做，还是按现状继续？',
+      'दूसरे संशोधन में फिर बनाएँ, या जैसा है वैसे जारी रखें?',
+      '第2版として作り直しますか、このまま続けますか?',
+      'هل تريد إعادة العمل في مراجعة ثانية أم المتابعة كما هو؟'
+    )),
+    (S: (
+      'Quer completar as fichas, ou continuar como está?',
+      'Complete the sheets, or continue as is?',
+      '¿Quiere completar las fichas o continuar tal como están?',
+      'Vuoi completare le schede o continuare così?',
+      'Compléter les fiches, ou continuer tel quel ?',
+      'Die Blätter ergänzen oder so weitermachen?',
+      'Дополнить карты или продолжить как есть?',
+      '要补全任务单，还是按现状继续？',
+      'पत्रक पूरे करें, या जैसा है वैसे जारी रखें?',
+      'シートを補いますか、このまま続けますか?',
+      'هل تريد إكمال البطاقات أم المتابعة كما هي؟'
+    )),
+    (S: (
+      'O projeto mudou depois de %d fichas escritas.',
+      'The project changed after %d sheets were written.',
+      'El proyecto cambió después de escribir %d fichas.',
+      'Il progetto è cambiato dopo la scrittura di %d schede.',
+      'Le projet a changé après la rédaction de %d fiches.',
+      'Das Projekt hat sich nach %d geschriebenen Blättern geändert.',
+      'Проект изменился после написания карт: %d.',
+      '写完 %d 份任务单后项目有变化。',
+      '%d पत्रक लिखे जाने के बाद परियोजना बदली।',
+      'シート %d 件の作成後にプロジェクトが変わりました。',
+      'تغيّر المشروع بعد كتابة %d بطاقات.'
+    )),
+    (S: (
+      'O que faltou:',
+      'What is missing:',
+      'Lo que faltó:',
+      'Che cosa manca:',
+      'Ce qui manque :',
+      'Was fehlt:',
+      'Чего не хватает:',
+      '缺少的内容：',
+      'जो रह गया:',
+      '足りない点:',
+      'ما ينقص:'
+    )),
+    (S: (
+      'Continuar libera as fichas para a execução, e não pergunto de novo sobre estes pontos.',
+      'Continuing releases the sheets for execution, and I will not ask about these points again.',
+      'Continuar libera las fichas para la ejecución, y no vuelvo a preguntar sobre estos puntos.',
+      'Continuare rilascia le schede per l''esecuzione, e non chiederò più di questi punti.',
+      'Continuer libère les fiches pour l''exécution, et je ne redemande rien sur ces points.',
+      'Weitermachen gibt die Blätter zur Ausführung frei, und ich frage zu diesen Punkten nicht noch einmal.',
+      'Продолжение выпускает карты в работу, и об этих пунктах я больше не спрошу.',
+      '继续会发放任务单以便执行，这些问题不会再问。',
+      'जारी रखने पर पत्रक काम के लिए जारी होंगे, और इन बातों पर दोबारा नहीं पूछूँगा।',
+      '続けるとシートを実行用に公開し、これらの点は再び尋ねません。',
+      'المتابعة تُصدر البطاقات للتنفيذ، ولن أسأل عن هذه النقاط مجدداً.'
+    )),
+    (S: (
+      'Escolhi continuar como está.',
+      'I chose to continue as is.',
+      'Elegí continuar tal como está.',
+      'Ho scelto di continuare così.',
+      'J''ai choisi de continuer tel quel.',
+      'Ich habe entschieden, so weiterzumachen.',
+      'Я решил продолжить как есть.',
+      '我选择按现状继续。',
+      'मैंने जैसा है वैसे जारी रखना चुना।',
+      'このまま続けることを選びました。',
+      'اخترتُ المتابعة كما هو.'
+    )),
+    (S: (
+      'Continuar com as fichas como estão',
+      'Continue with the sheets as they are',
+      'Continuar con las fichas tal como están',
+      'Continua con le schede così come sono',
+      'Continuer avec les fiches telles quelles',
+      'Mit den Blättern so weitermachen',
+      'Продолжить с картами как есть',
+      '按现有任务单继续',
+      'पत्रकों को जैसा है वैसे रखकर जारी रखें',
+      'シートをこのまま使って続ける',
+      'المتابعة بالبطاقات كما هي'
+    )),
+    (S: (
+      'Resposta guardada. Quer rever as atividades numa segunda revisão, ou continuar como está?',
+      'Answer saved. Review the activities in a second revision, or continue as is?',
+      'Respuesta guardada. ¿Quiere revisar las actividades en una segunda revisión o continuar tal como está?',
+      'Risposta salvata. Vuoi rivedere le attività in una seconda revisione o continuare così?',
+      'Réponse enregistrée. Revoir les activités dans une seconde révision, ou continuer tel quel ?',
+      'Antwort gespeichert. Die Aktivitäten in einer zweiten Revision prüfen oder so weitermachen?',
+      'Ответ сохранён. Пересмотреть работы во второй ревизии или продолжить как есть?',
+      '回答已保存。要在第二次修订中复核各项活动，还是按现状继续？',
+      'उत्तर सहेजा गया। दूसरे संशोधन में गतिविधियाँ देखें, या जैसा है वैसे जारी रखें?',
+      '回答を保存しました。第2版で作業を見直しますか、このまま続けますか?',
+      'حُفظت الإجابة. هل تريد مراجعة الأنشطة في مراجعة ثانية أم المتابعة كما هو؟'
+    )),
+    (S: (
+      'Nada muda nas atividades. O trabalho continua de onde parou.',
+      'Nothing changes in the activities. Work continues from where it stopped.',
+      'Nada cambia en las actividades. El trabajo sigue desde donde paró.',
+      'Nulla cambia nelle attività. Il lavoro riprende da dove si era fermato.',
+      'Rien ne change dans les activités. Le travail reprend où il s''était arrêté.',
+      'An den Aktivitäten ändert sich nichts. Die Arbeit geht dort weiter, wo sie aufhörte.',
+      'В работах ничего не меняется. Работа продолжается с места остановки.',
+      '活动没有变化，工作从停下的地方继续。',
+      'गतिविधियों में कुछ नहीं बदलता। काम जहाँ रुका था वहीं से जारी है।',
+      '作業内容は変わりません。止まったところから続けます。',
+      'لا يتغير شيء في الأنشطة. يستمر العمل من حيث توقف.'
+    )),
+    (S: (
+      'O %s instalado ainda não trabalha sozinho: ele abre com a tarefa, você desenha e salva.',
+      'The installed %s does not work on its own yet: it opens with the task, you draw and save.',
+      'El %s instalado aún no trabaja solo: se abre con la tarea, usted dibuja y guarda.',
+      'Il %s installato non lavora ancora da solo: si apre con l''attività, tu disegni e salvi.',
+      'Le %s installé ne travaille pas encore seul : il s''ouvre avec la tâche, vous dessinez et enregistrez.',
+      'Das installierte %s arbeitet noch nicht selbstständig: Es öffnet mit der Aufgabe, Sie zeichnen und speichern.',
+      'Установленный %s пока не работает сам: он открывается с задачей, вы чертите и сохраняете.',
+      '已安装的 %s 还不能自动工作：它会带着任务打开，由您绘制并保存。',
+      'स्थापित %s अभी अपने आप काम नहीं करता: यह कार्य के साथ खुलता है, आप बनाकर सहेजें।',
+      'インストール済みの %s はまだ自動では作業しません。タスク付きで開くので、描いて保存してください。',
+      '‏%s المثبّت لا يعمل وحده بعد: يفتح مع المهمة، وأنت ترسم وتحفظ.'
+    )),
+    (S: (
+      'A %s está liberada para fazer no %s.',
+      '%s is released to be made in %s.',
+      'La %s está liberada para hacerse en %s.',
+      'La %s è pronta da fare in %s.',
+      'La %s est libérée pour être faite dans %s.',
+      '%s ist zur Bearbeitung in %s freigegeben.',
+      '%s выпущена для выполнения в %s.',
+      '%s 已发放，可在 %s 中制作。',
+      '%s को %s में बनाने के लिए जारी किया गया है।',
+      '%s は %s で作成できます。',
+      '‏%s جاهزة للتنفيذ في %s.'
+    )),
+    (S: (
+      'Usar o novo pede uma segunda revisão do projeto. Manter o anterior segue como está.',
+      'Using the new one requires a second revision of the project. Keeping the previous one continues as is.',
+      'Usar el nuevo exige una segunda revisión del proyecto. Mantener el anterior sigue tal como está.',
+      'Usare il nuovo richiede una seconda revisione del progetto. Mantenere il precedente continua così.',
+      'Utiliser le nouveau demande une seconde révision du projet. Garder l''ancien continue tel quel.',
+      'Das Neue zu verwenden erfordert eine zweite Projektrevision. Mit dem Bisherigen geht es so weiter.',
+      'Новое значение требует второй ревизии проекта. С прежним всё продолжается как есть.',
+      '使用新值需要对项目进行第二次修订。保留原值则按现状继续。',
+      'नया मान अपनाने पर परियोजना का दूसरा संशोधन होगा। पुराना रखने पर जैसा है वैसे चलेगा।',
+      '新しい値を使うとプロジェクトの第2版が必要です。前の値ならこのまま続きます。',
+      'استخدام الجديد يتطلب مراجعة ثانية للمشروع. الإبقاء على السابق يعني المتابعة كما هو.'
+    )),
+    (S: (
+      'Pronto, confira o resumo.',
+      'Done, check the summary.',
+      'Listo, revise el resumen.',
+      'Fatto, controlla il riepilogo.',
+      'C''est prêt, vérifiez le résumé.',
+      'Fertig, prüfen Sie die Zusammenfassung.',
+      'Готово, проверьте сводку.',
+      '好了，请核对摘要。',
+      'हो गया, सारांश जाँचें।',
+      'できました。まとめを確認してください。',
+      'تم، راجع الملخص.'
+    )),
+    (S: (
+      'Usar as máquinas do MultiCNC',
+      'Use the MultiCNC machines',
+      'Usar las máquinas de MultiCNC',
+      'Usa le macchine di MultiCNC',
+      'Utiliser les machines de MultiCNC',
+      'MultiCNC-Maschinen verwenden',
+      'Использовать станки MultiCNC',
+      '使用 MultiCNC 的机器',
+      'MultiCNC की मशीनें उपयोग करें',
+      'MultiCNC の機械を使用',
+      'استخدام آلات MultiCNC'
+    )),
+    (S: (
+      'É o que está cadastrado no MultiCNC.',
+      'It is what is registered in MultiCNC.',
+      'Es lo que está registrado en MultiCNC.',
+      'È ciò che è registrato in MultiCNC.',
+      'C''est ce qui est enregistré dans MultiCNC.',
+      'Das ist in MultiCNC eingetragen.',
+      'Это то, что зарегистрировано в MultiCNC.',
+      '这是 MultiCNC 中登记的内容。',
+      'यह MultiCNC में दर्ज है।',
+      'MultiCNC に登録されている内容です。',
+      'هذا هو المسجّل في MultiCNC.'
     ))
   );
 

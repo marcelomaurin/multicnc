@@ -436,10 +436,14 @@ begin
   F.Chat.Rebuild; I := F.Chat.View.IndexOfId('fichas');
   Check((I >= 0) and (Pos('Etapa 4 de 5', F.Chat.View.Item(I).Badge) = 1), 'o cartao diz a etapa: ' + F.Chat.View.Item(I).Badge); Pump(80); Shot('ficha_etapa');
   D.Pause; Pump(50); Check(Sum = '0/3/0', 'pausada antes da primeira: ' + Sum);
-  { a palavra vaga e corrigida, e cada uma e relida }
+  { o que faltou nao se refaz sozinho: a pessoa escolhe, uma vez so, e cada ficha e relida }
   Use('vago'); Check(Press('Escrever as fichas') or Press('Continuar as fichas'), 'cartao oferece escrever');
   Check(D.Running and (Pos('Escrevendo a ficha de Carcaca do motor, 1 de 3', D.Progress) = 1) and F.PauseButton.Visible, 'na ordem, com pausa a vista: ' + D.Progress);
-  Check(Ended(60000) and (Sum = '3/3/0'), 'as tres prontas: ' + Sum + ' ' + D.Side.Ask.Text);
+  Check(Ended(60000) and (Sum = '2/3/0') and (State('T-0001') = shMissing), 'a que faltou espera, as outras seguem: ' + Sum + ' ' + D.Side.Ask.Text);
+  F.ShowChat; F.Chat.Rebuild; I := F.Chat.View.IndexOfId('fichas');
+  Check((I >= 0) and (Pos('Quer refazer numa segunda revisão', F.Chat.View.Item(I).Title) > 0) and (Pos('leve', F.Chat.View.Item(I).Text) > 0) and (F.Chat.View.Item(I).Buttons[0] = 'Continuar como está'), 'pergunta dizendo o que faltou: ' + F.Chat.View.Item(I).Text);
+  Pump(80); Shot('ficha_escolha');
+  Check(Press('Refazer numa segunda revisão') and Ended(60000) and (Sum = '3/3/0'), 'refeita so a que faltou: ' + Sum + ' ' + D.Side.Ask.Text);
   if Sum <> '3/3/0' then for I := 0 to 2 do begin Writeln(I, ' ', PJSheetStateText(PJSheetState(F.Doc, F.Doc[I])), ' ', F.StatusLabel.Caption); for N := 0 to High(PJSheetIssues(F.Doc, F.Doc[I])) do Writeln('   ', PJSheetIssueText(PJSheetIssues(F.Doc, F.Doc[I])[N])); end;
   Check((Pos('leve', F.Doc[0].Sheet.Parts[aspPurpose].Text) = 0) and (F.Doc[0].Sheet.ReadBy <> '') and not F.PauseButton.Visible, 'a palavra vaga saiu');
   { o modelo que pensa demais ganha mais espaco, sem a pessoa saber }
@@ -478,7 +482,11 @@ begin
   Check((I >= 0) and (Pos('não está conseguindo', F.Chat.View.Item(I).Title) > 0), 'e a conversa diz'); F.ShowChat; Pump(80); Shot('ficha_fraca');
   { duvida que so a pessoa resolve }
   Use('duvida'); D.Write;
-  Check(Ended(40000) and (F.Doc.Decisions.OpenCount = 1) and (State('T-0001') = shReady) and (F.Doc[1].Sheet.WrittenAt = 0), 'duvida para a escrita: ' + F.Doc.DecisionLock);
+  Check(Ended(60000) and (F.Doc.Decisions.OpenCount = 0) and (F.Doc.DecisionLock = '') and (Sum = '2/3/0') and (F.Doc[1].Sheet.WrittenAt > 0), 'a pergunta nao para o projeto: ' + Sum + ' ' + F.Doc.DecisionLock);
+  F.ShowChat; F.Chat.Rebuild; I := F.Chat.View.IndexOfId('fichas');
+  Check((I >= 0) and (Pos('O eixo pode ter 6 mm?', F.Chat.View.Item(I).Text) > 0) and (Pos('6 mm', F.Chat.View.Item(I).Text) > 0), 'aparece no fim, com o que a ficha usou: ' + F.Chat.View.Item(I).Text);
+  Check(Press('Continuar como está') and (Sum = '3/3/3') and not D.Running, 'continuar libera tudo para a execucao: ' + Sum);
+  F.Chat.Rebuild; Check(F.Chat.View.IndexOfId('ago-T-0001') >= 0, 'e a proxima coisa na conversa e a peca'); Pump(80); Shot('ficha_execucao');
 end;
 
 { do resumo as fichas: quantos cliques a pessoa da, e em que ordem }

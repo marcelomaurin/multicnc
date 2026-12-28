@@ -35,7 +35,7 @@ function PJSheetParts(T: TPJTask): TAISheetParts;
 function PJSetSheet(P: TPJProject; T: TPJTask; const AParts: TAISheetParts; const AWho: string; out Err: string): Boolean;
 { impressao do conteudo, e dos registros usados }
 function PJSheetPrint(T: TPJTask): string;
-function PJSheetSource(P: TPJProject; T: TPJTask): string;
+function PJSheetSource(P: TPJProject; T: TPJTask; AWhole: Boolean = False): string;
 
 { resumo, marco e tarefa cancelada ou sugerida nao tem ficha }
 function PJNeedsSheet(T: TPJTask): Boolean;
@@ -66,6 +66,10 @@ procedure PJSheetRead(P: TPJProject; T: TPJTask; const AQuestions: TAISheetQuest
 { sem IA: a pessoa leu a ficha como se fosse executar }
 function PJReadByPerson(P: TPJProject; T: TPJTask; const AWho: string): Boolean;
 function PJReleaseSheet(P: TPJProject; T: TPJTask; const AWho: string; out Err: string): Boolean;
+{ "Continuar como esta": o que falta e o que mudou depois ficam aceitos nas fichas
+  escritas, com o nome de quem decidiu, e nao se pergunta de novo. Devolve quantas }
+{ AOnlyOld: so o que mudou depois; o que falta ainda vai ser perguntado }
+function PJKeepSheets(P: TPJProject; const AWho: string; AOnlyOld: Boolean = False): Integer;
 { todas as prontas, num passo de desfazer; devolve quantas }
 function PJReleaseReady(P: TPJProject; const AWho: string): Integer;
 
@@ -301,10 +305,26 @@ begin
   Result := T.Sheet.Print(S);
 end;
 
-{ as respostas do levantamento, que valem para todas, e so os registros que esta
-  ficha cita: uma duvida respondida em outra tarefa nao envelhece esta }
-function PJSheetSource(P: TPJProject; T: TPJTask): string;
+{ so o que esta ficha usa: os registros que ela cita e, do levantamento, as
+  respostas ligadas a eles. Resposta sem requisito vale para todas, menos a que so
+  conta a historia do projeto: reescrever a frase do pedido nao envelhece as
+  fichas. AWhole = a conta antiga, com todas as respostas, para reconhecer ficha
+  gravada antes }
+function PJSheetSource(P: TPJProject; T: TPJTask; AWhole: Boolean): string;
+const STORY = '|result|purpose|users|similar|deadline|cost|done_when|';
 var S, F: string; O: TJSONObject; I: Integer;
+
+  function Uses_(const AItem: string): Boolean;
+  var K: Integer; Linked: Boolean;
+  begin
+    if AWhole then Exit(True);
+    if Pos('|' + LowerCase(AItem) + '|', STORY) > 0 then Exit(False);
+    Result := False; Linked := False;
+    for K := 0 to P.Survey.RequirementCount - 1 do
+      if P.Survey.InForce(K) and SameText(P.Survey.Requirements[K].Item, AItem) then
+      begin Linked := True; Result := Result or (Pos(P.Survey.Requirements[K].Id, F) > 0); end;
+    if not Linked then Result := True;
+  end;
 
   procedure Put(const AId, AText: string);
   begin
@@ -314,7 +334,7 @@ var S, F: string; O: TJSONObject; I: Integer;
 begin
   S := ''; O := AISheetPartsToJSON(PJSheetParts(T));
   try F := O.AsJSON; finally O.Free; end;
-  for I := 0 to P.Survey.Count - 1 do if P.Survey.Resolved(I) then Put('', P.Survey[I].Id + '=' + P.Survey[I].Value + '/' + P.Survey[I].Basis);
+  for I := 0 to P.Survey.Count - 1 do if P.Survey.Resolved(I) and Uses_(P.Survey[I].Id) then Put('', P.Survey[I].Id + '=' + P.Survey[I].Value + '/' + P.Survey[I].Basis);
   for I := 0 to P.Survey.RequirementCount - 1 do
     if P.Survey.InForce(I) then Put(P.Survey.Requirements[I].Id, P.Survey.Requirements[I].Text + '/' + P.Survey.Requirements[I].Check);
   for I := 0 to P.Decisions.Count - 1 do Put(P.Decisions[I].Id, P.Decisions[I].Answer);
@@ -379,7 +399,7 @@ function PJSheetState(P: TPJProject; T: TPJTask): TPJSheetState;
 var S: string;
 begin
   if T.Sheet.WrittenAt = 0 then Exit(shNone);
-  if T.Sheet.Source <> PJSheetSource(P, T) then Exit(shOutdated);
+  if (T.Sheet.Source <> PJSheetSource(P, T)) and (T.Sheet.Source <> PJSheetSource(P, T, True)) then Exit(shOutdated);
   if PJSheetIssues(P, T) <> nil then Exit(shMissing);
   S := PJSheetPrint(T);
   if T.Sheet.ReleasedPrint = S then Exit(shReleased);
@@ -535,10 +555,14 @@ begin
 end;
 
 procedure PJSheetRead(P: TPJProject; T: TPJTask; const AQuestions: TAISheetQuestions; const AWho: string);
+var Q: TAISheetQuestions; X: TAISheetQuestion;
 begin
   P.BeginChange('Reler a ficha');
   try
-    T.Sheet.Questions := Copy(AQuestions); T.Sheet.ReadBy := AWho; T.Sheet.ReadPrint := PJSheetPrint(T);
+    { as perguntas de quem escreveu continuam, ate a pessoa decidir }
+    Q := Copy(T.Sheet.Questions);
+    for X in AQuestions do begin SetLength(Q, Length(Q) + 1); Q[High(Q)] := X; end;
+    T.Sheet.Questions := Q; T.Sheet.ReadBy := AWho; T.Sheet.ReadPrint := PJSheetPrint(T);
   finally P.EndChange; end;
 end;
 
@@ -559,6 +583,26 @@ begin
   P.BeginChange('Liberar a ficha');
   try T.Sheet.ReleasedPrint := PJSheetPrint(T); T.Sheet.ReleasedBy := AWho; T.Sheet.ReleasedAt := Now; finally P.EndChange; end;
   Result := True;
+end;
+
+function PJKeepSheets(P: TPJProject; const AWho: string; AOnlyOld: Boolean): Integer;
+var I: Integer; T: TPJTask; X: TAISheetIssue;
+begin
+  Result := 0;
+  if (P.DecisionLock <> '') and not AOnlyOld then Exit;
+  P.BeginChange('Continuar com as fichas como estão');
+  try
+    for I := 0 to P.Count - 1 do
+    begin
+      T := P[I];
+      if not PJNeedsSheet(T) or not (PJSheetState(P, T) in [shMissing, shOutdated]) then Continue;
+      if AOnlyOld and (PJSheetState(P, T) <> shOutdated) then Continue;
+      T.Sheet.Source := PJSheetSource(P, T); Inc(Result);
+      if AOnlyOld then Continue;
+      for X in PJSheetIssues(P, T) do T.Sheet.Accept(X, PJT('Escolhi continuar como está.'), AWho, Now);
+      T.Sheet.ReadBy := AWho; T.Sheet.ReadPrint := PJSheetPrint(T);
+    end;
+  finally P.EndChange; end;
 end;
 
 function PJReleaseReady(P: TPJProject; const AWho: string): Integer;

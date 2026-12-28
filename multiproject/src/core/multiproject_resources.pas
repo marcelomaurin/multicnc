@@ -20,7 +20,7 @@ unit multiproject_resources;
 interface
 
 uses
-  Classes, SysUtils, aitaskgraph, aiworkcalendar, aicpmscheduler, airesourceload,
+  Classes, SysUtils, aisurvey, aitaskgraph, aiworkcalendar, aicpmscheduler, airesourceload,
   multiproject_types, multiproject_document, multiproject_lang;
 
 type
@@ -39,6 +39,13 @@ function LevelSummary(const R: TPJLevelResult): string;
 { importa as maquinas do cadastro do MultiCNC (EquipmentFileName, ou AFileName) }
 function ImportMachines(P: TPJProject; const AFileName: string; out Added, Updated: Integer;
   out Err: string): Boolean;
+
+{ as maquinas cadastradas no MultiCNC, numa linha: "Nome (Impressora 3D, 220 x 220 x 250 mm)".
+  '' = nenhum cadastro. So leitura, sem porta nem endereco }
+function PJMachinesText(const AFileName: string = ''): string;
+{ anota no levantamento, como escolha do analista, o que esta no cadastro: assim
+  ninguem pergunta pela maquina. O que a pessoa ja disse fica }
+function PJNoteMachines(P: TPJProject; const AFileName: string = ''): Boolean;
 
 { recursos do tipo maquina que fazem a tarefa (todos os de trabalho se a tarefa nao usa maquina) }
 function CompatibleResources(P: TPJProject; const ATaskId: string): TPJIntArray;
@@ -221,6 +228,44 @@ begin
   finally
     Store.Free;
   end;
+end;
+
+function PJMachinesText(const AFileName: string): string;
+var Store: TEquipmentStore; I: Integer; E: TEquipmentProfile; FN, S: string;
+begin
+  Result := '';
+  if AFileName <> '' then FN := AFileName else FN := EquipmentFileName;
+  if not FileExists(FN) then Exit;
+  Store := TEquipmentStore.Create(FN);
+  try
+    try Store.Load; except on Exception do Exit; end;
+    if Store.LoadFailed then Exit;
+    for I := 0 to Store.Count - 1 do
+    begin
+      E := Store.Item(I); S := E.Name + ' (' + MachineTypeCaption(MapMachine(E.MachineType));
+      if (E.WorkX > 0) and (E.WorkY > 0) then
+      begin
+        S := S + Format(', %.0f x %.0f', [E.WorkX, E.WorkY]);
+        if E.WorkZ > 0 then S := S + Format(' x %.0f', [E.WorkZ]);
+        S := S + ' mm';
+      end;
+      if Result <> '' then Result := Result + '; ';
+      Result := Result + S + ')';
+    end;
+  finally Store.Free; end;
+end;
+
+function PJNoteMachines(P: TPJProject; const AFileName: string): Boolean;
+var K: Integer; S, Err: string;
+begin
+  Result := False;
+  if P.Mode <> pmAssisted then Exit;
+  K := P.Survey.IndexOf('resources');
+  if (K < 0) or P.Survey.Resolved(K) then Exit;
+  S := PJMachinesText(AFileName);
+  if S = '' then Exit;
+  P.BeginChange('Usar as máquinas do MultiCNC');
+  try Result := P.Survey.SetItem('resources', assEstimated, S, PJT('É o que está cadastrado no MultiCNC.'), '', -1, Now, Err); finally P.EndChange; end;
 end;
 
 function CompatibleResources(P: TPJProject; const ATaskId: string): TPJIntArray;

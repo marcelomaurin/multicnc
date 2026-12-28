@@ -319,7 +319,7 @@ begin
 end;
 
 function TPJAgentCards.Cards(AReadOnly: Boolean): TAIChatItems;
-var R: TAIChatItems; M: TAIChatItem; I, K, N: Integer; J: TPJAgentJob; T: TPJTask; Id, Exe, App: string;
+var R: TAIChatItems; M: TAIChatItem; I, K, N, Hand: Integer; J: TPJAgentJob; T: TPJTask; Id, Exe, App, Why: string;
 
   procedure Add(const X: TAIChatItem);
   begin
@@ -327,7 +327,7 @@ var R: TAIChatItems; M: TAIChatItem; I, K, N: Integer; J: TPJAgentJob; T: TPJTas
   end;
 
 begin
-  R := nil; FReadOnly := AReadOnly;
+  R := nil; FReadOnly := AReadOnly; Hand := 0;
   if FDoc.Mode <> pmAssisted then Exit(nil);
   { o que foi respondido sozinho, enquanto a tarefa nao fica aceita }
   for I := 0 to Desk.Count - 1 do
@@ -380,15 +380,21 @@ begin
     for Id in PJSheetOrder(FDoc) do
     begin
       T := FDoc.FindTask(Id);
-      if (T.Kind <> tkPart) or (Desk.Find(Id) <> nil) or (FSkipped.IndexOf(Id) >= 0) or (T.State in [tsReview, tsInProgress]) or (Desk.CannotStart(T) <> '') then Continue;
+      if (T.Kind <> tkPart) or (Desk.Find(Id) <> nil) or (FSkipped.IndexOf(Id) >= 0) or (T.State in [tsReview, tsInProgress]) then Continue;
+      Why := Desk.CannotStart(T); if (Why <> '') and (Why <> PJT(PJ_SAVE_FIRST)) then Continue;
       App := PJKindInfo(T.Kind).ToolName; Exe := '';
       if Assigned(OnProgram) then Exe := OnProgram(T);
       if Exe = '' then
         M := AIChatItem(cikNote, OFFER + Id, Format(PJT('O %s não está instalado junto do MultiProject. A %s espera por ele.'), [App, Label_(Id)]))
       else if not Knows(Exe) then
       begin
-        M := AIChatItem(cikNote, OFFER + Id, Format(PJT('O %s instalado ainda não trabalha sozinho. A %s está liberada para você desenhar.'), [App, Label_(Id)]));
-        M.Link := Format(PJT('Abrir no %s'), [App]);
+        { um cartao com botao, e nao uma linha: e aqui que a execucao comeca }
+        Inc(Hand); if Hand > 3 then Break;
+        M := AIChatItem(cikCard, OFFER + Id, Format(PJT('O %s instalado ainda não trabalha sozinho: ele abre com a tarefa, você desenha e salva.'), [App]));
+        M.Title := Format(PJT('A %s está liberada para fazer no %s.'), [Label_(Id), App]); M.Accent := clSuitePrimary; M.MainButton := True;
+        M.Buttons := [Format(PJT('Abrir no %s'), [App])];
+        Add(M);
+        Continue;
       end
       else
       begin
@@ -434,6 +440,11 @@ begin
     if J <> nil then Desk.Stop(J, PJT('Você assumiu a tarefa.'), Err);
     FSkipped.Add(Id);
     if Assigned(OnOpenTool) then OnOpenTool(Self, Id);
+  end
+  else if (Pos(OFFER, AId) = 1) and (ACaption = Format(PJT('Abrir no %s'), [PJKindInfo(T.Kind).ToolName])) then
+  begin
+    if Assigned(OnOpenTool) then OnOpenTool(Self, Id);
+    Exit;
   end
   else if Pos(OFFER, AId) = 1 then
   begin

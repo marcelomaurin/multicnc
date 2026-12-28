@@ -10,7 +10,7 @@ program test_multiproject_resources;
 { cwstring: sem ela, programa sem janela no Linux rele em dobro os acentos do JSON }
 uses {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, fpjson, jsonparser, aiprojectduration, aitaskgraph, aiworkcalendar,
-  aicpmscheduler, airesourceload, multiproject_types, multiproject_document,
+  aicpmscheduler, airesourceload, multiproject_survey, multiproject_types, multiproject_document,
   multiproject_json, multiproject_schedule, multiproject_resources, multiproject_examples;
 
 var
@@ -365,6 +365,11 @@ begin
   P := TPJProject.Create;
   try
     BuildMotorExample(P);
+    Check(PJMachinesText(F) = 'Ender-3 (Impressora 3D); Laser Ortur (Laser); Router 3018 (CNC Router)', 'maquinas numa linha: ' + PJMachinesText(F));
+    Check((PJMachinesText(F + '.nao') = '') and not PJNoteMachines(P, F), 'sem cadastro nada, e no Tradicional nao mexe');
+    P.Mode := pmAssisted; PJDefineSurvey(P.Survey);
+    Check(PJNoteMachines(P, F) and (Pos('Ender-3', P.Survey[P.Survey.IndexOf('resources')].Value) > 0) and not PJNoteMachines(P, F), 'o cadastro responde pela maquina, uma vez');
+    P.Undo; P.Mode := pmManual;
     Check(ImportMachines(P, F, Added, Updated, Err), 'importar: ' + Err);
     Check((Added = 2) and (Updated = 1), Format('2 novas e 1 atualizada (%d/%d)', [Added, Updated]));
     Check(P.FindResource('Laser Ortur').MachineType = pmLaser, 'laser importado');

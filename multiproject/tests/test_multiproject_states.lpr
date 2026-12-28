@@ -199,7 +199,8 @@ begin
     Check(not Turn('oi', Up('purpose', 'answered', 'x', '', ''), '', '', ''), 'resposta sem trecho');
     Check(not Turn('oi', Up('nada', 'answered', 'x', 'oi', ''), '', '', ''), 'assunto desconhecido');
     Check(not Turn('oi', Up('purpose', 'not_applicable', '', '', 'acho'), '', '', ''), 'obrigatorio nao sai sem a fala');
-    Check(not Turn('oi', Up('purpose', 'asking', 'x', 'oi', ''), '', '', ''), 'estado que a IA nao pode dar');
+    Check(not Turn('oi', Up('purpose', 'talvez', 'x', 'oi', ''), '', '', ''), 'estado que nao existe');
+    Check(PJParseAnalyst(Format(V2, ['ok', Up('purpose', 'asking', 'x', 'oi', ''), '', '', '']), R, Why, PJAnalystContext(P, 'oi')) and (R.Updates = nil), 'estado que a IA nao pode dar nao anota nem recusa o resto: ' + Why);
     Check(not Turn('oi', '', '', '', '"users","place","sizes"'), 'no maximo duas perguntas');
     Check(not PJParseAnalyst(Format(V2, ['ok', Up('purpose', 'answered', 'x', 'oi', ''), '', '', '']), R, Why), 'sem as falas nada e aceito');
     Check(Turn('Quero um braço que pegue uma tampinha, com uns 200 mm de alcance',
@@ -214,10 +215,14 @@ begin
       (Length(R.Doubts) = 2) and (Length(R.DoubtOptions[1]) = 1) and (PJAddAnalystDoubts(P, R) = 2) and (P.Decisions[1].Options[0].Effect = 'refaz 1'), 'duvida com saidas: ' + Why);
     P.Undo;
     Check(not PJParseAnalyst(StringReplace(Format(V2, ['ok', '', '', '', '']), '"doubts":[]', '"doubts":[{"question":"x","options":[{"answer":"a"}]}]', []), R, Why), 'saida sem o que muda e recusada');
-    { muda o que ja foi dito: espera o sim }
-    Check(Turn('Pensando melhor, 300 mm', Up('reach', 'answered', '300 mm', '300 mm', ''), '', '', '') and (Length(W) = 1) and
+    { trocar o que ja foi dito por palavra antiga, ou por conta do analista, espera o sim }
+    Check(Turn('Hum', Up('reach', 'answered', '20 cm', 'uns 200 mm', ''), '', '', '') and (Length(W) = 1) and
       (P.Survey[P.Survey.IndexOf('reach')].Value = '200 mm'), 'troca de resposta espera');
-    Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('reach')].Value = '300 mm'), 'troca aceita');
+    Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('reach')].Value = '20 cm'), 'troca aceita');
+    P.Undo; P.Undo;
+    { o valor novo esta na fala de agora: vale, sem perguntar se e para usar }
+    Check(Turn('Pensando melhor, 300 mm', Up('reach', 'answered', '300 mm', '300 mm', ''), '', '', '') and (Length(W) = 0) and
+      (P.Survey[P.Survey.IndexOf('reach')].Value = '300 mm'), 'a pessoa acabou de dizer: vale');
     Check((P.Survey.Requirements[0].State = arqReplaced) and (P.Survey.Requirements[1].Text = 'Alcança 300 mm'), 'o requisito acompanha');
     { escolha do analista: entra marcada como dele, sem um clique para cada uma }
     Check(Turn('Não sei o peso', Up('load', 'estimated', '3 g', '', 'tampinha comum'), '', '', '') and (Length(W) = 0) and
@@ -306,6 +311,28 @@ begin
     S := '';
     for I := 0 to P.Survey.RequirementCount - 1 do S := S + P.Survey.Requirements[I].Text + '|';
     Check((Pos('40 mm', S) > 0) and (Pos('PLA', S) > 0) and (Pos('Lisa', S) = 0), 'o que ela especificou vira requisito: ' + S);
+    { a conversa mostra so a pergunta; quando a pessoa pergunta, a resposta inteira }
+    Q.Mode := pmAssisted;
+    S := StringReplace(Reply('', '"looks"'), '"ok"', '"Certo, usei encaixe de 5 mm. Considerei X. Qual a cor?"', []);
+    Check(PJParseAnalyst(S, R, Why, PJAnalystContext(Q, 'oi')), 'recado e pergunta: ' + Why);
+    PJApplyAnalystTurn(Q, 'com encaixe', R, W);
+    Check(Q.Conversation[1].Text = 'Qual a cor?', 'so a pergunta: ' + Q.Conversation[1].Text);
+    PJApplyAnalystTurn(Q, 'que encaixe?', R, W);
+    Check(Pos('encaixe de 5 mm', Q.Conversation[3].Text) > 0, 'quem perguntou recebe a resposta');
+    { a impressora nao se pergunta }
+    S := StringReplace(Reply('', '"resources"'), '"ok"', '"Sua impressora tem gabinete fechado?"', []);
+    Check(not PJParseAnalyst(S, R, Why, PJAnalystContext(Q, 'oi')) and (Pos('impressora', Why) > 0), 'pergunta da impressora recusada: ' + Why);
+    { no fim, um recado curto que aponta o resumo }
+    Check(PJParseAnalyst(StringReplace(Reply(All, ''), '"ok"', '"Considerei tudo isto e mais um pouco; já dá para conferir."', []), R, Why, PJAnalystContext(P, 'x')), 'ultima: ' + Why);
+    ProjectFromJSONText(Q, ProjectToJSONText(P)); Q.Survey.SetItem('looks', assEstimated, 'Fosca', 'x', '', 0, Now, Why);
+    Check(not Q.Survey.Confirmed, 'reaberto');
+    PJApplyAnalystTurn(Q, 'fosca', R, W);
+    Check(Q.Conversation[Q.Conversation.Count - 1].Text = 'Pronto, confira o resumo.', 'fim curto: ' + Q.Conversation[Q.Conversation.Count - 1].Text);
+    { depois de confirmado, trocar pede o sim, com um cartao so }
+    Check(Turn('cubo de 50 mm', '{"item":"result","state":"answered","value":"Cubo de 50 mm em PLA","quote":"cubo de 50 mm"},{"item":"sizes","state":"answered","value":"Cubo de 50 mm","quote":"cubo de 50 mm"}', '') and
+      (Length(W) = 1) and (W[0].Item = 'sizes') and P.Survey.Confirmed, 'confirmado: um cartao so');
+    Check(PJAcceptUpdate(P, W[0], R, Why) and (P.Survey[P.Survey.IndexOf('result')].Value = 'Cubo de 50 mm em PLA') and not P.Survey.Confirmed, 'a frase do pedido vai junto: ' + Why);
+    P.Undo; P.Undo; Check(P.Survey.Confirmed, 'desfeito');
     { projeto confirmado antes de existir a frase do pedido }
     I := Pos('"id" : "result"', ProjectToJSONText(P)); Check(I > 0, 'a frase vai no arquivo');
     S := StringReplace(ProjectToJSONText(P), '"id" : "result"', '"id" : "extra"', []);
@@ -545,6 +572,11 @@ begin
     Id := P.AddDecision('E a umidade?', '', '', Why);
     Check(not PJReviewCheck(P, PJReviewPending(P)[0], ariNone, 'x', Why) and (Pos(Id, Why) > 0), 'duvida nova interrompe');
     Check(P.ResolveDecision(Id, 'ate 80%', '', 'Marcelo', Why) and (P.Reviews.Count = 2) and (P.Revision = 'C'), 'nova revisao C');
+    { continuar como esta: fecha sem mudar atividade nenhuma }
+    N := P.Count; Before := P[0].Name + P[0].TechText;
+    Check(not PJReviewKeep(P, '', Why) and (P.Reviews.ActiveIndex >= 0), 'sem nome nao fecha');
+    Check(PJReviewKeep(P, 'Marcelo', Why) and (P.Reviews.ActiveIndex < 0) and (P.Count = N) and (P[0].Name + P[0].TechText = Before), 'continuar como esta: ' + Why);
+    P.Undo; Check(P.Reviews.ActiveIndex >= 0, 'num passo de desfazer');
     Check((P.Reviews[0].State = arsReplaced) and (Length(P.Reviews[0].Items) > 0) and
       (Length(PJReviewPending(P)) = Expected), 'recomeca do inicio, a anterior fica guardada');
 

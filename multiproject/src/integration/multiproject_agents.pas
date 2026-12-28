@@ -132,6 +132,9 @@ type
     property Jobs[I: Integer]: TPJAgentJob read GetJob; default;
   end;
 
+const
+  PJ_SAVE_FIRST = 'Salve o projeto primeiro.';
+
 { confere uma medida: pedido, unidade e tolerancia da ficha contra o que foi medido }
 function PJCheckMeasure(const AName, AValue, AUnit, ATolerance, AGot, AGotUnit: string): TPJMeasure;
 { "±0,3 mm", "+0,15/+0,10 mm", "-0,1": limites em torno do valor, em mm quando ha unidade }
@@ -590,13 +593,14 @@ var J: TPJAgentJob; Why: string;
 begin
   Result := '';
   if (T = nil) or (FDoc.Mode <> pmAssisted) or (T.Kind <> tkPart) then Exit(PJT('Esta tarefa não é feita por um agente.'));
-  if FFile = '' then Exit(PJT('Salve o projeto primeiro.'));
   if FDoc.DecisionLock <> '' then Exit(FDoc.DecisionLock);
   if PJSheetState(FDoc, T) <> shReleased then Exit(T.Id + ': ' + PJSheetStateText(PJSheetState(FDoc, T)));
   if T.State in [tsDone, tsCancelled, tsSuggested] then Exit(T.Id + ': ' + StateCaption(T.State));
   J := Find(T.Id);
   if (J <> nil) and (J.State in [jsOpening, jsWorking, jsAsking, jsAnswered]) then Exit(Format(PJT('O %s já está fazendo a %s.'), [J.App, T.Id]));
-  if not CanSetState(FDoc, T.Id, tsInProgress, Why) then Result := Why;
+  if not CanSetState(FDoc, T.Id, tsInProgress, Why) then Exit(Why);
+  { por ultimo: a oferta aparece mesmo assim, e o botao pede para salvar }
+  if FFile = '' then Result := PJT(PJ_SAVE_FIRST);
 end;
 
 function TPJAgentDesk.Request(J: TPJAgentJob; T: TPJTask; const AAdjust: string; out AErr: string): Boolean;

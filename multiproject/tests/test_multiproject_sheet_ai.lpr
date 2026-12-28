@@ -6,7 +6,7 @@ program test_multiproject_sheet_ai;
 {$mode objfpc}{$H+}{$codepage utf8}
 
 uses {$IFDEF UNIX}cwstring,{$ENDIF}
-  Classes, SysUtils, aitasksheet, aidecisionlog, multiproject_lang, multiproject_types, multiproject_document,
+  Classes, SysUtils, aitasksheet, aisurvey, aidecisionlog, multiproject_ai_assist, multiproject_lang, multiproject_types, multiproject_document,
   multiproject_json, multiproject_rules, multiproject_sheet, multiproject_sheet_ai, multiproject_sheet_samples;
 
 const
@@ -115,7 +115,7 @@ begin
   Bad(Sheet('T-0001', SHEET_BODY), 'Parede = 4', 'valor da pessoa nao muda calado');
   T.TechItems := nil;
   Check(PJCheckSheet(Sheet('T-0001', SHEET_BODY), PJSheetContext(P, 'T-0001'), Err) and (T.Sheet.WrittenAt = 0), 'conferencia pura: ' + Err);
-  { falta algo: a IA corrige, no maximo duas vezes }
+  { falta algo: a IA corrige uma vez, e so quando a pessoa manda refazer }
   Check(PJImportSheet(P, 'T-0001', Swap(Sheet('T-0001', SHEET_BODY), 'raspa e o motor', 'raspa. Deve ser leve. O motor'), 'modelo', N, Err), 'entra com falta: ' + Err);
   Check((PJSheetStep(P, T, 0) = ssFix) and (PJSheetStep(P, T, PJ_SHEET_ROUNDS) = ssDone), 'corrige com limite');
   S := PJSheetPrompt(P, T); Check((Pos('missing diz', S) > 0) and (Pos('leve', S) > 0), 'pedido diz o que falta');
@@ -145,18 +145,36 @@ begin
   S := ProjectToJSONText(P); ProjectFromJSONText(P, S); T := P[0];
   Check((PJSheetStep(P, P[0], 0) = ssDone) and (PJSheetStep(P, P[1], 0) = ssWrite), 'retoma na ficha certa');
   Check(Pos('54', PJSheetPrompt(P, P[1])) > 0, 'a vizinha vai no pedido');
-  { duvida no lugar da ficha }
-  S := '{"format":"MultiProject.AISheet","schema_version":1,"task":"T-0002","doubts":[{"question":"O eixo pode ter 6 mm?","options":[{"answer":"Sim","effect":"muda o rolamento"},{"answer":"Não"}]}]}';
-  Bad(StringReplace(S, 'T-0002', 'T-0001', []) + '', 'effect', 'opcao sem o que muda');
-  Check(PJImportSheet(P, 'T-0002', Swap(S, '"Não"', '"Não","effect":"procurar outro motor"'), 'modelo', N, Err) and (N = 1), 'vira duvida: ' + Err);
-  Check((P.Decisions.OpenCount = 1) and (P.Decisions[0].Ref = 'T-0002') and (Length(P.Decisions[0].Options) = 2) and (P[1].Sheet.WrittenAt = 0), 'duvida com saidas, e ficha sem escrever');
-  P.Mode := pmAssisted;
-  Check(not PJImportSheet(P, 'T-0002', Sheet('T-0002', SHEET_LID), 'modelo', N, Err) and (Err <> ''), 'com duvida aberta nao escreve');
+  { a ficha sempre sai: pergunta sozinha e recusada, e junto dela nao para o projeto }
+  S := '{"format":"MultiProject.AISheet","schema_version":1,"task":"T-0002","doubts":[{"question":"O eixo pode ter 6 mm?","options":[{"answer":"Sim","effect":"muda o rolamento"}]}]}';
+  Check(not PJCheckSheet(S, PJSheetContext(P, 'T-0002'), Err) and (Pos('ficha inteira', Err) > 0), 'so a pergunta nao serve: ' + Err);
+  S := Sheet('T-0002', SHEET_LID); Delete(S, Length(S), 1);
+  J := S + ',"doubts":[{"question":"O eixo pode ter 6 mm?","suggestion":"6 mm"},{"question":"Qual impressora vai usar?","suggestion":"a de sempre"}]}';
+  Check(PJImportSheet(P, 'T-0002', J, 'modelo', N, Err) and (N = 1), 'pergunta vai com a ficha, e a da impressora nao: ' + Err);
+  T := P[1];
+  Check((P.Decisions.OpenCount = 0) and (T.Sheet.WrittenAt > 0) and (Length(T.Sheet.Questions) = 1) and (T.Sheet.Questions[0].Suggestion = '6 mm') and
+    (PJSheetState(P, T) = shMissing) and (PJSheetStep(P, T, PJ_SHEET_ROUNDS) = ssDone), 'sem duvida aberta: a ficha espera a escolha da pessoa');
+  { refazer: a IA resolve, e a mesma pergunta nao volta }
+  Check(Pos('6 mm', PJSheetPrompt(P, T)) > 0, 'a sugestao vai no pedido');
+  S := ProjectToJSONText(P);
+  Check(PJImportSheet(P, 'T-0002', J, 'modelo', N, Err) and (N = 0) and (T.Sheet.Questions = nil), 'refeita sem perguntar de novo: ' + Err);
+  { continuar como esta: aceita, libera, e nao pergunta de novo }
+  ProjectFromJSONText(P, S); T := P[1];
+  Check((PJKeepSheets(P, 'Ana') = 1) and (PJSheetState(P, T) = shReady) and (PJSheetIssues(P, T) = nil), 'continuar como esta');
+  Check((PJReleaseReady(P, 'Ana') >= 1) and (PJSheetState(P, T) = shReleased), 'e segue para a execucao');
+  { o que envelhece uma ficha }
+  P.Survey.SetItem('result', assEstimated, 'O pedido em outras palavras', 'x', '', 0, Now, Err);
+  Check(PJSheetState(P, T) = shReleased, 'reescrever a frase do pedido nao envelhece as fichas');
+  P.Survey.SetItem('materials', assEstimated, 'Outro material', 'x', '', 0, Now, Err);
+  Check((PJSheetState(P, T) = shOutdated) and (PJKeepSheets(P, 'Ana', True) >= 1) and (PJSheetState(P, T) <> shOutdated), 'mudou o material: a pessoa pode continuar assim');
+  { pergunta da impressora }
+  Check(PJAsksPrinter('Considerei A. Sua impressora tem gabinete fechado?') and PJAsksPrinter('Qual o diâmetro de bico instalado?'), 'reconhece a pergunta da impressora');
+  Check(not PJAsksPrinter('Vou usar a sua impressora. Qual a altura?') and not PJAsksPrinter('Qual a cor?') and (PJQuestion('Certo. Usei X. Qual a cor? E a altura?') = 'Qual a cor? E a altura?'), 'e nao confunde');
 end;
 
 begin
   TestList; TestSheet;
   P.Free;
-  if Failed = 0 then Writeln('PASS: ', Passed, ' checks (lista com requisitos, ficha, duvida, segunda leitura, retomar)')
+  if Failed = 0 then Writeln('PASS: ', Passed, ' checks (lista com requisitos, ficha, perguntas, refazer ou continuar, segunda leitura, retomar)')
   else begin Writeln('FAIL: ', Failed, ' de ', Passed + Failed); Halt(1); end;
 end.

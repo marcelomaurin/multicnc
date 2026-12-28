@@ -69,7 +69,7 @@ type
     FRounds: TStringList;          // correcoes que cada uma ja teve
     FFailed: TStringList;          // recusadas nesta vez
     FBad: Integer;                 // seguidas que nao deram certo
-    FWeak, FRunning, FReadOnly: Boolean;
+    FWeak, FRunning, FRedo, FReadOnly: Boolean;
     FAskKind: (akWish, akListWish, akAnswer, akPart, akReplace, akAccept);
     FAskIssue: TAISheetIssue;
     FAskTask: string;
@@ -120,7 +120,8 @@ type
     procedure AskList(const AWish: string = '');
     procedure AcceptList;
     { escreve as que faltam, ou so ATask }
-    procedure Write(const ATask: string = '');
+    procedure Write(const ATask: string = ''; ARedo: Boolean = False);
+    procedure KeepAsIs;
     procedure WriteByHand;
     procedure Pause;
     procedure Retry(Sender: TObject);
@@ -571,7 +572,7 @@ end;
 
 procedure TPJSheetPanel.Stop;
 begin
-  FRunning := False; FWork := swNone; FNow := ''; FWish := ''; FOnly := '';
+  FRunning := False; FWork := swNone; FNow := ''; FWish := ''; FOnly := ''; FRedo := False;
 end;
 
 procedure TPJSheetPanel.Cancelled(Sender: TObject);
@@ -629,13 +630,14 @@ begin
   Changed;
 end;
 
-procedure TPJSheetPanel.Write(const ATask: string);
+procedure TPJSheetPanel.Write(const ATask: string; ARedo: Boolean);
 begin
   PJLogEvent('SheetPanel', 'Write', Format('task="%s" readOnly=%s running=%s busy=%s lock="%s"',
     [ATask, BoolToStr(FReadOnly, True), BoolToStr(Running, True), BoolToStr(FAsker.Busy, True), FDoc.DecisionLock]));
   if FReadOnly or Running or FAsker.Busy then Exit;
   if FDoc.DecisionLock <> '' then begin Say(FDoc.DecisionLock); Exit; end;
-  FOnly := ATask; FBad := 0; FWeak := False;
+  { refazer o que ja esta escrito e escolha da pessoa: aqui ela ja escolheu }
+  FRedo := ARedo or (ATask <> ''); FOnly := ATask; FBad := 0; FWeak := False;
   if ATask = '' then begin FFailed.Clear; FRounds.Clear; end
   else
   begin
@@ -659,7 +661,9 @@ begin
     begin
       if FFailed.IndexOf(Id) >= 0 then Continue;
       T := FDoc.FindTask(Id); if T = nil then Continue;
-      Step := PJSheetStep(FDoc, T, StrToIntDef(FRounds.Values[Id], 0));
+      K := StrToIntDef(FRounds.Values[Id], 0); if not FRedo then K := PJ_SHEET_ROUNDS;
+      Step := PJSheetStep(FDoc, T, K);
+      if (PJSheetState(FDoc, T) = shOutdated) and not FRedo then Step := ssDone;
       if FWish <> '' then Step := ssWrite;
       if Step <> ssDone then Break;
     end;
@@ -718,16 +722,9 @@ begin
     begin
       Good := PJImportSheet(FDoc, FNow, AAnswer, AModel, N, Why);
       if Good and ((FWork = swFix) or (FWish <> '')) then FRounds.Values[FNow] := IntToStr(StrToIntDef(FRounds.Values[FNow], 0) + 1);
-      if Good and (N > 0) then
-      begin
-        { quem escreve descobriu algo que so a pessoa decide }
-        Stop; Side.Ask.Clear; Changed;
-        Say(FDoc.DecisionLock);
-        Exit;
-      end;
       FWish := '';
       { corrigiu tudo o que podia e ainda falta quase tudo }
-      if Good and (PJSheetStep(FDoc, T, StrToIntDef(FRounds.Values[FNow], 0)) = ssDone) and (PJGoodParts(PJSheetIssues(FDoc, T)) < 8) then Good := False;
+      if Good and (PJSheetState(FDoc, T) = shMissing) and (not FRedo or (StrToIntDef(FRounds.Values[FNow], 0) >= PJ_SHEET_ROUNDS)) and (PJGoodParts(PJSheetIssues(FDoc, T)) < 8) then Good := False;
     end;
     if Good then begin FBad := 0; Next; Exit; end;
   end
@@ -765,10 +762,20 @@ end;
 procedure TPJSheetPanel.ReleaseReady;
 var N: Integer;
 begin
-  if not CanAct then Exit;
+  { as prontas podem ir para a execucao enquanto as outras sao escritas }
+  if FReadOnly or (FDoc.DecisionLock <> '') then Exit;
   N := PJReleaseReady(FDoc, Who);
   Say(Format(PJT('Fichas liberadas: %d.'), [N]));
   Changed;
+end;
+
+{ o que falta fica aceito e o que esta escrito vai para a execucao }
+procedure TPJSheetPanel.KeepAsIs;
+begin
+  if not CanAct then Exit;
+  PJKeepSheets(FDoc, Who);
+  FFailed.Clear; FWeak := False;
+  ReleaseReady;
 end;
 
 procedure TPJSheetPanel.ReleaseClick(Sender: TObject);
@@ -883,7 +890,7 @@ end;
 { ---------------- o cartao ---------------- }
 
 function TPJSheetPanel.Card(out M: TAIChatItem): Boolean;
-var K, R, D, N, U, Miss: Integer; L: TPJStrings; S, Id: string; Spec: TPJAskSpec; AI: Boolean; I: Integer;
+var K, R, D, N, U, Miss, Old: Integer; X: TAISheetIssue; Go: Boolean; L: TPJStrings; S, Id: string; Spec: TPJAskSpec; AI: Boolean; I: Integer;
 
   procedure Put(const S: string);
   begin
@@ -899,6 +906,8 @@ begin
   begin
     M.Title := Progress; M.Text := PJT('Pode ir lendo as que já estão prontas.');
     if FWork = swList then M.Text := '';
+    PJSheetCount(FDoc, K, R, D);
+    if R > D then Put(PJT('Liberar todas as prontas'));
     Put(PJT('Pausar')); if FWork <> swList then Put(PJT('Ver as fichas'));
     M.MainButton := False;
     Exit(True);
@@ -929,10 +938,11 @@ begin
   end;
   PJSheetCount(FDoc, K, R, D);
   if K = 0 then Exit;
-  N := 0; U := 0; Miss := 0;
+  Go := R > D; N := 0; U := 0; Miss := 0; Old := 0;
   for Id in PJSheetOrder(FDoc) do
     case PJSheetState(FDoc, FDoc.FindTask(Id)) of
-      shNone, shOutdated: Inc(N);
+      shNone: Inc(N);
+      shOutdated: Inc(Old);
       shUnread: Inc(U);
       shMissing: Inc(Miss);
     end;
@@ -958,9 +968,10 @@ begin
     if S <> '' then begin M.Accent := clSuiteWarning; M.Text := PJT('Não consegui terminar estas. Posso tentar de novo:') + S; end;
     if AI then
     begin
-      M.Detail := Format(PJT('São de %d a %d pedidos à IA. O que está registrado no projeto vai para %s; nenhum arquivo é enviado.'), [N * 2 + U, (N + U) * 6, PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
+      M.Detail := Format(PJT('São de %d a %d pedidos à IA. O que está registrado no projeto vai para %s; nenhum arquivo é enviado.'), [N * 2 + U, (N * 2 + U) * 3, PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
       if R + U + Miss = 0 then Put(PJT('Escrever as fichas')) else Put(PJT('Continuar as fichas'));
     end;
+    if Go then Put(PJT('Liberar todas as prontas'));
     Put(PJT('Ver as fichas'));
     Exit(True);
   end;
@@ -970,21 +981,39 @@ begin
     if AI then
     begin
       M.Text := PJT('Releio cada uma como se fosse executar, ou você lê e confirma.');
-      M.Detail := Format(PJT('São de %d a %d pedidos à IA. O que está registrado no projeto vai para %s; nenhum arquivo é enviado.'), [U, U * 6, PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
+      M.Detail := Format(PJT('São de %d a %d pedidos à IA. O que está registrado no projeto vai para %s; nenhum arquivo é enviado.'), [U, U * 3, PJProviderText(Spec.Provider) + ' / ' + PJModelText(Spec)]);
       Put(PJT('Reler com a IA'));
     end
     else M.Text := PJT('Leia cada uma como se fosse executar e confirme.');
     Put(PJT('Ver as fichas'));
     Exit(True);
   end;
-  if Miss > 0 then
+  { nada se refaz sozinho: o que faltou aparece todo de uma vez, e a pessoa
+    escolhe entre refazer e seguir com o que esta escrito }
+  if Miss + Old > 0 then
   begin
     M.Accent := clSuiteWarning;
-    M.Title := Format(PJT('Fichas que precisam de você: %d.'), [Miss]);
-    for Id in PJSheetOrder(FDoc) do
-      if PJSheetState(FDoc, FDoc.FindTask(Id)) = shMissing then
-        M.Text := M.Text + LineEnding + '• ' + Id + ' ' + FDoc.FindTask(Id).Name + ': ' + PJSheetIssueText(PJTopIssues(PJSheetIssues(FDoc, FDoc.FindTask(Id)), 1)[0]);
-    M.Text := Trim(M.Text); Put(PJT('Abrir a primeira')); Put(PJT('Ver as fichas'));
+    if AI then M.Title := PJT('Quer refazer numa segunda revisão, ou continuar como está?') else M.Title := PJT('Quer completar as fichas, ou continuar como está?');
+    if Old > 0 then M.Text := Format(PJT('O projeto mudou depois de %d fichas escritas.'), [Old]);
+    if Miss > 0 then
+    begin
+      S := ''; I := 0;
+      for Id in PJSheetOrder(FDoc) do
+        if PJSheetState(FDoc, FDoc.FindTask(Id)) = shMissing then
+        begin
+          Inc(I); if I > 6 then Continue;
+          X := PJTopIssues(PJSheetIssues(FDoc, FDoc.FindTask(Id)), 1)[0];
+          S := S + LineEnding + '• ' + Id + ' ' + FDoc.FindTask(Id).Name + ': ' + PJSheetIssueText(X);
+          if (X.Code = 'question') and (X.Sentence <> '') then S := S + ' ' + Format(PJT('Sugestão: %s'), [X.Sentence]);
+        end;
+      if M.Text <> '' then M.Text := M.Text + LineEnding + LineEnding;
+      M.Text := M.Text + PJT('O que faltou:') + S;
+      if I > 6 then M.Text := M.Text + LineEnding + Format(PJT('E mais %d.'), [I - 6]);
+    end;
+    M.Detail := PJT('Continuar libera as fichas para a execução, e não pergunto de novo sobre estes pontos.');
+    Put(PJT('Continuar como está'));
+    if AI then Put(PJT('Refazer numa segunda revisão')) else Put(PJT('Abrir a primeira'));
+    Put(PJT('Ver as fichas'));
     Exit(True);
   end;
   L := PJAnalystChoices(FDoc);
@@ -1013,11 +1042,14 @@ begin
   else if ACaption = PJT('Aceitar a lista') then AcceptList
   else if ACaption = PJT('Aceitar e escrever as fichas') then begin AcceptList; if PJListWaiting(FDoc) = nil then Write; end
   else if ACaption = PJT('Mudar a lista…') then begin FAskKind := akListWish; AskText(PJT('O que muda na lista? Exemplo: junte as duas tampas.'), ''); end
+  else if ACaption = PJT('Continuar como está') then KeepAsIs
+  else if ACaption = PJT('Refazer numa segunda revisão') then Write('', True)
   else if (ACaption = PJT('Escrever as fichas')) or (ACaption = PJT('Continuar as fichas')) or (ACaption = PJT('Reler com a IA')) then Write
   else if ACaption = PJT('Liberar todas as prontas') then ReleaseReady
   else if ACaption = PJT('Abrir a primeira') then
   begin
     for Id in PJSheetOrder(FDoc) do if PJSheetState(FDoc, FDoc.FindTask(Id)) = shMissing then begin Open(Id); Exit; end;
+    Open('');
   end
   else if ACaption = PJT('Trocar a IA') then begin FWeak := False; if Assigned(Side.Ask.OnConfigure) then Side.Ask.OnConfigure(Self); Changed; end
   else if Side.Ask.Mode = pmFailed then

@@ -51,6 +51,10 @@ type
     PlanJSON: string;               { replanejamento opcional (MultiProject.AIPlan) }
   end;
 
+const
+  { a impressora nao muda o que a pessoa pediu: ninguem pergunta por ela }
+  PJ_PRINTER_RULE = '- Impressora 3D: nunca pergunte modelo, mesa, bico nem gabinete, e não peça para a pessoa informar. Use a que estiver nas máquinas do projeto (resources); se não houver, considere uma impressora comum de filamento, mesa de 220 x 220 x 250 mm e bico de 0,4 mm. Se a peça não couber nela, diga isso em uma frase.';
+
 function PJTaskStateName(S: TPJTaskState): string;
 function PJReadyTasks(P: TPJProject; Sched: TPJSchedule): TPJTaskNotes;
 function PJBlockedTasks(P: TPJProject): TPJTaskNotes;
@@ -65,11 +69,15 @@ function PJExtractJSON(const Text: string): string;
   um texto escrito no codigo faz o compilador do Windows ler o texto como cp1252
   e a IA recebe "VocÃª" no lugar de "Você" }
 function PJPromptData(D: TJSONData): string;
+{ so a parte que pergunta, da primeira a ultima interrogacao; '' = nao pergunta }
+function PJQuestion(const AText: string): string;
+{ a pergunta e sobre a impressora da pessoa: a de sempre, ou a do cadastro, resolve }
+function PJAsksPrinter(const AText: string): Boolean;
 function PJAIRepairPrompt(const OriginalPrompt, Previous, Reason: string): string;
 
 implementation
 
-uses jsonparser, Math, DateUtils, StrUtils, aiprojectduration, multiproject_kinds, multiproject_json;
+uses jsonparser, Math, DateUtils, StrUtils, aiquantity, aiprojectduration, multiproject_kinds, multiproject_json;
 
 const
   STATE_NAMES: array[TPJTaskState] of string = ('sugerida', 'planejada', 'em andamento', 'em revisão',
@@ -276,6 +284,28 @@ begin
     end;
   end;
   Result := Copy(Result, Start, MaxInt);
+end;
+
+function PJAsksPrinter(const AText: string): Boolean;
+const ASKS: array[0..23] of string = ('sua impressora', 'qual impressora', 'que impressora', 'tem impressora', 'tem uma impressora', 'modelo da impressora', 'modelo de impressora',
+  'diametro de bico', 'diametro do bico', 'gabinete fechado',
+  'your printer', 'which printer', 'what printer', 'which 3d printer', 'what 3d printer', 'nozzle diameter',
+  'tu impresora', 'su impresora', 'que impresora', 'votre imprimante', 'quelle imprimante', 'tua stampante', 'quale stampante', 'welchen drucker');
+var S: string; I: Integer;
+begin
+  { so vale a frase que pergunta: contar o que foi usado pode }
+  Result := False; S := AIFold(PJQuestion(AText));
+  if S <> '' then for I := 0 to High(ASKS) do Result := Result or (Pos(ASKS[I], S) > 0);
+end;
+
+function PJQuestion(const AText: string): string;
+var A, B, I: Integer;
+begin
+  Result := ''; A := Pos('?', AText);
+  if A = 0 then Exit;
+  B := LastDelimiter('?', AText); I := A - 1;
+  while (I > 1) and not ((AText[I] in [' ', #10]) and (AText[I - 1] in ['.', '!', ';', ':', #13, #10])) do Dec(I);
+  Result := Trim(Copy(AText, I, B - I + 1));
 end;
 
 function PJPromptData(D: TJSONData): string;

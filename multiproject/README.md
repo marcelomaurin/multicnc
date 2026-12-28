@@ -212,10 +212,16 @@ Regras depois do primeiro teste real. O usuário gosta das perguntas; o que inco
 - O assunto `result` ("O que vai ser feito") guarda o pedido inteiro numa frase e é refeito a cada fala. É ele que vira o objetivo, e não a finalidade. Projeto já confirmado antes disso não ganha o assunto e continua confirmado.
 - Só `result`, `purpose` e `done_when` exigem a fala da pessoa para não se aplicar. O resto o analista resolve sozinho, com o motivo.
 - Assunto perguntado e respondido não é perguntado de novo em seguida: a conferência recusa. "Decida o resto por mim" encerra as perguntas, e a resposta tem de resolver tudo.
-- O que o analista escolhe entra na hora como estimativa, sem um clique para cada valor, e aparece separado no resumo. O que a pessoa respondeu só muda com o sim dela.
+- O que o analista escolhe entra na hora como estimativa, sem um clique para cada valor, e aparece separado no resumo. O que a pessoa respondeu só muda com o sim dela, ou quando ela mesma diz o valor novo.
 - O que ela especificou (número, material, assunto próprio) e não virou requisito vira ao confirmar. Se ela pediu impressão 3D, a lista de tarefas sem peça `print3d` é recusada.
 - Do resumo às fichas: "Está certo", "Aceitar e escrever a documentação", ler e confirmar, "Não precisa" (aprovação), "Aceitar e escrever as fichas". Cada cartão diz a etapa.
 - Resposta vazia porque o modelo gastou o limite pensando: o pedido se repete com o dobro do limite e do tempo, até 32000. Se ainda assim faltar uma ficha, as outras seguem e a conversa diz qual ficou.
+- **O programa nunca refaz nada sozinho.** Quando a leitura das fichas ou uma revisão acha algo a melhorar, um cartão só diz tudo o que faltou e pergunta: "Continuar como está" ou "Refazer numa segunda revisão". Continuar libera as fichas para a execução e não volta aos mesmos pontos.
+- A ficha sempre vem inteira. A dúvida que sobrar entra nela com uma sugestão; não vira decisão pendente e não trava o projeto.
+- A ficha só envelhece quando muda algo que ela cita, e não por qualquer mudança no projeto.
+- Impressora não se pergunta. As máquinas vêm do cadastro do MultiCNC (nome, tipo e área de trabalho), só para leitura; sem cadastro, valem 220 x 220 x 250 mm e bico de 0,4 mm.
+- Mensagem do analista: até 160 letras, uma pergunta direta, sem recapitular.
+- Sem agente no MultiCAD instalado, cada peça liberada ganha um cartão com "Abrir no MultiCAD", que abre o programa com a tarefa.
 - Prompt: junte os dados com `PJPromptData(O)`, nunca `'texto' + O.AsJSON`. No Windows a segunda forma manda os acentos quebrados para a IA.
 
 ## Registro de erros

@@ -14,7 +14,7 @@ interface
 uses
   Classes, SysUtils, Math, DateUtils, IniFiles, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types, LCLType, LCLIntf, Clipbrd, Dialogs, LazUTF8,
   aichatview, aichattranscript, aisurvey, aireferencelog, aidecisionlog, aifeasibilitylog, aillmproviders, multisuite_controls, multisuite_icons, multisuite_paths,
-  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_phase, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang, multiproject_log;
+  multiproject_types, multiproject_document, multiproject_survey, multiproject_analyst, multiproject_feasibility, multiproject_ask, multiproject_refs, multiproject_conflicts, multiproject_projectdoc, multiproject_resources, multiproject_phase, multiproject_approvaltalk, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approvalsync, aiapprovallog, aisha256, aidocversions, aiconflictlog, multiproject_pics, multiproject_draw, aibackgroundask, aiimageproviders, multiproject_dpi, multiproject_lang, multiproject_log;
 
 const
   PJ_MAX_ATTACH = 3;
@@ -151,6 +151,7 @@ type
     function HasConsent(const ASpec: TPJAskSpec): Boolean;
     function CanChain(out ASpec: TPJAskSpec): Boolean;
     procedure MaybeAssess;
+    procedure TalkDoubt(const AText: string);
     procedure GiveConsent(const ASpec: TPJAskSpec);
   protected
     procedure Resize; override;
@@ -189,6 +190,8 @@ type
     procedure Send;
     procedure SendClick(Sender: TObject);
     procedure FocusInput;
+    { da para seguir para o proximo passo com a IA, sem outra pergunta }
+    function CanGoOn: Boolean;
     { escrever ou corrigir a resposta de um assunto, no proprio campo }
     procedure EditItem(const AItem: string);
     procedure CancelEdit;
@@ -866,7 +869,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
     if FProposal <> '' then
     begin
       M.Text := Trim(M.Text + LineEnding + Format(PJT('Vou registrar: %s. Certo?'), [FProposal]));
-      if FReadOnlyReason = '' then M.Buttons := [PJT('Registrar'), PJT('Mudar o texto')];
+      if FReadOnlyReason = '' then M.Buttons := [PJT('Registrar'), PJT('Mudar o texto'), PJT('Quero falar sobre isso')];
     end
     else
     begin
@@ -1022,6 +1025,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
         Format(PJT('Antes: %s'), [AnswerText(FDoc.Survey[K])]) + LineEnding + Format(PJT('Agora: %s'), [UpdateText(FWaiting[N])]));
       M.Title := PJT('Isso muda o que você disse antes. Uso o novo?');
       M.Buttons := [PJT('Usar o novo'), PJT('Manter o anterior')];
+      if FDoc.Count > 0 then M.Detail := PJT('Usar o novo pede uma segunda revisão do projeto. Manter o anterior segue como está.');
     end;
     M.Accent := clSuiteWarning; M.MainButton := True;
     Add(M);
@@ -1360,6 +1364,15 @@ begin
     ApprovalWish(awNone);
     Exit;
   end;
+  { com uma pergunta das tarefas esperando, o que a pessoa escreve e a resposta
+    dela: mostra como vai ficar, em vez de abrir outro assunto }
+  if not FToAnalyst and (FDoc.Mode = pmAssisted) and (FDoc.Count > 0) and (FirstDoubt >= 0) and (FProposal = '') and (Pos('?', Input.Text) = 0) then
+  begin
+    FProposal := Trim(StringReplace(StringReplace(Input.Text, #13, '', [rfReplaceAll]), #10, ' ', [rfReplaceAll]));
+    Input.Clear; FState.Clear; Rebuild;
+    View.ScrollToItem(View.IndexOfId('duvida'));
+    Exit;
+  end;
   FToAnalyst := False;
   if FNeedConfig then
   begin
@@ -1395,6 +1408,7 @@ begin
     View.ScrollToEnd;
     Exit;
   end;
+  PJNoteMachines(FDoc);
   Spec.Temperature := 0.3;
   Spec.System := 'Você é o analista de projetos do MultiProject. Gere somente o contrato JSON solicitado.';
   Spec.Prompt := PJAnalystPrompt(FDoc, FPending);
@@ -1434,6 +1448,8 @@ begin
     [AReply.Message, Length(FWaiting), FDoc.Decisions.Count]));
   ShowReply(AReply);
   if Assigned(OnChanged) then OnChanged(Self);
+  { o resumo e o que a pessoa tem de ver agora }
+  if not FDoc.Survey.Confirmed and (View.IndexOfId('entendimento') >= 0) then View.ScrollToItem(View.IndexOfId('entendimento'));
   MaybeRead;
 end;
 
@@ -1500,9 +1516,9 @@ begin
       if FirstDoubt < 0 then Exit
       else if S = PJT('Registrar') then RegisterAnswer
       else if (FProposal = '') and (AButton <= High(FDoc.Decisions[FirstDoubt].Options)) then
-      begin FProposal := FDoc.Decisions[FirstDoubt].Options[AButton].Answer; Rebuild; View.ScrollToItem(View.IndexOfId('duvida')); end
+      begin FProposal := FDoc.Decisions[FirstDoubt].Options[AButton].Answer; RegisterAnswer; end    { a saida ja diz o que muda: um clique basta }
       else if S = PJT('Quero falar sobre isso') then
-        SendText(Format(PJT('Quero falar sobre a dúvida %s: %s'), [FDoc.Decisions[FirstDoubt].Id, FDoc.Decisions[FirstDoubt].Question]))
+        TalkDoubt(Format(PJT('Quero falar sobre a dúvida %s: %s'), [FDoc.Decisions[FirstDoubt].Id, FDoc.Decisions[FirstDoubt].Question]))
       else AnswerDoubt(FDoc.Decisions[FirstDoubt].Id);
     'conflito': ConflictButton(S);
     'referencia': RefButton(S);
@@ -1655,6 +1671,13 @@ begin
   if FDoc.ResolveDecision(FDoc.Decisions[K].Id, FProposal, '', Who, Err) then FProposal := '' else FState.Note(Err);
   Rebuild; View.ScrollToEnd;
   if Assigned(OnChanged) then OnChanged(Self);
+end;
+
+procedure TPJChatPanel.TalkDoubt(const AText: string);
+begin
+  if FProposal <> '' then Input.Text := FProposal;
+  FProposal := ''; FToAnalyst := True;
+  SendText(AText);
 end;
 
 procedure TPJChatPanel.SendText(const AText: string);
@@ -1924,6 +1947,12 @@ function TPJChatPanel.CanChain(out ASpec: TPJAskSpec): Boolean;
 var Why: string;
 begin
   Result := not Assigned(OnReply) and PJLoadAskSpec(ASpec, Why) and HasConsent(ASpec);
+end;
+
+function TPJChatPanel.CanGoOn: Boolean;
+var Spec: TPJAskSpec;
+begin
+  Result := (FReadOnlyReason = '') and CanChain(Spec);
 end;
 
 procedure TPJChatPanel.UseObjective;

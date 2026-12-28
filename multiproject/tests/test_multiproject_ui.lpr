@@ -895,8 +895,12 @@ begin
     Check(F.Doc.Survey.Requirements[1].Text = 'Alcança 250 mm', 'requisito corrigido');
     F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
     Check((Value('sizes') = '200 mm') and (Pos('200 mm', ItemText('an-sizes')) > 0), 'um desfazer volta tudo');
-    { a pessoa muda de ideia: espera o sim }
-    Say('Melhor 300 mm', '"message":"Anotei?","survey_updates":[{"item":"sizes","state":"answered","value":"300 mm","quote":"300 mm"}]');
+    { a pessoa muda de ideia: vale, sem perguntar se e para usar }
+    Say('Melhor 260 mm', '"message":"Anotei.","survey_updates":[{"item":"sizes","state":"answered","value":"260 mm","quote":"260 mm"}]');
+    Check((Value('sizes') = '260 mm') and (F.Chat.View.IndexOfId('espera-sizes') < 0), 'o que ela acabou de dizer vale');
+    F.Doc.Undo; F.RefreshAll; F.Chat.Rebuild; Pump;
+    { o analista troca por conta dele: espera o sim }
+    Say('Hum', '"message":"Anotei?","survey_updates":[{"item":"sizes","state":"answered","value":"300 mm","quote":"200 mm"}]');
     Check((Value('sizes') = '200 mm') and (Pos('Isso muda', ItemText('espera-sizes')) = 1), 'troca pergunta antes');
     Shot('42_troca');
     Press('espera-sizes', 0);
@@ -981,9 +985,7 @@ begin
   Check((Pos('Trocar o servo: atrasa', ItemText('duvida')) > 0) and (Length(F.Chat.View.Item(F.Chat.View.IndexOfId('duvida')).Buttons) = 4), 'cada saida com o que muda');
   Shot('54_saidas');
   Press('duvida', 1);
-  Check((Pos('Vou registrar: Trocar o servo', ItemText('duvida')) > 0) and (F.Doc.Decisions.OpenCount = 1), 'escolher propoe, nao grava');
-  Press('duvida', 0);
-  Check(F.Doc.Decisions[0].Answer = 'Trocar o servo', 'registrada');
+  Check((F.Doc.Decisions.OpenCount = 0) and (F.Doc.Decisions[0].Answer = 'Trocar o servo'), 'a saida ja diz o que muda: um clique grava');
   { viabilidade }
   F.NewProject(pmAssisted); F.Doc.ObjectiveShort := 'Braço'; F.Doc.Author := 'Marcelo'; FillSurvey; F.ShowChat; F.Chat.Rebuild; Pump;
   Check((F.Chat.View.IndexOfId('avaliar') > 0) and not F.Chat.StripButton.IsVisible, 'falta ver se da para fazer');
@@ -1625,7 +1627,7 @@ begin
   F.Doc.Modified := False; F.NewProject(pmAssisted); BuildServoArm(F.Doc); FillSurvey;
   Op := Default(TAIFeasibilityOpinion); Op.Verdict := afvViable; Op.Reasons := 'x'; Op.AssessedBy := 'M'; Op.AcceptedBy := 'M'; F.Doc.AddFeasibility(Op, S);
   AnswerServo(F.Doc); F.RefreshAll; F.ShowChat; Pump;
-  Check((Pos('São 9 atividades', Card) > 0) and (N = 1), 'antes de propor: ' + Card); Shot('100_revisao_comeco');
+  Check((Pos('São 9 atividades', Card) > 0) and (N = 2), 'antes de propor: ' + Card); Shot('100_revisao_comeco');
   ProposeServo(F.Doc); F.RefreshAll; Pump;
   Check(Pos('Isso atinge 3 de 9 atividades. Vamos conferir?', Card) > 0, 'cartao diz quantas: ' + Card); Shot('101_revisao_cartao');
   F.Chat.View.PressButton(K, 0); Pump;
@@ -1769,7 +1771,11 @@ var H: TAgentHost; Base, Id, Why: string; Launch: TPJLaunchAgent; Prog: TPJAgent
   end;
 
 begin
-  Base := IncludeTrailingPathDelimiter(GetTempDir) + 'mp_ui_agente_' + IntToStr(GetProcessID) + DirectorySeparator;
+  { sempre uma pasta nova: o numero do processo se repete, e as mensagens de um teste antigo contam }
+  K := 0;
+  repeat
+    Inc(K); Base := IncludeTrailingPathDelimiter(GetTempDir) + 'mp_ui_agente_' + IntToStr(GetProcessID) + '_' + IntToStr(K) + DirectorySeparator;
+  until not DirectoryExists(Base);
   ForceDirectories(Base + 'pecas'); DrawPlate(Base + 'pecas' + DirectorySeparator + 'placa.png');
   H := TAgentHost.Create; H.Exe := Base + 'multicad_antigo'; L := TStringList.Create;
   L.Text := 'um programa sem agente'; L.SaveToFile(Base + 'multicad_antigo');
@@ -1778,7 +1784,8 @@ begin
   F.Doc.Modified := False; F.NewProject(pmAssisted); BuildPlate(F.Doc); SaveProjectFile(F.Doc, Base + 'suporte.mproj'); F.Doc.Modified := False;
   F.Agents.OnProgram := @H.Program_; F.Agents.Desk.OnLaunch := @H.Launch;
   F.OpenFile(Base + 'suporte.mproj'); F.ShowChat; F.Agents.Timer.Interval := 600000; Pump;
-  Check((Pos('ainda não trabalha sozinho', Card('ago-')) > 0) and (Pos('Abrir no MultiCAD', Card('ago-')) > 0), 'versao antiga: ' + Card('ago-')); Show_('ago-', '120_agente_antigo');
+  Check((Pos('ainda não trabalha sozinho', Card('ago-')) > 0) and (Pos('Abrir no MultiCAD', Card('ago-')) > 0), 'versao antiga: ' + Card('ago-'));
+  Check(Pos('[Abrir no MultiCAD]', Card('ago-')) > 0, 'e o botao abre a ferramenta'); Show_('ago-', '120_agente_antigo');
   H.Exe := ''; Check(Pos('não está instalado', Card('ago-')) > 0, 'sem o programa: ' + Card('ago-'));
   H.Exe := Base + 'multicad_novo';
   Check((Pos('O MultiCAD pode fazer a T-0001 Placa.', Card('ago-')) > 0) and (Pos('[Pedir ao MultiCAD] [Fazer eu mesmo]', Card('ago-')) > 0), 'oferta: ' + Card('ago-')); Show_('ago-', '121_agente_oferta');
@@ -1801,7 +1808,7 @@ begin
   Press('ag-', 'Pedir de novo'); Run(3);
   Check((Pos('MultiCAD, T-0001, parado', Card('duvida')) > 0) and (Pos('Sem isso não fecho o contorno.', Card('duvida')) > 0) and (Pos('[2 mm] [5 mm]', Card('duvida')) > 0) and (Card('ag-') = ''), 'pergunta: ' + Card('duvida'));
   Check(Pos('Parado na T-0001', F.StatusText) > 0, 'rodape diz por que parou: ' + F.StatusText); Show_('duvida', '126_agente_pergunta');
-  Press('duvida', '2 mm'); Press('duvida', 'Registrar'); F.Agents.Look;
+  Press('duvida', '2 mm'); F.Agents.Look;
   Check((J.State = jsAnswered) and (Pos('assim que a revisão for aprovada', Card('ag-')) > 0), 'respondida, ainda nao liberada: ' + Card('ag-')); Show_('ag-', '127_agente_respondida');
   ApprovePlate(F.Doc); F.RefreshAll; F.Agents.Look; Run(7);
   Check((J.State = jsDone) and (H.A.LastAnswer = '2 mm') and (Pos('terminou a T-0001 Placa.', Card('ag-')) > 0) and (Pos('Raio dos cantos internos ; 2 mm ; 2 mm ; certo', Card('ag-')) > 0) and (Pos('[Aceitar] [Pedir ajuste…] [Abrir no MultiCAD]', Card('ag-')) > 0),

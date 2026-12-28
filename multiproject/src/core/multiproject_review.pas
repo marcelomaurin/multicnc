@@ -79,6 +79,9 @@ function PJChangeValue(P: TPJProject; const C: TAIReviewChange; ANew: Boolean): 
 function PJReviewLast(P: TPJProject; const ATaskId: string; out AItem: TAIReviewItem): Boolean;
 { so com tudo conferido; libera o projeto }
 function PJReviewApprove(P: TPJProject; const AApprovedBy: string; out Err: string): Boolean;
+{ "Continuar como esta": a resposta fica guardada, nenhuma atividade muda, e a
+  revisao fecha. A mudanca que ja tinha sido decidida nela continua valendo }
+function PJReviewKeep(P: TPJProject; const AWho: string; out Err: string): Boolean;
 function PJReviewText(P: TPJProject): string;
 { grava num arquivo novo o projeto como era antes da revisao AIndex }
 function PJSaveReviewSnapshot(P: TPJProject; AIndex: Integer; const AFileName: string; out Err: string): Boolean;
@@ -558,6 +561,22 @@ begin
     if not P.Reviews.FindProposal(S, It) or (It.Impact <> ariNone) or (Length(It.Changes) > 0) or (It.Decision = ardRefused) then Exit;
     Put(Result, S);
   end;
+end;
+
+function PJReviewKeep(P: TPJProject; const AWho: string; out Err: string): Boolean;
+var L: TPJStrings;
+begin
+  Result := False; Err := '';
+  if (P.Reviews.ActiveIndex < 0) or (Trim(AWho) = '') then Exit;
+  P.BeginChange('Continuar como está');
+  try
+    repeat
+      L := PJReviewPending(P);
+      if L = nil then Break;
+      if not PJReviewCheck(P, L[0], ariNone, PJT('Escolhi continuar como está.'), Err) then Exit;
+    until False;
+    Result := PJReviewApprove(P, AWho, Err);
+  finally P.EndChange; end;
 end;
 
 function PJReviewApprove(P: TPJProject; const AApprovedBy: string; out Err: string): Boolean;

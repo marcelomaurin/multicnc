@@ -168,8 +168,10 @@ begin
       '- item result: o pedido inteiro numa frase de até 200 letras, com tudo o que importa: o que é, medidas, material, como é feito e o que mais ela pediu. Refaça em toda resposta que trouxer novidade. Não é a finalidade: finalidade é purpose.' + LineEnding +
       '- Cada assunto se pergunta uma vez. asked_now é o que você acabou de perguntar: não pergunte de novo. "Não sei", "tanto faz", "você decide" ou resposta pela metade fecham o assunto: anote estimated com o valor que você escolheu e o motivo em basis, e siga. Só volte a ele se a pessoa fez uma pergunta sobre ele.' + LineEnding +
       '- Para sugerir, diga já o valor ("usei folga de 0,3 mm"); não pergunte se pode sugerir.' + LineEnding +
-      '- message: comece pela novidade ou pela pergunta. Não comece com "Entendi", não repita o que a pessoa disse e não liste o que anotou: o programa já mostra. Até duas frases, mais a pergunta.' + LineEnding +
-      '- turns é quantas vezes ela já respondeu. A partir de 6, só pergunte o que impede de começar; o resto, resolva você.' + LineEnding +
+      '- message: uma pergunta direta, em até 160 letras, como numa conversa por mensagem. Não repita o que a pessoa disse, não conte o que anotou nem o que escolheu (o programa mostra no resumo), não explique por que pergunta e não ofereça "ou prefere que eu escolha": existe um botão para isso. Certo: "Qual a altura e a cor?". Errado: "Certo, será com X. Considerei Y. Qual a altura, ou prefere que eu escolha?".' + LineEnding +
+      '- Só passe de uma frase quando a pessoa fez uma pergunta: responda e siga.' + LineEnding +
+      PJ_PRINTER_RULE + LineEnding +
+      '- turns é quantas vezes ela já respondeu. A partir de 4, só pergunte o que impede de começar; o resto, resolva você.' + LineEnding +
       '- finish true: a pessoa pediu para você decidir o resto. Não pergunte nada: todo item open ou asking sai resolvido nesta resposta, com estimated ou not_applicable.' + LineEnding +
       '- Em survey_updates anote o que ficou sabido. state answered exige quote: um trecho copiado, palavra por palavra, de uma fala da pessoa (ou do current_objective). Sem trecho, use estimated.' + LineEnding +
       '- state estimated é escolha sua: value e basis (por que esse valor). A pessoa vê e corrige. Não invente norma, preço nem medida de coisa que já existe e que só ela pode medir: isso se pergunta.' + LineEnding +
@@ -181,7 +183,7 @@ begin
       '- asking: ids dos itens que a sua message pergunta, no máximo 2. quick_replies: até 3 respostas curtas prováveis, na voz da pessoa.' + LineEnding +
       '- Texto longo da pessoa: anote tudo e pergunte só o que falta. Assunto fora do projeto: responda curto e volte à pergunta.' + LineEnding +
       '- Se o projeto já tem objetivo e a lista está vazia, preencha pelo que existe e peça para a pessoa conferir.' + LineEnding +
-      '- Com tudo resolvido, não pergunte mais: diga em uma frase que já dá para conferir o resumo que o programa mostra.' + LineEnding +
+      '- Com tudo resolvido, não pergunte mais: message é "Pronto, confira o resumo.".' + LineEnding +
       '- objective normalmente null: o programa escreve o objetivo pelo levantamento. Em doubts coloque só decisões em aberto que travam o projeto, ou a dúvida técnica que a pessoa disser que tem; normalmente vazio. Cada uma com até 3 saídas em options: answer curta e effect, o que ela muda.' + LineEnding +
       '- choices: só quando ainda há dúvida sobre a forma, 2 ou 3 formas bem diferentes para a pessoa escolher, com title curto e detail com a diferença que importa. Normalmente []. ' +
       'Não use marca nem produto comercial, e não mande outra rodada com uma ainda em shown.' + LineEnding +
@@ -336,7 +338,9 @@ begin
       U := Default(TPJSurveyUpdate);
       U.Item := LowerCase(AIPlanString(X, 'item')); Must(U.Item);
       S := AIPlanString(X, 'state');
-      if not AISurveyStateFromName(S, U.State) or (U.State in [assOpen, assAsking]) then
+      { repetir que um assunto esta aberto nao anota nada: ignora, em vez de recusar tudo }
+      if AISurveyStateFromName(S, U.State) and (U.State in [assOpen, assAsking]) then Continue;
+      if not AISurveyStateFromName(S, U.State) then
         raise EAIPlanContract.CreateFmt('%s: state deve ser answered, estimated ou not_applicable', [U.Item]);
       U.Value := OneLine(Opt('value')); U.Quote := Opt('quote'); U.Basis := OneLine(Opt('basis'));
       Needed := Known.Get(U.Item, False);
@@ -355,6 +359,8 @@ begin
       begin Text := OneLine(AIPlanString(X, 'text')); Check := OneLine(Opt('check')); Item := LowerCase(AIPlanString(X, 'item')); Must(Item); end;
     end;
     R.Asking := Texts(O, 'asking', 2);
+    if (R.Asking <> nil) and PJAsksPrinter(R.Message) then
+      raise EAIPlanContract.Create('não pergunte da impressora: anote estimated com a do projeto ou uma comum, e pergunte outra coisa, ou nada');
     for S in R.Asking do
     begin
       Must(S);
@@ -495,13 +501,50 @@ begin
   end;
 end;
 
+{ outra resposta confirmada tambem mudou, alem da frase do pedido }
+function OtherWaits(P: TPJProject; const R: TPJAnalystReply): Boolean;
+var U: TPJSurveyUpdate; K: Integer;
+begin
+  Result := False;
+  for U in R.Updates do
+  begin
+    K := P.Survey.IndexOf(U.Item);
+    if (K >= 0) and not SameText(U.Item, PJ_RESULT) and not SameText(P.Survey[K].Value, U.Value) then Result := Result or PJKeepsAnswer(P, K);
+  end;
+end;
+
+{ o que aparece na conversa: a pergunta, sem o recado antes dela. O que o analista
+  escolheu esta no resumo; se a pessoa perguntou algo, a resposta fica inteira }
+function PJShortReply(P: TPJProject; const AUserText: string; const R: TPJAnalystReply): string;
+var I, K: Integer; Left_: Boolean;
+begin
+  Result := Trim(R.Message);
+  if (Pos('?', AUserText) > 0) or (Length(R.Doubts) > 0) or (Length(R.Choices) > 0) or R.HasObjective then Exit;
+  if R.Asking <> nil then
+  begin
+    if PJQuestion(Result) <> '' then Result := PJQuestion(Result);
+    Exit;
+  end;
+  if (Pos('?', Result) > 0) or P.Survey.Confirmed then Exit;
+  Left_ := False;
+  for I := 0 to P.Survey.Count - 1 do
+    if not P.Survey.Resolved(I) then
+    begin
+      K := High(R.Updates);
+      while (K >= 0) and not SameText(R.Updates[K].Item, P.Survey[I].Id) do Dec(K);
+      Left_ := Left_ or (K < 0);
+    end;
+  if not Left_ then Result := PJT('Pronto, confira o resumo.');
+end;
+
 procedure PJApplyAnalystTurn(P: TPJProject; const AUserText: string; const R: TPJAnalystReply; out APending: TPJSurveyUpdates);
 var I, K, T: Integer; Err, G, Old: string; Wait: Boolean; Ref: TAIReference;
 begin
   APending := nil;
   P.BeginChange('Conversa com o analista');
   try
-    PJAddAnalystTurn(P, AUserText, R.Message);
+    if P.Mode = pmAssisted then G := PJShortReply(P, AUserText, R) else G := R.Message;
+    PJAddAnalystTurn(P, AUserText, G);
     if P.Mode <> pmAssisted then Exit;
     T := P.Conversation.Count - 1;
     for I := 0 to High(R.NewItems) do P.Survey.Define(R.NewItems[I].Id, R.NewItems[I].Group, R.NewItems[I].Caption, False);
@@ -510,9 +553,16 @@ begin
       K := P.Survey.IndexOf(R.Updates[I].Item);
       if K < 0 then Continue;
       if P.Survey.Resolved(K) and SameText(P.Survey[K].Value, R.Updates[I].Value) and (R.Updates[I].State <> assNotApplicable) then Continue;
+      { as maquinas do cadastro valem mais que a suposicao dele }
+      if SameText(R.Updates[I].Item, 'resources') and P.Survey.Resolved(K) and (R.Updates[I].State = assEstimated) then Continue;
       { mudar o que a pessoa respondeu espera o sim dela. O que o analista
         escolheu entra marcado como escolha dele, e ela confere no resumo }
       Wait := PJKeepsAnswer(P, K);
+      { ela acabou de dizer o valor novo: nao se pergunta se e para usar. Depois do
+        resumo confirmado pergunta, porque a troca refaz o projeto }
+      if Wait and not P.Survey.Confirmed and (R.Updates[I].State = assAnswered) and (Pos('?', AUserText) = 0) and AIQuoteFound(R.Updates[I].Quote, AUserText) then Wait := False;
+      { a frase do pedido acompanha a resposta que mudou: um cartao so }
+      if Wait and P.Survey.Confirmed and SameText(R.Updates[I].Item, PJ_RESULT) and OtherWaits(P, R) then Continue;
       Old := P.Survey[K].Value;
       if not Wait then
         with R.Updates[I] do
@@ -564,6 +614,10 @@ begin
     Result := P.Survey.SetItem(U.Item, U.State, U.Value, U.Basis, U.Quote, P.Conversation.Count - 1, Now, Err);
     if Result then
     begin
+      { a frase do pedido que veio junto }
+      if not SameText(U.Item, PJ_RESULT) then
+        for K := 0 to High(R.Updates) do
+          with R.Updates[K] do if SameText(Item, PJ_RESULT) then P.Survey.SetItem(Item, State, Value, Basis, Quote, P.Conversation.Count - 1, Now, Err);
       FollowReqs(P, U.Item, Old, U.Value);
       AddReqs(P, R, U.Item);
       PJCheckConflicts(P);

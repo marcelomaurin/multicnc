@@ -64,8 +64,7 @@ def ficha(prompt, modelo):
     t = dados["task"]; t["requirements"] = t["requirements"] or ["RQ-01"]; nome = t["name"]; tid = t["id"]
     base = {"format": "MultiProject.AISheet", "schema_version": 1, "task": tid}
     if modelo == "duvida" and tid == "T-0002":
-        return dict(base, doubts=[{"question": "O eixo pode ter 6 mm?", "options": [
-            {"answer": "Sim", "effect": "muda o rolamento"}, {"answer": "Nao", "effect": "procurar outro motor"}]}])
+        return dict(ficha(prompt, "bom"), doubts=[{"question": "O eixo pode ter 6 mm?", "suggestion": "6 mm"}])
     if modelo == "raso":
         return dict(base, parts={"context": {"text": "Fazer " + nome}, "spec": {"text": "Deve ser resistente."}})
     k = int(tid[-1])

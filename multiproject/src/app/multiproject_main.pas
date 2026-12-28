@@ -32,7 +32,7 @@ uses
   multiproject_taskctx, multiproject_docstore, multiproject_rules, multiproject_templates, multiproject_lathe,
   multiproject_estimates, multiproject_bom, multiproject_pg_store, multiproject_pg_picker,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_paths,
-  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_log, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aichatview, aistepbar,
+  multiproject_ai_contract, multiproject_ai_assist, multiproject_ask, multiproject_aidlg, multiproject_aiconfig, multiproject_newdlg, multiproject_finddlg, multiproject_decisiondlg, multiproject_review, multiproject_feasibility, multiproject_analyst, multiproject_refs, multiproject_chat, multiproject_known, multiproject_docpanel, multiproject_sheetpanel, multiproject_revpanel, multiproject_agentcards, multiproject_approverdlg, multiproject_peopledlg, multiproject_databasedlg, multiproject_log, multiproject_pg_bootstrap, multiproject_pg_link, multiproject_approvalsync, multiproject_phase, aiapprovallog, aichatview, aistepbar,
   aidecisionlog, aireviewcycle, aifeasibilitylog, aiunifiedllm, aillmproviders, multiproject_lang;
 
 const
@@ -68,6 +68,7 @@ type
     FAIItems: array of TMenuItem;
     FLoggedStatus: string;           // o ultimo aviso que foi para o registro
     FCreateAIButton: TSuiteButton;
+    FGoOn, FGoConfirm, FGoRedo: Boolean;               // depois do texto, termina as fichas que a revisao mudou
     FPhaseDoc: string; FPhase: Integer;   // a ultima etapa mostrada
     PhaseTip: THintWindow;
     FAskAnswer, FAskModel: string;
@@ -132,6 +133,7 @@ type
     procedure BuildRight;
     procedure PlaceChat;
     procedure DocWrite(AAI: Boolean);
+    procedure GoOn(Data: PtrInt);
     procedure DocRead(Sender: TObject);
     procedure DocWord(Sender: TObject);
     procedure DocApproval(Sender: TObject; const ARef: string);
@@ -1221,6 +1223,12 @@ var Kept, Err: string;
 begin
   if (ArtifactProjectFile <> '') and not PJKeepRevoked(Doc, ArtifactProjectFile, Kept, Err) then SetStatus(PJTMsg(Err), 3);
   ShowChat;
+  if (Doc.DocumentLock <> '') and (Doc.DecisionLock = Doc.DocumentLock) and not Doc.DocCurrent then
+  begin
+    { quem aprovou a revisao ja leu o que muda: o texto acompanha sem outro clique }
+    FGoConfirm := Doc.ApprovalStatus.State = aasWaived; FGoRedo := not ReviewPanel.AsIs;
+    if DocPanel.Write(FGoRedo and Chat.CanGoOn) then begin FGoOn := True; ChatChanged(nil); end;
+  end;
   Chat.GoToLock;
 end;
 
@@ -2937,6 +2945,7 @@ begin
     if (FileExists(FileName) and FileIsReadOnly(FileName)) then Chat.ReadOnlyReason := 'Este arquivo é só para leitura. Salve uma cópia para conversar.' else Chat.ReadOnlyReason := ''
   else Chat.ReadOnlyReason := '';
   if Doc.Mode = pmAssisted then RightPanel.Width := Max(PJPx(336), PJPx(PJLocalInt('LarguraDaConversa', 336)));
+  FGoOn := False;
   Agents.ReadOnly := Chat.ReadOnlyReason <> ''; Agents.ProjectOpened; Sync.ProjectOpened;
   Chat.ProjectOpened;
   Known.ProjectOpened;
@@ -2995,7 +3004,28 @@ end;
 
 procedure TMultiProjectForm.DocWrite(AAI: Boolean);
 begin
-  if DocPanel.Write(AAI) then ShowDoc;
+  if not DocPanel.Write(AAI) then Exit;
+  { as tarefas ja existem: o texto se atualiza sem tirar a pessoa da conversa, e
+    o trabalho segue }
+  if Doc.Count > 0 then begin FGoOn := AAI; FGoConfirm := False; FGoRedo := True; ChatChanged(nil); end else ShowDoc;
+end;
+
+{ o texto ficou pronto: as fichas que a revisao mudou sao terminadas em seguida }
+procedure TMultiProjectForm.GoOn(Data: PtrInt);
+var I: Integer; Had: Boolean;
+begin
+  if not FGoOn or DocPanel.Writing then Exit;
+  if FGoConfirm and Doc.DocCurrent and (Doc.DecisionLock = Doc.DocumentLock) and (Doc.DocumentLock <> '') then begin FGoConfirm := False; DocPanel.Confirm; Exit; end;
+  { falta a pessoa confirmar o texto, ou alguem aprovar: espera }
+  if Doc.DecisionLock <> '' then
+  begin
+    if (Doc.DecisionLock <> Doc.DocumentLock) and (Doc.DecisionLock <> Doc.ApprovalLock) then FGoOn := False;
+    Exit;
+  end;
+  FGoOn := False;
+  Had := False;
+  for I := 0 to Doc.Count - 1 do Had := Had or (Doc[I].Sheet.WrittenAt > 0);
+  if Had and Chat.CanGoOn then SheetPanel.Write('', FGoRedo);
 end;
 
 procedure TMultiProjectForm.DocRead(Sender: TObject);
@@ -3255,6 +3285,7 @@ begin
   if CurrentStep = 0 then LoadObjectivePage;
   RefreshAll;
   RefreshFeasibility;
+  if FGoOn and not DocPanel.Writing then Application.QueueAsyncCall(@GoOn, 0);
 end;
 
 { o parecer mora na conversa }
@@ -3271,7 +3302,7 @@ begin
 end;
 
 procedure TMultiProjectForm.ObjectiveApply(Sender: TObject);
-var D: TDateTime; I, N: Integer; Old: TPJCriteria; Err: string;
+var D: TDateTime; I, N: Integer; Old: TPJCriteria; Err: string; L: TStringList;
 begin
   if not TryParseBRDateTime(OStart.Text, D) or (D = 0) then
   begin
@@ -3289,12 +3320,17 @@ begin
     if not SameWords(Doc.ObjectiveScope, OScope.Text) then Doc.ObjectiveScope := OScope.Text;
     N := 0;
     Doc.ObjectiveSuccess := nil;
-    for I := 0 to OSuccess.Lines.Count - 1 do
-      if Trim(OSuccess.Lines[I]) <> '' then
+    { no Windows, Lines devolve as linhas ja quebradas pela largura do campo, e um
+      criterio comprido virava dois; o texto inteiro so tem as quebras da pessoa }
+    L := TStringList.Create;
+    try
+    L.Text := OSuccess.Text;
+    for I := 0 to L.Count - 1 do
+      if Trim(L[I]) <> '' then
       begin
         SetLength(Doc.ObjectiveSuccess, N + 1);
         Doc.ObjectiveSuccess[N].Id := Format('OK-%d', [N + 1]);
-        Doc.ObjectiveSuccess[N].Text := Trim(OSuccess.Lines[I]);
+        Doc.ObjectiveSuccess[N].Text := Trim(L[I]);
         { mantem estado e evidencia de criterio que ja existia com o mesmo texto }
         Doc.ObjectiveSuccess[N].State := csPending;
         Doc.ObjectiveSuccess[N].Evidence := '';
@@ -3302,6 +3338,7 @@ begin
           Doc.ObjectiveSuccess[N] := Old[N];
         Inc(N);
       end;
+    finally L.Free; end;
     Doc.StartDate := D;
     if OCalendar.ItemIndex >= 0 then Doc.ProjectCalendarName := Doc.Calendars[OCalendar.ItemIndex].Name;
     Doc.Revision := Trim(ORevision.Text);
