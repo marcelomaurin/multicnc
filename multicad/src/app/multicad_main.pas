@@ -745,6 +745,7 @@ begin
         RibbonButton('Assistente de IA', sikPulse, @SketchAIClick).Enabled := InSketch;
         RibbonSep;
         FToolButtons[tkSelect] := RibbonButton('Selecionar', sikPointer, @ToolClick, Ord(tkSelect));
+        FToolButtons[tkPen] := RibbonButton('Caneta', sikPen, @ToolClick, Ord(tkPen));
         FToolButtons[tkLine] := RibbonButton('Linha', sikPen, @ToolClick, Ord(tkLine));
         FToolButtons[tkRectangle] := RibbonButton('Retângulo', sikRect, @ToolClick, Ord(tkRectangle));
         FToolButtons[tkCircle] := RibbonButton('Círculo', sikCircle, @ToolClick, Ord(tkCircle));
@@ -2427,7 +2428,7 @@ begin
     if T = '' then T := 'Nada selecionado.';
     SketchSel.Caption := CAD_TOOL_NAMES[Tool] + LineEnding + T;
     DrawGeometry := Tool in [tkLine, tkRectangle, tkCircle, tkArc3P,
-      tkCenterline, tkPoint, tkArcCenter, tkArcTangent];
+      tkCenterline, tkPoint, tkArcCenter, tkArcTangent, tkPen];
     LineKind.Visible := DrawGeometry or ((Tool=tkSelect) and (St<>0));
     if Tool in [tkLine, tkCenterline] then begin
       LineKind.Caption := 'Tipo de linha';
@@ -2442,10 +2443,15 @@ begin
         LineKind.Items[1] := 'Geometria de apoio (tracejada)';
       end;
     end;
+    { a caneta explica mais: o painel cresce so para ela }
+    if Tool = tkPen then SketchPanel.Height := 292 else SketchPanel.Height := 182;
     if LineKind.Visible then begin
-      SketchHint.Height := 36;
+      SketchHint.Height := SketchPanel.Height - 146;
       if (Tool=tkSelect) and (St<>0) then
         HintText := 'A escolha altera a geometria selecionada.'
+      else if Tool=tkPen then begin
+        HintText := CadTr('Desenhe à mão livre, com a caneta da mesa digitalizadora ou o mouse. O traço vira linhas, arcos ou círculo. Termine perto do começo para fechar o contorno. Depois use Cota inteligente para acertar as medidas.');
+      end
       else HintText := 'A escolha vale para a próxima geometria desenhada.';
     end else begin
       SketchHint.Height := 110;

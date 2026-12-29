@@ -46,6 +46,8 @@ type
     FDragMoved: Boolean;
     FGrid: Boolean;
     FInput: TEdit;
+    FPen: array of TCadVec2;    { traco da caneta em andamento }
+    FPenOn: Boolean;
     FLineLengthLocked: Boolean;
     FLineLength: Double;
     FOnChanged: TNotifyEvent;
@@ -72,6 +74,9 @@ type
     procedure InputKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure HideInput;
     procedure UpdateTol;
+    procedure PenDown(const P: TCadVec2);
+    procedure PenMove(const P: TCadVec2);
+    procedure PenUp;
     procedure Changed;
     function GridStepFor: Double;
   public
@@ -103,6 +108,10 @@ type
   end;
 
 implementation
+
+{$IFDEF WINDOWS}
+function SetPropW(Wnd: PtrUInt; Name: PWideChar; Data: PtrUInt): LongBool; stdcall; external 'user32.dll';
+{$ENDIF}
 
 const
   DIM_COLOR_RGB: array[0..2] of Byte = (20, 20, 20);
@@ -177,6 +186,12 @@ begin
   FInput.Width := 170;
   FInput.OnKeyDown := @InputKeyDown;
   UpdateTol;
+  {$IFDEF WINDOWS}
+  { caneta de mesa: sem o circulo de "segurar = botao direito", que engole o
+    comeco do traco (1), e sem os gestos rapidos ($10000) }
+  if FView.HandleAllocated then
+    SetPropW(FView.Handle, 'MicrosoftTabletPenServiceProperty', $10001);
+  {$ENDIF}
   FView.Redraw;
 end;
 
@@ -322,6 +337,7 @@ begin
   FLineLengthLocked := False;
   FLineLength := 0;
   RefreshReferences;
+  FPenOn := False;
   FSession.Tool := T;
   Changed;
 end;
@@ -330,6 +346,8 @@ procedure TCadSketchEditor.Escape;
 begin
   if Typing then
     HideInput
+  else if FPenOn then
+    FPenOn := False
   else if FSession.ClickCount > 0 then
   begin
     FLineLengthLocked := False;
@@ -618,6 +636,12 @@ begin
   end;
   if Button <> mbLeft then
     Exit;
+  { a caneta vem antes do duplo clique: dois tracos rapidos sao dois tracos }
+  if FSession.Tool = tkPen then
+  begin
+    if ToLocal(X, Y, P) then PenDown(P);
+    Exit;
+  end;
   if ssDouble in Shift then
   begin
     FSession.Cancel;
@@ -653,8 +677,15 @@ procedure TCadSketchEditor.ViewUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer; var Handled: Boolean);
 var
   D: Integer;
+  P: TCadVec2;
 begin
   Handled := True;
+  if FPenOn and (Button = mbLeft) then
+  begin
+    if ToLocal(X, Y, P) then PenMove(P);
+    PenUp;
+    Exit;
+  end;
   if FDragDim >= 0 then
   begin
     D := FDragDim;
@@ -680,6 +711,12 @@ begin
   UpdateTol;
   if not ToLocal(X, Y, P) then
     Exit;
+  if FPenOn then
+  begin
+    { a caneta saiu da mesa sem avisar }
+    if ssLeft in Shift then PenMove(P) else PenUp;
+    Exit;
+  end;
   { Comprimento digitado: a ponta acompanha somente a direção do mouse. }
   if FLineLengthLocked and (FSession.Tool in [tkLine, tkCenterline]) and
     (FSession.ClickCount = 1) then
@@ -983,15 +1020,50 @@ begin
   end;
 end;
 
+procedure TCadSketchEditor.PenDown(const P: TCadVec2);
+begin
+  FPenOn := True; SetLength(FPen, 1); FPen[0] := P; FView.Invalidate;
+end;
+
+procedure TCadSketchEditor.PenMove(const P: TCadVec2);
+var L: TPoint; Q: TPoint;
+begin
+  L := ToScreen(FPen[High(FPen)]); Q := ToScreen(P); if (L.X = Q.X) and (L.Y = Q.Y) then Exit;
+  if Length(FPen) >= 20000 then Exit;
+  SetLength(FPen, Length(FPen) + 1); FPen[High(FPen)] := P; FView.Invalidate;
+end;
+
+{ levantou a caneta: o traco vira figuras. Um toque sem traco nao faz nada }
+procedure TCadSketchEditor.PenUp;
+begin
+  FPenOn := False; UpdateTol;
+  if FSession.PenStroke(FPen) > 0 then Changed
+  else begin FView.Invalidate; if Assigned(FOnStatus) then FOnStatus(Self); end;
+  FPen := nil;
+end;
+
 procedure TCadSketchEditor.DrawRubber(C: TCanvas);
 var
   S, S1: TCadSnap;
   Col: TColor;
   Tmp: TSketchEntity;
   P, Q: TPoint;
+  K: Integer;
   Txt: string;
   W, H, L, Ang, A0, A1: Double;
 begin
+  if FSession.Tool = tkPen then
+  begin
+    { so a tinta: marcas de captura atrapalham quem desenha }
+    C.Pen.Style := psSolid; C.Pen.Color := RGBToColor(230, 120, 0); C.Pen.Width := 3;
+    if FPenOn then
+    begin
+      C.MoveTo(ToScreen(FPen[0]));
+      for K := 1 to High(FPen) do C.LineTo(ToScreen(FPen[K]));
+    end;
+    C.Pen.Width := 1;
+    Exit;
+  end;
   S := FSession.Cursor;
   Col := RGBToColor(230, 120, 0);
   C.Pen.Width := 1;

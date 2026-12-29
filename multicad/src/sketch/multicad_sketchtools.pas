@@ -22,12 +22,12 @@ interface
 
 uses
   Classes, SysUtils, Math, multicad_types, multicad_sketch, multicad_solver,
-  multicad_document, multicad_sketchpattern, multicad_sketchtrim;
+  multicad_document, multicad_sketchpattern, multicad_sketchtrim, multicad_sketchpen;
 
 type
   TCadSketchToolKind = (tkSelect, tkLine, tkRectangle, tkCircle, tkArc3P,
     tkCenterline, tkPoint, tkDimension, tkArcCenter, tkArcTangent, tkTrim,
-    tkChamfer, tkFillet, tkPolygon, tkSlot, tkExtend, tkEllipse, tkSpline);
+    tkChamfer, tkFillet, tkPolygon, tkSlot, tkExtend, tkEllipse, tkSpline, tkPen);
 
   { Ponto capturado: Ent > 0 e Pt > 0 = ponto de entidade; Ent = origem;
     Ent > 0 e Pt = 0 = sobre a curva/linha; Ent > 0 e Pt = -1 = ponto medio
@@ -184,6 +184,9 @@ type
     { Spline pelos pontos (Catmull-Rom centripeta), gravada como cadeia de
       retas; fechada quando o ultimo ponto cai no primeiro. }
     function SplineThrough(const Pts: array of TCadSnap): Integer;
+    { Caneta: um traco a mao livre vira linhas, arcos ou circulo, ligados entre
+      si e as pontas que ja existem. Devolve quantas figuras fez. }
+    function PenStroke(const APoints: array of TCadVec2): Integer;
     { Estender: prolonga a ponta da reta perto de P ate a proxima entidade. }
     function ExtendAt(const P: TCadVec2): Boolean;
     function ExtendPreview(const P: TCadVec2; out Line: TSketchEntity): Boolean;
@@ -205,7 +208,7 @@ const
     'Retângulo de canto', 'Círculo', 'Arco de 3 pontos', 'Linha de centro',
     'Ponto', 'Cota inteligente', 'Arco pelo centro', 'Arco tangente',
     'Aparar (Trim)', 'Chanfro de esboço', 'Filete de esboço', 'Polígono',
-    'Rasgo', 'Estender', 'Elipse', 'Spline');
+    'Rasgo', 'Estender', 'Elipse', 'Spline', 'Caneta');
 
   { segmentos de reta usados para a elipse (inteira) e por trecho da spline }
   CAD_ELLIPSE_SEGMENTS = 64;
@@ -2519,6 +2522,86 @@ begin
     FSketch.AddConstraint(ckMidpoint, C.Ent, C.Pt, I, 0);
   FSketch.AddLine(C.P.X + B * U.Y, C.P.Y - B * U.X, C.P.X - B * U.Y, C.P.Y + B * U.X, True);
   Solve;
+end;
+
+function TCadSketchSession.PenStroke(const APoints: array of TCadVec2): Integer;
+const NAMES: array[TCadPenKind] of string = ('linha', 'arco', 'círculo');
+var
+  P: array of TCadVec2; Shapes: TCadPenShapes; Closed, HasS, HasE: Boolean; S0, S1: TCadSnap; I, N, Before: Integer; T, Keep, Ang: Double;
+  Ids, PA, PB: array of Integer; Tidy: array of Integer; U, W: TCadVec2; Count: array[TCadPenKind] of Integer; K: TCadPenKind; Box, Snug: Boolean;
+
+  procedure Neat(AId: Integer);
+  begin if AId > 0 then begin SetLength(Tidy, Length(Tidy) + 1); Tidy[High(Tidy)] := AId; end; end;
+
+  { a ponta que ja existe ali perto }
+  function Near_(const Q: TCadVec2; out S: TCadSnap): Boolean;
+  begin
+    Keep := PickTol; PickTol := 2.2 * Keep; S := Snap(Q, False); PickTol := Keep; Result := S.Ent <> 0;
+  end;
+
+begin
+  Result := 0; LastMessage := ''; Before := FSketch.EntityCount; Tidy := nil;
+  if Length(APoints) < 2 then Exit;
+  SetLength(P, Length(APoints)); for I := 0 to High(P) do P[I] := APoints[I];
+  Closed := CadPenCloses(P, PickTol); HasS := False; HasE := False;
+  if not Closed then
+  begin
+    HasS := Near_(P[0], S0); HasE := Near_(P[High(P)], S1);
+    { leva o traco inteiro ate as pontas: so a ponta faria um gancho }
+    U := V2(0, 0); W := V2(0, 0);
+    if HasS then U := V2(S0.P.X - P[0].X, S0.P.Y - P[0].Y); if HasE then W := V2(S1.P.X - P[High(P)].X, S1.P.Y - P[High(P)].Y);
+    for I := 0 to High(P) do begin T := I / High(P); P[I] := V2(P[I].X + U.X * (1 - T) + W.X * T, P[I].Y + U.Y * (1 - T) + W.Y * T); end;
+  end;
+  if not CadPenShapes(P, PickTol, Shapes, Closed) then begin LastMessage := 'Traço curto demais'; Exit; end;
+  N := Length(Shapes); SetLength(Ids, N); SetLength(PA, N); SetLength(PB, N); for K := Low(K) to High(K) do Count[K] := 0;
+  for I := 0 to N - 1 do
+    with Shapes[I] do
+    begin
+      Inc(Count[Kind]); PA[I] := 1; PB[I] := 2;
+      case Kind of
+        pkLine: Ids[I] := FSketch.AddLine(A.X, A.Y, B.X, B.Y);
+        pkCircle: begin HasS := Near_(C, S0); Ids[I] := FSketch.AddCircle(C.X, C.Y, R); if HasS then Neat(FSketch.AddConstraint(ckCoincident, Ids[I], 1, S0.Ent, S0.Pt)); end;
+        pkArc: if CCW then begin Ids[I] := FSketch.AddArc(C.X, C.Y, A.X, A.Y, B.X, B.Y); PA[I] := 2; PB[I] := 3; end
+               else begin Ids[I] := FSketch.AddArc(C.X, C.Y, B.X, B.Y, A.X, A.Y); PA[I] := 3; PB[I] := 2; end;
+      end;
+    end;
+  if Shapes[0].Kind <> pkCircle then
+  begin
+    for I := 1 to N - 1 do FSketch.AddConstraint(ckCoincident, Ids[I - 1], PB[I - 1], Ids[I], PA[I]);
+    if Closed and (N > 1) then FSketch.AddConstraint(ckCoincident, Ids[N - 1], PB[N - 1], Ids[0], PA[0]);
+    if HasS then Bind(Ids[0], PA[0], S0); if HasE then Bind(Ids[N - 1], PB[N - 1], S1);
+    { curva lisa continua lisa quando uma medida muda }
+    if N <= 24 then
+      for I := 0 to N - 1 do
+        if Shapes[I].Smooth and ((I > 0) or Closed) and ((Shapes[I].Kind = pkArc) or (Shapes[(I + N - 1) mod N].Kind = pkArc)) then
+          Neat(FSketch.AddConstraint(ckTangent, Ids[(I + N - 1) mod N], 0, Ids[I], 0));
+    { quase em pe ou deitada: em pe ou deitada. Quatro lados quase retos: retangulo }
+    Box := Closed and (N = 4) and (Count[pkLine] = 4);
+    if Box then for I := 0 to 3 do
+    begin
+      Ang := Abs(RadToDeg(ArcTan2(Shapes[I].B.Y - Shapes[I].A.Y, Shapes[I].B.X - Shapes[I].A.X))); while Ang > 45 do Ang := Abs(Ang - 90);
+      if Ang > 16 then Box := False;
+    end;
+    for I := 0 to N - 1 do
+      if Shapes[I].Kind = pkLine then
+      begin
+        U := V2(Shapes[I].B.X - Shapes[I].A.X, Shapes[I].B.Y - Shapes[I].A.Y); Ang := RadToDeg(ArcTan2(Min(Abs(U.X), Abs(U.Y)), Max(Abs(U.X), Abs(U.Y))));
+        if Box or (Ang <= 8) then
+          if Abs(U.X) > Abs(U.Y) then Neat(FSketch.AddConstraint(ckHorizontal, Ids[I], 0, 0, 0)) else Neat(FSketch.AddConstraint(ckVertical, Ids[I], 0, 0, 0));
+      end;
+  end;
+  Solve;
+  { o arrumado nao pode brigar com o que ja havia: sai de tras para a frente }
+  Snug := LastSolve.Converged and not (LastSolve.Status in [ssOverDefined, ssConflict]);
+  I := High(Tidy);
+  while not Snug and (I >= 0) do
+  begin
+    FSketch.DeleteConstraint(Tidy[I]); Dec(I); Solve; Snug := LastSolve.Converged and not (LastSolve.Status in [ssOverDefined, ssConflict]);
+  end;
+  if ConstructionMode then MarkNewConstruction(Before);
+  Result := N; ClearSelection;
+  for K := Low(K) to High(K) do if Count[K] > 0 then begin if LastMessage <> '' then LastMessage := LastMessage + ', '; LastMessage := LastMessage + Format('%d %s', [Count[K], NAMES[K]]); if Count[K] > 1 then LastMessage := LastMessage + 's'; end;
+  if Closed then LastMessage := LastMessage + ' (contorno fechado)';
 end;
 
 function TCadSketchSession.SplineThrough(const Pts: array of TCadSnap): Integer;
