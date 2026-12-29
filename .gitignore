@@ -99,3 +99,7 @@ laserart/src/app/laserart
 makerouter/src/app/makerouter
 tests/debug_parser
 /multiproject/tests/fake_agent
+/multiarm/src/app/multiarm
+/multiarm/src/cli/multiarmc
+/multisuite/src/tray/multisuite_tray
+/routerart/src/app/routeart

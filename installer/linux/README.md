@@ -24,7 +24,8 @@ O tar pode ser extraído e executado por `./multisuite`. Preserve a estrutura co
 Requisitos: Git, Python 3.9+, Free Pascal/FCL, Lazarus/LCL GTK2, binutils e dpkg-dev.
 
 ```bash
-sudo apt install git python3 lazarus lcl-gtk2 fp-units-misc binutils dpkg-dev
+sudo apt install git python3 lazarus lcl-gtk2 fp-units-misc fp-units-db fp-units-net libpq-dev \
+  libcurl4-openssl-dev binutils dpkg-dev patchelf imagemagick
 VERSION=0.1.1-dev installer/linux/build_release.sh
 ```
 
@@ -37,6 +38,14 @@ Para `armhf`, o compilador recebe explicitamente `-Aas -CaEABIHF -CfVFPV3_D16 -C
 O CI também executa os três testes de interface em Xvfb em cada alvo Linux, inclusive no ARMv7 emulado. Para repetir essa verificação local, instale `xvfb` e `xauth` e defina `MULTICNC_GUI_SMOKE=1` ao executar o script.
 
 O build ARM exige GCC do alvo para `crtbegin.o`/`crtend.o`. O script fornece essa pasta ao FPC e verifica a ABI antes e depois de `strip`; se a redução de tamanho alterar a declaração ABI, preserva o binário original. A validação final do pacote continua obrigatória.
+
+### OpenCascade do MultiCAD
+
+`MULTICAD_OCCT_DIR` aponta para a pasta gerada por `installer/linux/build_occt.sh`, com a `libmcad_occt.so` e o OpenCascade 7.6.3, a mesma versão da DLL do Windows. Compile essa parte no Ubuntu mais antigo que o pacote atende (22.04). Sem a variável o pacote sai com aviso, e o MultiCAD fica só com o núcleo em Pascal: STEP, IGES e rosca não funcionam.
+
+### OpenSSL
+
+O Free Pascal 3.2.2 só procura `libssl.so` e `libssl.so.1.1`, e o Ubuntu 22.04 em diante traz `libssl.so.3`. O pacote cria os atalhos em `/opt/multisuite/lib`, e os programas os acham pelo RUNPATH. Sem isso a IA responde "Could not initialize OpenSSL library".
 
 ## CI
 

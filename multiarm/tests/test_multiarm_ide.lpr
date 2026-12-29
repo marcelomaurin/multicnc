@@ -6,7 +6,7 @@ program test_multiarm_ide;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Classes, SysUtils, fpjson, jsonparser,
+  Classes, SysUtils, Math, fpjson, jsonparser,
   {$IFDEF WINDOWS}WinSock2,{$ELSE}BaseUnix,{$ENDIF}
   sockets, airobot_model, airobot_driver, airobot_fakedriver,
   multiarm_catalog, multiarm_pascal, multiarm_ide;
@@ -96,6 +96,7 @@ end;
 function ConnectLoopback(APort: Word): TSocket;
 var
   Addr: TInetSockAddr;
+  One: LongInt;
 begin
   Result := fpSocket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   Check(Result <> MA_INVALID_SOCKET, 'socket cliente falhou');
@@ -103,6 +104,10 @@ begin
   Addr.sin_family := AF_INET;
   Addr.sin_port := htons(APort);
   Addr.sin_addr.s_addr := htonl($7F000001);
+  { no Linux o segundo envio pequeno espera ate 40 ms pela confirmacao do
+    primeiro (Nagle), mais que a pausa de 30 ms do pedido de aceite }
+  One := 1;
+  fpSetSockOpt(Result, IPPROTO_TCP, TCP_NODELAY, @One, SizeOf(One));
   if fpConnect(Result, @Addr, SizeOf(Addr)) <> 0 then
   begin
     CloseSocket(Result);
@@ -121,16 +126,19 @@ end;
 function PumpAndRecv(AServer: TMAIdeServer; ASock: TSocket; MaxMs: Integer = 500): string;
 var
   Buf: array[0..4095] of Byte;
-  Got, Elapsed: Integer;
+  Got, Elapsed, Quiet: Integer;
   Chunk: string;
   {$IFDEF WINDOWS}Mode: u_long;{$ENDIF}
 begin
   {$IFDEF WINDOWS}
   Mode := 1;
   ioctlsocket(WinSock2.TSocket(ASock), LongInt(FIONBIO), @Mode);
+  {$ELSE}
+  FpFcntl(ASock, F_SetFl, FpFcntl(ASock, F_GetFl, 0) or O_NONBLOCK);
   {$ENDIF}
   Result := '';
   Elapsed := 0;
+  Quiet := 0;
   while Elapsed < MaxMs do
   begin
     AServer.Poll;
@@ -140,8 +148,11 @@ begin
       SetLength(Chunk, Got);
       Move(Buf[0], Chunk[1], Got);
       Result := Result + Chunk;
-      if Pos(#10, Result) > 0 then Break;
-    end;
+      Quiet := 0;
+    end
+    else Inc(Quiet, 5);
+    { no Linux as respostas chegam em pedacos: le ate 40 ms de silencio }
+    if (Pos(#10, Result) > 0) and (Quiet >= 40) then Break;
     Sleep(5);
     Inc(Elapsed, 5);
   end;
@@ -178,7 +189,7 @@ end;
 var
   TempDir, Err, Resp, BigStr: string;
   SendTh: TSendLaterThread;
-  Iter: Integer;
+  Iter, Sent, Got, Tries: Integer;
   Drv: TTestRealFakeDriver;
   Srv: TMAIdeServer;
   Hlp: THelper;
@@ -431,7 +442,17 @@ begin
 
     { 10. Mensagem > 4 MB fecha cliente sem derrubar servidor }
     BigStr := StringOfChar('A', MA_IDE_MAX_BYTES + 128);
-    SendLine(Cli, BigStr);
+    { em pedacos: o envio nao espera, e no Linux 4 MB nao cabem de uma vez }
+    Sent := 0;
+    Tries := 0;
+    while (Sent < Length(BigStr)) and Srv.ClientConnected and (Tries < 5000) do
+    begin
+      Got := fpSend(Cli, @BigStr[Sent + 1], Min(65536, Length(BigStr) - Sent),
+        {$IFDEF WINDOWS}0{$ELSE}MSG_NOSIGNAL{$ENDIF});
+      if Got > 0 then Inc(Sent, Got) else Sleep(1);
+      Srv.Poll;
+      Inc(Tries);
+    end;
     Resp := PumpAndRecv(Srv, Cli, 1000);
     Check(Srv.Active and not Srv.ClientConnected, 'mensagem > 4 MB nao fechou cliente com seguranca');
     CloseSocket(Cli);
