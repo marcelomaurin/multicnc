@@ -1,0 +1,120 @@
+{
+  "tests_executed": true,
+  "tests": [
+    {
+      "source": "multicad/tests/test_agentops.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_avatar.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_blend_sequence.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_cad_import.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_draft.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_drawing.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_hlr.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_log.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_model_script.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_model_script_v1.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_multicad.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_rib.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_rig_motion.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_scale.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sheet.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sketch_pattern.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sketch_pen.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sketch_script.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sketch_text.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sketch_tools.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_sketch_trim.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_smart_dimension.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multicad/tests/test_tol.lpr",
+      "status": "passed",
+      "exit_code": 0
+    }
+  ]
+}
