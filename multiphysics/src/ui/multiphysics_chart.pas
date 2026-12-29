@@ -20,6 +20,12 @@ type
     V: array of Double;
   end;
 
+  TChartMarker = record
+    X: Double;
+    Text: string;
+    Color: TColor;
+  end;
+
   TPhysicsChart = class(TCustomControl)
   private
     FT: array of Double;
@@ -28,6 +34,7 @@ type
     FCursorX: Integer;
     FTitle, FXName, FXUnit: string;
     FLogX: Boolean;
+    FMarkers: array of TChartMarker;
     function XPos(T: Double): Double;
     function PlotRect: TRect;
     procedure Range(S: Integer; out Lo, Hi: Double);
@@ -41,6 +48,9 @@ type
     function AddSeries(const AName, AUnit: string; AColor: TColor): Integer;
     { acrescenta uma amostra: tempo e um valor por serie }
     procedure AddSample(T: Double; const Values: array of Double);
+    { linha vertical com texto, num valor de X }
+    procedure AddMarker(AX: Double; const AText: string; AColor: TColor);
+    function MarkerCount: Integer;
     function SampleCount: Integer;
     function SeriesCount: Integer;
     function Value(S, I: Integer): Double;
@@ -79,6 +89,7 @@ begin
   SetX('t', 's');
   FT := nil;
   FSeries := nil;
+  FMarkers := nil;
   FCount := 0;
   Invalidate;
 end;
@@ -110,6 +121,16 @@ begin
   Invalidate;
 end;
 
+procedure TPhysicsChart.AddMarker(AX: Double; const AText: string; AColor: TColor);
+begin
+  SetLength(FMarkers, Length(FMarkers) + 1);
+  FMarkers[High(FMarkers)].X := AX;
+  FMarkers[High(FMarkers)].Text := AText;
+  FMarkers[High(FMarkers)].Color := AColor;
+  Invalidate;
+end;
+
+function TPhysicsChart.MarkerCount: Integer; begin Result := Length(FMarkers); end;
 function TPhysicsChart.SampleCount: Integer; begin Result := FCount; end;
 function TPhysicsChart.SeriesCount: Integer; begin Result := Length(FSeries); end;
 function TPhysicsChart.Value(S, I: Integer): Double; begin Result := FSeries[S].V[I]; end;
@@ -190,6 +211,20 @@ begin
     C.Font.Color := clSuiteText;
     Txt := Format('%s [%s .. %s %s]', [FSeries[S].Name, FormatFloat('0.###', Lo), FormatFloat('0.###', Hi), FSeries[S].AUnit]);
     C.TextOut(LX + 14, LY, Txt);
+  end;
+  for I := 0 to High(FMarkers) do
+  begin
+    X := R.Left + Round((XPos(FMarkers[I].X) - T0) / (T1 - T0) * (R.Right - R.Left));
+    if (X < R.Left) or (X > R.Right) then Continue;
+    C.Pen.Color := FMarkers[I].Color;
+    C.Pen.Style := psDash;
+    C.Line(X, R.Top, X, R.Bottom);
+    C.Pen.Style := psSolid;
+    C.Font.Color := FMarkers[I].Color;
+    { um texto por linha: marcas proximas nao se cobrem }
+    LX := X + 5;
+    if LX + C.TextWidth(FMarkers[I].Text) > R.Right then LX := X - 5 - C.TextWidth(FMarkers[I].Text);
+    C.TextOut(Max(R.Left + 2, LX), R.Bottom - 20 - 17 * I, FMarkers[I].Text);
   end;
   { cursor }
   if (FCursorX >= R.Left) and (FCursorX <= R.Right) then

@@ -61,6 +61,13 @@ MultiCNC continua sendo o unico dono da execucao fisica.
 ## Nao pertence aqui
 Controle de porta serial/protocolo, geracao de G-code, CAD de pecas e projeto de PCB.
 
+## Ensaio de flexao
+
+- `multiphysics_region.pas`: apoio ou forca em ponto ou linha (`TBoundaryCondition.Region`, PX, PY, PZ em m), fora dos nos da malha.
+- `multiphysics_bending.pas`: monta o ensaio (um apoio, biapoiada, multiapoiada).
+- `TStaticResult.Ramp`: forca variavel (`Ramp`, `Value` = N inicial, `Value2` = passos). Sempre ESTIMATIVA.
+- `TAnalysisRun.Notes`: avisos em codigo; a tela traduz.
+
 ## Eixo virtual PF1
 
 - `virtual_axis`: cinco etapas; campos `axis_*` registrados via `Reg` e gravados no .mphys. `multiphysics_axis_input` exige entradas explícitas, converte mm/ms/graus/rpm e torque para SI. `axis_torque_unit` declara N m, N cm ou kgf cm; a chave histórica `axis_holding_nm` contém o valor digitado nessa unidade. Ausência da unidade no arquivo da primeira versão significa N m, preservando seu resultado. Curva usa a mesma unidade.

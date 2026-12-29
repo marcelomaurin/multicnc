@@ -1,0 +1,34 @@
+# Ensaio de flexão: pontos de apoio, pontos de força e ruptura
+
+Pedido do usuário em 29/12/2026, feito pelo Claude, com o MultiPhysics ainda parado para os outros.
+
+## O que entrou
+
+- **Fixações e cargas > Ensaio de flexão:** biapoiada, multiapoiada (3 a 20 apoios) ou um apoio (engastada). **Montar ensaio** põe os apoios embaixo e a força em cima, no lugar das fixações e forças que a peça tinha. **Desfazer** volta.
+- **Uma condição por vez:** fixação, deslocamento e força na face inteira, num ponto ou numa linha. Clicar na peça preenche o ponto.
+- **Força variável:** cresce da força inicial até a final. O resultado mostra a curva força x flecha, a força em que a peça começa a deformar de vez e a força de ruptura, sempre como ESTIMATIVA.
+- **Resultado:** reação de cada apoio, quanto a peça cede embaixo da força e avisos (a peça levantaria do apoio, flecha grande demais, peça calculada como bloco maciço).
+- **Materiais:** campo **Ruptura (MPa)**, com 0 = não sei. A biblioteca traz o valor onde há fonte citada em `multiphysics_materials.pas`; nos outros fica 0 e o programa pede.
+- **Força em zero** não entra na lista nem é calculada. Um apoio simples sozinho é recusado, com o motivo.
+- Consertos no caminho: data 30/12/1899 em teste sem data, e botões cortados na barra da vista.
+
+## Como é calculado
+
+- Apoio e força ficam no lugar exato, mesmo fora dos nós (`multiphysics_region.pas`).
+- O primeiro apoio é fixo e os outros são roletes: dois apoios fixos na face de baixo deixariam a peça mais rígida do que é.
+- A força variável usa duas soluções, a das cargas fixas e a da que cresce. Material dúctil: von Mises contra a tensão de ruptura. Frágil (vidro, cerâmica, silício, compósito, madeira): maior tração.
+- A tensão junto do contato fica fora do máximo.
+- Arquivo antigo abre igual: os campos novos são opcionais.
+
+## Testes, no Windows, em 29/12/2026
+
+- `test_bending`: contra as fórmulas da viga (biapoiada, engastada, três apoios), barra redonda, vidro, recusas e arquivo.
+- `test_wizard_ui`, `test_board_ui`, `test_document_ui`, `test_i18n_table.py` e os outros testes de console do MultiPhysics.
+- Capturas em `capturas/`.
+
+## Não testado e limites
+
+- Linux, monitor em 150% e comparação com ensaio real.
+- O cálculo é linear: não mostra o metal dobrando depois do escoamento, nem trinca, flambagem ou impacto.
+- Peça do MultiCAD que não é um bloco continua calculada como bloco maciço, agora com aviso. Usar a forma real é outra tarefa.
+- CalculiX não aceita ponto, linha nem força variável: o programa recusa e diz por quê.

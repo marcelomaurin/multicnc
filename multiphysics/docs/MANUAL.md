@@ -58,6 +58,17 @@ Exemplo `viga_balanco.mphys` (ou **Novo teste → Resistência de peça** com o 
 1. Avance até **Análise** e clique em **Analisar**.
 2. Resultado esperado: flecha máxima ≈ 0,201 mm (teoria de vigas com cisalhamento: 0,2016 mm), von Mises ≈ 15 MPa no meio do vão (pico de ≈ 32 MPa no engaste, concentração da fixação rígida), fidelidade ENGENHARIA (variação entre malhas ≈ 0,1%).
 
+### Ensaio de flexão, com força variável e ruptura
+
+1. **Novo teste > Resistência de peça.** Em **Materiais**, confira **Escoamento** e **Ruptura**. Deixe 0 na ruptura se não souber.
+2. Em **Fixações e cargas**, no quadro **Ensaio de flexão**, escolha biapoiada, multiapoiada ou um apoio (engastada), a força em N e a distância da ponta até o apoio.
+3. Com **Força onde a peça mais flete** marcado, a força vai ao meio (na engastada, à ponta; na multiapoiada, ao meio do primeiro vão). Desmarque para digitar a posição.
+4. **Força variável** mostra a curva e as forças de escoamento e de ruptura. Clique em **Montar ensaio** e avance até **Resultados**.
+
+Para montar à mão, inclua uma condição por vez: em **Onde se aplica**, escolha face inteira, ponto ou linha, e clique na peça para marcar o ponto. Fixe só o eixo da força para fazer um rolete.
+
+As forças de escoamento e de ruptura são ESTIMATIVA: a conta é linear. Um metal dúctil costuma dobrar e aguentar mais antes de quebrar.
+
 ### S2 / S3 — Suporte de motor (térmica e termomecânica)
 Exemplo `suporte_motor_termico.mphys`: perfil L de alumínio com um motor de aço colado que dissipa 20 W, base a 25 °C, convecção de 10 W/m²K com o ar a 25 °C.
 1. Teste **Térmica**: mapa de temperatura do motor ao suporte.

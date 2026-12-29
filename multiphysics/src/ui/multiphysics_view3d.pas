@@ -19,7 +19,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Controls, Graphics, LCLType, LCLIntf, ExtCtrls,
-  multisuite_controls, multiphysics_vector, multiphysics_geometry, multiphysics_mesh;
+  multisuite_controls, multiphysics_vector, multiphysics_geometry, multiphysics_mesh, multiphysics_region;
 
 type
   TPickFaceEvent = procedure(Sender: TObject; FaceTag: Integer; const TagName: string) of object;
@@ -31,6 +31,15 @@ type
     Color: TColor;
     Arrow: TVector3;      { forca: direcao desenhada no centro da face (0 = sem) }
     Glyph: Integer;
+  end;
+
+  { apoio ou forca em ponto ou linha, desenhado no lugar exato }
+  TRegionGlyph = (rgPin, rgRoller, rgForce);
+  TRegionMark = record
+    Pts: TRegionPoints;
+    Glyph: TRegionGlyph;
+    Dir: TVector3;        { forca }
+    Text: string;
   end;
 
   TViewPolyline = record
@@ -76,6 +85,8 @@ type
     FDownPt, FLastPt: TPoint;
     FMoved: Boolean;
     FMarks: array of TFaceMark;
+    FRegions: array of TRegionMark;
+    FPickedPoint: TVector3;
     FSelectedTag: Integer;
     FOnPickFace: TPickFaceEvent;
     FMessage: string;
@@ -120,6 +131,10 @@ type
     procedure ClearDisplacement;
     procedure ClearMarks;
     procedure AddMark(FaceTag: Integer; AColor: TColor; const Arrow: TVector3; AGlyph: Integer = 0);
+    procedure AddRegionMark(const Pts: TRegionPoints; AGlyph: TRegionGlyph; const Dir: TVector3; const AText: string);
+    function RegionMarkCount: Integer;
+    { ponto da peca (m) no ultimo clique que escolheu uma face }
+    property PickedPoint: TVector3 read FPickedPoint;
     procedure SetPartColor(PartIdx: Integer; AColor: TColor);
     procedure SetPartVisible(PartIdx: Integer; AVisible: Boolean);
     function IsPartVisible(PartIdx: Integer): Boolean;
@@ -182,6 +197,21 @@ begin
     Result := FormatFloat('0.000', V, FS)
   else
     Result := FormatFloat('0.000e+00', V, FS);
+end;
+
+procedure TPhysicsView3D.AddRegionMark(const Pts: TRegionPoints; AGlyph: TRegionGlyph; const Dir: TVector3; const AText: string);
+begin
+  SetLength(FRegions, Length(FRegions) + 1);
+  FRegions[High(FRegions)].Pts := Pts;
+  FRegions[High(FRegions)].Glyph := AGlyph;
+  FRegions[High(FRegions)].Dir := Dir;
+  FRegions[High(FRegions)].Text := AText;
+  Invalidate;
+end;
+
+function TPhysicsView3D.RegionMarkCount: Integer;
+begin
+  Result := Length(FRegions);
 end;
 
 constructor TPhysicsView3D.Create(AOwner: TComponent);
@@ -303,6 +333,7 @@ end;
 procedure TPhysicsView3D.ClearMarks;
 begin
   FMarks := nil;
+  FRegions := nil;
   Invalidate;
 end;
 
@@ -759,6 +790,92 @@ var
     end;
   end;
 
+  function RegionPos(const Q: TRegionPoint): TVector3;
+  var
+    A: Integer;
+  begin
+    Result := V3(0, 0, 0);
+    for A := 0 to Q.NN - 1 do Result := VAdd(Result, VScale(NodePos(Q.N[A]), Q.W[A]));
+  end;
+
+  procedure RegionGlyphs;
+  var
+    M2, A, IA, IB: Integer;
+    P0, PA, PB, Nm, At: TVector3;
+    S0, S1, SA, SB: TPoint;
+    Dd, Ux, Uy, Ln, Hs: Double;
+    Clr: TColor;
+    Tri: array[0..2] of TPoint;
+    K2: Integer;
+  begin
+    if FMesh = nil then Exit;
+    for M2 := 0 to High(FRegions) do
+    begin
+      if Length(FRegions[M2].Pts) = 0 then Continue;
+      { feito em outra malha: os nos nao existem mais }
+      if FRegions[M2].Pts[0].N[0] >= FMesh.NodeCount then Continue;
+      P0 := FRegions[M2].Pts[0].Pos; IA := 0; IB := 0;
+      for A := 0 to High(FRegions[M2].Pts) do
+        if VLength(VSub(FRegions[M2].Pts[A].Pos, P0)) > VLength(VSub(FRegions[M2].Pts[IA].Pos, P0)) then IA := A;
+      for A := 0 to High(FRegions[M2].Pts) do
+        if VLength(VSub(FRegions[M2].Pts[A].Pos, FRegions[M2].Pts[IA].Pos)) >
+          VLength(VSub(FRegions[M2].Pts[IB].Pos, FRegions[M2].Pts[IA].Pos)) then IB := A;
+      PA := RegionPos(FRegions[M2].Pts[IA]); PB := RegionPos(FRegions[M2].Pts[IB]);
+      if FRegions[M2].Glyph = rgForce then Clr := clSuiteDanger else Clr := SuiteRGB(20, 130, 50);
+      SA := Project(PA, Dd); SB := Project(PB, Dd);
+      C.Pen.Color := Clr; C.Pen.Width := 3; C.Pen.Style := psSolid;
+      C.Line(SA.X, SA.Y, SB.X, SB.Y);
+      C.Pen.Width := 1;
+      Nm := FRegions[M2].Pts[IA].Normal;
+      for K2 := 0 to 1 do
+      begin
+        if (K2 = 1) and (IA = IB) then Break;
+        if K2 = 0 then At := PA else At := PB;
+        if FRegions[M2].Glyph = rgForce then
+        begin
+          Arrow(At, FRegions[M2].Dir, 0.25 * FRadius, Clr, 3);
+          Continue;
+        end;
+        { triangulo com a ponta no contato, para fora da peca }
+        S0 := Project(At, Dd);
+        S1 := Project(VAdd(At, VScale(Nm, 0.2 * FRadius)), Dd);
+        Ux := S1.X - S0.X; Uy := S1.Y - S0.Y;
+        Ln := Sqrt(Ux * Ux + Uy * Uy);
+        if Ln < 1 then begin Ux := 0; Uy := 1; end else begin Ux := Ux / Ln; Uy := Uy / Ln; end;
+        Hs := 18;
+        C.Brush.Style := bsSolid;
+        C.Brush.Color := Clr;
+        C.Pen.Color := Clr;
+        if FRegions[M2].Glyph = rgPin then
+        begin
+          Tri[0] := S0;
+          Tri[1] := Point(Round(S0.X + Hs * Ux - 0.6 * Hs * Uy), Round(S0.Y + Hs * Uy + 0.6 * Hs * Ux));
+          Tri[2] := Point(Round(S0.X + Hs * Ux + 0.6 * Hs * Uy), Round(S0.Y + Hs * Uy - 0.6 * Hs * Ux));
+          C.Polygon(Tri);
+        end
+        else
+        begin
+          { rolete: circulo encostado na peca }
+          S1 := Point(Round(S0.X + 0.5 * Hs * Ux), Round(S0.Y + 0.5 * Hs * Uy));
+          C.Brush.Color := clSuiteSurface;
+          C.Pen.Width := 2;
+          C.Ellipse(S1.X - 8, S1.Y - 8, S1.X + 9, S1.Y + 9);
+          C.Pen.Width := 1;
+        end;
+      end;
+      C.Brush.Style := bsClear;
+      C.Font.Size := 9;
+      C.Font.Color := Clr;
+      if FRegions[M2].Glyph = rgForce then
+        S1 := Project(VSub(PA, VScale(VNormalize(FRegions[M2].Dir), 0.25 * FRadius)), Dd)
+      else
+        { embaixo do simbolo, fora do desenho da peca }
+        S1 := Point(SA.X - C.TextWidth(FRegions[M2].Text) div 2 - 6, Max(SA.Y, SA.Y + Round(Hs * Uy)) + 14);
+      C.TextOut(S1.X + 6, S1.Y - 6, FRegions[M2].Text);
+      C.Brush.Style := bsSolid;
+    end;
+  end;
+
 begin
   C := Canvas;
   C.Brush.Color := clSuiteSurface;
@@ -936,6 +1053,7 @@ begin
       if V > 0 then Arrow(VScale(Ctr, 1 / V), FMarks[I].Arrow, 0.25 * FRadius, clSuiteDanger, 3);
     end;
   end;
+  RegionGlyphs;
   { eixos }
   Ctr := FCenter;
   C.Font.Size := 8;
@@ -1051,6 +1169,7 @@ end;
 procedure TPhysicsView3D.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
   I, F, Hit: Integer;
+  D, L1, L2: Double;
 begin
   inherited MouseUp(Button, Shift, X, Y);
   FDown := False;
@@ -1068,6 +1187,19 @@ begin
   end;
   if Hit < 0 then Exit;
   FSelectedTag := FMesh.Faces[Hit].Tag;
+  { projecao paralela: as proporcoes na tela sao as da face }
+  D := Double(FProj[3 * Hit + 1].X - FProj[3 * Hit].X) * (FProj[3 * Hit + 2].Y - FProj[3 * Hit].Y) -
+    Double(FProj[3 * Hit + 2].X - FProj[3 * Hit].X) * (FProj[3 * Hit + 1].Y - FProj[3 * Hit].Y);
+  if D <> 0 then
+  begin
+    L1 := (Double(X - FProj[3 * Hit].X) * (FProj[3 * Hit + 2].Y - FProj[3 * Hit].Y) -
+      Double(FProj[3 * Hit + 2].X - FProj[3 * Hit].X) * (Y - FProj[3 * Hit].Y)) / D;
+    L2 := (Double(FProj[3 * Hit + 1].X - FProj[3 * Hit].X) * (Y - FProj[3 * Hit].Y) -
+      Double(X - FProj[3 * Hit].X) * (FProj[3 * Hit + 1].Y - FProj[3 * Hit].Y)) / D;
+  end
+  else begin L1 := 1 / 3; L2 := 1 / 3; end;
+  FPickedPoint := VAdd(VAdd(VScale(FMesh.Nodes[FMesh.Faces[Hit].N[0]], 1 - L1 - L2),
+    VScale(FMesh.Nodes[FMesh.Faces[Hit].N[1]], L1)), VScale(FMesh.Nodes[FMesh.Faces[Hit].N[2]], L2));
   Invalidate;
   if Assigned(FOnPickFace) and (FSelectedTag >= 0) then
     FOnPickFace(Self, FSelectedTag, FMesh.FaceNames[FSelectedTag]);

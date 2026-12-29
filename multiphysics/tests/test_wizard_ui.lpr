@@ -3,9 +3,9 @@ program test_wizard_ui;
   botoes da janela. --shots <pasta> grava capturas. }
 {$mode objfpc}{$H+}{$codepage utf8}
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn,
+  Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn, LMessages,
   multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
-  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_check, aimotionaxis, multiphysics_axis_chart;
+  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_chart, multiphysics_check, aimotionaxis, multiphysics_axis_chart;
 var
   F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
   P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
@@ -340,6 +340,77 @@ begin
       Check(Q.ToJSON = Before, 'abrir e salvar nao muda nada');
       Check((K in [tkDrag, tkLife, tkMotor, tkStatic, tkContact, tkThermal, tkThermoMech, tkModal, tkCFD, tkFloat]) or (P.Inputs.Count > 0), 'campos das etapas salvos');
     end;
+
+    Section('Forca em zero: avisa antes de calcular');
+    Open(tkStatic, True); Click('WizStart');
+    Click('TestStep3'); N := F.Project.BCCount;
+    TComboBox(C('BCKind')).ItemIndex := TComboBox(C('BCKind')).Items.IndexOf(BoundaryKindName(bkForce));
+    ClickText('Incluir');
+    Check(F.Project.BCCount = N, 'forca 0,0,0 nao entra na lista');
+    Check(Pos('A força está em zero', TLabel(C('StatusLine')).Caption) = 1, 'e diz o motivo');
+    { arquivo que ja veio com a forca em zero, como o do usuario }
+    B := F.Project.BC(1); B.X := 0; B.Y := 0; B.Z := 0; F.Project.SetBC(1, B);
+    Click('TestNext'); Check(F.Step = tsLoads, 'nao avanca sem carga');
+    Check(Pos('informe a força em N', TLabel(C('StatusLine')).Caption) > 0, 'pede a forca');
+    Click('TestStep5'); Check((F.Step = tsLoads) and (F.Solving = nil), 'nem vai para a analise');
+
+    Section('Ensaio de flexao na tela');
+    Check(TControl(C('BendApply')).IsVisible, 'quadro do ensaio visivel');
+    Check(not TControl(C('BendCount')).IsVisible, 'quantidade de apoios so na multiapoiada');
+    TFloatSpinEdit(C('BendForce')).Value := 1000;
+    Click('BendApply');
+    Check(F.Project.BCCount = 3, 'biapoiada: dois apoios e a forca no lugar das condicoes antigas');
+    Check((F.Project.BC(2).Kind = bkForce) and F.Project.BC(2).Ramp and SameValue(F.Project.BC(2).PX, 0.1, 1e-9), 'forca variavel no meio');
+    TListBox(C('BCList')).ItemIndex := 2; TListBox(C('BCList')).OnClick(nil);
+    Check(TCheckBox(C('BCRamp')).Checked and (TComboBox(C('BCRegion')).ItemIndex = 3), 'a lista mostra linha e forca variavel');
+    Check(SameValue(TFloatSpinEdit(C('BCPosX')).Value, 100, 1e-6) and SameValue(TFloatSpinEdit(C('BCVecZ')).Value, -1000, 1e-6), 'posicao em mm e forca em N');
+    TFloatSpinEdit(C('BCPosX')).Value := 60; ClickText('Atualizar');
+    Check(SameValue(F.Project.BC(2).PX, 0.06, 1e-9) and F.Project.BC(2).Ramp, 'mudar o ponto da forca');
+    Click('BendApply');
+    TComboBox(C('BendKind')).ItemIndex := 1; TComboBox(C('BendKind')).OnChange(nil);
+    Check(TControl(C('BendCount')).IsVisible, 'multiapoiada pergunta quantos');
+    TSpinEdit(C('BendCount')).Value := 4; Click('BendApply');
+    Check(F.Project.BCCount = 5, 'quatro apoios e uma forca');
+    ClickText('Desfazer'); Check(F.Project.BCCount = 3, 'desfazer volta ao ensaio anterior');
+    if F.Step <> tsLoads then Click('TestStep3');
+    TComboBox(C('BendKind')).ItemIndex := 2; TComboBox(C('BendKind')).OnChange(nil); Click('BendApply');
+    Check((F.Project.BCCount = 2) and (F.Project.BC(0).Region = 0), 'um apoio: engaste na face da ponta');
+    TListBox(C('BCList')).ItemIndex := 0; TListBox(C('BCList')).OnClick(nil); ClickText('Atualizar');
+    Check(Pos('xmin', F.Project.BC(0).TargetFace) > 0, 'atualizar o engaste nao troca a face por todas');
+    TComboBox(C('BendKind')).ItemIndex := 0; TComboBox(C('BendKind')).OnChange(nil); Click('BendApply');
+    Shot('flexao_montagem');
+    { a peca clicada marca o ponto }
+    { a escolha usa o ultimo desenho da vista, como para quem clica }
+    TControl(C('MainView')).Repaint; Application.ProcessMessages;
+    TFloatSpinEdit(C('BCPosX')).Value := -5; TFloatSpinEdit(C('BCPosY')).Value := -5;
+    I := TControl(C('MainView')).Width div 2; N := TControl(C('MainView')).Height div 2;
+    TControl(C('MainView')).Perform(LM_LBUTTONDOWN, 1, (N shl 16) or I); TControl(C('MainView')).Perform(LM_LBUTTONUP, 0, (N shl 16) or I);
+    Check(InRange(TFloatSpinEdit(C('BCPosX')).Value, 50, 150) and InRange(TFloatSpinEdit(C('BCPosY')).Value, -1e-6, 10.000001) and
+      InRange(TFloatSpinEdit(C('BCPosZ')).Value, -1e-6, 20.000001), 'clicar na peca preenche o ponto em mm');
+    Guard := 0;
+    while (F.Step <> tsResults) and (Guard < 6) do begin Click('TestNext'); WaitSolve; Inc(Guard); end;
+    Txt := TLabel(C('ResultSummary')).Caption;
+    Check(F.Step = tsResults, 'calculado');
+    Check((Pos('Ruptura estimada: ', Txt) > 0) and (Pos('Começa a deformar de vez: ', Txt) > 0), 'forcas de escoamento e de ruptura');
+    Check(Pos('FORÇA VARIÁVEL (ESTIMATIVA)', Txt) = 1, 'primeiro no texto e marcadas como estimativa');
+    Check((Pos('Apoio 1: reação', Txt) > 0) and (Pos('a peça cede', Txt) > 0), 'reacao dos apoios e flecha no ponto da forca');
+    Check(TPhysicsChart(C('MainChart')).IsVisible and TControl(C('MainView')).IsVisible and
+      (TPhysicsChart(C('MainChart')).MarkerCount = 3) and (TControl(C('MainChart')).Height > 150), 'curva e peca na mesma tela');
+    Shot('flexao_resultado');
+    for Lang := Low(TSuiteLang) to High(TSuiteLang) do
+    begin
+      SelectLang(Lang);
+      Check(Pos(SuiteTr('FORÇA VARIÁVEL (ESTIMATIVA)'), TLabel(C('ResultSummary')).Caption) = 1, 'resultado no idioma ' + SUITE_LANG_CODES[Lang]);
+      Check((Lang = slPtBR) or (TComboBox(C('BendKind')).Text <> 'Biapoiada (dois apoios)'), 'lista de apoios no idioma ' + SUITE_LANG_CODES[Lang]);
+    end;
+    SelectLang(slPtBR);
+    Check(TComboBox(C('BendKind')).ItemIndex = 0, 'a troca de idioma guarda a escolha');
+    FN := Dir + '/r.html'; F.SaveReport(FN); L.LoadFromFile(FN);
+    Check((Pos('Ruptura estimada', L.Text) > 0) and FileExists(Dir + '/r-curva.png') and (Pos('r-curva.png', L.Text) > 0), 'relatorio com a ruptura e a curva');
+    DeleteFile(Dir + '/r-curva.png');
+    Click('TestStep4'); Check(not TControl(C('MainChart')).Visible and TControl(C('SimulationLog')).Visible, 'nas outras etapas a peca volta a ocupar a tela');
+    FN := Dir + '/static.mphys'; F.SaveTo(FN); P.LoadFromFile(FN);
+    Check(P.BC(2).Ramp and (P.BC(2).Region = 3), 'ensaio salvo no arquivo');
 
     Section('Do motor para a termica');
     Open(tkMotor, True); Click('WizStart');

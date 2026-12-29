@@ -20,7 +20,8 @@ interface
 uses
   Classes, SysUtils, Math, StrUtils, multiphysics_types, multiphysics_vector,
   multiphysics_geometry, multiphysics_mesh, multiphysics_sparse, multiphysics_fem,
-  multiphysics_project, multiphysics_scenario, multiphysics_contact, multiphysics_ccx;
+  multiphysics_project, multiphysics_scenario, multiphysics_contact, multiphysics_ccx,
+  multiphysics_region, multiphysics_materials;
 
 type
   TAnalysisKind = (akStatic, akThermal, akThermoMechanical, akModal);
@@ -31,6 +32,8 @@ type
     function BuildMesh(M: TFEMMesh; H: Double): Boolean;
     function ResolveTags(M: TFEMMesh; const B: TBoundaryCondition): TIntArray;
     procedure SetupModel(F: TFEMModel; M: TFEMMesh; ThermalLoads: Boolean);
+    procedure AddRegion(F: TFEMModel; M: TFEMMesh; const B: TBoundaryCondition; const Tags: TIntArray);
+    procedure CheckResult;
     function SolveOnce(M: TFEMMesh; H: Double; Kind: TAnalysisKind; out Main: Double): Boolean;
     function BuildTies(M: TFEMMesh; H: Double; Verbose: Boolean): TMeshTies;
     function SolveCCX(F: TFEMModel; M: TFEMMesh; Kind: TAnalysisKind; out Main: Double): Boolean;
@@ -47,6 +50,9 @@ type
     FidelityReason: string;
     Convergence: Double;            { variacao relativa entre malhas; -1 = nao verificada }
     StaticRes: TStaticResult;
+    Regions: array of TFEMRegion;   { apoios e forcas em ponto ou linha, com reacao e deslocamento }
+    StressVariation: Double;        { idem Convergence, para a tensao maxima; -1 = nao verificada }
+    Notes: TStringList;             { avisos do resultado, ja traduziveis: codigo + dados separados por | }
     ThermalRes: TThermalResult;
     ModalRes: TModalResult;
     ElapsedMs: Int64;
@@ -60,6 +66,9 @@ type
 
 function AnalysisKindName(K: TAnalysisKind): string;
 function ToFEMMaterial(const M: TMaterial): TFEMMaterial;
+
+const
+  MSG_NOLOAD = 'Nenhuma carga: a força está em zero. Informe a força, a pressão ou o deslocamento na etapa Fixações e cargas.';
 
 implementation
 
@@ -79,6 +88,8 @@ function ToFEMMaterial(const M: TMaterial): TFEMMaterial;
 begin
   Result := FEMMaterial(M.Name, M.YoungModulus, M.Poisson, M.Density,
     M.ThermalConductivity, M.ThermalExpansion, M.YieldStrength);
+  Result.Ultimate := M.UltimateStrength;
+  Result.Brittle := IsBrittle(M.MaterialClass);
 end;
 
 constructor TAnalysisRun.Create(AProject: TPhysicsProject);
@@ -86,6 +97,8 @@ begin
   inherited Create;
   FProject := AProject;
   Log := TStringList.Create;
+  Notes := TStringList.Create;
+  StressVariation := -1;
   Mesh := TFEMMesh.Create;
   Convergence := -1;
   CCXExe := FindCCX;
@@ -196,6 +209,7 @@ end;
 destructor TAnalysisRun.Destroy;
 begin
   Mesh.Free;
+  Notes.Free;
   Log.Free;
   inherited Destroy;
 end;
@@ -260,13 +274,15 @@ var
   B: TBoundaryCondition;
   Tags: TIntArray;
   L: TFEMLoad;
-  Total: Double;
+  Total, RF, R0: Double;
 begin
   SetLength(F.Materials, FProject.PartCount);
   for I := 0 to FProject.PartCount - 1 do
     F.Materials[I] := ToFEMMaterial(FProject.Part(I).Material);
   F.ClearLoads;
   F.Gravity := V3(0, 0, 0);
+  F.Regions := nil;
+  RF := 0; R0 := 0; F.RampSteps := 20;
   if IsNan(FProject.StressFreeTemp) then F.RefTemperature := FProject.Environment.AmbientTemperature
   else F.RefTemperature := FProject.StressFreeTemp;
   for I := 0 to FProject.BCCount - 1 do
@@ -288,6 +304,17 @@ begin
     if Length(Tags) = 0 then
     begin
       Log.Add(Format('Aviso: condicao "%s" nao encontrou a face "%s" da peca %s.', [B.Name, B.TargetFace, B.TargetID]));
+      Continue;
+    end;
+    if (B.Kind = bkForce) and B.Ramp and (FProject.Settings.Physics * [pkModal] = []) then
+    begin
+      RF := RF + VLength(V3(B.X, B.Y, B.Z));
+      R0 := R0 + B.Value;
+      if B.Value2 >= 1 then F.RampSteps := EnsureRange(Round(B.Value2), 1, 200);
+    end;
+    if (B.Region > 0) and (B.Kind in [bkFixed, bkForce, bkDisplacement]) then
+    begin
+      AddRegion(F, M, B, Tags);
       Continue;
     end;
     Total := 0;
@@ -318,7 +345,11 @@ begin
             end;
           end;
         { forca total repartida pela area de cada face }
-        bkForce: L := ForceLoad(Tags[J], VScale(V3(B.X, B.Y, B.Z), M.TagArea(Tags[J]) / Max(Total, 1e-300)));
+        bkForce:
+          begin
+            L := ForceLoad(Tags[J], VScale(V3(B.X, B.Y, B.Z), M.TagArea(Tags[J]) / Max(Total, 1e-300)));
+            L.Ramp := B.Ramp;
+          end;
         bkPressure: L := PressureLoad(Tags[J], B.Value);
         bkTemperature: L := TemperatureLoad(Tags[J], B.Value);
         bkHeatFlux: L := HeatFluxLoad(Tags[J], B.Value);
@@ -328,6 +359,79 @@ begin
       F.AddLoad(L);
     end;
   end;
+  if RF > 0 then F.RampFrom := EnsureRange(R0 / RF, 0, 1) else F.RampFrom := 0;
+end;
+
+procedure TAnalysisRun.AddRegion(F: TFEMModel; M: TFEMMesh; const B: TBoundaryCondition; const Tags: TIntArray);
+var
+  G: TFEMRegion;
+  Info: TRegionInfo;
+  I, Body: Integer;
+  Lo, Hi, S: TVector3;
+begin
+  G := Default(TFEMRegion);
+  G.Name := B.Name;
+  G.Pts := RegionPoints(M, Tags, B.Region, V3(B.PX, B.PY, B.PZ), Info);
+  if Length(G.Pts) = 0 then Exit;
+  case B.Kind of
+    bkForce: G.Kind := flForce;
+    bkFixed: G.Kind := flFix;
+    else G.Kind := flDisplacement;
+  end;
+  if B.Kind <> bkFixed then G.Vec := V3(B.X, B.Y, B.Z);
+  G.Ramp := (B.Kind = bkForce) and B.Ramp;
+  for I := 0 to 2 do G.Mask[I] := (B.DofMask = 0) or ((B.DofMask and (1 shl I)) <> 0);
+  { raio fora do maximo: 2 elementos, sem passar de metade da menor medida do
+    corpo, para nunca esconder o lado oposto da secao }
+  Body := FProject.FindPart(B.TargetID);
+  Lo := V3(MaxDouble, MaxDouble, MaxDouble); Hi := V3(-MaxDouble, -MaxDouble, -MaxDouble);
+  for I := 0 to M.ElemCount - 1 do
+    if M.Elems[I].Part = Body then
+    begin
+      S := M.Nodes[M.Elems[I].N[0]]; Lo := V3(Min(Lo.X, S.X), Min(Lo.Y, S.Y), Min(Lo.Z, S.Z)); Hi := V3(Max(Hi.X, S.X), Max(Hi.Y, S.Y), Max(Hi.Z, S.Z));
+      S := M.Nodes[M.Elems[I].N[1]]; Lo := V3(Min(Lo.X, S.X), Min(Lo.Y, S.Y), Min(Lo.Z, S.Z)); Hi := V3(Max(Hi.X, S.X), Max(Hi.Y, S.Y), Max(Hi.Z, S.Z));
+      S := M.Nodes[M.Elems[I].N[2]]; Lo := V3(Min(Lo.X, S.X), Min(Lo.Y, S.Y), Min(Lo.Z, S.Z)); Hi := V3(Max(Hi.X, S.X), Max(Hi.Y, S.Y), Max(Hi.Z, S.Z));
+      S := M.Nodes[M.Elems[I].N[3]]; Lo := V3(Min(Lo.X, S.X), Min(Lo.Y, S.Y), Min(Lo.Z, S.Z)); Hi := V3(Max(Hi.X, S.X), Max(Hi.Y, S.Y), Max(Hi.Z, S.Z));
+    end;
+  S := VSub(Hi, Lo);
+  { sempre pelo tamanho pedido, igual nas duas malhas do estudo de convergencia }
+  G.ExcludeRadius := Min(2 * FProject.Settings.MeshSize, 0.5 * Min(S.X, Min(S.Y, S.Z))) * 1.0001;
+  SetLength(F.Regions, Length(F.Regions) + 1);
+  F.Regions[High(F.Regions)] := G;
+  if (M = Mesh) and (Info.Moved > 1e-5) then
+    Notes.Add(Format('moved|%s|%.2f', [B.Name, Info.Moved * 1000]));
+end;
+
+{ avisos sobre o que a conta linear nao ve }
+procedure TAnalysisRun.CheckResult;
+var
+  I, J: Integer;
+  Lo, Hi, N: TVector3;
+  Size: Double;
+begin
+  if Mesh.NodeCount = 0 then Exit;
+  for I := 0 to FProject.PartCount - 1 do
+    if not FProject.Part(I).Suppressed and (FProject.Part(I).ShapeFill > 0) and (FProject.Part(I).ShapeFill < 0.99) then
+      Notes.Add(Format('block|%s|%.0f', [FProject.Part(I).ID, FProject.Part(I).ShapeFill * 100]));
+  if Kind <> akStatic then Exit;
+  for I := 0 to High(Regions) do
+  begin
+    if Regions[I].Kind = flForce then Continue;
+    N := V3(0, 0, 0);
+    for J := 0 to High(Regions[I].Pts) do N := VAdd(N, VScale(Regions[I].Pts[J].Normal, Regions[I].Pts[J].Share));
+    { apoio de verdade so empurra a peca (contra a normal da face) }
+    if VDot(Regions[I].Reaction, N) > 0.01 * Max(VLength(StaticRes.Applied), 1e-12) then
+      Notes.Add(Format('lift|%s', [Regions[I].Name]));
+  end;
+  Lo := Mesh.Nodes[0]; Hi := Lo;
+  for I := 1 to Mesh.NodeCount - 1 do
+  begin
+    Lo := V3(Min(Lo.X, Mesh.Nodes[I].X), Min(Lo.Y, Mesh.Nodes[I].Y), Min(Lo.Z, Mesh.Nodes[I].Z));
+    Hi := V3(Max(Hi.X, Mesh.Nodes[I].X), Max(Hi.Y, Mesh.Nodes[I].Y), Max(Hi.Z, Mesh.Nodes[I].Z));
+  end;
+  Size := Max(Hi.X - Lo.X, Max(Hi.Y - Lo.Y, Hi.Z - Lo.Z));
+  if StaticRes.MaxDisp > 0.1 * Size then
+    Notes.Add(Format('large|%.0f', [100 * StaticRes.MaxDisp / Size]));
 end;
 
 { amarracoes dos contatos colados do projeto: a peca com mais nos na
@@ -372,6 +476,7 @@ function TAnalysisRun.SolveOnce(M: TFEMMesh; H: Double; Kind: TAnalysisKind; out
 var
   F: TFEMModel;
   TR: TThermalResult;
+  I: Integer;
 begin
   Main := 0;
   Result := False;
@@ -385,6 +490,12 @@ begin
     F.Ties := BuildTies(M, H, M = Mesh);
     if FProject.Settings.Solver = 1 then
     begin
+      for I := 0 to FProject.BCCount - 1 do
+        if (FProject.BC(I).Region > 0) or FProject.BC(I).Ramp then
+        begin
+          Message := 'Apoio ou força em ponto ou linha e força variável funcionam só no FEM próprio. Troque o solucionador na etapa Análise.';
+          Exit;
+        end;
       Result := SolveCCX(F, M, Kind, Main);
       Exit;
     end;
@@ -412,6 +523,8 @@ begin
           SetupModel(F, M, False);
           if Kind = akThermoMechanical then F.Temperature := ThermalRes.T;
           Result := F.SolveStatic(StaticRes);
+          SetLength(Regions, Length(F.Regions));
+          for I := 0 to High(Regions) do Regions[I] := F.Regions[I];
           Message := StaticRes.Message;
           Main := StaticRes.MaxDisp;
         end;
@@ -466,6 +579,8 @@ var
   SaveStatic: TStaticResult;
   SaveThermal: TThermalResult;
   SaveModal: TModalResult;
+  SaveRegions: array of TFEMRegion;
+  I: Integer;
 begin
   T0 := Now;
   Kind := AKind;
@@ -474,9 +589,18 @@ begin
   Fidelity := flEstimate;
   FidelityReason := '';
   Convergence := -1;
+  StressVariation := -1;
+  Notes.Clear;
+  Regions := nil;
   if not FProject.Validate(Log) then
   begin
     Message := 'Projeto incompleto: ' + Log.Text;
+    Exit(False);
+  end;
+  if (AKind = akStatic) and not HasMechanicalLoad(FProject) then
+  begin
+    Message := MSG_NOLOAD;
+    Log.Add(Message);
     Exit(False);
   end;
   H := FProject.Settings.MeshSize;
@@ -487,6 +611,7 @@ begin
     Exit(False);
   end;
   Ok := True;
+  CheckResult;
   Q := Mesh.Quality;
   Log.Add(Format('Malha: %d nos, %d elementos TET%d, forma minima %.2f, %d ruins',
     [Mesh.NodeCount, Mesh.ElemCount, Mesh.NodesPerElement, Q.MinShape, Q.Poor]));
@@ -503,6 +628,7 @@ begin
   else
   begin
     { malha mais grossa (1,5 h) para comparar; o resultado exibido e o da malha h }
+    SaveRegions := Copy(Regions);
     SaveStatic := StaticRes; SaveThermal := ThermalRes; SaveModal := ModalRes;
     CheckCancel;
     CM := TFEMMesh.Create;
@@ -510,6 +636,11 @@ begin
       if SolveOnce(CM, H * 1.5, AKind, Coarse) and (Abs(Fine) > 1e-300) then
       begin
         Convergence := Abs(Fine - Coarse) / Abs(Fine);
+        if (AKind = akStatic) and (SaveStatic.MaxVonMises > 0) then
+        begin
+          StressVariation := Abs(SaveStatic.MaxVonMises - StaticRes.MaxVonMises) / SaveStatic.MaxVonMises;
+          Log.Add(Format('Tensao maxima: variacao de %.2f%% entre as malhas', [StressVariation * 100]));
+        end;
         Log.Add(Format('Convergencia: grandeza principal %.6g (h) x %.6g (1,5 h): variacao %.2f%%',
           [Fine, Coarse, Convergence * 100]));
         if Convergence < 0.05 then Fidelity := flEngineering
@@ -521,7 +652,22 @@ begin
       CM.Free;
     end;
     StaticRes := SaveStatic; ThermalRes := SaveThermal; ModalRes := SaveModal;
+    SetLength(Regions, Length(SaveRegions));
+    for I := 0 to High(Regions) do Regions[I] := SaveRegions[I];
   end;
+  { forca de escoamento e de ruptura saem de uma conta linear, e uma peca
+    trocada pelo bloco que a envolve nao e a peca }
+  if (AKind = akStatic) and StaticRes.Ramp.Active then
+  begin
+    Fidelity := flEstimate;
+    if FidelityReason = '' then FidelityReason := 'força de escoamento e de ruptura por cálculo linear';
+  end;
+  for I := 0 to Notes.Count - 1 do
+    if Pos('block|', Notes[I]) = 1 then
+    begin
+      Fidelity := flEstimate;
+      FidelityReason := 'peça calculada como bloco maciço, diferente do desenho';
+    end;
   if Fidelity = flEngineering then
     Log.Add('Fidelidade: ENGENHARIA (FEM com malha verificada e convergencia < 5%)')
   else

@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Math, DateUtils, fpjson, jsonparser,
-  multiphysics_types, multiphysics_vector, multiphysics_geometry;
+  multiphysics_types, multiphysics_vector, multiphysics_geometry, multiphysics_materials;
 
 const
   MPHYS_FORMAT = 1;
@@ -33,6 +33,8 @@ type
     Pivot: TVector3;                    { centro de rotacao, m (montagem: meio da caixa) }
     MeshSize: Double;                   { m; 0 = usa o tamanho global }
     Suppressed: Boolean;                { fora da analise }
+    ShapeFill: Double;                  { volume real / volume calculado, quando a peca do MultiCAD foi trocada
+                                          pelo bloco que a envolve; 0 = nao se aplica }
     constructor Create;
     procedure AddPrimitive(const P: TGeoPrimitive);
     function Transform: TGeoTransform;
@@ -83,6 +85,8 @@ type
   end;
 
 function NewBC(const Name, PartID, Face: string; Kind: TBoundaryKind): TBoundaryCondition;
+{ alguma forca, pressao, gravidade ou deslocamento diferente de zero }
+function HasMechanicalLoad(P: TPhysicsProject): Boolean;
 
 implementation
 
@@ -92,6 +96,23 @@ begin
   Result.Kind := Kind;
   Result.X := 0; Result.Y := 0; Result.Z := 0; Result.Value := 0; Result.Value2 := 0;
   Result.DofMask := 0;
+  Result.Region := 0; Result.PX := 0; Result.PY := 0; Result.PZ := 0; Result.Ramp := False;
+end;
+
+function HasMechanicalLoad(P: TPhysicsProject): Boolean;
+var
+  I: Integer;
+  B: TBoundaryCondition;
+begin
+  Result := False;
+  for I := 0 to P.BCCount - 1 do
+  begin
+    B := P.BC(I);
+    case B.Kind of
+      bkForce, bkGravity, bkDisplacement: Result := Result or (Abs(B.X) + Abs(B.Y) + Abs(B.Z) > 0);
+      bkPressure: Result := Result or (B.Value <> 0);
+    end;
+  end;
 end;
 
 { ---------------- TPhysicsPart ---------------- }
@@ -280,6 +301,7 @@ begin
   Result.Add('specific_heat', M.SpecificHeat);
   Result.Add('expansion', M.ThermalExpansion);
   Result.Add('yield', M.YieldStrength);
+  Result.Add('ultimate', M.UltimateStrength);
   Result.Add('resistivity', M.ElectricalResistivity);
   Result.Add('permeability', M.RelativePermeability);
   Result.Add('emissivity', M.Emissivity);
@@ -288,6 +310,9 @@ begin
 end;
 
 function JSONMaterial(O: TJSONObject): TMaterial;
+var
+  I: Integer;
+  L: TMaterial;
 begin
   FillChar(Result, SizeOf(Result), 0);
   if O = nil then Exit;
@@ -305,6 +330,19 @@ begin
   Result.Emissivity := O.Get('emissivity', 0.0);
   Result.MaxServiceTemperature := O.Get('max_service_temp', 0.0);
   Result.MeltingTemperature := O.Get('melting_temp', 0.0);
+  Result.UltimateStrength := O.Get('ultimate', 0.0);
+  if O.Find('ultimate') = nil then
+  begin
+    { arquivo antigo: completa so se o material continua igual ao da biblioteca }
+    I := FindMaterial(Result.Name);
+    if I >= 0 then
+    begin
+      L := MaterialByIndex(I);
+      if (Abs(L.YieldStrength - Result.YieldStrength) <= 1e-6 * L.YieldStrength) and
+        (Abs(L.YoungModulus - Result.YoungModulus) <= 1e-6 * L.YoungModulus) then
+        Result.UltimateStrength := L.UltimateStrength;
+    end;
+  end;
 end;
 
 const
@@ -404,6 +442,7 @@ begin
       O.Add('pivot', Vec3JSON(P.Pivot));
       O.Add('mesh_size', P.MeshSize);
       O.Add('suppressed', P.Suppressed);
+      if P.ShapeFill > 0 then O.Add('shape_fill', P.ShapeFill);
       PA := TJSONArray.Create;
       for J := 0 to High(P.Primitives) do PA.Add(PrimJSON(P.Primitives[J]));
       O.Add('geometry', PA);
@@ -419,6 +458,12 @@ begin
       O.Add('kind', Ord(B.Kind));
       O.Add('vector', TJSONArray.Create([B.X, B.Y, B.Z]));
       O.Add('value', B.Value); O.Add('value2', B.Value2); O.Add('dof_mask', B.DofMask);
+      if B.Region > 0 then
+      begin
+        O.Add('region', B.Region);
+        O.Add('point', TJSONArray.Create([B.PX, B.PY, B.PZ]));
+      end;
+      if B.Ramp then O.Add('ramp', True);
       A.Add(O);
     end;
     Root.Add('boundary_conditions', A);
@@ -516,6 +561,7 @@ begin
         P.Pivot := JSONVec3(O.Get('pivot', TJSONArray(nil)));
         P.MeshSize := O.Get('mesh_size', 0.0);
         P.Suppressed := O.Get('suppressed', False);
+        P.ShapeFill := O.Get('shape_fill', 0.0);
         PA := O.Get('geometry', TJSONArray(nil));
         if PA <> nil then
           for J := 0 to PA.Count - 1 do P.AddPrimitive(JSONPrim(PA.Objects[J]));
@@ -531,6 +577,10 @@ begin
         V := O.Get('vector', TJSONArray(nil));
         if (V <> nil) and (V.Count = 3) then begin B.X := V.Floats[0]; B.Y := V.Floats[1]; B.Z := V.Floats[2]; end;
         B.Value := O.Get('value', 0.0); B.Value2 := O.Get('value2', 0.0); B.DofMask := O.Get('dof_mask', 0);
+        B.Region := EnsureRange(O.Get('region', 0), 0, 4);
+        V := O.Get('point', TJSONArray(nil));
+        if (V <> nil) and (V.Count = 3) then begin B.PX := V.Floats[0]; B.PY := V.Floats[1]; B.PZ := V.Floats[2]; end;
+        B.Ramp := O.Get('ramp', False);
         AddBC(B);
       end;
     A := Root.Get('contacts', TJSONArray(nil));

@@ -13,6 +13,8 @@ function FR4:TMaterial;function Silicon:TMaterial;function AluminaCeramic:TMater
 { biblioteca indexavel: material completo (CompleteMaterial ja aplicado) }
 function MaterialCount:Integer;
 function MaterialByIndex(I:Integer):TMaterial;
+{ fratura fragil: vale a maior tracao; os outros sao avaliados por von Mises }
+function IsBrittle(C:TMaterialClass):Boolean;
 { busca pelo nome exato (sem diferenciar maiusculas); -1 se nao achar }
 function FindMaterial(const Name:string):Integer;
 
@@ -42,8 +44,29 @@ function FR4:TMaterial;begin Result:=ABSPlastic;Result.Name:='FR-4 PCB';Result.D
 function Silicon:TMaterial;begin Result:=Glass;Result.Name:='Silicio';Result.Density:=2330;Result.YoungModulus:=130e9;Result.Poisson:=0.28;Result.ThermalConductivity:=148;Result.SpecificHeat:=700;Result.ThermalExpansion:=2.6e-6;Result.YieldStrength:=7000e6;Result.ElectricalResistivity:=2300;end;
 function AluminaCeramic:TMaterial;begin Result:=Glass;Result.Name:='Ceramica alumina';Result.Density:=3900;Result.YoungModulus:=370e9;Result.Poisson:=0.22;Result.ThermalConductivity:=30;Result.SpecificHeat:=880;Result.ThermalExpansion:=8e-6;Result.YieldStrength:=300e6;Result.ElectricalResistivity:=1e12;end;
 function WoodGeneric:TMaterial;begin Result:=ABSPlastic;Result.Name:='Madeira generica';Result.Density:=650;Result.YoungModulus:=10e9;Result.Poisson:=0.35;Result.ThermalConductivity:=0.12;Result.SpecificHeat:=1700;Result.ThermalExpansion:=5e-6;Result.YieldStrength:=40e6;Result.ElectricalResistivity:=1e10;end;
+{ Tensao de ruptura (Pa), so onde ha fonte; 0 = nao informada, e o programa
+  pede o valor em vez de supor. Fontes:
+  - tabelas "Typical tensile strengths" e "Typical properties of annealed
+    elements" (Howatson, Lund e Todd) do artigo Ultimate tensile strength da
+    Wikipedia: ASTM A36 (minimo), cobre, latao, ABS, PMMA e vidro (flexao),
+    nailon, silicio, pinho, ferro, ouro, prata e chumbo;
+  - fichas com dados do MatWeb: 6063-T5 (186/145 MPa) e 304 (505/215 MPa);
+  - artigo FR-4 da Wikipedia: flexao, sentido mais fraco (45 000 psi). }
+function LibraryUltimate(const Name:string):Double;
+const
+  N:array[0..15] of string=('Aco carbono','Aluminio','Aco inox 304','Ferro puro','Cobre','Latao','Ouro','Prata',
+    'Chumbo','ABS','Nylon PA','Acrilico PMMA','Vidro soda-cal generico','FR-4 PCB','Silicio','Madeira generica');
+  V:array[0..15] of Double=(400e6,186e6,505e6,350e6,210e6,500e6,100e6,170e6,12e6,43e6,75e6,87e6,41e6,310e6,7000e6,40e6);
+var
+  I:Integer;
+begin
+  for I:=0 to High(N) do if SameText(N[I],Name) then Exit(V[I]);
+  Result:=0;
+end;
+
 procedure CompleteMaterial(var M:TMaterial);
 begin
+ M.UltimateStrength:=LibraryUltimate(M.Name);
  if Pos('ABS',M.Name)>0 then begin M.MaterialClass:=mcPolymer;M.Emissivity:=0.95;M.MaxServiceTemperature:=80;M.MeltingTemperature:=220;end
  else if Pos('PLA',M.Name)>0 then begin M.MaterialClass:=mcPolymer;M.Emissivity:=0.95;M.MaxServiceTemperature:=55;M.MeltingTemperature:=170;end
  else if Pos('PETG',M.Name)>0 then begin M.MaterialClass:=mcPolymer;M.Emissivity:=0.95;M.MaxServiceTemperature:=70;M.MeltingTemperature:=240;end
@@ -55,6 +78,11 @@ begin
  else if(Pos('Madeira',M.Name)>0)then begin M.MaterialClass:=mcWood;M.Emissivity:=0.9;M.MaxServiceTemperature:=100;end
  else begin M.MaterialClass:=mcMetal;M.Emissivity:=0.3;end;
 end;
+function IsBrittle(C:TMaterialClass):Boolean;
+begin
+  Result:=C in [mcCeramic,mcGlass,mcSemiconductor,mcComposite,mcWood];
+end;
+
 function MaterialCount:Integer;
 begin
   Result:=25;

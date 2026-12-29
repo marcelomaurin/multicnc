@@ -24,10 +24,11 @@ uses
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
   multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, multiphysics_tests,
   multiphysics_wizard, multiphysics_fatigue, multiphysics_degradation, multiphysics_components,
-  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, aimotionaxis, multiphysics_axis_input, multiphysics_axis_chart;
+  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, multiphysics_region, multiphysics_bending, multiphysics_fem, aimotionaxis, multiphysics_axis_input, multiphysics_axis_chart;
 
 const
   MAX_STEPS = 9;
+  BEND_H = 386;   { altura do quadro do ensaio de flexao }
 
 type
   { resolve em segundo plano: a janela continua respondendo e pode cancelar }
@@ -238,7 +239,7 @@ type
     { 2 materiais }
     LbMatParts: TListBox;
     CbMaterial: TComboBox;
-    EdE, EdNu, EdRho, EdK, EdAlpha, EdYield: TFloatSpinEdit;
+    EdE, EdNu, EdRho, EdK, EdAlpha, EdYield, EdUltimate: TFloatSpinEdit;
     { 3 cargas }
     LbBCs: TListBox;
     EdBCName: TEdit;
@@ -247,6 +248,13 @@ type
     EdVal1, EdVal2: TFloatSpinEdit;
     LbVecUnit, LbVal1, LbVal2: TLabel;
     CkDof: array[0..2] of TCheckBox;
+    BendBox, BCBox: TPanel;
+    CbBend, CbBendDir, CbBCRegion: TComboBox;
+    EdBendCount, EdBendSteps: TSpinEdit;
+    EdBendForce, EdBendMargin, EdBendPos, EdBendFrom: TFloatSpinEdit;
+    CkBendAuto, CkBendRamp, CkBCRamp: TCheckBox;
+    LbBendCount, LbBendMargin, LbBendSteps, LbBendHelp, LbBCPos: TLabel;
+    EdBCPos: array[0..2] of TFloatSpinEdit;
     { 4 malha }
     EdMeshSize: TFloatSpinEdit;
     CkQuadratic, CkConvergence: TCheckBox;
@@ -260,6 +268,7 @@ type
     EdScale: TFloatSpinEdit;
     CkAnimate, CkDeformed: TCheckBox;
     LbSummary: TLabel;
+    BtExportCSV, BtExportVTK: TSuiteButton;
     { 7 sistema }
     Runtime: TSimulationRuntime;
     RuntimeTimer: TTimer;
@@ -335,6 +344,11 @@ type
     procedure BCKindChange(Sender: TObject);
     procedure BCPartChange(Sender: TObject);
     procedure BCListClick(Sender: TObject);
+    procedure FillLoadCombos;
+    procedure BendChange(Sender: TObject);
+    procedure BendClick(Sender: TObject);
+    function BendingText: string;
+    procedure ShowRampCurve;
     procedure AddBCClick(Sender: TObject);
     procedure UpdateBCClick(Sender: TObject);
     procedure DeleteBCClick(Sender: TObject);
@@ -540,6 +554,7 @@ begin
   Footer.BevelOuter := bvNone;
   Footer.Color := clSuiteCard;
   StatusLabel := Lbl(Footer, 'Pronto.', 18, 8, 760, 22);
+  StatusLabel.Name := 'StatusLine'; StatusLabel.Caption := 'Pronto.';
   StatusLabel.Font.Color := clSuiteText;
   StatusLabel.Font.Style := [fsBold];
   InfoLabel := Lbl(Footer, '', 18, 30, 760, 22);
@@ -624,10 +639,10 @@ begin
   B := Btn(ViewBar, 'Frente', 174, 7, 76, 32, sikRect, @ViewDirClick); B.Tag := 1;
   B := Btn(ViewBar, 'Topo', 254, 7, 70, 32, sikLayers, @ViewDirClick); B.Tag := 2;
   B := Btn(ViewBar, 'Lado', 328, 7, 70, 32, sikRect, @ViewDirClick); B.Tag := 3;
-  Btn(ViewBar, 'Ocultar face', 406, 7, 106, 32, sikEye, @ViewHideFaceClick);
-  Btn(ViewBar, 'Ocultar peça', 516, 7, 106, 32, sikEye, @ViewHidePartClick);
-  Btn(ViewBar, 'Mostrar tudo', 626, 7, 110, 32, sikFit, @ViewShowAllClick);
-  Lbl(ViewBar, 'Arraste gira; dir. desloca; roda zoom.', 744, 14, 280, 20);
+  Btn(ViewBar, 'Ocultar face', 406, 7, 120, 32, sikEye, @ViewHideFaceClick);
+  Btn(ViewBar, 'Ocultar peça', 530, 7, 122, 32, sikEye, @ViewHidePartClick);
+  Btn(ViewBar, 'Mostrar tudo', 656, 7, 122, 32, sikFit, @ViewShowAllClick);
+  Lbl(ViewBar, 'Arraste gira; dir. desloca; roda zoom.', 784, 14, 280, 20);
 
   Log := TMemo.Create(Self);
   Log.Name := 'SimulationLog';
@@ -646,10 +661,12 @@ begin
   LogSplit.Height := 5;
 
   View := TPhysicsView3D.Create(Self);
+  View.Name := 'MainView';
   View.Parent := Work;
   View.Align := alClient;
   View.OnPickFace := @ViewPickFace;
   Chart := TPhysicsChart.Create(Self);
+  Chart.Name := 'MainChart';
   Chart.Parent := Work;
   Chart.Align := alClient;
   Chart.Visible := False;
@@ -1200,58 +1217,227 @@ begin
   EdRho := Num(S, 'Densidade (kg/m3)', 16, 284, 140, 0.001, 100000, 7850, 1);
   EdK := Num(S, 'Condutividade (W/m K)', 166, 284, 140, 0.0001, 10000, 50, 3);
   EdAlpha := Num(S, 'Dilatação (1e-6/K)', 16, 334, 140, 0, 1000, 12, 2);
-  EdYield := Num(S, 'Limite de escoamento (MPa)', 166, 334, 140, 0, 100000, 250, 1);
-  Btn(S, 'Aplicar à peça', 16, 392, 140, 32, sikSave, @ApplyMaterialClick);
-  Btn(S, 'Aplicar a todas', 166, 392, 140, 32, sikCopy, @ApplyMaterialAllClick);
+  EdYield := Num(S, 'Escoamento (MPa)', 166, 334, 140, 0, 100000, 250, 1);
+  EdUltimate := Num(S, 'Ruptura (MPa)', 16, 384, 140, 0, 100000, 400, 1);
+  Lbl(S, 'Deixe 0 se não souber: a ruptura não será estimada.', 166, 386, 140, 54);
+  EdUltimate.Name := 'UltimateEdit';
+  Btn(S, 'Aplicar à peça', 16, 442, 140, 32, sikSave, @ApplyMaterialClick);
+  Btn(S, 'Aplicar a todas', 166, 442, 140, 32, sikCopy, @ApplyMaterialAllClick);
   Lbl(S, 'Os valores podem ser ajustados depois de escolher o material; o projeto guarda as propriedades da peça.',
-    16, 436, 290, 50);
+    16, 486, 290, 50);
 end;
 
 procedure TMultiPhysicsForm.BuildLoadsPage(S: TScrollBox);
 var
   I: Integer;
-begin
-  LbBCs := TListBox.Create(Self);
-  LbBCs.Parent := S;
-  LbBCs.SetBounds(16, 44, 290, 120);
-  LbBCs.OnClick := @BCListClick;
-  Lbl(S, 'Nome', 16, 172, 290, 18);
-  EdBCName := TEdit.Create(Self);
-  EdBCName.Parent := S;
-  EdBCName.SetBounds(16, 191, 290, 26);
-  CbBCKind := Combo(S, 'Tipo', 16, 222, 290);
-  CbBCKind.OnChange := @BCKindChange;
-  CbBCPart := Combo(S, 'Peça', 16, 272, 140);
-  CbBCPart.OnChange := @BCPartChange;
-  CbBCFace := Combo(S, 'Face (ou clique na vista)', 166, 272, 140);
-  LbVecUnit := Lbl(S, 'Vetor', 16, 322, 290, 18);
-  for I := 0 to 2 do
+
+  function Group(Y, H: Integer): TPanel;
   begin
-    EdVec[I] := Num(S, '', 16 + I * 98, 322, 90, -1e9, 1e9, 0, 3);
-    Lbl(S, Chr(Ord('X') + I), 16 + I * 98 + 92, 345, 10, 18);
+    Result := TPanel.Create(Self);
+    Result.Parent := S;
+    Result.BevelOuter := bvNone;
+    Result.Color := clSuiteCard;
+    Result.Caption := '';
+    Result.SetBounds(0, Y, 312, H);
   end;
-  LbVal1 := Lbl(S, 'Valor', 16, 372, 140, 18);
-  EdVal1 := Num(S, '', 16, 372, 140, -1e12, 1e12, 0, 3);
-  LbVal2 := Lbl(S, 'Valor 2', 166, 372, 140, 18);
-  EdVal2 := Num(S, '', 166, 372, 140, -1e12, 1e12, 0, 3);
-  Lbl(S, 'Graus de liberdade fixos', 16, 422, 290, 18);
+
+  function Tick(AParent: TWinControl; const ACaption: string; X, Y, W: Integer): TCheckBox;
+  begin
+    Result := TCheckBox.Create(Self);
+    Result.Parent := AParent;
+    Result.SetBounds(X, Y, W, 22);
+    Result.Caption := ACaption;
+  end;
+
+begin
+  { ensaio de flexao: monta apoios e forca de uma vez }
+  BendBox := Group(44, BEND_H);
+  with Lbl(BendBox, 'Ensaio de flexão', 16, 0, 290, 20) do
+  begin
+    Font.Style := [fsBold];
+    Font.Color := clSuiteText;
+  end;
+  CbBend := Combo(BendBox, 'Apoios', 16, 24, 190);
+  CbBend.Name := 'BendKind';
+  CbBend.OnChange := @BendChange;
+  LbBendCount := Lbl(BendBox, 'Quantos', 216, 24, 90, 18);
+  EdBendCount := TSpinEdit.Create(Self);
+  EdBendCount.Name := 'BendCount';
+  EdBendCount.Parent := BendBox;
+  EdBendCount.SetBounds(216, 43, 90, 26);
+  EdBendCount.MinValue := 3; EdBendCount.MaxValue := 20; EdBendCount.Value := 3;
+  EdBendForce := Num(BendBox, 'Força (N)', 16, 74, 140, 0, 1e9, 100, 2);
+  EdBendForce.Name := 'BendForce';
+  LbBendMargin := Lbl(BendBox, 'Ponta até o apoio (mm)', 166, 74, 140, 18);
+  EdBendMargin := Num(BendBox, '', 166, 74, 140, 0, 1e6, 0, 2);
+  EdBendMargin.Name := 'BendMargin';
+  CbBendDir := Combo(BendBox, 'Sentido da força', 16, 124, 140);
+  CbBendDir.Name := 'BendDir';
+  EdBendPos := Num(BendBox, 'Posição da força (mm)', 166, 124, 140, 0, 1e6, 0, 2);
+  EdBendPos.Name := 'BendPos';
+  CkBendAuto := Tick(BendBox, 'Força onde a peça mais flete', 16, 174, 290);
+  CkBendAuto.Name := 'BendAuto';
+  CkBendAuto.Checked := True;
+  CkBendAuto.OnChange := @BendChange;
+  CkBendRamp := Tick(BendBox, 'Força variável: mostra a força de ruptura', 16, 198, 290);
+  CkBendRamp.Name := 'BendRamp';
+  CkBendRamp.Checked := True;
+  CkBendRamp.OnChange := @BendChange;
+  EdBendFrom := Num(BendBox, 'Força inicial (N)', 16, 224, 140, 0, 1e9, 0, 2);
+  LbBendSteps := Lbl(BendBox, 'Passos da curva', 166, 224, 140, 18);
+  EdBendSteps := TSpinEdit.Create(Self);
+  EdBendSteps.Parent := BendBox;
+  EdBendSteps.SetBounds(166, 243, 140, 26);
+  EdBendSteps.MinValue := 1; EdBendSteps.MaxValue := 200; EdBendSteps.Value := 20;
+  with Btn(BendBox, 'Montar ensaio', 16, 280, 290, 34, sikTarget, @BendClick) do
+  begin
+    Name := 'BendApply';
+    SetLook(sbsSolid, clSuitePrimary, sikTarget);
+  end;
+  LbBendHelp := Lbl(BendBox, 'Posições medidas a partir da ponta de menor coordenada, no maior lado da peça. ' +
+    'Montar troca os apoios e as forças que a peça já tem.', 16, 320, 290, 54);
+  Reg(tsLoads, 'bend_force_n', EdBendForce);
+  Reg(tsLoads, 'bend_margin_mm', EdBendMargin);
+  Reg(tsLoads, 'bend_supports', EdBendCount);
+
+  { condicoes, uma a uma }
+  BCBox := Group(44 + BEND_H, 740);
+  with Lbl(BCBox, 'Apoios e cargas da peça', 16, 0, 290, 20) do
+  begin
+    Font.Style := [fsBold];
+    Font.Color := clSuiteText;
+  end;
+  LbBCs := TListBox.Create(Self);
+  LbBCs.Name := 'BCList';
+  LbBCs.Parent := BCBox;
+  LbBCs.SetBounds(16, 24, 290, 100);
+  LbBCs.OnClick := @BCListClick;
+  Lbl(BCBox, 'Nome', 16, 130, 290, 18);
+  EdBCName := TEdit.Create(Self);
+  EdBCName.Parent := BCBox;
+  EdBCName.SetBounds(16, 149, 290, 26);
+  CbBCKind := Combo(BCBox, 'Tipo', 16, 180, 290);
+  CbBCKind.Name := 'BCKind';
+  CbBCKind.OnChange := @BCKindChange;
+  CbBCPart := Combo(BCBox, 'Peça', 16, 230, 140);
+  CbBCPart.OnChange := @BCPartChange;
+  CbBCFace := Combo(BCBox, 'Face (ou clique na vista)', 166, 230, 140);
+  CbBCRegion := Combo(BCBox, 'Onde se aplica', 16, 280, 290);
+  CbBCRegion.Name := 'BCRegion';
+  CbBCRegion.OnChange := @BCKindChange;
+  LbBCPos := Lbl(BCBox, 'Ponto X, Y, Z (mm): clique na peça para marcar', 16, 330, 290, 18);
   for I := 0 to 2 do
   begin
-    CkDof[I] := TCheckBox.Create(Self);
-    CkDof[I].Parent := S;
-    CkDof[I].SetBounds(16 + I * 70, 440, 60, 22);
-    CkDof[I].Caption := Chr(Ord('X') + I);
+    EdBCPos[I] := Num(BCBox, '', 16 + I * 98, 330, 90, -1e6, 1e6, 0, 3);
+    EdBCPos[I].Name := 'BCPos' + Chr(Ord('X') + I);
+  end;
+  LbVecUnit := Lbl(BCBox, 'Vetor', 16, 380, 290, 18);
+  for I := 0 to 2 do
+  begin
+    EdVec[I] := Num(BCBox, '', 16 + I * 98, 380, 90, -1e9, 1e9, 0, 3);
+    EdVec[I].Name := 'BCVec' + Chr(Ord('X') + I);
+    Lbl(BCBox, Chr(Ord('X') + I), 16 + I * 98 + 92, 403, 10, 18);
+  end;
+  CkBCRamp := Tick(BCBox, 'Força variável: cresce até o valor acima', 16, 432, 290);
+  CkBCRamp.Name := 'BCRamp';
+  CkBCRamp.OnChange := @BCKindChange;
+  LbVal1 := Lbl(BCBox, 'Valor', 16, 458, 140, 18);
+  EdVal1 := Num(BCBox, '', 16, 458, 140, -1e12, 1e12, 0, 3);
+  LbVal2 := Lbl(BCBox, 'Valor 2', 166, 458, 140, 18);
+  EdVal2 := Num(BCBox, '', 166, 458, 140, -1e12, 1e12, 0, 3);
+  Lbl(BCBox, 'Graus de liberdade fixos', 16, 508, 290, 18);
+  for I := 0 to 2 do
+  begin
+    CkDof[I] := Tick(BCBox, Chr(Ord('X') + I), 16 + I * 70, 526, 60);
     CkDof[I].Checked := True;
   end;
-  Btn(S, 'Incluir', 16, 472, 92, 32, sikNew, @AddBCClick);
-  Btn(S, 'Atualizar', 115, 472, 92, 32, sikSave, @UpdateBCClick);
-  Btn(S, 'Excluir', 214, 472, 92, 32, sikTrash, @DeleteBCClick);
-  Lbl(S, 'Forca: total em N, repartida pela area da face. Pressao em MPa (positiva empurra para dentro). ' +
+  Btn(BCBox, 'Incluir', 16, 558, 92, 32, sikNew, @AddBCClick);
+  Btn(BCBox, 'Atualizar', 115, 558, 92, 32, sikSave, @UpdateBCClick);
+  Btn(BCBox, 'Excluir', 214, 558, 92, 32, sikTrash, @DeleteBCClick);
+  Lbl(BCBox, 'Forca: total em N, repartida pela area da face. Pressao em MPa (positiva empurra para dentro). ' +
     'Deslocamento em mm. Temperatura em C, fluxo em W/m2, conveccao h em W/m2K e ambiente em C, potencia em W na peca inteira.',
-    16, 512, 290, 96);
-  LbStressFree := Lbl(S, 'Temperatura de montagem, sem tensão (C)', 16, 616, 290, 18);
-  EdStressFree := Num(S, '', 16, 616, 140, -270, 2000, 20, 1);
+    16, 598, 290, 96);
+  LbStressFree := Lbl(BCBox, 'Temperatura de montagem, sem tensão (C)', 16, 692, 290, 18);
+  EdStressFree := Num(BCBox, '', 16, 692, 140, -270, 2000, 20, 1);
   EdStressFree.OnChange := @StressFreeChange;
+  FillLoadCombos;
+  BendChange(nil);
+end;
+
+{ listas no idioma atual, sem perder a escolha }
+procedure TMultiPhysicsForm.FillLoadCombos;
+
+  procedure Fill(C: TComboBox; const Items: array of string);
+  var
+    I, Sel: Integer;
+  begin
+    Sel := Max(0, C.ItemIndex);
+    C.Items.Clear;
+    for I := 0 to High(Items) do C.Items.Add(SuiteTr(Items[I]));
+    C.ItemIndex := Sel;
+  end;
+
+begin
+  if CbBend.Items.Count = 0 then CbBend.ItemIndex := -1;
+  Fill(CbBend, ['Biapoiada (dois apoios)', 'Multiapoiada', 'Um apoio (engastada)']);
+  Fill(CbBendDir, ['Para baixo', '-X', '+X', '-Y', '+Y', '-Z', '+Z']);
+  Fill(CbBCRegion, ['Face inteira', 'Ponto', 'Linha ao longo de X', 'Linha ao longo de Y', 'Linha ao longo de Z']);
+end;
+
+procedure TMultiPhysicsForm.BendChange(Sender: TObject);
+begin
+  LbBendCount.Visible := CbBend.ItemIndex = 1; EdBendCount.Visible := CbBend.ItemIndex = 1;
+  LbBendMargin.Enabled := CbBend.ItemIndex <> 2; EdBendMargin.Enabled := CbBend.ItemIndex <> 2;
+  EdBendPos.Enabled := not CkBendAuto.Checked;
+  EdBendFrom.Enabled := CkBendRamp.Checked; EdBendSteps.Enabled := CkBendRamp.Checked;
+end;
+
+procedure TMultiPhysicsForm.BendClick(Sender: TObject);
+const
+  KINDS: array[0..2] of TBendingKind = (bnTwoSupports, bnManySupports, bnCantilever);
+var
+  S: TBendingSetup;
+  Err, Msg: string;
+  Part: Integer;
+begin
+  if P.PartCount = 0 then begin SetStatus(SuiteTr('Adicione ou importe uma peça antes.')); Exit; end;
+  if Run.Mesh.ElemCount = 0 then MeshClick(nil);
+  Part := EnsureRange(CbBCPart.ItemIndex, 0, P.PartCount - 1);
+  S := BendingSetup(KINDS[EnsureRange(CbBend.ItemIndex, 0, 2)]);
+  S.Supports := EdBendCount.Value;
+  S.Margin := MmToM(EdBendMargin.Value);
+  S.Force := EdBendForce.Value;
+  if not CkBendAuto.Checked then S.ForcePos := MmToM(EdBendPos.Value);
+  case CbBendDir.ItemIndex of
+    1: S.Down := V3(-1, 0, 0);
+    2: S.Down := V3(1, 0, 0);
+    3: S.Down := V3(0, -1, 0);
+    4: S.Down := V3(0, 1, 0);
+    5: S.Down := V3(0, 0, -1);
+    6: S.Down := V3(0, 0, 1);
+  end;
+  S.Ramp := CkBendRamp.Checked;
+  S.RampFrom := EdBendFrom.Value;
+  S.RampSteps := EdBendSteps.Value;
+  S.NmClamp := SuiteTr('Engaste'); S.NmSupport := SuiteTr('Apoio');
+  S.NmSpin := SuiteTr('Trava de giro'); S.NmForce := SuiteTr('Força');
+  if not BuildBendingTest(P, Run.Mesh, Part, S, Err) then
+  begin
+    if Err = 'along' then Msg := 'A força aponta ao longo da peça: isso não flete. Escolha outro sentido.'
+    else if Err = 'force' then Msg := 'Informe uma força maior que zero.'
+    else if Err = 'margin' then Msg := 'A distância da ponta até o apoio é grande demais para esta peça.'
+    else if Err = 'pos' then Msg := 'A posição da força está fora da peça.'
+    else if Err = 'onsupport' then Msg := 'A força está em cima de um apoio: mude a posição da força.'
+    else if Err = 'ramp' then Msg := 'A força inicial precisa ser menor que a força final.'
+    else Msg := 'Gere a malha da peça antes de montar o ensaio.';
+    SetStatus(SuiteTr(Msg));
+    Exit;
+  end;
+  RefreshBCList;
+  RefreshTree;
+  ShowMarks;
+  UpdateNav;
+  SetStatus(SuiteTr('Ensaio montado. Confira os apoios e a força na vista e clique em Avançar.'));
 end;
 
 procedure TMultiPhysicsForm.BuildMeshPage(S: TScrollBox);
@@ -1341,9 +1527,10 @@ begin
   EdCutPos := Num(S, '', 166, 198, 140, 0, 100, 50, 0);
   EdCutPos.OnChange := @FieldChange;
   LbSummary := Lbl(S, 'Resolva uma análise para ver os resultados.', 16, 252, 290, 300);
+  LbSummary.Name := 'ResultSummary'; LbSummary.Caption := 'Resolva uma análise para ver os resultados.';
   LbSummary.Font.Color := clSuiteText;
-  Btn(S, 'Exportar CSV', 16, 560, 140, 32, sikExport, @ExportCSVClick);
-  Btn(S, 'Exportar VTK (ParaView)', 166, 560, 140, 32, sikExport, @ExportVTKClick);
+  BtExportCSV := Btn(S, 'Exportar CSV', 16, 560, 140, 32, sikExport, @ExportCSVClick);
+  BtExportVTK := Btn(S, 'Exportar VTK (ParaView)', 166, 560, 140, 32, sikExport, @ExportVTKClick);
 end;
 
 
@@ -2198,6 +2385,10 @@ begin
   LbKind.Caption := SuiteTr(TEST_INFO[Kind].Title) + LineEnding + SuiteTr(TEST_INFO[Kind].Description);
   Mech := Kind = tkThermoMech;
   EdStressFree.Visible := Mech; LbStressFree.Visible := Mech;
+  BendBox.Visible := FKind in [tkStatic, tkContact, tkThermoMech];
+  BCBox.Top := IfThen(BendBox.Visible, 44 + BEND_H, 44);
+  CkBendRamp.Visible := FKind <> tkThermoMech;
+  CkBendRamp.Checked := CkBendRamp.Visible;
   EdModes.Visible := Kind = tkModal; LbModes.Visible := Kind = tkModal;
   CbCutAxis.Visible := Kind = tkCFD; EdCutPos.Visible := Kind = tkCFD;
   LbCut.Visible := Kind = tkCFD; LbCutPos.Visible := Kind = tkCFD;
@@ -2293,6 +2484,7 @@ begin
   finally
     FUpdating := Old;
   end;
+  FillLoadCombos;
   AxisTranslate;
   AxisChart.Invalidate;
   if FKind = tkNone then Exit;
@@ -2301,6 +2493,8 @@ begin
     if AxisResult.Valid or (AxisResult.ErrorText<>'') then AxisRender;
   for S := Low(TTestStep) to High(TTestStep) do Titles[S].Caption := SuiteTr(StepTitle(FKind, S));
   LbKind.Caption := SuiteTr(TEST_INFO[FKind].Title) + LineEnding + SuiteTr(TEST_INFO[FKind].Description);
+  if FStep = tsLoads then begin UpdateBCUnits; ShowMarks; end;
+  if (FStep = tsResults) and HasResult and not FBusy then ShowResultField;
   UpdateNav;
 end;
 
@@ -2308,7 +2502,7 @@ procedure TMultiPhysicsForm.TestDataChange(Sender: TObject);
 begin
   if FUpdating then Exit;
   P.Name := EdProjectName.Text;
-  P.TestDate := EdTestDate.Date;
+  if EdTestDate.Date = NullDate then P.TestDate := 0 else P.TestDate := EdTestDate.Date;
   P.TestDescription := Trim(MmTestDesc.Text);
   UpdateNav;
 end;
@@ -2540,11 +2734,12 @@ begin
         end;
         if FKind in [tkStatic, tkContact] then
         begin
+          { existe a carga, mas em zero: o calculo so devolveria zeros }
           Loads := False;
-          for I := 0 to P.BCCount - 1 do
-            Loads := Loads or (P.BC(I).Kind in [bkForce, bkPressure, bkGravity]) or
-              ((P.BC(I).Kind = bkDisplacement) and (Abs(P.BC(I).X) + Abs(P.BC(I).Y) + Abs(P.BC(I).Z) > 0));
-          if not Loads then Result := 'inclua uma forca, pressao, gravidade ou deslocamento';
+          for I := 0 to P.BCCount - 1 do Loads := Loads or (P.BC(I).Kind in [bkForce, bkPressure, bkGravity]);
+          if not HasMechanicalLoad(P) then
+            if Loads then Result := 'a força está em zero, e sem carga a peça não flete: informe a força em N'
+            else Result := 'inclua uma forca, pressao, gravidade ou deslocamento';
         end;
       end;
     tsMesh: if Run.Mesh.ElemCount = 0 then Result := 'gere a malha';
@@ -2589,7 +2784,8 @@ begin
   Tree.Top := 60 + 37 * Length(FSteps) + 12;
   Tree.Height := Max(80, Sidebar.ClientHeight - Tree.Top - 12);
   LbTest.Caption := SuiteTr(TEST_INFO[FKind].Title);
-  LbTestDate.Caption := FormatDateTime('dd"/"mm"/"yyyy', P.TestDate);
+  if P.TestDate = 0 then LbTestDate.Caption := SuiteTr('sem data')
+  else LbTestDate.Caption := FormatDateTime('dd"/"mm"/"yyyy', P.TestDate);
   BackBtn.Enabled := (StepIndex > 0) and not FBusy;
   if FBusy then
   begin
@@ -2754,7 +2950,8 @@ begin
     CkQuadratic.Checked := P.Settings.Quadratic;
     CkConvergence.Checked := P.Settings.CheckConvergence;
     EdModes.Value := Max(1.0, P.Settings.Modes);
-    EdTestDate.Date := P.TestDate;
+    { 0 = sem data; mostrar 30/12/1899 seria falso }
+    if P.TestDate = 0 then EdTestDate.Date := NullDate else EdTestDate.Date := P.TestDate;
     MmTestDesc.Text := P.TestDescription;
     LsTestFiles.Items.Assign(P.TestFiles);
     if IsNan(P.StressFreeTemp) then EdStressFree.Value := P.Environment.AmbientTemperature
@@ -2991,7 +3188,9 @@ begin
     begin
       B := P.BC(I);
       LbBCs.Items.Add(Format('%s: %s em %s/%s', [B.Name, BoundaryKindName(B.Kind), B.TargetID,
-        IfThen(B.TargetFace = '', '(todas)', B.TargetFace)]));
+        IfThen(B.TargetFace = '', '(todas)', B.TargetFace)]) +
+        IfThen(B.Region = rgPoint, ' (' + SuiteTr('ponto') + ')', IfThen(B.Region > rgPoint, ' (' + SuiteTr('linha') + ')', '')) +
+        IfThen(B.Ramp, ' ~', ''));
     end;
   finally
     LbBCs.Items.EndUpdate;
@@ -3057,12 +3256,18 @@ procedure TMultiPhysicsForm.UpdateBCUnits;
 var
   K: TBoundaryKind;
   I: Integer;
+  Local, Ramp: Boolean;
 begin
   K := FBCKinds[EnsureRange(CbBCKind.ItemIndex, 0, High(FBCKinds))];
   for I := 0 to 2 do EdVec[I].Enabled := K in [bkDisplacement, bkForce, bkGravity];
   for I := 0 to 2 do CkDof[I].Enabled := K in [bkFixed, bkDisplacement];
-  EdVal1.Enabled := K in [bkPressure, bkTemperature, bkHeatFlux, bkConvection, bkHeatPower];
-  EdVal2.Enabled := K = bkConvection;
+  Local := K in [bkFixed, bkDisplacement, bkForce];
+  Ramp := (K = bkForce) and CkBCRamp.Checked;
+  CbBCRegion.Enabled := Local;
+  for I := 0 to 2 do EdBCPos[I].Enabled := Local and (CbBCRegion.ItemIndex > 0);
+  CkBCRamp.Enabled := (K = bkForce) and (FKind in [tkStatic, tkContact]);
+  EdVal1.Enabled := Ramp or (K in [bkPressure, bkTemperature, bkHeatFlux, bkConvection, bkHeatPower]);
+  EdVal2.Enabled := Ramp or (K = bkConvection);
   CbBCFace.Enabled := not (K in [bkGravity, bkHeatPower]);
   CbBCPart.Enabled := K <> bkGravity;
   case K of
@@ -3077,9 +3282,16 @@ begin
     bkHeatFlux: LbVal1.Caption := 'Fluxo (W/m2)';
     bkConvection: LbVal1.Caption := 'h (W/m2 K)';
     bkHeatPower: LbVal1.Caption := 'Potencia (W)';
+    else if Ramp then LbVal1.Caption := SuiteTr('Força inicial (N)')
     else LbVal1.Caption := 'Valor (nao usado)';
   end;
-  if K = bkConvection then LbVal2.Caption := 'T ambiente (C)' else LbVal2.Caption := 'Valor 2 (nao usado)';
+  if K = bkConvection then LbVal2.Caption := 'T ambiente (C)'
+  else if Ramp then
+  begin
+    LbVal2.Caption := SuiteTr('Passos da curva');
+    if EdVal2.Value < 1 then EdVal2.Value := 20;
+  end
+  else LbVal2.Caption := 'Valor 2 (nao usado)';
 end;
 
 function TMultiPhysicsForm.BCFromUI(out B: TBoundaryCondition): Boolean;
@@ -3108,6 +3320,27 @@ begin
     bkTemperature, bkHeatFlux, bkConvection, bkHeatPower: B.Value := EdVal1.Value;
   end;
   if K = bkConvection then B.Value2 := EdVal2.Value;
+  if (K = bkForce) and (Abs(B.X) + Abs(B.Y) + Abs(B.Z) = 0) then
+  begin
+    SetStatus(SuiteTr('A força está em zero: informe o valor em X, Y ou Z, em N. O sinal menos aponta para baixo no eixo Z.'));
+    Exit;
+  end;
+  if (K in [bkFixed, bkDisplacement, bkForce]) and (CbBCRegion.ItemIndex > 0) then
+  begin
+    B.Region := CbBCRegion.ItemIndex;
+    B.PX := MmToM(EdBCPos[0].Value); B.PY := MmToM(EdBCPos[1].Value); B.PZ := MmToM(EdBCPos[2].Value);
+  end;
+  if (K = bkForce) and CkBCRamp.Checked and CkBCRamp.Enabled then
+  begin
+    B.Ramp := True;
+    B.Value := EdVal1.Value;
+    B.Value2 := EnsureRange(EdVal2.Value, 1, 200);
+    if (B.Value < 0) or (B.Value >= Sqrt(Sqr(B.X) + Sqr(B.Y) + Sqr(B.Z))) then
+    begin
+      SetStatus(SuiteTr('A força inicial precisa ser menor que a força final.'));
+      Exit;
+    end;
+  end;
   if K in [bkFixed, bkDisplacement] then
   begin
     B.DofMask := Ord(CkDof[0].Checked) or (Ord(CkDof[1].Checked) shl 1) or (Ord(CkDof[2].Checked) shl 2);
@@ -3130,6 +3363,10 @@ var
   FaceName, Prefix: string;
   Hit: Boolean;
   Glyph: Integer;
+  Tags: TIntArray;
+  Info: TRegionInfo;
+  RG: TRegionGlyph;
+  Txt: string;
 begin
   View.ClearMarks;
   if View = nil then Exit;
@@ -3157,6 +3394,7 @@ begin
     else
       Glyph := 0;
     Prefix := B.TargetID + '/';
+    Tags := nil;
     for J := 0 to Run.Mesh.FaceNames.Count - 1 do
     begin
       FaceName := Run.Mesh.FaceNames[J];
@@ -3164,7 +3402,25 @@ begin
       if B.TargetFace = '' then Hit := True
       else if Pos('/', B.TargetFace) > 0 then Hit := SameText(FaceName, B.TargetFace)
       else Hit := SameText(Copy(FaceName, LastDelimiter('/', FaceName) + 1, MaxInt), B.TargetFace);
-      if Hit then View.AddMark(J, Clr, Arrow, Glyph);
+      if not Hit then Continue;
+      if B.Region = rgFace then View.AddMark(J, Clr, Arrow, Glyph)
+      else
+      begin
+        SetLength(Tags, Length(Tags) + 1);
+        Tags[High(Tags)] := J;
+      end;
+    end;
+    if (B.Region <> rgFace) and (Length(Tags) > 0) then
+    begin
+      Txt := B.Name;
+      if B.Kind = bkForce then
+      begin
+        RG := rgForce;
+        Txt := Txt + ' ' + IfThen(B.Ramp, FormatForce(B.Value) + ' ' + SuiteTr('a') + ' ', '') + FormatForce(VLength(Arrow));
+      end
+      else if B.DofMask in [0, 7] then RG := rgPin
+      else RG := rgRoller;
+      View.AddRegionMark(RegionPoints(Run.Mesh, Tags, B.Region, V3(B.PX, B.PY, B.PZ), Info), RG, Arrow, Txt);
     end;
   end;
 end;
@@ -3216,7 +3472,7 @@ begin
   L := TStringList.Create;
   try
     { nomes antigos dos modos continuam valendo }
-    if (Mode = 'materials') or (Mode = 'loads') or (Mode = 'mesh') or (Mode = 'thread') then K := tkStatic
+    if (Mode = 'materials') or (Mode = 'loads') or (Pos('bending', Mode) = 1) or (Mode = 'mesh') or (Mode = 'thread') then K := tkStatic
     else if Pos('assembly', Mode) = 1 then K := tkContact
     else if Pos('cfd', Mode) = 1 then K := tkCFD
     else if Mode = 'system' then K := tkMotor
@@ -3232,6 +3488,21 @@ begin
       if (K = tkContact) and (L.Count > 0) then CkConvergence.Checked := False;
       if Mode = 'materials' then begin ShowStep(tsMaterial); LbMatParts.ItemIndex := 0; MatPartListClick(nil); end
       else if Mode = 'loads' then ShowStep(tsLoads)
+      else if Pos('bending', Mode) = 1 then
+      begin
+        ShowStep(tsLoads);
+        if Pos('bending3', Mode) = 1 then CbBend.ItemIndex := 1;
+        if Pos('bending1', Mode) = 1 then CbBend.ItemIndex := 2;
+        BendChange(nil);
+        EdBendForce.Value := 1000;
+        BendClick(nil);
+        if Pos('result', Mode) > 0 then SolveSync;
+        if Mode = 'bendingmanual' then
+        begin
+          LbBCs.ItemIndex := P.BCCount - 1; BCListClick(nil);
+          Boxes[tsLoads].VertScrollBar.Position := BEND_H;
+        end;
+      end
       else if Mode = 'mesh' then ShowStep(tsMesh)
       else if Mode = 'assembly' then ShowStep(tsParts)
       else if IsFEMKind(K) then
@@ -3662,6 +3933,7 @@ begin
     EdK.Value := M.ThermalConductivity;
     EdAlpha.Value := M.ThermalExpansion * 1e6;
     EdYield.Value := M.YieldStrength / 1e6;
+    EdUltimate.Value := M.UltimateStrength / 1e6;
   finally
     FUpdating := False;
   end;
@@ -3679,6 +3951,7 @@ begin
   EdK.Value := M.ThermalConductivity;
   EdAlpha.Value := M.ThermalExpansion * 1e6;
   EdYield.Value := M.YieldStrength / 1e6;
+  EdUltimate.Value := M.UltimateStrength / 1e6;
 end;
 
 procedure TMultiPhysicsForm.ApplyMaterialClick(Sender: TObject);
@@ -3699,6 +3972,7 @@ begin
   M.ThermalConductivity := EdK.Value;
   M.ThermalExpansion := EdAlpha.Value * 1e-6;
   M.YieldStrength := EdYield.Value * 1e6;
+  M.UltimateStrength := EdUltimate.Value * 1e6;
   Part.Material := M;
   P.Modified := True;
   RefreshPartLists;
@@ -3744,10 +4018,14 @@ begin
   B := P.BC(LbBCs.ItemIndex);
   EdBCName.Text := B.Name;
   CbBCKind.ItemIndex := CbBCKind.Items.IndexOf(BoundaryKindName(B.Kind));
-  UpdateBCUnits;
+  CbBCRegion.ItemIndex := EnsureRange(B.Region, 0, 4);
+  CkBCRamp.Checked := B.Ramp;
+  EdBCPos[0].Value := MToMm(B.PX); EdBCPos[1].Value := MToMm(B.PY); EdBCPos[2].Value := MToMm(B.PZ);
   CbBCPart.ItemIndex := P.FindPart(B.TargetID);
   RefreshFaceCombo;
   I := CbBCFace.Items.IndexOf(B.TargetFace);
+  { peca de uma forma so: a lista traz o nome curto. Sem isto, Atualizar trocaria a face por todas }
+  if I < 0 then I := CbBCFace.Items.IndexOf(Copy(B.TargetFace, LastDelimiter('/', B.TargetFace) + 1, MaxInt));
   if I >= 0 then CbBCFace.ItemIndex := I else CbBCFace.ItemIndex := 0;
   case B.Kind of
     bkDisplacement: begin EdVec[0].Value := MToMm(B.X); EdVec[1].Value := MToMm(B.Y); EdVec[2].Value := MToMm(B.Z); end;
@@ -3755,6 +4033,7 @@ begin
   end;
   if B.Kind = bkPressure then EdVal1.Value := PaToMPa(B.Value) else EdVal1.Value := B.Value;
   EdVal2.Value := B.Value2;
+  UpdateBCUnits;
   for I := 0 to 2 do CkDof[I].Checked := (B.DofMask = 0) or ((B.DofMask and (1 shl I)) <> 0);
 end;
 
@@ -3803,6 +4082,9 @@ var
 begin
   SetStatus('Face: ' + TagName);
   if FStep <> tsLoads then Exit;
+  EdBCPos[0].Value := MToMm(View.PickedPoint.X);
+  EdBCPos[1].Value := MToMm(View.PickedPoint.Y);
+  EdBCPos[2].Value := MToMm(View.PickedPoint.Z);
   Parts := TStringList.Create;
   try
     Parts.Delimiter := '/';
@@ -3921,6 +4203,12 @@ begin
   Result := False;
   if ManagerProcess <> nil then Exit;
   ApplySettingsFromUI;
+  if StepProblem(tsLoads) <> '' then
+  begin
+    ShowStep(tsLoads);
+    SetStatus(SuiteTr('Não calculado') + ': ' + SuiteTr(StepProblem(tsLoads)) + '.');
+    Exit;
+  end;
   K := FEMKind;
   if (P.Settings.Solver = 1) and not FileExists(Run.CCXExe) then
   begin
@@ -4061,7 +4349,7 @@ begin
   for I := 0 to Run.Log.Count - 1 do Log.Lines.Add(Run.Log[I]);
   if not HasResult then
   begin
-    SetStatus('Nao resolvido: ' + Run.Message);
+    SetStatus(SuiteTr('Não resolvido') + ': ' + SuiteTr(Run.Message));
     SetBadge('Nao resolvido', clSuiteDanger);
     View.SetMesh(Run.Mesh);
     RefreshTree;
@@ -4210,7 +4498,14 @@ begin
         end;
       end;
   end;
+  if Run.Kind in [akStatic, akThermoMechanical] then Txt := BendingText + Txt;
   LbSummary.Caption := Txt;
+  LbSummary.Top := 204;
+  LbSummary.Constraints.MaxWidth := 290;
+  LbSummary.AutoSize := True;
+  BtExportCSV.Top := Max(560, LbSummary.Top + LbSummary.Height + 14);
+  BtExportVTK.Top := BtExportCSV.Top;
+  ShowRampCurve;
   { cabecalho do grafico: modelo, estudo, tipo de grafico, escala }
   Txt := 'Modelo: ' + P.Name + #10'Estudo: ' + AnalysisKindName(Run.Kind) + ' (' + FidelityName(Run.Fidelity) + ')' +
     #10'Tipo de grafico: ' + CbField.Text;
@@ -4218,6 +4513,152 @@ begin
     if (Run.Kind = akModal) or CkDeformed.Checked then
       Txt := Txt + #10'Escala de deformacao: ' + FormatFloat('0.##', View.DispScale);
   View.Message := Txt;
+end;
+
+{ apoios, flecha no ponto da forca e forcas de escoamento e de ruptura }
+function TMultiPhysicsForm.BendingText: string;
+var
+  I: Integer;
+  T: string;
+  W: Double;
+  L: TStringList;
+  Rm: TRampResult;
+
+  { sem o residuo da conta: 5E-9 N e zero }
+  function Fz(V, Whole: Double): string;
+  begin
+    if Abs(V) < 1e-4 * Whole then V := 0;
+    Result := FormatForce(V);
+  end;
+
+  function Mm(V: Double): string;
+  begin
+    if Abs(V) >= 1e-5 then Result := FormatFloat('0.###', V * 1000) else Result := FormatFloat('0.######', V * 1000);
+    Result := Result + ' mm';
+  end;
+
+  procedure Line(const S: string);
+  begin
+    Result := Result + #13#10 + S;
+  end;
+
+  function PartsYield: string;
+  begin
+    if Rm.YieldFactor * Rm.FinalForce <= Rm.FinalForce then Result := SuiteTr('dentro do ensaio')
+    else Result := SuiteTr('acima da força máxima do ensaio; estimada pela mesma reta');
+  end;
+
+begin
+  Result := '';
+  W := VLength(Run.StaticRes.Applied);
+  Rm := Run.StaticRes.Ramp;
+  if (Length(Run.Regions) = 0) and not Rm.Active then Exit;
+  if Rm.Active then
+  begin
+    Result := SuiteTr('FORÇA VARIÁVEL (ESTIMATIVA)');
+    if Rm.YieldFactor >= 0 then
+      Line(Format(SuiteTr('Começa a deformar de vez: %s, com flecha de %s'), [FormatForce(Rm.YieldFactor * Rm.FinalForce), Mm(Rm.YieldDisp)]) +
+        ' (' + PartsYield + ').')
+    else if Rm.MissingYield <> '' then
+      Line(Format(SuiteTr('Escoamento: informe o limite do material de %s na etapa Materiais.'), [Rm.MissingYield]));
+    if Rm.BreakFactor >= 0 then
+      Line(Format(SuiteTr('Ruptura estimada: %s, com flecha de %s'), [FormatForce(Rm.BreakFactor * Rm.FinalForce), Mm(Rm.BreakDisp)]) + '.')
+    else if Rm.MissingUltimate <> '' then
+      Line(Format(SuiteTr('Ruptura: informe a tensão de ruptura do material de %s na etapa Materiais.'), [Rm.MissingUltimate]));
+    Line(SuiteTr('Cálculo linear: metal dúctil costuma dobrar e aguentar mais que isso antes de quebrar. Confirme com ensaio real.'));
+    Line('');
+  end;
+  if Length(Run.Regions) > 0 then
+  begin
+    Line(SuiteTr('PONTOS DO ENSAIO'));
+    for I := 0 to High(Run.Regions) do
+      if Run.Regions[I].Kind = flForce then
+        Line(Format(SuiteTr('%s: a peça cede %s nesse ponto'), [Run.Regions[I].Name,
+          Mm(VDot(Run.Regions[I].Disp, VNormalize(Run.Regions[I].Vec)))]))
+      else
+        Line(Format(SuiteTr('%s: reação (%s, %s, %s)'), [Run.Regions[I].Name, Fz(Run.Regions[I].Reaction.X, W),
+          Fz(Run.Regions[I].Reaction.Y, W), Fz(Run.Regions[I].Reaction.Z, W)]));
+  end;
+  if Length(Run.Regions) > 0 then
+    Line(SuiteTr('A tensão não conta o amassado embaixo do apoio e da força.'));
+  L := TStringList.Create;
+  try
+    L.Delimiter := '|'; L.StrictDelimiter := True;
+    for I := 0 to Run.Notes.Count - 1 do
+    begin
+      L.DelimitedText := Run.Notes[I];
+      T := '';
+      if (L[0] = 'moved') and (L.Count = 3) then
+        T := Format(SuiteTr('%s: o ponto não estava na superfície e foi levado %s mm até ela.'), [L[1], L[2]])
+      else if (L[0] = 'block') and (L.Count = 3) then
+        T := Format(SuiteTr('%s foi calculada como bloco maciço, mas a peça real ocupa só %s%% dele: a peça real flete mais e quebra com menos força.'), [L[1], L[2]])
+      else if (L[0] = 'lift') and (L.Count = 2) then
+        T := Format(SuiteTr('%s: a peça levantaria desse apoio, e a conta supõe que ele a segura.'), [L[1]])
+      else if (L[0] = 'large') and (L.Count = 2) then
+        T := Format(SuiteTr('A flecha é %s%% do tamanho da peça: grande demais para o cálculo linear.'), [L[1]]);
+      if T <> '' then Line(SuiteTr('Atenção') + ': ' + T);
+    end;
+  finally
+    L.Free;
+  end;
+  Result := TrimLeft(Result) + #13#10#13#10;
+end;
+
+{ com forca variavel, a curva fica embaixo da vista }
+procedure TMultiPhysicsForm.ShowRampCurve;
+var
+  Rm: TRampResult;
+  I, K: Integer;
+  Sw: Double;
+  F, D: array of Double;
+
+  procedure Add(AF, AD: Double);
+  var
+    J: Integer;
+  begin
+    J := Length(F);
+    SetLength(F, J + 1); SetLength(D, J + 1);
+    F[J] := AF; D[J] := AD;
+  end;
+
+begin
+  if not View.Visible and not Chart.Visible then Exit;
+  Rm := Run.StaticRes.Ramp;
+  if not HasResult or (Run.Kind <> akStatic) or not Rm.Active then
+  begin
+    Chart.Visible := False;
+    View.Align := alClient;
+    Exit;
+  end;
+  View.Align := alTop;
+  Log.Visible := False; LogSplit.Visible := False;
+  View.Height := Max(160, Work.ClientHeight * 3 div 5);
+  { a barra fica acima da vista }
+  ViewBar.Top := 0;
+  Chart.Align := alClient;
+  Chart.Visible := True;
+  F := nil; D := nil;
+  for I := 0 to High(Rm.Factor) do Add(Rm.Factor[I], Rm.Disp[I]);
+  { a reta segue ate o escoamento e a ruptura, se couberem na escala }
+  if (Rm.YieldFactor >= 0) and (Rm.YieldFactor < 50) then Add(Rm.YieldFactor, Rm.YieldDisp);
+  if (Rm.BreakFactor >= 0) and (Rm.BreakFactor < 50) then Add(Rm.BreakFactor, Rm.BreakDisp);
+  for I := 1 to High(F) do
+    for K := I downto 1 do
+      if F[K] < F[K - 1] then
+      begin
+        Sw := F[K]; F[K] := F[K - 1]; F[K - 1] := Sw;
+        Sw := D[K]; D[K] := D[K - 1]; D[K - 1] := Sw;
+              end;
+  Chart.Clear;
+  Chart.Title := SuiteTr('Força x flecha (ESTIMATIVA)');
+  Chart.SetX('F', 'N');
+  Chart.AddSeries(SuiteTr('Flecha'), 'mm', clDefault);
+  for I := 0 to High(F) do Chart.AddSample(F[I] * Rm.FinalForce, [D[I] * 1000]);
+  Chart.AddMarker(Rm.FinalForce, SuiteTr('Fim do ensaio') + ': ' + FormatForce(Rm.FinalForce), clSuiteMuted);
+  if Rm.YieldFactor >= 0 then
+    Chart.AddMarker(Rm.YieldFactor * Rm.FinalForce, SuiteTr('Escoamento') + ': ' + FormatForce(Rm.YieldFactor * Rm.FinalForce), clSuiteWarning);
+  if Rm.BreakFactor >= 0 then
+    Chart.AddMarker(Rm.BreakFactor * Rm.FinalForce, SuiteTr('Ruptura') + ': ' + FormatForce(Rm.BreakFactor * Rm.FinalForce), clSuiteDanger);
 end;
 
 procedure TMultiPhysicsForm.FieldChange(Sender: TObject);
@@ -4329,9 +4770,22 @@ var
   H: TStringList;
   Bmp: TBitmap;
   Png: TPortableNetworkGraphic;
-  C: TWinControl;
   I: Integer;
   Txt, HtmlLang, HtmlDir: string;
+  Curve: Boolean;
+
+  procedure Shot(C: TWinControl; const AFN: string);
+  begin
+    Bmp := TBitmap.Create; Png := TPortableNetworkGraphic.Create;
+    try
+      Bmp.SetSize(Max(1, C.ClientWidth), Max(1, C.ClientHeight));
+      C.PaintTo(Bmp.Canvas, 0, 0);
+      Png.Assign(Bmp);
+      Png.SaveToFile(AFN);
+    finally
+      Png.Free; Bmp.Free;
+    end;
+  end;
 
   function Esc(const S: string): string;
   begin
@@ -4341,16 +4795,9 @@ var
 begin
   H := TStringList.Create;
   try
-    C := CenterControl;
-    Bmp := TBitmap.Create; Png := TPortableNetworkGraphic.Create;
-    try
-      Bmp.SetSize(Max(1, C.ClientWidth), Max(1, C.ClientHeight));
-      C.PaintTo(Bmp.Canvas, 0, 0);
-      Png.Assign(Bmp);
-      Png.SaveToFile(ChangeFileExt(FN, '.png'));
-    finally
-      Png.Free; Bmp.Free;
-    end;
+    Shot(CenterControl, ChangeFileExt(FN, '.png'));
+    Curve := HasResult and (Run.Kind = akStatic) and Run.StaticRes.Ramp.Active and Chart.Visible and View.Visible;
+    if Curve then Shot(Chart, ChangeFileExt(FN, '') + '-curva.png');
     HtmlLang := SUITE_LANG_CODES[SuiteCurrentLang];
     HtmlDir := '';
     if SuiteCurrentLang = slArSA then HtmlDir := ' dir="rtl"';
@@ -4359,7 +4806,8 @@ begin
       'table{border-collapse:collapse}.fid{display:inline-block;padding:4px 10px;border-radius:6px;background:#f1f5f9;font-weight:600}pre{background:#f8fafc;padding:12px;white-space:pre-wrap}</style></head><body>');
     H.Add('<h1>' + Esc(P.Name) + '</h1>');
     H.Add('<table><tr><th>' + Esc(SuiteTr('Tipo de teste')) + '</th><td>' + Esc(SuiteTr(TEST_INFO[FKind].Title)) + '</td></tr>');
-    H.Add('<tr><th>' + Esc(SuiteTr('Data')) + '</th><td>' + FormatDateTime('dd"/"mm"/"yyyy', P.TestDate) + '</td></tr>');
+    H.Add('<tr><th>' + Esc(SuiteTr('Data')) + '</th><td>' +
+      IfThen(P.TestDate = 0, Esc(SuiteTr('sem data')), FormatDateTime('dd"/"mm"/"yyyy', P.TestDate)) + '</td></tr>');
     H.Add('<tr><th>' + Esc(SuiteTr('Descrição')) + '</th><td>' + StringReplace(Esc(P.TestDescription), LineEnding, '<br>', [rfReplaceAll]) + '</td></tr>');
     Txt := '';
     for I := 0 to P.TestFiles.Count - 1 do Txt := Txt + Esc(P.TestFiles[I]) + '<br>';
@@ -4370,6 +4818,8 @@ begin
     else
       H.Add('<p><span class="fid">' + Esc(SuiteTr('ESTIMATIVA')) + '</span></p>');
     H.Add('<img src="' + Esc(ChangeFileExt(ExtractFileName(FN), '.png')) + '" style="max-width:100%;border:1px solid #e2e8f0">');
+    if Curve then
+      H.Add('<img src="' + Esc(ChangeFileExt(ExtractFileName(FN), '') + '-curva.png') + '" style="max-width:100%;border:1px solid #e2e8f0">');
     if HasResult or HasCFD then Txt := LbSummary.Caption
     else if FKind = tkBoard then Txt := Station.ReportText
     else Txt := FResultText;

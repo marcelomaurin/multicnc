@@ -179,7 +179,14 @@ begin
         Hi := multiphysics_vector.V3(Max(Hi.X, P3.X), Max(Hi.Y, P3.Y), Max(Hi.Z, P3.Z));
       end;
       if (M.VertCount > 0) and (Hi.X > Lo.X + 1e-6) and (Hi.Y > Lo.Y + 1e-6) and (Hi.Z > Lo.Z + 1e-6) then
+      begin
         Part.AddPrimitive(BoxPrim('p0', Lo, multiphysics_vector.VSub(Hi, Lo)));
+        { o calculo usa o bloco que envolve a peca: guarda quanto dele ela ocupa }
+        Part.ShapeFill := EnsureRange(Abs(M.Volume) * 1e-9 / ((Hi.X - Lo.X) * (Hi.Y - Lo.Y) * (Hi.Z - Lo.Z)), 1e-6, 1);
+        if (Part.ShapeFill < 0.99) and (Log <> nil) then
+          Log.Add(Format('Aviso: a peca %s ocupa %.0f%% do bloco que a envolve. O calculo usa o bloco macico, sem furos nem recortes.',
+            [PartID, Part.ShapeFill * 100]));
+      end;
       ElemIdx := AMesh.AddPartElem(PartIdx);
       for K := 0 to M.TriCount - 1 do
       begin
