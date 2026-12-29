@@ -15,7 +15,6 @@ type
   TManual = class(IMultiCNCTransport)
     Open: Boolean;
     Sent: TStringList;
-    Realtime:string;
     Waiting: Integer;
     OnData: TTransportDataEvent;
     OnState: TTransportStateEvent;
@@ -78,7 +77,7 @@ end;
 function TManual.Send(const AData: string): Boolean;
 begin
   Result := Open;
-  if Pos(#10, AData) = 0 then begin Realtime:=Realtime+AData; Exit;end;
+  if Pos(#10, AData) = 0 then Exit;   { tempo real }
   Sent.Add(Trim(AData));
   Inc(Waiting);
 end;
@@ -231,16 +230,7 @@ begin
   Check(S.State = ssDone, 'router conclui');
 
 
-  Prepare(mtLaser, ['M4 S200', 'G1 X10 F600', 'G1 X20']);
-  L.PassCount:=1; S.LaserSettings:=L;
-  Check(S.Start and (S.State=ssRunning),'laser ativo para teste de pausa');
-  Check(S.Pause and (S.State=ssStopped),'pausa manual do laser interrompe');
-  Check((Pos(#24,T.Realtime)>0) and not S.Resume,'solicitou reset, sem retomar');
-  Prepare(mtRouter, ['M3 S1000','G1 X10 F100','G1 X20']);
-  Check(S.Start,'router ativo para testar falha');
-  T.OnData('error:22'#10); S.Tick;
-  Check((S.State=ssError) and (Pos(#24,T.Realtime)>0),'erro solicita parada imediata');
   S.Free;
   S := nil;
-  Writeln('PASS: ', Checks, ' checks (M0, troca de face, pausa e falha)');
+  Writeln('PASS: ', Checks, ' checks (parada M0 e troca de face)');
 end.

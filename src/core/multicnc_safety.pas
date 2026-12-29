@@ -45,7 +45,7 @@ class function TSafetyValidator.CanMove(AState: TMachineState; AAxis: TAxis;
   const C: TMachineCapabilities; out Reason: string): Boolean;
 begin
   Reason := '';
-  if AState <> msIdle then
+  if AState in [msDisconnected, msConnecting, msAlarm, msError] then
   begin
     Reason := 'Machine state does not allow motion';
     Exit(False);
@@ -157,11 +157,10 @@ var U: string;
 begin
   U := UpperCase(Trim(ALine));
   Result :=
-    (U = '$X') or (U = '$H') or (U = '$$') or (U = '$#') or
-    (U = '$I') or (U = '$G') or (U = '$N') or (U = '$') or
+    ((U <> '') and (U[1] = '$') and (Copy(U, 1, 3) <> '$J=')) or { $X, $H, $$, $#, $I... }
     (U = '?') or (U = 'M999') or (U = 'M112') or (U = 'M410') or
     (U = 'M114') or (U = 'M105') or (U = 'M115') or (U = 'M119') or
-    (U = 'M5') or (U = 'M107') or (U = 'M104 S0') or (U = 'M140 S0');
+    (U = 'M5') or (U = 'M107') or (Copy(U, 1, 7) = 'M104 S0') or (Copy(U, 1, 7) = 'M140 S0');
 end;
 
 function ExtractParamFloat(const ALine: string; AParam: Char; out AValue: Double): Boolean;
