@@ -1,0 +1,8 @@
+# Registro de validação — 29/12/2026
+- FPC 3.2.2 Win64: compilação completa do MultiScan3D concluída; executável em bin/multiscan3d.exe na entrega local.
+- test_multiscan3d: PASS 12 verificações. Esfera RGB-D sintética, período de 8,000 s / 7,500 RPM, 41 frames, voxel de 8 mm, volume estimado 1.753.088 mm³ e 1.650 faces quadrangulares (3.300 triângulos), 2 faces sem cor observada. STL, OBJ/MTL/BMP, PLY colorido e PLY de pontos gerados.
+- test_multiscan_job: PASS 5 verificações (configuração persistente, recusa de substituição, faixa inválida, referência única e log).
+- Leitor STL do MultiPhysics: PASS, 3.300 triângulos, superfície fechada e volume geométrico 0,001753088 m³.
+- Interface: captura imgs/novo-scan.png renderizada e inspecionada, em PT-BR. A tabela de tradução cobre os principais comandos; não foi executada uma auditoria completa de todos os idiomas.
+- Backend: a checagem real da dependência (--probe) informou ausência de libfreenect. O diagnóstico de biblioteca ausente funcionou. Não houve teste de sensor físico, precisão de medidas reais, alinhamento de cor, driver, captura 360° real ou repetibilidade. Sem conexão/motor/serial iniciado pelo teste.
+- Código de registro do pacote CHATGPT compilado isoladamente; arquivos runtime do snapshot estão byte a byte idênticos aos propostos na biblioteca. Instalação do pacote no IDE e publicação nos repositórios não executadas.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <General><Title Value="MultiScan3D"/><UseAppBundle Value="False"/></General>
+    <BuildModes Count="1"><Item1 Name="Default" Default="True"/></BuildModes>
+    <Units Count="1"><Unit0><Filename Value="multiscan3d.lpr"/><IsPartOfProject Value="True"/></Unit0></Units>
+    <RequiredPackages Count="1"><Item1><PackageName Value="LCL"/></Item1></RequiredPackages>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target><Filename Value="multiscan3d"/></Target>
+    <SearchPaths>
+      <OtherUnitFiles Value="../core;../vendor/chatgpt;../../../multisuite/src/core;../../../src/shared"/>
+      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+    </SearchPaths>
+    <Parsing><SyntaxOptions><SyntaxMode Value="ObjFPC"/></SyntaxOptions></Parsing>
+    <Linking><Options><Win32><GraphicApplication Value="True"/></Win32></Options></Linking>
+  </CompilerOptions>
+</CONFIG>
