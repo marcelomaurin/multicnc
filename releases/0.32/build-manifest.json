@@ -1,0 +1,2294 @@
+{
+  "version": "0.32",
+  "source_commit": "5a31b86d75f721b79acc47832add2a089d471387",
+  "source_dirty": false,
+  "os": "linux",
+  "arch": "amd64",
+  "host": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "fpc": "3.2.2",
+  "lazarus": "3.0",
+  "console_tests_executed": true,
+  "console_tests": 179,
+  "files": [
+    {
+      "path": "SimuCNC",
+      "sha256": "5699fa5baa7ecd5ece5302adb394f647b7f5dd1b7a9131dd4ada2773596e318f"
+    },
+    {
+      "path": "componentes_pcb.json",
+      "sha256": "6601642f0e095c54cc5fc7cf6656d71a70ac67c063598c5f89e458f4d1898a6c"
+    },
+    {
+      "path": "docs/AI_TOOLS_GUIDE.md",
+      "sha256": "eda8f48716dcbe4f5d7341c728f4bea2e1e1dd44baad3acebee51d688b26aa96"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "sha256": "fda4d19e92de6c2487e06823ef9caf6a119feddd1c4005cb726ece888df9fecf"
+    },
+    {
+      "path": "docs/AUTO_UPDATE_WINDOWS.md",
+      "sha256": "afd814dbbf4abc96f83e54d4e427d0bbfebbcae7be03fa253a8915b058c3a723"
+    },
+    {
+      "path": "docs/BANCO_DE_DADOS.md",
+      "sha256": "a3ded8b39cf721b59f48e5880523b5e39d588118601123da382c2766bdcd82ac"
+    },
+    {
+      "path": "docs/CATALOGO_IMPRESSORAS_FDM.md",
+      "sha256": "b291232e37584ed58d365ce23829277bacb458614bc9fc3863b14a4055f001c1"
+    },
+    {
+      "path": "docs/CONCILIACAO_BRANCHES.md",
+      "sha256": "aaed5c27ded9ff937a486821dd84bdc5edc41e15ca6e10171b643199a720ac79"
+    },
+    {
+      "path": "docs/CONTRATO_GCODE.md",
+      "sha256": "a9dd4a1facda75954d3458c636e3b97eaeae4c5f26c3e5a2e156c07a1f0fc0d8"
+    },
+    {
+      "path": "docs/FILAMENTOS_COMERCIAIS.md",
+      "sha256": "ed1f44a721fc5a7c05da76ffe66b15a35b2e6ca9fffc4105156a455468aeddc3"
+    },
+    {
+      "path": "docs/FLUXOS_IMPLEMENTADOS.md",
+      "sha256": "a94689578cc5549937ff5f785b7bdddeafde24ed86ffad39a98448f44ee277c7"
+    },
+    {
+      "path": "docs/IMPRESSAO_3D_VALIDACAO.md",
+      "sha256": "fcfeee036b8246b78af363fbc9b255bb40e285b5f105daa5e3938784a48a9280"
+    },
+    {
+      "path": "docs/IMPRESSORAS_RESINA.md",
+      "sha256": "8383b1c4b66ffc6d7aa0261b8a3058a37b285068791e28de3de0030e74b72f20"
+    },
+    {
+      "path": "docs/JOYSTICK.md",
+      "sha256": "d90e24816ac2ef7048bfba0fa180aefe7b68f657a9d1984f85d9b8fd221185a5"
+    },
+    {
+      "path": "docs/LASER_PROFILES.md",
+      "sha256": "63cefeb90d6d05c2ee83f30b848f5769f54022522ad020f1840015bb19880e75"
+    },
+    {
+      "path": "docs/MENSAGENS_ENTRE_PROGRAMAS.md",
+      "sha256": "702c883d8fc8d8d58070bf92665be222340dc3f362b51bee36845b9ddf5c0386"
+    },
+    {
+      "path": "docs/MULTIPROJECT.md",
+      "sha256": "9177ace50c36d1e431152d179b96f446cdaba2ac630545d47372f877d347f1ae"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_LaserArt_0.02.1_PT-BR.pdf",
+      "sha256": "3d44f38c808d526298674d15e8f8b7a460268aa80caa5befef14be917ae19d27"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MakePCB_0.1.0.0_PT-BR.md",
+      "sha256": "7ba3d59e3b83471c0afc13d9cc651aafa935360424e57ea0c96a3b9efa352c8d"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MakePCB_0.1.0.0_PT-BR.pdf",
+      "sha256": "f40531039f71663c19e0b5331dc1d52233e0dae6c65b2f5d3fad62ec81eaf46b"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MakeRouter_0.1.0.0_PT-BR.md",
+      "sha256": "befc28c94ce80fd2e7a07e6d29598ece37ee3f459a78f7694e63d1361af9dc2b"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MakeRouter_0.1.0.0_PT-BR.pdf",
+      "sha256": "2e54427455f34820bf8ad5908cda6a0c9c1c21c6de9c3859c7b026685d8b71f6"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiCAD_0.0.8.4_PT-BR.pdf",
+      "sha256": "f6f92773b7d842a9ac04498e32f51ff357362523a79e1834fa8210a846c75808"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiCNC_0.1.0.3_PT-BR.md",
+      "sha256": "8adf4a2ab192a16ff368ce4206449da2c759b9dbafdb4bce705315b1c4627faf"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiCNC_0.1.0.3_PT-BR.pdf",
+      "sha256": "d8e2eb683990ed75bd05cc898370e6c1a8d9e0b3001bab2025db02143f34f84b"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiPhysics_0.2.0.0_PT-BR.md",
+      "sha256": "046f64bfb01fd1b678369ed2df71a4b7db45327efdd94159fa75b78fbd3391fb"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiPhysics_0.2.0.0_PT-BR.pdf",
+      "sha256": "80d13a5c531d43318a2212d380305f0ca61c11566941f5b08ba8225a0d0a26f2"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiSlicer_0.1.0.0_PT-BR.md",
+      "sha256": "51f0863219931e389fe088a16d941ba1c72156c9ba9619711c3260506331fe59"
+    },
+    {
+      "path": "docs/Manuals/Manual_do_Usuario_MultiSlicer_0.1.0.0_PT-BR.pdf",
+      "sha256": "b9f9c0389360dd48acd3e33f58c9325e77f97e1489a3887fd374b577065ab6ba"
+    },
+    {
+      "path": "docs/Manuals/MultiProject_Guia_Rapido.md",
+      "sha256": "dbfbfa54e8372151089ee76431eba9fc2e5e84d1c6f2f0f87001bad4bba22af2"
+    },
+    {
+      "path": "docs/Manuals/README.md",
+      "sha256": "436f8b95a5ac437b91fa69f0752e12348149479b8196b325336a9944693de6d6"
+    },
+    {
+      "path": "docs/OUTLINE.md",
+      "sha256": "f48eb4cf8d2b5100ba9826cab3ef8abd2ed9d24ceee61f7c86ef981e9311e014"
+    },
+    {
+      "path": "docs/PENDENCIAS.md",
+      "sha256": "38e96b2a804b70d872838c1fae5ffead2975bb07b2476c54b2b873c553800760"
+    },
+    {
+      "path": "docs/PLANO_CORRECAO_IMPRESSAO_3D.md",
+      "sha256": "5c56a07763bcd3b05869a92b57264a13fa957c26e81033197966b49a01c879ab"
+    },
+    {
+      "path": "docs/REVISAO_DAS_TAREFAS.md",
+      "sha256": "756dcd5975b8e4bb1393c21e67c12c66fbd14ce3a832ea454b7ac82cbab9ff4c"
+    },
+    {
+      "path": "docs/SETUP_007.md",
+      "sha256": "e372603ed8241cc355b93aa830b659937397502e282c8a9d790b9a3ca20dbc81"
+    },
+    {
+      "path": "docs/SETUP_008.md",
+      "sha256": "865413574ece6977d6a267c11f31965c97c193fe32a8b887f9d69dd57f72e4fc"
+    },
+    {
+      "path": "docs/SETUP_009.md",
+      "sha256": "8ab8e6f24afbf77a623cc1c504be0aab0c9a303af9bf2f178bca310c8c8150e6"
+    },
+    {
+      "path": "docs/SETUP_010.md",
+      "sha256": "0a755f96e891bef78ad102309498fde8db8838e94a02ee2be3e3a39f9d2d8198"
+    },
+    {
+      "path": "docs/SETUP_011.md",
+      "sha256": "c93181787e2c52af55155a4094445f4d51ad85ed47c014e41441fa350455278d"
+    },
+    {
+      "path": "docs/SETUP_012.md",
+      "sha256": "1f11567bdff7fcde334df4a204f58d0d3f05499d69ea3c70ba0f1cd167c9a3d9"
+    },
+    {
+      "path": "docs/SETUP_013.md",
+      "sha256": "32c8b94a79452ca689c241ce00fa584349a74e2c9e601e99c1375f1c6687f0e9"
+    },
+    {
+      "path": "docs/SETUP_014.md",
+      "sha256": "8de72fef884303bf3bf5562b88ec03a903a7061e464d1c2148521b3e78b1e78f"
+    },
+    {
+      "path": "docs/SETUP_015.md",
+      "sha256": "9eabd199b7bfc29903d8828e1a593c411ff4b75a6dcd15bfaead2cc6581ebe9c"
+    },
+    {
+      "path": "docs/SETUP_016.md",
+      "sha256": "9ffdf34a49fd14e389f041d7d9483296ee3c3b36143635399e1057b7cf042509"
+    },
+    {
+      "path": "docs/SETUP_017.md",
+      "sha256": "d92dbfebede9c51685f4c6f51d46ff6d2dd54b964a0206c00fdcec56640f0681"
+    },
+    {
+      "path": "docs/SETUP_018.md",
+      "sha256": "30f28c978c25627a650c95d5d25af70da1346ea481c294c863d300755cd5865c"
+    },
+    {
+      "path": "docs/SETUP_019.md",
+      "sha256": "7c51ec467f4644bfdf67e0c71f1e262cb7d7e7145b1f6eabc5eba24e07675a61"
+    },
+    {
+      "path": "docs/SETUP_020.md",
+      "sha256": "eea54f65dd30aca1bec1e1a1e8f24c09218f25902b56ac8df2d44300b87f5d36"
+    },
+    {
+      "path": "docs/SETUP_021.md",
+      "sha256": "a625ab989144def33b1b971dfadc91837516b7840e0bbdb58d84f19a7f4d8bf7"
+    },
+    {
+      "path": "docs/SETUP_022.md",
+      "sha256": "640e8600afd4920bb211da365bc8116ae6c6056e2b248efa6ca93463642e5b18"
+    },
+    {
+      "path": "docs/SIMUCNC_COM0COM.md",
+      "sha256": "ba849cd8696195d87cccc5a01b6160d5976da125c73b1c57a558764a558cecc7"
+    },
+    {
+      "path": "docs/SIMUCNC_TCP.md",
+      "sha256": "1cc0d85afb4ae96db8a4cb7795de1bf14998e09ab6ddc0fd0a0d20a80241e98a"
+    },
+    {
+      "path": "docs/bugs.md",
+      "sha256": "80a6025445b352e07c2b2bbf5812b12a3b64723960772640a831fc7633f5f986"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/manifest.json",
+      "sha256": "9f5b021a869ba39b5f3ff6240130041cf96084c6f302b6d1a4dbdace8ca8d768"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/multicnc.log",
+      "sha256": "82eaf4852b9788576f0b90d28d0f39148b6c192bbcb8f3e5e4ee40e7990eeaef"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/multislicer.log",
+      "sha256": "1d7c7b8f6a3bd9188f4188d6ef47dd70041942c1b621437fe778516ea77fa9ad"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/qa-tests.json",
+      "sha256": "f0e750482c1a954ecbfa19e20ca7e4b42f61fde3916671ab097bd77b5ef31e11"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/researched-models.json",
+      "sha256": "47f889936f563dfa9e93da115cffcd5321169cfcd3aaa95aa46dfec676e38f20"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_app-run.log",
+      "sha256": "b4f1d32358c72988e982b67f1064df5000337da327e0661d48fbe50ea4ffbd7a"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_app.log",
+      "sha256": "74b607cd8fb969e49b99255c9bf08e236f0d9e681b6d139b5c11faa919e5176d"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_equipment-compile.log",
+      "sha256": "05f0427636dcc1d864a080e6c0b9e53aa8ed1fc7d32625d55ce075002e8bf059"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_equipment-run.log",
+      "sha256": "497fa37cba2322b8f3f4965e172af27ecf4781dad90daf6f99a546a46f5c50fa"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_fdm_catalog-compile.log",
+      "sha256": "be70035f009ae4191f99fc677f00e436786c4e549fe28fe5bd7a64ebf08d48a4"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_fdm_catalog-run.log",
+      "sha256": "8132be7435a287345cf7a471fd8eb709c5c02b6ec054125f62833a0dcd51149a"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_machines-compile.log",
+      "sha256": "252bd703c9daa93df49e799bc6ca6a1deade74e230d913d67434fb2b1dfe1e0a"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_machines-run.log",
+      "sha256": "2c75fbf5a35c6b240b55c00968faccb05a9fa39bbdd0e69b25fbcd1814783e32"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_multislicer_print-compile.log",
+      "sha256": "d4d6f7580bd992a7e941de6bfa45909676eb5978bdd6a31706b5514fcbc7d6b0"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_multislicer_print-run.log",
+      "sha256": "ec31c5483fab2ee6c51ed55821d39f9096215fa00a83019f51711e40236ef0c9"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_print_safety-compile.log",
+      "sha256": "34ce3dc1b08a065485cd4540e89a9a4f0a61afd24bd23b7d0d3dd80a21d03fe7"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_print_safety-run.log",
+      "sha256": "21fd62da295d58ecef0a34a9b97b5719d1a7ef8594acab0fd86fdf7dcb198f00"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_printer_temperatures-compile.log",
+      "sha256": "3e96a5e35e36b61ae83f4cbcd5365b90877306d8803bf33efea7bd7051149db8"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_printer_temperatures-run.log",
+      "sha256": "b4012503d7a8067d05341331e070d215ee46d079e5b55f77e054ec7be862fb32"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_slicer_app-run.log",
+      "sha256": "968117642946279b8a34cbbabe36ce3f13747fb47cceb7352cbcc41515b02488"
+    },
+    {
+      "path": "docs/qa/catalogo-fdm-2026-10-15/test_slicer_app.log",
+      "sha256": "a31d02a53faa4b8159ad0da3d180f4945c351a468cb2f2c0521959a2398a58ba"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/manifest.json",
+      "sha256": "292de1cb2d0ac6d5f2022d37ef8e93b23448a07287c9e7a53b98fbddbaf11eed"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/material-screen.bmp",
+      "sha256": "1d2a0e1ef526055cb1870bb246f10531bba9c251888659797b36468111d28a27"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/multislicer.log",
+      "sha256": "fd8d588192162096a489fa7a6ff42f34b2c98e9c7c1f1da6eca69143a4a74bb0"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/qa-tests.json",
+      "sha256": "8303367580d5f03e21d1cf4de2b66ccfabb395e2997eaddcb8251a1723b11fe7"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/researched-filaments.json",
+      "sha256": "e11b59bc17c86d76aa48ce620a19a6db561437d0d55a233e10ff80456adc196b"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_commercial_materials-compile.log",
+      "sha256": "cb871d36173d35d8d057c9504cda833b13736c99180d00683597ca87cc53ccab"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_commercial_materials-run.log",
+      "sha256": "1f9177bb14577809cef8ce7d9c678e47483db4734f1059f980cc6efae784c6e8"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_multislicer_print-compile.log",
+      "sha256": "e89bc960688a1d55d20c824f145d0dadc4ad84fdbf9e7a462003cc33d8a16741"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_multislicer_print-run.log",
+      "sha256": "ec31c5483fab2ee6c51ed55821d39f9096215fa00a83019f51711e40236ef0c9"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_print_safety-compile.log",
+      "sha256": "2006e5e92144fafa2fc0375b761218d45479cf8a4835b4a9252c767feb3734dd"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_print_safety-run.log",
+      "sha256": "21fd62da295d58ecef0a34a9b97b5719d1a7ef8594acab0fd86fdf7dcb198f00"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_slicer_app-run.log",
+      "sha256": "2b252f8da8ed3872abb8f42d79c5b354a2e0fb9e27ed2663de072f5beaf40263"
+    },
+    {
+      "path": "docs/qa/filamentos-comerciais-2026-10-15/test_slicer_app.log",
+      "sha256": "50f328955a73b3af47eee55be0f6a66ad50ed10843f4d3efbc7d7cf338eb3e62"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/build-summary.json",
+      "sha256": "b59691d3eacfd8e0ec0e71358e4bb5957b37e18c2002a456b54f2920b7098391"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/caixa-20x20x3-simulador.gcode",
+      "sha256": "9f44297b99f42d93cea4935227efc440b0044b6915ae7799cb63f5867970eb67"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_alignment.log",
+      "sha256": "65264542cdfb7526829ea0090dc26514d5e03ee4094f7268e27bd88731eed2d4"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_board.log",
+      "sha256": "c47d5fc4a55478cb510ade4e1cabc3654924d4c707ef4e3d490b2ce13419599b"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_drill.log",
+      "sha256": "4e3395bcd0f9747cc976889be9deb2d149bb72c19fea3b332ad7c039ec3ef605"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_job.log",
+      "sha256": "a077a34ed2fbccb434959edfcf5bae68ac50f4f63ced8e641f65f19ea14c54bb"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_layout.log",
+      "sha256": "7e352d54e64a5d2ccf34ea853f02e9dfd772dab91704712e813d9413ee641e23"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_pipeline.log",
+      "sha256": "4ef1d3a03567518ddb80f3e742d30b7e430170b3aa02eed5febcdfb81e35378b"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/laserpcb-test_raster.log",
+      "sha256": "3233a7da51caac832ee985d25ea5601657c6849988b90d64bfcd3b979dc5c522"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/makerouter-test_makerouter.log",
+      "sha256": "e5b0b99265ffb063cb1909f883d022426c6fb42624d9eb9de57e9577613cbfbe"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-debug_parser.log",
+      "sha256": "54215bc5a87bcf3c8a368ac42482927731b16d9107ba4d9916f1ef68196ac188"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_connection_startup.log",
+      "sha256": "a829ad2f4d7f4f0c949a53952d0131fabfe2473954588080fadffc85ddf5dc50"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_controller.log",
+      "sha256": "63eb7f01c257cdc2bff1fd4d682158ee6b212ac2795fc3bc77193d8589b06de4"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_equipment.log",
+      "sha256": "497fa37cba2322b8f3f4965e172af27ecf4781dad90daf6f99a546a46f5c50fa"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_gcode_compat.log",
+      "sha256": "173b7324610810387bd6f05fb5736401f807f6067c9fcd4a4b79a6a6761f50a8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_gcode_trace.log",
+      "sha256": "5609146d204c7f08461efc1ede9904d75e887b7777e84fe42871836433d906ff"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_grbl_legacy.log",
+      "sha256": "a51640f892eb869bf273c407797e20956ebb73641929187b63e111589ad912e8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_grbl_regressions.log",
+      "sha256": "0384335f791255ce3bc2acf413414a2fd26fc0eb87d220ec019c6f86b67f3240"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_joystick.log",
+      "sha256": "db84b3153d7299cc010cf5dc750bb3fd82039812da7453f4a82409cc7f5d525a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_laser_profiles.log",
+      "sha256": "3ea87037a30a6dde04282868f23ae64a8385301c5c9926719bf9d6548049a473"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_locale_invariant.log",
+      "sha256": "7446707730d1d0bb27dfa508bd28781675268b432d2a063e79184c64f9d85c97"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_multislicer_print.log",
+      "sha256": "4d666b05b59157f2b65c1619127af8a04b7e4a8d768894621e94a2a011a830ea"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_outline.log",
+      "sha256": "4e2eb2ed8acab407bdbd44c175fde97134e8f578b725d35bb056aed045476605"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_printer_temperatures.log",
+      "sha256": "b4012503d7a8067d05341331e070d215ee46d079e5b55f77e054ec7be862fb32"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_router_profiles.log",
+      "sha256": "27118ded0c32f59ebd90ae591fee8a0f25f598b399857cbd5833d6045766034c"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_router_spindle.log",
+      "sha256": "36906d29a3bfd8239f1a563cea9a5e41f961efa500c229464554489313f6b6dc"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_serial_transport.log",
+      "sha256": "f44a03894e2c348b038cff6bda5b414ace6b8f4277947a19a74aed11e14005b8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_session.log",
+      "sha256": "49b964197ea1c6e2d82c11ce8a613985d7caf005379007e08e03980955606dff"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_shared_geometry.log",
+      "sha256": "3368e279100e0cacfca887f44b9c51100c5a1fc99176872bf9e8e439c5de434a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_shared_heightmap.log",
+      "sha256": "19910cbfb814fd6c37b6e88b37eea5d5b412b560f6ec32f4795e0b45f090bb80"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_shared_zcompensation.log",
+      "sha256": "c82d2ecd95b72e667c80f300f13b03e758570b00f786467d04cacf37a4ad3964"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_simu_temperature_control.log",
+      "sha256": "bc29936cc2106886d026e75da153feb3905fe19beeda14a9b53b9d968e3e1e27"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_simulator.log",
+      "sha256": "5dd9e4246adb6913cc0e62e2bb57ba90179dbf7003a6d5aa3410ad8debaa3bff"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_streaming.log",
+      "sha256": "97b19d0cb2031b682aa6614b12aac95da030ed15090d8bc230ad1b46a1aec061"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multicnc-test_zero_assist.log",
+      "sha256": "f2c0001ac8653611cc9d75b6eb4191e8d9342c4ee944136f50c10583130c2334"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multislicer-test_machines.log",
+      "sha256": "7d885793f09a5c3213e41702beb14b9a1216e5d49fde59fcfff410e4119c3fb8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multislicer-test_meshcheck.log",
+      "sha256": "d9fe5b03772eb6f5ae615f61e55098aa1dcd13a516c5f73067dc50b9aef56bc5"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multislicer-test_modern_slicer.log",
+      "sha256": "160b9bfd589749e37b7cc09a5ed187977eaac3b345a7f262efb59d1a567b4aac"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multislicer-test_print_safety.log",
+      "sha256": "21fd62da295d58ecef0a34a9b97b5719d1a7ef8594acab0fd86fdf7dcb198f00"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multislicer-test_scene.log",
+      "sha256": "7b5128a7f1736d4606cce748096fab181bc8623a9e322898978665ab1f0fa6ee"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/multislicer-test_support.log",
+      "sha256": "d18b37e7c3119eefde5a13d3bdcbb69531641ba5164f521252117939223d835f"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/test_app.log",
+      "sha256": "b4f1d32358c72988e982b67f1064df5000337da327e0661d48fbe50ea4ffbd7a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/logs/test_slicer_app.log",
+      "sha256": "c84f6b157075c33a89c12e7abe7ac75dda3a636097936f45e02abe805c31c9c9"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/manifest.json",
+      "sha256": "15ac6973d3cc31b0efd4d7e510da0d94c5f56d9864cd6f74d512696ce17bd69c"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-14/qa-tests.json",
+      "sha256": "d552286cc750b2b7b215d5112c8546652e01ba4ff590b2a5d5cad1f4eccdc14f"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_alignment.log",
+      "sha256": "65264542cdfb7526829ea0090dc26514d5e03ee4094f7268e27bd88731eed2d4"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_board.log",
+      "sha256": "c47d5fc4a55478cb510ade4e1cabc3654924d4c707ef4e3d490b2ce13419599b"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_drill.log",
+      "sha256": "4e3395bcd0f9747cc976889be9deb2d149bb72c19fea3b332ad7c039ec3ef605"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_job.log",
+      "sha256": "a077a34ed2fbccb434959edfcf5bae68ac50f4f63ced8e641f65f19ea14c54bb"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_layout.log",
+      "sha256": "7e352d54e64a5d2ccf34ea853f02e9dfd772dab91704712e813d9413ee641e23"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_pipeline.log",
+      "sha256": "4ef1d3a03567518ddb80f3e742d30b7e430170b3aa02eed5febcdfb81e35378b"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/laserpcb-test_raster.log",
+      "sha256": "3233a7da51caac832ee985d25ea5601657c6849988b90d64bfcd3b979dc5c522"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/makerouter-test_makerouter.log",
+      "sha256": "e5b0b99265ffb063cb1909f883d022426c6fb42624d9eb9de57e9577613cbfbe"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-build.log",
+      "sha256": "c14f1f49ffc8a1c3c8bcf21261a6de23b54cc3a76aa0e4f086d93e5722f338f1"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-debug_parser.log",
+      "sha256": "54215bc5a87bcf3c8a368ac42482927731b16d9107ba4d9916f1ef68196ac188"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_connection_startup.log",
+      "sha256": "a829ad2f4d7f4f0c949a53952d0131fabfe2473954588080fadffc85ddf5dc50"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_controller.log",
+      "sha256": "63eb7f01c257cdc2bff1fd4d682158ee6b212ac2795fc3bc77193d8589b06de4"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_equipment.log",
+      "sha256": "497fa37cba2322b8f3f4965e172af27ecf4781dad90daf6f99a546a46f5c50fa"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_gcode_compat.log",
+      "sha256": "173b7324610810387bd6f05fb5736401f807f6067c9fcd4a4b79a6a6761f50a8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_gcode_trace.log",
+      "sha256": "5609146d204c7f08461efc1ede9904d75e887b7777e84fe42871836433d906ff"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_grbl_legacy.log",
+      "sha256": "a51640f892eb869bf273c407797e20956ebb73641929187b63e111589ad912e8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_grbl_regressions.log",
+      "sha256": "0384335f791255ce3bc2acf413414a2fd26fc0eb87d220ec019c6f86b67f3240"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_joystick.log",
+      "sha256": "db84b3153d7299cc010cf5dc750bb3fd82039812da7453f4a82409cc7f5d525a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_laser_profiles.log",
+      "sha256": "3ea87037a30a6dde04282868f23ae64a8385301c5c9926719bf9d6548049a473"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_locale_invariant.log",
+      "sha256": "7446707730d1d0bb27dfa508bd28781675268b432d2a063e79184c64f9d85c97"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_multislicer_print.log",
+      "sha256": "ec31c5483fab2ee6c51ed55821d39f9096215fa00a83019f51711e40236ef0c9"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_outline.log",
+      "sha256": "4e2eb2ed8acab407bdbd44c175fde97134e8f578b725d35bb056aed045476605"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_printer_temperatures.log",
+      "sha256": "b4012503d7a8067d05341331e070d215ee46d079e5b55f77e054ec7be862fb32"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_router_profiles.log",
+      "sha256": "27118ded0c32f59ebd90ae591fee8a0f25f598b399857cbd5833d6045766034c"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_router_spindle.log",
+      "sha256": "36906d29a3bfd8239f1a563cea9a5e41f961efa500c229464554489313f6b6dc"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_serial_transport.log",
+      "sha256": "f44a03894e2c348b038cff6bda5b414ace6b8f4277947a19a74aed11e14005b8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_session.log",
+      "sha256": "49b964197ea1c6e2d82c11ce8a613985d7caf005379007e08e03980955606dff"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_shared_geometry.log",
+      "sha256": "3368e279100e0cacfca887f44b9c51100c5a1fc99176872bf9e8e439c5de434a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_shared_heightmap.log",
+      "sha256": "19910cbfb814fd6c37b6e88b37eea5d5b412b560f6ec32f4795e0b45f090bb80"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_shared_zcompensation.log",
+      "sha256": "c82d2ecd95b72e667c80f300f13b03e758570b00f786467d04cacf37a4ad3964"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_simu_temperature_control.log",
+      "sha256": "bc29936cc2106886d026e75da153feb3905fe19beeda14a9b53b9d968e3e1e27"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_simulator.log",
+      "sha256": "5dd9e4246adb6913cc0e62e2bb57ba90179dbf7003a6d5aa3410ad8debaa3bff"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_streaming.log",
+      "sha256": "97b19d0cb2031b682aa6614b12aac95da030ed15090d8bc230ad1b46a1aec061"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multicnc-test_zero_assist.log",
+      "sha256": "f2c0001ac8653611cc9d75b6eb4191e8d9342c4ee944136f50c10583130c2334"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-build.log",
+      "sha256": "c02ce15d0222b67c94553d31b21abb69ea374efa70f902b1c74836c7a7e208be"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-test_machines.log",
+      "sha256": "7d885793f09a5c3213e41702beb14b9a1216e5d49fde59fcfff410e4119c3fb8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-test_meshcheck.log",
+      "sha256": "d9fe5b03772eb6f5ae615f61e55098aa1dcd13a516c5f73067dc50b9aef56bc5"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-test_modern_slicer.log",
+      "sha256": "160b9bfd589749e37b7cc09a5ed187977eaac3b345a7f262efb59d1a567b4aac"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-test_print_safety.log",
+      "sha256": "21fd62da295d58ecef0a34a9b97b5719d1a7ef8594acab0fd86fdf7dcb198f00"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-test_scene.log",
+      "sha256": "7b5128a7f1736d4606cce748096fab181bc8623a9e322898978665ab1f0fa6ee"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/multislicer-test_support.log",
+      "sha256": "9fdc7aba3fba4c9eb6f08dfd7e256f6306f11d3bcdbfbcf24ec7553e11228ae8"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/simucnc-build.log",
+      "sha256": "52b3bbb9b5e51593823510be260b52db19bdcb0f46fc45a4a436feb864a474be"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/test_app-build.log",
+      "sha256": "63544a2782ac3faab00fbe96793d94ee5aaff94a2f657d290027d69710b1f2ee"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/test_app-run.log",
+      "sha256": "b4f1d32358c72988e982b67f1064df5000337da327e0661d48fbe50ea4ffbd7a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/test_slicer_app-build.log",
+      "sha256": "2b2bd36cb1858ad606e7a044dc932d6da92678498291eae1c656de5739de03a5"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/logs/test_slicer_app-run.log",
+      "sha256": "1e05139e5bda824a77298992ec51bc9301087d631777d9be0d8a89469f8ea146"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/manifest.json",
+      "sha256": "7ef8dcf11724ec1f9358770f2f4b53d6e6156c2de3e955049dcb0723a1d3c4e1"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/qa-tests.json",
+      "sha256": "10e79d94ac79ad29eaab0c8e35932c4f63a1d64384729fce00ceb62e1b1d819c"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/tcp/print.gcode",
+      "sha256": "4bb1f0b05de084af6fa2ecfa581b2d14cb7d8135067e693ec2285d657626d1da"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/tcp/result.json",
+      "sha256": "a94af39bc995b378a462d197d4e46537bd80adfdd64ca51dee8a8f1b9166cf1a"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/tcp/run.log",
+      "sha256": "f4ab5e213b2a0e385148892aea74e1ac496dfd1d79ec577e0e82eceb37092778"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/tcp/session.log",
+      "sha256": "0c7adcb5a4ff2ffdfcfd59cc17cdd1e29008cb43d11dabef058d96c0fce2b582"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/tcp/test_multicnc_tcp-build.log",
+      "sha256": "9a071b2503e78413c9a6a33a34a1d77622992f52945a5a9a6d45ddaf848f1c39"
+    },
+    {
+      "path": "docs/qa/impressao-3d-2026-10-15/tcp/test_simucnc_server-build.log",
+      "sha256": "0f205493865d067b13c104c5ed71be5fb2e8810d9f20e54676a8f244b58b73ab"
+    },
+    {
+      "path": "docs/qa/multiproject-fase6-2026-10-22.md",
+      "sha256": "cc451152e5b5e545e9291cc0db19da88319f9523d319bb1aea2d6b2a0a95f466"
+    },
+    {
+      "path": "docs/qa/setup016-simucnc-2026-10-22.md",
+      "sha256": "3b14ec879981e64aa88b7fbc981d302f4e1820747b6482e227668319af29791f"
+    },
+    {
+      "path": "docs/tarefas/CN1_PASSADAS_DO_LASER.md",
+      "sha256": "e32afe37d5cd2b0b36970b30dd2384dd013cbdf4413f60e0680d068d0bc293ce"
+    },
+    {
+      "path": "docs/tarefas/CN2_REGISTRO_E_BUGS.md",
+      "sha256": "f754f5352e4b6ad74d85fccd43c265d20f72c9d401b7c376e226e6d737e6eedd"
+    },
+    {
+      "path": "docs/tarefas/CN3_ZERO_FRAME_E_TROCA.md",
+      "sha256": "5e5e1789d7725d1b9116e7ebc6dafa8132eb928c3f47a9e0e2307e8f1989af71"
+    },
+    {
+      "path": "docs/tarefas/CN4_SIMUCNC_RESINA.md",
+      "sha256": "f01bbbb714a3094331751ed6b4026436c9045400838fcf007cf5e9c298f8519a"
+    },
+    {
+      "path": "docs/tarefas/README.md",
+      "sha256": "e818490ced12edd4951954e97c7c91bd536189bf212cdbc661a98bb25331313a"
+    },
+    {
+      "path": "examples/cotovelo.mcad",
+      "sha256": "123d39dc7ffff2fe4b3233e6cffd7a64c191f239ca878bd0bdc72f2cab824402"
+    },
+    {
+      "path": "examples/humanoide-articulado.mcad",
+      "sha256": "84cc8c84ab458ab5b314f6d5e8ca3addcd11d4ec55c1e46d47cd51db709f6d6c"
+    },
+    {
+      "path": "examples/humanoide-articulado.pas",
+      "sha256": "29d6b166c628332c007553e1e41e7acf109f288ff28aee8366e815e9448965a8"
+    },
+    {
+      "path": "examples/humanoide-articulado.rig.json",
+      "sha256": "9af74fbfc895bcc0233479d8258d4759f3c12fbbe2971d232d1700a1bc36a323"
+    },
+    {
+      "path": "examples/robo-articulado.mcad",
+      "sha256": "1fec82166853ce50a5095a7d6628351d86ac663d8d9dc611ca7e6d8de86f4313"
+    },
+    {
+      "path": "examples/robo-articulado.pas",
+      "sha256": "8a6e8de962e941377e90eab6c9a9912a7568f77ce9b6b1d6b4bdace2a947f79a"
+    },
+    {
+      "path": "examples/robo-articulado.rig.json",
+      "sha256": "53283c64f651ce754bfe1853981707346c6d49a0d2b3bcf2e7ecf3f4320783f1"
+    },
+    {
+      "path": "examples/suporte.mcad",
+      "sha256": "bbdab50f794f882a045ceb8e8889ea8ac156c554ffdf9e1543da8d19cb05c74c"
+    },
+    {
+      "path": "laserart",
+      "sha256": "104d25304a21546bfc505c23f45fbe6296904737a65c825efa23b9a39ae85f99"
+    },
+    {
+      "path": "laserpcb",
+      "sha256": "d6b04f66bb23771a7d14e0fd952475c3849a446c26b0e1246bf80bac0abd2ff8"
+    },
+    {
+      "path": "lib/libTKBO.so.7",
+      "sha256": "91a4d03b627924dc93b391148b7c088aa0b4e8f272012f59e2a586b3f4a0d7b9"
+    },
+    {
+      "path": "lib/libTKBRep.so.7",
+      "sha256": "bd50dd7268f4c86ecdba69145a39b551f1c9e091ef9ae5b46049501e6cd8a039"
+    },
+    {
+      "path": "lib/libTKBool.so.7",
+      "sha256": "a26808d4d5d9306248bb10434582972d96950debda235e747eb62f81be478863"
+    },
+    {
+      "path": "lib/libTKFillet.so.7",
+      "sha256": "1137c694e464a96217aaa19675844ae1564d30cfbda01ac2131a97e1aa5b9ef0"
+    },
+    {
+      "path": "lib/libTKG2d.so.7",
+      "sha256": "9bd24904d4762a84ffbe53f314f8cd24715a977ff2512653fada04f23aca6165"
+    },
+    {
+      "path": "lib/libTKG3d.so.7",
+      "sha256": "d728503657be07d8e1738caf7751344e1fa7c867aa1d8379de18dfc253282029"
+    },
+    {
+      "path": "lib/libTKGeomAlgo.so.7",
+      "sha256": "2bdbff37b0546fe7c6b64a8725775db226b16a1d2b6ef76a46188c53878f562d"
+    },
+    {
+      "path": "lib/libTKGeomBase.so.7",
+      "sha256": "5098f1a194db10ee76068593413efa4da699ea92f4b527f0fcb9b209bf7b6be5"
+    },
+    {
+      "path": "lib/libTKIGES.so.7",
+      "sha256": "699ef2202287a4c6c91effbf2eccc3403ea7355bdc7f830c7307f106184b01d9"
+    },
+    {
+      "path": "lib/libTKMath.so.7",
+      "sha256": "506e86fb95cfac5090901162bc3d30aa9842dac274d824621f4162bd1c8a3004"
+    },
+    {
+      "path": "lib/libTKMesh.so.7",
+      "sha256": "945fa852b5055c785df0374cc217235d33db4a23faefbde2f79927d3e4921cee"
+    },
+    {
+      "path": "lib/libTKOffset.so.7",
+      "sha256": "18a36878396365fffd92c51fc0c7e91c8a4af718abf13b411d816454ad33a00c"
+    },
+    {
+      "path": "lib/libTKPrim.so.7",
+      "sha256": "49b868cbfaad79ff0ac0dac545a32121319a056e81a5230dd335dee50e73b4d1"
+    },
+    {
+      "path": "lib/libTKSTEP.so.7",
+      "sha256": "0bfff704505a8a52c5610b2e6a0d2c514c72048b9645824eb3147346f3e97465"
+    },
+    {
+      "path": "lib/libTKSTEP209.so.7",
+      "sha256": "f9a0caeac58b30c5637dc7a9476445556108a358af350bcfa8d7048318299ba5"
+    },
+    {
+      "path": "lib/libTKSTEPAttr.so.7",
+      "sha256": "74051654b83643427aa882e0dd17a2618b944b0a51dd9e833115af0904867f86"
+    },
+    {
+      "path": "lib/libTKSTEPBase.so.7",
+      "sha256": "2215ba4c9e059652543d2affb84e6fdaad16238416f065f746a1e8aa407663f3"
+    },
+    {
+      "path": "lib/libTKShHealing.so.7",
+      "sha256": "2a97bb23c12c8210820228eb4760adf8a8318dc12d9eb863395b5cf74643ae97"
+    },
+    {
+      "path": "lib/libTKTopAlgo.so.7",
+      "sha256": "b4f2996d9f6355c6fd8d13bcf323f146bf5113e582a6ff468f24e779f55d3346"
+    },
+    {
+      "path": "lib/libTKXSBase.so.7",
+      "sha256": "91a6e44856db899aa6c23f6c8ca72bd6e0a0f789a154bc4f1ca4800bbdc498cc"
+    },
+    {
+      "path": "lib/libTKernel.so.7",
+      "sha256": "07904b6f5fa7ff3d886d9a1736eb06b1169ea0dccdebb861ca28dc31aa2f0743"
+    },
+    {
+      "path": "lib/libcrypto.so",
+      "sha256": "2785b623b3867b92d9c996b65b475a2e7ea048fd62155b80db5fbc1ead88b05e"
+    },
+    {
+      "path": "lib/libmcad_occt.so",
+      "sha256": "4a792c57a48b6f75432f7cdcd382adecc6cc918269807fda9538bb38fa5c2aa1"
+    },
+    {
+      "path": "lib/libssl.so",
+      "sha256": "4d1e02ad7927d724df5b3d59d6ec4f5a04e871fb74daf01c18d0714e2fafed2f"
+    },
+    {
+      "path": "licenses/OpenCascade/LICENSE_LGPL_21.txt",
+      "sha256": "e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c"
+    },
+    {
+      "path": "licenses/OpenCascade/OCCT_LGPL_EXCEPTION.txt",
+      "sha256": "04580a884ea6cea294402649ff7b5cbb167d47462d1340a4ed33e550db10a81b"
+    },
+    {
+      "path": "makepcb",
+      "sha256": "3b453f582a3584988c75baba8e8e17dfd26bec198c4ccedf3690899292707c32"
+    },
+    {
+      "path": "makerouter",
+      "sha256": "8cc54a75e759e8af43507eb9fbc052d8b77693706047f0551dc6896db75681ba"
+    },
+    {
+      "path": "models/components/mec/cabos_conectores/conector_gx16_4p.json",
+      "sha256": "c0d41060eead328dfe83bd07b135eb857af6bb5d9c4efaebc8c50550a9a00025"
+    },
+    {
+      "path": "models/components/mec/cabos_conectores/esteira_porta_cabo_10x15_500mm.json",
+      "sha256": "ea311047a6917be8ba56b8be55adf44bbb3606d340784389036184d131893f04"
+    },
+    {
+      "path": "models/components/mec/cabos_conectores/prensa_cabo_pg7.json",
+      "sha256": "59af1e02d880e521ad02945e1a9b0e475895ab53921f67935e941fb1f5073bd9"
+    },
+    {
+      "path": "models/components/mec/cabos_conectores/tomada_iec_c14_chave.json",
+      "sha256": "ad3de93bcd651aa371797beeb6962e6e53b4654be5290b8eb9a13d8a2b754740"
+    },
+    {
+      "path": "models/components/mec/eletronica/arduino_cnc_shield_v3.json",
+      "sha256": "bd669058c2bdc06f6572692eb3ae5eb65f788f8b2b377941e82a944269c1d2b4"
+    },
+    {
+      "path": "models/components/mec/eletronica/botao_e_stop_emergencia.json",
+      "sha256": "9aa3c16cf10c097169952ca856c28f9a5861f2ed5d38fd8d23c3b2ac979bd5ae"
+    },
+    {
+      "path": "models/components/mec/eletronica/controladora_fluidnc_esp32.json",
+      "sha256": "fa3f5c294481d2d66d6627c111a490a6b2c87d0897f7d413f5262aa8396a2306"
+    },
+    {
+      "path": "models/components/mec/eletronica/controladora_grblhal_32bit.json",
+      "sha256": "23343820312d6c465cf3ea75c8e0a7a551d65754334d989ce561065975aa9e43"
+    },
+    {
+      "path": "models/components/mec/eletronica/driver_a4988.json",
+      "sha256": "38375e2f000ed183a4377c6a589a58dcd9ae544932e4b2e8fa9898384fa30715"
+    },
+    {
+      "path": "models/components/mec/eletronica/driver_dm542.json",
+      "sha256": "53918e67df06d44f18e2186e71429777b4c475ce2c2b715c758fb5c5a9e32cbd"
+    },
+    {
+      "path": "models/components/mec/eletronica/driver_drv8825.json",
+      "sha256": "beb7ce9a5fe395ceaaeb973efcb3056cd1f91f84c9ab7f72211205641b238e18"
+    },
+    {
+      "path": "models/components/mec/eletronica/driver_tb6600_4a.json",
+      "sha256": "c37878d921fb6812769d6eedb7c0be41c8c4344727514e5f17d7b68048c4b6b1"
+    },
+    {
+      "path": "models/components/mec/eletronica/driver_tmc2209.json",
+      "sha256": "eb7fdc719acc3b6469c0b1fb3a38ba2fcfbad9d2c03e701efd65a6a4b4301cec"
+    },
+    {
+      "path": "models/components/mec/eletronica/esp32_devkit_v1.json",
+      "sha256": "29fb90720a49803b15074d170b018ca3d1efe1ccf33060cc580debcea1686043"
+    },
+    {
+      "path": "models/components/mec/eletronica/fonte_chaveada_12v_5a.json",
+      "sha256": "52a39c371543609fb0026483c4fce2e7b854c86bf524fd956d86f56189a205af"
+    },
+    {
+      "path": "models/components/mec/eletronica/fonte_chaveada_24v_15a.json",
+      "sha256": "9a1a19eade5744ed5a120cb7164884e7cd6c1830587f6601dfc8bf65a07b8e5c"
+    },
+    {
+      "path": "models/components/mec/eletronica/fonte_chaveada_48v_10a.json",
+      "sha256": "a0c816fe82fe3aaf180c90b3b65107cff5e0b38c3a4d51760fb9c62ce3ad5d7e"
+    },
+    {
+      "path": "models/components/mec/eletronica/inversor_vfd_1500w.json",
+      "sha256": "3212241c0a8f92071db5575ac0cb7834a930535daa907ae3a3fd574acea38e6b"
+    },
+    {
+      "path": "models/components/mec/eletronica/modulo_rele_5v_1canal.json",
+      "sha256": "f74e900fdb1d47c8bf7e57e1e6459fcd662ec62f98c68000d93513e8a9de4c23"
+    },
+    {
+      "path": "models/components/mec/eletronica/sensor_fim_de_curso_microswitch.json",
+      "sha256": "aaaec2d54edee52d72cefe6cc9a435e14a050c44c876a772440141bceb6959d4"
+    },
+    {
+      "path": "models/components/mec/eletronica/sensor_fim_de_curso_optico.json",
+      "sha256": "191bf8db04b92b72acb24826229f6fe782b4cbf5c71b3a5449633badf567344a"
+    },
+    {
+      "path": "models/components/mec/eletronica/sensor_indutivo_lj12a3.json",
+      "sha256": "975730c8cb35af7c4a9ced0ecb4ade9cc5b04e43551e3c25b46cde7abed58ea0"
+    },
+    {
+      "path": "models/components/mec/eletronica/ventoinha_40mm_24v.json",
+      "sha256": "0bd13964b63dba72682a613fb9c2797489f425a616a7efae4d3a01e590ff86ed"
+    },
+    {
+      "path": "models/components/mec/eletronica/ventoinha_80mm_24v.json",
+      "sha256": "19cb15269b68c6fb0ac45ea42adcc0d60fabbecbcf1651a4888d6d7fd501c9fb"
+    },
+    {
+      "path": "models/components/mec/fixadores/arruela_m3_lisa.json",
+      "sha256": "889d8cc18c5e0722db59f445af5b7b376392535399aa720ac4a2936231d51ef3"
+    },
+    {
+      "path": "models/components/mec/fixadores/arruela_m4_lisa.json",
+      "sha256": "39de3b5b3c9bf8eb395a4ef44c0bbb3f7bad350060ec3071e516503d778b59bd"
+    },
+    {
+      "path": "models/components/mec/fixadores/arruela_m5_lisa.json",
+      "sha256": "6f3580c5480a7bc7ebdf19bebe0fdc44fdfc19b1b0a27eee96a44e3dc7b07598"
+    },
+    {
+      "path": "models/components/mec/fixadores/arruela_m5_pressao.json",
+      "sha256": "2914dc3bddde0265a27c54033569e7305f9a7e13bfbbb318ac922418ff77c19d"
+    },
+    {
+      "path": "models/components/mec/fixadores/arruela_m8_lisa.json",
+      "sha256": "f256986adb2e822c3e660fbbdad375402f68976b2f31df249105433fe9ae4d0c"
+    },
+    {
+      "path": "models/components/mec/fixadores/cantoneira_esquadro_2020.json",
+      "sha256": "b00a0772cd97aeabe9537bab44beeb57cb3be4403570ff0bdebfe57b2b8b0b17"
+    },
+    {
+      "path": "models/components/mec/fixadores/espacador_hex_m3x10_ff.json",
+      "sha256": "a55ca44d97560cae36c78ba5ff4f3c47ee4440e28822c0d8615ec30c3c72b9d6"
+    },
+    {
+      "path": "models/components/mec/fixadores/espacador_m3x10.json",
+      "sha256": "a01cb87e3d73e0797b512d303ea84a50e67377c46e6ba0d62d2eb86b46960c52"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m3x10_allen.json",
+      "sha256": "b190cd1547392ce27fba837d91377a55556d83b7639d3745ca354222e92e6df0"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m3x16_allen.json",
+      "sha256": "2ed3300cd6a82385c9b1b09d3af2a859809b3ea48a7c52f3cca1ba1799079056"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m3x20_allen.json",
+      "sha256": "5e67dac4d258116a0718326da29537fbd329c95121d87ae5d9e58f957f2614f7"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m3x6_allen.json",
+      "sha256": "14e74e4984be8978592e90c7d388fb0481bed74c545766b3321b5b349a9ef432"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m4x10_allen.json",
+      "sha256": "0fecdcbf1be9d5def725033d194c01e3ace9f71fc56fbf3dd3fc063ccffc5296"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m4x16_allen.json",
+      "sha256": "052ee624ee38133793740e2c1684b7aeeca95e03c24d8360cfadc58fe64eb8ff"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x10_abaulado.json",
+      "sha256": "09fafbad78be664375a2a620552403c2b105fe9fd5d3e18b03feb7102c51db3f"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x12_escareado.json",
+      "sha256": "38f5f7a12e95edde245040a042993e90f341bac085479c61162da2107ded8628"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x16_allen.json",
+      "sha256": "26dfa5dd4960584c88950c94de641726d5a22b6ffc32c6e4565f4b8f40dc39e1"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x20_allen.json",
+      "sha256": "1811ade1f8f9da65960630e9b9d2d9494d1942ed7bdfe943eb1976ad9f8f21bf"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x25_allen.json",
+      "sha256": "5a2cec9e02ee66d33e6de85a564e14a9f2396d1b28d8264b3dfb530f3ab38ecb"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x40_allen.json",
+      "sha256": "a14992689ff6c665ca1e3bd5d71e43734d9ea1248e5772cef72a62d13262cec5"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m5x8_abaulado.json",
+      "sha256": "f9b58b3e03406ea574f566df1603e02f615b72ec45db926c2fc3c91b1596bd16"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m6x20_allen.json",
+      "sha256": "a2d70d2489a602c6285e68ca64c021a31e582653905a551758f0369c94cf3b82"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m8x25_sextavado.json",
+      "sha256": "6e14857e7451f43227acc808bc4ee4f49e3ea9ba657fb6a196dfb80371be4e3e"
+    },
+    {
+      "path": "models/components/mec/fixadores/parafuso_m8x30_allen.json",
+      "sha256": "29c721275a19514033cdfe012dbbc7fd2e5a7227d8a48134713decddac906b9f"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_m3_travante.json",
+      "sha256": "510adc83a88178f4228202bda4647b04ebfbbe29e3f48f58fa22320ac87e0842"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_m4_travante.json",
+      "sha256": "082e868739d353ecab5d353cd6ec30df28268eccf18676be8546d706f2f7b8ee"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_m5_sextavada.json",
+      "sha256": "bb64768f6d9faad7aa9fa71ab074596f95769dc5c7c822b13ebc2f5ef998d86d"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_m5_travante.json",
+      "sha256": "f65527ba76ea3d1ba0bf79c7e5bfe41de7fff1c992e205f2b2fb7d28d2c2ee82"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_m8_sextavada.json",
+      "sha256": "968a1d068a4307ddf9db7a2a9e46bd87158cd7ee137218cd724eeffc4441bcdb"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_m8_travante.json",
+      "sha256": "e5a6952a65326613e3f892c78ca13b5580581364a0db85cb1d579a89b629dd92"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_t_nut_m3.json",
+      "sha256": "0a76e523d8b8e3d980a3466b38a8f9c5e788a75ee20d5ba57a81e3842774b2f6"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_t_nut_m5.json",
+      "sha256": "62e3a84160d02a5eb339e9895c47f490c7b5e4e8335219e7153e20e5f462e539"
+    },
+    {
+      "path": "models/components/mec/fixadores/porca_t_nut_m5_mola.json",
+      "sha256": "d4a77bc00e1e131c6b2823f5f309b53a44c608c5ebec08580b5b8ea0c52f2085"
+    },
+    {
+      "path": "models/components/mec/fixadores/rebite_pop_4x10.json",
+      "sha256": "8f0fe04e0f8d6f9a0cecccf35252ea0e2b237b4d8b59ee56ac76d322200ea142"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/carro_hgh15ca.json",
+      "sha256": "6d50f37aa2bb20d14f2c3e3b69bf836208e0cae588f65af6499db7f4332891c9"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/carro_mgn12h.json",
+      "sha256": "1b68961c9418259eaca1dd6cd2885ac20181bab87022e3743c5d38566209f1b2"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/castanha_sfu1204.json",
+      "sha256": "12bca4ecbbde29e22ddbffae773173f21a93dd7ede46a57185d9acaf857083ad"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/castanha_sfu1605.json",
+      "sha256": "99319d4f47450a95e2ac41b0aa77b20be458fb71c0dd47f80230b8167169bfcc"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/eixo_linear_12mm_400mm.json",
+      "sha256": "578a306f38209e7c0fe1bd50188929a66b10ac3fd6fdf5f4b3bc49ecd3ee162e"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/eixo_linear_8mm_300mm.json",
+      "sha256": "b8ca48ef1d2b40f14484b731bd6c63373553ee8f78066c749ff80072b908fe24"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/eixo_linear_8mm_400mm.json",
+      "sha256": "2067302a49bc373420d8b7c6de3993616f6d10ee031deb25e015c8c66c792f6d"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/fuso_esferas_sfu1204_300mm.json",
+      "sha256": "a4bbe58f4d5e3632d70f641ffb8dcc6369d17919c7ad6cfd153da4601c27b683"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/fuso_esferas_sfu1605_450mm.json",
+      "sha256": "b601c1e0594d856a539714e4b958db540d7809ae06e7d527737cdd96f08771a1"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/fuso_trapezoidal_t8_300mm.json",
+      "sha256": "c70ed5f3b89a8df579ebb8bcefa8fb36136cb3834c3190bbb06f09e56b379d06"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/fuso_trapezoidal_t8_500mm.json",
+      "sha256": "0875d102e154e9c0357c7b15621f40ce31e5d4487a7273d9326da5986574ba31"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/guia_linear_hgr15_500mm.json",
+      "sha256": "87b53a4714e48667d9ce7ecd464aef0685d683b91f6f9f38b37623d43038994c"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/guia_linear_mgn12h_300mm.json",
+      "sha256": "d5d1032c088634cbb9baff9e34d2aa85e8f240450466ef782e2f79886a715d40"
+    },
+    {
+      "path": "models/components/mec/guias_fusos/guia_linear_mgn12h_400mm.json",
+      "sha256": "4bfa5aca0e379550d8c94810a3fa98e61916249280770924010bd020822660fd"
+    },
+    {
+      "path": "models/components/mec/mesas_bases/bloco_sacrificial_mdf_300x180.json",
+      "sha256": "0dbab050bb8509deaf4df2cfb9e07edc7e248336d8c246a7ba49898ebfc4363b"
+    },
+    {
+      "path": "models/components/mec/mesas_bases/mesa_ranhurada_300x180.json",
+      "sha256": "0f01b730a7442672566494496a14ea704139821c0c2ad960504b809e12b30ca8"
+    },
+    {
+      "path": "models/components/mec/mesas_bases/placa_cama_aluminio_220x220.json",
+      "sha256": "49a517ebfac417641500e6afd6b5cd8b2c5494012e3e23477b0ce9ca87613a1b"
+    },
+    {
+      "path": "models/components/mec/motores/modulo_laser_10w.json",
+      "sha256": "c47388a36e6189a64b22f672ecebedbf994b4db18c6dffab687a8737788aea79"
+    },
+    {
+      "path": "models/components/mec/motores/motor_dc_775_24v.json",
+      "sha256": "2fd3c09775ab4b35610ad8d4dd30e7f1de0ad9986d3775d7e965103a50639782"
+    },
+    {
+      "path": "models/components/mec/motores/motor_dc_redutor_jgb37.json",
+      "sha256": "d8646b964b64c86781b54443c66ec1cd73166d40c24e36648f25e6a40a7b13c8"
+    },
+    {
+      "path": "models/components/mec/motores/motor_passo_nema17_42mm.json",
+      "sha256": "2651bbe67ecd1c46b6fe2b3d13cb0ed335579affa0949e5ef20fe67b89b2ad27"
+    },
+    {
+      "path": "models/components/mec/motores/motor_passo_nema17_48mm.json",
+      "sha256": "e5080f2c500389a4d5f9620e997fd8dbbf89cf93488d814b1454cdb959f34a81"
+    },
+    {
+      "path": "models/components/mec/motores/motor_passo_nema17_pancake.json",
+      "sha256": "43fbb05186d6ff02ad0036932abbd6f5e477c7e7198eb2dd499882ee0c9176ce"
+    },
+    {
+      "path": "models/components/mec/motores/motor_passo_nema23_56mm.json",
+      "sha256": "5eafa173f1045939083f15acafd760b543b67e311fa7be277987f73854e90616"
+    },
+    {
+      "path": "models/components/mec/motores/motor_passo_nema23_57mm.json",
+      "sha256": "3d76234961c316a8c26e4d26c7599c40e9694652e19046a854ddc038d0cf6d1a"
+    },
+    {
+      "path": "models/components/mec/motores/motor_passo_nema34_86mm.json",
+      "sha256": "ebab9515f47535c5af338f028a6211d0cac080f01efcf16048e96e2e6b61b493"
+    },
+    {
+      "path": "models/components/mec/motores/motor_spindle_500w_52mm.json",
+      "sha256": "95d6c123460b0ca42a32e238e6bc54887aef6b2d07edcb9bb0ae1909c07fb5db"
+    },
+    {
+      "path": "models/components/mec/motores/spindle_ac_1500w_65mm.json",
+      "sha256": "a7db80fcfbefd968fe4d9d6a4f099a25a273e760c51520467086c300626c60cf"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2020_vslot_1000mm.json",
+      "sha256": "fd37974d32e22f8ddb028bdbc178a2e9005e8dbb86df7ac1f89c55bccef54db9"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2020_vslot_300mm.json",
+      "sha256": "0e579bccc6c9c3676469589036b228f6740909855a14598907ce8d6da3b1e156"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2020_vslot_500mm.json",
+      "sha256": "5720b5f623bcb84196a3007258a8c8844f4954aea6cb69a853e013ba2487eae6"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2040_vslot_400mm.json",
+      "sha256": "09adf75cb95d6b5d3755f8ec71f24efe8d830774cf8b78a039c64b8cb25423d9"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2040_vslot_600mm.json",
+      "sha256": "dd6ccb308206afe57d84221c95f0baee4c8c726c5de261f910c56ad48d3ca230"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2060_vslot_500mm.json",
+      "sha256": "d6999eb98bc22b436e186f6beb9a294e21abcc6b78ef00441fbfed5b3e6349d1"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_2080_vslot_500mm.json",
+      "sha256": "d923c7274b7f1d4d64c81a3671e1f483558cc51e1fb78d32c4ce5e6eca6da174"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_4040_vslot_500mm.json",
+      "sha256": "81babaa71df613bef084d38240e7e1ceb859360284ddafe50679efffdd0e99c9"
+    },
+    {
+      "path": "models/components/mec/perfis/perfil_cbeam_4080_500mm.json",
+      "sha256": "0253442c85d785c254776eae9d306e120b00c6abc96f4ed1523fd3019dff1ed1"
+    },
+    {
+      "path": "models/components/mec/placas_suportes/bloco_carro_eixo_z.json",
+      "sha256": "2f43d8eae153ad3581ee80344fe5cb309ff41e66673d33008a18f091d6f87316"
+    },
+    {
+      "path": "models/components/mec/placas_suportes/placa_gantry_vslot_20mm.json",
+      "sha256": "112da3284119c6ce52427764fde62559eecac622c5a285e113ca14893d5c7e8f"
+    },
+    {
+      "path": "models/components/mec/placas_suportes/suporte_motor_nema17.json",
+      "sha256": "b48c4d24f5e516c9692a8241b7d5a8ff549fc0243a2244921f126fda3bbb9c46"
+    },
+    {
+      "path": "models/components/mec/placas_suportes/suporte_motor_nema23.json",
+      "sha256": "41ca9afa365977cb12bce89b8ab0afd4c7fb881ccb4a7745f4ea02ea38cde74d"
+    },
+    {
+      "path": "models/components/mec/placas_suportes/suporte_spindle_52mm.json",
+      "sha256": "7ccce09e132f771f7930470a7aa3ef0f40f8fb5b9fac2032e5130baa80e97ac6"
+    },
+    {
+      "path": "models/components/mec/rodas_carros/espacador_aluminio_6mm.json",
+      "sha256": "90f33e07a24f0b35733a53a8bc386224de6dbcf0aaf2c728204198b106fd8af2"
+    },
+    {
+      "path": "models/components/mec/rodas_carros/espacador_excentrico_6mm.json",
+      "sha256": "d2b68888104d394d3b4f199fb6685ac6f6af782830b6ca0f636fbafd4f713d4b"
+    },
+    {
+      "path": "models/components/mec/rodas_carros/roda_vslot_delrin.json",
+      "sha256": "63bb6fae9ccfc719e6b36799f5dbea01454301d8f748f3c78d33ccc6e832d8cd"
+    },
+    {
+      "path": "models/components/mec/rodas_carros/roda_vslot_mini.json",
+      "sha256": "7cb1df65de784f8c98b4f3c8f3851cff8a6745d8331980f83c6ec2b62710d3c2"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/bloco_suporte_bf12.json",
+      "sha256": "5279db56e7863ee1378c525c1bacbdf6eaab3672e3094964e0ffa47c28f20b0a"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/bloco_suporte_fk12.json",
+      "sha256": "e28eeb7f01bc7156e5fbf3a15957ff2a45d88ac2a39748897b4360d3c00d04ea"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/mancal_kfl08.json",
+      "sha256": "3aa3f1c3a2990ef93c00a5f46334f10a302f7b054a49830ffe2f7c9d90020ad9"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/mancal_kp08.json",
+      "sha256": "1d6c4660b4c1b8277bcc1d801774e30da59cc3f7c117b4291a42963c94ae341f"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/patim_scs12uu.json",
+      "sha256": "7289d3ed23a9c81df71749376b4dae675e2df8cf9bf25bcdb9eb895d4750ddd5"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/patim_scs8uu.json",
+      "sha256": "6cfdc2bdb70957af40df6fbfb1bf42dc017a0feb3709baa0486b5a3fd7438e87"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_6000zz.json",
+      "sha256": "5aa34971cc4551ec04398c13c687cfc893977e973d6e3b5ed41cebfb3a51f801"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_608zz.json",
+      "sha256": "10bb4a10011d1adfc42538bb2edc5ce9dff965d40c530b8b1dd43bccddfbb54c"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_6205.json",
+      "sha256": "c2981a1f70580b7347fbb2528b27be8c4eece82457753f38e0862e1587bb49d2"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_623zz.json",
+      "sha256": "845eb43d1b25612de57f6ec9b0e01aa9dc9e6a8de2d08ad236d3ebb3ac3b32df"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_625zz.json",
+      "sha256": "8c7a439f805c27b12b43cb8392812cba85f2626ad734d999b4ae24c4dcdbc5f5"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_f623zz.json",
+      "sha256": "beb4739e49bb8230a0f91e60bdf3d7f4650b9c10182217b5b9f6b4ac914af4c3"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_linear_lm12uu.json",
+      "sha256": "af034b9e3af7359ff8b9fc2488d7318cf580a94533a681e8372669caa8b68699"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_linear_lm8luu.json",
+      "sha256": "342f40fce98823dda92b8d349b3f306e9a18bcc604ccdc64c1f5e8e245056dce"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/rolamento_linear_lm8uu.json",
+      "sha256": "19121bac145b27551d9d10793f3a43afc74a7ed1cd866d47a04af2330459e82e"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/suporte_eixo_sk12.json",
+      "sha256": "3219d7a0127ba3a6c5ea8cdab59213525489b0bcf09b5f605aa98a70e5da7f7b"
+    },
+    {
+      "path": "models/components/mec/rolamentos_mancais/suporte_eixo_sk8.json",
+      "sha256": "e355f230e2cfbc66cf93949ea8ce4208e597e3f60d09c525ff6e903abf134dcd"
+    },
+    {
+      "path": "models/components/mec/transmissao/acoplador_flexivel_5x8mm.json",
+      "sha256": "52fd10e8d82b6cf7f4f8c5b853875876f173f9cd8b3b1e781768dddd0749af74"
+    },
+    {
+      "path": "models/components/mec/transmissao/acoplador_flexivel_635x10mm.json",
+      "sha256": "191c9fdc5411319eac0674ceef6e6c3df590639a5901b8e0519b9694c6b8dce1"
+    },
+    {
+      "path": "models/components/mec/transmissao/acoplador_flexivel_8x8mm.json",
+      "sha256": "88be6bfef6128dc8fe6ff07a8d4471f78a903487cbbea2279c82e5ba16cc3076"
+    },
+    {
+      "path": "models/components/mec/transmissao/acoplador_rigido_5x8mm.json",
+      "sha256": "5c28a4a2725c76988c955fbdfd3a32304dc547241af5529ec31a2d8f013781b4"
+    },
+    {
+      "path": "models/components/mec/transmissao/castanha_fuso_t8.json",
+      "sha256": "83be8774f9d6863892b1d4d7d5d73b4648e04e3057af76da44a7c3fa22878a0b"
+    },
+    {
+      "path": "models/components/mec/transmissao/castanha_fuso_t8_antifolga.json",
+      "sha256": "38be859a4e9f33465736655195c8e2c4c7fface4c4b78a6bb214c51f421a2180"
+    },
+    {
+      "path": "models/components/mec/transmissao/correia_gt2_aberta_1000mm.json",
+      "sha256": "d68726de3b926474d24c5cc45b1aa84359056155dcea058623771a3f5037072d"
+    },
+    {
+      "path": "models/components/mec/transmissao/correia_gt2_fechada.json",
+      "sha256": "f02aa6d4a3a782b7104e25805a1a412ca4937f443f3988e6745bb94918660ff0"
+    },
+    {
+      "path": "models/components/mec/transmissao/polia_gt2_16d_eixo5.json",
+      "sha256": "5b23d9c7693f11ea9c2a053bfe91768f0ab0623ad6439b0fac00d38dc5c433b3"
+    },
+    {
+      "path": "models/components/mec/transmissao/polia_gt2_20d_eixo5.json",
+      "sha256": "4fa0e586b2c64b6416a1ef843f864742354406f55991f0e1c52a332fa5dfe4a0"
+    },
+    {
+      "path": "models/components/mec/transmissao/polia_gt2_20d_eixo8.json",
+      "sha256": "41a8eac53d5791ccb90fa26a6af6af18c7a7a8f99fb86adfa832da6238fe0968"
+    },
+    {
+      "path": "models/components/mec/transmissao/polia_gt2_60d_eixo8.json",
+      "sha256": "5317d1e8b0c80c0477cde2464a99e87fdb9c305a3a9a0ad8fed20fc04863ddfc"
+    },
+    {
+      "path": "models/components/mec/transmissao/polia_tensora_gt2_20d.json",
+      "sha256": "be9a39a9bceb18ce8eaf17178f278fe556a4fe017d2bfb6e2ab26fa949ae7c51"
+    },
+    {
+      "path": "models/components/mec/transmissao/polia_tensora_lisa_3mm.json",
+      "sha256": "28d9920f02288205f55e681d4c501c75df02690bf00ea8056a02093be9462c5c"
+    },
+    {
+      "path": "models/multiproject/README.md",
+      "sha256": "043b4943fcdf11f5f90eea1c367fee662f7f2329f58b8d07327ed256bbde4a7a"
+    },
+    {
+      "path": "models/multiproject/folha_torno_eixo.md",
+      "sha256": "1832ea7bdc0b272a20fd7624b290772f873e2c5718325cde6c9536ea13fe2f29"
+    },
+    {
+      "path": "models/multiproject/motor_dc.mproj",
+      "sha256": "2028beb69f83e8b0471d8e87af52cc695653e9cc4555d70e7499ff63875e2185"
+    },
+    {
+      "path": "models/multiproject/peca_impressa.mproj",
+      "sha256": "61279664cff8acc3c3a80f9c249a8b737615cd9b5ebd4fbe1fcfd43bc7e89eb9"
+    },
+    {
+      "path": "models/multiproject/placa_eletronica.mproj",
+      "sha256": "4eaa3b82a4f711ba784b7e76664d8e12f996dfe16bbeb43a892703c0bc5e4fe6"
+    },
+    {
+      "path": "multiarm",
+      "sha256": "599c49d437974d32c62667022267a5d845a349ddab04b2a123b7462bbb167857"
+    },
+    {
+      "path": "multiassembly",
+      "sha256": "c06f109e12bc188a3e6c30679daa59f536099da11b03cca6f59936b8dfb9edbe"
+    },
+    {
+      "path": "multicad",
+      "sha256": "d6d0ba23cc088cbb71d904fb6a9e0971d20f6103c59882fa6feb1627f7610368"
+    },
+    {
+      "path": "multicam",
+      "sha256": "8a2a4d89df804875aebb48c1619228077695e5efb244dd67c64beb6dfb0e5478"
+    },
+    {
+      "path": "multicnc",
+      "sha256": "0b5fe61f76d87b19c2f7f8b93678ac49d6b6bd6db48cdc96718c48796951e263"
+    },
+    {
+      "path": "multiphysics",
+      "sha256": "2acd3e441edd5321d8fec0edff9e3b232b5d6cbf85e3ba625fbd50ce32c68528"
+    },
+    {
+      "path": "multiproject",
+      "sha256": "28a403f3e8c61766b1ea9b9a34b99bdbc6275dbeb07442745b7d66bf6cb91e37"
+    },
+    {
+      "path": "multislicer",
+      "sha256": "077abb7adb261f37c2db703849a93312089dd40bbf48be38e0a50bd75f940763"
+    },
+    {
+      "path": "multisuite",
+      "sha256": "363820055204455ec7554a8ad636cea44d6522b401aa2da9af80f9b1b445b8ac"
+    },
+    {
+      "path": "multisuite_test_center",
+      "sha256": "791d57a7e2e8fc9d56b48260475d1024ca7c1e621a89f270e806d28f83afaa91"
+    },
+    {
+      "path": "multisuite_tray",
+      "sha256": "a16547cf5941cf6618ad05ad4fd84c680d85d8f22fa015a6cfc96d88c31c847c"
+    },
+    {
+      "path": "qa-tests.json",
+      "sha256": "9505dd8219a5ec2187695726c8b16222f4fd84884238bc8dab66ac21d4ca5b86"
+    },
+    {
+      "path": "routeart",
+      "sha256": "a32c53e538af69b86483e23582cdb038fdb625cbc92198e21723c65d32f16071"
+    },
+    {
+      "path": "routerpcb",
+      "sha256": "c41988adb6de762c7fa9e9a443462a75f113864822374b912135c6160eae133e"
+    },
+    {
+      "path": "samples/perfis/doctor_bancada.json",
+      "sha256": "f91ab5f5d0446ac40e81912b93be9534acaf2279532461ac45e7b5b8a6457274"
+    },
+    {
+      "path": "samples/visao/01_testar_deteccao.mpas",
+      "sha256": "27a3ec475771027bf5282084c753589f2983828ad42abd4ff0a1d66322202565"
+    },
+    {
+      "path": "samples/visao/02_mover_um_objeto.mpas",
+      "sha256": "2aa09f4b7ad446b5448a22df6a984b8f94711ae756a89575c0ee50dffa7d2a19"
+    },
+    {
+      "path": "samples/visao/03_esvaziar_area.mpas",
+      "sha256": "b20a7a85dc3c229dac2e74d5876670aa2a7533f1c0fc6028e15b777b9b71e209"
+    },
+    {
+      "path": "samples/visao/04_separar_por_tipo.mpas",
+      "sha256": "92a132708014f6a81770aa76e7085fc01ec93a4ba757474b39f4850b2034c5fd"
+    },
+    {
+      "path": "samples/visao/05_tampa_azul_tchau.mpas",
+      "sha256": "035e6cb9bc978d6950e96474e3d2c7f0c3affd06fb02c257f8d418986e881613"
+    },
+    {
+      "path": "tests/laserart/test_calibration_matrix",
+      "sha256": "4a4cee5ec72da0df28b6c1b798c8837e6ca65d79ff32f982afd8c36ca2c8ec03"
+    },
+    {
+      "path": "tests/laserpcb/test_alignment",
+      "sha256": "66cfdf2aa1b9c26d01d2f2a8b426eeb46d6b193c68c14dcde949ff2b37e73cf7"
+    },
+    {
+      "path": "tests/laserpcb/test_board",
+      "sha256": "524e07a841cb315a7a53b02625bb5539783a33c07b99419412873bb2a36d755a"
+    },
+    {
+      "path": "tests/laserpcb/test_drill",
+      "sha256": "082e1439379a00ca737f72c0625ea7e070d4cd45264a3feb0903b7b40a989b7b"
+    },
+    {
+      "path": "tests/laserpcb/test_job",
+      "sha256": "4779ac36fc4f8e120bebdef6ea9a839b165aece43ee587176dc76da75516ee23"
+    },
+    {
+      "path": "tests/laserpcb/test_layout",
+      "sha256": "217412b85eca27fda593fed1d1696d47f2bfbf00990384128c40815313bae87b"
+    },
+    {
+      "path": "tests/laserpcb/test_pipeline",
+      "sha256": "16c0bea699070f101a533b349db0eae278889a8540d355796f845403fedd1ec5"
+    },
+    {
+      "path": "tests/laserpcb/test_raster",
+      "sha256": "88b60e670391a1416a00a29076c1989f7ebc4bad6891350db7983729f77cda90"
+    },
+    {
+      "path": "tests/makepcb/test_outline_dxf",
+      "sha256": "bfb45a5378e4881d84ee20e1aa2e6accf6e4dee28f6b187ae26d31652327c0c7"
+    },
+    {
+      "path": "tests/makerouter/test_makerouter",
+      "sha256": "7e38e78c7865b88fef9f6285b39ed5190624eb41bd1c681839a1f366ebf5f4e2"
+    },
+    {
+      "path": "tests/multiarm/test_multiarm_core",
+      "sha256": "58e439770c552d03b9d58326e0223ff3092778445bcc13d06693069426d09860"
+    },
+    {
+      "path": "tests/multiarm/test_multiarm_ide",
+      "sha256": "bbbb7d5c1beb2183903cb03de58fe1b66b6550237e7814e274c7709abc6a5643"
+    },
+    {
+      "path": "tests/multiarm/test_multiarm_pascal",
+      "sha256": "4de5653a976d25d87a17411638a9047c4a15c21872657bead6cb52e903a173f6"
+    },
+    {
+      "path": "tests/multiarm/test_multiarm_vision",
+      "sha256": "945d2beddc6b656d733266529fe4a1460081d549ad6fec5e4caed1bdf3e6de45"
+    },
+    {
+      "path": "tests/multiarm/test_multiarmc",
+      "sha256": "42019bb743dc88e36b73803e1724121ed8bdf9aeb6292b3dbb8f6a386a043234"
+    },
+    {
+      "path": "tests/multiassembly/test_engineering",
+      "sha256": "0e54de9bebfa52109cd32cd6189bbf2294dacd738655051c6b451695419ee96a"
+    },
+    {
+      "path": "tests/multiassembly/test_mates",
+      "sha256": "b562b0297b02c87dcdb6417e16bfb776aaf7f6c7b7443b019fbd4a323782d251"
+    },
+    {
+      "path": "tests/multiassembly/test_multiassembly",
+      "sha256": "2a46ba01aa09b087fac3db5f08eab0e82e0a22f190579de507926b16c5ba0342"
+    },
+    {
+      "path": "tests/multiassembly/test_suite_complete",
+      "sha256": "0c9ba5b913d03e3b780f58d1d9724d92f49e4378903f41bd183663fa490ee683"
+    },
+    {
+      "path": "tests/multicad/test_agentops",
+      "sha256": "67e004c37be5af07f1d880157934f066091275d757c9a72e946013983de80d9f"
+    },
+    {
+      "path": "tests/multicad/test_avatar",
+      "sha256": "975c6b3fa032cbe8dea4a8e45ef44b0eadbe90e4011c559a31d4529d09c63124"
+    },
+    {
+      "path": "tests/multicad/test_blend_sequence",
+      "sha256": "da3163815f6628c0a368ec764b26ee8c4700a2a5de015dc3e73660d531c97b05"
+    },
+    {
+      "path": "tests/multicad/test_cad_import",
+      "sha256": "45e5850052e23db9ce24adfe97828e7800473ee67fd469e5d7b10a21d52a5690"
+    },
+    {
+      "path": "tests/multicad/test_draft",
+      "sha256": "47bc94c4f1ef4423b9c3e9242a952032b1ba92a4c1f923cf2969a13634667683"
+    },
+    {
+      "path": "tests/multicad/test_drawing",
+      "sha256": "665e17b43cbc0ee4c9455380264f62a494bb5219fa80064b8c7c01da147abd11"
+    },
+    {
+      "path": "tests/multicad/test_hlr",
+      "sha256": "d1fafb0e16bd814a97df01c9f6893e594e0913f75ba18b23ae390e96b67a288b"
+    },
+    {
+      "path": "tests/multicad/test_log",
+      "sha256": "7cc46322a40c6dc8e2e1731db2f26f05f7559f8e76305b5082d3dbd0696e6eed"
+    },
+    {
+      "path": "tests/multicad/test_model_script",
+      "sha256": "05ceb6c75b9eda6a0e42cdfc8a6e6d451d062896c1eb1d40b538f174c3510ec2"
+    },
+    {
+      "path": "tests/multicad/test_model_script_v1",
+      "sha256": "5e3eb96f90a30ce8c9586b0074e28d2145cd8bfbc82d84ef54018ba994827ca8"
+    },
+    {
+      "path": "tests/multicad/test_multicad",
+      "sha256": "fd45be33880e2168227f22e81469db09dd267ffdd5e2a94d5ed6b733e9515a23"
+    },
+    {
+      "path": "tests/multicad/test_rib",
+      "sha256": "c353a86b06654f48d157640586e194d00a982322ac2cdc6f66dffc23e5676086"
+    },
+    {
+      "path": "tests/multicad/test_rig_motion",
+      "sha256": "6f5a7907419e3309dcf4c31bd8d04681497de077c9fd9a2b09f00fd73efed3b3"
+    },
+    {
+      "path": "tests/multicad/test_scale",
+      "sha256": "9811395ae49487a036f29bac64d1eaec477a988f71e06c9d5cbb1ca4fbd9b3c9"
+    },
+    {
+      "path": "tests/multicad/test_sheet",
+      "sha256": "677724657b315c9fd94c6e7ce0d44b4eea49995d012e3deaaeabcfe7e7ad94c4"
+    },
+    {
+      "path": "tests/multicad/test_sketch_pattern",
+      "sha256": "8e52bb7dba37e02625c8b1eec2e38d008abc0f3d1bad4f63e9156d1d75c488c8"
+    },
+    {
+      "path": "tests/multicad/test_sketch_pen",
+      "sha256": "33458bb2235ea6d851680668b4bc344202b17279767f0dde243c4f76d94fdd6f"
+    },
+    {
+      "path": "tests/multicad/test_sketch_script",
+      "sha256": "2eb1274b4bd37cf9cfd2710a6ab8e3c47e53b6b06bea6f6214bfd9e6d5428acd"
+    },
+    {
+      "path": "tests/multicad/test_sketch_text",
+      "sha256": "6fe3a05ef728f248554094606f4ff087556d90e461cbff0005460d68c497be94"
+    },
+    {
+      "path": "tests/multicad/test_sketch_tools",
+      "sha256": "2b672b173c273878d2fc49ab06586e6a14d2e465a48362843e69fae72ec95ceb"
+    },
+    {
+      "path": "tests/multicad/test_sketch_trim",
+      "sha256": "6e54f434bcdfb704c57af2f61c5bf225ab69eead8b5b223776e9dd494fc1ba76"
+    },
+    {
+      "path": "tests/multicad/test_smart_dimension",
+      "sha256": "35daeb95e06a874619b673caceff4719c201fd452d9eb6866324b50c6b0991d1"
+    },
+    {
+      "path": "tests/multicad/test_tol",
+      "sha256": "0ae02915a284955128e6b3ff960674e48169aef329abbace4ef6888b31bc48ca"
+    },
+    {
+      "path": "tests/multicam/test_advanced_mechanical",
+      "sha256": "94df13421782de463e436c38e762005ebf54800e9ff17b50b3e358bf8b680aa5"
+    },
+    {
+      "path": "tests/multicam/test_collision",
+      "sha256": "b6ddfb895f59a917c179a0d3e194a5094630ccf5a7906896c3192f30483c206b"
+    },
+    {
+      "path": "tests/multicam/test_demo_pipeline",
+      "sha256": "06a3639bcf869217df9a4b34590beefb0324bb82c54ebc5a58af24e1a053d4eb"
+    },
+    {
+      "path": "tests/multicam/test_electronics_simulation",
+      "sha256": "fca06fb416e24492fe9c3534535446c5cd5c7ab666115fd34ea28fc9e0f627ca"
+    },
+    {
+      "path": "tests/multicam/test_hsm",
+      "sha256": "43faa34f89aa4fcb46dd6de8fc87719c7df0497960b8510c44686377bfdacd1e"
+    },
+    {
+      "path": "tests/multicam/test_integrated_simulator",
+      "sha256": "1494e71261ab293ab7a320f644f2d2a6996493856c051075f887bfc640a80731"
+    },
+    {
+      "path": "tests/multicam/test_mechanical_cam",
+      "sha256": "92fac8b6f8f55f5e8fc54f00b9555943779b29b71bd997df39c869d94604b510"
+    },
+    {
+      "path": "tests/multicam/test_mechanical_setup",
+      "sha256": "9dd97e854979d38ee9aacf41c56f0506b3b01c03809df542e45b2a29274153a0"
+    },
+    {
+      "path": "tests/multicam/test_part_features",
+      "sha256": "da90747faf460e856682a8d12d78ae9205509ad94a039b30cbc1fabade2de948"
+    },
+    {
+      "path": "tests/multicam/test_pcb_heightmap",
+      "sha256": "236951bd5371ebc297e486632ab029a5be1275fef8d7a243f3e6ccd8890a5147"
+    },
+    {
+      "path": "tests/multicam/test_pcb_outside_heightmap",
+      "sha256": "f331583ae6b508ac3768b6cf8088193d70cdee3a5f1b2c43c9df94a8fb9dec94"
+    },
+    {
+      "path": "tests/multicam/test_pcb_segmented_heightmap",
+      "sha256": "ba2909cb7eb7fe576b765fe65bb3e0567fddc220b657ac5da09916e5e472cd46"
+    },
+    {
+      "path": "tests/multicam/test_profile",
+      "sha256": "b1f2e952ef44e7070b11ed92778bb9560333edc7ae0bf8a5c3263ad6ffc0965e"
+    },
+    {
+      "path": "tests/multicam/test_real_physics",
+      "sha256": "ab6787f80f32f2f74f4fc2dfdbe92bc44e7a15e808036d853f29e1b0cc100b78"
+    },
+    {
+      "path": "tests/multicam/test_simulation",
+      "sha256": "f1ea86723c1b231463fd40716bb2b0f8db860c154d7e43e98b7d028bd5622f28"
+    },
+    {
+      "path": "tests/multicam/test_simulation_session",
+      "sha256": "695f36c0d9257671d78adb556c22873cd3e042c6793d7e300fade6de764a6bd7"
+    },
+    {
+      "path": "tests/multicnc/debug_parser",
+      "sha256": "cf0e3d7477ce61c294e6d9eb69c8d3bca9d7d5ca7bbcb2f03f600f5a0de2b2c9"
+    },
+    {
+      "path": "tests/multicnc/test_bed_calibration",
+      "sha256": "deadccd370ee2ebe23446687f0fdc74a30e52ec24341655e9fd984ee8698d822"
+    },
+    {
+      "path": "tests/multicnc/test_connection_startup",
+      "sha256": "87acf0214062ec0b84e6bc6e4d1681ba9f9702bc50866c96371269107c5619ac"
+    },
+    {
+      "path": "tests/multicnc/test_controller",
+      "sha256": "2987753804233969075534c05b48539325c856d9c1fc62ab76bd717984c0d5bf"
+    },
+    {
+      "path": "tests/multicnc/test_equipment",
+      "sha256": "06e780c19c7d8cab51daa80491b35d2f55d6ab8485b0e922e8bf17f1cbb86cea"
+    },
+    {
+      "path": "tests/multicnc/test_gcode_compat",
+      "sha256": "e487abf8b564310dbdfdc2428dd89b2315639a4f55800a386c38aadcf86546f1"
+    },
+    {
+      "path": "tests/multicnc/test_gcode_trace",
+      "sha256": "920507d77c675d97ab7facab53257b507e403b083d5ea590fb8acea532ebc165"
+    },
+    {
+      "path": "tests/multicnc/test_grbl_legacy",
+      "sha256": "28a88f96546fe7a240fbf92da9f2afdb79b80da1a56479e483e0c6c2f8f94f23"
+    },
+    {
+      "path": "tests/multicnc/test_grbl_regressions",
+      "sha256": "6f482b22b64ba9bd16171a4a54832d6dde0a8e346e97d2ef8c0ee0ddccb68cea"
+    },
+    {
+      "path": "tests/multicnc/test_joystick",
+      "sha256": "2c716ad54f4ea2f25135cfe1b1b0924eef0540d2230beab652f36fe3fcb8deb8"
+    },
+    {
+      "path": "tests/multicnc/test_large_program",
+      "sha256": "7a42bd99cff28c80e126503cec17b655a9e91c3a3a122fdac4a3e441f78b9086"
+    },
+    {
+      "path": "tests/multicnc/test_laser_feed",
+      "sha256": "571ccc1f99f6e910003fa2f94a261a718d4dbd8cdcff63b9ff190027d407afe8"
+    },
+    {
+      "path": "tests/multicnc/test_laser_profiles",
+      "sha256": "277d6131786fae8a78f3aa0775212c0c88f6031ed76c6160ed80931f65bb83e3"
+    },
+    {
+      "path": "tests/multicnc/test_locale_invariant",
+      "sha256": "b4141ef12a7a66e8afb201120e0b13a9c5d7461642f3e92f173b7da558f481d1"
+    },
+    {
+      "path": "tests/multicnc/test_multislicer_print",
+      "sha256": "920e3e30ba72a8e8fa880bfbb5f04850673a3823465136146c789bb12d1aa1bc"
+    },
+    {
+      "path": "tests/multicnc/test_outline",
+      "sha256": "da9a893385da7e60c9933b56e2471463609fdf9d1ca50613e145e1ec2077a692"
+    },
+    {
+      "path": "tests/multicnc/test_printer_temperatures",
+      "sha256": "ff9497b4e3a28a51a249af026f08646563706a0c9bdac06216546d16031d172d"
+    },
+    {
+      "path": "tests/multicnc/test_program_stop",
+      "sha256": "96d0b2a23b2bd0b4d70ae69ebd26af3e424e95f18740ad464ac478cc56dd5a21"
+    },
+    {
+      "path": "tests/multicnc/test_resin_export",
+      "sha256": "496f074166083d0f07a7170628561dc84db3fc794e44ebe18721999e2fd4f18e"
+    },
+    {
+      "path": "tests/multicnc/test_resin_job",
+      "sha256": "01a188bd4cb48a5c308974c01b990498989732a49de3e2eda4e55f831f19c26d"
+    },
+    {
+      "path": "tests/multicnc/test_resin_net",
+      "sha256": "3e436c7fdd5f04ed5105b43b8c7edcce12e680f139cd72f4da2761d258374ec4"
+    },
+    {
+      "path": "tests/multicnc/test_router_profiles",
+      "sha256": "4eb8748c989e2adf5e3e80ce53f3490d3dd832d1a44e8dbee775f54720102080"
+    },
+    {
+      "path": "tests/multicnc/test_router_spindle",
+      "sha256": "6a5e1c46e7621e5f34176433a7b84c7bfc502422964cdb8bcd207a2b51debf86"
+    },
+    {
+      "path": "tests/multicnc/test_serial_transport",
+      "sha256": "719725a5d77239f8737e53e0867a6dc3c32ca235421ef25dd3cc56b54a3287c6"
+    },
+    {
+      "path": "tests/multicnc/test_session",
+      "sha256": "d3e1672e18663484752d31e6842b15349c8c07aaf97d80f88806b6704d0c297c"
+    },
+    {
+      "path": "tests/multicnc/test_shared_geometry",
+      "sha256": "39ae00cbd9c9c674b79255d7dfb36bce1d4dd890063e4b8bedee2aad06b1afcd"
+    },
+    {
+      "path": "tests/multicnc/test_shared_heightmap",
+      "sha256": "54da9ad6f2ffcabc903595b2f1b086b6be854a96f751b01e32d5c9766b70af16"
+    },
+    {
+      "path": "tests/multicnc/test_shared_zcompensation",
+      "sha256": "3d369745b0c92d814ec610eee855cc1a542af87f561800539e61cc85ce09acc4"
+    },
+    {
+      "path": "tests/multicnc/test_simu_temperature_control",
+      "sha256": "037fc966cf32cd98d6a907e97239e07072d2170fb7e6d182960a3f02d6e5f343"
+    },
+    {
+      "path": "tests/multicnc/test_simucnc_halot",
+      "sha256": "c4944b8555eae0dcec6d1c7173ff12ba6305c7705051aa38cbda675238d42569"
+    },
+    {
+      "path": "tests/multicnc/test_simucnc_protocol",
+      "sha256": "c2f9d0390213894633da4d59bd0de0041ae4a71554992f7dda2ed3a0ed46b946"
+    },
+    {
+      "path": "tests/multicnc/test_simulator",
+      "sha256": "b00f6e45103c077f8d2b84261a1ba48cbfc16882391e297512a708a52cff0613"
+    },
+    {
+      "path": "tests/multicnc/test_streaming",
+      "sha256": "5eb336701661d277fe03a7a3aab3124946b96818d3b741be6f06b7b027726879"
+    },
+    {
+      "path": "tests/multicnc/test_zero_assist",
+      "sha256": "285d7a58bf1bbe59422ef30edf2cb5a8155f2af9d85dc9df2bb5816bb68ef1e6"
+    },
+    {
+      "path": "tests/multiphysics/test_actuator_scheduler",
+      "sha256": "5baf98f1411b12f783fdb3e243d65477ca69cccfa744618a6b6540b85929172c"
+    },
+    {
+      "path": "tests/multiphysics/test_aimotionaxis",
+      "sha256": "5828ff35532245f6a7574d76c2163ceb5be919c4a2aa19430ee1aeb1d6745350"
+    },
+    {
+      "path": "tests/multiphysics/test_assembly_contact",
+      "sha256": "3f028988fa388826d6dcd5241e8942907bb47270bba30e4a0171268f32403257"
+    },
+    {
+      "path": "tests/multiphysics/test_avr",
+      "sha256": "ac9befc9ad919d50b256eab63ee9381de5186fc78b1cfad4d131ee5a07926785"
+    },
+    {
+      "path": "tests/multiphysics/test_board",
+      "sha256": "20f011f7adcbd1680b42d9b64240746f5304dd1db5ff824b8007c4a896945b79"
+    },
+    {
+      "path": "tests/multiphysics/test_board_faults",
+      "sha256": "15f5da6e68c9f7e9ab8264af5a846e720a3a10e87f7c7e40dea52a9ef1843387"
+    },
+    {
+      "path": "tests/multiphysics/test_buoyancy",
+      "sha256": "9145ed83f26dc1b4307f39c659da69b77ee98d5ffe744646b9337b1f7eafe940"
+    },
+    {
+      "path": "tests/multiphysics/test_ccx",
+      "sha256": "822c1fa3c0bcffb65f64048a76943901d563355f6a45169643bb6c00e892de40"
+    },
+    {
+      "path": "tests/multiphysics/test_cfd",
+      "sha256": "e0cb2faca8711f57826f0663f3d1219b07b952b515c2634c16347b5f553fd017"
+    },
+    {
+      "path": "tests/multiphysics/test_circuit_netlist",
+      "sha256": "f293345abf7575f0c6e37ff01bae00fc6b1fa25d0770bf4f7e965646edc587f4"
+    },
+    {
+      "path": "tests/multiphysics/test_cnc_cycle",
+      "sha256": "155f5a1605ceb61d1ce324f33b7a13093e89f0ed97e88c1a2d3e91d1277b2270"
+    },
+    {
+      "path": "tests/multiphysics/test_common_electronics",
+      "sha256": "74831ce301565bd78a3fde8b6ff9932840bc70dd514872b055d86f1111bc1c86"
+    },
+    {
+      "path": "tests/multiphysics/test_degradation_faults",
+      "sha256": "f68385511a0bc8e8d746eadf9bc823cf3a9ecdc253ed24a0dde6d11668610d34"
+    },
+    {
+      "path": "tests/multiphysics/test_digital_power",
+      "sha256": "6e312e4516e47984b988bf5c0790bc7b9be1688ecf0d117b4192fdc8589f7346"
+    },
+    {
+      "path": "tests/multiphysics/test_document_workflow",
+      "sha256": "74e39ff27773271bb382bd586af49cbad7503b2a97ec50344fc3713dfbeba1b0"
+    },
+    {
+      "path": "tests/multiphysics/test_electromagnetics",
+      "sha256": "3a79bbac8ad62f35ee33e23b774144f916b928536d3684514196cab2d956f98d"
+    },
+    {
+      "path": "tests/multiphysics/test_energy_chemistry",
+      "sha256": "f13ea3ff6b085fe8a777eb768cbfc075f912473dfb2f4dd276b856f49f238608"
+    },
+    {
+      "path": "tests/multiphysics/test_environment",
+      "sha256": "803bed25620161466e9794f6367bd83e1efcf0cea6c26e72a364ee549305e78b"
+    },
+    {
+      "path": "tests/multiphysics/test_extended_models",
+      "sha256": "3c211c0f337df51dd719e25e86ee23342304c94ff939c85f04472f63563d2fdb"
+    },
+    {
+      "path": "tests/multiphysics/test_fem_benchmarks",
+      "sha256": "df9fdae91b09070034d8e134a342e6c12a8dea918520447ddaf0c710a968e1d0"
+    },
+    {
+      "path": "tests/multiphysics/test_geometry_mesh",
+      "sha256": "e3efc1c7c1a8762a0a5c968599d1a7e94196983a5ed580a195bee80a55e309b3"
+    },
+    {
+      "path": "tests/multiphysics/test_graph_runtime",
+      "sha256": "7cc62960dbfe7706a8b57304a78f11973d1c62c98de5ceeed166c665c60b91e5"
+    },
+    {
+      "path": "tests/multiphysics/test_hydro",
+      "sha256": "4266a08c1f1b03824e71b396a216e3c3f300327a257b21ed2c82a16044c9294c"
+    },
+    {
+      "path": "tests/multiphysics/test_integration_suite",
+      "sha256": "b2a8fe6f79151ccb339ed370fd13baa06e61e6803bfdcc752f278b52f1b8c532"
+    },
+    {
+      "path": "tests/multiphysics/test_machine_faults",
+      "sha256": "b73cad1ff3ba0b66f1cdcce099daaa0d8c1e097ded5211046c127d5f49c59048"
+    },
+    {
+      "path": "tests/multiphysics/test_machine_xyz",
+      "sha256": "55bcda1a2e9d6a02cee3c8833add43b8cf59ff8274fc0179bddc27ca90820489"
+    },
+    {
+      "path": "tests/multiphysics/test_materials",
+      "sha256": "22de5efdf829192d45d26776fc04ae9041e21460255f97cc6182cbe1594761a3"
+    },
+    {
+      "path": "tests/multiphysics/test_mcu",
+      "sha256": "8db863863d2420a43ff21fe0e2a8d7dc6a0188d321b5b3eaa5648b3a4b618334"
+    },
+    {
+      "path": "tests/multiphysics/test_mcu_graph",
+      "sha256": "2d64c1a9de9b4aa13401588add19a765a349afdc31d4d978d251f53094d39f7e"
+    },
+    {
+      "path": "tests/multiphysics/test_mcu_stepper",
+      "sha256": "be7c8b04d4450a60c688d6c2e45ffbbcdeb9a5126bb0f2535c7c3120d3b95e42"
+    },
+    {
+      "path": "tests/multiphysics/test_mechanics",
+      "sha256": "867aca3bcad9000f0a7fb8318359f3fed0e41d3dbb43c6284a276f177d088d14"
+    },
+    {
+      "path": "tests/multiphysics/test_mna",
+      "sha256": "8768013d6e311480ef3f77e4c46d4422e69f45ba4644cbfab9e2e009a69a20ad"
+    },
+    {
+      "path": "tests/multiphysics/test_newton_ode",
+      "sha256": "6b0f519ea1e25957df218342dd0f3c924edf68d9362d501610eeee602920da83"
+    },
+    {
+      "path": "tests/multiphysics/test_physical_devices",
+      "sha256": "7de6de1e2cadefc9a7f0fc554db62b247a2593b042325157a89ea50e50638a3e"
+    },
+    {
+      "path": "tests/multiphysics/test_project_analysis",
+      "sha256": "c3620b2759d03913dd96b3f09ed7405c29bb212eb5f969cb2215601b8d685697"
+    },
+    {
+      "path": "tests/multiphysics/test_rigidbody",
+      "sha256": "08df1e4a585ac01bae6cc682868a2688a702b77a80e3c9b46d95c0a7a993b129"
+    },
+    {
+      "path": "tests/multiphysics/test_runtime",
+      "sha256": "ff3b7c2922576c24c03037e441a476aa3cd0df7a72e9f976b37ffd3263581437"
+    },
+    {
+      "path": "tests/multiphysics/test_samples",
+      "sha256": "2fbdc42f2fdeba663587396e886c0171b0d1e2492dcc9a353f70c736cd5e5de5"
+    },
+    {
+      "path": "tests/multiphysics/test_scheduler",
+      "sha256": "2e586ac0de11f03b17118ccb55ad47d7e0d5cb91470fdea4501b63e20e89bd48"
+    },
+    {
+      "path": "tests/multiphysics/test_studies",
+      "sha256": "9926b5c269b40b246d2334f3325d53f648cb096db785cacb0b29770f73ae7b2c"
+    },
+    {
+      "path": "tests/multiphysics/test_system_models",
+      "sha256": "8f08aeaac684ac62a2db332729f3a5470552cec30cc439b1702395b2d959f992"
+    },
+    {
+      "path": "tests/multiphysics/test_transient_nonlinear",
+      "sha256": "75ad0263360379860261aec815cf3c9317b7e1685afb6d06f72b1b36c23a839c"
+    },
+    {
+      "path": "tests/multiphysics/test_unified_merge",
+      "sha256": "2be2786ee041837ef2680c5470c1a40a4c882c48f342e3680a3caf6350cf6ca3"
+    },
+    {
+      "path": "tests/multiphysics/test_virtual_axis_inputs",
+      "sha256": "25c5c99c7664896921b904a522d227286a973092aeeadb19bc445b40e18ca962"
+    },
+    {
+      "path": "tests/multiproject/fake_agent",
+      "sha256": "0f3ac3f56e0f2c141f68ee98f19703e24e62d5ab7f5ba36528e8f37638ab2567"
+    },
+    {
+      "path": "tests/multiproject/test_agent_cycle",
+      "sha256": "570935a89a1f037d4e3417856e4ac8d0a5d579a42293ac4a58dae034c06365da"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_agentmsg",
+      "sha256": "9931cba9bd9a758d7687fbb3c92d9a0e01985c7d46c66ed3e74a88c2d9fbb181"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_agents",
+      "sha256": "df0a7e012571ac461dc225f41bc3f84e644fc55421474ea91faa274d9155db42"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_ai",
+      "sha256": "590218904f3be29c457f505b303057e3613958bb7a8b20de5f52a79800657ad8"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_approval",
+      "sha256": "3009a4edb08e4465cc6ba829dace5467a2cb43e491986e09479d18faea12a9c4"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_approvalserver",
+      "sha256": "23a6c36a5357b5cb1b39dc3272ff8dfcd956260aec0590a337247a8519d9a1da"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_conflicts",
+      "sha256": "feb9cd7a1a54de5dde8eb625f68c1cfd5ce13d0d3cb74d75429c999066a4380d"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_core",
+      "sha256": "4339e8dc301cd683b7de4196c295a4e14f21aa2e70a49cceb6f96f954d4c5b5c"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_costs",
+      "sha256": "c6f402b87fa1a2d495b5c470c47f76bb335fbf66bb0ad71db9acd13bc2274bfa"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_example",
+      "sha256": "52293ffc45d62c5fa0730168ca2fe562a5f5d318e8af65e5e050861667edf457"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_graph",
+      "sha256": "03df09f8987a8712259029f8a9553015f6f847a5c789602319066703510ea95f"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_links",
+      "sha256": "640392c045f7797dea07c3dcffe42dabe5b1129b27314027963896ac9b9425b0"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_log",
+      "sha256": "bb59c87d46799adfeb4fb8e2dcf8860b4c920550ff9cea343ecc8538c1f0524d"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_projectdoc",
+      "sha256": "c92c2bbcb93b2aad9d8a38fba6e839342a9889a86b9dc2334194f7db97597597"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_repact",
+      "sha256": "804219a72d0d1501e3a945dc30ed0d81b0096bbec2e1ab325be0166351d083c8"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_resources",
+      "sha256": "3e7f0c4fd2b52178acc92b4bb4ac9b4b82f9669a7e52f0af33e4e7f8218b4e57"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_rules",
+      "sha256": "b3164124f3a4d4f04aaa3aa154fb8b50f49df5791fa0565fdd6999d5d037081b"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_schedule",
+      "sha256": "33cfaf591c7f6c1f23213cf1c8f46f5876327e2076691b12651ec6450780750c"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_sheet",
+      "sha256": "12a62906730c2de71daa721ff03acb371a32bfa72c3057b169fbaf5d6e3229e1"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_sheet_ai",
+      "sha256": "4a7151310b03296a150d3cd2d5da8bc8dae8e03aea24a3dbe24d4f61d7a1afc2"
+    },
+    {
+      "path": "tests/multiproject/test_multiproject_states",
+      "sha256": "e77fa3886836924b71a8c03bd9f347d47a0f5307b09051ce63ed4c1d87c99c27"
+    },
+    {
+      "path": "tests/multislicer/test_commercial_materials",
+      "sha256": "ab126761717ce37b263529d7facd6cd1695eedf6da0758dc8545452ea574775a"
+    },
+    {
+      "path": "tests/multislicer/test_fdm_catalog",
+      "sha256": "300b569e14aaad102c4a83c45566c53180a67b0527afa40dbf210d90586ee0d4"
+    },
+    {
+      "path": "tests/multislicer/test_file_readers",
+      "sha256": "5e84392a0ceed70dc4f3369fc7ebaf307852ae4e5c7c4fe017201bacbec10416"
+    },
+    {
+      "path": "tests/multislicer/test_machines",
+      "sha256": "b3fd47b98570cc49709fc084d69972896c117a47fc43eb4d4069539834fdefb4"
+    },
+    {
+      "path": "tests/multislicer/test_meshcheck",
+      "sha256": "96c446b9f4f5e8ed2420b37edb2748180aeb94916ca5102b03cca31381483285"
+    },
+    {
+      "path": "tests/multislicer/test_modern_slicer",
+      "sha256": "0b860c2e47c76f681fddf67e0847f094d4a3e5413eb869ec1294a5b344b3026b"
+    },
+    {
+      "path": "tests/multislicer/test_print_safety",
+      "sha256": "d67b245f20716bd77f3d36ec0958f28760a72952a0a8cd6d1cbf72a5a5650447"
+    },
+    {
+      "path": "tests/multislicer/test_resin",
+      "sha256": "200fcab09294d968f42534984c71b2b2507e179677bb89fcf17e0b54b580c809"
+    },
+    {
+      "path": "tests/multislicer/test_scene",
+      "sha256": "691a323b54d018d0ae954c48c026e5fa4a464dba450a8d8fc49d5f436eb4098a"
+    },
+    {
+      "path": "tests/multislicer/test_support",
+      "sha256": "988a9d4434f61c5a6aafb7c83e65bfded0fd2dc857350c2b01eb460c713f7e05"
+    },
+    {
+      "path": "tests/multisuite/test_context",
+      "sha256": "8d9cbca57c26cebe2f09dd39305e72074d83563ac8d37cd6e2e8cb88202e6b8e"
+    },
+    {
+      "path": "tests/multisuite/test_launcher_delivery",
+      "sha256": "5405fc58b3f6612ed4010d38ce013e27d2aba6cb1a38c5117dab988abd47bd02"
+    },
+    {
+      "path": "tests/multisuite/test_launcher_paths",
+      "sha256": "bf1c34a3284c73841f47081097416b3c795d9763dac417c37c8206d5361ad87f"
+    },
+    {
+      "path": "tests/multisuite/test_registry",
+      "sha256": "073ae8220cd6936aa06340744e6a1ed5c084fc9e9d8ac41f3d099cbf71582cc0"
+    },
+    {
+      "path": "tests/multisuite/test_runner",
+      "sha256": "6894a5e7afc9dd238b46f0d03f1a901e3930024a16739662d71d69f342e75b7e"
+    },
+    {
+      "path": "tests/multisuite/test_workspace",
+      "sha256": "5b0885f6d7bc622d46fc35e7a150a9c357a2ab9d9b4c421c07459e891fdced63"
+    },
+    {
+      "path": "tests/multisuite/test_workspace_validation",
+      "sha256": "cd14bdc9006c1f986b50202540a2f9ea5fa091ee3cbd485b566868fd9629c0af"
+    },
+    {
+      "path": "tests/routerart/test_routeart_core",
+      "sha256": "af73fca0c626be91df02d484f394e8901fb76d5ab4506f199b6091f3d3c95872"
+    },
+    {
+      "path": "tests/routerart/test_routeart_relief",
+      "sha256": "f695849ed41d7d92ae37febc0638471201a9ee5fd86b982911c78c3804551b22"
+    },
+    {
+      "path": "tests/routerpcb/test_routerpcb",
+      "sha256": "082ccb6315471b3bd8f84fd72e61644de44bd89db50e747d189b57a6172668cd"
+    }
+  ]
+}
