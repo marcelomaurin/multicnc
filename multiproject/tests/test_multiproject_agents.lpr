@@ -9,7 +9,7 @@ program test_multiproject_agents;
 uses
   {$IFDEF UNIX}cwstring,{$ENDIF}
   Classes, SysUtils, fpjson, aisurvey, aidecisionlog, aitasksheet, multisuite_agentmsg, multiproject_lang, multiproject_types, multiproject_document,
-  multiproject_json, multiproject_sheet, multiproject_artifacts, multiproject_records, multiproject_agents, multiproject_fake_agent, multiproject_agent_sample;
+  multiproject_json, multiproject_sheet, multiproject_artifacts, multiproject_records, multiproject_execute, multiproject_agents, multiproject_fake_agent, multiproject_agent_sample;
 
 type
   TBench = class
@@ -87,6 +87,60 @@ procedure TBench.Run(N: Integer);
 var I: Integer;
 begin
   for I := 1 to N do begin if A <> nil then A.Tick; Desk.Poll; end;
+end;
+
+{ a IA fez e o programa terminou: a tarefa fecha; com algo errado, nao }
+procedure TestAuto;
+var B: TBench; J: TPJAgentJob; T: TPJTask; E: string; Ok: Boolean; Q: TPJAgentDesk; P: TPJProject; K: Integer;
+
+  { um trabalho novo ate o fim, e a tentativa de fechar }
+  function Try_(const AName, AWrong, ASkip, ADif: string): Boolean;
+  begin
+    B := TBench.Create(AName); T := B.P.FindTask('T-0001');
+    B.Desk.Start(T, B.Part, E); B.A.Wrong := AWrong; B.A.Skip := ASkip; B.A.Difference := ADif;
+    B.Run(4); J := B.Job; Check(not B.Desk.CloseAlone(J, E) and (J.State = jsWorking), AName + ': trabalhando, nao fecha');
+    B.Run(4); Check(J.State = jsDone, AName + ': terminou'); Result := B.Desk.CloseAlone(J, E);
+    if not Result then Check((J.State = jsDone) and (B.P.FindTask('T-0001').State = tsInProgress) and not B.Desk.Watching, AName + ': fica aberta');
+  end;
+
+begin
+  Ok := Try_('fecha fora', 'Largura', '', ''); Check(not Ok, 'medida errada nao fecha'); B.Free;
+  Ok := Try_('fecha falta', '', 'Espessura', ''); Check(not Ok, 'medida que faltou tambem nao'); B.Free;
+  Ok := Try_('fecha ressalva', '', '', 'Canto sem raio'); Check(not Ok, 'nem com diferenca declarada'); B.Free;
+  B := TBench.Create('fecha arquivo');
+  try
+    B.Desk.Start(B.P.FindTask('T-0001'), B.Part, E); B.A.BadHash := True; B.Run(8);
+    Check((B.Job.State = jsDone) and not B.Desk.CloseAlone(B.Job, E), 'arquivo que nao confere nao fecha');
+  finally B.Free; end;
+  Ok := Try_('fecha certo', '', '', '');
+  try
+    Check(Ok and (J.State = jsAccepted) and J.Auto, 'tudo certo: fecha ' + E); T := B.P.FindTask('T-0001');
+    Check((T.State = tsDone) and (T.FuncSpec[0].State = csPassed) and (Pos('fechamento automático', T.FuncSpec[0].Evidence) > 0), 'concluida, com o registro: ' + T.FuncSpec[0].Evidence);
+    Check((T.FuncSpec[1].State = csWaived) and (Pos('Não conferido na peça pronta', T.FuncSpec[1].Evidence) = 1), 'o que ninguem viu nao vira conferido: ' + T.FuncSpec[1].Evidence);
+    Check(PJUncheckedText(B.P) = '• T-0001: ' + T.FuncSpec[1].Text, 'e volta ao finalizar: ' + PJUncheckedText(B.P));
+    SaveProjectFile(B.P, B.Base + 'suporte.mproj'); P := TPJProject.Create; Q := TPJAgentDesk.Create(P);
+    try LoadProjectFile(P, B.Base + 'suporte.mproj'); Q.Open(B.Base + 'suporte.mproj'); Check((Q[0].State = jsAccepted) and Q[0].Auto and not Q.Watching, 'reaberto continua fechada, com o registro'); finally Q.Free; P.Free; end;
+    Check(B.P.Undo and (B.P.FindTask('T-0001').State = tsInProgress) and (B.P.FindTask('T-0001').FuncSpec[1].State = csPending), 'um passo de desfazer'); B.Desk.Poll; J := B.Job;
+    Check((J.State = jsDone) and not B.Desk.CloseAlone(J, E), 'desfeita pela pessoa, nao fecha de novo sozinha');
+    SaveProjectFile(B.P, B.Base + 'suporte.mproj'); P := TPJProject.Create; Q := TPJAgentDesk.Create(P);
+    try LoadProjectFile(P, B.Base + 'suporte.mproj'); Q.Open(B.Base + 'suporte.mproj'); Check((Q[0].State = jsDone) and not Q.CloseAlone(Q[0], E), 'nem depois de reabrir'); finally Q.Free; P.Free; end;
+    Check(B.Desk.Again(J, 'mais arredondada', E), 'ajuste: ' + E); B.Run(8);
+    Ok := B.Desk.CloseAlone(B.Job, E); Check(Ok and (B.P.FindTask('T-0001').State = tsDone), 'o ajuste terminado fecha: ' + E);
+    Check(B.Desk.Again(B.Job, 'com raio', E) and (B.P.FindTask('T-0001').State = tsInProgress), 'fechada ainda aceita ajuste, e volta a andar: ' + E); Check((B.P.FindTask('T-0001').FuncSpec[0].State = csPending) and (B.P.FindTask('T-0001').FuncSpec[1].State = csPending) and (PJUncheckedText(B.P) = ''), 'peca nova: os criterios voltam a pendentes'); B.Run(8);
+    Check(B.Desk.CloseAlone(B.Job, E), 'e fecha outra vez: ' + E);
+  finally B.Free; end;
+  { terminou com o MultiProject fechado }
+  B := TBench.Create('fecha relido');
+  try
+    B.Desk.Start(B.P.FindTask('T-0001'), B.Part, E); for K := 1 to 9 do B.A.Tick; B.Desk.Open(B.Base + 'suporte.mproj');
+    Check((B.Job.State = jsDone) and B.Desk.Watching and B.Desk.CloseAlone(B.Job, E) and not B.Desk.Watching, 'terminou com o MultiProject fechado: fecha ao abrir ' + E);
+  finally B.Free; end;
+  { no Tradicional, sem medida pedida: nada errado, nada faltando }
+  B := TBench.Create('fecha tradicional');
+  try
+    B.P.Mode := pmManual; T := B.P.FindTask('T-0001'); T.Sheet.Free; T.Sheet := TAITaskSheet.Create; T.TechItems := nil;
+    B.Desk.Redo(T, B.Part, E); B.Run(8); Ok := B.Desk.CloseAlone(B.Job, E); Check(Ok and (B.P.FindTask('T-0001').State = tsDone), 'fecha no Tradicional: ' + E);
+  finally B.Free; end;
 end;
 
 procedure TestRecords;
@@ -445,7 +499,7 @@ begin
 end;
 
 begin
-  TestStory; TestRedo; TestRecords; TestMeasures; TestGood; TestAlone; TestAsk; TestConflict; TestReopenNote; TestFall; TestStop; TestBad; TestOldRevision;
+  TestStory; TestRedo; TestAuto; TestRecords; TestMeasures; TestGood; TestAlone; TestAsk; TestConflict; TestReopenNote; TestFall; TestStop; TestBad; TestOldRevision;
   Writeln('verificacoes=', Passed + Failed, ' falhas=', Failed);
   if Failed = 0 then Writeln('PASS test_multiproject_agents') else Halt(1);
 end.

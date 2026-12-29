@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils, Math, ExtCtrls, Graphics, Forms, Controls, StdCtrls, Dialogs, aichatview, multisuite_agentmsg, multisuite_controls,
-  multiproject_types, multiproject_document, multiproject_lang, multiproject_sheet, multiproject_kinds, multiproject_execute, multiproject_agents, multiproject_sheetpanel, multiproject_pics;
+  multiproject_types, multiproject_document, multiproject_lang, multiproject_sheet, multiproject_kinds, multiproject_execute, multiproject_states, multiproject_agents, multiproject_sheetpanel, multiproject_pics;
 
 type
   { o executavel que faz esta tarefa; '' = nao instalado }
@@ -29,6 +29,7 @@ type
     FOpenLogs: TStringList;              // registro inteiro, e nao so o fim
     FSkipped: TStringList;               // a pessoa disse que faz ela mesma
     FPics: TStringList;                  // imagens dos cartoes; a vista aponta para elas
+    FLastClosed: string;                 // a ultima que fechou sozinha: ela ainda aparece inteira
     FExe: string;
     FExeAge: LongInt;
     FExeKnows, FReadOnly: Boolean;
@@ -42,6 +43,9 @@ type
     procedure Say(const S: string);
     procedure Changed;
     procedure SayStates;
+    function NextPart(out AArtifact: string): TPJTask;
+    procedure CloseAlone;
+    function LastClosed: TPJAgentJob;
   public
     Desk: TPJAgentDesk;
     OnProgram: TPJAgentProgram;
@@ -115,7 +119,7 @@ end;
 
 procedure TPJAgentCards.ProjectOpened;
 begin
-  FStopping := ''; FAdjusting := ''; FStates.Clear; FSkipped.Clear; FOpenLogs.Clear; FPics.Clear;
+  FStopping := ''; FAdjusting := ''; FStates.Clear; FLastClosed := ''; FSkipped.Clear; FOpenLogs.Clear; FPics.Clear;
   if Assigned(OnProjectFile) then Desk.Open(OnProjectFile()) else Desk.Open('');
   FTimer.Enabled := Desk.Watching;
 end;
@@ -157,6 +161,59 @@ begin
   end;
 end;
 
+function TPJAgentCards.LastClosed: TPJAgentJob;
+begin
+  Result := Desk.Find(FLastClosed);
+  if (Result <> nil) and ((Result.State <> jsAccepted) or not Result.Auto) then Result := nil;
+end;
+
+{ a proxima peca da lista, so no assistido: as fichas liberadas ja sao o pedido da
+  pessoa. nil = nenhuma, ou ha um programa ocupado. Nunca por cima de um arquivo que ja existe }
+function TPJAgentCards.NextPart(out AArtifact: string): TPJTask;
+var I: Integer; Id, Exe: string; T: TPJTask;
+begin
+  Result := nil; AArtifact := '';
+  if (FDoc.Mode <> pmAssisted) or not Assigned(OnArtifact) or not Assigned(OnProgram) then Exit;
+  for I := 0 to Desk.Count - 1 do if Desk[I].State in [jsOpening, jsWorking, jsAsking, jsAnswered] then Exit;
+  for Id in PJSheetOrder(FDoc) do
+  begin
+    T := FDoc.FindTask(Id);
+    if (T.Kind <> tkPart) or (T.State <> tsPlanned) or (Desk.Find(Id) <> nil) or (FSkipped.IndexOf(Id) >= 0) or not PJNeedsFile(T) or (Desk.CannotStart(T) <> '') then Continue;
+    Exe := OnProgram(T);
+    if (Exe = '') or not Knows(Exe) then Continue;
+    AArtifact := OnArtifact(T);
+    if (AArtifact = '') or FileExists(AArtifact) then Continue;
+    Exit(T);
+  end;
+end;
+
+{ a IA fez e o programa terminou: a tarefa fecha, e a proxima comeca }
+procedure TPJAgentCards.CloseAlone;
+var I: Integer; J: TPJAgentJob; T: TPJTask; F, Err, S, Why: string; Now_, Ok: Boolean;
+begin
+  if FReadOnly then Exit;
+  S := ''; Now_ := False;
+  for I := 0 to Desk.Count - 1 do
+  begin
+    J := Desk[I]; Ok := Desk.CloseAlone(J, Err);
+    if not Ok and (Err = '') then Continue;
+    FLastClosed := J.TaskId; T := FDoc.FindTask(J.TaskId);
+    if not Ok then S := PJTMsg(Err)
+    else if T.State = tsDone then S := Format(PJT('%s pronta: a tarefa fechou sozinha.'), [Label_(J.TaskId)])
+    else begin CanSetState(FDoc, J.TaskId, tsDone, Why); S := Format(PJT('%s pronta, mas a tarefa ainda não fecha: %s'), [Label_(J.TaskId), PJTMsg(Why)]); end;
+    FStates.Values[J.TaskId] := IntToStr(Ord(J.State));
+    { terminou agora, e nao com o MultiProject fechado: so entao abre outro programa }
+    Now_ := Now_ or Ok and (J.Started <> 0);
+  end;
+  if S = '' then Exit;
+  T := nil; if Now_ then T := NextPart(F);
+  if T <> nil then
+    if Desk.Start(T, F, Err) then S := S + ' ' + Format(PJT('Abrindo o %s para fazer a %s.'), [PJKindInfo(T.Kind).ToolName, Label_(T.Id)])
+    else S := S + ' ' + PJTMsg(Err);
+  Changed; Say(S);
+  if Assigned(OnProgress) then OnProgress(Self);
+end;
+
 procedure TPJAgentCards.Look;
 begin
   SameFile;
@@ -167,6 +224,7 @@ begin
     else if Assigned(OnProgress) then OnProgress(Self);
     SayStates;
   end;
+  CloseAlone;
   FTimer.Enabled := Desk.Watching;
 end;
 
@@ -348,7 +406,7 @@ begin
         Line(PJT('Pode ser uma versão antiga, que ainda não trabalha sozinha, ou ele está esperando você numa janela.')); Story(4);
         Put(PJT('Tentar de novo')); Put(PJT('Fazer eu mesmo'));
       end;
-    jsDone:
+    jsDone, jsAccepted:
       begin
         if J.Result.Problems <> nil then
         begin
@@ -364,6 +422,9 @@ begin
         else
         begin
           Result.Accent := clSuiteSuccess; Result.Title := Format(PJT('O %s terminou a %s.'), [J.App, Label_(J.TaskId)]);
+          if J.Auto then
+            if FDoc.FindTask(J.TaskId).State = tsDone then Result.Title := Format(PJT('%s pronta: a tarefa fechou sozinha.'), [Label_(J.TaskId)])
+            else begin CanSetState(FDoc, J.TaskId, tsDone, S); Result.Title := Format(PJT('%s pronta, mas a tarefa ainda não fecha: %s'), [Label_(J.TaskId), PJTMsg(S)]); end;
           if J.Result.Loose or (J.Result.Measures = nil) then Line(PJT('A tarefa não pede medidas em número: confira a peça.')) else Line(PJT('Todas as medidas da ficha conferem.'));
         end;
         if J.Result.Measures <> nil then
@@ -375,10 +436,11 @@ begin
         if Pic <> nil then begin SetLength(Result.Images, 1); Result.Images[0].Picture := Pic; Result.Images[0].Caption := Label_(J.TaskId); end;
         Story(0);
         if Free_ then
-          if J.Result.Problems <> nil then Put(PJT('Pedir de novo'))
+          if J.State = jsAccepted then Put(PJT('Pedir ajuste…'))
+          else if J.Result.Problems <> nil then Put(PJT('Pedir de novo'))
           else if Desk.Differs(J) then begin Put(PJT('Pedir ajuste…')); Put(PJT('Aceitar assim mesmo…')); end
           else begin Put(PJT('Aceitar')); Put(PJT('Pedir ajuste…')); end;
-        Put(Format(PJT('Abrir no %s'), [J.App])); Result.MainButton := Free_;
+        Put(Format(PJT('Abrir no %s'), [J.App])); Result.MainButton := Free_ and (J.State = jsDone);
       end;
     else ;
   end;
@@ -400,7 +462,7 @@ begin
   Result := nil; J := Desk.Find(ATaskId); T := FDoc.FindTask(ATaskId);
   if (J = nil) or (T = nil) then Exit;
   SetLength(Result, 1);
-  if J.State = jsAccepted then
+  if (J.State = jsAccepted) and not J.Auto then
   begin
     Result[0] := AIChatItem(cikCard, CARD + ATaskId, ''); Result[0].Accent := clSuiteSuccess; Result[0].Badge := J.App + ', ' + ATaskId;
     Result[0].Title := Format(PJT('%s aceita.'), [Label_(ATaskId)]);
@@ -473,7 +535,9 @@ begin
     if T = nil then Continue;
     if J.State = jsAccepted then
     begin
-      if T.State = tsReview then
+      if J.Auto and (J = LastClosed) then Add(JobCard(J))
+      else if J.Auto then Add(AIChatItem(cikNote, CARD + J.TaskId, '✓ ' + Format(PJT('%s pronta: a tarefa fechou sozinha.'), [Label_(J.TaskId)])))
+      else if T.State = tsReview then
         Add(AIChatItem(cikNote, CARD + J.TaskId, '✓ ' + Format(PJT('%s aceita. Falta conferir na peça pronta o que o desenho não mostra.'), [Label_(J.TaskId)])));
       Continue;
     end;

@@ -1703,7 +1703,8 @@ type
   { no lugar do MultiCAD: o teste manda no tempo }
   TAgentHost = class
     A: TFakeAgent;
-    Exe, Err: string;
+    Exe, Err, ATask: string;
+    Follow: Boolean;               // outra tarefa abre outro agente
     function Program_(T: TPJTask): string;
     function Launch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
   end;
@@ -1716,7 +1717,8 @@ end;
 function TAgentHost.Launch(T: TPJTask; const AArtifact: string; out AErr: string): Boolean;
 begin
   AErr := Err; Result := Err = '';
-  if Result and (A = nil) then A := TFakeAgent.Create(AArtifact, T.Id);
+  if Result and (A <> nil) and Follow and (ATask <> T.Id) then FreeAndNil(A);
+  if Result and (A = nil) then begin A := TFakeAgent.Create(AArtifact, T.Id); ATask := T.Id; end;
 end;
 
 { a imagem que o agente entrega }
@@ -1770,6 +1772,19 @@ var H: TAgentHost; Base, Id, Why: string; Launch: TPJLaunchAgent; Prog: TPJAgent
     Card(AId); if K >= 0 then F.Chat.View.ScrollToItem(K); Pump; Shot(AShot);
   end;
 
+  { segunda peca, com a ficha liberada }
+  procedure AddLid;
+  begin
+  F.Doc.AddTask('', tkPart, 'Tampa', 'Tampa com quatro furos');
+  Parts := PJSheetParts(F.Doc.FindTask('T-0001'));
+  { as listas sao da T-0001: copiar antes de mudar }
+  Parts[aspSpec].Items := Copy(Parts[aspSpec].Items); Parts[aspProcedure].Items := Copy(Parts[aspProcedure].Items); Parts[aspAcceptance].Items := Copy(Parts[aspAcceptance].Items);
+  Parts[aspContext].Text := 'A tampa fecha a caixa do motor por cima.'; Parts[aspPurpose].Text := 'Impede que entre poeira no motor.'; Parts[aspRisks].Text := 'A tampa empena se for impressa em pé.'; Parts[aspLimits].Text := 'Não passar da borda da caixa.'; Parts[aspAsk].Text := 'Se a caixa mudar.';
+  Parts[aspSpec].Items[0].Value := '90'; Parts[aspProcedure].Items[0].Text := 'Desenhar o contorno da tampa e extrudar.'; Parts[aspAcceptance].Items[0].Text := 'Comprimento de 90 mm, com tolerância de 0,3 mm';
+  Check(PJSetSheet(F.Doc, F.Doc.FindTask('T-0003'), Parts, 'IA', Why), 'segunda ficha: ' + Why); PJSheetRead(F.Doc, F.Doc.FindTask('T-0003'), nil, 'IA');
+  Check(PJReleaseSheet(F.Doc, F.Doc.FindTask('T-0003'), 'Marcelo', Why), 'liberada: ' + Why);
+  end;
+
 begin
   { sempre uma pasta nova: o numero do processo se repete, e as mensagens de um teste antigo contam }
   K := 0;
@@ -1811,9 +1826,9 @@ begin
   Press('duvida', '2 mm'); F.Agents.Look;
   Check((J.State = jsAnswered) and (Pos('assim que a revisão for aprovada', Card('ag-')) > 0), 'respondida, ainda nao liberada: ' + Card('ag-')); Show_('ag-', '127_agente_respondida');
   ApprovePlate(F.Doc); F.RefreshAll; F.Agents.Look; Run(7);
-  Check((J.State = jsDone) and (H.A.LastAnswer = '2 mm') and (Pos('terminou a T-0001 Placa.', Card('ag-')) > 0) and (Pos('Raio dos cantos internos ; 2 mm ; 2 mm ; certo', Card('ag-')) > 0) and (Pos('[Aceitar] [Pedir ajuste…] [Abrir no MultiCAD]', Card('ag-')) > 0),
-    'pronta, tudo certo: ' + Card('ag-'));
-  Check(Pos('terminou a T-0001', F.StatusText) > 0, 'rodape acompanha: ' + F.StatusText);
+  Check((J.State = jsAccepted) and J.Auto and (F.Doc.FindTask('T-0001').State = tsDone) and (H.A.LastAnswer = '2 mm') and (Pos('T-0001 Placa pronta: a tarefa fechou sozinha.', Card('ag-')) > 0) and (Pos('Raio dos cantos internos ; 2 mm ; 2 mm ; certo', Card('ag-')) > 0) and (Pos('[Pedir ajuste…] [Abrir no MultiCAD]', Card('ag-')) > 0) and (Pos('Aceitar', Card('ag-')) = 0),
+    'tudo certo, fechou sozinha: ' + Card('ag-'));
+  Check(Pos('T-0001 Placa pronta', F.StatusText) = 1, 'rodape acompanha: ' + F.StatusText);
   Check(Length(F.Chat.View.Item(K).Images) = 1, 'com a imagem'); Show_('ag-', '128_agente_pronta');
   { ajuste, e volta diferente do pedido }
   Press('ag-', 'Pedir ajuste…'); Check(F.Chat.Input.Focused or F.Chat.Input.IsVisible, 'campo aberto para o ajuste');
@@ -1835,16 +1850,21 @@ begin
   F.SetBounds(0, 0, PJPx(1024), PJPx(700)); Pump; Show_('ag-', '133_agente_1024'); F.SetBounds(0, 0, PJPx(1360), PJPx(860)); Pump;
   F.Agents.ReadOnly := True; F.Chat.ReadOnlyReason := 'so leitura'; Check(Pos('[', Card('ag-')) = 0, 'so leitura nao tem botao: ' + Card('ag-')); F.Chat.ReadOnlyReason := ''; F.Agents.ReadOnly := False;
   { dois ao mesmo tempo: um quadro so }
-  F.Doc.AddTask('', tkPart, 'Tampa', 'Tampa com quatro furos');
-  Parts := PJSheetParts(F.Doc.FindTask('T-0001'));
-  Parts[aspContext].Text := 'A tampa fecha a caixa do motor por cima.'; Parts[aspPurpose].Text := 'Impede que entre poeira no motor.'; Parts[aspRisks].Text := 'A tampa empena se for impressa em pé.'; Parts[aspLimits].Text := 'Não passar da borda da caixa.'; Parts[aspAsk].Text := 'Se a caixa mudar.';
-  Parts[aspSpec].Items[0].Value := '90'; Parts[aspProcedure].Items[0].Text := 'Desenhar o contorno da tampa e extrudar.'; Parts[aspAcceptance].Items[0].Text := 'Comprimento de 90 mm, com tolerância de 0,3 mm';
-  Check(PJSetSheet(F.Doc, F.Doc.FindTask('T-0003'), Parts, 'IA', Why), 'segunda ficha: ' + Why); PJSheetRead(F.Doc, F.Doc.FindTask('T-0003'), nil, 'IA');
-  Check(PJReleaseSheet(F.Doc, F.Doc.FindTask('T-0003'), 'Marcelo', Why), 'liberada: ' + Why);
+  AddLid;
   Press('ag-', 'Recomeçar'); Press('ago-', 'Pedir ao MultiCAD'); Run(2);
   Check((Pos('Trabalhando agora', Card('ag-')) > 0) and (Pos('T-0001 Placa ; MultiCAD ; ', Card('ag-')) > 0) and (Pos('T-0003 Tampa ; MultiCAD ; abrindo', Card('ag-')) > 0) and (Pos('[Parar a T-0001] [Parar a T-0003]', Card('ag-')) > 0), 'quadro dos dois: ' + Card('ag-') + ' ' + F.StatusText);
   Show_('ag-', '134_agente_quadro');
   Press('ag-', 'Parar a T-0003'); Press('ag-T-0003', 'Parar mesmo'); Check((F.Agents.Desk.Find('T-0003').State = jsStopped) and F.Agents.Desk.Find('T-0001').Busy, 'para so aquele');
+  { fechou uma, a proxima da lista comeca sem clique; so com tudo fechado o projeto termina }
+  FreeAndNil(H.A); H.Follow := True; ForceDirectories(Base + 'fila'); F.Doc.Modified := False; F.NewProject(pmAssisted); BuildPlate(F.Doc); AddLid;
+  SaveProjectFile(F.Doc, Base + 'fila' + DirectorySeparator + 'fila.mproj'); F.OpenFile(Base + 'fila' + DirectorySeparator + 'fila.mproj'); F.ShowChat; Pump;
+  Check(F.Agents.Desk.CannotStart(F.Doc.FindTask('T-0001')) = '', 'a T-0001 pode comecar: ' + F.Agents.Desk.CannotStart(F.Doc.FindTask('T-0001')));
+  Press('ago-', 'Pedir ao MultiCAD'); Run(7);
+  Check((F.Doc.FindTask('T-0001').State = tsDone) and (H.ATask = 'T-0003') and (F.Agents.Desk.Find('T-0003') <> nil), 'fecha a T-0001 e abre a T-0003: ' + F.StatusText);
+  Check((Pos('T-0001 Placa pronta', F.StatusText) = 1) and (Pos('T-0003', F.StatusText) > 0), 'o rodape conta as duas: ' + F.StatusText); Run(2);
+  Show_('ag-T-0003', '137_proxima_sozinha');
+  H.A.Wrong := 'Largura'; Run(7);
+  Check((F.Agents.Desk.Find('T-0003').State = jsDone) and (F.Doc.FindTask('T-0003').State = tsInProgress) and (Pos('Aceitar assim mesmo', Card('ag-T-0003')) > 0), 'medida errada fica aberta e chama: ' + Card('ag-T-0003')); Show_('ag-T-0003', '138_nao_fechou');
   F.Doc.Modified := False; F.NewProject(pmManual); Pump; Check((Card('ag') = '') and not F.Agents.Timer.Enabled, 'Tradicional nao mostra nem olha pasta');
   { Tradicional: botao direito na tarefa, e o andamento numa janela }
   FreeAndNil(H.A); BuildPlate(F.Doc); F.Doc.Mode := pmManual; SaveProjectFile(F.Doc, Base + 'comum.mproj'); F.Doc.Modified := False; F.OpenFile(Base + 'comum.mproj'); F.ShowStep(1); Pump;
@@ -1862,11 +1882,12 @@ begin
   F.TaskContext(F.Gantt, Point(-1, -1), Ok); Check(not F.TaskMenu.Items[0].Enabled and (Pos('já está fazendo', F.TaskMenu.Items[1].Caption) > 0), 'trabalhando, o menu diz por que nao: ' + F.TaskMenu.Items[1].Caption);
   { oito linhas cabem; a nona esconde a primeira, e o link mostra tudo }
   Run(1); Check((F.AgentWindow.View.Item(0).Link = 'Ver o registro inteiro') and (Pos('Pedido enviado', F.AgentWindow.View.Item(0).Text) = 0) and (Pos('Passo 5 de 7', F.AgentWindow.View.Item(0).Text) > 0), 'registro longo mostra o fim: ' + F.AgentWindow.View.Item(0).Text);
-  Run(3); Check((Pos('terminou a T-0001', F.AgentWindow.View.Item(0).Title) > 0) and (F.Doc.FindTask('T-0001').Artifact.Script <> ''), 'pronta, com o script na tarefa: ' + F.AgentWindow.View.Item(0).Title);
+  Run(3); Check((F.Doc.FindTask('T-0001').State = tsDone) and (Pos('T-0001 Placa pronta: a tarefa fechou sozinha.', F.AgentWindow.View.Item(0).Title) > 0) and (F.Doc.FindTask('T-0001').Artifact.Script <> ''), 'pronta, com o script na tarefa: ' + F.AgentWindow.View.Item(0).Title);
   F.AgentWindow.BringToFront; Shot('136_andamento_pronto');
   F.TaskContext(F.Gantt, Point(-1, -1), Ok);
   Check((F.TaskMenu.Items[0].Caption = 'Gerar de novo com IA') and F.TaskMenu.Items[0].Enabled and (F.TaskMenu.Items[2].Caption = 'Ver o script'), 'e da para gerar de novo: ' + F.TaskMenu.Items[2].Caption);
   F.TaskMenu.Items[0].Click; Run(1); Check((F.Agents.Desk.Find('T-0001').State = jsWorking) and (H.A.Runs = 2), 'refazendo');
+  Run(8); Check((F.Doc.FindTask('T-0001').State = tsDone) and (Pos('fechou sozinha', F.AgentWindow.View.Item(0).Title) > 0), 'refeita, fecha de novo');
   F.TaskMenu.Tag := 0; F.Doc.Modified := False; F.NewProject(pmManual); Pump; Check(not F.AgentWindow.Visible, 'outro projeto fecha o andamento');
   F.Agents.OnProgram := Prog; F.Agents.Desk.OnLaunch := Launch; F.Agents.Timer.Interval := 1000;
   H.A.Free; H.Free;

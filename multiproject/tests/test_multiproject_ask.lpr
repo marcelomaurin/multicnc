@@ -614,12 +614,10 @@ begin
   if H.A <> nil then
   begin
     for I := 1 to 9 do begin H.A.Tick; F.Agents.Look; end; Pump(50);
-    Check(Pos('terminou', Card('ag-T-0001')) > 0, 'a peca voltou: ' + Card('ag-T-0001')); F.RefreshAll; Shot('passo_9');
-    if F.Agents.Desk[0].State = jsDone then begin F.Chat.View.PressButton(F.Chat.View.IndexOfId('ag-T-0001'), 0); Idle; end;
-    if F.Agents.Desk[0].State = jsDone then Writeln('   ', Card('ag-T-0001'));
+    Check((F.Doc.FindTask('T-0001').State = tsDone) and (Pos('fechou sozinha', Card('ag-T-0001')) > 0), 'a peca voltou e a tarefa fechou, sem clique: ' + Card('ag-T-0001')); F.RefreshAll; Shot('passo_9');
   end;
   { imprimir vem antes de conferir, e termina com um arquivo }
-  Check((F.Doc.FindTask('T-0001').State = tsDone) and (Pos('Tarefa 2 de 3: T-0003 Imprimir', Card('executar')) > 0) and (Pos('Abrir no MultiSlicer', F.InfoLabel.Caption) > 0), 'aceita, vem a impressao: ' + Card('executar') + ' ' + F.InfoLabel.Caption); Shot('passo_10');
+  Check((F.Doc.FindTask('T-0001').State = tsDone) and (Pos('Tarefa 2 de 3: T-0003 Imprimir', Card('executar')) > 0) and (Pos('Abrir no MultiSlicer', F.InfoLabel.Caption) > 0), 'fechada, vem a impressao: ' + Card('executar') + ' ' + F.InfoLabel.Caption); Shot('passo_10');
   F.Doc.FindTask('T-0003').Artifact.Path := 'x.mslice'; F.Doc.FindTask('T-0003').Artifact.Hash := 'x'; F.Doc.FindTask('T-0003').Artifact.Status := 'valid'; F.RefreshAll;
   Check(Pos('Conferi, concluir', F.InfoLabel.Caption) > 0, 'com o arquivo, falta conferir: ' + F.InfoLabel.Caption);
   Next; Check((F.Doc.FindTask('T-0003').State = tsDone) and (Pos('Tarefa 3 de 3: T-0002', Card('executar')) > 0), 'concluida, vem a proxima: ' + Card('executar') + F.StatusText + Card('nota'));

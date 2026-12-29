@@ -1038,6 +1038,7 @@ var R: TAIChatItems; M: TAIChatItem; I, First, Day: Integer; S: string; From: TD
       begin
         M.Title := PJT('Tudo feito. Quer finalizar o projeto?');
         if FDoc.ObjectiveSuccess <> nil then M.Text := M.Text + LineEnding + LineEnding + PJT('Confira:') + LineEnding + PJCriteriaText(FDoc.ObjectiveSuccess);
+        if PJUncheckedText(FDoc) <> '' then M.Text := M.Text + LineEnding + LineEnding + PJT('Veja na peça pronta, porque a tarefa fechou sozinha:') + LineEnding + PJUncheckedText(FDoc);
         M.Detail := PJT('Ao finalizar, estes pontos ficam registrados como conferidos por você. Dá para reabrir depois.');
         if FReadOnlyReason = '' then begin M.Buttons := [PJT('Finalizar o projeto')]; M.MainButton := True; end;
       end;
@@ -2046,7 +2047,13 @@ var Id: string; I: Integer;
   var K: Integer;
   begin
     Result := False;
-    for K := 0 to View.Count - 1 do if (Pos(AId, View.Item(K).Id) = 1) and (View.Item(K).Buttons <> nil) then begin I := K; Exit(True); end;
+    for K := 0 to View.Count - 1 do
+    begin
+      if (Pos(AId, View.Item(K).Id) <> 1) or (View.Item(K).Buttons = nil) then Continue;
+      { a tarefa que ja fechou fica na tela so para ver ou ajustar: nao e o proximo passo }
+      if (AId = 'ag-') and (View.Item(K).Accent = clSuiteSuccess) and not View.Item(K).MainButton then Continue;
+      I := K; Exit(True);
+    end;
   end;
 
 begin

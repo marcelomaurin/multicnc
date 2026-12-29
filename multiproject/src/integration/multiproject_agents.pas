@@ -76,6 +76,8 @@ type
     Doing: string;
     Waits: Boolean;                // o programa espera a pessoa na janela dele
     Seen: Boolean;                 // deu sinal desde que foi aberto agora
+    Auto: Boolean;                 // a tarefa fechou sozinha
+    Tried: Boolean;                // ja tentou fechar este resultado
     Silent: Boolean;               // jsFell por falta de sinal, e nao porque fechou
     Script: string;                // o script que faz a peca, no disco; '' = nao disse
     Since: QWord;                  // desde quando esta nisto
@@ -101,6 +103,8 @@ type
     FMoved: Boolean;               // o ultimo pedido abriu uma pasta nova
     FFile: string;
     FJobs: TObjectList;
+    FAlone: Boolean;               // quem aceita agora e o programa, e nao a pessoa
+    function Closes(J: TPJAgentJob): Boolean;
     function GetCount: Integer;
     function GetJob(I: Integer): TPJAgentJob;
     function Attach(T: TPJTask; const AArtifact, AApp: string): TPJAgentJob;
@@ -109,6 +113,7 @@ type
     function AnswerAlone(J: TPJAgentJob; T: TPJTask): Boolean;
     procedure AskPerson(J: TPJAgentJob; T: TPJTask; const AFound: TPJRecords);
     function SendAnswer(J: TPJAgentJob; T: TPJTask; const AText, AOrigin, AKind: string): Boolean;
+    procedure Forget(T: TPJTask);
     function Request(J: TPJAgentJob; T: TPJTask; const AAdjust: string; out AErr: string): Boolean;
     { a pasta tem mensagens de outra historia (projeto refeito no mesmo lugar, ou
       revisao desfeita): o programa recusaria o pedido calado. Guarda e comeca outra }
@@ -146,6 +151,9 @@ type
     function Reopen(J: TPJAgentJob; ANote: Integer; out AErr: string): Boolean;
     { AReason: por que aceita com medida fora ou diferenca; vazio quando nao ha }
     function Accept(J: TPJAgentJob; const AWho, AReason: string; out AErr: string): Boolean;
+    { a tarefa feita pela IA fecha sozinha quando o programa termina e nada esta
+      errado nem faltando. False = nao e o caso, ou nao deu (AErr) }
+    function CloseAlone(J: TPJAgentJob; out AErr: string): Boolean;
     { ha medida fora, nao medida ou diferenca declarada }
     function Differs(J: TPJAgentJob): Boolean;
     { quem fez a pergunta desta duvida; nil = nenhum agente }
@@ -312,7 +320,7 @@ function TPJAgentDesk.Watching: Boolean;
 var I: Integer;
 begin
   Result := False;
-  for I := 0 to Count - 1 do Result := Result or (Jobs[I].State in [jsOpening, jsWorking, jsAsking, jsAnswered, jsFell, jsMute]);
+  for I := 0 to Count - 1 do Result := Result or (Jobs[I].State in [jsOpening, jsWorking, jsAsking, jsAnswered, jsFell, jsMute]) or Closes(Jobs[I]);
 end;
 
 function TPJAgentDesk.SheetJSON(T: TPJTask): TJSONObject;
@@ -373,7 +381,7 @@ begin
     if FDoc[I].Raw <> nil then
     begin
       O := FDoc[I].Raw.Find('agent_result');
-      if (O is TJSONObject) and (TJSONObject(O).Get('request', '') = J.RequestId) then J.State := jsAccepted;
+      if (O is TJSONObject) and (TJSONObject(O).Get('request', '') = J.RequestId) then begin J.State := jsAccepted; J.Auto := TJSONObject(O).Get('auto', False); end;
     end;
   end;
 end;
@@ -605,8 +613,12 @@ begin
     if J.State = jsAccepted then
     begin
       { desfeito: volta a esperar a pessoa }
-      if (T.Raw <> nil) and (T.Raw.IndexOfName('agent_result') >= 0) or (J.Raw = nil) then Continue;
-      J.State := jsDone; CheckResult(J, T, FFile); Result := True;
+      if (T.Raw <> nil) and (T.Raw.Find('agent_result') is TJSONObject) and (TJSONObject(T.Raw.Find('agent_result')).Get('request', '') = J.RequestId) or (J.Raw = nil) then Continue;
+      J.State := jsDone; J.Auto := False; CheckResult(J, T, FFile); Result := True;
+      { quem desfez foi a pessoa: este resultado nao fecha mais sozinho, nem reabrindo }
+      if T.Raw = nil then T.Raw := TJSONObject.Create;
+      if T.Raw.IndexOfName('agent_undone') >= 0 then T.Raw.Delete('agent_undone');
+      T.Raw.Add('agent_undone', J.RequestId);
     end;
     J.Box.Revision := FDoc.Revision;
     if Read(J, False) then Result := True;
@@ -722,6 +734,21 @@ begin
   FreeAndNil(J.Box); J.Box := TSuiteAgentBox.Create(SuiteAgentFolder(J.Artifact), sasProject, 'MultiProject', J.TaskId, FDoc.Revision); J.Box.SilentMs := SilentMs;
 end;
 
+{ peca nova: o que a anterior respondeu nos criterios nao vale mais }
+procedure TPJAgentDesk.Forget(T: TPJTask);
+var A: TJSONData; I, K: Integer;
+begin
+  if T.Raw = nil then Exit;
+  A := T.Raw.FindPath('agent_result.criteria');
+  if not (A is TJSONArray) or (A.Count = 0) then Exit;
+  FDoc.BeginChange('Pedir a peça de novo');
+  try
+    for I := 0 to High(T.FuncSpec) do
+      for K := 0 to A.Count - 1 do
+        if A.Items[K].AsString = T.FuncSpec[I].Id then begin T.FuncSpec[I].State := csPending; T.FuncSpec[I].Evidence := ''; end;
+  finally FDoc.EndChange; end;
+end;
+
 function TPJAgentDesk.Request(J: TPJAgentJob; T: TPJTask; const AAdjust: string; out AErr: string): Boolean;
 var O: TJSONObject; Id, Why: string;
 begin
@@ -736,8 +763,9 @@ begin
   Id := J.Box.Send(SAK_REQUEST, O, '', AErr);
   if Id = '' then Exit;
   J.RequestId := Id; J.State := jsOpening; J.Step := 0; J.Steps := 0; J.Doing := ''; J.Notes := nil; J.Question := Default(TPJJobQuestion); J.Result := Default(TPJJobResult);
-  J.Reason := ''; FreeAndNil(J.Raw);
+  J.Reason := ''; FreeAndNil(J.Raw); J.Tried := False; J.Auto := False;
   J.Waits := False; J.Seen := False; J.Silent := False; J.Script := ''; J.Log := nil; J.Tell(Format(PJT('Pedido enviado ao %s.'), [J.App]), Now);
+  Forget(T);
   if T.State <> tsInProgress then SetTaskState(FDoc, T.Id, tsInProgress, Why);
   Result := True;
 end;
@@ -853,8 +881,27 @@ begin
   StopOthers(J, Format(PJT('O projeto parou na dúvida %s.'), [Id]));
 end;
 
+function TPJAgentDesk.Closes(J: TPJAgentJob): Boolean;
+var T: TPJTask;
+begin
+  Result := False; T := FDoc.FindTask(J.TaskId);
+  if (T = nil) or (J.State <> jsDone) or J.Tried or not J.Result.Present or (J.Result.Problems <> nil) or Differs(J) or (FDoc.DecisionLock <> '') then Exit;
+  { a ficha mudou enquanto ele desenhava: quem decide e a pessoa }
+  if (FDoc.Mode = pmAssisted) and (PJSheetState(FDoc, T) <> shReleased) then Exit;
+  Result := (T.Raw = nil) or (T.Raw.Get('agent_undone', '') <> J.RequestId);
+end;
+
+function TPJAgentDesk.CloseAlone(J: TPJAgentJob; out AErr: string): Boolean;
+begin
+  Result := False; AErr := '';
+  if not Closes(J) then Exit;
+  J.Tried := True; FAlone := True;
+  try Result := Accept(J, PJT('fechamento automático'), '', AErr); finally FAlone := False; end;
+  if Result then J.Tell(PJT('Tarefa fechada sozinha.'), Now);
+end;
+
 function TPJAgentDesk.Accept(J: TPJAgentJob; const AWho, AReason: string; out AErr: string): Boolean;
-var T: TPJTask; I: Integer; M: TPJMeasure; Q: TAIQuantities; W: string; O: TJSONObject; Hash, Why: string; Dif: Boolean;
+var T: TPJTask; I: Integer; M: TPJMeasure; Q: TAIQuantities; W: string; O: TJSONObject; Hash, Why: string; Dif: Boolean; Filled: TJSONArray;
 begin
   Result := False; AErr := ''; T := FDoc.FindTask(J.TaskId);
   if (T = nil) or (J.State <> jsDone) then Exit;
@@ -865,7 +912,7 @@ begin
   PJRefreshArtifacts(FDoc, FFile, False, Why); T := FDoc.FindTask(J.TaskId);
   Dif := Differs(J);
   if Dif and (Trim(AReason) = '') then begin AErr := PJT('Diga por que aceita diferente do pedido.'); Exit; end;
-  Hash := J.Result.PrimaryHash;
+  Hash := J.Result.PrimaryHash; Filled := TJSONArray.Create;   { os criterios que esta peca respondeu }
   FDoc.BeginChange('Aceitar o resultado');
   try
     { so passa o criterio que fala de uma medida conferida; o resto e na peca pronta }
@@ -879,14 +926,25 @@ begin
         W := AIFold(M.Name);
         if (M.State <> msOk) or (Pos(W, AIFold(T.FuncSpec[I].Text)) = 0) then Continue;
         if (Length(AIFindQuantities(M.Got)) <> 1) or (Q[0].Kind <> AIFindQuantities(M.Got)[0].Kind) then Continue;
-        T.FuncSpec[I].State := csPassed; T.FuncSpec[I].Evidence := Format(PJT('%s mediu no desenho: %s. Aceito por %s.'), [J.App, M.Got, AWho]);
+        T.FuncSpec[I].State := csPassed; T.FuncSpec[I].Evidence := Format(PJT('%s mediu no desenho: %s. Aceito por %s.'), [J.App, M.Got, AWho]); Filled.Add(T.FuncSpec[I].Id);
         Break;
       end;
     end;
+    { ninguem viu a peca pronta: fica escrito, e aparece ao finalizar o projeto }
+    if FAlone then
+      for I := 0 to High(T.FuncSpec) do
+        if T.FuncSpec[I].State = csPending then
+        begin
+          T.FuncSpec[I].State := csWaived; Filled.Add(T.FuncSpec[I].Id);
+          if Trim(T.FuncSpec[I].Evidence) = '' then T.FuncSpec[I].Evidence := Format(PJT('Não conferido na peça pronta: a tarefa fechou sozinha quando o %s terminou.'), [J.App]);
+        end;
     if T.Raw = nil then T.Raw := TJSONObject.Create;
     if T.Raw.IndexOfName('agent_result') >= 0 then T.Raw.Delete('agent_result');
     O := TJSONObject.Create(['app', J.App, 'request', J.RequestId, 'sha256', Hash, 'accepted_by', AWho, 'accepted_at', FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss', Now)]);
     if Dif then O.Add('reason', Trim(AReason));
+    if FAlone then O.Add('auto', True);
+    O.Add('criteria', Filled);
+    J.Auto := FAlone;
     T.Raw.Add('agent_result', O);
     { com tudo conferido fica pronta; senao, falta a pessoa conferir a peca }
     if not SetTaskState(FDoc, T.Id, tsDone, Why) then if not SetTaskState(FDoc, T.Id, tsReview, Why) then AErr := Why;

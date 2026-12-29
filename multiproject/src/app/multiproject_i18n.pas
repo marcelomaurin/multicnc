@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPROJECT_I18N_TR: array[0..2052] of TTrEntry = (
+  MULTIPROJECT_I18N_TR: array[0..2058] of TTrEntry = (
     (S: (
       'Padrão',
       'Standard',
@@ -26702,6 +26702,84 @@ const
       'इस पुर्ज़े की पुरानी बातचीत सहेज नहीं सका। %s बंद करके फिर कोशिश करें।',
       'この部品の古いやり取りを保管できません。%s を閉じて、もう一度お試しください。',
       'تعذر حفظ المحادثة القديمة لهذه القطعة. أغلق %s وحاول مجددًا.'
+    )),
+    (S: (
+      'Não conferido na peça pronta: a tarefa fechou sozinha quando o %s terminou.',
+      'Not checked on the finished part: the task closed by itself when %s finished.',
+      'No comprobado en la pieza terminada: la tarea se cerró sola cuando %s terminó.',
+      'Non controllato sul pezzo finito: l''attività si è chiusa da sola quando %s ha finito.',
+      'Non vérifié sur la pièce finie : la tâche s''est fermée seule quand %s a terminé.',
+      'Am fertigen Teil nicht geprüft: Die Aufgabe schloss sich von selbst, als %s fertig war.',
+      'Не проверено на готовой детали: задача закрылась сама, когда %s закончил.',
+      '未在成品零件上检查：%s 完成时任务自动关闭。',
+      'तैयार पुर्ज़े पर जाँचा नहीं गया: %s के पूरा होते ही कार्य अपने आप बंद हुआ।',
+      '完成品では未確認: %s の終了時にタスクが自動で閉じました。',
+      'لم يُفحص على القطعة الجاهزة: أُغلقت المهمة تلقائيًا عند انتهاء %s.'
+    )),
+    (S: (
+      'fechamento automático',
+      'automatic closing',
+      'cierre automático',
+      'chiusura automatica',
+      'fermeture automatique',
+      'automatischer Abschluss',
+      'автоматическое закрытие',
+      '自动关闭',
+      'स्वचालित समापन',
+      '自動完了',
+      'الإغلاق التلقائي'
+    )),
+    (S: (
+      'Tarefa fechada sozinha.',
+      'Task closed by itself.',
+      'Tarea cerrada automáticamente.',
+      'Attività chiusa da sola.',
+      'Tâche fermée automatiquement.',
+      'Aufgabe von selbst abgeschlossen.',
+      'Задача закрыта автоматически.',
+      '任务已自动关闭。',
+      'कार्य अपने आप बंद हुआ।',
+      'タスクは自動で閉じました。',
+      'أُغلقت المهمة تلقائيًا.'
+    )),
+    (S: (
+      'Veja na peça pronta, porque a tarefa fechou sozinha:',
+      'Check on the finished part, because the task closed by itself:',
+      'Compruebe en la pieza terminada, porque la tarea se cerró sola:',
+      'Controlla sul pezzo finito, perché l''attività si è chiusa da sola:',
+      'À vérifier sur la pièce finie, car la tâche s''est fermée seule :',
+      'Am fertigen Teil prüfen, weil die Aufgabe sich von selbst schloss:',
+      'Проверьте на готовой детали, так как задача закрылась сама:',
+      '请在成品上检查，因为任务是自动关闭的：',
+      'तैयार पुर्ज़े पर देखें, क्योंकि कार्य अपने आप बंद हुआ:',
+      'タスクが自動で閉じたため、完成品で確認してください:',
+      'افحص على القطعة الجاهزة، لأن المهمة أُغلقت تلقائيًا:'
+    )),
+    (S: (
+      '%s pronta: a tarefa fechou sozinha.',
+      '%s ready: the task closed by itself.',
+      '%s lista: la tarea se cerró sola.',
+      '%s pronto: l''attività si è chiusa da sola.',
+      '%s prête : la tâche s''est fermée seule.',
+      '%s fertig: Die Aufgabe hat sich von selbst abgeschlossen.',
+      '%s готова: задача закрылась сама.',
+      '%s 已完成：任务自动关闭。',
+      '%s तैयार: कार्य अपने आप बंद हुआ।',
+      '%s 完成: タスクは自動で閉じました。',
+      '%s جاهزة: أُغلقت المهمة تلقائيًا.'
+    )),
+    (S: (
+      '%s pronta, mas a tarefa ainda não fecha: %s',
+      '%s ready, but the task cannot close yet: %s',
+      '%s lista, pero la tarea aún no se cierra: %s',
+      '%s pronto, ma l''attività non si chiude ancora: %s',
+      '%s prête, mais la tâche ne se ferme pas encore : %s',
+      '%s fertig, aber die Aufgabe schließt noch nicht: %s',
+      '%s готова, но задача пока не закрывается: %s',
+      '%s 已完成，但任务尚不能关闭：%s',
+      '%s तैयार, पर कार्य अभी बंद नहीं होता: %s',
+      '%s は完成しましたが、タスクはまだ閉じられません: %s',
+      '%s جاهزة، لكن المهمة لا تُغلق بعد: %s'
     ))
   );
 

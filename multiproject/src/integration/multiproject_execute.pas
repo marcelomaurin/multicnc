@@ -19,6 +19,8 @@ procedure PJTaskPlace(P: TPJProject; T: TPJTask; out ANumber, ATotal: Integer);
 function PJNeedsFile(T: TPJTask): Boolean;
 { a pessoa conferiu: criterios aprovados e tarefa concluida, num desfazer so }
 function PJConcludeTask(P: TPJProject; const ATaskId, AWho: string; out Err: string): Boolean;
+{ o que ninguem conferiu na peca pronta, porque a tarefa fechou sozinha: "T-0001: ...", um por linha }
+function PJUncheckedText(P: TPJProject): string;
 { criterios do objetivo, um por linha }
 function PJCriteriaText(const A: TPJCriteria): string;
 function PJFinishProject(P: TPJProject; const AWho: string; out Err: string): Boolean;
@@ -26,7 +28,7 @@ procedure PJReopenProject(P: TPJProject);
 
 implementation
 
-uses aitaskgraph, multiproject_kinds, multiproject_phase, multiproject_sheet, multiproject_states;
+uses fpjson, aitaskgraph, multiproject_kinds, multiproject_phase, multiproject_sheet, multiproject_states;
 
 function Ready(P: TPJProject; T: TPJTask): Boolean;
 var I: Integer; Pred: TPJTask;
@@ -108,6 +110,24 @@ begin
   begin
     if I > 0 then Result := Result + LineEnding;
     Result := Result + '• ' + A[I].Text;
+  end;
+end;
+
+function PJUncheckedText(P: TPJProject): string;
+var I, K: Integer; O: TJSONData;
+begin
+  Result := '';
+  for I := 0 to P.Count - 1 do
+  begin
+    if P[I].Raw = nil then Continue;
+    O := P[I].Raw.Find('agent_result');
+    if not (O is TJSONObject) or not TJSONObject(O).Get('auto', False) then Continue;
+    for K := 0 to High(P[I].FuncSpec) do
+      if P[I].FuncSpec[K].State = csWaived then
+      begin
+        if Result <> '' then Result := Result + LineEnding;
+        Result := Result + '• ' + P[I].Id + ': ' + P[I].FuncSpec[K].Text;
+      end;
   end;
 end;
 

@@ -246,6 +246,18 @@ Pedido do usuário no terceiro teste: um assistente que vai avançando até a ex
 - O script fica guardado na tarefa (`artifact.script`), com "Ver o script" no cartão, no menu e na página da tarefa.
 - **Botão direito** numa tarefa do MultiCAD, no Gantt, na rede, no quadro ou na equipe: "Gerar com IA" ou "Gerar de novo com IA", nos dois modos. Quando não dá, o menu diz por quê. No Tradicional o andamento abre numa janela (`multiproject_agentwindow.pas`). Quem guarda o script anterior é o MultiCAD.
 
+### Tarefa feita pela IA fecha sozinha
+
+Regra do usuário (29/12/2026): se a IA fez a tarefa e o executor terminou, o fechamento é automático; caso contrário, não. Vale nos dois modos.
+
+- Fecha quando o arquivo confere, nenhuma medida pedida está errada ou faltando e o executor não declarou diferença. Quem decide é `TPJAgentDesk.CloseAlone`.
+- Não fecha, e chama a pessoa: medida errada ou faltando, diferença declarada, arquivo com problema, falha ou queda, dúvida aberta e ficha que mudou enquanto ele desenhava.
+- Tarefa feita por pessoa continua com "Conferi, concluir a tarefa".
+- O registro fica em `agent_result` (`auto`, `accepted_by`, `criteria`). O critério que só se vê na peça pronta **não** vira conferido: fica dispensado, com o motivo escrito, e a lista aparece no cartão de finalizar o projeto.
+- A última que fechou continua inteira na conversa, com a imagem, "Pedir ajuste…" e "Abrir no MultiCAD". Pedir de novo devolve os critérios a pendentes.
+- Desfazer reabre a tarefa, e aquele resultado não fecha mais sozinho (`agent_undone`).
+- No Assistido, a próxima peça com ficha liberada começa em seguida, nunca por cima de um arquivo que já existe. No Tradicional, cada peça só começa quando a pessoa pede. "Parar" interrompe a fila.
+
 ## Registro de erros
 
 O MultiProject grava o que acontece em `Documentos\logproj.log`, e **Projetos, Abrir o registro de erros** abre o arquivo.

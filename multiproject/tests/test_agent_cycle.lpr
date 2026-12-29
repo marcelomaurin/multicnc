@@ -173,6 +173,7 @@ begin
     with TStringList.Create do try LoadFromFile(S); Add('// mexido a mao'); SaveToFile(S); finally Free; end;
     Ok := B.Desk.Redo(B.P.FindTask('T-0001'), B.Part, Err); Check(Ok, 'gerar de novo: ' + Err);
     Ok := B.Wait(jsDone); Check(Ok and (Tree(B.Part) = WHOLE), 'peça refeita: ' + Tree(B.Part) + B.Job.Doing + B.Job.Reason);
+    Ok := B.Desk.CloseAlone(B.Job, Err); Check(Ok and (B.P.FindTask('T-0001').State = tsDone), 'com tudo certo a tarefa fecha sozinha: ' + Err + Table(B.Job));
     Check(FileExists(S) and FileExists(ChangeFileExt(B.Part, '') + ' (anterior 1).mcscript'), 'o script anterior fica guardado');
   finally B.Free; end;
 end;
@@ -188,6 +189,8 @@ begin
     Check(not FileExists(B.Part) or (Tree(B.Part) = ''), 'e nada foi desenhado');
     Check(B.P.ResolveDecision(B.P.Decisions[0].Id, '2 mm', '', 'Marcelo', Err), 'respondida: ' + Err); ApprovePlate(B.P);
     Ok := B.Wait(jsDone); Check(Ok and (Tree(B.Part) <> ''), 'segue com a resposta e termina: ' + Tree(B.Part) + ' ' + J.Reason);
+    { a IA de mentira nao fez o raio pedido: com medida faltando, a tarefa nao fecha }
+    Ok := B.Desk.CloseAlone(J, Err); Check(B.Desk.Differs(J) and not Ok and (B.P.FindTask('T-0001').State = tsInProgress), 'com medida faltando a tarefa fica aberta:' + Table(J));
   finally B.Free; end;
 end;
 
