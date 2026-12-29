@@ -133,7 +133,7 @@ begin
     if Length(Part.Primitives) = 0 then
     begin
       Inc(Skipped);
-      Log.Add(Format('Componente %s sem geometria solida: ignorado.', [C.ID]));
+      Log.Add(Format('Componente %s sem geometria sólida: ignorado.', [C.ID]));
       Part.Free;
       Continue;
     end;
@@ -155,9 +155,9 @@ begin
   B.Z := -9.80665;
   P.AddBC(B);
   DetectContacts(P, Tol, Log);
-  Log.Add(Format('Montagem "%s": %d pecas importadas, %d sem geometria, %d fixas, %d contatos.',
+  Log.Add(Format('Montagem "%s": %d peças importadas, %d sem geometria, %d fixas, %d contatos.',
     [AP.Name, P.PartCount, Skipped, Fixed, P.ContactCount]));
-  if Fixed = 0 then Log.Add('Nenhum componente fixo na montagem: defina a fixacao na etapa Cargas.');
+  if Fixed = 0 then Log.Add('Nenhum componente fixo na montagem: defina a fixação na etapa Cargas.');
   P.Modified := True;
   Result := P.PartCount > 0;
 end;

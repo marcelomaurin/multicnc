@@ -211,7 +211,7 @@ end;
 function TNewtonCircuit.AddResistor(const A, B: string; R: Double): Integer;
 var E: TCktElement;
 begin
-  if R <= 0 then raise Exception.Create('Resistencia deve ser positiva');
+  if R <= 0 then raise Exception.Create('Resistência deve ser positiva');
   E := Blank(ekResistor); E.A := Node(A); E.B := Node(B); E.Value := R;
   Result := AddElement(E);
 end;
@@ -242,7 +242,7 @@ end;
 function TNewtonCircuit.AddCapacitor(const A, B: string; C: Double): Integer;
 var E: TCktElement;
 begin
-  if C <= 0 then raise Exception.Create('Capacitancia deve ser positiva');
+  if C <= 0 then raise Exception.Create('Capacitância deve ser positiva');
   E := Blank(ekCapacitor); E.A := Node(A); E.B := Node(B); E.Value := C;
   Result := AddElement(E);
 end;
@@ -250,7 +250,7 @@ end;
 function TNewtonCircuit.AddInductor(const A, B: string; L: Double): Integer;
 var E: TCktElement;
 begin
-  if L <= 0 then raise Exception.Create('Indutancia deve ser positiva');
+  if L <= 0 then raise Exception.Create('Indutância deve ser positiva');
   E := Blank(ekInductor); E.A := Node(A); E.B := Node(B); E.Value := L;
   E.Branch := FBranches; Inc(FBranches);
   Result := AddElement(E);
@@ -597,7 +597,7 @@ begin
     P := I; Mx := Abs(M[I * NS + I]);
     for K := I + 1 to NS - 1 do
       if Abs(M[K * NS + I]) > Mx then begin Mx := Abs(M[K * NS + I]); P := K; end;
-    if Mx < 1e-300 then begin FError := 'Matriz singular (no flutuante ou laco de fontes de tensao)'; Exit; end;
+    if Mx < 1e-300 then begin FError := 'Matriz singular (nó flutuante ou laço de fontes de tensão)'; Exit; end;
     if P <> I then begin
       for J := 0 to NS - 1 do begin T := M[I * NS + J]; M[I * NS + J] := M[P * NS + J]; M[P * NS + J] := T; end;
       T := RHS[I]; RHS[I] := RHS[P]; RHS[P] := T;
@@ -638,7 +638,7 @@ begin
     // com a juncao limitada, tensoes paradas ainda nao sao a solucao
     Conv := not FLimited;
     for I := 0 to NS - 1 do begin
-      if IsNan(RHS[I]) or IsInfinite(RHS[I]) then begin FError := 'Divergencia numerica'; Exit; end;
+      if IsNan(RHS[I]) or IsInfinite(RHS[I]) then begin FError := 'Divergência numérica'; Exit; end;
       if I < FNodes.Count then Tol := FRelTol * Max(Abs(RHS[I]), Abs(FX[I])) + FVnTol
       else Tol := FRelTol * Max(Abs(RHS[I]), Abs(FX[I])) + FAbsTol;
       if Abs(RHS[I] - FX[I]) > Tol then Conv := False;
@@ -647,7 +647,7 @@ begin
     FLastIterations := It;
     if Conv and (It > 1) then Exit(True);
   end;
-  FError := Format('Newton nao convergiu em %d iteracoes', [FMaxIter]);
+  FError := Format('Newton não convergiu em %d iterações', [FMaxIter]);
 end;
 
 function TNewtonCircuit.SolveDC: Boolean;
@@ -682,7 +682,7 @@ begin
     if not NewtonSolve then begin Result := False; Break; end;
   end;
   FSourceScale := 1;
-  if not Result then FError := 'Ponto de operacao DC nao encontrado: ' + FError;
+  if not Result then FError := 'Ponto de operação DC não encontrado: ' + FError;
 end;
 
 function TNewtonCircuit.NodeIndex(const Name: string): Integer;

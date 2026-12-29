@@ -136,7 +136,7 @@ begin
 
   Section('Erros');
   R := RunNetlist('R1 a 0 0'#10);
-  Check(not R.Ok and (Pos('resistencia', R.Message) > 0), 'resistencia zero recusada: ' + R.Message);
+  Check(not R.Ok and (Pos('resistência', R.Message) > 0), 'resistencia zero recusada: ' + R.Message);
   FreeNetlistResult(R);
   R := RunNetlist('X1 a 0 1'#10);
   Check(not R.Ok and (Pos('desconhecido', R.Message) > 0), 'elemento desconhecido recusado');

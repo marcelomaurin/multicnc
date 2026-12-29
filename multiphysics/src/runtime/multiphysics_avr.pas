@@ -200,7 +200,7 @@ var
   begin
     if (Index + 1 > Length(S)) or not (S[Index] in ['0'..'9', 'A'..'F', 'a'..'f']) or
       not (S[Index + 1] in ['0'..'9', 'A'..'F', 'a'..'f']) then
-      raise Exception.CreateFmt('Arquivo HEX: linha %d invalida.', [I + 1]);
+      raise Exception.CreateFmt('Arquivo HEX: linha %d inválida.', [I + 1]);
     Result := StrToInt('$' + Copy(S, Index, 2));
   end;
 
@@ -215,12 +215,12 @@ begin
     begin
       S := Trim(L[I]);
       if (S = '') or Ended then Continue;
-      if S[1] <> ':' then raise Exception.CreateFmt('Arquivo HEX: linha %d nao comeca com ":".', [I + 1]);
+      if S[1] <> ':' then raise Exception.CreateFmt('Arquivo HEX: linha %d não começa com ":".', [I + 1]);
       N := HexByte(2);
       if Length(S) <> 11 + 2 * N then raise Exception.CreateFmt('Arquivo HEX: linha %d com tamanho errado.', [I + 1]);
       Sum := 0;
       for K := 0 to N + 4 do Inc(Sum, HexByte(2 + 2 * K));
-      if Sum and $FF <> 0 then raise Exception.CreateFmt('Arquivo HEX: linha %d corrompida (soma nao confere).', [I + 1]);
+      if Sum and $FF <> 0 then raise Exception.CreateFmt('Arquivo HEX: linha %d corrompida (soma não confere).', [I + 1]);
       Addr := HexByte(4) * 256 + HexByte(6);
       Kind := HexByte(8);
       case Kind of
@@ -228,7 +228,7 @@ begin
           begin
             B := Base + Addr + K;
             if B >= Length(Image) then
-              raise Exception.Create('O programa nao cabe nos 32 KB do ATmega328P. Confira para qual placa ele foi compilado.');
+              raise Exception.Create('O programa não cabe nos 32 KB do ATmega328P. Confira para qual placa ele foi compilado.');
             Image[B] := HexByte(10 + 2 * K);
             Any := True;
           end;
@@ -643,7 +643,7 @@ function TAVR.ReadData(A: Word): Byte;
 begin
   if A > AVR_RAM_END then
   begin
-    Fail(Format('O programa leu fora da memoria (endereco 0x%.4x, instrucao em 0x%.4x).', [A, (FPC - 1) * 2]));
+    Fail(Format('O programa leu fora da memória (endereço 0x%.4x, instrução em 0x%.4x).', [A, (FPC - 1) * 2]));
     Exit(0);
   end;
   Result := FData[A];
@@ -682,7 +682,7 @@ var
 begin
   if A > AVR_RAM_END then
   begin
-    Fail(Format('O programa gravou fora da memoria (endereco 0x%.4x, instrucao em 0x%.4x).', [A, (FPC - 1) * 2]));
+    Fail(Format('O programa gravou fora da memória (endereço 0x%.4x, instrução em 0x%.4x).', [A, (FPC - 1) * 2]));
     Exit;
   end;
   if (A < $20) or (A > $FF) then
@@ -832,7 +832,7 @@ begin
   SP := FData[R_SPL] or (Word(FData[R_SPH]) shl 8);
   if (SP < $100) or (SP > AVR_RAM_END) then
   begin
-    Fail(Format('A pilha saiu da memoria (instrucao em 0x%.4x): falta RAM ou ha recursao sem fim.', [(FPC - 1) * 2]));
+    Fail(Format('A pilha saiu da memória (instrução em 0x%.4x): falta RAM ou há recursão sem fim.', [(FPC - 1) * 2]));
     Exit;
   end;
   FData[SP] := V;
@@ -848,7 +848,7 @@ begin
   SP := (FData[R_SPL] or (Word(FData[R_SPH]) shl 8)) + 1;
   if (SP < $100) or (SP > AVR_RAM_END) then
   begin
-    Fail(Format('A pilha saiu da memoria (instrucao em 0x%.4x).', [(FPC - 1) * 2]));
+    Fail(Format('A pilha saiu da memória (instrução em 0x%.4x).', [(FPC - 1) * 2]));
     Exit(0);
   end;
   Result := FData[SP];
@@ -1075,14 +1075,14 @@ var
 
   procedure Invalid;
   begin
-    Fail(Format('Instrucao desconhecida 0x%.4x no endereco 0x%.4x. O programa foi compilado para outro microcontrolador?',
+    Fail(Format('Instrução desconhecida 0x%.4x no endereço 0x%.4x. O programa foi compilado para outro microcontrolador?',
       [Op, (FPC - 1) * 2]));
   end;
 
 begin
   if FPC >= AVR_FLASH_WORDS then
   begin
-    Fail('O programa saltou para fora da memoria.');
+    Fail('O programa saltou para fora da memória.');
     Exit;
   end;
   Op := FFlash[FPC];

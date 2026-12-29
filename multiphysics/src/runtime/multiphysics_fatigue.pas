@@ -122,7 +122,7 @@ begin
   Result := Default(TLifeResult);
   if (M.Su <= 0) or (M.Se <= 0) or (M.Se >= 0.9 * M.Su) then
   begin
-    Result.Message := 'Informe a tensao de ruptura e um limite de fadiga menor que ela.';
+    Result.Message := 'Informe a tensão de ruptura e um limite de fadiga menor que ela.';
     Exit;
   end;
   if (Length(Loads) = 0) or (ThicknessMM <= 0) or (Horizon <= 0) then
@@ -164,8 +164,8 @@ begin
     begin
       Failed := True;
       Result.LifeYears := T;
-      if Th <= 0 then Result.Message := 'a corrosao consome a espessura'
-      else if Peak >= Yield then Result.Message := 'a peca afina e passa do escoamento'
+      if Th <= 0 then Result.Message := 'a corrosão consome a espessura'
+      else if Peak >= Yield then Result.Message := 'a peça afina e passa do escoamento'
       else Result.Message := 'falha por fadiga';
       Break;
     end;

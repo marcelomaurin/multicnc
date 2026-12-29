@@ -20,10 +20,18 @@ Pedido do usuário em 29/12/2026, feito pelo Claude, com o MultiPhysics ainda pa
 
 ## Gráficos do ensaio (29/12/2026)
 
-- Barra **Gráfico do ensaio** nos Resultados, com nove gráficos: força x flexão, esforço em cada apoio, esforço e momento nos apoios x força, flecha, cortante, momento fletor e tensão ao longo da peça, e fator de segurança x força. Todos vão para o relatório.
+- Barra **Gráfico do ensaio** nos Resultados, com nove gráficos: força x flexão, esforço em cada apoio, esforço e momento nos apoios x força, flecha, cortante, momento fletor e tensão ao longo da peça, e fator de segurança x força. Todos vão para o documento.
 - `multiphysics_study.pas` tira cortante e momento do equilíbrio das forças de cada lado da seção, não de fórmula pronta: vale para qualquer número de apoios.
 - `test_bending` confere F/2, FL/4, FL no engaste, qL²/8 e a recusa em peça só puxada.
 - Sem **Força variável** marcada, força x flexão vai até o escoamento, sem a ruptura.
+
+## Documento de cada estudo (29/12/2026)
+
+- Botão **Documento** no fim dos 14 tipos de teste: PDF ou HTML com conclusões, dados, imagens, gráficos, resultados, limites e registro (`multiphysics_studydoc.pas`, `multiphysics_conclusions.pas`, `multiphysics_pdf.pas`).
+- Análise por IA opcional, desmarcada ao abrir (`multiphysics_docdialog.pas`). Usa a configuração e a permissão do MultiCAD (`multicad/src/features/multicad_aiask.pas` e `multicad/src/ui/multicad_aiconfig.pas`): por isso os `.lpi` ganharam o caminho `multicad/src/ui`. Vai só texto.
+- Consertos no caminho: limite de temperatura do material vinha de memória suja (agora `Default(TMaterial)`), imagem preta quando a vista estava escondida, unidade µm, e acentos em cerca de 450 textos. Nome de material continua sem acento no arquivo.
+- Testes: `test_studydoc` (sem janela, com PDF de verdade) e `test_wizard_ui`, que monta o documento dos 14 tipos e usa a janela com uma IA de mentira (resposta, erro, espera, parar e cancelar).
+- Não testado: IA de verdade, Linux e computador sem Edge nem Chrome.
 
 ## Como é calculado
 

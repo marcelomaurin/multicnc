@@ -5,14 +5,83 @@ program test_wizard_ui;
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn, LMessages,
   multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
-  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_chart, multiphysics_view3d, multiphysics_check, aimotionaxis, multiphysics_axis_chart;
+  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_chart, multiphysics_view3d, multiphysics_check, aimotionaxis, multiphysics_axis_chart,
+  multiphysics_studydoc, multiphysics_docdialog, multicad_aiask;
 const
   VIEW_FACE: array[1..6] of string = ('zmax', 'zmin', 'ymin', 'ymax', 'xmin', 'xmax');
 var
   View3: TPhysicsView3D; Yaw: Double; CB: TComboBox;
-  F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
+  F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; SD: TStudyDoc; I, N, Guard: Integer; L: TStringList;
   P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
   AxisSamples: TAIAxisSamples; Lang: TSuiteLang;
+
+type
+  TReply = class(TInterfacedObject, ICadAIReply)
+    FAnswer: string;
+    function Ready: Boolean; function Answer: string; function Error: string;
+  end;
+  { mexe na janela do documento, com uma IA de mentira }
+  TDocDriver = class
+    Mode, Calls: Integer; Hold: Boolean; Said, Reply: string; W: TStudyDocDialog;
+    function Ask(const ASystem, AUser: string): ICadAIReply;
+    procedure Opened(Sender: TObject);
+    procedure Drive(Data: PtrInt);
+    procedure Oops(Sender: TObject; E: Exception);
+  end;
+var
+  Doc: TDocDriver;
+
+function TReply.Ready: Boolean; begin Result := not Doc.Hold; end;
+function TReply.Answer: string; begin Result := FAnswer; end;
+function TReply.Error: string; begin if FAnswer = '' then Result := 'HTTP 503: servidor ocupado' else Result := ''; end;
+
+function TDocDriver.Ask(const ASystem, AUser: string): ICadAIReply;
+var R: TReply;
+begin
+  R := TReply.Create; R.FAnswer := Reply; Inc(Calls); Said := AUser; Result := R;
+end;
+
+procedure TDocDriver.Oops(Sender: TObject; E: Exception);
+begin WriteLn('FAIL ', E.Message); Halt(1); end;
+
+procedure TDocDriver.Opened(Sender: TObject);
+begin W := TStudyDocDialog(Sender); Application.QueueAsyncCall(@Drive, 0); end;
+
+procedure DocShot(X: TForm; const N: string); forward;
+
+procedure TDocDriver.Drive(Data: PtrInt);
+
+  function B(const N: string): TSuiteButton; begin Result := TSuiteButton(W.FindComponent(N)); end;
+  function Status: string; begin Result := TLabel(W.FindComponent('DocStatus')).Caption; end;
+  procedure Pump(MS: Integer);
+  var T: QWord;
+  begin T := GetTickCount64; repeat Application.ProcessMessages; Sleep(5); until GetTickCount64 - T > QWord(MS); end;
+
+begin
+  Calls := 0; Hold := False;
+  case Mode of
+    1: { sem IA }
+      begin
+        Check(not TCheckBox(W.FindComponent('DocUseAI')).Checked and not B('DocSetupAI').Visible, 'a IA vem desmarcada');
+        DocShot(W, 'documento_sem_ia'); B('DocCreate').Click;
+        Check((W.ModalResult = mrOk) and (Calls = 0), 'cria sem chamar a IA');
+      end;
+    2: { espera, para, erro, e enfim responde }
+      begin
+        TCheckBox(W.FindComponent('DocUseAI')).Checked := True;
+        Check(B('DocSetupAI').Visible, 'marcar mostra Configurar IA'); DocShot(W, 'documento_com_ia');
+        Hold := True; B('DocCreate').Click; Pump(400);
+        Check((Pos('Esperando a resposta da IA', Status) = 1) and not B('DocCreate').Enabled, 'mostra que espera a IA');
+        B('DocCancel').Click; Hold := False; Pump(300);
+        Check((W.ModalResult = 0) and (Pos('Parado.', Status) = 1) and not FileExists(FN) and B('DocCreate').Enabled, 'parar nao cria documento');
+        Reply := ''; W.TargetFile := FN; B('DocCreate').Click; Pump(400);
+        Check((W.ModalResult = 0) and (Pos('A IA não respondeu', Status) = 1) and not FileExists(FN), 'erro da IA: avisa e deixa tentar de novo');
+        Reply := '## O que o estudo mostra'#10'A peça **aguenta**. Um número inventado: 98765,4 MPa.'; W.TargetFile := FN; B('DocCreate').Click; Pump(400);
+        Check((W.ModalResult = mrOk) and (Calls = 3), 'com a resposta, cria o documento');
+      end;
+    3: begin B('DocCancel').Click; Check(W.ModalResult = mrCancel, 'Cancelar fecha'); end;
+  end;
+end;
 
 function C(const N: string): TComponent;
 begin
@@ -92,6 +161,36 @@ begin
        (TSuiteButton(F.Components[I]).Caption=Caption) and
        TSuiteButton(F.Components[I]).IsVisible then Exit(True);
   Result := False;
+end;
+
+procedure DocShot(X: TForm; const N: string);
+var Bm: TBitmap; Pn: TPortableNetworkGraphic;
+begin
+  if Shots = '' then Exit;
+  Application.ProcessMessages; Bm := X.GetFormImage; Pn := TPortableNetworkGraphic.Create;
+  try Pn.Assign(Bm); Pn.SaveToFile(Shots + '/' + N + '.png'); finally Pn.Free; Bm.Free; end;
+end;
+
+{ o documento do teste aberto: todas as partes, conclusoes e o minimo de imagens }
+procedure CheckDocument;
+const
+  IMAGES: array[TTestKind] of Integer = (0, 5, 5, 4, 5, 5, 1, 4, 1, 4, 1, 1, 1, 1, 1);
+var
+  Part, S: string; J: Integer;
+begin
+  SD := F.BuildDocument;
+  try
+    S := SD.Plain;
+    for Part in TStringArray.Create('Conclusões', 'Dados informados', 'Resultado', 'Limites do cálculo') do
+      Check(Pos('## ' + Part + LineEnding, S) > 0, 'documento tem ' + Part);
+    Check(SD.ImageCount >= IMAGES[K], Format('imagens e graficos no documento: %d', [SD.ImageCount]));
+    Check(SD.FindingCount >= 5, Format('conclusoes e limites: %d', [SD.FindingCount]));
+    J := Pos('## Conclusões', S);
+    Check(Length(Trim(Copy(S, J + 15, Pos('## Dados informados', S) - J - 15))) > 20, 'conclusao escrita: ' + Copy(StringReplace(Trim(Copy(S, J + 15, 160)), LineEnding, ' | ', [rfReplaceAll]), 1, 120));
+    Check((Pos('E-3', S) = 0) and (Pos('Nan', S) = 0) and (Pos('Inf ', S) = 0), 'sem numero de lixo');
+  finally
+    SD.Free;
+  end;
 end;
 
 procedure Shot(const N: string);
@@ -286,8 +385,8 @@ begin
         Check(F.Width<=1024, 'janela pode caber em monitor de 1024 pixels');
         Shot('eixo_compacto');
         F.SetBounds(20,20,1366,860); Application.ProcessMessages;
-        Check(Pos('Nao atende',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'conclusao destacada');
-        Check(Pos('Posicao final real:', F.ResultText)>0, 'posicao real na conclusao');
+        Check(Pos('Não atende',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'conclusao destacada');
+        Check(Pos('Posição final real:', F.ResultText)>0, 'posicao real na conclusao');
         Check(TControl(C('VirtualAxisTry')).IsVisible, 'alternativa de velocidade verificada');
         Shot('eixo_estol');
         Click('VirtualAxisTry'); WaitSolve;
@@ -298,7 +397,7 @@ begin
         Click('TestNext');
         Check(F.Solving<>nil, 'eixo roda em thread');
         Click('TestNext'); WaitSolve;
-        Check(Pos('Simulacao cancelada',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'cancelamento nao publica resultado');
+        Check(Pos('Simulação cancelada',TLabel(C('VirtualAxisConclusion')).Caption)>0, 'cancelamento nao publica resultado');
         Check(F.ResultText='', 'sem resultado parcial');
         Click('TestNext'); WaitSolve;
         Check(Pos('Movimento concluido sem perda de passos',F.ResultText)>0, 'simulacao retomada apos cancelar');
@@ -308,9 +407,9 @@ begin
         Click('TestStep3');
         TEdit(C('axis_target_mm')).Text := '0';
         Click('TestNext'); WaitSolve;
-        Check(Pos('Atencao: a carga pode cair',TLabel(C('VirtualAxisConclusion')).Caption)>0,
+        Check(Pos('Atenção: a carga pode cair',TLabel(C('VirtualAxisConclusion')).Caption)>0,
           'risco de queda em destaque no eixo vertical parado');
-        Check(Pos('Atencao: a carga pode cair',F.ResultText)>0, 'risco de queda no resultado e relatorio');
+        Check(Pos('Atenção: a carga pode cair',F.ResultText)>0, 'risco de queda no resultado e relatorio');
         Check(Pos('percurso curto',F.ResultText)=0, 'sem alegar percurso curto para comando parado');
         Check(not TControl(C('VirtualAxisTry')).IsVisible, 'reduzir velocidade nao resolve sustentacao estatica');
         Shot('eixo_vertical_risco');
@@ -333,10 +432,11 @@ begin
         Check(Pos('D1 (LED): aceso', F.BoardStation.ReportText) > 0, 'ao pausar, a lista de saidas e o relatorio mostram o LED aceso');
       end;
       Shot(Format('%.2d_%s_fim', [10 + Ord(K), TEST_INFO[K].Code]));
-      Check(TSuiteButton(C('TestNext')).Caption = 'Relatorio', 'na ultima etapa o botao vira Relatorio');
+      Check(TSuiteButton(C('TestNext')).Caption = 'Documento', 'na ultima etapa o botao vira Documento');
+      CheckDocument;
       FN := Dir + '/r.html'; F.SaveReport(FN); L.LoadFromFile(FN); Txt := L.Text;
-      Check((Pos('Ensaio de ' + TEST_INFO[K].Title, Txt) > 0) and (Pos('20/12/2026', Txt) > 0) and FileExists(Dir + '/r.png'), 'relatorio com data, descricao e imagem');
-      I := Pos('<h2>Resultado</h2><pre>', Txt); Txt := Copy(Txt, I + 23, 4000); Txt := Copy(Txt, 1, Pos('</pre>', Txt) - 1);
+      Check((Pos('Ensaio de ' + TEST_INFO[K].Title, Txt) > 0) and (Pos('20/12/2026', Txt) > 0) and (Pos('data:image/png;base64,', Txt) > 0), 'documento com data, descricao e imagem');
+      I := Pos('<h2>Resultado</h2>', Txt); Check(I > 0, 'parte do resultado'); Txt := Copy(Txt, I + 18, MaxInt); Txt := Copy(Txt, 1, Pos('<h2>', Txt) - 1);
       Check(Length(Txt) > 40, 'resultado no relatorio: ' + Copy(StringReplace(Trim(Txt), LineEnding, ' | ', [rfReplaceAll]), 1, 110));
       if K = tkStatic then
       begin
@@ -442,7 +542,7 @@ begin
     for I := 0 to CB.Items.Count - 1 do
     begin
       CB.ItemIndex := I; CB.OnChange(nil); Application.ProcessMessages;
-      Check((TPhysicsChart(C('MainChart')).SampleCount > 20) or (TPhysicsChart(C('MainChart')).BarCount = 2), 'grafico: ' + CB.Text);
+      Check((TPhysicsChart(C('MainChart')).SampleCount > 20) or (TPhysicsChart(C('MainChart')).BarCount = 2), 'gráfico: ' + CB.Text);
       if CB.Text = 'Esforço em cada apoio' then
         Check(SameValue(TPhysicsChart(C('MainChart')).BarValue(0) + TPhysicsChart(C('MainChart')).BarValue(1), TFloatSpinEdit(C('BendForce')).Value, 5), 'os apoios somam a forca');
       if CB.Text = 'Momento fletor' then Shot('flexao_momento');
@@ -459,10 +559,33 @@ begin
     SelectLang(slPtBR);
     Check(TComboBox(C('BendKind')).ItemIndex = 0, 'a troca de idioma guarda a escolha');
     FN := Dir + '/r.html'; F.SaveReport(FN); L.LoadFromFile(FN);
-    Check((Pos('Ruptura estimada', L.Text) > 0) and FileExists(Dir + '/r-curva.png') and (Pos('r-curva.png', L.Text) > 0), 'relatorio com a ruptura e a curva');
-    Check((Pos('r-grafico7.png', L.Text) > 0) and FileExists(Dir + '/r-grafico7.png') and (Pos('r-grafico4.png', L.Text) = 0), 'relatorio com os outros graficos, sem momento em apoio simples');
-    DeleteFile(Dir + '/r-curva.png');
-    for I := 2 to 9 do DeleteFile(Dir + '/r-grafico' + IntToStr(I) + '.png');
+    Check((Pos('Ruptura estimada', L.Text) > 0) and (Pos('<figcaption>Força x flexão', L.Text) > 0), 'documento com a ruptura e a curva');
+    for I := 0 to CB.Items.Count - 1 do
+      Check(Pos('<figcaption>' + CB.Items[I], L.Text) > 0, 'grafico no documento: ' + CB.Items[I]);
+    Check(Pos('<figcaption>Momento nos apoios', L.Text) = 0, 'sem momento em apoio simples');
+
+    Section('Janela do documento, com IA de mentira');
+    Doc := TDocDriver.Create; F.OnDocDialog := @Doc.Opened; F.DocAsk := @Doc.Ask; Application.OnException := @Doc.Oops;
+    FN := Dir + '/doc.html'; F.DocTarget := FN;
+    for I := 1 to 3 do
+    begin
+      DeleteFile(FN); Doc.Mode := I; Click('TestNext'); Txt := '';
+      if FileExists(FN) then begin L.LoadFromFile(FN); Txt := L.Text; end;
+      case I of
+        1: Check((Pos('Conclusões', Txt) > 0) and (Pos('Análise por IA', Txt) = 0), 'documento completo sem parte de IA');
+        2:
+          begin
+            if Shots <> '' then L.SaveToFile(Shots + '/documento_ia.html');
+            Check((Pos('<h2>Análise por IA</h2>', Txt) > 0) and (Pos('<b>aguenta</b>', Txt) > 0) and (Pos('Não faz parte do cálculo', Txt) > 0), 'texto da IA em parte separada e identificada');
+            Check(Pos('não estão no estudo: 98765,4', Txt) > 0, 'numero inventado pela IA e apontado');
+            Check((Pos('Ruptura', Doc.Said) > 0) and (Pos('base64', Doc.Said) = 0) and (Pos(ExcludeTrailingPathDelimiter(GetTempDir), Doc.Said) = 0) and
+              (Pos(':\', Doc.Said) = 0), 'para a IA vao os numeros, sem imagem nem pasta');
+          end;
+        3: Check(Txt = '', 'cancelar nao cria arquivo');
+      end;
+    end;
+    DeleteFile(FN);
+    F.OnDocDialog := nil; F.DocAsk := nil; F.DocTarget := '';
     Click('TestStep4'); Check(not TControl(C('MainChart')).Visible and TControl(C('SimulationLog')).Visible, 'nas outras etapas a peca volta a ocupar a tela');
     FN := Dir + '/static.mphys'; F.SaveTo(FN); P.LoadFromFile(FN);
     Check(P.BC(2).Ramp and (P.BC(2).Region = 3), 'ensaio salvo no arquivo');

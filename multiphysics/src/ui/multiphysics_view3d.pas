@@ -154,6 +154,7 @@ type
     procedure SetView(Yaw, Pitch: Double);
     { gira a partir da posicao atual (graus) }
     procedure Orbit(DYaw, DPitch: Double);
+    property Zoom: Double read FZoom write FZoom;
     property Yaw: Double read FYaw;
     property Pitch: Double read FPitch;
     { como girar, escrito embaixo da peca }
@@ -899,7 +900,7 @@ begin
     C.Font.Color := clSuiteMuted;
     C.Font.Size := 11;
     if FMessage <> '' then C.TextOut(24, 24, FMessage)
-    else C.TextOut(24, 24, 'Sem malha. Adicione pecas e gere a malha.');
+    else C.TextOut(24, 24, 'Sem malha. Adicione peças e gere a malha.');
     Exit;
   end;
   { so linhas (trajetoria da CNC): nao ha malha }
@@ -1130,7 +1131,7 @@ begin
   Title := FScalarTitle;
   if FScalarUnit <> '' then Title := Title + ' (' + FScalarUnit + ')';
   C.Font.Style := [fsBold];
-  C.TextOut(Max(4, X - 24), Y - 26, Title);
+  C.TextOut(Max(4, Min(X - 24, ClientWidth - 6 - C.TextWidth(Title))), Y - 26, Title);
   C.Font.Style := [];
   for I := 0 to H - 1 do
   begin
@@ -1144,6 +1145,8 @@ begin
   begin
     V := FScalarMax - (FScalarMax - FScalarMin) * I / TICKS;
     C.Line(X + 20, Y + Round(H * I / TICKS), X + 24, Y + Round(H * I / TICKS));
+    { resto de conta perto de zero }
+    if Abs(V) < 1e-12 * Max(Abs(FScalarMax), Abs(FScalarMin)) then V := 0;
     C.TextOut(X + 27, Y + Round(H * I / TICKS) - 7, LegendLabel(V));
   end;
   C.Brush.Style := bsSolid;

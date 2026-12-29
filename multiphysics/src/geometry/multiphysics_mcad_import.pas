@@ -123,7 +123,7 @@ begin
     RB.Rebuild;
     if RB.BodyCount = 0 then
     begin
-      if Log <> nil then Log.Add('O arquivo .mcad nao gerou nenhum corpo solido.');
+      if Log <> nil then Log.Add('O arquivo .mcad não gerou nenhum corpo sólido.');
       Exit;
     end;
     P.Clear;
@@ -184,7 +184,7 @@ begin
         { o calculo usa o bloco que envolve a peca: guarda quanto dele ela ocupa }
         Part.ShapeFill := EnsureRange(Abs(M.Volume) * 1e-9 / ((Hi.X - Lo.X) * (Hi.Y - Lo.Y) * (Hi.Z - Lo.Z)), 1e-6, 1);
         if (Part.ShapeFill < 0.99) and (Log <> nil) then
-          Log.Add(Format('Aviso: a peca %s ocupa %.0f%% do bloco que a envolve. O calculo usa o bloco macico, sem furos nem recortes.',
+          Log.Add(Format('Aviso: a peça %s ocupa %.0f%% do bloco que a envolve. O cálculo usa o bloco maciço, sem furos nem recortes.',
             [PartID, Part.ShapeFill * 100]));
       end;
       ElemIdx := AMesh.AddPartElem(PartIdx);
@@ -199,7 +199,7 @@ begin
       end;
     end;
     if Log <> nil then
-      Log.Add(Format('MultiCAD "%s": %d pecas, %d triangulos.', [P.Name, RB.BodyCount, AMesh.FaceCount]));
+      Log.Add(Format('MultiCAD "%s": %d peças, %d triângulos.', [P.Name, RB.BodyCount, AMesh.FaceCount]));
     P.Modified := True;
     Info.Ok := AMesh.FaceCount > 0;
     Result := Info.Ok;

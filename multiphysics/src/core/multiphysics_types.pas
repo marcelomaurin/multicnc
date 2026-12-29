@@ -30,17 +30,17 @@ implementation
 function BoundaryKindName(K:TBoundaryKind):string;
 begin
   case K of
-    bkFixed: Result:='Fixacao';
-    bkForce: Result:='Forca';
-    bkPressure: Result:='Pressao';
+    bkFixed: Result:='Fixação';
+    bkForce: Result:='Força';
+    bkPressure: Result:='Pressão';
     bkTemperature: Result:='Temperatura';
     bkHeatFlux: Result:='Fluxo de calor';
-    bkConvection: Result:='Conveccao';
+    bkConvection: Result:='Convecção';
     bkGravity: Result:='Gravidade';
-    bkAcceleration: Result:='Aceleracao';
+    bkAcceleration: Result:='Aceleração';
     bkVelocity: Result:='Velocidade';
     bkDisplacement: Result:='Deslocamento prescrito';
-    bkHeatPower: Result:='Potencia dissipada';
+    bkHeatPower: Result:='Potência dissipada';
     else Result:='?';
   end;
 end;

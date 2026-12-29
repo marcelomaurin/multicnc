@@ -91,8 +91,8 @@ end;
 
 function CompressibilityWarning(Mach: Double): string;
 begin
-  if Mach > 1 then Result := Format('Mach %.2f: escoamento supersonico, ha ondas de choque; a estimativa incompressivel nao vale', [Mach])
-  else if Mach > 0.3 then Result := Format('Mach %.2f: acima de 0,3 a hipotese incompressivel nao vale como resultado final', [Mach])
+  if Mach > 1 then Result := Format('Mach %.2f: escoamento supersônico, há ondas de choque; a estimativa incompressível não vale', [Mach])
+  else if Mach > 0.3 then Result := Format('Mach %.2f: acima de 0,3 a hipótese incompressível não vale como resultado final', [Mach])
   else Result := '';
 end;
 
@@ -229,7 +229,7 @@ begin
   Full := SubmergedVolume(M, ZMax + 1);
   if Full.Volume < Target then
   begin
-    Result.Message := Format('Afunda: empuxo maximo %.1f N < peso %.1f N', [Full.Volume * Rho * G0, Mass * G0]);
+    Result.Message := Format('Afunda: empuxo máximo %.1f N < peso %.1f N', [Full.Volume * Rho * G0, Mass * G0]);
     Result.Displacement := Full.Volume;
     Exit;
   end;
@@ -252,12 +252,12 @@ begin
   if Abs(Result.GM) < 1e-3 * (ZMax - ZMin) then
   begin
     Result.Ok := True;
-    Result.Message := Format('Flutua com calado %.4f m; GM = 0: equilibrio indiferente, gira livremente', [Result.Draft]);
+    Result.Message := Format('Flutua com calado %.4f m; GM = 0: equilíbrio indiferente, gira livremente', [Result.Draft]);
     Exit;
   end;
   Result.Ok := True;
   Result.Message := Format('Flutua com calado %.4f m; GM = %.4f m (%s)',
-    [Result.Draft, Result.GM, IfThen(Result.GM > 0, 'estavel', 'instavel')]);
+    [Result.Draft, Result.GM, IfThen(Result.GM > 0, 'estável', 'instável')]);
 end;
 
 function RightingCurve(M: TFEMMesh; Mass, Rho: Double; const G: TVector3; MaxAngle, Step: Double): THeelCurve;

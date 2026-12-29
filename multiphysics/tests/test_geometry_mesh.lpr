@@ -92,12 +92,12 @@ begin
     Ids := M.NodesOfTag(T);
     Ok := Length(Ids) > 0;
     for I := 0 to High(Ids) do Ok := Ok and (Abs(M.Nodes[Ids[I]].X) < 1e-12);
-    Check(Ok, Format('%d nos da face xmin com x = 0', [Length(Ids)]));
+    Check(Ok, Format('%d nós da face xmin com x = 0', [Length(Ids)]));
     M.ConvertToTet10;
     Ids := M.NodesOfTag(T);
     Ok := Length(Ids) > 0;
     for I := 0 to High(Ids) do Ok := Ok and (Abs(M.Nodes[Ids[I]].X) < 1e-12);
-    Check(Ok and (M.Order = 2), Format('TET10: %d nos na face xmin, todos em x = 0', [Length(Ids)]));
+    Check(Ok and (M.Order = 2), Format('TET10: %d nós na face xmin, todos em x = 0', [Length(Ids)]));
     Ok := True;
     for I := 0 to M.ElemCount - 1 do
       Ok := Ok and (M.Elems[I].N[9] >= 0) and

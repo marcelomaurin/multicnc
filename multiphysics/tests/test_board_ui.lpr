@@ -122,7 +122,7 @@ begin
     Live(900);
     Check(St.Sim.MCU.Cycles > 4000000, Format('o temporizador anda: %.2f s de programa', [St.Sim.MCU.Seconds]));
     Check(Pos('inicio', TMemo(Ctl('BoardSerialMemo')).Text) > 0, 'serial na tela');
-    Check(Pos('Pino D13: saida', OutText('BoardOutputs')) > 0, 'saidas na tela');
+    Check(Pos('Pino D13: saída', OutText('BoardOutputs')) > 0, 'saidas na tela');
     Shot('2_rodando_solto');
     { clique do mouse no botao da placa }
     Pt := St.View.PartPoint(SW);

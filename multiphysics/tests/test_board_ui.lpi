@@ -34,7 +34,7 @@
    <Filename Value="test_board_ui" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../src/testing;../src/app;../src/core;../src/solver;../src/dynamics;../src/runtime;../src/instruments;../src/examples;../src/geometry;../src/mesh;../src/fem;../src/ccx;../src/ui;../../src/shared;../../src/shared/clipper2;../../multicad/src/core;../../multicad/src/sketch;../../multicad/src/features;../../multicad/src/kernel;../../multisuite/src/core;../../multiassembly/src/core;../../makepcb/src/core;../../makepcb/src/route;../../makepcb/src/export;../../makepcb/src/ui;../../third_party/chatgpt/AIRobot" />
+   <OtherUnitFiles Value="../src/testing;../src/app;../src/core;../src/solver;../src/dynamics;../src/runtime;../src/instruments;../src/examples;../src/geometry;../src/mesh;../src/fem;../src/ccx;../src/ui;../../src/shared;../../src/shared/clipper2;../../multicad/src/core;../../multicad/src/sketch;../../multicad/src/features;../../multicad/src/kernel;../../multicad/src/ui;../../multisuite/src/core;../../multiassembly/src/core;../../makepcb/src/core;../../makepcb/src/route;../../makepcb/src/export;../../makepcb/src/ui;../../third_party/chatgpt/AIRobot" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

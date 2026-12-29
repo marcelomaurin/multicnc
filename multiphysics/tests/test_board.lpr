@@ -85,7 +85,7 @@ begin
       L.Text := '{"circuit":' + D.ToJSON + '}'; L.SaveToFile(FN); B.LoadFromFile(FN);
       Check((B.MCU = U) and (B.Doc.ComponentCount = 7), 'abre o projeto do LaserPCB');
       L.Text := '{"sources":[]}'; L.SaveToFile(FN); Raised := False;
-      try B.LoadFromFile(FN); except on E: Exception do Raised := Pos('nao tem circuito', E.Message) > 0; end;
+      try B.LoadFromFile(FN); except on E: Exception do Raised := Pos('não tem circuito', E.Message) > 0; end;
       Check(Raised and (B.Doc.ComponentCount = 7), 'projeto sem circuito e recusado e a placa anterior fica');
       DeleteFile(FN);
     finally L.Free; end;
@@ -131,22 +131,22 @@ begin
 
     { defeitos de ligacao }
     MakeBoard; D.AddWire(U, 6, U, 7); B.Assign(D); R := B.Analyze; S.Rebuild;
-    Check(Has('Curto na alimentacao', flError), 'curto entre VCC e GND');
+    Check(Has('Curto na alimentação', flError), 'curto entre VCC e GND');
     Check(Pos('curto', S.Problem) > 0, 'com curto nao roda');
     MakeBoard; D.AddWire(R2, 0, R2, 1); RX := Put('Resistor 0.4 pol', 'abc', 90, 20); D.AddWire(RX, 0, U, 7); D.Changed;
     B.Assign(D); R := B.Analyze;
-    Check(Has(D.Component(R2).Ref + ' esta em curto', flError), 'resistor em curto');
-    Check(Has(B.PadName(RX, 1) + ' esta solto', flWarning), 'terminal solto');
-    Check(Has('nao entendi o valor', flWarning), 'valor ilegivel');
+    Check(Has(D.Component(R2).Ref + ' está em curto', flError), 'resistor em curto');
+    Check(Has(B.PadName(RX, 1) + ' está solto', flWarning), 'terminal solto');
+    Check(Has('não entendi o valor', flWarning), 'valor ilegivel');
     D.Clear; D.BoardW := 100; D.BoardH := 80; U := Put('ATmega328P (DIP-28)', '', 50, 40); D.Changed;
     B.Assign(D); R := B.Analyze; S.Rebuild;
-    Check(Has('(VCC) do microcontrolador esta solto', flError) and Has('(GND) do microcontrolador esta solto', flError), 'microcontrolador sem alimentacao');
-    Check(Pos('sem alimentacao', S.Problem) > 0, 'sem alimentacao nao roda');
+    Check(Has('(VCC) do microcontrolador está solto', flError) and Has('(GND) do microcontrolador está solto', flError), 'microcontrolador sem alimentacao');
+    Check(Pos('sem alimentação', S.Problem) > 0, 'sem alimentacao nao roda');
     MPAstableExample(D, MakePCBLibrary); B.Assign(D); R := B.Analyze; S.Rebuild;
-    Check(not Has('nao tem modelo', flInfo) and (S.Problem = ''), '555: tem modelo e pode rodar');
+    Check(not Has('não tem modelo', flInfo) and (S.Problem = ''), '555: tem modelo e pode rodar');
     D.Clear; D.BoardW := 60; D.BoardH := 40; R1 := Put('Resistor 0.4 pol', '1k', 20, 20); D.Changed;
     B.Assign(D); S.Rebuild;
-    Check(Pos('alimentacao', S.Problem) > 0, 'sem microcontrolador pede a alimentacao');
+    Check(Pos('alimentação', S.Problem) > 0, 'sem microcontrolador pede a alimentacao');
     { analise sem programa: capacitor eletrolitico invertido }
     D.Clear; D.BoardW := 60; D.BoardH := 40; U := Put('Borne 2 vias', '', 10, 10); R1 := Put('Eletrolitico 5 mm', '10uF', 30, 10);
     D.AddWire(U, 0, R1, 1); D.AddWire(U, 1, R1, 0); D.Changed; B.Assign(D);

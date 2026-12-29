@@ -80,9 +80,9 @@ uses DateUtils;
 function AnalysisKindName(K: TAnalysisKind): string;
 begin
   case K of
-    akStatic: Result := 'Estatica linear';
-    akThermal: Result := 'Termica permanente';
-    akThermoMechanical: Result := 'Termomecanica';
+    akStatic: Result := 'Estática linear';
+    akThermal: Result := 'Térmica permanente';
+    akThermoMechanical: Result := 'Termomecânica';
     else Result := 'Modal';
   end;
 end;
@@ -130,7 +130,7 @@ var
       if not Result then Message := 'CalculiX: ' + FR.Message;
     end
     else
-      Message := 'CalculiX nao resolveu (veja o registro). ccx: ' + IfThen(CCXExe = '', 'nao encontrado', CCXExe);
+      Message := 'CalculiX não resolveu (veja o registro). ccx: ' + IfThen(CCXExe = '', 'não encontrado', CCXExe);
   end;
 
 begin
@@ -152,7 +152,7 @@ begin
       ThermalRes.MinT := Min(ThermalRes.MinT, R.Temp[I]);
     end;
     ThermalRes.Ok := True;
-    ThermalRes.Message := 'Termico permanente pelo CalculiX';
+    ThermalRes.Message := 'Térmico permanente pelo CalculiX';
     Main := ThermalRes.MaxT - ThermalRes.MinT;
     Message := ThermalRes.Message;
     if Kind = akThermal then Exit(True);
@@ -203,7 +203,7 @@ begin
   StaticRes.Ok := True;
   StaticRes.Dofs := 3 * NN;
   StaticRes.Solve.Method := 'CalculiX (ccx)';
-  StaticRes.Message := Format('Estatico linear pelo CalculiX: %d nos, %d elementos', [NN, M.ElemCount]);
+  StaticRes.Message := Format('Estático linear pelo CalculiX: %d nós, %d elementos', [NN, M.ElemCount]);
   Message := StaticRes.Message;
   Main := StaticRes.MaxDisp;
   Result := True;
@@ -306,7 +306,7 @@ begin
     Tags := ResolveTags(M, B);
     if Length(Tags) = 0 then
     begin
-      Log.Add(Format('Aviso: condicao "%s" nao encontrou a face "%s" da peca %s.', [B.Name, B.TargetFace, B.TargetID]));
+      Log.Add(Format('Aviso: condição "%s" não encontrou a face "%s" da peça %s.', [B.Name, B.TargetFace, B.TargetID]));
       Continue;
     end;
     if (B.Kind = bkForce) and B.Ramp and (FProject.Settings.Physics * [pkModal] = []) then
@@ -471,7 +471,7 @@ begin
   { primitivas da mesma peca (corpo e eixo, por exemplo) sempre coladas }
   Result := IntraPartTies(M, Tol);
   if Verbose and (Length(Result) > 0) then
-    Log.Add(Format('Primitivas da mesma peca coladas: %d nos amarrados', [Length(Result)]));
+    Log.Add(Format('Primitivas da mesma peça coladas: %d nós amarrados', [Length(Result)]));
   for I := 0 to FProject.ContactCount - 1 do
   begin
     C := FProject.Contact(I);
@@ -485,10 +485,10 @@ begin
     if Verbose then
     begin
       if Length(T) = 0 then
-        Log.Add(Format('Aviso: contato "%s" (%s-%s) nao encontrou faces encostadas (folga > %.3g mm).',
+        Log.Add(Format('Aviso: contato "%s" (%s-%s) não encontrou faces encostadas (folga > %.3g mm).',
           [C.Name, C.PartA, C.PartB, Tol * 1000]))
       else
-        Log.Add(Format('Contato colado "%s": %d nos amarrados', [C.Name, Length(T)]));
+        Log.Add(Format('Contato colado "%s": %d nós amarrados', [C.Name, Length(T)]));
     end;
     N := Length(Result);
     SetLength(Result, N + Length(T));
@@ -506,7 +506,7 @@ begin
   Result := False;
   if not BuildMesh(M, H) then
   begin
-    Message := 'Nenhuma peca com geometria para malhar.';
+    Message := 'Nenhuma peça com geometria para malhar.';
     Exit;
   end;
   F := TFEMModel.Create(M);
@@ -538,7 +538,7 @@ begin
             SetupModel(F, M, True);
             if not F.SolveThermal(TR) then
             begin
-              Message := 'Etapa termica: ' + TR.Message;
+              Message := 'Etapa térmica: ' + TR.Message;
               Exit;
             end;
             ThermalRes := TR;
@@ -580,14 +580,14 @@ begin
     on E: EAbort do
     begin
       Ok := False;
-      Message := 'Calculo cancelado pelo usuario.';
+      Message := 'Cálculo cancelado pelo usuário.';
       Log.Add(Message);
       Result := False;
     end;
     on E: Exception do
     begin
       Ok := False;
-      Message := 'Erro no calculo: ' + E.Message;
+      Message := 'Erro no cálculo: ' + E.Message;
       Log.Add(Message);
       Result := False;
     end;
@@ -640,18 +640,18 @@ begin
   CheckResult;
   BuildStudy;
   Q := Mesh.Quality;
-  Log.Add(Format('Malha: %d nos, %d elementos TET%d, forma minima %.2f, %d ruins',
+  Log.Add(Format('Malha: %d nós, %d elementos TET%d, forma mínima %.2f, %d ruins',
     [Mesh.NodeCount, Mesh.ElemCount, Mesh.NodesPerElement, Q.MinShape, Q.Poor]));
   Log.Add(Message);
   if (AKind in [akStatic, akThermoMechanical]) and StaticRes.Ok then
-    Log.Add(Format('Equilibrio: cargas (%.4g, %.4g, %.4g) N; reacoes (%.4g, %.4g, %.4g) N',
+    Log.Add(Format('Equilíbrio: cargas (%.4g, %.4g, %.4g) N; reações (%.4g, %.4g, %.4g) N',
       [StaticRes.Applied.X, StaticRes.Applied.Y, StaticRes.Applied.Z, StaticRes.Reaction.X, StaticRes.Reaction.Y, StaticRes.Reaction.Z]));
   if Q.Inverted > 0 then
     FidelityReason := 'malha com elementos invertidos'
   else if not FProject.Settings.CheckConvergence then
-    FidelityReason := 'convergencia de malha nao verificada'
+    FidelityReason := 'convergência de malha não verificada'
   else if Mesh.NodeCount * 1.5 * 1.5 * 1.5 > 400000 then
-    FidelityReason := 'modelo grande demais para o estudo de convergencia automatico'
+    FidelityReason := 'modelo grande demais para o estudo de convergência automático'
   else
   begin
     { malha mais grossa (1,5 h) para comparar; o resultado exibido e o da malha h }
@@ -666,15 +666,15 @@ begin
         if (AKind = akStatic) and (SaveStatic.MaxVonMises > 0) then
         begin
           StressVariation := Abs(SaveStatic.MaxVonMises - StaticRes.MaxVonMises) / SaveStatic.MaxVonMises;
-          Log.Add(Format('Tensao maxima: variacao de %.2f%% entre as malhas', [StressVariation * 100]));
+          Log.Add(Format('Tensão máxima: variação de %.2f%% entre as malhas', [StressVariation * 100]));
         end;
-        Log.Add(Format('Convergencia: grandeza principal %.6g (h) x %.6g (1,5 h): variacao %.2f%%',
+        Log.Add(Format('Convergência: grandeza principal %.6g (h) x %.6g (1,5 h): variação %.2f%%',
           [Fine, Coarse, Convergence * 100]));
         if Convergence < 0.05 then Fidelity := flEngineering
-        else FidelityReason := Format('variacao de %.1f%% entre malhas (refine a malha)', [Convergence * 100]);
+        else FidelityReason := Format('variação de %.1f%% entre malhas (refine a malha)', [Convergence * 100]);
       end
       else
-        FidelityReason := 'estudo de convergencia nao pode ser feito';
+        FidelityReason := 'estudo de convergência não pode ser feito';
     finally
       CM.Free;
     end;
@@ -696,7 +696,7 @@ begin
       FidelityReason := 'peça calculada como bloco maciço, diferente do desenho';
     end;
   if Fidelity = flEngineering then
-    Log.Add('Fidelidade: ENGENHARIA (FEM com malha verificada e convergencia < 5%)')
+    Log.Add('Fidelidade: ENGENHARIA (FEM com malha verificada e convergência < 5%)')
   else
     Log.Add('Fidelidade: ESTIMATIVA (' + FidelityReason + ')');
   ElapsedMs := MilliSecondsBetween(Now, T0);

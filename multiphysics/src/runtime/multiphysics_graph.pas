@@ -49,7 +49,7 @@ begin
   begin
     C:=ConnectionAt(I);
     A:=Find(C.FromComponent);B:=Find(C.ToComponent);
-    if (A=nil)or(B=nil) then begin Log.Add(Format('ERRO: conexao %s.%s -> %s.%s com componente inexistente',[C.FromComponent,C.FromPort,C.ToComponent,C.ToPort]));Result:=False;Continue;end;
+    if (A=nil)or(B=nil) then begin Log.Add(Format('ERRO: conexão %s.%s -> %s.%s com componente inexistente',[C.FromComponent,C.FromPort,C.ToComponent,C.ToPort]));Result:=False;Continue;end;
     Used[FComponents.IndexOf(A)]:=True;Used[FComponents.IndexOf(B)]:=True;
     PA:=A.Port(C.FromPort);PB:=B.Port(C.ToPort);
     if (PA=nil)or(PB=nil) then begin Log.Add(Format('ERRO: porta inexistente em %s.%s -> %s.%s',[C.FromComponent,C.FromPort,C.ToComponent,C.ToPort]));Result:=False;Continue;end;
@@ -58,12 +58,12 @@ begin
     begin
       D:=ConnectionAt(J);
       if SameText(D.FromComponent,C.FromComponent) and SameText(D.FromPort,C.FromPort) and SameText(D.ToComponent,C.ToComponent) and SameText(D.ToPort,C.ToPort) then
-        Log.Add(Format('Aviso: conexao repetida %s.%s -> %s.%s',[C.FromComponent,C.FromPort,C.ToComponent,C.ToPort]));
+        Log.Add(Format('Aviso: conexão repetida %s.%s -> %s.%s',[C.FromComponent,C.FromPort,C.ToComponent,C.ToPort]));
     end;
   end;
   if FConnections.Count>0 then
     for I:=0 to FComponents.Count-1 do
-      if not Used[I] then Log.Add('Aviso: componente sem ligacao: '+ComponentAt(I).ID);
-  if Result then Log.Add('Grafo valido: '+IntToStr(ComponentCount)+' componentes, '+IntToStr(ConnectionCount)+' conexoes');
+      if not Used[I] then Log.Add('Aviso: componente sem ligação: '+ComponentAt(I).ID);
+  if Result then Log.Add('Grafo valido: '+IntToStr(ComponentCount)+' componentes, '+IntToStr(ConnectionCount)+' conexões');
 end;
 end.

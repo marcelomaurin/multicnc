@@ -254,7 +254,7 @@ begin
   end;
   if (S.Speed <= 0) or (S.Density <= 0) or (S.Viscosity <= 0) then
   begin
-    Message := 'Escoamento exige fluido com densidade e viscosidade e velocidade > 0 (vacuo nao tem escoamento).';
+    Message := 'Escoamento exige fluido com densidade e viscosidade e velocidade > 0 (vácuo não tem escoamento).';
     Exit;
   end;
   D := S.FlowDir;
@@ -295,7 +295,7 @@ begin
   N := NX * NY * NZ;
   if N > 4000000 then
   begin
-    Message := Format('Grade grande demais (%d celulas). Reduza a resolucao.', [N]);
+    Message := Format('Grade grande demais (%d células). Reduza a resolução.', [N]);
     Exit;
   end;
   { centraliza a caixa nas folgas }
@@ -419,7 +419,7 @@ begin
     if Solid[C] then Inc(SolidCells);
   if SolidCells = 0 then
   begin
-    Message := 'O corpo nao ocupa nenhuma celula: aumente a resolucao.';
+    Message := 'O corpo não ocupa nenhuma célula: aumente a resolução.';
     Exit;
   end;
   { area frontal pela grade: projecao das celulas solidas no plano normal
@@ -693,7 +693,7 @@ begin
         Workers[T].Free;
       end;
     end;
-    if AnyBad then raise Exception.Create('instabilidade numerica');
+    if AnyBad then raise Exception.Create('instabilidade numérica');
     { contornos: entrada (e laterais) em equilibrio com a velocidade do
       escoamento livre e a densidade da celula interna (a pressao flutua);
       saida com a pressao de referencia (rho = 1) e a velocidade interna }
@@ -774,7 +774,7 @@ var
   Scale, PSum: Double;
 begin
   Result := False;
-  if N = 0 then begin Message := 'Grade nao montada.'; Exit; end;
+  if N = 0 then begin Message := 'Grade não montada.'; Exit; end;
   Check := 50;
   MinSteps := Round(1.2 * S.Resolution / ULat);
   AvgFrom := MaxSteps * 2 div 3;
@@ -784,7 +784,7 @@ begin
     begin
       if CancelRequested then
       begin
-        Message := 'Escoamento cancelado pelo usuario.';
+        Message := 'Escoamento cancelado pelo usuário.';
         Exit;
       end;
       Advance(1);
@@ -804,7 +804,7 @@ begin
   except
     on E: Exception do
     begin
-      Message := 'Escoamento instavel (' + E.Message + '): aumente a resolucao ou reduza a velocidade.';
+      Message := 'Escoamento instável (' + E.Message + '): aumente a resolução ou reduza a velocidade.';
       Exit;
     end;
   end;
@@ -1205,21 +1205,21 @@ end;
 
 function TCFDSolver.Summary: string;
 begin
-  Result := Format('Grade %d x %d x %d (%d celulas, %d solidas), celula %.3g mm'#13#10 +
+  Result := Format('Grade %d x %d x %d (%d células, %d sólidas), célula %.3g mm'#13#10 +
     'Passos: %d de %d (%s)'#13#10 +
-    'Reynolds fisico %.4g; Reynolds resolvido pela grade %.4g'#13#10 +
-    'Forca do fluido no corpo: (%.4g, %.4g, %.4g) N'#13#10 +
-    'Cd ao ar livre: %.3f (corrigido do bloqueio); medido no tunel: %.3f (area frontal %.4g m2, bloqueio da caixa %.0f%%)'#13#10 +
-    'Velocidade maxima %.3g m/s; pressao %.4g a %.4g Pa',
+    'Reynolds físico %.4g; Reynolds resolvido pela grade %.4g'#13#10 +
+    'Força do fluido no corpo: (%.4g, %.4g, %.4g) N'#13#10 +
+    'Cd ao ar livre: %.3f (corrigido do bloqueio); medido no túnel: %.3f (área frontal %.4g m2, bloqueio da caixa %.0f%%)'#13#10 +
+    'Velocidade máxima %.3g m/s; pressão %.4g a %.4g Pa',
     [NX, NY, NZ, N, SolidCells, DX * 1000, Steps, MaxSteps,
-     IfThen(Converged, 'estacionario', 'media dos ultimos passos'),
+     IfThen(Converged, 'estacionario', 'média dos últimos passos'),
      ReFisico, ReGrid, Drag.X, Drag.Y, Drag.Z, FreeDragCoefficient, DragCoefficient, FrontalArea, 100 * Blockage,
      MaxSpeed, MinPress, MaxPress]);
   if ReGrid < 0.5 * ReFisico then
-    Result := Result + #13#10'A grade resolve um Reynolds menor que o fisico: o padrao do escoamento ' +
-      'e qualitativo e o Cd e indicativo.';
+    Result := Result + #13#10'A grade resolve um Reynolds menor que o físico: o padrão do escoamento ' +
+      'é qualitativo e o Cd é indicativo.';
   if Blockage > 0.1 then
-    Result := Result + #13#10'Bloqueio acima de 10%: a caixa estreita eleva a pressao e a forca lidas; use um tunel mais largo.';
+    Result := Result + #13#10'Bloqueio acima de 10%: a caixa estreita eleva a pressão e a força lidas; use um túnel mais largo.';
 end;
 
 end.

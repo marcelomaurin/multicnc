@@ -50,16 +50,16 @@ var
   procedure AddTriangle;
   var Ids: array[0..2] of Integer; Q: Integer;
   begin
-    if Preview.FaceCount >= MaxTriangles then raise Exception.Create('STL excede um milhao de triangulos');
+    if Preview.FaceCount >= MaxTriangles then raise Exception.Create('STL excede um milhão de triângulos');
     for Q := 0 to 2 do
     begin
       if IsNan(T[Q].X) or IsInfinite(T[Q].X) or IsNan(T[Q].Y) or IsInfinite(T[Q].Y) or
-        IsNan(T[Q].Z) or IsInfinite(T[Q].Z) then raise Exception.Create('STL com coordenada nao finita');
+        IsNan(T[Q].Z) or IsInfinite(T[Q].Z) then raise Exception.Create('STL com coordenada não finita');
       T[Q] := VScale(T[Q], ScaleToMeters);
       Ids[Q] := Vertex(T[Q]);
     end;
     if VLength(VCross(VSub(T[1], T[0]), VSub(T[2], T[0]))) <= 1e-30 then
-      raise Exception.Create('STL com triangulo degenerado');
+      raise Exception.Create('STL com triângulo degenerado');
     N := Preview.FaceCount;
     if N >= Length(Preview.Faces) then SetLength(Preview.Faces, Max(64, 2 * N));
     for Q := 0 to 5 do Preview.Faces[N].N[Q] := -1;
@@ -84,7 +84,7 @@ var
 begin
   Result := Default(TSTLInspection);
   if (ScaleToMeters <= 0) or IsNan(ScaleToMeters) or IsInfinite(ScaleToMeters) then
-    raise Exception.Create('Escala STL invalida');
+    raise Exception.Create('Escala STL inválida');
   Preview.Clear;
   Vertices := TStringList.Create; Edges := TStringList.Create;
   Lines := TStringList.Create; Words := TStringList.Create;
@@ -103,7 +103,7 @@ begin
     SignedVolume := 0;
     if Binary then
     begin
-      if Count > MaxTriangles then raise Exception.Create('STL excede um milhao de triangulos');
+      if Count > MaxTriangles then raise Exception.Create('STL excede um milhão de triângulos');
       for I := 1 to Count do
       begin
         F.ReadBuffer(R, SizeOf(R));
@@ -117,21 +117,21 @@ begin
     begin
       F.Position := 0; Lines.LoadFromStream(F); VCount := 0;
       if (Lines.Count = 0) or (Pos('solid', LowerCase(Trim(Lines[0]))) <> 1) then
-        raise Exception.Create('STL binario truncado ou ASCII invalido');
+        raise Exception.Create('STL binário truncado ou ASCII inválido');
       for I := 0 to Lines.Count - 1 do
       begin
         Line := Trim(Lines[I]);
         Words.Clear;
         ExtractStrings([' ', #9], [], PChar(Line), Words);
         if (Words.Count = 0) or not SameText(Words[0], 'vertex') then Continue;
-        if Words.Count <> 4 then raise Exception.Create('Vertice STL invalido');
+        if Words.Count <> 4 then raise Exception.Create('Vértice STL inválido');
         P := V3(StrToFloat(Words[1], InvariantFS), StrToFloat(Words[2], InvariantFS), StrToFloat(Words[3], InvariantFS));
         T[VCount] := P; Inc(VCount);
         if VCount = 3 then begin AddTriangle; VCount := 0; end;
       end;
-      if VCount <> 0 then raise Exception.Create('Triangulo STL incompleto');
+      if VCount <> 0 then raise Exception.Create('Triângulo STL incompleto');
     end;
-    if Preview.FaceCount = 0 then raise Exception.Create('STL sem triangulos');
+    if Preview.FaceCount = 0 then raise Exception.Create('STL sem triângulos');
     Preview.PartNames.Add('STL'); Preview.FaceNames.Add('STL/surface');
     Result.Triangles := Preview.FaceCount;
     Result.Closed := True;
@@ -141,8 +141,8 @@ begin
       if (E.Count <> 2) or (E.Balance <> 0) then Result.Closed := False;
     end;
     if Result.Closed then Result.Volume := Abs(SignedVolume);
-    if Result.Closed then Result.Message := 'Superficie fechada: volume geometrico. Sem malha FEM volumetrica.'
-    else Result.Message := 'Superficie aberta ou orientacao inconsistente: volume e massa indisponiveis.';
+    if Result.Closed then Result.Message := 'Superfície fechada: volume geométrico. Sem malha FEM volumétrica.'
+    else Result.Message := 'Superfície aberta ou orientação inconsistente: volume e massa indisponíveis.';
   except
     Preview.Clear;
     raise;

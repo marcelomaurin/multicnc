@@ -34,7 +34,7 @@ begin
     end;
   end;
   Check(Ok, 'todos com E, Poisson, densidade, k e c validos e achados pelo nome');
-  Check(FindMaterial('nao existe') = -1, 'nome desconhecido devolve -1');
+  Check(FindMaterial('não existe') = -1, 'nome desconhecido devolve -1');
   CheckNear(MmToM(25), 0.025, 1e-12, 'unidades: mm para m');
   Check(FormatLength(0.0023) <> '', 'formatacao de comprimento');
 end;
@@ -103,11 +103,11 @@ begin
     end;
     { validacao }
     Q.Clear;
-    Check(not Q.Validate(Log) and (Pos('Nenhuma peca', Log.Text) > 0), 'valida: projeto vazio');
+    Check(not Q.Validate(Log) and (Pos('Nenhuma peça', Log.Text) > 0), 'valida: projeto vazio');
     Log.Clear;
     Beam(Q);
     Q.Settings.Physics := [pkStructural];
-    Check(not Q.Validate(Log) and (Pos('sem fixacao', Log.Text) > 0), 'valida: estrutural sem fixacao');
+    Check(not Q.Validate(Log) and (Pos('sem fixação', Log.Text) > 0), 'valida: estrutural sem fixacao');
     Log.Clear;
     Q.AddBC(NewBC('X', 'OUTRA', 'xmin', bkFixed));
     Check(not Q.Validate(Log) and (Pos('inexistente', Log.Text) > 0), 'valida: condicao em peca inexistente');
@@ -115,11 +115,11 @@ begin
     Q.DeleteBC(0);
     Q.AddBC(NewBC('Base', 'VIGA', 'xmin', bkFixed));
     Q.Settings.Physics := [pkThermal];
-    Check(not Q.Validate(Log) and (Pos('termica', Log.Text) > 0), 'valida: termica sem temperatura');
+    Check(not Q.Validate(Log) and (Pos('térmica', Log.Text) > 0), 'valida: termica sem temperatura');
     Log.Clear;
     Q.Part(0).Material.YoungModulus := 0;
     Q.Settings.Physics := [pkStructural];
-    Check(not Q.Validate(Log) and (Pos('invalido', Log.Text) > 0), 'valida: material invalido');
+    Check(not Q.Validate(Log) and (Pos('inválido', Log.Text) > 0), 'valida: material invalido');
   finally
     Log.Free; Q.Free; P.Free;
   end;

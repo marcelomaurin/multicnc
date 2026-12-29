@@ -52,7 +52,7 @@ procedure Finish(const Summary: string);
 begin
   Writeln;
   if FailCount = 0 then
-    Writeln(Format('PASS %s (%d verificacoes)', [Summary, CheckCount]))
+    Writeln(Format('PASS %s (%d verificações)', [Summary, CheckCount]))
   else
   begin
     Writeln(Format('FAIL %s (%d de %d falharam)', [Summary, FailCount, CheckCount]));

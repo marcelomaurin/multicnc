@@ -533,7 +533,7 @@ function TFEMModel.Mat(Part: Integer): TFEMMaterial;
 begin
   if (Part >= 0) and (Part < Length(Materials)) then Result := Materials[Part]
   else if Length(Materials) > 0 then Result := Materials[0]
-  else Result := FEMMaterial('Aco', 200e9, 0.3, 7850, 50, 12e-6, 250e6);
+  else Result := FEMMaterial('Aço', 200e9, 0.3, 7850, 50, 12e-6, 250e6);
 end;
 
 procedure TFEMModel.ElemGeometry(E: Integer; out V: Double; out G: array of TVector3);
@@ -1165,7 +1165,7 @@ begin
   for I := 0 to High(Regions) do if Regions[I].Kind <> flForce then AnyFix := True;
   if not AnyFix then
   begin
-    R.Message := 'Nenhuma fixacao: a estrutura esta livre (movimento de corpo rigido). Fixe ao menos uma face.';
+    R.Message := 'Nenhuma fixação: a estrutura está livre (movimento de corpo rígido). Fixe ao menos uma face.';
     Exit(False);
   end;
   if MissingSupports(Fixed) then
@@ -1218,7 +1218,7 @@ begin
       end;
       if not R.Solve.Converged then
       begin
-        R.Message := Format('PCG nao convergiu (%d iteracoes, residuo %.2e)', [R.Solve.Iterations, R.Solve.Residual]);
+        R.Message := Format('PCG não convergiu (%d iterações, resíduo %.2e)', [R.Solve.Iterations, R.Solve.Residual]);
         Exit(False);
       end;
       if HasRamp then
@@ -1226,7 +1226,7 @@ begin
         if Direct then Ch.Solve(F1, U1)
         else if not SolvePCG(K, F1, U1, Tolerance, MaxIterations).Converged then
         begin
-          R.Message := 'PCG nao convergiu na parte variavel da carga';
+          R.Message := 'PCG não convergiu na parte variável da carga';
           Exit(False);
         end;
       end;
@@ -1362,7 +1362,7 @@ begin
       if HasRamp then SolveRamp(R, U1, Skip);
     end;
     R.Ok := True;
-    R.Message := Format('Estatico linear: %d nos, %d elementos TET%d, %s',
+    R.Message := Format('Estático linear: %d nós, %d elementos TET%d, %s',
       [NN, Mesh.ElemCount, N, R.Solve.Method]);
     Result := True;
   finally
@@ -1403,7 +1403,7 @@ begin
     else if Loads[L].Kind = flConvection then AnyFix := True;
   if not AnyFix then
   begin
-    R.Message := 'Sem temperatura fixa nem conveccao: o problema termico nao tem solucao unica.';
+    R.Message := 'Sem temperatura fixa nem convecção: o problema térmico não tem solução única.';
     Exit(False);
   end;
   K := TCSRMatrix.Create; K0 := TCSRMatrix.Create; Ch := TDirectCholesky.Create;
@@ -1478,7 +1478,7 @@ begin
       end;
       if not R.Solve.Converged then
       begin
-        R.Message := Format('PCG nao convergiu (%d iteracoes)', [R.Solve.Iterations]);
+        R.Message := Format('PCG não convergiu (%d iterações)', [R.Solve.Iterations]);
         Exit(False);
       end;
     end;
@@ -1493,7 +1493,7 @@ begin
       R.MinT := Min(R.MinT, R.T[I]);
     end;
     R.Ok := True;
-    R.Message := Format('Termico permanente: %d nos, %s', [NN, R.Solve.Method]);
+    R.Message := Format('Térmico permanente: %d nós, %s', [NN, R.Solve.Method]);
     Result := True;
   finally
     Ch.Free; K0.Free; K.Free;
@@ -1695,7 +1695,7 @@ begin
           Info := SolvePCG(KS, Mx, Y[J], 1e-10, MaxIterations);
           if not Info.Converged then
           begin
-            R.Message := 'PCG nao convergiu no modal';
+            R.Message := 'PCG não convergiu no modal';
             Exit(False);
           end;
         end;
@@ -1771,9 +1771,9 @@ begin
     end;
     R.Ok := True;
     if Conv then
-      R.Message := Format('Modal: %d modos em %d iteracoes de subespaco', [Modes, R.Iterations])
+      R.Message := Format('Modal: %d modos em %d iterações de subespaço', [Modes, R.Iterations])
     else
-      R.Message := Format('Modal: %d modos, iteracao de subespaco nao convergiu totalmente', [Modes]);
+      R.Message := Format('Modal: %d modos, iteração de subespaço não convergiu totalmente', [Modes]);
     Result := True;
   finally
     Ch.Free; KS.Free; M.Free; K.Free;

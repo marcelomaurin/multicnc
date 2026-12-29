@@ -35,7 +35,7 @@
    <Filename Value="multiphysics" />
   </Target>
   <SearchPaths>
-   <OtherUnitFiles Value="../core;../solver;../dynamics;../runtime;../instruments;../examples;../geometry;../mesh;../fem;../ccx;../ui;../../../src/shared;../../../src/shared/clipper2;../../../multisuite/src/core;../../../multiassembly/src/core;../../../makepcb/src/core;../../../makepcb/src/route;../../../makepcb/src/export;../../../makepcb/src/ui;../../../multicad/src/core;../../../multicad/src/sketch;../../../multicad/src/features;../../../multicad/src/kernel;../../../third_party/chatgpt/AIRobot" />
+   <OtherUnitFiles Value="../core;../solver;../dynamics;../runtime;../instruments;../examples;../geometry;../mesh;../fem;../ccx;../ui;../../../src/shared;../../../src/shared/clipper2;../../../multisuite/src/core;../../../multiassembly/src/core;../../../makepcb/src/core;../../../makepcb/src/route;../../../makepcb/src/export;../../../makepcb/src/ui;../../../multicad/src/core;../../../multicad/src/sketch;../../../multicad/src/features;../../../multicad/src/kernel;../../../multicad/src/ui;../../../third_party/chatgpt/AIRobot" />
    <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
   </SearchPaths>
   <Parsing>

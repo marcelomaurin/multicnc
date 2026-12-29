@@ -141,7 +141,7 @@ var
         if (Abs(Dir[X]) * V > Setup.Axes[X].MaxSpeed + 1e-6) and not Reported[X, ciSpeed] then
         begin
           Reported[X, ciSpeed] := True;
-          Issue(ciSpeed, Format('o avanco F%.0f pede %.0f mm/min no eixo %s, que chega a %.0f; o corte fica mais lento que o programado',
+          Issue(ciSpeed, Format('o avanço F%.0f pede %.0f mm/min no eixo %s, que chega a %.0f; o corte fica mais lento que o programado',
             [V, Abs(Dir[X]) * V, CNC_AXIS[X], Setup.Axes[X].MaxSpeed]));
         end;
     V := Lim;
@@ -160,7 +160,7 @@ var
           if H > Setup.Axes[X].MaxMM then
             Issue(ciOverTravel, Format('o eixo %s vai a %.2f mm e o curso acaba em %.2f mm (passa %.2f mm)', [CNC_AXIS[X], H, Setup.Axes[X].MaxMM, H - Setup.Axes[X].MaxMM]))
           else
-            Issue(ciOverTravel, Format('o eixo %s vai a %.2f mm e o curso comeca em %.2f mm (passa %.2f mm)', [CNC_AXIS[X], H, Setup.Axes[X].MinMM, Setup.Axes[X].MinMM - H]));
+            Issue(ciOverTravel, Format('o eixo %s vai a %.2f mm e o curso começa em %.2f mm (passa %.2f mm)', [CNC_AXIS[X], H, Setup.Axes[X].MinMM, Setup.Axes[X].MinMM - H]));
         end;
         Reported[X, ciOverTravel] := True;
       end
@@ -182,7 +182,7 @@ var
       if (Setup.Axes[X].Locked or (Need > Avail)) and not Reported[X, ciLostSteps] then
       begin
         Reported[X, ciLostSteps] := True;
-        if Setup.Axes[X].Locked then Issue(ciLostSteps, Format('o eixo %s esta travado e perde passos', [CNC_AXIS[X]]))
+        if Setup.Axes[X].Locked then Issue(ciLostSteps, Format('o eixo %s está travado e perde passos', [CNC_AXIS[X]]))
         else Issue(ciLostSteps, Format('o motor do eixo %s perde passos: a %.0f mm/min tem %.2f N.m e precisa de %.2f N.m', [CNC_AXIS[X], VA, Avail, Need]));
       end;
     end;
@@ -251,7 +251,7 @@ var
               900: Abs_ := True;
               910: Abs_ := False;
               40, 400, 490, 540, 800, 911, 940, 610, 640: ;
-              else Issue(ciUnsupported, 'comando G' + FloatToStr(V, InvariantFS) + ' nao e simulado');
+              else Issue(ciUnsupported, 'comando G' + FloatToStr(V, InvariantFS) + ' não é simulado');
             end;
           end;
         'M':
@@ -308,7 +308,7 @@ begin
       Inc(R.Moves);
       if (Motion > 0) and (Feed <= 0) then
       begin
-        Issue(ciUnsupported, 'movimento de corte sem avanco (F)');
+        Issue(ciUnsupported, 'movimento de corte sem avanço (F)');
         Feed := 100;
       end;
       if Motion <= 1 then
@@ -325,7 +325,7 @@ begin
         T := Sqr(DU) + Sqr(DV);
         if (T < 1e-12) or (4 * Sqr(Rad) < T - 1e-3) then
         begin
-          Issue(ciUnsupported, Format('arco com raio %.3f mm nao alcanca o ponto final', [Rad]));
+          Issue(ciUnsupported, Format('arco com raio %.3f mm não alcança o ponto final', [Rad]));
           Continue;
         end;
         H := Sqrt(Max(0.0, Sqr(Rad) - T / 4)) / Sqrt(T);
@@ -336,7 +336,7 @@ begin
       Rad := Hypot(IJK[PlaneU], IJK[PlaneV]);
       if (Rad < 1e-9) or (Abs(Hypot(Tgt[PlaneU] - C[0], Tgt[PlaneV] - C[1]) - Rad) > Max(0.02, 0.002 * Rad)) then
       begin
-        Issue(ciUnsupported, 'arco com o centro errado: o ponto final nao fica na mesma distancia');
+        Issue(ciUnsupported, 'arco com o centro errado: o ponto final não fica na mesma distância');
         Continue;
       end;
       A0 := ArcTan2(Pos3[PlaneV] - C[1], Pos3[PlaneU] - C[0]);
@@ -357,9 +357,9 @@ begin
         MoveTo(False);
       end;
     end;
-    if R.Moves = 0 then R.Message := 'O programa nao tem movimento.'
-    else if R.Errors > 0 then R.Message := Format('%d erro(s) e %d aviso(s): o programa nao cabe nesta maquina.', [R.Errors, R.Warnings])
-    else R.Message := Format('Programa cabe na maquina, com %d aviso(s).', [R.Warnings]);
+    if R.Moves = 0 then R.Message := 'O programa não tem movimento.'
+    else if R.Errors > 0 then R.Message := Format('%d erro(s) e %d aviso(s): o programa não cabe nesta máquina.', [R.Errors, R.Warnings])
+    else R.Message := Format('Programa cabe na máquina, com %d aviso(s).', [R.Warnings]);
   finally
     L.Free;
   end;

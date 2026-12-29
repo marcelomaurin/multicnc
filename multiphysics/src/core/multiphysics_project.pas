@@ -537,11 +537,11 @@ var
 begin
   D := GetJSON(S);
   try
-    if not (D is TJSONObject) then raise Exception.Create('Arquivo .mphys invalido');
+    if not (D is TJSONObject) then raise Exception.Create('Arquivo .mphys inválido');
     Root := TJSONObject(D);
     Fmt := Root.Get('format', 0);
     if (Fmt < 1) or (Fmt > MPHYS_FORMAT) then
-      raise Exception.CreateFmt('Formato .mphys %d nao suportado (esta versao le ate %d)', [Fmt, MPHYS_FORMAT]);
+      raise Exception.CreateFmt('Formato .mphys %d não suportado (esta versão lê até %d)', [Fmt, MPHYS_FORMAT]);
     Clear;
     Name := Root.Get('name', 'Projeto');
     AssemblyFile := Root.Get('assembly', '');
@@ -701,38 +701,38 @@ begin
     if P.Suppressed then Continue;
     Inc(Active);
     M := P.Material;
-    if M.Name = '' then Need(Format('Peca %s sem material.', [P.ID]))
+    if M.Name = '' then Need(Format('Peça %s sem material.', [P.ID]))
     else
     begin
       if (M.YoungModulus <= 0) or (M.Poisson <= -1) or (M.Poisson >= 0.5) then
-        Need(Format('Peca %s: material %s com E ou Poisson invalido.', [P.ID, M.Name]));
-      if M.Density <= 0 then Need(Format('Peca %s: densidade invalida.', [P.ID]));
+        Need(Format('Peça %s: material %s com E ou Poisson inválido.', [P.ID, M.Name]));
+      if M.Density <= 0 then Need(Format('Peça %s: densidade inválida.', [P.ID]));
       if (pkThermal in Settings.Physics) and (M.ThermalConductivity <= 0) then
-        Need(Format('Peca %s: condutividade termica invalida.', [P.ID]));
+        Need(Format('Peça %s: condutividade térmica inválida.', [P.ID]));
     end;
-    if Length(P.Primitives) = 0 then Need(Format('Peca %s sem geometria (importe da montagem ou adicione uma primitiva).', [P.ID]));
+    if Length(P.Primitives) = 0 then Need(Format('Peça %s sem geometria (importe da montagem ou adicione uma primitiva).', [P.ID]));
   end;
-  if Active = 0 then Need('Nenhuma peca ativa no projeto.');
+  if Active = 0 then Need('Nenhuma peça ativa no projeto.');
   if Settings.MeshSize <= 0 then Need('Tamanho de malha deve ser maior que zero.');
   Fixes := 0; Thermal := 0;
   for I := 0 to BCCount - 1 do
   begin
     B := BC(I);
     if (B.Kind <> bkGravity) and (FindPart(B.TargetID) < 0) then
-      Need(Format('Condicao "%s" aponta para a peca inexistente "%s".', [B.Name, B.TargetID]));
+      Need(Format('Condição "%s" aponta para a peça inexistente "%s".', [B.Name, B.TargetID]));
     if B.Kind in [bkFixed, bkDisplacement] then Inc(Fixes);
     if B.Kind in [bkTemperature, bkConvection] then Inc(Thermal);
   end;
   Mech := (pkStructural in Settings.Physics) or (pkModal in Settings.Physics);
   if Mech and (Fixes = 0) and (pkStructural in Settings.Physics) then
-    Need('Analise estrutural sem fixacao: fixe ao menos uma face.');
+    Need('Análise estrutural sem fixação: fixe ao menos uma face.');
   if (pkThermal in Settings.Physics) and (Thermal = 0) then
-    Need('Analise termica sem temperatura fixa nem conveccao.');
+    Need('Análise térmica sem temperatura fixa nem convecção.');
   for I := 0 to ContactCount - 1 do
   begin
     C := Contact(I);
     if (FindPart(C.PartA) < 0) or (FindPart(C.PartB) < 0) then
-      Need(Format('Contato "%s" aponta para peca inexistente.', [C.Name]));
+      Need(Format('Contato "%s" aponta para peça inexistente.', [C.Name]));
   end;
 end;
 

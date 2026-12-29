@@ -140,7 +140,7 @@ var
   function Val(Idx: Integer; out V: Double): Boolean;
   begin
     Result := (Idx < W.Count) and ParseSpiceValue(W[Idx], V);
-    if not Result then Bad('valor invalido');
+    if not Result then Bad('valor inválido');
   end;
 
   procedure Node(Idx: Integer);
@@ -176,15 +176,15 @@ var
     for X := From to W.Count - 1 do
     begin
       E := Pos('=', W[X]);
-      if (E = 0) or not SameText(Copy(W[X], 1, E - 1), Key) then Bad('nao entendi "' + W[X] + '"');
-      if not ParseSpiceValue(Copy(W[X], E + 1, MaxInt), V) then Bad('valor invalido');
+      if (E = 0) or not SameText(Copy(W[X], 1, E - 1), Key) then Bad('não entendi "' + W[X] + '"');
+      if not ParseSpiceValue(Copy(W[X], E + 1, MaxInt), V) then Bad('valor inválido');
       Result := True;
     end;
   end;
 
   procedure NoMore(From: Integer);
   begin
-    if W.Count > From then Bad('nao entendi "' + W[From] + '"');
+    if W.Count > From then Bad('não entendi "' + W[From] + '"');
   end;
 
   procedure AddModel;
@@ -208,9 +208,9 @@ var
     for X := 3 to W.Count - 1 do
     begin
       E := Pos('=', W[X]);
-      if E = 0 then Bad('nao entendi "' + W[X] + '"');
+      if E = 0 then Bad('não entendi "' + W[X] + '"');
       Key := LowerCase(Copy(W[X], 1, E - 1));
-      if not ParseSpiceValue(Copy(W[X], E + 1, MaxInt), V) then Bad('valor invalido');
+      if not ParseSpiceValue(Copy(W[X], E + 1, MaxInt), V) then Bad('valor inválido');
       if Pos(' ' + Key + ' ', KNOWN[T]) = 0 then
       begin
         { o resultado nao usa: diz qual, em vez de fingir que usou }
@@ -232,7 +232,7 @@ var
   begin
     Result := -1;
     for X := 0 to High(Models) do if Models[X].Name = LowerCase(N) then Result := X;
-    if Result < 0 then Bad('modelo "' + N + '" nao definido (use .model)');
+    if Result < 0 then Bad('modelo "' + N + '" não definido (use .model)');
   end;
 
   function Par(M: Integer; const Key: string; Default: Double): Double;
@@ -270,20 +270,20 @@ var
       end
       else if (T = 'sin') or (T = 'pulse') then
       begin
-        if not IsV then Bad(UpperCase(T) + ' so vale para fonte de tensao');
+        if not IsV then Bad(UpperCase(T) + ' só vale para fonte de tensão');
         FillChar(P, SizeOf(P), 0);
         Q := 0;
         Inc(X);
         while (X < W.Count) and (Q <= 6) and ParseSpiceValue(W[X], A) do begin P[Q] := A; Inc(Q); Inc(X); end;
         if T = 'sin' then
         begin
-          if Q < 3 then Bad('valor invalido: SIN precisa de offset, amplitude e frequencia');
-          if Q > 3 then Bad('SIN aceita so offset, amplitude e frequencia');
+          if Q < 3 then Bad('valor inválido: SIN precisa de offset, amplitude e frequência');
+          if Q > 3 then Bad('SIN aceita so offset, amplitude e frequência');
           El := C.AddSineSource(W[1], W[2], P[0], P[1], P[2]);
         end
         else
         begin
-          if Q < 7 then Bad('valor invalido: PULSE precisa de v1 v2 atraso subida descida largura periodo');
+          if Q < 7 then Bad('valor inválido: PULSE precisa de v1 v2 atraso subida descida largura período');
           El := C.AddPulseSource(W[1], W[2], P[0], P[1], P[2], P[3], P[4], P[5], P[6]);
         end;
       end
@@ -342,7 +342,7 @@ begin
         if (Line <> '') and (Line[1] = '+') then
         begin
           LineNo := I + 1;
-          if K < 0 then Bad('continuacao sem linha anterior');
+          if K < 0 then Bad('continuação sem linha anterior');
           L[K] := L[K] + ' ' + Copy(Line, 2, MaxInt);
           Line := '';
         end;
@@ -376,7 +376,7 @@ begin
           else if Name = '.dc' then
           begin
             SetSweep(nsDC);
-            if W.Count < 5 then Bad('.dc precisa de fonte, inicio, fim e passo');
+            if W.Count < 5 then Bad('.dc precisa de fonte, início, fim e passo');
             SweepName := LowerCase(W[1]);
             Val(2, SA); Val(3, SB); Val(4, SStep);
             NoMore(5);
@@ -384,7 +384,7 @@ begin
           else if Name = '.ac' then
           begin
             SetSweep(nsAC);
-            if (W.Count < 5) or not SameText(W[1], 'dec') then Bad('.ac precisa de: dec, pontos por decada, frequencia inicial e final');
+            if (W.Count < 5) or not SameText(W[1], 'dec') then Bad('.ac precisa de: dec, pontos por década, frequência inicial e final');
             Val(2, SStep); Val(3, SA); Val(4, SB);
             NoMore(5);
           end
@@ -392,16 +392,16 @@ begin
           begin
             for J := 1 to W.Count - 1 do Result.Probes.Add(LowerCase(W[J]));
           end
-          else Bad('comando ' + W[0] + ' nao existe aqui');
+          else Bad('comando ' + W[0] + ' não existe aqui');
           Continue;
         end;
         if W.Count < 3 then raise Exception.CreateFmt('Linha %d incompleta: "%s"', [LineNo, Line]);
         Node(1); Node(2);
         case Name[1] of
-          'r': begin Val(3, A); if A <= 0 then Bad('resistencia deve ser > 0'); NoMore(4); C.AddResistor(W[1], W[2], A); end;
-          'c': begin Val(3, A); if A <= 0 then Bad('capacitancia deve ser > 0'); El := C.AddCapacitor(W[1], W[2], A);
+          'r': begin Val(3, A); if A <= 0 then Bad('resistência deve ser > 0'); NoMore(4); C.AddResistor(W[1], W[2], A); end;
+          'c': begin Val(3, A); if A <= 0 then Bad('capacitância deve ser > 0'); El := C.AddCapacitor(W[1], W[2], A);
                  if Option(4, 'ic', B) then C.SetInitialVoltage(El, B); end;
-          'l': begin Val(3, A); if A <= 0 then Bad('indutancia deve ser > 0'); El := C.AddInductor(W[1], W[2], A);
+          'l': begin Val(3, A); if A <= 0 then Bad('indutância deve ser > 0'); El := C.AddInductor(W[1], W[2], A);
                  if Option(4, 'ic', B) then C.SetInitialCurrent(El, B); end;
           'i': Source(False);
           'v': Source(True);
@@ -411,7 +411,7 @@ begin
             begin
               NoMore(4);
               K := FindModel(W[3]);
-              if Models[K].Kind <> 'd' then Bad('o modelo nao e de diodo');
+              if Models[K].Kind <> 'd' then Bad('o modelo não é de diodo');
               C.AddDiode(W[1], W[2], Par(K, 'is', 1e-14), Par(K, 'n', 1), Par(K, 'bv', 0), Par(K, 'ibv', 1e-3));
             end;
           'q':
@@ -420,7 +420,7 @@ begin
               if W.Count < 5 then Bad('falta o modelo do transistor');
               NoMore(5);
               K := FindModel(W[4]);
-              if (Models[K].Kind <> 'npn') and (Models[K].Kind <> 'pnp') then Bad('o modelo nao e NPN nem PNP');
+              if (Models[K].Kind <> 'npn') and (Models[K].Kind <> 'pnp') then Bad('o modelo não é NPN nem PNP');
               C.AddBJT(W[1], W[2], W[3], Par(K, 'is', 1e-16), Par(K, 'bf', 100), Par(K, 'br', 1), Models[K].Kind = 'pnp');
             end;
           'e':
@@ -434,7 +434,7 @@ begin
               if W.Count < 6 then Bad('falta o modelo da chave');
               NoMore(6);
               K := FindModel(W[5]);
-              if Models[K].Kind <> 'sw' then Bad('o modelo nao e SW');
+              if Models[K].Kind <> 'sw' then Bad('o modelo não é SW');
               C.AddSwitch(W[1], W[2], W[3], W[4], Par(K, 'ron', 1), Par(K, 'roff', 1e6), Par(K, 'vt', 0), Par(K, 'vh', 0.05));
             end;
           'm':
@@ -454,16 +454,16 @@ begin
                 K := FindModel(W[4]);
                 if Models[K].Kind = 'nmos' then C.AddNMOS(W[1], W[2], W[3], Par(K, 'vto', 1), Par(K, 'kp', 2e-5), Par(K, 'lambda', 0))
                 else if Models[K].Kind = 'pmos' then C.AddPMOS(W[1], W[2], W[3], Par(K, 'vto', -1), Par(K, 'kp', 2e-5), Par(K, 'lambda', 0))
-                else Bad('o modelo nao e NMOS nem PMOS');
+                else Bad('o modelo não é NMOS nem PMOS');
               end;
             end;
           else raise Exception.CreateFmt('Linha %d: elemento "%s" desconhecido', [LineNo, W[0]]);
         end;
       end;
-      if Nodes.Count = 0 then raise Exception.Create('A netlist esta vazia.');
+      if Nodes.Count = 0 then raise Exception.Create('A netlist está vazia.');
       for J := 0 to Result.Probes.Count - 1 do
-        if Nodes.IndexOf(Result.Probes[J]) < 0 then raise Exception.Create('.probe: o no "' + Result.Probes[J] + '" nao existe');
-      if not C.SolveDC then raise Exception.Create('Ponto DC nao convergiu: ' + C.LastError);
+        if Nodes.IndexOf(Result.Probes[J]) < 0 then raise Exception.Create('.probe: o no "' + Result.Probes[J] + '" não existe');
+      if not C.SolveDC then raise Exception.Create('Ponto DC não convergiu: ' + C.LastError);
       for J := 0 to Nodes.Count - 1 do
         Result.DCNodes.Add(Nodes[J] + '=' + FloatToStr(C.NodeVoltage(Nodes[J]), InvariantFS));
       if Result.Probes.Count = 0 then Result.Probes.Assign(Nodes);
@@ -476,21 +476,21 @@ begin
             Steps := Ceil(Result.TranStop / Result.TranStep - 1e-6);
             SizeResult(Steps + 1);
             { transitorio parte de capacitores descarregados (UIC), como um degrau }
-            if not C.BeginTransient(Result.TranStep, True) then raise Exception.Create('Transitorio: ' + C.LastError);
+            if not C.BeginTransient(Result.TranStep, True) then raise Exception.Create('Transitório: ' + C.LastError);
             for K := 0 to Steps do
             begin
               if K > 0 then
-                if not C.StepTransient then raise Exception.CreateFmt('Transitorio parou em t=%g: %s', [C.Time, C.LastError]);
+                if not C.StepTransient then raise Exception.CreateFmt('Transitório parou em t=%g: %s', [C.Time, C.LastError]);
               Sample(K, C.Time);
             end;
           end;
         nsDC:
           begin
             J := Sources.IndexOf(SweepName);
-            if J < 0 then raise Exception.Create('.dc: a fonte "' + SweepName + '" nao existe');
+            if J < 0 then raise Exception.Create('.dc: a fonte "' + SweepName + '" não existe');
             SweepEl := PtrInt(Sources.Objects[J]);
             if SweepName[1] = 'v' then Result.XLabel := UpperCase(SweepName) + ' (V)' else Result.XLabel := UpperCase(SweepName) + ' (A)';
-            if (SStep = 0) or ((SB - SA) / SStep < 0) then raise Exception.Create('.dc: o passo nao leva do inicio ao fim');
+            if (SStep = 0) or ((SB - SA) / SStep < 0) then raise Exception.Create('.dc: o passo não leva do início ao fim');
             if (SB - SA) / SStep > 20000 then raise Exception.Create('.dc com mais de 20000 pontos: aumente o passo');
             Steps := Floor((SB - SA) / SStep + 1e-6);
             SizeResult(Steps + 1);
@@ -503,7 +503,7 @@ begin
           end;
         nsAC:
           begin
-            Result.XLabel := 'Frequencia (Hz)';
+            Result.XLabel := 'Frequência (Hz)';
             if (SStep < 1) or (SA <= 0) or (SB <= SA) then raise Exception.Create('.ac: use pontos >= 1 e 0 < inicial < final');
             Steps := Ceil(SStep * Log10(SB / SA) - 1e-6);
             if Steps > 5000 then raise Exception.Create('.ac com mais de 5000 pontos');
@@ -532,8 +532,8 @@ begin
           end;
       end;
       Result.Ok := True;
-      Result.Message := Format('%d nos resolvidos', [Nodes.Count]);
-      if Result.Ignored <> '' then Result.Message := Result.Message + '. Parametros de modelo sem efeito: ' + Result.Ignored;
+      Result.Message := Format('%d nós resolvidos', [Nodes.Count]);
+      if Result.Ignored <> '' then Result.Message := Result.Message + '. Parâmetros de modelo sem efeito: ' + Result.Ignored;
     except
       on E: Exception do
       begin

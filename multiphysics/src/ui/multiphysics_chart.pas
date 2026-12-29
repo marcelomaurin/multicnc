@@ -73,6 +73,9 @@ type
     function MarkerCount: Integer;
     function SampleCount: Integer;
     function SeriesCount: Integer;
+    { nome com a unidade; menor, maior e ultimo valor }
+    function SeriesLabel(S: Integer): string;
+    procedure SeriesInfo(S: Integer; out Lo, Hi, Last: Double);
     function Value(S, I: Integer): Double;
     { eixo Y unico, com graduacao e unidade, para todas as series; Clear desliga }
     procedure SetY(const AName, AUnit: string);
@@ -167,6 +170,22 @@ begin
 end;
 
 function TPhysicsChart.MarkerCount: Integer; begin Result := Length(FMarkers); end;
+function TPhysicsChart.SeriesLabel(S: Integer): string;
+begin
+  Result := FSeries[S].Name;
+  if FSeries[S].AUnit <> '' then Result := Result + ' (' + FSeries[S].AUnit + ')';
+end;
+
+procedure TPhysicsChart.SeriesInfo(S: Integer; out Lo, Hi, Last: Double);
+var
+  I: Integer;
+begin
+  Lo := 0; Hi := 0; Last := 0;
+  if FCount = 0 then Exit;
+  Lo := FSeries[S].V[0]; Hi := Lo; Last := FSeries[S].V[FCount - 1];
+  for I := 1 to FCount - 1 do begin Lo := Min(Lo, FSeries[S].V[I]); Hi := Max(Hi, FSeries[S].V[I]); end;
+end;
+
 function TPhysicsChart.SampleCount: Integer; begin Result := FCount; end;
 function TPhysicsChart.SeriesCount: Integer; begin Result := Length(FSeries); end;
 function TPhysicsChart.Value(S, I: Integer): Double; begin Result := FSeries[S].V[I]; end;

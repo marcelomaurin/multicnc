@@ -18,10 +18,10 @@ Os exemplos citados abaixo ficam em `documentation/models/multiphysics` na insta
 - **Ao abrir:** só **Novo teste** e **Abrir teste**.
 - **Novo teste:** escolha um dos 14 tipos, depois a data, a descrição e os arquivos usados. Alguns tipos trazem um exemplo pronto.
 - **Lateral esquerda:** as etapas do teste escolhido, e só elas. Verde é etapa cumprida, azul cheio é a atual e branco ainda está preso por uma etapa anterior.
-- **Barra de cima:** Novo teste, Abrir, Salvar, Desfazer, Refazer e Relatório.
+- **Barra de cima:** Novo teste, Abrir, Salvar, Desfazer, Refazer e Documento.
 - **Centro:** a vista 3D, a placa ou o gráfico, e o registro embaixo.
 - **Direita:** o painel da etapa atual.
-- **Rodapé:** situação, **Voltar** e **Avançar**. Na etapa do cálculo, Avançar vira **Analisar** ou **Simular**; na última, **Relatório**. Se faltar algo, o programa fica na etapa e diz o que falta.
+- **Rodapé:** situação, **Voltar** e **Avançar**. Na etapa do cálculo, Avançar vira **Analisar** ou **Simular**; na última, **Documento**. Se faltar algo, o programa fica na etapa e diz o que falta.
 
 | Tipo de teste | Etapas depois de Dados do teste |
 |---|---|
@@ -49,7 +49,7 @@ Unidades na tela: mm, MPa, °C, N, W. No arquivo do projeto (`.mphys`, JSON) tud
    A face pode ser só o nome (`xmin`, `lateral`, `lado0` — vale em todas as primitivas da peça) ou o nome completo `PECA/primitiva/face`.
 4. **Malha** — tamanho dos elementos em mm, TET10 (recomendado) e estudo de convergência. Gerar malha mostra nós, elementos e qualidade.
 5. **Análise** — número de modos (na vibração) e solver: **FEM próprio** ou **CalculiX (ccx)** se instalado.
-6. **Resultados** — gráfico (deslocamento resultante URES ou componentes UX, UY, UZ, von Mises, fator de segurança, temperatura, modos), deformada com escala automática ou manual e contorno tracejado da forma original, setas verdes nas fixações e vermelhas nas cargas, animação dos modos, resumo com máximos, reações, frequências e massa efetiva. No canto da vista: modelo, estudo, tipo de gráfico e escala de deformação; à direita, a legenda com 11 valores. Exporta CSV, relatório HTML (com imagem) e VTK para o ParaView.
+6. **Resultados** — gráfico (deslocamento resultante URES ou componentes UX, UY, UZ, von Mises, fator de segurança, temperatura, modos), deformada com escala automática ou manual e contorno tracejado da forma original, setas verdes nas fixações e vermelhas nas cargas, animação dos modos, resumo com máximos, reações, frequências e massa efetiva. No canto da vista: modelo, estudo, tipo de gráfico e escala de deformação; à direita, a legenda com 11 valores. Exporta CSV, o documento do estudo (PDF ou HTML) e VTK para o ParaView.
 
 ## 3. Simulações passo a passo
 
@@ -72,7 +72,7 @@ Na etapa **Resultados**, embaixo da peça, a lista **Gráfico do ensaio** traz:
 - **Flecha**, **Esforço cortante**, **Momento fletor** e **Tensão** ao longo da peça, com os apoios e as forças no lugar;
 - **Fator de segurança x força**.
 
-As setas passam de um gráfico a outro, **Ampliar** aumenta e **Exportar CSV** salva os pontos. Os gráficos ao longo da peça só aparecem quando ela tem forma de viga e a força a flexiona; senão, o programa diz o motivo. O relatório leva todos.
+As setas passam de um gráfico a outro, **Ampliar** aumenta e **Exportar CSV** salva os pontos. Os gráficos ao longo da peça só aparecem quando ela tem forma de viga e a força a flexiona; senão, o programa diz o motivo. O documento leva todos.
 
 Para pôr um apoio ou uma força onde quiser, use o quadro **Marcar na peça**: escolha **Apoio fixo**, **Rolete** ou **Força**, gire a peça e clique no lugar, em qualquer face, inclusive a de baixo. O botão fica ligado para marcar vários; clique nele de novo para parar.
 
@@ -130,6 +130,12 @@ Exemplo `casco_flutuacao.mphys` (caixa de madeira 1 × 0,4 × 0,3 m): teste **Fl
 
 O CalculiX (ccx) é um solver FEM gratuito que serve de comparação. Ele não vem no instalador. Baixe em calculix.de (ou pelo pacote bConverged/PrePoMax no Windows), informe o executável na etapa **Análise** (fica guardado) ou na variável `CALCULIX_EXE`, e escolha o solver CalculiX. O MultiPhysics escreve o mesmo modelo em `.inp` (malha, materiais, contatos como `*EQUATION`, cargas), executa o ccx e lê o `.frd`.
 
+## Documento do estudo
+
+No fim de qualquer tipo de teste, clique em **Documento** e em **Criar documento**. O programa monta tudo sozinho: conclusões, dados informados, imagens da peça e do resultado, gráficos, tabela de resultados, limites do cálculo e registro do solver. Sai em PDF; na janela de salvar dá para escolher HTML. O PDF usa o Edge ou o Chrome do computador; sem nenhum dos dois, sai em HTML.
+
+**Análise por IA (opcional):** vem desmarcada. Marcada, a IA configurada no MultiCAD (mesmo serviço e mesma chave) recebe só o texto do estudo, sem imagens nem pastas, depois da sua permissão. O texto dela fica numa parte separada, com aviso, e os números que não estão no estudo são apontados. As conclusões do programa não dependem da IA.
+
 ## 5. Arquivos
 
 | Extensão | Conteúdo |
@@ -137,7 +143,7 @@ O CalculiX (ccx) é um solver FEM gratuito que serve de comparação. Ele não v
 | `.mphys` | Teste (JSON, SI): tipo, data, descrição, arquivos usados, campos das etapas, peças, geometria, materiais, condições, contatos, ambiente e configurações. |
 | `.massembly` | Montagem do MultiAssembly (importação). |
 | `.csv` | Resultado por nó ou séries temporais. |
-| `.html` + `.png` | Relatório com imagem, resumo, peças, condições e registro do solver. |
+| `.pdf` ou `.html` | Documento completo do estudo, num arquivo só, com as imagens dentro. |
 | `.vtk` | Malha e campos para o ParaView; no escoamento, a grade com velocidade, pressão e células sólidas. |
 | `.inp` / `.frd` | Entrada e resultado do CalculiX. |
 
@@ -161,6 +167,6 @@ Escolha **Novo teste > Eixo virtual**. O exemplo pronto reproduz a conta de refe
 2. **Eixo e carga:** escolha fuso ou correia, informe dimensões, massa, inclinação, atrito e força de corte, rendimento, inércia e curso. O desenho é esquemático. O botão de atrito preenche 5 N apenas como exemplo didático, não como medição.
 3. **Motor:** informe o torque de retenção, inércia, passos por volta e curva de torque. Selecione N m, N cm ou kgf cm para o torque parado e todos os pontos da curva. Cole uma linha por ponto, no formato `rpm;torque`, começando a 0 rpm e com rotações crescentes. Sem curva, informe a velocidade de eixo sem torque; o programa usa uma reta, identificada como estimativa. O botão de exemplo apenas preenche os dados do caso da ficha.
 4. **Movimento:** posição inicial, destino, velocidade, aceleração, micropasso e intervalo temporal. A previsão de tempo é ideal (perfil triangular/trapezoidal), antes de eventuais perdas de passos.
-5. **Resultado:** a simulação ocorre em segundo plano, sem comunicação física. Cancelar descarta o resultado parcial; Simular repete. Os gráficos têm o mesmo eixo de tempo: posição real tracejada, posição comandada contínua, velocidade real média de 20 ms, torque pedido/disponível. O cursor inspeciona os três gráficos, e a linha vermelha indica a falha. A comparação em cinza é do ensaio anterior guardado na sessão. O relatório inclui posição real final, passos perdidos, duração e risco de queda. Quando o ensaio alternativo a metade da velocidade passa, é possível testá-lo com o botão.
+5. **Resultado:** a simulação ocorre em segundo plano, sem comunicação física. Cancelar descarta o resultado parcial; Simular repete. Os gráficos têm o mesmo eixo de tempo: posição real tracejada, posição comandada contínua, velocidade real média de 20 ms, torque pedido/disponível. O cursor inspeciona os três gráficos, e a linha vermelha indica a falha. A comparação em cinza é do ensaio anterior guardado na sessão. O documento inclui posição real final, passos perdidos, duração e risco de queda. Quando o ensaio alternativo a metade da velocidade passa, é possível testá-lo com o botão.
 
 O modelo é **ESTIMATIVA**, não valida resistência ou segurança física: não modela corrente, ressonância, elasticidade, temperatura ou queda efetiva da carga. O eixo pode estolar e a posição real deixa de acompanhar o comando. Em movimento inclinado, não interprete a posição congelada como garantia de sustentação. Nenhum comando é transmitido à máquina.

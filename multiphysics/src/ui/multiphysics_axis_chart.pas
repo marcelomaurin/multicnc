@@ -223,9 +223,9 @@ begin
   for P := 0 to 2 do
   begin
     case P of
-      0: begin PanelTitle := SuiteTr('Posicao'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real'); U := 'mm'; end;
-      1: begin PanelTitle := SuiteTr('Velocidade'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real (media 20 ms)'); U := 'mm/s'; end;
-      else begin PanelTitle := SuiteTr('Torque'); S0 := SuiteTr('Pedido'); S1 := SuiteTr('Disponivel'); U := 'N m'; end;
+      0: begin PanelTitle := SuiteTr('Posição'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real'); U := 'mm'; end;
+      1: begin PanelTitle := SuiteTr('Velocidade'); S0 := SuiteTr('Comandada'); S1 := SuiteTr('Real (média 20 ms)'); U := 'mm/s'; end;
+      else begin PanelTitle := SuiteTr('Torque'); S0 := SuiteTr('Pedido'); S1 := SuiteTr('Disponível'); U := 'N m'; end;
     end;
     Y0 := P*H+40; Y1 := (P+1)*H-20;
     if Y1<=Y0 then Continue;

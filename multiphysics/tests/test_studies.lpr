@@ -56,7 +56,7 @@ begin
     Section('Montagem com contato, TET10 e dois materiais');
     P.Clear; Q := TPhysicsPart.Create; Q.ID := 'BASE'; Q.Material := Steel; Q.AddPrimitive(BoxPrim('b', V3(0, 0, 0), V3(0.12, 0.08, 0.01))); P.AddPart(Q);
     Q := TPhysicsPart.Create; Q.ID := 'COLUNA'; Q.Material := MaterialByIndex(FindMaterial('Aluminio 6061')); Q.AddPrimitive(BoxPrim('b', V3(0.05, 0.03, 0.01), V3(0.02, 0.02, 0.1))); P.AddPart(Q);
-    P.AddBC(NewBC('Fixa', 'BASE', 'zmin', bkFixed)); B := NewBC('Forca', 'COLUNA', 'zmax', bkForce); B.X := 100; P.AddBC(B);
+    P.AddBC(NewBC('Fixa', 'BASE', 'zmin', bkFixed)); B := NewBC('Força', 'COLUNA', 'zmax', bkForce); B.X := 100; P.AddBC(B);
     P.Settings.MeshSize := 0.006; P.Settings.CheckConvergence := False; DetectContacts(P, 0.0002, nil);
     Check(P.ContactCount = 1, 'contato detectado');
     R.Run(akStatic); Check(R.Ok, 'TET10 com contato resolve: ' + R.Message);
@@ -67,7 +67,7 @@ begin
     V := MaxDouble; for I := 0 to High(R.StaticRes.NodeSafety) do V := Min(V, R.StaticRes.NodeSafety[I]);
     CheckNear(V, R.StaticRes.MinSafety, 1e-9, 'fator de seguranca por no usa o escoamento da propria peca');
 
-    Section('Fadiga e corrosao');
+    Section('Fadiga e corrosão');
     FM.Su := 400e6; FM.Se := 200e6; FM.HasLimit := True;
     CheckNear(GoodmanAmplitude(200e6, 0, 400e6), 100e6 / 0.75, 1e-6, 'Goodman: Sa / (1 - Sm/Su)');
     CheckNear(CyclesToFailure(FM, 360e6), 1000, 1e-6, '0,9 Su dura 1000 ciclos');

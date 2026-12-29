@@ -78,7 +78,7 @@ begin
     P.AddBC(NewBC('Base', 'A', 'zmin', bkFixed));
     B := NewBC('Carga', 'B', 'zmax', bkForce); B.Z := -1000; P.AddBC(B);
     Ok := Solve(P, akStatic, R); Check(Ok, 'duas caixas coladas resolvem: ' + R.Message);
-    Check(Pos('nos amarrados', R.Log.Text) > 0, 'contato gerou amarracoes');
+    Check(Pos('nós amarrados', R.Log.Text) > 0, 'contato gerou amarracoes');
     Joined := R.StaticRes.MaxDisp;
     CheckNear(Joined, Single, 0.02, 'deslocamento do topo igual ao da caixa unica');
     CheckNear(Single, 1000 * 0.03 / (200e9 * 1e-4), 0.05, 'e proximo de F L / (E A)');
@@ -196,7 +196,7 @@ begin
       Weight := 0;
       for I := 0 to P.PartCount - 1 do Weight := Weight + R.Mesh.PartVolume(I) * P.Part(I).Material.Density * 9.80665;
       CheckNear(R.StaticRes.Reaction.Z, Weight, 1e-4, Format('reacao vertical = peso total (%.3f N)', [Weight]));
-      Check(Pos('nos amarrados', R.Log.Text) > 0, 'pecas presas a estrutura pelos contatos');
+      Check(Pos('nós amarrados', R.Log.Text) > 0, 'pecas presas a estrutura pelos contatos');
     finally
       R.Free;
     end;

@@ -69,8 +69,8 @@ begin
     mfAxisLocked: Result := 'Eixo travado';
     mfSensorFailed: Result := 'Sensor falhou';
     mfLimitStuck: Result := 'Fim de curso preso';
-    mfCorrosion: Result := 'Corrosao';
-    mfOxidation: Result := 'Oxidacao';
+    mfCorrosion: Result := 'Corrosão';
+    mfOxidation: Result := 'Oxidação';
     mfOverCurrent: Result := 'Sobrecorrente';
     else Result := 'Nenhuma';
   end;

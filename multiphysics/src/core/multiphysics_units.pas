@@ -60,7 +60,7 @@ function FormatLength(Meters: Double): string;
 begin
   if Abs(Meters) >= 1 then Result := Num(Meters) + ' m'
   else if Abs(Meters) >= 1e-3 then Result := Num(Meters * 1e3) + ' mm'
-  else Result := Num(Meters * 1e6) + ' um';
+  else Result := Num(Meters * 1e6) + ' µm';
 end;
 
 function FormatStress(Pa: Double): string;

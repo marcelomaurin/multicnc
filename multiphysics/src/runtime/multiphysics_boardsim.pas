@@ -165,8 +165,8 @@ begin
   begin
     K := FBoard.PartKind(I);
     case K of
-      pkSwitch: AddInput(I, -1, K, 0, FBoard.Doc.Component(I).Ref + ' (botao)');
-      pkPot: AddInput(I, -1, K, 0.5, FBoard.Doc.Component(I).Ref + ' (potenciometro)');
+      pkSwitch: AddInput(I, -1, K, 0, FBoard.Doc.Component(I).Ref + ' (botão)');
+      pkPot: AddInput(I, -1, K, 0.5, FBoard.Doc.Component(I).Ref + ' (potenciômetro)');
       pkLDR: AddInput(I, -1, K, 0.5, FBoard.Doc.Component(I).Ref + ' (luz no LDR)');
     end;
   end;
@@ -226,15 +226,15 @@ begin
   Result := '';
   if FBoard.Doc.ComponentCount = 0 then Exit('Abra uma placa primeiro.');
   if (FBoard.MCU >= 0) and ((FBoard.NetPads(FBoard.NetPlus) < 2) or (FBoard.NetPads(FBoard.NetMinus) < 2)) then
-    Exit('O microcontrolador esta sem alimentacao: ligue os pinos de VCC e de GND na placa.');
+    Exit('O microcontrolador está sem alimentação: ligue os pinos de VCC e de GND na placa.');
   if (FBoard.NetPlus < 0) or (FBoard.NetMinus < 0) then
-    Exit('Escolha as redes da alimentacao (positivo e GND).');
+    Exit('Escolha as redes da alimentação (positivo e GND).');
   { Nano e Pro Mini tem regulador, mas ele entra por VIN/RAW, nao pelo 5V }
   if (FBoard.MCU >= 0) and (Supply > MCU_MAX_V) then
-    Exit(Format('Com %.1f V no VCC o microcontrolador queima; o maximo e 5,5 V. Use um regulador (7805) ou baixe a alimentacao.', [Supply]));
+    Exit(Format('Com %.1f V no VCC o microcontrolador queima; o máximo é 5,5 V. Use um regulador (7805) ou baixe a alimentação.', [Supply]));
   if FBoard.NetPlus = FBoard.NetMinus then
-    Exit('A alimentacao esta em curto: o positivo e o GND estao na mesma rede. Corrija a placa antes de rodar.');
-  if (FBoard.MCU < 0) and (Length(F555) = 0) then Exit('Esta placa nao tem um ATmega328P (chip, Arduino Nano ou Pro Mini) para rodar o programa.');
+    Exit('A alimentação está em curto: o positivo e o GND estão na mesma rede. Corrija a placa antes de rodar.');
+  if (FBoard.MCU < 0) and (Length(F555) = 0) then Exit('Esta placa não tem um ATmega328P (chip, Arduino Nano ou Pro Mini) para rodar o programa.');
   if (FBoard.MCU >= 0) and not MCU.Loaded then Exit('Abra o programa compilado (.hex).');
   if MCU.Error <> '' then Exit(MCU.Error);
 end;
@@ -544,7 +544,7 @@ var
   PNP: Boolean;
 begin
   if (FBoard.MCU >= 0) and (Supply > MCU_MAX_V) then
-    Warn('vcc', Format('A alimentacao de %.1f V chega direto no VCC do microcontrolador, que aguenta no maximo 5,5 V.', [Supply]),
+    Warn('vcc', Format('A alimentação de %.1f V chega direto no VCC do microcontrolador, que aguenta no máximo 5,5 V.', [Supply]),
       FBoard.MCU, FBoard.MCUPad(SIG_VCC));
   for I := 0 to 23 do
     if S.PinAmps[I] > PIN_LIMIT_A then
@@ -557,13 +557,13 @@ begin
       pkLED:
         begin
           if S.Amps[I] > LED_LIMIT_A then
-            Warn('led' + IntToStr(I), Format('%s recebe %.0f mA; um LED comum aguenta uns 20 mA. Falta resistor em serie ou ele e baixo demais.',
+            Warn('led' + IntToStr(I), Format('%s recebe %.0f mA; um LED comum aguenta uns 20 mA. Falta resistor em série ou ele é baixo demais.',
               [C.Ref, S.Amps[I] * 1000]), I, -1);
           V := FCircuit.NodeVoltage(NodeOf(I, 0)) - FCircuit.NodeVoltage(NodeOf(I, 1));
           { com o microcontrolador, um LED entre dois pinos recebe tensao ao contrario de proposito }
           if (V > 1.2) and (FBoard.MCU < 0) and not TouchesUnknown(I) then
-            Warn('inv' + IntToStr(I), Format('%s esta invertido: recebe %.1f V ao contrario e nao acende.', [C.Ref, V]), I, -1);
-          if V > 5.5 then Warn('rev' + IntToStr(I), Format('%s recebe %.1f V ao contrario; o LED queima acima de uns 5 V.', [C.Ref, V]), I, -1);
+            Warn('inv' + IntToStr(I), Format('%s está invertido: recebe %.1f V ao contrário e não acende.', [C.Ref, V]), I, -1);
+          if V > 5.5 then Warn('rev' + IntToStr(I), Format('%s recebe %.1f V ao contrário; o LED queima acima de uns 5 V.', [C.Ref, V]), I, -1);
         end;
       pkResistor:
         if FBoard.PartValue(I, V) then
@@ -581,7 +581,7 @@ begin
           V := FCircuit.NodeVoltage(NodeOf(I, 1)) - FCircuit.NodeVoltage(NodeOf(I, 0));
           { ate 1 V ao contrario o eletrolitico aguenta: e o que acontece num pisca de transistores }
           if (V > 1) and not TouchesUnknown(I) then
-            Warn('cap' + IntToStr(I), Format('%s esta invertido: recebe %.1f V ao contrario.', [C.Ref, V]), I, -1);
+            Warn('cap' + IntToStr(I), Format('%s está invertido: recebe %.1f V ao contrário.', [C.Ref, V]), I, -1);
         end;
       pkBJT:
         begin
@@ -595,7 +595,7 @@ begin
       pkRegulator:
         if FCircuit.NodeVoltage(NodeOf(I, 2 * Ord(Pos('78L', UpperCase(C.Value)) > 0))) - FCircuit.NodeVoltage(NodeOf(I, 1)) <
           RegulatorVolts(C.Value) + 1.99 then
-          Warn('reg' + IntToStr(I), Format('%s recebe pouca tensao na entrada: precisa de pelo menos %.0f V para manter %.0f V na saida.',
+          Warn('reg' + IntToStr(I), Format('%s recebe pouca tensão na entrada: precisa de pelo menos %.0f V para manter %.0f V na saída.',
             [C.Ref, RegulatorVolts(C.Value) + 2, RegulatorVolts(C.Value)]), I, -1);
       pkSwitch:
         if S.Amps[I] > 0.5 then
@@ -626,7 +626,7 @@ begin
   FNow := I;
   if not FCache[I].Ok then
   begin
-    Warn('solve', 'O circuito nao teve solucao neste estado: ' + FCircuit.LastError, -1, -1);
+    Warn('solve', 'O circuito não teve solução neste estado: ' + FCircuit.LastError, -1, -1);
     Exit;
   end;
   with FCache[I] do

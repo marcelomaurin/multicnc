@@ -294,7 +294,7 @@ begin
     begin
       if P <= High(F.Materials) then Mat := F.Materials[P]
       else if Length(F.Materials) > 0 then Mat := F.Materials[0]
-      else Mat := FEMMaterial('Aco', 200e9, 0.3, 7850, 50, 12e-6, 250e6);
+      else Mat := FEMMaterial('Aço', 200e9, 0.3, 7850, 50, 12e-6, 250e6);
       S.Add('*MATERIAL, NAME=M_' + SanitizeName(M.PartNames[P]));
       S.Add('*ELASTIC');
       S.Add(FN9(Mat.E) + ', ' + FN9(Mat.Nu));
@@ -453,7 +453,7 @@ begin
     S.Add('*END STEP');
     S.SaveToFile(FN);
     if Log <> nil then
-      Log.Add(Format('Deck CalculiX: %s (%d nos, %d elementos %s, %d equacoes de contato)',
+      Log.Add(Format('Deck CalculiX: %s (%d nós, %d elementos %s, %d equações de contato)',
         [FN, M.NodeCount, M.ElemCount, ElType, NEq]));
     Result := True;
   finally
@@ -472,7 +472,7 @@ begin
   Result := False;
   if (Exe = '') or not FileExists(Exe) then
   begin
-    if Log <> nil then Log.Add('CalculiX (ccx) nao encontrado. Defina CALCULIX_EXE ou o caminho na etapa Resolver.');
+    if Log <> nil then Log.Add('CalculiX (ccx) não encontrado. Defina CALCULIX_EXE ou o caminho na etapa Resolver.');
     Exit;
   end;
   Pr := TProcess.Create(nil);
@@ -511,7 +511,7 @@ begin
       Log.Add(OutS);
     end;
     Result := (Pr.ExitStatus = 0) and FileExists(ChangeFileExt(InpFile, '.frd'));
-    if not Result and (Log <> nil) then Log.Add(Format('CalculiX terminou com codigo %d.', [Pr.ExitStatus]));
+    if not Result and (Log <> nil) then Log.Add(Format('CalculiX terminou com código %d.', [Pr.ExitStatus]));
   finally
     Pr.Free;
   end;
@@ -576,7 +576,7 @@ begin
   Result.Disp := nil; Result.Stress := nil; Result.Temp := nil; Result.Freq := nil;
   if not FileExists(FN) then
   begin
-    Result.Message := 'Arquivo .frd nao encontrado: ' + FN;
+    Result.Message := 'Arquivo .frd não encontrado: ' + FN;
     Exit;
   end;
   L := TStringList.Create;

@@ -242,7 +242,7 @@ begin
   Q := TPhysicsProject.Create;
   try
     P.AddBC(NewBC('Base', 'VIGA', 'xmin', bkFixed));
-    P.AddBC(NewBC('Forca', 'VIGA', 'xmax', bkForce));
+    P.AddBC(NewBC('Força', 'VIGA', 'xmax', bkForce));
     Check(not R.Run(akStatic) and (R.Message = MSG_NOLOAD), 'forca 0,0,0 nao e calculada');
     S := BendingSetup(bnTwoSupports);
     Check(Setup(P, R, S) = '', 'ensaio montado');

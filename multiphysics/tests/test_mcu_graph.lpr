@@ -53,7 +53,7 @@ begin
     Log.Clear;
     G.AddComponent(NewSpeedSensor('S2'));
     Ok := G.Validate(Log);
-    Check(Ok and (Pos('sem ligacao: S2', Log.Text) > 0), 'componente solto gera aviso');
+    Check(Ok and (Pos('sem ligação: S2', Log.Text) > 0), 'componente solto gera aviso');
     Check(not G.Connect('PSU1', 'V+', 'S2', 'OUT', ptElectrical), 'ligacao com tipo de porta diferente recusada');
     Log.Clear;
     C := G.Find('S2');

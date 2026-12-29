@@ -535,8 +535,8 @@ end;
 
 function TBoardStation.ReportText: string;
 begin
-  Result := LbFiles.Caption + LineEnding + Format('Alimentacao: %.2f V, positivo em %s, GND em %s',
-    [EdSupply.Value, CbPlus.Text, CbMinus.Text]) + LineEnding + LineEnding + 'Ligacoes:' + LineEnding + LsFindings.Items.Text;
+  Result := LbFiles.Caption + LineEnding + Format('Alimentação: %.2f V, positivo em %s, GND em %s',
+    [EdSupply.Value, CbPlus.Text, CbMinus.Text]) + LineEnding + LineEnding + 'Ligações:' + LineEnding + LsFindings.Items.Text;
   if Sim.MCU.Cycles > 0 then
     Result := Result + LineEnding + Format('Programa: %.2f s rodados', [Sim.MCU.Seconds]) + LineEnding + LsOutputs.Items.Text +
       IfThen(MmSerial.Text <> '', LineEnding + 'Serial:' + LineEnding + MmSerial.Text, '');
@@ -605,20 +605,20 @@ begin
       L.LoadFromFile(FN);
       J := GetJSON(L.Text);
       if not (J is TJSONObject) or (TJSONObject(J).Get('format', '') <> 'multisuite-firmware') then
-        raise Exception.Create('Este arquivo nao e um programa da suite (firmware.msfw.json).');
+        raise Exception.Create('Este arquivo não é um programa da suíte (firmware.msfw.json).');
       O := TJSONObject(J);
       if O.Get('version', 0) <> 1 then
-        raise Exception.Create('Versao de firmware.msfw.json ainda nao suportada.');
+        raise Exception.Create('Versão de firmware.msfw.json ainda não suportada.');
       Fam := LowerCase(O.Get('family', ''));
       Chip := LowerCase(O.Get('mcu', ''));
       if (Fam <> 'avr') or (Pos('atmega328p', Chip) <> 1) then
         raise Exception.CreateFmt('O programa e para %s (%s). Por enquanto o MultiPhysics so roda programas do ATmega328P.',
           [Chip, UpperCase(Fam)]);
       Image := O.Get('image', '');
-      if Image = '' then raise Exception.Create('O firmware.msfw.json nao diz qual e o arquivo .hex.');
+      if Image = '' then raise Exception.Create('O firmware.msfw.json não diz qual é o arquivo .hex.');
       if ExtractFileDrive(Image) = '' then
         Image := ExpandFileName(IncludeTrailingPathDelimiter(ExtractFileDir(FN)) + Image);
-      if not FileExists(Image) then raise Exception.Create('Programa nao encontrado: ' + Image);
+      if not FileExists(Image) then raise Exception.Create('Programa não encontrado: ' + Image);
       Other := O.Get('board', '');
       if (Other <> '') and (ExtractFileDrive(Other) = '') then
         Other := ExpandFileName(IncludeTrailingPathDelimiter(ExtractFileDir(FN)) + Other);
@@ -758,7 +758,7 @@ begin
     LsFindings.Items.EndUpdate;
   end;
   LsFindings.Hint := '';
-  Status(Format('Analise da placa: %d erro(s), %d aviso(s) e nota(s).', [Bad, Length(FFindings) - Bad]));
+  Status(Format('Análise da placa: %d erro(s), %d aviso(s) e nota(s).', [Bad, Length(FFindings) - Bad]));
 end;
 
 procedure TBoardStation.AnalyzeClick(Sender: TObject);
@@ -835,7 +835,7 @@ begin
       else
         begin
           CkInput.Visible := True;
-          CkInput.Caption := 'Aplicar tensao de fora';
+          CkInput.Caption := 'Aplicar tensão de fora';
           CkInput.Checked := Sim.Inputs[I].Value >= 0;
           TrInput.Visible := CkInput.Checked;
           if CkInput.Checked then
@@ -1017,13 +1017,13 @@ begin
             else L.Add(Format('%s (LED): %.0f%% do tempo aceso, pico %.1f mA', [S, 100 * R.Current / R.Peak, R.Peak * 1000]));
           pkBuzzer:
             if Abs(R.Current) < 1e-5 then L.Add(S + ' (buzzer): parado')
-            else L.Add(Format('%s (buzzer): ligado, media de %.1f mA', [S, R.Current * 1000]));
+            else L.Add(Format('%s (buzzer): ligado, média de %.1f mA', [S, R.Current * 1000]));
         end;
       end;
       if Board.MCU >= 0 then
         for I := 0 to 23 do
           if (Board.MCUPad(I) >= 0) and Sim.PinIsOutput(I) then
-            L.Add(Format('Pino %s: saida, media de %.2f V', [SignalName(I), Sim.PinVolts(I)]));
+            L.Add(Format('Pino %s: saída, média de %.2f V', [SignalName(I), Sim.PinVolts(I)]));
     end;
     if L.Text = LsOutputs.Items.Text then Exit;
     Top := LsOutputs.TopIndex;

@@ -147,7 +147,7 @@ implementation
 
 procedure CheckCancel;
 begin
-  if FEMCancelRequested then raise EAbort.Create('Calculo cancelado pelo usuario');
+  if FEMCancelRequested then raise EAbort.Create('Cálculo cancelado pelo usuário');
 end;
 
 function Dot(const A, B: TDoubleArray): Double;
@@ -762,7 +762,7 @@ begin
   end;
   FNnzL := FLp[N];
   FTooBig := (MaxNonZeros > 0) and (FNnzL > MaxNonZeros);
-  if FTooBig then FError := Format('Fator com %d valores passa do limite de memoria', [FNnzL]);
+  if FTooBig then FError := Format('Fator com %d valores passa do limite de memória', [FNnzL]);
   Result := not FTooBig;
 end;
 
@@ -824,7 +824,7 @@ begin
     end;
     if (Dk <= 1e-12 * Abs(D0)) or (Dk <= 1e-300) then
     begin
-      FError := Format('Pivo nao positivo no grau %d (no %d): estrutura sem fixacao suficiente (movimento livre) ou material invalido',
+      FError := Format('Pivo não positivo no grau %d (nó %d): estrutura sem fixação suficiente (movimento livre) ou material inválido',
         [FPerm[K], FPerm[K] div FBlock]);
       Exit(False);
     end;
@@ -896,7 +896,7 @@ begin
   begin
     FreeAndNil(FSp);
     FTooBig := True;
-    FError := Format('Fator direto caro demais (%.2g operacoes)', [Flops]);
+    FError := Format('Fator direto caro demais (%.2g operações)', [Flops]);
     Exit(False);
   end;
   if not FUseSparse then
@@ -905,7 +905,7 @@ begin
     if (MaxNonZeros > 0) and (Env > MaxNonZeros) then
     begin
       FTooBig := True;
-      FError := 'Fator direto grande demais para a memoria';
+      FError := 'Fator direto grande demais para a memória';
       Exit(False);
     end;
     FSky := TSkylineCholesky.Create;
@@ -1035,7 +1035,7 @@ begin
         { pivo perto de zero em relacao a propria diagonal = mecanismo livre }
         if (Piv <= 1e-12 * Abs(D0)) or (Piv <= 1e-300) then
         begin
-          FError := Format('Pivo nao positivo no grau %d (no %d, pivo %.3e, diagonal max %.3e): estrutura sem fixacao suficiente ou material invalido',
+          FError := Format('Pivo não positivo no grau %d (nó %d, pivo %.3e, diagonal max %.3e): estrutura sem fixação suficiente ou material inválido',
             [FPerm[I], FPerm[I] div BlockSize, Piv, MaxDiag]);
           Exit(False);
         end;

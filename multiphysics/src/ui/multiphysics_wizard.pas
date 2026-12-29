@@ -89,7 +89,7 @@ function KindIcon(K: TTestKind): TSuiteIconKind;
 implementation
 
 const
-  GROUP_NAMES: array[0..2] of string = ('Pecas e montagens', 'Ar e agua', 'Maquinas e eletronica');
+  GROUP_NAMES: array[0..2] of string = ('Peças e montagens', 'Ar e água', 'Máquinas e eletrônica');
   GROUP_KINDS: array[0..2] of set of TTestKind = (
     [tkStatic, tkContact, tkThermal, tkThermoMech, tkModal, tkLife], [tkCFD, tkDrag, tkFloat],
     [tkMotor, tkCNC, tkBoard, tkNetlist, tkVirtualAxis]);
@@ -210,9 +210,9 @@ begin
   Files := TStringList.Create;
 
   Home := Box;
-  HomeTitle := Lbl(Home, 'O que voce quer testar?', 0, 0, 560, 40, 20, True);
+  HomeTitle := Lbl(Home, 'O que você quer testar?', 0, 0, 560, 40, 20, True);
   HomeTitle.Alignment := taCenter;
-  HomeText := Lbl(Home, 'Comece um teste novo ou abra um que ja foi salvo.', 0, 0, 560, 26, 11, False);
+  HomeText := Lbl(Home, 'Comece um teste novo ou abra um que já foi salvo.', 0, 0, 560, 26, 11, False);
   HomeText.Alignment := taCenter;
   BtNew := Btn(Home, 'WizNew', 'Novo teste', 0, 0, 240, 56, sikNew, @NewClick);
   BtNew.SetLook(sbsSolid, clSuitePrimary, sikNew);
@@ -240,7 +240,7 @@ begin
   EdDate.Name := 'WizDate';
   EdDate.Parent := Data;
   EdDate.SetBounds(140, 120, 160, 28);
-  Lbl(Data, 'Descricao do teste', 140, 160, 300, 20, 10, True);
+  Lbl(Data, 'Descrição do teste', 140, 160, 300, 20, 10, True);
   MmDesc := TMemo.Create(AOwner);
   MmDesc.Name := 'WizDesc';
   MmDesc.Clear;
@@ -257,7 +257,7 @@ begin
   CkExample := TCheckBox.Create(AOwner);
   CkExample.Name := 'WizExample';
   CkExample.Parent := Data;
-  CkExample.Caption := 'Comecar com o exemplo pronto';
+  CkExample.Caption := 'Começar com o exemplo pronto';
   CkExample.SetBounds(140, 452, 500, 24);
   LbError := Lbl(Data, '', 140, 482, 640, 40, 10, True);
   LbError.Name := 'WizError';
@@ -441,11 +441,11 @@ var
 begin
   ShowError('');
   if (EdDate.Date <= 0) or (Trim(EdDate.Text) = '') then begin ShowError('Informe a data do teste.'); Exit; end;
-  if Description = '' then begin ShowError('Escreva a descricao do teste.'); Exit; end;
+  if Description = '' then begin ShowError('Escreva a descrição do teste.'); Exit; end;
   Boards := 0;
   for I := 0 to Files.Count - 1 do
   begin
-    if not FileExists(Files[I]) then begin ShowError('Arquivo nao encontrado: ' + Files[I]); Exit; end;
+    if not FileExists(Files[I]) then begin ShowError('Arquivo não encontrado: ' + Files[I]); Exit; end;
     if SameText(ExtractFileExt(Files[I]), '.mpcb') or SameText(ExtractFileExt(Files[I]), '.lpcb') or
       SameText(ExtractFileExt(Files[I]), '.json') then Inc(Boards);
   end;

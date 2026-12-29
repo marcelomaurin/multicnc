@@ -34,31 +34,31 @@ type
 const
   TEST_INFO: array[TTestKind] of TTestInfo = (
     (Code: ''; Title: ''; Description: ''; Files: ''; FilesHint: ''),
-    (Code: 'static'; Title: 'Resistencia de peca'; Description: 'Deslocamento, tensao e fator de seguranca sob forca ou pressao';
+    (Code: 'static'; Title: 'Resistência de peça'; Description: 'Deslocamento, tensão e fator de segurança sob força ou pressão';
       Files: '.mcad;.massembly;.mphys'; FilesHint: 'Peça do MultiCAD (.mcad), montagem ou outro teste (opcional)'),
-    (Code: 'contact'; Title: 'Montagem com contatos'; Description: 'Pecas coladas umas nas outras recebendo carga juntas';
+    (Code: 'contact'; Title: 'Montagem com contatos'; Description: 'Peças coladas umas nas outras recebendo carga juntas';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
-    (Code: 'thermal'; Title: 'Termica'; Description: 'Temperatura das pecas com calor, conveccao e potencia dissipada';
+    (Code: 'thermal'; Title: 'Térmica'; Description: 'Temperatura das peças com calor, convecção e potência dissipada';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
-    (Code: 'thermomech'; Title: 'Termomecanica'; Description: 'Tensao causada pela dilatacao, junto com as cargas';
+    (Code: 'thermomech'; Title: 'Termomecânica'; Description: 'Tensão causada pela dilatação, junto com as cargas';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
-    (Code: 'modal'; Title: 'Vibracao (modal)'; Description: 'Frequencias naturais e formas de vibrar';
+    (Code: 'modal'; Title: 'Vibração (modal)'; Description: 'Frequências naturais e formas de vibrar';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
-    (Code: 'life'; Title: 'Fadiga e corrosao'; Description: 'Vida util com carga repetida e perda de espessura';
+    (Code: 'life'; Title: 'Fadiga e corrosão'; Description: 'Vida útil com carga repetida e perda de espessura';
       Files: ''; FilesHint: 'Este teste não usa arquivo'),
-    (Code: 'cfd'; Title: 'Escoamento 3D'; Description: 'Ar ou agua em volta da peca: velocidade, pressao e arrasto';
+    (Code: 'cfd'; Title: 'Escoamento 3D'; Description: 'Ar ou água em volta da peça: velocidade, pressão e arrasto';
       Files: '.mcad;.massembly;.mphys'; FilesHint: 'Modelo do MultiCAD (.mcad), montagem ou outro teste (opcional)'),
-    (Code: 'drag'; Title: 'Arrasto e empuxo'; Description: 'Conta rapida com area, coeficiente de arrasto e altitude';
+    (Code: 'drag'; Title: 'Arrasto e empuxo'; Description: 'Conta rápida com área, coeficiente de arrasto e altitude';
       Files: ''; FilesHint: 'Este teste não usa arquivo'),
-    (Code: 'float'; Title: 'Flutuacao'; Description: 'Calado, estabilidade e angulo em que o casco vira';
+    (Code: 'float'; Title: 'Flutuação'; Description: 'Calado, estabilidade e ângulo em que o casco vira';
       Files: '.massembly;.mphys'; FilesHint: 'Montagem do MultiAssembly ou outro teste (opcional)'),
     (Code: 'motor'; Title: 'Motor e controle'; Description: 'Fonte, motor DC, carga e controlador ao longo do tempo';
       Files: '.mcad;.mphys'; FilesHint: 'Motor em 3D do MultiCAD (.mcad) ou teste salvo (.mphys) (opcional)'),
-    (Code: 'cnc'; Title: 'Maquina CNC'; Description: 'Confere um G-code no curso, na velocidade e no torque da maquina';
+    (Code: 'cnc'; Title: 'Máquina CNC'; Description: 'Confere um G-code no curso, na velocidade e no torque da máquina';
       Files: '.nc;.gcode;.ngc;.tap;.cnc;.gco'; FilesHint: 'Programa em G-code (opcional: dá para digitar depois)'),
-    (Code: 'board'; Title: 'Placa eletronica'; Description: 'Ligacoes, correntes e o programa rodando na placa';
+    (Code: 'board'; Title: 'Placa eletrônica'; Description: 'Ligações, correntes e o programa rodando na placa';
       Files: '.mpcb;.lpcb;.hex;.json'; FilesHint: 'Placa do MakePCB ou LaserPCB e o programa .hex'),
-    (Code: 'netlist'; Title: 'Circuito (netlist)'; Description: 'Tensoes em DC, no tempo e na frequencia, no estilo SPICE';
+    (Code: 'netlist'; Title: 'Circuito (netlist)'; Description: 'Tensões em DC, no tempo e na frequência, no estilo SPICE';
       Files: '.cir;.net;.sp;.txt'; FilesHint: 'Netlist (opcional: dá para digitar depois)'),
     (Code: 'virtual_axis'; Title: 'Eixo virtual'; Description: 'Simula motor de passo, carga, torque e perda de passos';
       Files: ''; FilesHint: 'Este teste não usa arquivo'));
@@ -117,34 +117,34 @@ function StepTitle(Kind: TTestKind; Step: TTestStep): string;
 begin
   case Step of
     tsData: Result := 'Dados do teste';
-    tsParts: Result := 'Pecas';
+    tsParts: Result := 'Peças';
     tsContacts: Result := 'Contatos';
     tsMaterial: Result := 'Materiais';
     tsLoads:
       case Kind of
         tkThermal: Result := 'Calor e temperaturas';
-        tkModal: Result := 'Fixacoes';
-        tkThermoMech: Result := 'Calor, fixacoes e cargas';
-        else Result := 'Fixacoes e cargas';
+        tkModal: Result := 'Fixações';
+        tkThermoMech: Result := 'Calor, fixações e cargas';
+        else Result := 'Fixações e cargas';
       end;
     tsMesh: Result := 'Malha';
-    tsSolve: Result := 'Analise';
+    tsSolve: Result := 'Análise';
     tsResults: Result := 'Resultados';
     tsLifeMaterial: Result := 'Material e ambiente';
     tsLifeLoads: Result := 'Carga repetida';
-    tsLifeResult: Result := 'Vida util';
+    tsLifeResult: Result := 'Vida útil';
     tsFluid: Result := 'Fluido';
-    tsTunnel: Result := 'Tunel de vento';
-    tsBody: Result := 'Corpo e calculo';
-    tsFloat: Result := 'Flutuacao';
+    tsTunnel: Result := 'Túnel de vento';
+    tsBody: Result := 'Corpo e cálculo';
+    tsFloat: Result := 'Flutuação';
     tsMotor: Result := 'Fonte e motor';
     tsMotorRun: Result := 'Ensaio';
-    tsAxes: Result := 'Maquina';
+    tsAxes: Result := 'Máquina';
     tsProgram: Result := 'Programa';
-    tsProgramCheck: Result := 'Verificacao';
+    tsProgramCheck: Result := 'Verificação';
     tsMachine: Result := 'Falhas e homing';
     tsBoardFile: Result := 'Placa e programa';
-    tsBoardCheck: Result := 'Ligacoes';
+    tsBoardCheck: Result := 'Ligações';
     tsBoardRun: Result := 'Rodar o programa';
     tsNetlist: Result := 'Netlist';
     tsNetResult, tsAxisResult: Result := 'Resultado';

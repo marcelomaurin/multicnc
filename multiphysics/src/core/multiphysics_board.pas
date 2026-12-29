@@ -205,14 +205,14 @@ begin
       C := nil;
       if J is TJSONObject then C := TJSONObject(J).Find('circuit');
       if not (C is TJSONObject) then
-        raise Exception.Create('Este projeto do LaserPCB nao tem circuito: ele so guarda desenhos importados ' +
-          '(Gerber ou SVG), que nao dizem quais sao os componentes. Abra a placa do MakePCB (.mpcb).');
+        raise Exception.Create('Este projeto do LaserPCB não tem circuito: ele só guarda desenhos importados ' +
+          '(Gerber ou SVG), que não dizem quais são os componentes. Abra a placa do MakePCB (.mpcb).');
       S := C.AsJSON;
     end;
     Fresh := TMPDocument.Create;
     try
       Fresh.FromJSON(S, @MakePCBLibrary.Resolve);
-      if Fresh.ComponentCount = 0 then raise Exception.Create('A placa nao tem nenhum componente.');
+      if Fresh.ComponentCount = 0 then raise Exception.Create('A placa não tem nenhum componente.');
     except
       Fresh.Free;
       raise;
@@ -352,7 +352,7 @@ begin
     { ponte: +, ~, -, ~; regulador 78xx: IN, GND, OUT (78Lxx: OUT, GND, IN) }
     if (C.PadCount = 4) and (Pos('PONTE', Name) > 0) then K := pkBridge;
     if (C.PadCount = 3) and (RegulatorVolts(C.Value) > 0) then K := pkRegulator;
-    if (C.PadCount = 2) and (Pos('FUSIVEL', Name) > 0) then K := pkInductor;
+    if (C.PadCount = 2) and ((Pos('FUSIVEL', Name) > 0) or (Pos('FUSÍVEL', Name) > 0)) then K := pkInductor;
     { zener, TVS e afins conduzem ao contrario: o modelo de diodo nao serve }
     if (K = pkDiode) and ((Pos('ZENER', Name) > 0) or (Pos('TVS', Name) > 0) or (Pre = 'DZ')) then K := pkUnknown;
     if (C.PadCount = 8) and (Pos('555', UpperCase(C.Value + ' ' + Name)) > 0) then K := pk555;
@@ -536,14 +536,14 @@ begin
   R := nil;
   { 1. alimentacao }
   if (Doc.ComponentCount > 0) and ((NetPlus < 0) or (NetMinus < 0)) then
-    Add(R, flInfo, 'Alimentacao nao definida: escolha a rede do positivo e a do GND para calcular tensoes e correntes.');
+    Add(R, flInfo, 'Alimentação não definida: escolha a rede do positivo e a do GND para calcular tensões e correntes.');
   if (NetPlus >= 0) and (NetPlus = NetMinus) then
   begin
     CA := -1; PA := -1;
     for I := 0 to Doc.ComponentCount - 1 do
       for J := 0 to Doc.Component(I).PadCount - 1 do
         if (CA < 0) and (Doc.PadNet(I, J) = NetPlus) then begin CA := I; PA := J; end;
-    Add(R, flError, 'Curto na alimentacao: o positivo e o GND estao na mesma rede (' + NetText(NetPlus) + ').', CA, PA);
+    Add(R, flError, 'Curto na alimentação: o positivo e o GND estão na mesma rede (' + NetText(NetPlus) + ').', CA, PA);
   end;
   if MCU >= 0 then
     for I := 0 to Doc.Component(MCU).PadCount - 1 do
@@ -555,15 +555,15 @@ begin
       begin
         { o Nano e o Pro Mini ligam os GND por dentro }
         if (Doc.Component(MCU).PadCount in [24, 30]) and (J = SIG_GND) and (NetPads(NetMinus) > 1) then Continue;
-        Add(R, flError, Format('%s (%s) do microcontrolador esta solto.', [PadName(MCU, I), SignalName(J)]), MCU, I);
+        Add(R, flError, Format('%s (%s) do microcontrolador está solto.', [PadName(MCU, I), SignalName(J)]), MCU, I);
       end
       else if (J = SIG_VCC) and (Net <> NetPlus) then
-        Add(R, flWarning, Format('%s (VCC) nao esta na mesma rede dos outros pinos de VCC.', [PadName(MCU, I)]), MCU, I)
+        Add(R, flWarning, Format('%s (VCC) não está na mesma rede dos outros pinos de VCC.', [PadName(MCU, I)]), MCU, I)
       else if (J = SIG_GND) and (Net <> NetMinus) then
-        Add(R, flError, Format('%s (GND) nao esta na mesma rede dos outros pinos de GND.', [PadName(MCU, I)]), MCU, I);
+        Add(R, flError, Format('%s (GND) não está na mesma rede dos outros pinos de GND.', [PadName(MCU, I)]), MCU, I);
     end;
   if (MCU >= 0) and (MCUPad(SIG_RESET) >= 0) and (NetMinus >= 0) and (Doc.PadNet(MCU, MCUPad(SIG_RESET)) = NetMinus) then
-    Add(R, flError, Format('%s (RESET) esta ligado ao GND: o microcontrolador nunca sai do reset.', [PadName(MCU, MCUPad(SIG_RESET))]),
+    Add(R, flError, Format('%s (RESET) está ligado ao GND: o microcontrolador nunca sai do reset.', [PadName(MCU, MCUPad(SIG_RESET))]),
       MCU, MCUPad(SIG_RESET));
   { 2. curtos, folgas, trilhas que faltam e itens fora da placa }
   Drc := MPCheckDesign(Doc);
@@ -586,9 +586,9 @@ begin
         begin
           for J := 0 to 1 do
             if NetPads(Doc.PadNet(I, J)) < 2 then
-              Add(R, flWarning, Format('%s esta solto: o componente nao faz nada.', [PadName(I, J)]), I, J);
+              Add(R, flWarning, Format('%s está solto: o componente não faz nada.', [PadName(I, J)]), I, J);
           if (Doc.PadNet(I, 0) = Doc.PadNet(I, 1)) and (Doc.PadNet(I, 0) >= 0) then
-            Add(R, flError, Format('%s esta em curto: os dois terminais estao na mesma rede.', [C.Ref]), I);
+            Add(R, flError, Format('%s está em curto: os dois terminais estão na mesma rede.', [C.Ref]), I);
           { pad 1 = catodo. Um LED so acende com o anodo mais positivo: catodo preso
             no positivo ou anodo preso no GND nunca acende }
           if FKinds[I] = pkLED then
@@ -596,9 +596,9 @@ begin
             CA := FollowSeries(I, 0, Ohm1);
             CB := FollowSeries(I, 1, Ohm2);
             if (CA <> CB) and (NetPlus <> NetMinus) and (((CA >= 0) and (CA = NetPlus)) or ((CB >= 0) and (CB = NetMinus))) then
-              Add(R, flError, Format('%s esta invertido: o catodo (pino 1) vai para o positivo ou o anodo (pino 2) para o GND, e ele nunca acende.', [C.Ref]), I)
+              Add(R, flError, Format('%s está invertido: o catodo (pino 1) vai para o positivo ou o anodo (pino 2) para o GND, e ele nunca acende.', [C.Ref]), I)
             else if (CA >= 0) and (CB >= 0) and (Ohm1 + Ohm2 > 20000) then
-              Add(R, flWarning, Format('%s tem %.0f kohm em serie: a 5 V passa menos de 0,2 mA e ele quase nao acende. Confira o valor do resistor.',
+              Add(R, flWarning, Format('%s tem %.0f kohm em série: a 5 V passa menos de 0,2 mA e ele quase não acende. Confira o valor do resistor.',
                 [C.Ref, (Ohm1 + Ohm2) / 1000]), I);
           end;
         end;
@@ -607,30 +607,30 @@ begin
           TransistorPads(I, PA, CA, PB, PNP);
           for J := 0 to 2 do
             if NetPads(Doc.PadNet(I, J)) < 2 then
-              Add(R, flWarning, Format('%s esta solto.', [PadName(I, J)]), I, J);
+              Add(R, flWarning, Format('%s está solto.', [PadName(I, J)]), I, J);
           if (Doc.PadNet(I, CA) >= 0) and (Doc.PadNet(I, CA) = Doc.PadNet(I, PB)) then
-            Add(R, flWarning, Format('%s: os dois terminais da carga (%s e %s) estao na mesma rede.', [C.Ref, PadName(I, CA), PadName(I, PB)]), I);
+            Add(R, flWarning, Format('%s: os dois terminais da carga (%s e %s) estão na mesma rede.', [C.Ref, PadName(I, CA), PadName(I, PB)]), I);
           if FKinds[I] = pkBJT then
           begin
             Net := Doc.PadNet(I, PA);
             if (Net >= 0) and (((Net = NetPlus) and not PNP) or ((Net = NetMinus) and PNP)) then
-              Add(R, flError, Format('%s: a base esta ligada direto na alimentacao, sem resistor; o transistor queima.', [C.Ref]), I, PA);
+              Add(R, flError, Format('%s: a base está ligada direto na alimentação, sem resistor; o transistor queima.', [C.Ref]), I, PA);
           end;
         end;
       pkRegulator:
         begin
           for J := 0 to 2 do
             if NetPads(Doc.PadNet(I, J)) < 2 then
-              Add(R, flError, Format('%s do regulador esta solto.', [PadName(I, J)]), I, J);
+              Add(R, flError, Format('%s do regulador está solto.', [PadName(I, J)]), I, J);
           for J := 0 to 2 do
             if (Doc.PadNet(I, J) >= 0) and (Doc.PadNet(I, J) = Doc.PadNet(I, (J + 1) mod 3)) then
-              Add(R, flError, Format('%s: %s e %s do regulador estao em curto.', [C.Ref, PadName(I, J), PadName(I, (J + 1) mod 3)]), I, J);
+              Add(R, flError, Format('%s: %s e %s do regulador estão em curto.', [C.Ref, PadName(I, J), PadName(I, (J + 1) mod 3)]), I, J);
         end;
       pkCrystal:
         begin
           for J := 0 to C.PadCount - 1 do
             if ((J = 0) or (J = C.PadCount - 1)) and (NetPads(Doc.PadNet(I, J)) < 2) then
-              Add(R, flWarning, Format('%s do cristal esta solto.', [PadName(I, J)]), I, J);
+              Add(R, flWarning, Format('%s do cristal está solto.', [PadName(I, J)]), I, J);
           if (MCU >= 0) and (Doc.Component(MCU).PadCount in [28, 32]) then
           begin
             { XTAL1 e XTAL2 = PB6 e PB7 }
@@ -643,7 +643,7 @@ begin
               if Net = Doc.PadNet(MCU, MCUPad(7)) then HasMinus := True;
             end;
             if not (HasPlus and HasMinus) and (Pos('32.768', C.Value) = 0) then
-              Add(R, flError, Format('%s nao chega aos pinos do cristal (XTAL1 e XTAL2) do microcontrolador: com o ajuste de fabrica do Arduino o programa nao roda.', [C.Ref]), I);
+              Add(R, flError, Format('%s não chega aos pinos do cristal (XTAL1 e XTAL2) do microcontrolador: com o ajuste de fábrica do Arduino o programa não roda.', [C.Ref]), I);
           end;
         end;
       pkConnector:
@@ -651,24 +651,24 @@ begin
         begin
           CA := Doc.PadNet(I, 0); CB := Doc.PadNet(I, 1);
           if (CA = NetPlus) and (CB = NetMinus) then
-            Add(R, flInfo, Format('%s recebe a alimentacao: pino 1 no positivo e pino 2 no GND.', [C.Ref]), I)
+            Add(R, flInfo, Format('%s recebe a alimentação: pino 1 no positivo e pino 2 no GND.', [C.Ref]), I)
           else if (CA = NetMinus) and (CB = NetPlus) then
-            Add(R, flWarning, Format('%s esta com o pino 1 no GND e o pino 2 no positivo; o costume e o contrario. Confira antes de ligar a fonte.', [C.Ref]), I)
+            Add(R, flWarning, Format('%s está com o pino 1 no GND e o pino 2 no positivo; o costume é o contrário. Confira antes de ligar a fonte.', [C.Ref]), I)
           else if (NetPads(CA) < 2) or (NetPads(CB) < 2) then
-            Add(R, flWarning, Format('%s tem um pino solto: a corrente nao tem por onde voltar.', [C.Ref]), I);
+            Add(R, flWarning, Format('%s tem um pino solto: a corrente não tem por onde voltar.', [C.Ref]), I);
         end;
       pkPot:
         begin
           if NetPads(Doc.PadNet(I, 1)) < 2 then
-            Add(R, flWarning, Format('%s: o cursor do potenciometro esta solto.', [PadName(I, 1)]), I, 1);
+            Add(R, flWarning, Format('%s: o cursor do potenciômetro está solto.', [PadName(I, 1)]), I, 1);
           if (NetPads(Doc.PadNet(I, 0)) < 2) and (NetPads(Doc.PadNet(I, 2)) < 2) then
-            Add(R, flWarning, Format('%s: as duas pontas do potenciometro estao soltas.', [C.Ref]), I)
+            Add(R, flWarning, Format('%s: as duas pontas do potenciômetro estão soltas.', [C.Ref]), I)
           else if ((NetPads(Doc.PadNet(I, 0)) < 2) or (NetPads(Doc.PadNet(I, 2)) < 2)) and (MCU >= 0) then
           begin
             { ligado a uma entrada analogica precisa das duas pontas }
             for J := 0 to Doc.Component(MCU).PadCount - 1 do
               if (MCUSignal(J) in [8..13, SIG_ADC6, SIG_ADC7]) and (Doc.PadNet(MCU, J) >= 0) and (Doc.PadNet(MCU, J) = Doc.PadNet(I, 1)) then
-                Add(R, flWarning, Format('%s: uma das pontas esta solta; a entrada analogica le sempre quase o mesmo valor.', [C.Ref]), I);
+                Add(R, flWarning, Format('%s: uma das pontas está solta; a entrada analógica lê sempre quase o mesmo valor.', [C.Ref]), I);
           end;
         end;
       pkSwitch:
@@ -677,18 +677,18 @@ begin
           HasPlus := (NetPads(Doc.PadNet(I, 0)) > 1) or (NetPads(Doc.PadNet(I, 1)) > 1);
           HasMinus := (NetPads(Doc.PadNet(I, 2)) > 1) or (NetPads(Doc.PadNet(I, 3)) > 1);
           if not (HasPlus and HasMinus) then
-            Add(R, flWarning, Format('%s: os pinos 1 e 2 sao o mesmo contato, e 3 e 4 o outro. Um dos lados esta solto.', [C.Ref]), I)
+            Add(R, flWarning, Format('%s: os pinos 1 e 2 são o mesmo contato, e 3 e 4 o outro. Um dos lados está solto.', [C.Ref]), I)
           { pino sem ligacao tem rede -1: dois deles nao sao um curto }
           else if ((Doc.PadNet(I, 0) >= 0) and ((Doc.PadNet(I, 0) = Doc.PadNet(I, 2)) or (Doc.PadNet(I, 0) = Doc.PadNet(I, 3)))) or
             ((Doc.PadNet(I, 1) >= 0) and ((Doc.PadNet(I, 1) = Doc.PadNet(I, 2)) or (Doc.PadNet(I, 1) = Doc.PadNet(I, 3)))) then
-            Add(R, flWarning, Format('%s: os dois lados do botao estao na mesma rede; apertar nao muda nada.', [C.Ref]), I);
+            Add(R, flWarning, Format('%s: os dois lados do botão estão na mesma rede; apertar não muda nada.', [C.Ref]), I);
         end;
     end;
     if FKinds[I] in [pkResistor, pkPot] then
       if not PartValue(I, V) then
-        Add(R, flWarning, Format('%s: nao entendi o valor "%s"; a simulacao usa 10K.', [C.Ref, C.Value]), I);
+        Add(R, flWarning, Format('%s: não entendi o valor "%s"; a simulação usa 10K.', [C.Ref, C.Value]), I);
     if FKinds[I] = pkUnknown then
-      Add(R, flInfo, Format('%s (%s): a simulacao nao tem modelo para este componente e o trata como desligado.',
+      Add(R, flInfo, Format('%s (%s): a simulação não tem modelo para este componente e o trata como desligado.',
         [C.Ref, C.Footprint.Name]), I);
     if FKinds[I] = pkOtherMCU then
       Add(R, flInfo, Format('%s (%s): por enquanto so o ATmega328P (chip, Arduino Nano e Pro Mini) roda programa.',
@@ -702,7 +702,7 @@ begin
       Sch.FromJSON(Doc.SchematicJSON);
       for I := 0 to Sch.PartCount - 1 do
         if Doc.FindComponent(Sch.Part(I).Ref) = nil then
-          Add(R, flError, Format('%s esta no esquema e falta na placa.', [Sch.Part(I).Ref]));
+          Add(R, flError, Format('%s está no esquema e falta na placa.', [Sch.Part(I).Ref]));
       Nets := MPSchNets(Sch);
       SetLength(Owner, Length(FNetSize));
       for I := 0 to High(Owner) do Owner[I] := -1;
@@ -716,7 +716,7 @@ begin
           if Net < 0 then Continue;
           if CA < 0 then begin CA := CB; PA := PB; NetA := Net; end
           else if Net <> NetA then
-            Add(R, flError, Format('O esquema liga %s a %s, mas a placa nao.', [PadName(CA, PA), PadName(CB, PB)]), CB, PB);
+            Add(R, flError, Format('O esquema liga %s a %s, mas a placa não.', [PadName(CA, PA), PadName(CB, PB)]), CB, PB);
           if (Owner[Net] >= 0) and (Owner[Net] <> I) then
           begin
             if Nets[I].Name <> '' then S := ' (' + Nets[I].Name + ')' else S := '';
