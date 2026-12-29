@@ -29,11 +29,11 @@ uses
   multicad_camera, multicad_softrender, multicad_view3d, multicad_sketchtools, multicad_extrudeedit,
   multicad_sketchedit, multicad_propman, multicad_undo, multicad_equationsdlg, multicad_loft, multicad_hole, multicad_pattern, multicad_blend, multicad_occt, multicad_import, multicad_dxfimport, multicad_draft, multicad_rib, multicad_drawing, multicad_hlr, multicad_sheet, multicad_sheetview, multicad_tol, multicad_materialdlg, multicad_textures, multicad_export, multicad_measure,
   multisuite_types, multisuite_registry, multisuite_launcher, multisuite_context, multisuite_taskresult,
-  multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext,
+  multicad_sketchpattern, multicad_sketchpatterndlg, multicad_sketchtext, multicad_sketchaidlg,
   multicad_sketchtextdlg, multicad_threadop, multicad_gear, multicad_generatedmesh, multicad_aiconfig, multicad_script_ui, multicad_text3ddlg,
   multicad_sweepop, multicad_profile, multicad_scale, multicad_scaleedit,
   multicad_rigeditor, multicad_avatar, multicad_avatarmesh, multicad_avatarimport, multicad_avatardlg, multicad_rig,
-  multicad_aireview, multicad_aireviewdlg;
+  multicad_aireview, multicad_aireviewdlg, multicad_modelscript, multicad_sketchscript;
 
 type
   TCadTab = (ctFeatures, ctSketch, ctEvaluate, ctView, ctExport, ctAbout);
@@ -192,6 +192,9 @@ type
     procedure MenuPopup(Sender: TObject);
     procedure MenuEdit(Sender: TObject);
     procedure MenuEditSketch(Sender: TObject);
+    procedure MenuSketchAI(Sender: TObject);
+    procedure SketchAIClick(Sender: TObject);
+    procedure SketchWithAI(const APlaneRef: string; S: TCadSketch);
     procedure MenuSuppress(Sender: TObject);
     procedure MenuHide(Sender: TObject);
     procedure MenuRename(Sender: TObject);
@@ -298,6 +301,8 @@ type
     { para a faixa da peca feita por IA (multicad_agentbar): a pessoa mudou a
       peca, e a pessoa trocou de arquivo }
     OnUserEdit, OnOtherFile, OnSaved: TNotifyEvent;
+    { teste: a IA do esboco de mentira }
+    SketchAsk: TCadSketchAsk;
     SavingAs: Boolean;          { durante Salvar como: a peca e a mesma }
     EmptyHint: string;          { como comecar, na barra de baixo; vazio = o texto de sempre }
     procedure UpdatePartStatus;
@@ -501,6 +506,7 @@ begin
   TreeMenu.OnPopup := @MenuPopup;
   AddMenu('Editar operação', @MenuEdit);
   AddMenu('Editar esboço', @MenuEditSketch);
+  AddMenu('Editar esboço com IA', @MenuSketchAI);
   AddMenu('-', nil);
   AddMenu('Suprimir', @MenuSuppress);
   AddMenu('Ocultar', @MenuHide);
@@ -736,6 +742,7 @@ begin
           RibbonButton('Sair do esboço', sikFlag, @ExitSketch).SetLook(sbsSolid, clSuiteSuccess, sikFlag)
         else
           RibbonButton('Esboço', sikPen, @SketchClick).SetLook(sbsSolid, clSuitePrimary, sikPen);
+        RibbonButton('Assistente de IA', sikPulse, @SketchAIClick).Enabled := InSketch;
         RibbonSep;
         FToolButtons[tkSelect] := RibbonButton('Selecionar', sikPointer, @ToolClick, Ord(tkSelect));
         FToolButtons[tkLine] := RibbonButton('Linha', sikPen, @ToolClick, Ord(tkLine));
@@ -871,7 +878,7 @@ begin
   Command('Salvar',@SaveClick);Command('Salvar como...',@SaveAsClick);
   Command('-',nil);Command('Sair',@CloseClick);
   Root:=Category('Editar');
-  Command('Editar operação',@MenuEdit);Command('Editar esboço',@MenuEditSketch);
+  Command('Editar operação',@MenuEdit);Command('Editar esboço',@MenuEditSketch);Command('Editar esboço com IA',@MenuSketchAI);
   Command('Renomear',@MenuRename);Command('Excluir',@MenuDelete);
   Root:=Category('Exibir');
   Command('Frontal',@ViewClick,Ord(svFront));Command('Superior',@ViewClick,Ord(svTop));
@@ -1371,21 +1378,22 @@ begin
     ((F is TCadPlane) and (TCadPlane(F).PlaneType <> ptStandard)));
   TreeMenu.Items[1].Enabled := Assigned(F) and not PM.Visible and
     ((F is TCadSketch) or (F is TCadPlane));
+  TreeMenu.Items[2].Enabled := TreeMenu.Items[1].Enabled;
   if Assigned(F) and F.Suppressed then
-    TreeMenu.Items[3].Caption := 'Cancelar supressão'
+    TreeMenu.Items[4].Caption := 'Cancelar supressão'
   else
-    TreeMenu.Items[3].Caption := 'Suprimir';
+    TreeMenu.Items[4].Caption := 'Suprimir';
   if Assigned(F) and View.IsHidden(F.Id) then
-    TreeMenu.Items[4].Caption := 'Mostrar'
+    TreeMenu.Items[5].Caption := 'Mostrar'
   else
-    TreeMenu.Items[4].Caption := 'Ocultar';
-  TreeMenu.Items[4].Enabled := TreeMenu.Items[4].Enabled and not (F.Kind in [cfOrigin]);
-  TreeMenu.Items[3].Enabled := TreeMenu.Items[3].Enabled and not (F.Kind in [cfOrigin]) and
+    TreeMenu.Items[5].Caption := 'Ocultar';
+  TreeMenu.Items[5].Enabled := TreeMenu.Items[5].Enabled and not (F.Kind in [cfOrigin]);
+  TreeMenu.Items[4].Enabled := TreeMenu.Items[4].Enabled and not (F.Kind in [cfOrigin]) and
     not ((F is TCadPlane) and (TCadPlane(F).PlaneType = ptStandard));
-  TreeMenu.Items[9].Enabled := (Doc.RollbackIndex >= 0) or IsRoll;
-  TreeMenu.Items[10].Enabled := Assigned(F) and ((F is TCadSketch) or (F is TCadPlane)) and
+  TreeMenu.Items[10].Enabled := (Doc.RollbackIndex >= 0) or IsRoll;
+  TreeMenu.Items[11].Enabled := Assigned(F) and ((F is TCadSketch) or (F is TCadPlane)) and
     not PM.Visible;
-  TreeMenu.Items[12].Enabled := (F is TCadPlane) and not PM.Visible;
+  TreeMenu.Items[13].Enabled := (F is TCadPlane) and not PM.Visible;
 end;
 
 procedure TMainForm.MenuEdit(Sender: TObject);
@@ -1418,6 +1426,55 @@ begin
       ExitSketch(nil);
     StartSketch('plane:' + IntToStr(F.Id));
   end;
+end;
+
+{ a IA do esboco: so figuras 2D, no plano (ou no esboco) clicado. A IA que faz a
+  peca e outra coisa, no painel do script }
+procedure TMainForm.MenuSketchAI(Sender: TObject);
+var F: TCadFeature;
+begin
+  if PM.Visible then Exit;
+  F := SelectedFeature;
+  if F is TCadSketch then SketchWithAI('', TCadSketch(F))
+  else if F is TCadPlane then SketchWithAI('plane:' + IntToStr(F.Id), nil);
+end;
+
+procedure TMainForm.SketchAIClick(Sender: TObject);
+begin
+  if Assigned(FEditor) and not PM.Visible then SketchWithAI('', FEditor.Sketch);
+end;
+
+procedure TMainForm.SketchWithAI(const APlaneRef: string; S: TCadSketch);
+var D: TCadSketchAIDialog; R: TCadScriptResult; Ids: TCadIdArray; Ref, Err, Where: string; Fr: TCadFrame; I: Integer; P: TCadFeature;
+begin
+  if S <> nil then Ref := S.PlaneRef else Ref := APlaneRef;
+  if not RB.ResolvePlane(Ref, Fr, Err) then
+  begin CadMessageDlg('Não dá para esboçar em "' + Ref + '": ' + Err, mtWarning, [mbOK], 0); Exit; end;
+  P := nil; if Pos('plane:', Ref) = 1 then P := Doc.FindById(StrToIntDef(Copy(Ref, 7, MaxInt), 0));
+  if P <> nil then Where := P.Name else Where := CadTr('face da peça');
+  D := TCadSketchAIDialog.CreateFor(Self, Where, S, @AIConfig, @ConfigureAI, SketchAsk);
+  try
+    CadLog('SKETCH.AI.OPEN', Ref);
+    if D.ShowModal <> mrOK then Exit;
+    if S = nil then
+    begin
+      if Assigned(FEditor) then ExitSketch(nil);
+      StartSketch(APlaneRef);
+    end
+    else if not Assigned(FEditor) or (FEditor.Sketch <> S) then
+    begin
+      if Assigned(FEditor) then ExitSketch(nil);
+      EditSketch(S);
+    end;
+    if not Assigned(FEditor) then Exit;
+    R := CadRunSketchScript(D.Script, FEditor.Sketch, nil, Ids);
+    if not R.Ok then begin CadMessageDlg(R.Error, mtWarning, [mbOK], 0); Exit; end;
+    FEditor.SetTool(tkSelect); FEditor.Session.ClearSelection; SetLength(FEditor.Session.Selection, Length(Ids));
+    for I := 0 to High(Ids) do FEditor.Session.Selection[I] := PickItem(Ids[I], 0);
+    FEditor.Session.Solve; FEditor.NormalTo; FEditor.View3DChanged; ShowTab(ctSketch);
+    SetStatus(1, CadTr('Figuras da IA inseridas. Ctrl+Z desfaz.'));
+    CadLog('SKETCH.AI.INSERT', Format('plane=%s figures=%d', [Ref, Length(Ids)]));
+  finally D.Free; end;
 end;
 
 procedure TMainForm.MenuSuppress(Sender: TObject);
@@ -1648,16 +1705,17 @@ begin
   end;
   if TreeMenu <> nil then
   begin
-    if TreeMenu.Items.Count >= 13 then
+    if TreeMenu.Items.Count >= 14 then
     begin
       TreeMenu.Items[0].Caption := CadTr('Editar operação');
       TreeMenu.Items[1].Caption := CadTr('Editar esboço');
-      TreeMenu.Items[5].Caption := CadTr('Renomear');
-      TreeMenu.Items[6].Caption := CadTr('Excluir');
-      TreeMenu.Items[8].Caption := CadTr('Retroceder até aqui');
-      TreeMenu.Items[9].Caption := CadTr('Retroceder até o fim');
-      TreeMenu.Items[10].Caption := CadTr('Vista (normal ao plano)');
-      TreeMenu.Items[12].Caption := CadTr('Novo esboço neste plano');
+      TreeMenu.Items[2].Caption := CadTr('Editar esboço com IA');
+      TreeMenu.Items[6].Caption := CadTr('Renomear');
+      TreeMenu.Items[7].Caption := CadTr('Excluir');
+      TreeMenu.Items[9].Caption := CadTr('Retroceder até aqui');
+      TreeMenu.Items[10].Caption := CadTr('Retroceder até o fim');
+      TreeMenu.Items[11].Caption := CadTr('Vista (normal ao plano)');
+      TreeMenu.Items[13].Caption := CadTr('Novo esboço neste plano');
     end;
   end;
   BuildMainMenu;
