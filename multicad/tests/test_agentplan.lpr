@@ -391,6 +391,14 @@ begin
     B.Request(ROUND_SHEET); B.Answers.Add(RoundAnswer('M1', 'M2')); Sleep(1100); B.Run;
     Check((B.Agent.State = casDone) and (Pos('Bola;', Names(B.Doc)) > 0) and (B.Measure('Furo') = '8 mm'), 'pasta de mensagens trocada: atende o pedido novo ' + Names(B.Doc) + B.Agent.Message_);
   finally B.Free; end;
+  { a pessoa muda o texto da tarefa e gera de novo }
+  B := TBench.Create('mudado aqui');
+  try
+    B.Request(ROUND_SHEET); B.Answers.Add(RoundAnswer('M1', 'M2')); B.Open; B.Run;
+    B.Answers.Add(StringReplace(RoundAnswer('M1', 'M3'), 'M2 = 8;', 'M2 = 8;'#10'  M3 = 12;', [])); B.Agent.Extra('Furo: 12 mm'); B.Agent.Again_; B.Run;
+    Check((B.Agent.State = casDone) and (B.CountOf(SAK_RESULT) = 2) and (B.Measure('Furo') = '12 mm'), 'mudança escrita no MultiCAD vale mais que a ficha: ' + B.Measure('Furo') + ' ' + B.Agent.Message_);
+    Check((Pos('Furo: 12 mm', B.Prompts[1]) > 0) and (Pos('Revolver(D, 360)', B.Prompts[1]) > 0), 'e a IA recebe a mudança e o script atual');
+  finally B.Free; end;
   { fechado no meio do desenho }
   B := TBench.Create('script retomado');
   try
@@ -414,6 +422,8 @@ begin
     Check(B.Agent.ScriptFile = '', 'sem nome de peça, nenhum arquivo aparece');
     if not B.Doc.SaveToFile(B.Dir + 'Minha bola.mcad', E) then raise Exception.Create(E);
     B.Agent.Saved; Check(FileExists(B.Dir + 'Minha bola.mcscript'), 'ao salvar a peça, o script vai junto');
+    Check((CadScriptWish(FileText(B.Dir + 'Minha bola.mcscript')) = 'Uma esfera de 100 mm com furo de 8 mm'), 'com a descrição no começo do arquivo');
+    B.Agent.RunHere(FileText(B.Dir + 'Minha bola.mcscript')); B.Run; Check(B.Agent.State = casDone, 'e o arquivo com a descrição roda: ' + B.Agent.Message_);
     B.Doc.AddSketch('plane:2'); B.Agent.UserEdited; E := Names(B.Doc); B.Agent.Again_;
     Check((B.Agent.State = casKeep) and (B.Prompts.Count = 1) and (Names(B.Doc) = E), 'gerar de novo pergunta antes de apagar o que a pessoa fez');
   finally B.Free; end;

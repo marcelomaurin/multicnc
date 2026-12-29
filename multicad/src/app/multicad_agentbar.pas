@@ -293,7 +293,8 @@ begin
       casIdle:
         if FDocked then
         begin
-          Say(CadTr('Escreva abaixo o que a peça deve ser, e clique em Gerar script e executar.'), CadTr('A IA escreve o script em Pascal, o MultiCAD roda e a peça aparece.'));
+          if Id <> '' then Say(CadTr('Para começar, clique em Gerar script e executar.'), Format(CadTr('A IA lê a ficha da %s, escreve o script em Pascal, o MultiCAD roda e confere as medidas.'), [Id]))
+          else Say(CadTr('Escreva abaixo o que a peça deve ser, e clique em Gerar script e executar.'), CadTr('A IA escreve o script em Pascal, o MultiCAD roda e a peça aparece.'));
           Button('Gerar script e executar', @AcceptClick, True); Button('Configurar', @ConfigureClick); if Assigned(OnHide) then Button('Fechar', @HideClick);
         end
         else Say('', '');
@@ -386,7 +387,7 @@ begin
           if FDocked then
           begin
             if FAgent.TaskId = '' then Button('Salvar a peça', @SaveClick, True);
-            if Local then Button('Gerar de novo com IA', @AgainClick);
+            Button('Gerar de novo com IA', @AgainClick);
             if Assigned(OnHide) then Button('Fechar', @HideClick);
           end
           else Button('Fechar', @HideClick);
@@ -450,8 +451,9 @@ end;
 procedure TCadAgentBar.AcceptClick(Sender: TObject);
 var S: string;
 begin
-  { sem tarefa, o pedido e o que esta escrito no painel }
-  if FDocked and FAgent.LocalMode and (FAgent.TaskId = '') and (FAgent.State in [casIdle, casFailed]) and Assigned(OnWish) then
+  { o pedido e o que esta escrito no painel; com tarefa, o que a pessoa mudou nele }
+  if Assigned(OnWish) and (FAgent.TaskId <> '') then FAgent.Extra(OnWish())
+  else if FDocked and FAgent.LocalMode and (FAgent.State in [casIdle, casFailed]) and Assigned(OnWish) then
   begin S := OnWish(); if S = '' then Exit; FAgent.Describe(S); end;
   FAgent.Accept;
 end;
@@ -459,7 +461,11 @@ end;
 procedure TCadAgentBar.AgainClick(Sender: TObject);
 var S: string;
 begin
-  if (FAgent.TaskId = '') and Assigned(OnWish) then begin S := OnWish(); if S = '' then Exit; FAgent.Describe(S); end;
+  if Assigned(OnWish) then
+  begin
+    S := OnWish();
+    if FAgent.TaskId <> '' then FAgent.Extra(S) else begin if S = '' then Exit; FAgent.Describe(S); end;
+  end;
   FAgent.Again_;
 end;
 

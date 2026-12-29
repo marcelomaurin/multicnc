@@ -76,6 +76,7 @@ type
     FFirst: string;             // a primeira mensagem da pasta: muda quando a pasta e outra
     FStillMine: Boolean;        // a pasta trocou, mas a peca aberta continua sendo a do agente
     FFree: string;              // o pedido escrito aqui, sem tarefa
+    FExtra: string;             // o que a pessoa mudou aqui no texto da tarefa
     FByHand: Boolean;           // o programa em curso e da pessoa, e nao da IA
     FLoose: string;
     FScriptFile: string;
@@ -104,6 +105,8 @@ type
     procedure RunLine(const AText: string; ALine: Integer);
     procedure RunProgram;
     procedure SaveScript;
+    function Wanted: string;
+    function FileSource: string;
     procedure TellMeasures(const M: TCadPlanMeasures);
     procedure NewTest;
     procedure SaveState;
@@ -142,6 +145,8 @@ type
     procedure AnswerHere(const AText: string);
     { sem tarefa: o que a pessoa quer, escrito por ela. Comeca com Accept }
     procedure Describe(const AText: string);
+    { com tarefa: o que a pessoa acrescentou ou mudou no texto dela. Vale mais que a ficha }
+    procedure Extra(const AText: string);
     { roda o programa como a pessoa deixou, sem IA }
     procedure RunHere(const ASource: string);
     { pede de novo, do comeco }
@@ -169,15 +174,32 @@ type
     property LocalMode: Boolean read GetLocalMode;
   end;
 
+{ a descricao escrita no comeco de um script gravado sem tarefa; vazio se nao houver }
+function CadScriptWish(const ASource: string): string;
+
 implementation
 
 uses
   Math, jsonparser, aisha256, aiquantity, multicad_types, multicad_modelscript, multicad_mesh, multicad_i18n, multicad_log;
 
 const
+  WISH_MARK = '{ Pedido: ';
   MAX_TRIES = 4;                // a primeira lista e tres correcoes
   MAX_ANSWERS = 5;              // perguntas respondidas por pedido
   EMPTY_COUNT = 4;              // tres planos e a origem
+
+function CadScriptWish(const ASource: string): string;
+var P: Integer;
+begin
+  Result := ''; if Copy(ASource, 1, Length(WISH_MARK)) <> WISH_MARK then Exit;
+  P := Pos('}', ASource); if P > 0 then Result := Trim(Copy(ASource, Length(WISH_MARK) + 1, P - Length(WISH_MARK) - 1));
+end;
+
+function CadScriptNoWish(const ASource: string): string;
+begin
+  Result := ASource;
+  if Copy(ASource, 1, Length(WISH_MARK)) = WISH_MARK then Result := TrimLeft(Copy(ASource, Pos('}', ASource) + 1, MaxInt));
+end;
 
 constructor TCadAgent.Create(ADoc: TCadDocument; ARB: TCadRebuilder; const AArtifact, ATaskFile, ATaskId: string);
 begin
@@ -295,7 +317,7 @@ procedure TCadAgent.NewRequest(M: TSuiteAgentMessage);
 begin
   FHasRequest := True; FAnswers.Clear; FQuestionId := ''; FReply := nil; FreeTest; FRedo := False;
   FQuestion := Default(TCadPlanQuestion); FTries := 0; FEdited := False; FAgreed := False; FChecked := False; FLastError := ''; FOldPlan := ''; FOldNumbers := '';
-  FAdjust := M.Body.Get('adjust', '');
+  FAdjust := M.Body.Get('adjust', ''); FExtra := '';
   FreeAndNil(FSheetJSON); FSheetJSON := TJSONObject(M.Body.Objects['sheet'].Clone);
 end;
 
@@ -403,6 +425,7 @@ begin
   else FSheet.ReadTaskFile(FTaskFile);
   for I := 0 to FAnswers.Count - 1 do FSheet.AddSaid(FAnswers.ValueFromIndex[I], FAnswers.Names[I], 'resposta');
   FSheet.AddSaid(FAdjust, 'Ajuste pedido', 'ajuste');
+  FSheet.AddSaid(FExtra, 'Mudado pela pessoa no MultiCAD', 'ajuste');
 end;
 
 { ---------------- do pedido a lista ---------------- }
@@ -457,9 +480,10 @@ begin
     carConsent: begin Status(0, 'esperando sua permissão no MultiCAD', True); Tell(CadTr('Esperando sua permissão para enviar o texto à IA.')); Go(casConsent); Exit; end;
   end;
   S := 'MEDIDAS DA FICHA:'#10 + FSheet.NumberList + #10'FICHA:'#10 + FSheet.Text;
-  if FAdjust <> '' then
+  if Wanted <> '' then
   begin
-    S := S + #10#10'AJUSTE PEDIDO PELA PESSOA: ' + FAdjust + #10'Ele vale mais que a ficha. Mude só o que ele pede e devolva o programa inteiro.';
+    if FOldPlan = '' then FOldPlan := FileSource;
+    S := S + #10#10'AJUSTE PEDIDO PELA PESSOA: ' + Wanted + #10'Ele vale mais que a ficha. Mude só o que ele pede e devolva o programa inteiro.';
     if FOldPlan <> '' then S := S + #10'A peça atual foi feita assim:'#10 + OldText(FOldPlan) + #10'e com estas medidas, que podem ter outro número agora:'#10 + FOldNumbers;
   end;
   if FLastError <> '' then
@@ -577,23 +601,26 @@ end;
 
 { o programa anterior pode ter sido ajustado a mao: fica guardado }
 procedure TCadAgent.SaveScript;
-var L: TStringList; Old: string; N: Integer;
+var L: TStringList; Old, Source: string; N: Integer;
 begin
   if FArtifact = '' then begin FScriptFile := ''; if FDoc.FileName <> '' then FScriptFile := ChangeFileExt(FDoc.FileName, '.mcscript'); end;
   if (FScriptFile = '') or (FPlan.Script = '') then Exit;
+  Source := AdjustLineBreaks(FPlan.Script);
+  { sem tarefa, a descricao vai no comeco do arquivo, para voltar quando a peca for aberta }
+  if (FFree <> '') and (CadScriptWish(Source) <> FFree) then Source := WISH_MARK + StringReplace(FFree, '}', ')', [rfReplaceAll]) + ' }' + LineEnding + CadScriptNoWish(Source);
   L := TStringList.Create;
   try
     try
       if FileExists(FScriptFile) then
       begin
         L.LoadFromFile(FScriptFile);
-        if Trim(L.Text) = Trim(AdjustLineBreaks(FPlan.Script)) then Exit;
+        if Trim(L.Text) = Trim(Source) then Exit;
         N := 0;
         repeat Inc(N); Old := ChangeFileExt(FScriptFile, '') + ' (anterior ' + IntToStr(N) + ').mcscript'; until not FileExists(Old);
         if not RenameFile(FScriptFile, Old) then raise Exception.Create(FScriptFile);
         Tell(Format(CadTr('O script anterior ficou guardado em %s.'), [ExtractFileName(Old)]));
       end;
-      L.Text := AdjustLineBreaks(FPlan.Script); L.SaveToFile(FScriptFile);
+      L.Text := Source; L.SaveToFile(FScriptFile);
       Tell(Format(CadTr('Script salvo em %s.'), [FScriptFile]));
     except
       on E: Exception do begin CadLog('AGENT.SCRIPT', E.Message); Tell(CadTr('Não foi possível salvar o script:') + ' ' + E.Message, True); end;
@@ -632,7 +659,7 @@ begin
   Err := FPlan.Mismatch(FPlan.Measure(FTestDoc, FTestRB, nil));
   { com ajuste, a peca pode sair diferente da ficha de proposito. Na ultima
     tentativa desenha assim mesmo: a medida de verdade aparece como fora }
-  if (Err <> '') and (FAdjust = '') and (FTries < MAX_TRIES) and not FByHand then begin Again(Err); Exit; end;
+  if (Err <> '') and (Wanted = '') and (FTries < MAX_TRIES) and not FByHand then begin Again(Err); Exit; end;
   if Err <> '' then Tell(Err, True);
   FreeTest;
   FPlan.Resume(0, ''); FChecked := True;
@@ -708,7 +735,7 @@ begin
     for X in M do L.Add(TJSONObject.Create(['name', X.Name, 'value', X.Value, 'unit', X.UnitName]));
     if FEdited then D.Add('A peça foi mudada à mão no MultiCAD durante o trabalho.');
     if FLoose <> '' then D.Add('Medidas que não estão na ficha: ' + FLoose);
-    if FAdjust <> '' then D.Add('Ajuste pedido: ' + FAdjust);
+    if Wanted <> '' then D.Add('Ajuste pedido: ' + Wanted);
     Status(FPlan.Count + 1, 'medir e salvar'); SaveState;
     if FBox.Send(SAK_RESULT, TJSONObject.Create(['files', F, 'measures', L, 'differences', D]), '', Err) = '' then
     begin Go(casFailed, 'Não foi possível avisar o MultiProject: ' + Err); Exit; end;
@@ -844,6 +871,29 @@ begin
   if (FFree <> '') and (FState in [casIdle, casOffer]) then BuildSheet;
 end;
 
+procedure TCadAgent.Extra(const AText: string);
+begin
+  if not Working then FExtra := Trim(AText);
+end;
+
+function TCadAgent.Wanted: string;
+begin
+  Result := Trim(FAdjust + LineEnding + FExtra);
+end;
+
+{ o script gravado ao lado da peca }
+function TCadAgent.FileSource: string;
+var L: TStringList;
+begin
+  Result := '';
+  if (FScriptFile = '') or not FileExists(FScriptFile) then Exit;
+  L := TStringList.Create;
+  try
+    try L.LoadFromFile(FScriptFile); Result := L.Text;
+    except on E: Exception do CadLog('AGENT.SCRIPT', E.Message); end;
+  finally L.Free; end;
+end;
+
 procedure TCadAgent.RunHere(const ASource: string);
 begin
   if Working or (Trim(ASource) = '') then Exit;
@@ -857,7 +907,9 @@ end;
 procedure TCadAgent.Again_;
 begin
   if Working then Exit;
-  FReply := nil; FreeTest; FTries := 0; FLastError := ''; BuildSheet;
+  FReply := nil; FreeTest; FTries := 0; FLastError := '';
+  if FPlan.Script <> '' then begin FOldPlan := FPlan.Script; FOldNumbers := FSheet.NumberList; end;
+  BuildSheet;
   if HandWork and not FAgreed then begin FChecked := False; Go(casKeep); end else Ask;
 end;
 

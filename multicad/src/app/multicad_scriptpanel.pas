@@ -24,7 +24,14 @@ type
     FRun, FEdit: TSuiteButton;
     FSplit: TSplitter;
     FTask: Boolean;
-    FLang: string;
+    FTaskFile, FBase: string;   { a tarefa, e o texto que foi posto na descricao }
+    FTaskAge: LongInt;
+    FFile: string;
+    FTimer: TTimer;
+    procedure Look(Sender: TObject);
+    procedure Prefill;
+    procedure Put(const AText: string);
+    function OfThePart(out AScript: string): string;
     procedure Resized(Sender: TObject);
     procedure Titles(Sender: TObject);
     procedure Log(const AText: string; ABad: Boolean);
@@ -46,10 +53,10 @@ function StartCadScriptPanel(AMain: TMainForm; const ATaskFile: string): TCadScr
 
 implementation
 
-uses fpjson, jsonparser, multisuite_i18n, multicad_i18n, multicad_log, multicad_script_ui, multicad_text3ddlg;
+uses multicad_types, multicad_mesh, multicad_document, multicad_sketch, multicad_refgeom, multicad_agentops, fpjson, jsonparser, multisuite_i18n, multicad_i18n, multicad_log, multicad_script_ui, multicad_text3ddlg;
 
 { a tarefa, uma informacao por linha. Os caminhos dos arquivos sao so para a pessoa }
-function TaskLines(const AFile: string): string;
+function TaskLines(const AFile: string; AFiles: Boolean = True): string;
 var L: TStringList; J: TJSONData; O, S: TJSONObject; R: string;
 
   function List(AFrom: TJSONObject; const AKey: string): TJSONArray;
@@ -87,7 +94,7 @@ begin
       if O.Find('tech_spec') is TJSONObject then
       begin S := O.Objects['tech_spec']; Add(S.Get('text', '')); Each(List(S, 'items'), 0); end;
       Each(List(O, 'func_spec'), 1); Add(O.Get('notes', ''));
-      if List(O, 'references') <> nil then Each(List(O, 'references'), 2) else Each(List(O, 'inputs'), 2);
+      if AFiles then if List(O, 'references') <> nil then Each(List(O, 'references'), 2) else Each(List(O, 'inputs'), 2);
       Result := R;
     except on E: Exception do begin CadLogException('ler a tarefa ' + AFile, E); Result := CadTr('Não foi possível ler a tarefa:') + ' ' + E.Message; end; end;
   finally J.Free; L.Free; end;
@@ -130,9 +137,9 @@ begin
     FTitles[I] := TLabel.Create(Self); FTitles[I].Parent := Head; FTitles[I].SetBounds(8, 7, 300, 18); FTitles[I].Font.Color := clSuiteMuted; FTitles[I].ShowAccelChar := False;
     if I = 1 then begin FEdit := Small(@EditClick, Head); FRun := Small(@RunClick, Head); end;
   end;
-  Ask := Memo(FCols[0], 'ScriptAsk', FTask); Script := Memo(FCols[1], 'ScriptText', False); LogBox := Memo(FCols[2], 'ScriptLog', True);
+  Ask := Memo(FCols[0], 'ScriptAsk', False); Script := Memo(FCols[1], 'ScriptText', False); LogBox := Memo(FCols[2], 'ScriptLog', True);
   Script.Font.Name := {$IFDEF WINDOWS}'Consolas'{$ELSE}'Monospace'{$ENDIF}; Script.WordWrap := False; Script.ScrollBars := ssAutoBoth; Script.HideSelection := False;
-  if FTask then Ask.Text := TaskLines(ATaskFile);
+  FTaskFile := ATaskFile; if FTask then begin FTaskAge := FileAge(ATaskFile); Put(TaskLines(ATaskFile)); end;
   FBar := TCadAgentBar.CreateFor(AMain, AArtifact, ATaskFile, AAsk, Self);
   FBar.OnLog := @Log; FBar.OnScript := @NewScript; FBar.OnState := @Titles; FBar.OnWish := @Wish;
   if not FTask then FBar.OnHide := @HideClick;
@@ -140,21 +147,83 @@ begin
   Titles(nil); Resized(nil);
   if FTask then
   begin
+    Log('MultiCAD ' + FormatDateTime('dd/mm/yyyy hh:nn', FileDateToDateTime(FileAge(ParamStr(0)))) + ', ' + ParamStr(0), False);
     Log(Format(CadTr('Tarefa %s aberta.'), [FBar.Agent.TaskId]), False);
     if FBar.Agent.State = casOffer then Log(CadTr('Para começar, clique em Gerar script e executar.'), False);
     if (FBar.Agent.ScriptFile <> '') and FileExists(FBar.Agent.ScriptFile) then
     begin Script.Lines.LoadFromFile(FBar.Agent.ScriptFile); Log(Format(CadTr('Script desta tarefa: %s'), [FBar.Agent.ScriptFile]), False); end;
     Open('');
   end;
+  FFile := FMain.Document.FileName;
+  FTimer := TTimer.Create(Self); FTimer.Interval := 500; FTimer.OnTimer := @Look;
   CadScriptAIOpen := @Open; CadMeshToScript := @Open;
 end;
 
 procedure TCadScriptPanel.Open(const AText: string);
 begin
-  if (Trim(AText) <> '') and not FTask then Ask.Text := Trim(AText);
+  if FTask then begin if Trim(Ask.Text) = '' then Put(FBase); end
+  else if Trim(AText) <> '' then Ask.Text := Trim(AText)
+  else Prefill;
   Visible := True; FSplit.Visible := True; FSplit.Top := Top - 1; FBar.Refresh_;
   FMain.EmptyHint := CadTr('Peça vazia: use Gerar script e executar'); FMain.UpdatePartStatus;
-  if not FTask and Ask.CanFocus then Ask.SetFocus;
+  if ((AText <> '') or not FTask) and Ask.CanFocus then Ask.SetFocus;
+end;
+
+procedure TCadScriptPanel.Put(const AText: string);
+begin
+  Ask.Text := Trim(AText); FBase := Trim(Ask.Text);
+end;
+
+{ o que ja se sabe da peca aberta sem tarefa: a ficha ao lado dela, o pedido
+  guardado no script, ou o que ela tem hoje }
+function TCadScriptPanel.OfThePart(out AScript: string): string;
+var D: TCadDocument; F, S: string; L: TStringList; I, K, T: Integer; B: TCadBox3; Mesh: TCadMesh; Z: TCadVec3;
+begin
+  Result := ''; AScript := ''; D := FMain.Document; F := D.FileName;
+  if F <> '' then
+  begin
+    if FileExists(ChangeFileExt(F, '.mcscript')) then
+    begin
+      L := TStringList.Create;
+      try try L.LoadFromFile(ChangeFileExt(F, '.mcscript')); AScript := L.Text; except on E: Exception do CadLogException('ler o script de ' + F, E); end;
+      finally L.Free; end;
+    end;
+    if FileExists(F + '.task.json') then begin Result := TaskLines(F + '.task.json', False); if Result <> '' then Exit; end;
+    Result := CadScriptWish(AScript); if Result <> '' then Exit;
+  end;
+  if FMain.Rebuilder.BodyCount = 0 then Exit;
+  B := BoxEmpty;
+  for I := 0 to FMain.Rebuilder.BodyCount - 1 do
+  begin Mesh := FMain.Rebuilder.Body(I).Mesh; for T := 0 to Mesh.VertCount - 1 do BoxAdd(B, Mesh.Verts[T]); end;
+  if B.Empty then Exit;
+  Z := BoxSize(B); S := ''; K := 0;
+  for I := 0 to D.Count - 1 do
+    if (I > 3) and not (D.Feature(I) is TCadSketch) and not (D.Feature(I) is TCadPlane) and not (D.Feature(I) is TCadAxis) and (K < 40) then begin Inc(K); if S <> '' then S := S + ', '; S := S + D.Feature(I).Name; end;
+  Result := Format(CadTr('Peça: %s'), [D.Name]) + LineEnding + Format(CadTr('Material: %s'), [D.Material]) + LineEnding +
+    Format(CadTr('Tamanho da peça: %s x %s x %s mm (largura, fundo, altura).'), [CadPlanNumber(Round(Z.X * 10) / 10), CadPlanNumber(Round(Z.Z * 10) / 10), CadPlanNumber(Round(Z.Y * 10) / 10)]);
+  if S <> '' then Result := Result + LineEnding + Format(CadTr('Operações: %s'), [S]);
+end;
+
+{ o que a pessoa escreveu nao e trocado }
+procedure TCadScriptPanel.Prefill;
+var S, P: string;
+begin
+  if FTask or (Trim(Ask.Text) <> FBase) then Exit;
+  S := OfThePart(P); Put(S);
+  if (Trim(Script.Text) = '') and (P <> '') then Script.Text := P;
+end;
+
+procedure TCadScriptPanel.Look(Sender: TObject);
+var A: LongInt;
+begin
+  if (FBar.Agent = nil) or FBar.Agent.Working then Exit;
+  if FTask then
+  begin
+    { o MultiProject regrava a tarefa quando a ficha muda }
+    A := FileAge(FTaskFile);
+    if (A <> -1) and (A <> FTaskAge) then begin FTaskAge := A; if Trim(Ask.Text) = FBase then Put(TaskLines(FTaskFile)) else FBase := Trim(TaskLines(FTaskFile)); end;
+  end
+  else if FMain.Document.FileName <> FFile then begin FFile := FMain.Document.FileName; if Visible then Prefill; end;
 end;
 
 procedure TCadScriptPanel.HideClick(Sender: TObject);
@@ -163,10 +232,22 @@ begin
 end;
 
 function TCadScriptPanel.Wish: string;
+var Was, Now_: TStringList; S: string;
 begin
-  { com tarefa, quem manda e a ficha }
-  if FTask then Exit('');
-  Result := Trim(Ask.Text);
+  { com tarefa vale a ficha, e mais o que a pessoa mudou no texto dela }
+  if FTask then
+  begin
+    Result := ''; Was := TStringList.Create; Now_ := TStringList.Create;
+    try
+      Was.Text := FBase; Now_.Text := Ask.Text;
+      for S in Now_ do if (Trim(S) <> '') and (Was.IndexOf(S) < 0) then Result := Result + Trim(S) + LineEnding;
+      if Trim(Ask.Text) <> '' then
+        for S in Was do if (Trim(S) <> '') and (Now_.IndexOf(S) < 0) then Result := Result + 'Não vale mais: ' + Trim(S) + LineEnding;
+    finally Was.Free; Now_.Free; end;
+    Exit(Trim(Result));
+  end;
+  { usado: agora e o pedido desta peca, e outra peca aberta traz o dela }
+  Result := Trim(Ask.Text); FBase := Result;
   if Result = '' then
   begin
     Log(CadTr('Escreva à esquerda o que a peça deve ser, com as medidas.'), True);
@@ -176,7 +257,7 @@ end;
 
 procedure TCadScriptPanel.Resized(Sender: TObject);
 begin
-  FCols[0].Width := ClientWidth * 26 div 100; FCols[1].Width := ClientWidth * 37 div 100;
+  FCols[0].Width := ClientWidth * 32 div 100; FCols[1].Width := ClientWidth * 34 div 100;
 end;
 
 procedure TCadScriptPanel.Titles(Sender: TObject);
@@ -188,11 +269,14 @@ procedure TCadScriptPanel.Titles(Sender: TObject);
   end;
 
 begin
-  if FTask then FTitles[0].Caption := CadTr('O que a tarefa pede') else FTitles[0].Caption := CadTr('O que você quer, com as medidas');
+  { a pessoa abriu outra peca: a tarefa ficou para tras }
+  if FTask and (FBar.Agent <> nil) and (FBar.Agent.TaskId = '') then
+  begin FTask := False; Put(''); FFile := #0; FBar.OnHide := @HideClick; FBar.Refresh_; end;
+  if FTask then FTitles[0].Caption := CadTr('O que a tarefa pede (pode mudar)') else FTitles[0].Caption := CadTr('O que você quer, com as medidas');
   FTitles[1].Caption := CadTr('Script em Pascal'); FTitles[2].Caption := CadTr('O que está acontecendo');
   Fit(FRun, 'Executar este script'); Fit(FEdit, 'Abrir no MNote2');
   FRun.Enabled := (FBar.Agent <> nil) and not FBar.Agent.Working; FEdit.Enabled := FRun.Enabled;
-  Script.ReadOnly := not FRun.Enabled;
+  Script.ReadOnly := not FRun.Enabled; Ask.ReadOnly := not FRun.Enabled;
 end;
 
 procedure TCadScriptPanel.Log(const AText: string; ABad: Boolean);

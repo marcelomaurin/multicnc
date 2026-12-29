@@ -32,6 +32,7 @@ type
     Next: string;
     Hold: Boolean;
     Calls: Integer;
+    Said: string;
     function Ask(const ASystem, AUser: string): ICadPlanReply;
   end;
 
@@ -59,7 +60,7 @@ function TReply.Error: string; begin Result := FError; end;
 function TAI.Ask(const ASystem, AUser: string): ICadPlanReply;
 var R: TReply;
 begin
-  Inc(Calls); R := TReply.Create; R.FAnswer := Next; if Next = '' then R.FError := 'HTTP 503: servidor ocupado'; Result := R;
+  Inc(Calls); Said := AUser; R := TReply.Create; R.FAnswer := Next; if Next = '' then R.FError := 'HTTP 503: servidor ocupado'; Result := R;
 end;
 
 procedure Wait(AState: TCadAgentState; AMax: Integer = 25000);
@@ -122,12 +123,17 @@ begin
   FreeAndNil(Bar); Part := Dir + 'T-0004_bola.mcad'; Blank(Part); CadSetLang(slPtBR);
   Panel := TCadScriptPanel.CreateFor(F, Part, Dir + 'T-0003.task.json', @AI.Ask); Bar := Panel.Bar; Bar.ForceReady; Application.ProcessMessages;
   Check(Panel.Visible and Bar.Visible and (Bar.Agent.State = casOffer) and (Pos('Gerar script e executar', Bar.ButtonCaption(0)) > 0), 'com tarefa, o painel abre com o botão de começar: ' + Bar.Caption_);
-  Check((Pos('Diâmetro da esfera: 10 cm', Panel.Ask.Text) > 0) and Panel.Ask.ReadOnly and (Panel.LogBox.Lines.Count >= 2), 'mostra o que a tarefa pede'); Shot('12_painel');
+  Check((Pos('Diâmetro da esfera: 10 cm', Panel.Ask.Text) > 0) and not Panel.Ask.ReadOnly and (Panel.LogBox.Lines.Count >= 2), 'mostra o que a tarefa pede'); Shot('12_painel');
   AI.Next := PROGRAM_; AI.Hold := True; Bar.Press(0); I := 0; while (Pos('resposta há', Bar.Caption_) = 0) and (I < 600) do begin Application.ProcessMessages; Sleep(5); Inc(I); end;
   Check((Pos('resposta há', Bar.Caption_) > 0) and not Panel.RunButton.Enabled, 'enquanto a IA pensa, conta os segundos: ' + Bar.Caption_); Shot('13_painel_ia');
   AI.Hold := False; Wait(casDone);
   Check((Bar.Agent.State = casDone) and (Pos('Revolver(D, 360)', Panel.Script.Text) > 0) and FileExists(ChangeFileExt(Part, '.mcscript')), 'o script aparece, roda e fica salvo: ' + Bar.Caption_ + ' ' + Bar.Agent.Message_);
   Check((Pos('esfera inteira', Panel.LogBox.Text) > 0) and (Pos('10 cm', Panel.LogBox.Text) > 0) and (Pos('.mcscript', Panel.LogBox.Text) > 0) and (Panel.LogBox.Lines.Count > 10), 'o registro conta os passos, as medidas e o arquivo'); Shot('14_painel_pronto');
+  { a tarefa pronta: a descricao continua ali, e aceita mudanca e texto comprido }
+  Panel.Open(''); Check((Pos('Diâmetro da esfera: 10 cm', Panel.Ask.Text) > 0) and (F.Document.Count > 4), 'peça pronta, menu Script: a descrição vem preenchida');
+  S := ''; for I := 1 to 400 do S := S + 'Observação comprida número ' + IntToStr(I) + '.' + LineEnding;
+  Panel.Ask.Lines.Add('Parede de 3 mm'); Panel.Ask.Lines.Add(S); AI.Said := ''; Bar.Press(0); Wait(casDone);
+  Check((Pos('Parede de 3 mm', AI.Said) > 0) and (Pos('número 400.', AI.Said) > 0) and (Bar.Agent.State = casDone), 'o que foi acrescentado chega inteiro à IA');
   { a pessoa muda o script }
   Panel.Script.Text := StringReplace(Panel.Script.Text, 'M1 = 100', 'M1 = 60', []); I := AI.Calls; Panel.RunButton.Click; Wait(casDone);
   Check((AI.Calls = I) and (Bar.Agent.State = casDone) and (Pos('x 60 mm (', Panel.LogBox.Text) > 0), 'Executar este script roda sem IA');
@@ -153,6 +159,12 @@ begin
   Check(FileExists(Dir + 'Minha bola.mcad') and FileExists(Dir + 'Minha bola.mcscript') and (Bar.Agent.State = casDone), 'ao salvar a peça, o script vai junto');
   S := Dir + 'outra2.mcad'; F.Document.SaveToFile(S, Err); F.Document.FileName := Dir + 'Minha bola.mcad'; F.OpenFile(S);
   Check((Bar.Agent <> nil) and (Bar.Agent.State = casIdle) and (Panel.Script.Text = '') and Panel.Visible, 'outra peça: o painel recomeça vazio');
+  for I := 1 to 80 do begin Application.ProcessMessages; Sleep(10); end;
+  Check((Pos('100 mm', Panel.Ask.Text) > 0) and (Pos('Bola', Panel.Ask.Text) > 0), 'peça pronta sem tarefa: descreve o que ela tem: ' + StringReplace(Panel.Ask.Text, LineEnding, ' / ', [rfReplaceAll])); Shot('19_peca_pronta');
+  F.OpenFile(Dir + 'Minha bola.mcad'); for I := 1 to 80 do begin Application.ProcessMessages; Sleep(10); end;
+  Check((Panel.Ask.Text = 'Uma esfera de 100 mm em ABS') and (Pos('Revolver', Panel.Script.Text) > 0), 'peça feita por descrição: volta a descrição e o script'); Shot('20_descricao_volta');
+  Panel.Ask.Text := 'meu texto'; F.OpenFile(S); for I := 1 to 80 do begin Application.ProcessMessages; Sleep(10); end;
+  Check(Panel.Ask.Text = 'meu texto', 'o que a pessoa escreveu não é trocado');
   FreeAndNil(Panel); Bar := nil; F.Document.Modified := False;
 end;
 
