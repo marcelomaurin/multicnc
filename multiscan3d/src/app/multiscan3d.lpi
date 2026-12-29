@@ -2,7 +2,7 @@
 <CONFIG>
   <ProjectOptions>
     <Version Value="12"/>
-    <General><Title Value="MultiScan3D"/><UseAppBundle Value="False"/></General>
+    <General><Title Value="MultiScan3D"/><ResourceType Value="res"/><UseAppBundle Value="False"/><Icon Value="0"/></General>
     <BuildModes Count="1"><Item1 Name="Default" Default="True"/></BuildModes>
     <Units Count="1"><Unit0><Filename Value="multiscan3d.lpr"/><IsPartOfProject Value="True"/></Unit0></Units>
     <RequiredPackages Count="1"><Item1><PackageName Value="LCL"/></Item1></RequiredPackages>

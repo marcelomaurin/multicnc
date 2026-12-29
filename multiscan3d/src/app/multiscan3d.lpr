@@ -1,6 +1,7 @@
 program multiscan3d;
 {$mode objfpc}{$H+}
 uses {$ifdef unix}cthreads,{$endif} Interfaces,Forms,SysUtils,multiscan3d_i18n,multiscan3d_job,multiscan3d_main,multisuite_context;
+{$R *.res}
 var F:TMultiScanForm; ExitCode:Integer; C:TSuiteContext;
 begin
   if RunScanCommand(ExitCode) then Halt(ExitCode);
