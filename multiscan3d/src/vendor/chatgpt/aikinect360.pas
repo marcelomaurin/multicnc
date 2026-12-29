@@ -177,7 +177,7 @@ begin
 
   if not Assigned(FNuiInitialize) or not Assigned(FNuiShutdown) or
      not Assigned(FNuiStreamOpen) or not Assigned(FNuiGetNextFrame) or
-     not Assigned(FNuiReleaseFrame) then
+     not Assigned(FNuiReleaseFrame) or not Assigned(FNuiMapDepthToColor) then
   begin
     UnloadLibrary(FSDKHandle);
     FSDKHandle := NilHandle;

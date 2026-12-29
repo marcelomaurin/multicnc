@@ -1,3 +1,6 @@
+# Atualizacao do fluxo: assistente guiado
+O Novo Scan agora segue cinco etapas, com previa RGB-D e calibracao automatica estimada. Leia [Assistente de digitalizacao](docs/assistente_scan.md). As orientacoes antigas sobre digitacao manual ficaram restritas aos projetos legados.
+
 # MultiScan3D
 Ferramenta da MultiSuite para digitalização RGB-D de uma peça física giratória. Implementação inicial em Object Pascal/Lazarus com captura via libfreenect e reconstrução CPU. Consulte docs/especificacao_tecnica.md antes de operar.
 ## Executar

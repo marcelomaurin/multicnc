@@ -14,6 +14,9 @@ begin
   Check(Failed and not DirectoryExists(D+'-bad'),'recusa faixa invalida');
   S.Cal.MinMM:=800; S.MarkerConfirmed:=False; Failed:=False; try SaveSettings(D+'-marker',S); except Failed:=True; end;
   Check(Failed and not DirectoryExists(D+'-marker'),'exige referencia unica');
+  S:=Default(TScanSettings); S.Automatic:=True; S.DeviceIndex:=0; S.Cal.MinMM:=800; S.Cal.MaxMM:=1000; S.Cal.DeltaMM:=20;
+  SaveSettings(D+'-auto',S); T:=LoadSettings(D+'-auto');
+  Check(T.Automatic and (T.Cal.FX=0) and (T.Direction=0) and (T.VoxelMM=0),'modo automatico sem parametros manuais');
   JobLog(D,'teste'); Check(FileExists(D+PathDelim+'scan.log'),'log persistente');
   Writeln('PASS MultiScan3D Job (',I,' verificacoes)');
 end.

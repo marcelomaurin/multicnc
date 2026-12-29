@@ -11,14 +11,17 @@ type
     Ed:array[0..7] of TEdit;
     Marker:TCheckBox;
     NewBtn,OpenBtn,DetectBtn,BackgroundBtn,StartBtn,CancelBtn,FolderBtn,MeshBtn,RGBBtn:TSuiteButton;
-    Status,ProjectLabel,PreviewLabel:TLabel;
-    Log:TMemo; Preview:TImage; Poll:TTimer; Worker:TProcess;
+    Status,ProjectLabel,PreviewLabel,WizardTitle,WizardHelp,RangeLabel,CameraLabel:TLabel; DetailLabels:array[0..7] of TLabel;
+    Log:TMemo; Preview:TImage; Poll:TTimer; Worker,PreviewWorker:TProcess; PreviewFolder:string;
     CurrentFolder,Job,LastFrame:string;
     ShowingMesh:Boolean;
     Started:QWord;
     procedure NewClick(Sender:TObject);
     procedure OpenClick(Sender:TObject);
     procedure DetectClick(Sender:TObject);
+    procedure CameraChanged(Sender:TObject);
+    procedure StopPreview;
+    procedure ShowCalibration;
     procedure BackgroundClick(Sender:TObject);
     procedure StartClick(Sender:TObject);
     procedure CancelClick(Sender:TObject);
@@ -29,6 +32,7 @@ type
     procedure CloseCheck(Sender:TObject; var CanClose:Boolean);
     procedure StartJob(const Command:string);
     procedure UpdateButtons;
+    procedure UpdateWizard;
     procedure DrawPreview(const FileName:string);
     procedure DrawMesh(const FileName:string);
     procedure ReadLog;
@@ -42,7 +46,7 @@ type
     procedure OpenExisting(const Folder:string);
   end;
 implementation
-uses LCLIntf,Math;
+uses LCLIntf,Math,fpjson,jsonparser;
 function TMultiScanForm.Btn(AParent:TWinControl; const S:string; X,Y,W:Integer; AIcon:TSuiteIconKind; Handler:TNotifyEvent):TSuiteButton;
 begin Result:=TSuiteButton.Create(Self); Result.Parent:=AParent; Result.SetBounds(X,Y,W,36);
   Result.Caption:=SuiteTr(S); Result.SetLook(sbsSoft,clSuitePrimary,AIcon); Result.OnClick:=Handler; end;
@@ -67,54 +71,83 @@ begin
   Status:=LabelAt(Home,'Pronto',862,20,220);
   Setup:=TPanel.Create(Self); Setup.Parent:=Self; Setup.Align:=alLeft; Setup.Width:=350;
   Setup.BevelOuter:=bvNone; Setup.Color:=clSuiteCard;
-  LabelAt(Setup,'1. Câmera Kinect Xbox 360',16,12,320);
-  Cameras:=TComboBox.Create(Self); Cameras.Parent:=Setup; Cameras.SetBounds(16,38,190,28); Cameras.Style:=csDropDownList;
-  DetectBtn:=Btn(Setup,'Detectar',214,34,118,sikSearch,@DetectClick);
-  LabelAt(Setup,'2. Calibração e distância',16,85,320);
-  for I:=0 to 7 do begin X:=16+(I mod 2)*164; Y:=112+(I div 2)*58; LabelAt(Setup,Fields[I],X,Y,154);
-    Ed[I]:=TEdit.Create(Self); Ed[I].Parent:=Setup; Ed[I].SetBounds(X,Y+22,154,28); end;
-  Ed[7].Text:='8';
-  LabelAt(Setup,'Faixa de profundidade',16,350,320);
-  RangeChoice:=TComboBox.Create(Self); RangeChoice.Parent:=Setup; RangeChoice.SetBounds(16,374,316,28);
+  WizardTitle:=LabelAt(Setup,'1 / 5 - Conectar Kinect',16,12,320); WizardTitle.Font.Style:=[fsBold]; WizardTitle.Font.Size:=13;
+  CameraLabel:=LabelAt(Setup,'Camera Kinect Xbox 360',16,44,320);
+  Cameras:=TComboBox.Create(Self); Cameras.Parent:=Setup; Cameras.SetBounds(16,68,190,28); Cameras.Style:=csDropDownList; Cameras.OnChange:=@CameraChanged;
+  DetectBtn:=Btn(Setup,'Detectar',214,64,118,sikSearch,@DetectClick);
+  WizardHelp:=LabelAt(Setup,'Selecione o Kinect para iniciar o video.',16,110,316); WizardHelp.Height:=140; WizardHelp.WordWrap:=True; WizardHelp.Font.Size:=11;
+  for I:=0 to 7 do begin X:=16+(I mod 2)*164; Y:=270+(I div 2)*54; DetailLabels[I]:=LabelAt(Setup,Fields[I],X,Y,154);
+    Ed[I]:=TEdit.Create(Self); Ed[I].Parent:=Setup; Ed[I].SetBounds(X,Y+22,154,28); Ed[I].ReadOnly:=True; Ed[I].Text:='Automatico'; end;
+
+  RangeLabel:=LabelAt(Setup,'Limite de distancia permitido',16,260,320);
+  RangeChoice:=TComboBox.Create(Self); RangeChoice.Parent:=Setup; RangeChoice.SetBounds(16,284,316,28);
   RangeChoice.Style:=csDropDownList; RangeChoice.Items.Add('800 - 1000 mm'); RangeChoice.Items.Add('800 - 1200 mm'); RangeChoice.ItemIndex:=0;
-  LabelAt(Setup,'Sentido visto de cima',16,412,320);
-  DirectionChoice:=TComboBox.Create(Self); DirectionChoice.Parent:=Setup; DirectionChoice.SetBounds(16,436,316,28);
-  DirectionChoice.Style:=csDropDownList; DirectionChoice.Items.Add(SuiteTr('Horário')); DirectionChoice.Items.Add(SuiteTr('Anti-horário')); DirectionChoice.ItemIndex:=0;
+
+  DirectionChoice:=TComboBox.Create(Self); DirectionChoice.Parent:=Setup; DirectionChoice.SetBounds(16,494,316,28);
+  DirectionChoice.Style:=csDropDownList; DirectionChoice.Items.Add(SuiteTr('Horário')); DirectionChoice.Items.Add(SuiteTr('Anti-horário')); DirectionChoice.Items.Insert(0,SuiteTr('Automatico')); DirectionChoice.ItemIndex:=0; DirectionChoice.Enabled:=False;
   Marker:=TCheckBox.Create(Self); Marker.Parent:=Setup; Marker.SetBounds(16,475,320,26);
-  Marker.Caption:=SuiteTr('Peça com referência visual única');
-  BackgroundBtn:=Btn(Setup,'3. Capturar fundo vazio',16,516,316,sikSearch,@BackgroundClick);
-  StartBtn:=Btn(Setup,'4. Iniciar scan (5 segundos)',16,562,316,sikArrowRight,@StartClick);
+  Marker.Caption:=SuiteTr('Referencia visual detectada');
+  Marker.Enabled:=False; Marker.Visible:=False;
+  BackgroundBtn:=Btn(Setup,'Continuar: capturar fundo',16,350,316,sikSearch,@BackgroundClick);
+  StartBtn:=Btn(Setup,'Iniciar digitalizacao',16,350,316,sikArrowRight,@StartClick);
   StartBtn.SetLook(sbsSolid,clSuitePrimary,sikArrowRight);
   Workspace:=TPanel.Create(Self); Workspace.Parent:=Self; Workspace.Align:=alClient; Workspace.BevelOuter:=bvNone;
   ProjectLabel:=TLabel.Create(Self); ProjectLabel.Parent:=Workspace; ProjectLabel.Align:=alTop; ProjectLabel.Height:=28; ProjectLabel.AutoSize:=False; ProjectLabel.Caption:=SuiteTr('Nenhum scan aberto');
-  PreviewLabel:=TLabel.Create(Self); PreviewLabel.Parent:=Workspace; PreviewLabel.Align:=alTop; PreviewLabel.Height:=26; PreviewLabel.AutoSize:=False; PreviewLabel.Caption:=SuiteTr('RGB e mascara dos perfis');
-  Log:=TMemo.Create(Self); Log.Parent:=Workspace; Log.Align:=alBottom; Log.Height:=210; Log.ScrollBars:=ssBoth; Log.ReadOnly:=True; Log.WordWrap:=True;
+  PreviewLabel:=TLabel.Create(Self); PreviewLabel.Parent:=Workspace; PreviewLabel.Align:=alTop; PreviewLabel.Height:=26; PreviewLabel.AutoSize:=False; PreviewLabel.Caption:=SuiteTr('Aguardando imagem do Kinect');
+  Log:=TMemo.Create(Self); Log.Parent:=Workspace; Log.Align:=alBottom; Log.Height:=104; Log.ScrollBars:=ssBoth; Log.ReadOnly:=True; Log.WordWrap:=True;
   Preview:=TImage.Create(Self); Preview.Parent:=Workspace; Preview.Align:=alClient; Preview.Stretch:=True; Preview.Proportional:=True; Preview.Center:=True;
-  Poll:=TTimer.Create(Self); Poll.Enabled:=False; Poll.Interval:=800; Poll.OnTimer:=@Tick;
+  Poll:=TTimer.Create(Self); Poll.Enabled:=False; Poll.Interval:=150; Poll.OnTimer:=@Tick;
   DisableAlign; Header.Top:=0; Home.Top:=Header.Height; EnableAlign;
   Workspace.DisableAlign; ProjectLabel.Top:=0; PreviewLabel.Top:=ProjectLabel.Height; Workspace.EnableAlign;
   OnCloseQuery:=@CloseCheck; Setup.Visible:=False; UpdateButtons;
-  Log.Text:=SuiteTr('Novo Scan: selecione o Kinect, informe a calibracao e capture o fundo sem a peca.');
+  Log.Text:=SuiteTr('Novo Scan: selecione o Kinect. Video e calibracao automatica; capture o fundo sem a peca.');
 end;
 destructor TMultiScanForm.Destroy;
-begin Poll.Enabled:=False; if Worker<>nil then begin if Worker.Running then Worker.Terminate(1); Worker.Free; end; inherited Destroy; end;
+begin Poll.Enabled:=False; StopPreview; if Worker<>nil then begin if Worker.Running then Worker.Terminate(1); Worker.Free; end; inherited Destroy; end;
 procedure TMultiScanForm.UpdateButtons;
 var Busy:Boolean;
 begin Busy:=Worker<>nil; NewBtn.Enabled:=not Busy; OpenBtn.Enabled:=not Busy; DetectBtn.Enabled:=not Busy and (CurrentFolder='');
-  BackgroundBtn.Enabled:=not Busy and Setup.Visible and (CurrentFolder='') and (Cameras.ItemIndex>=0);
+  BackgroundBtn.Enabled:=not Busy and Setup.Visible and (CurrentFolder='') and (Cameras.ItemIndex>=0) and (PreviewWorker<>nil) and (LastFrame<>'');
   StartBtn.Enabled:=not Busy and Setup.Visible and (CurrentFolder<>'') and
     FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'fundo.rgbd') and not DirectoryExists(IncludeTrailingPathDelimiter(CurrentFolder)+'capturas');
   CancelBtn.Enabled:=Busy; FolderBtn.Enabled:=CurrentFolder<>'';
   MeshBtn.Enabled:=(CurrentFolder<>'') and not Busy and FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'resultado.json');
   RGBBtn.Enabled:=(CurrentFolder<>'') and FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'fundo.rgbd');
-  Cameras.Enabled:=not Busy and (CurrentFolder=''); RangeChoice.Enabled:=Cameras.Enabled; DirectionChoice.Enabled:=Cameras.Enabled; Marker.Enabled:=Cameras.Enabled;
+  Cameras.Enabled:=not Busy and (CurrentFolder=''); RangeChoice.Enabled:=Cameras.Enabled; DirectionChoice.Enabled:=False; Marker.Enabled:=False; UpdateWizard;
+end;
+procedure TMultiScanForm.UpdateWizard;
+var Stage,I:Integer; Finished:Boolean;
+begin
+  Finished:=(CurrentFolder<>'') and FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'resultado.json');
+  if Finished then Stage:=5
+  else if Worker<>nil then begin if Job='--background' then Stage:=2 else Stage:=4; end
+  else if (CurrentFolder<>'') and FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'fundo.rgbd') then begin
+    if DirectoryExists(IncludeTrailingPathDelimiter(CurrentFolder)+'capturas') then Stage:=4 else Stage:=3;
+  end else if (CurrentFolder<>'') or ((PreviewWorker<>nil) and (LastFrame<>'')) then Stage:=2 else Stage:=1;
+  CameraLabel.Visible:=Stage<=2; Cameras.Visible:=Stage<=2; DetectBtn.Visible:=Stage<=2;
+  RangeLabel.Visible:=(Stage=2) and (Worker=nil); RangeChoice.Visible:=RangeLabel.Visible;
+  BackgroundBtn.Visible:=(Stage=2) and (Worker=nil) and (CurrentFolder='');
+  StartBtn.Visible:=(Stage=3); DirectionChoice.Visible:=Finished;
+  for I:=0 to 7 do begin DetailLabels[I].Visible:=Finished; Ed[I].Visible:=Finished; end;
+  case Stage of
+    1:begin WizardTitle.Caption:='1 / 5 - Conectar Kinect'; WizardHelp.Caption:='Conecte o Kinect, clique em Detectar e selecione o sensor. Aguarde a imagem ao vivo.'; end;
+    2:begin WizardTitle.Caption:='2 / 5 - Preparar a cena';
+      if Worker<>nil then WizardHelp.Caption:='Capturando o fundo vazio. Mantenha a camera e a plataforma imoveis.'
+      else if CurrentFolder<>'' then WizardHelp.Caption:='A captura do fundo falhou. Use Novo Scan para tentar novamente.'
+      else WizardHelp.Caption:='Posicione a camera nivelada, aponte para a plataforma vazia e mantenha o local fixo. Observe a profundidade na imagem. Depois capture o fundo.'; end;
+    3:begin WizardTitle.Caption:='3 / 5 - Posicionar a peca'; WizardHelp.Caption:='Coloque a peca na plataforma, confira a mascara verde na imagem e inicie a rotacao constante. Use detalhes de cor distintos. Ao continuar, aguarde 5 segundos.'; end;
+    4:begin WizardTitle.Caption:='4 / 5 - Digitalizar';
+      if Worker<>nil then WizardHelp.Caption:='Acompanhe os frames, mascara e distancia. Mantenha o giro constante. O scan termina quando detectar a volta e reconstruir o modelo.'
+      else WizardHelp.Caption:='Digitalizacao interrompida ou sem confianca suficiente. Confira o registro e inicie um novo scan.'; end;
+    5:begin WizardTitle.Caption:='5 / 5 - Conferir resultado'; WizardHelp.Caption:='Confira a malha e os arquivos exportados. Os valores abaixo sao resultados estimados. Use Abrir pasta para acessar STL, OBJ e texturas.'; end;
+  end;
 end;
 procedure TMultiScanForm.NewClick(Sender:TObject);
 var I:Integer;
-begin if Worker<>nil then Exit; CurrentFolder:=''; LastFrame:=''; ShowingMesh:=False; Setup.Visible:=True;
-  for I:=0 to 7 do Ed[I].Enabled:=True;
+begin if Worker<>nil then Exit; StopPreview; CurrentFolder:=''; LastFrame:=''; ShowingMesh:=False; Setup.Visible:=True;
+  for I:=0 to 7 do Ed[I].Text:='Automatico';
   ProjectLabel.Caption:=SuiteTr('Novo Scan - configuração'); Status.Caption:=SuiteTr('Selecione a câmera'); Preview.Picture.Clear;
-  Log.Text:=SuiteTr('Informe os intrínsecos calibrados e o eixo físico. Prepare a referência visual única.'); UpdateButtons;
+  Log.Text:=SuiteTr('Selecione a camera para ver o video. Os parametros sao calculados durante o scan.'); UpdateButtons; if Cameras.ItemIndex>=0 then CameraChanged(nil);
 end;
 procedure TMultiScanForm.OpenClick(Sender:TObject);
 var D:string; S:TScanSettings;
@@ -126,43 +159,79 @@ procedure TMultiScanForm.OpenExisting(const Folder:string);
 var S:TScanSettings;
 begin
   try
-    S:=LoadSettings(Folder); CurrentFolder:=Folder; LastFrame:=''; ShowingMesh:=False; Setup.Visible:=False; ProjectLabel.Caption:=Folder;
+    S:=LoadSettings(Folder); StopPreview; CurrentFolder:=Folder; LastFrame:=''; ShowingMesh:=False; Setup.Visible:=True; ProjectLabel.Caption:=Folder; ShowCalibration;
     Status.Caption:=SuiteTr('Scan aberto'); ReadLog; Tick(nil); UpdateButtons;
     if FileExists(IncludeTrailingPathDelimiter(Folder)+'resultado.json') then MeshClick(nil);
   except on E:Exception do ShowMessage(E.Message); end;
 end;
 procedure TMultiScanForm.DetectClick(Sender:TObject);
 var N,I:Integer;
-begin Cameras.Clear;
+begin StopPreview; Cameras.Clear;
   try N:=TAIKinect360.DeviceCount;
     for I:=0 to Min(N,16)-1 do Cameras.Items.Add('Kinect Xbox 360 #'+IntToStr(I));
-    if Cameras.Items.Count>0 then begin Cameras.ItemIndex:=0; Status.Caption:=SuiteTr('Camera detectada'); end
+    if Cameras.Items.Count>0 then begin Cameras.ItemIndex:=0; Status.Caption:=SuiteTr('Camera detectada'); CameraChanged(nil); end
     else Status.Caption:=SuiteTr('Nenhum Kinect conectado');
   except on E:Exception do begin Status.Caption:=SuiteTr('Camera indisponivel'); Log.Lines.Add(E.Message); end; end;
   UpdateButtons;
 end;
-function TMultiScanForm.Settings:TScanSettings;
-var N:array[0..7] of Double; I:Integer; FS:TFormatSettings; S:string;
+procedure TMultiScanForm.StopPreview;
+var F:TFileStream; R:TSearchRec; T:QWord;
 begin
-  Result:=Default(TScanSettings); FS:=DefaultFormatSettings; FS.DecimalSeparator:='.';
-  for I:=0 to 7 do begin S:=StringReplace(Trim(Ed[I].Text),',','.',[rfReplaceAll]); if not TryStrToFloat(S,N[I],FS) then raise Exception.Create('Preencha a calibracao: campo '+IntToStr(I+1)); end;
-  Result.DeviceIndex:=Cameras.ItemIndex; Result.Cal.FX:=N[0]; Result.Cal.FY:=N[1]; Result.Cal.CX:=N[2]; Result.Cal.CY:=N[3];
-  Result.Cal.AxisX:=N[4]; Result.Cal.AxisY:=N[5]; Result.Cal.AxisZ:=N[6]; Result.VoxelMM:=N[7];
+  if PreviewWorker<>nil then begin
+    if PreviewWorker.Running then begin
+      try F:=TFileStream.Create(IncludeTrailingPathDelimiter(PreviewFolder)+'stop',fmCreate); F.Free; except end;
+      T:=GetTickCount64; while PreviewWorker.Running and (GetTickCount64-T<1200) do Sleep(20);
+      if PreviewWorker.Running then PreviewWorker.Terminate(1);
+    end;
+    FreeAndNil(PreviewWorker);
+  end;
+  if PreviewFolder<>'' then begin
+    if FindFirst(IncludeTrailingPathDelimiter(PreviewFolder)+'*',faAnyFile,R)=0 then
+      begin try repeat if (R.Attr and faDirectory)=0 then DeleteFile(IncludeTrailingPathDelimiter(PreviewFolder)+R.Name); until FindNext(R)<>0; finally FindClose(R); end; end;
+    RemoveDir(PreviewFolder); PreviewFolder:='';
+  end;
+end;
+procedure TMultiScanForm.CameraChanged(Sender:TObject);
+var G:TGUID;
+begin
+  StopPreview; if (Worker<>nil) or (Cameras.ItemIndex<0) then Exit;
+  CreateGUID(G); PreviewFolder:=IncludeTrailingPathDelimiter(GetTempDir)+'multiscan-preview-'+GUIDToString(G);
+  if not CreateDir(PreviewFolder) then begin Status.Caption:='Falha na pasta de previa'; Exit; end;
+  LastFrame:=''; Preview.Picture.Clear; PreviewWorker:=TProcess.Create(nil);
+  try PreviewWorker.Executable:=ParamStr(0); PreviewWorker.Parameters.Add('--preview');
+    PreviewWorker.Parameters.Add(PreviewFolder); PreviewWorker.Parameters.Add(IntToStr(Cameras.ItemIndex)); if CurrentFolder<>'' then PreviewWorker.Parameters.Add(CurrentFolder);
+    PreviewWorker.Execute; Poll.Enabled:=True; Status.Caption:='Video Kinect ao vivo';
+  except on E:Exception do begin StopPreview; Log.Lines.Add(E.Message); end; end;
+end;
+procedure TMultiScanForm.ShowCalibration;
+var J:TJSONData; L:TStringList; O:TJSONObject; I:Integer;
+const Names:array[0..7] of string=('fx','fy','cx','cy','axis_x_mm','axis_y_mm','axis_z_mm','voxel_mm');
+begin
+  if not FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'calibracao.json') then Exit;
+  L:=TStringList.Create; J:=nil;
+  try L.LoadFromFile(IncludeTrailingPathDelimiter(CurrentFolder)+'calibracao.json'); J:=GetJSON(L.Text);
+    if not (J is TJSONObject) then Exit; O:=TJSONObject(J);
+    for I:=0 to 7 do Ed[I].Text:=FormatFloat('0.00',O.Get(Names[I],0.0));
+    if O.Get('direction',0)=-1 then DirectionChoice.ItemIndex:=1 else DirectionChoice.ItemIndex:=2;
+  finally L.Free; J.Free; end;
+end;
+function TMultiScanForm.Settings:TScanSettings;
+begin
+  Result:=Default(TScanSettings); Result.Automatic:=True; Result.DeviceIndex:=Cameras.ItemIndex;
   Result.Cal.MinMM:=800; if RangeChoice.ItemIndex=0 then Result.Cal.MaxMM:=1000 else Result.Cal.MaxMM:=1200;
-  Result.Cal.DeltaMM:=20; if DirectionChoice.ItemIndex=0 then Result.Direction:=-1 else Result.Direction:=1;
-  Result.MarkerConfirmed:=Marker.Checked;
+  Result.Cal.DeltaMM:=20;
 end;
 procedure TMultiScanForm.BackgroundClick(Sender:TObject);
 var BaseFolder,ProjectName,D:string; S:TScanSettings; I:Integer;
 begin
-  try S:=Settings; if not S.MarkerConfirmed then raise Exception.Create('Confirme uma referencia unica visivel na peca, sem simetria repetitiva.');
+  try S:=Settings;
     BaseFolder:=GetCurrentDir; if not SelectDirectory(SuiteTr('Pasta onde criar o projeto'),BaseFolder,BaseFolder) then Exit;
     ProjectName:='Scan-'+FormatDateTime('yyyymmdd-hhnnss',Now);
     if not InputQuery(SuiteTr('Novo Scan'),SuiteTr('Nome do projeto'),ProjectName) then Exit;
     if (Trim(ProjectName)='') or (ProjectName='.') or (ProjectName='..') or (ExtractFileName(ProjectName)<>ProjectName) or (Pos(':',ProjectName)>0) or (Pos('/',ProjectName)>0) or (Pos('\',ProjectName)>0) then raise Exception.Create('Nome invalido');
     D:=IncludeTrailingPathDelimiter(BaseFolder)+ProjectName;
     if MessageDlg(SuiteTr('Retire a peca. Mantenha o Kinect e o fundo fixos. Capturar agora?'),mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
-    SaveSettings(D,S); CurrentFolder:=D; ProjectLabel.Caption:=D; LastFrame:='';
+    StopPreview; SaveSettings(D,S); CurrentFolder:=D; ProjectLabel.Caption:=D; LastFrame:='';
     for I:=0 to 7 do Ed[I].Enabled:=False;
     StartJob('--background');
   except on E:Exception do ShowMessage(E.Message); end;
@@ -171,7 +240,7 @@ end;
 procedure TMultiScanForm.StartClick(Sender:TObject);
 begin
   if MessageDlg(SuiteTr('Coloque a peca e inicie a rotacao constante. Captura comeca em 5 segundos.'),mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
-  StartJob('--scan');
+  StopPreview; StartJob('--scan');
 end;
 procedure TMultiScanForm.StartJob(const Command:string);
 begin if Worker<>nil then Exit;
@@ -240,35 +309,51 @@ begin FN:=IncludeTrailingPathDelimiter(CurrentFolder)+'scan.log'; if not FileExi
   finally L.Free; end;
 end;
 procedure TMultiScanForm.DrawPreview(const FileName:string);
-var F:TScanFrame; B:TBitmap; X,Y,I,W,H,N,Lo,Hi:Integer; C:TRGB; Sum:Int64; HasMask:Boolean;
+var F:TScanFrame; B:TBitmap; X,Y,I,W,H,N,Lo,Hi:Integer; C:TRGB; Sum:Int64; HasMask:Boolean; Overlay:string;
 begin F:=TScanFrame.LoadRaw(FileName); B:=TBitmap.Create;
   try
-    W:=F.Width div 3; H:=F.Height div 3; B.SetSize(W*2,H); N:=0; Sum:=0; Lo:=F.Width; Hi:=0;
+    W:=F.Width div 3; H:=F.Height div 3; B.SetSize(W,H); N:=0; Sum:=0; Lo:=F.Width; Hi:=0;
     for I:=0 to High(F.Mask) do if F.Mask[I]<>0 then begin Inc(N); Sum:=Sum+F.Depth[I]; Lo:=Min(Lo,I mod F.Width); Hi:=Max(Hi,I mod F.Width); end;
     HasMask:=N>0;
     for Y:=0 to H-1 do for X:=0 to W-1 do begin I:=(Y*3)*F.Width+X*3; C:=F.Color[I];
-      B.Canvas.Pixels[X,Y]:=RGBToColor(C.R,C.G,C.B);
-      if F.Mask[I]<>0 then B.Canvas.Pixels[W+X,Y]:=RGBToColor(C.R,C.G,C.B) else B.Canvas.Pixels[W+X,Y]:=clBlack;
+      if HasMask then begin if F.Mask[I]<>0 then B.Canvas.Pixels[X,Y]:=RGBToColor(C.R div 2,128+C.G div 2,C.B div 2) else B.Canvas.Pixels[X,Y]:=RGBToColor(C.R div 2,C.G div 2,C.B div 2); end else B.Canvas.Pixels[X,Y]:=RGBToColor(C.R,C.G,C.B);
     end;
-    if HasMask then begin B.Canvas.Pen.Color:=clAqua; B.Canvas.Line(W+(Lo+(Hi-Lo) div 3) div 3,0,W+(Lo+(Hi-Lo) div 3) div 3,H);
-      B.Canvas.Line(W+(Lo+2*(Hi-Lo) div 3) div 3,0,W+(Lo+2*(Hi-Lo) div 3) div 3,H);
-      PreviewLabel.Caption:=Format('RGB | mascara (esquerda / centro / direita) - %.1f mm',[Sum/N]);
-    end else PreviewLabel.Caption:=SuiteTr('Fundo RGB | sem objeto segmentado');
+    if HasMask then begin B.Canvas.Pen.Color:=clAqua; B.Canvas.Line((Lo+(Hi-Lo) div 3) div 3,0,(Lo+(Hi-Lo) div 3) div 3,H);
+      B.Canvas.Line((Lo+2*(Hi-Lo) div 3) div 3,0,(Lo+2*(Hi-Lo) div 3) div 3,H);
+      PreviewLabel.Caption:=Format('Video RGB | mascara verde / perfis | %.1f mm',[Sum/N]);
+    end else begin I:=(F.Height div 2)*F.Width+F.Width div 2; if F.Depth[I]=0 then PreviewLabel.Caption:='Video RGB-D | profundidade central indisponivel' else PreviewLabel.Caption:=Format('Video RGB-D | profundidade central: %d mm',[F.Depth[I]]); end;
+    Overlay:='';
+    if HasMask then Overlay:=Format('%.0f mm  |  %d pontos',[Sum/N,N])
+    else if F.Depth[I]>0 then Overlay:=Format('Centro: %d mm',[F.Depth[I]]);
+    if Pos('contagem-',ExtractFileName(FileName))=1 then Overlay:='Preparando scan - '+Overlay;
+    if Overlay<>'' then begin B.Canvas.Font.Color:=clWhite; B.Canvas.Font.Size:=8; B.Canvas.Brush.Color:=clBlack;
+      B.Canvas.FillRect(Rect(0,0,W,15)); B.Canvas.TextOut(3,1,Overlay); end;
     Preview.Picture.Bitmap.Assign(B);
   finally B.Free; F.Free; end;
 end;
 procedure TMultiScanForm.Tick(Sender:TObject);
 var SR:TSearchRec; D,FN,Latest:string; Code:Integer;
 begin
+  if PreviewWorker<>nil then begin
+    D:=IncludeTrailingPathDelimiter(PreviewFolder); Latest:='';
+    if FindFirst(D+'live-*.rgbd',faAnyFile,SR)=0 then begin try repeat if SR.Name>Latest then Latest:=SR.Name; until FindNext(SR)<>0; finally FindClose(SR); end; end;
+    if Latest<>'' then begin FN:=D+Latest; if FN<>LastFrame then try DrawPreview(FN); LastFrame:=FN; UpdateButtons; except end; end;
+    if not PreviewWorker.Running then begin if FileExists(D+'scan.log') then Log.Lines.LoadFromFile(D+'scan.log'); StopPreview; Status.Caption:='Video indisponivel'; Poll.Enabled:=False; UpdateButtons; end;
+    Exit;
+  end;
   if CurrentFolder='' then Exit;
   ReadLog; D:=IncludeTrailingPathDelimiter(CurrentFolder)+'capturas'+PathDelim; Latest:='';
   if FindFirst(D+'*.rgbd',faAnyFile,SR)=0 then begin try repeat if (SR.Attr and faDirectory=0) and (SR.Name>Latest) then Latest:=SR.Name; until FindNext(SR)<>0; finally FindClose(SR); end; end;
-  if Latest<>'' then FN:=D+Latest else FN:=IncludeTrailingPathDelimiter(CurrentFolder)+'fundo.rgbd';
+    if Latest<>'' then FN:=D+Latest else begin
+    D:=IncludeTrailingPathDelimiter(CurrentFolder);
+    if FindFirst(D+'contagem-*.rgbd',faAnyFile,SR)=0 then begin try repeat if SR.Name>Latest then Latest:=SR.Name; until FindNext(SR)<>0; finally FindClose(SR); end; end;
+    if Latest<>'' then FN:=D+Latest else FN:=D+'fundo.rgbd';
+  end;
   if not ShowingMesh and (FN<>LastFrame) and FileExists(FN) then try DrawPreview(FN); LastFrame:=FN; except end;
   if Worker<>nil then begin
     if Worker.Running and (Job='--background') and (GetTickCount64-Started>30000) then begin Worker.Terminate(1); Log.Lines.Add(SuiteTr('Tempo limite da camera')); end;
-    if not Worker.Running then begin Code:=Worker.ExitStatus; FreeAndNil(Worker); Poll.Enabled:=False; ReadLog;
-      if Code=0 then begin if Job='--background' then Status.Caption:=SuiteTr('Fundo pronto: coloque a peca') else Status.Caption:=SuiteTr('Scan concluido (estimativa)'); end
+    if not Worker.Running then begin ShowCalibration; Code:=Worker.ExitStatus; FreeAndNil(Worker); Poll.Enabled:=False; ReadLog;
+      if Code=0 then begin if Job='--background' then begin Status.Caption:=SuiteTr('Fundo pronto: coloque a peca'); CameraChanged(nil); end else begin Status.Caption:=SuiteTr('Scan concluido (estimativa)'); MeshClick(nil); end; end
       else Status.Caption:=SuiteTr('Falha ou cancelamento');
       UpdateButtons;
     end;

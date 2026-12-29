@@ -50,6 +50,7 @@ type
     destructor Destroy; override;
     procedure Configure(const Cal:TScanCalibration; Direction:Integer);
     procedure SetBackground(Frame:TScanFrame);
+    procedure ApplyDetectedGeometry(const Cal:TScanCalibration; Direction:Integer);
     procedure Segment(Frame:TScanFrame);
     function AddFrame(Frame:TScanFrame):Boolean; // ownership transfer on success
     function FrameCount:Integer;
@@ -120,6 +121,8 @@ begin
     (Abs(Direction)<>1) then raise Exception.Create('Calibracao ou faixa invalida');
   FCal:=Cal; FDirection:=Direction;
 end;
+procedure TAIRGBDScan.ApplyDetectedGeometry(const Cal:TScanCalibration; Direction:Integer);
+begin if (FPeriod<=0) or (Abs(Direction)<>1) then raise Exception.Create('Geometria nao validada'); FCal.AxisX:=Cal.AxisX; FCal.AxisY:=Cal.AxisY; FCal.AxisZ:=Cal.AxisZ; FDirection:=Direction; end;
 procedure TAIRGBDScan.SetBackground(Frame:TScanFrame);
 begin if (Frame=nil) or (FCal.FX<=0) or Assigned(FBackground) then raise Exception.Create('Fundo invalido');
   if (FCal.CX<0) or (FCal.CX>=Frame.Width) or (FCal.CY<0) or (FCal.CY>=Frame.Height) then raise Exception.Create('Centro optico fora do frame');
