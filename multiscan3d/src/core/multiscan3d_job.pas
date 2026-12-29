@@ -34,7 +34,7 @@ begin
   if DirectoryExists(Folder) or FileExists(Folder) then raise Exception.Create('Escolha uma pasta nova');
   if not Settings.Automatic then begin S:=TAIRGBDScan.Create(nil); try S.Configure(Settings.Cal,Settings.Direction); finally S.Free; end; end;
   if (Settings.DeviceIndex<0) or (Settings.DeviceIndex>15) or IsNan(Settings.VoxelMM) or IsInfinite(Settings.VoxelMM) or
-     (not Settings.Automatic and ((Settings.VoxelMM<2) or (Settings.VoxelMM>30) or not Settings.MarkerConfirmed)) or (Settings.Cal.MinMM<800) or (Settings.Cal.MaxMM>1200) or (Settings.Cal.MaxMM<=Settings.Cal.MinMM) then raise Exception.Create('Configuração inválida ou referência única não confirmada');
+     (not Settings.Automatic and ((Settings.VoxelMM<2) or (Settings.VoxelMM>30) or not Settings.MarkerConfirmed)) or (Settings.Cal.MinMM<200) or (Settings.Cal.MaxMM>1200) or (Settings.Cal.MaxMM<=Settings.Cal.MinMM) then raise Exception.Create('Configuração inválida ou referência única não confirmada');
   if not ForceDirectories(Folder) then raise Exception.Create('Nao foi possivel criar pasta');
   O:=TJSONObject.Create;
   try
@@ -56,7 +56,7 @@ begin
     Result.Automatic:=O.Get('automatic',False); Result.DeviceIndex:=O.Get('device',-1); Result.Direction:=O.Get('direction',0);
     Result.Cal.FX:=O.Get('fx',0.0); Result.Cal.FY:=O.Get('fy',0.0); Result.Cal.CX:=O.Get('cx',-1.0); Result.Cal.CY:=O.Get('cy',-1.0);
     Result.Cal.AxisX:=O.Get('axis_x_mm',0.0); Result.Cal.AxisY:=O.Get('axis_y_mm',0.0); Result.Cal.AxisZ:=O.Get('axis_z_mm',0.0);
-    if (O.Get('min_mm',0)<800) or (O.Get('max_mm',0)>1200) or (O.Get('max_mm',0)<=O.Get('min_mm',0)) or
+    if (O.Get('min_mm',0)<200) or (O.Get('max_mm',0)>1200) or (O.Get('max_mm',0)<=O.Get('min_mm',0)) or
       (O.Get('delta_mm',0)<5) or (O.Get('delta_mm',0)>100) then raise Exception.Create('Faixa invalida');
     Result.Cal.MinMM:=O.Get('min_mm',0); Result.Cal.MaxMM:=O.Get('max_mm',0); Result.Cal.DeltaMM:=O.Get('delta_mm',0);
     Result.VoxelMM:=O.Get('voxel_mm',0.0); Result.MarkerConfirmed:=O.Get('marker_confirmed',False);
@@ -78,7 +78,8 @@ begin
   finally A.Free; B.Free; C.Free; K.Free; end;
 end;
 procedure CaptureScan(const Folder:string; const Settings:TScanSettings);
-var S:TAIRGBDScan; K:TAIKinect360; F,B:TScanFrame; M:TScanMesh; Start,T:QWord; N,I:Integer;
+var S:TAIRGBDScan; K:TAIKinect360; F,B:TScanFrame; M:TScanMesh; Start,T:QWord; N,I,J,CountIdx,MaskPts:Integer;
+    MaskSum:Int64;
     Done:Boolean; O:TJSONObject; CSV:TStringList; Mean,Voxel,FitError:Double; Cal:TScanCalibration; Dir:Integer;
 begin
   if DirectoryExists(Path(Folder,'capturas')) or FileExists(Path(Folder,'resultado.json')) then raise Exception.Create('Scan ja iniciado; use novo projeto');
@@ -89,22 +90,39 @@ begin
     if Settings.Automatic then begin
       { Registered RGB-D uses the Kinect v1 nominal colour-camera model;
         these are initial estimates, not individual camera calibration. }
-      Cal.FX:=531.15*B.Width/640; Cal.FY:=531.15*B.Height/480;
+      if (B.Width=512) and (B.Height=424) then begin
+        Cal.FX:=365.456; Cal.FY:=365.456;
+        JobLog(Folder,'Intrinsecos nominais Kinect One v2 (estimativa); eixo, sentido e voxel serao calculados.');
+      end else begin
+        Cal.FX:=531.15*B.Width/640; Cal.FY:=531.15*B.Height/480;
+        JobLog(Folder,'Intrinsecos nominais Kinect v1 (estimativa); eixo, sentido e voxel serao calculados.');
+      end;
       Cal.CX:=(B.Width-1)/2; Cal.CY:=(B.Height-1)/2;
       Cal.AxisZ:=(Cal.MinMM+Cal.MaxMM)/2; Dir:=1;
-      JobLog(Folder,'Intrinsecos nominais Kinect v1 (estimativa); eixo, sentido e voxel serao calculados.');
     end;
     S.Configure(Cal,Dir); S.SetBackground(B); B:=nil;
     if not CreateDir(Path(Folder,'capturas')) then raise Exception.Create('Falha ao criar pasta de capturas');
-        for I:=5 downto 1 do begin
-      JobLog(Folder,'Inicio em '+IntToStr(I)+' s...'); T:=GetTickCount64;
+    JobLog(Folder,'Preparando Kinect para contagem regressiva...');
+    F:=K.Capture(Settings.DeviceIndex); F.Free;
+    CountIdx:=0;
+    for I:=5 downto 1 do begin
+      T:=GetTickCount64;
+      MaskPts:=0; MaskSum:=0;
       repeat
         F:=K.Capture(Settings.DeviceIndex);
-        try S.Segment(F);
-          F.SaveRaw(Path(Folder,'contagem-'+Format('%.12d',[GetTickCount64])+'.rgbd'));
+        try
+          S.Segment(F);
+          MaskPts:=0; MaskSum:=0;
+          for J:=0 to High(F.Mask) do if F.Mask[J]<>0 then begin Inc(MaskPts); Inc(MaskSum,F.Depth[J]); end;
+          Inc(CountIdx);
+          F.SaveRaw(Path(Folder,'contagem-'+Format('%.4d',[CountIdx])+'.rgbd'));
         finally F.Free; end;
-        if GetTickCount64-T<900 then Sleep(100);
+        if GetTickCount64-T<900 then Sleep(150);
       until GetTickCount64-T>=1000;
+      if MaskPts>0 then
+        JobLog(Folder,Format('Inicio em %d s... (peca detectada: %.0f mm, %d px)',[I,MaskSum/MaskPts,MaskPts]))
+      else
+        JobLog(Folder,Format('Inicio em %d s... (nenhuma peca na faixa %d-%d mm)',[I,Cal.MinMM,Cal.MaxMM]));
     end;
     JobLog(Folder,'Capturando RGB-D; estimando a velocidade e retorno visual inicial');
     Start:=GetTickCount64; N:=0; Done:=False; Mean:=0;
@@ -118,18 +136,31 @@ begin
         with S.Frame(N) do begin Mean:=Mean+DistanceMM;
           CSV.Add(IntToStr(N)+';'+IntToStr(StampMS)+';'+FloatToStr(DistanceMM)+';'+IntToStr(Profile[0])+';'+IntToStr(Profile[1])+';'+IntToStr(Profile[2]));
         end;
-        Inc(N); if N mod 5=0 then JobLog(Folder,Format('%d frames; distancia %.1f mm',[N,S.Frame(N-1).DistanceMM]));
+        Inc(N);
+        if (N=1) or (N mod 5=0) or Done then
+          with S.Frame(N-1) do
+            JobLog(Folder,Format('Frame %d (%.1f s) | dist=%.1f mm | perfis E=%d C=%d D=%d',[N,(GetTickCount64-Start)/1000.0,DistanceMM,Profile[0],Profile[1],Profile[2]]));
       finally F.Free; end;
       if not Done and (GetTickCount64-T<200) then Sleep(200-(GetTickCount64-T));
     until Done or (N>=240) or (GetTickCount64-Start>45000);
+    if Done then
+      JobLog(Folder,Format('Volta completa detectada em %d frames (%.1f s). Encerrando Kinect...',[N,(GetTickCount64-Start)/1000.0]))
+    else
+      JobLog(Folder,Format('Limite de captura atingido (%d frames, %.1f s). Encerrando Kinect...',[N,(GetTickCount64-Start)/1000.0]));
     K.Close;
+    JobLog(Folder,'Kinect encerrado.');
     if not Done then raise Exception.Create('Nao foi detectada uma volta completa; confira marcador e velocidade');
     JobLog(Folder,Format('Periodo estimado %.3f s; RPM %.3f; %d frames',[S.PeriodSeconds,S.RPM,N]));
     JobLog(Folder,'Reconstruindo casco estimado na CPU...');
     FitError:=0;
     if Settings.Automatic then begin
       if not EstimateGeometry(S,Cal,Dir,Voxel,FitError) then
-        raise Exception.Create('Eixo/sentido nao identificados com confianca. Use peca com detalhes de cor distintos, camera nivelada e giro constante.');
+      begin
+        if LastGeometryDiag<>'' then
+          raise Exception.Create('Eixo/sentido nao identificados com confianca ('+LastGeometryDiag+'). Use peca com detalhes de cor distintos, camera nivelada e giro constante.')
+        else
+          raise Exception.Create('Eixo/sentido nao identificados com confianca. Use peca com detalhes de cor distintos, camera nivelada e giro constante.');
+      end;
       S.ApplyDetectedGeometry(Cal,Dir);
       O:=TJSONObject.Create;
       try
@@ -141,6 +172,7 @@ begin
       finally O.Free; end;
       JobLog(Folder,Format('Eixo estimado: %.1f / %.1f / %.1f mm; erro %.1f mm; sentido %d; voxel %.1f mm',[Cal.AxisX,Cal.AxisY,Cal.AxisZ,FitError,Dir,Voxel]));
     end;
+    JobLog(Folder,'Gerando malha 3D e exportando STL/OBJ/MTL/BMP/PLY...');
     M:=S.BuildMesh(Voxel); M.ExportAll(Folder); S.ExportPoints(Path(Folder,'pontos.ply'));
     O:=TJSONObject.Create;
     try O.Add('format','MultiScan3D.Result'); O.Add('version',1); O.Add('status','estimativa');
@@ -161,7 +193,9 @@ begin K:=TAIKinect360.Create(nil); N:=0; S:=nil; B:=nil;
   try
     if BackgroundFolder<>'' then begin Settings:=LoadSettings(BackgroundFolder);
       B:=TScanFrame.LoadRaw(Path(BackgroundFolder,'fundo.rgbd'));
-      C:=Settings.Cal; C.FX:=531.15*B.Width/640; C.FY:=531.15*B.Height/480;
+      C:=Settings.Cal;
+      if (B.Width=512) and (B.Height=424) then begin C.FX:=365.456; C.FY:=365.456; end
+      else begin C.FX:=531.15*B.Width/640; C.FY:=531.15*B.Height/480; end;
       C.CX:=(B.Width-1)/2; C.CY:=(B.Height-1)/2; C.AxisZ:=(C.MinMM+C.MaxMM)/2;
       S:=TAIRGBDScan.Create(nil); S.Configure(C,1); S.SetBackground(B); B:=nil;
     end;

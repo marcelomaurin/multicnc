@@ -117,7 +117,7 @@ begin
     (Cal.FX<=0) or (Cal.FY<=0) or IsNan(Cal.CX) or IsInfinite(Cal.CX) or IsNan(Cal.CY) or IsInfinite(Cal.CY) or
     IsNan(Cal.AxisX) or IsInfinite(Cal.AxisX) or IsNan(Cal.AxisY) or IsInfinite(Cal.AxisY) or
     IsNan(Cal.AxisZ) or IsInfinite(Cal.AxisZ) or (Cal.AxisZ<=0) or
-    (Cal.MinMM<800) or (Cal.MaxMM>1200) or (Cal.MaxMM<=Cal.MinMM) or (Cal.DeltaMM<5) or (Cal.DeltaMM>100) or
+    (Cal.MinMM<200) or (Cal.MaxMM>1200) or (Cal.MaxMM<=Cal.MinMM) or (Cal.DeltaMM<5) or (Cal.DeltaMM>100) or
     (Abs(Direction)<>1) then raise Exception.Create('Calibracao ou faixa invalida');
   FCal:=Cal; FDirection:=Direction;
 end;
@@ -137,10 +137,10 @@ begin
   N:=Length(Frame.Depth); FillChar(Frame.Mask[0],N,0); FillChar(Frame.Profile,SizeOf(Frame.Profile),0);
   OutOfRange:=0; InRange:=0;
   for I:=0 to N-1 do begin D:=Frame.Depth[I]; B:=FBackground.Depth[I];
-    if (D>0) and (B>0) and (Integer(B)-Integer(D)>=FCal.DeltaMM) then
+    if (D>0) and ((B=0) or (Integer(B)-Integer(D)>=FCal.DeltaMM)) then
       if (D>=FCal.MinMM) and (D<=FCal.MaxMM) then begin Frame.Mask[I]:=1; Inc(InRange); end else Inc(OutOfRange);
   end;
-  if OutOfRange>Max(20,InRange div 20) then begin Frame.DistanceMM:=0; FillChar(Frame.Mask[0],N,0); Exit; end;
+  if InRange<20 then begin Frame.DistanceMM:=0; FillChar(Frame.Mask[0],N,0); Exit; end;
   SetLength(Queue,N); SetLength(Labels,N); Best:=0; LabelID:=0; K:=0;
   for I:=0 to N-1 do if (Frame.Mask[I]=1) and (Labels[I]=0) then
   begin Inc(LabelID); Head:=0; Tail:=0; Visit(I);
@@ -167,7 +167,7 @@ begin
   Result:=Default(TScanSignature); FillChar(Cnt,SizeOf(Cnt),0); FillChar(Total,SizeOf(Total),0);
   for Y:=0 to F.Height-1 do for X:=0 to F.Width-1 do begin I:=Y*F.Width+X; J:=(Y*4 div F.Height)*4+X*4 div F.Width; Inc(Total[J]);
     if F.Mask[I]=0 then Continue; Inc(Cnt[J]); C:=F.Color[I];
-    Result[J]:=Result[J]+1; Result[16+J]:=Result[16+J]+(F.Depth[I]-800)/200;
+    Result[J]:=Result[J]+1; Result[16+J]:=Result[16+J]+(F.Depth[I]-F.DistanceMM)/200;
     Result[32+J]:=Result[32+J]+(C.R-C.B)/255;
   end;
   for J:=0 to 15 do if Total[J]>0 then begin Result[J]:=Result[J]/Total[J]; Result[16+J]:=Result[16+J]/Total[J]; Result[32+J]:=Result[32+J]/Total[J]; end;
