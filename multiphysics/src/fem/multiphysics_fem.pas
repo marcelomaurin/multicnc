@@ -68,6 +68,7 @@ type
     ExcludeRadius: Double; { em volta do contato a tensao e um artefato: fora do maximo }
     Reaction: TVector3;    { resultado: forca do apoio na peca }
     Disp: TVector3;        { resultado: deslocamento medio dos pontos }
+    PtForce, PtForce1: array of TVector3;   { apoio: forca em cada ponto, total e so a parte que cresce }
     Disp0, Disp1: TVector3; { com rampa: parte fixa e parte que cresce }
   end;
 
@@ -80,6 +81,8 @@ type
     YieldDisp, BreakDisp: Double;       { maior deslocamento nesses pontos (m) }
     MissingYield, MissingUltimate: string;   { pecas sem o dado }
     Factor, Disp, Stress: TDoubleArray; { a curva }
+    { da forca inicial ate a maior entre a final, o escoamento e a ruptura }
+    XFactor, XDisp, XSafety: TDoubleArray;
   end;
 
   TStaticResult = record
@@ -96,6 +99,10 @@ type
     Dofs: Integer;
     Excluded: Integer;          { nos fora do maximo, junto dos apoios e forcas pontuais }
     Ramp: TRampResult;
+    { por no, para o estudo da flexao: carga aplicada sem as de ponto ou linha,
+      e reacao das faces presas, no total e so na parte que cresce }
+    NodeLoad, NodeReaction, NodeReaction1: TDoubleArray;
+    SkipNode: array of Boolean;
   end;
 
   TThermalResult = record
@@ -974,7 +981,7 @@ var
   S, S0, S1, U0: TDoubleArray;
   Part: TIntArray;
   I, K, Steps: Integer;
-  F, D, Lim: Double;
+  F, D, Lim, Worst, Top: Double;
   M: TFEMMaterial;
   A6, B6, T6: array[0..5] of Double;
 
@@ -1046,7 +1053,7 @@ var
     J: Integer;
     V: Double;
   begin
-    ADisp := 0; AStress := 0;
+    ADisp := 0; AStress := 0; Worst := 0;
     for J := 0 to Mesh.NodeCount - 1 do
     begin
       V := Sqr(U0[3 * J] + Fac * U1[3 * J]) + Sqr(U0[3 * J + 1] + Fac * U1[3 * J + 1]) + Sqr(U0[3 * J + 2] + Fac * U1[3 * J + 2]);
@@ -1056,6 +1063,7 @@ var
         Sqr(S0[6*J+2] - S0[6*J] + Fac * (S1[6*J+2] - S1[6*J]))) +
         3 * (Sqr(S0[6*J+3] + Fac * S1[6*J+3]) + Sqr(S0[6*J+4] + Fac * S1[6*J+4]) + Sqr(S0[6*J+5] + Fac * S1[6*J+5]));
       if V > AStress then AStress := V;
+      if Mat(Part[J]).Yield > 0 then Worst := Max(Worst, Sqrt(V) / Mat(Part[J]).Yield);
     end;
     ADisp := Sqrt(ADisp); AStress := Sqrt(AStress);
   end;
@@ -1103,12 +1111,23 @@ begin
     CurveAt(F, D, Lim);
     R.Ramp.Factor[K] := F; R.Ramp.Disp[K] := D; R.Ramp.Stress[K] := Lim;
   end;
+  Top := 1;
+  if R.Ramp.YieldFactor < 50 then Top := Max(Top, R.Ramp.YieldFactor);
+  if R.Ramp.BreakFactor < 50 then Top := Max(Top, R.Ramp.BreakFactor);
+  SetLength(R.Ramp.XFactor, 41); SetLength(R.Ramp.XDisp, 41); SetLength(R.Ramp.XSafety, 41);
+  for K := 0 to 40 do
+  begin
+    F := RampFrom + (Top - RampFrom) * K / 40;
+    CurveAt(F, D, Lim);
+    R.Ramp.XFactor[K] := F; R.Ramp.XDisp[K] := D;
+    if Worst > 1e-9 then R.Ramp.XSafety[K] := 1 / Worst else R.Ramp.XSafety[K] := 1e9;
+  end;
 end;
 
 function TFEMModel.SolveStatic(out R: TStaticResult): Boolean;
 var
   K, K0: TCSRMatrix;
-  F, F0, Values, KU, F1, U1: TDoubleArray;
+  F, F0, Values, KU, F1, U1, FR, KU1: TDoubleArray;
   Fixed, Skip: TBoolArrayHelper;
   HasRamp: Boolean;
   D1: TVector3;
@@ -1173,6 +1192,7 @@ begin
     begin
       SetLength(F1, 3 * NN);
       ElasticLoads(F1, True);
+      FR := Copy(F1);
       for I := 0 to High(F1) do if Fixed[I] then F1[I] := 0;
     end;
     if not Factorize(K, 3, Ch, Direct, SolveLimit) then
@@ -1222,8 +1242,33 @@ begin
       if Fixed[3 * I + 1] then R.Reaction.Y := R.Reaction.Y + KU[3 * I + 1] - F0[3 * I + 1];
       if Fixed[3 * I + 2] then R.Reaction.Z := R.Reaction.Z + KU[3 * I + 2] - F0[3 * I + 2];
     end;
+    SetLength(R.NodeReaction, 3 * NN); SetLength(R.NodeReaction1, 3 * NN);
+    if HasRamp then K0.MulVec(U1, KU1);
+    for I := 0 to 3 * NN - 1 do
+    begin
+      R.NodeReaction[I] := 0; R.NodeReaction1[I] := 0;
+      if not Fixed[I] then Continue;
+      R.NodeReaction[I] := KU[I] - F0[I];
+      if HasRamp then R.NodeReaction1[I] := KU1[I] - FR[I];
+    end;
+    R.NodeLoad := Copy(F0);
+    for I := 0 to High(Regions) do
+      if Regions[I].Kind = flForce then
+        for J := 0 to High(Regions[I].Pts) do
+          with Regions[I].Pts[J] do
+            for A := 0 to NN - 1 do
+              for D := 0 to 2 do
+                R.NodeLoad[3 * N[A] + D] := R.NodeLoad[3 * N[A] + D] - Comp(Regions[I].Vec, D) * Share * W[A];
+    { sobra de arredondamento nao e carga }
+    V := 1e-9 * VLength(R.Applied);
+    for I := 0 to High(R.NodeLoad) do if Abs(R.NodeLoad[I]) < V then R.NodeLoad[I] := 0;
     for I := 0 to High(Regions) do
     begin
+      if Regions[I].Kind <> flForce then
+      begin
+        SetLength(Regions[I].PtForce, Length(Regions[I].Pts));
+        SetLength(Regions[I].PtForce1, Length(Regions[I].Pts));
+      end;
       Regions[I].Reaction := V3(0, 0, 0); Regions[I].Disp := V3(0, 0, 0); Regions[I].Disp1 := V3(0, 0, 0);
       for J := 0 to High(Regions[I].Pts) do
       begin
@@ -1239,9 +1284,12 @@ begin
         if Regions[I].Kind = flForce then Continue;
         Kp := FRegKp[FRegStart(I) + J];
         DN := VSub(Regions[I].Vec, DN);
-        if not Regions[I].Mask[0] then DN.X := 0;
-        if not Regions[I].Mask[1] then DN.Y := 0;
-        if not Regions[I].Mask[2] then DN.Z := 0;
+        D1 := VScale(D1, -1);
+        if not Regions[I].Mask[0] then begin DN.X := 0; D1.X := 0; end;
+        if not Regions[I].Mask[1] then begin DN.Y := 0; D1.Y := 0; end;
+        if not Regions[I].Mask[2] then begin DN.Z := 0; D1.Z := 0; end;
+        Regions[I].PtForce[J] := VScale(DN, Kp);
+        Regions[I].PtForce1[J] := VScale(D1, Kp);
         Regions[I].Reaction := VAdd(Regions[I].Reaction, VScale(DN, Kp));
       end;
       Regions[I].Disp0 := VSub(Regions[I].Disp, Regions[I].Disp1);
@@ -1309,6 +1357,8 @@ begin
           for A := 0 to NN - 1 do
             if VLength(VSub(Mesh.Nodes[A], Regions[I].Pts[J].Pos)) <= Regions[I].ExcludeRadius then Skip[A] := True;
       RegionStress(R, Skip);
+      SetLength(R.SkipNode, NN);
+      for I := 0 to NN - 1 do R.SkipNode[I] := Skip[I];
       if HasRamp then SolveRamp(R, U1, Skip);
     end;
     R.Ok := True;

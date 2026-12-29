@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, StrUtils, multiphysics_types, multiphysics_vector,
   multiphysics_geometry, multiphysics_mesh, multiphysics_sparse, multiphysics_fem,
   multiphysics_project, multiphysics_scenario, multiphysics_contact, multiphysics_ccx,
-  multiphysics_region, multiphysics_materials;
+  multiphysics_region, multiphysics_materials, multiphysics_study;
 
 type
   TAnalysisKind = (akStatic, akThermal, akThermoMechanical, akModal);
@@ -34,6 +34,7 @@ type
     procedure SetupModel(F: TFEMModel; M: TFEMMesh; ThermalLoads: Boolean);
     procedure AddRegion(F: TFEMModel; M: TFEMMesh; const B: TBoundaryCondition; const Tags: TIntArray);
     procedure CheckResult;
+    procedure BuildStudy;
     function SolveOnce(M: TFEMMesh; H: Double; Kind: TAnalysisKind; out Main: Double): Boolean;
     function BuildTies(M: TFEMMesh; H: Double; Verbose: Boolean): TMeshTies;
     function SolveCCX(F: TFEMModel; M: TFEMMesh; Kind: TAnalysisKind; out Main: Double): Boolean;
@@ -51,6 +52,8 @@ type
     Convergence: Double;            { variacao relativa entre malhas; -1 = nao verificada }
     StaticRes: TStaticResult;
     Regions: array of TFEMRegion;   { apoios e forcas em ponto ou linha, com reacao e deslocamento }
+    Supports: TSupportEfforts;      { esforco de cada apoio, inclusive os de face inteira }
+    Study: TBendingStudy;           { graficos ao longo da peca (so estatica) }
     StressVariation: Double;        { idem Convergence, para a tensao maxima; -1 = nao verificada }
     Notes: TStringList;             { avisos do resultado, ja traduziveis: codigo + dados separados por | }
     ThermalRes: TThermalResult;
@@ -402,6 +405,27 @@ begin
     Notes.Add(Format('moved|%s|%.2f', [B.Name, Info.Moved * 1000]));
 end;
 
+procedure TAnalysisRun.BuildStudy;
+var
+  I: Integer;
+  B: TBoundaryCondition;
+  Tags: TIntArray;
+  Used: TBoolArrayHelper;
+begin
+  Supports := nil; Used := nil;
+  Study := Default(TBendingStudy);
+  if (Kind <> akStatic) or (Length(StaticRes.NodeReaction) <> 3 * Mesh.NodeCount) then Exit;
+  for I := 0 to FProject.BCCount - 1 do
+  begin
+    B := FProject.BC(I);
+    if not (B.Kind in [bkFixed, bkDisplacement]) or (B.Region > 0) then Continue;
+    Tags := ResolveTags(Mesh, B);
+    if Length(Tags) > 0 then AddFaceSupport(Mesh, StaticRes, Tags, B.Name, Used, Supports);
+  end;
+  RegionSupports(Regions, Supports);
+  Study := BendingStudy(Mesh, StaticRes, Regions, Supports, FProject.Settings.MeshSize);
+end;
+
 { avisos sobre o que a conta linear nao ve }
 procedure TAnalysisRun.CheckResult;
 var
@@ -592,6 +616,8 @@ begin
   StressVariation := -1;
   Notes.Clear;
   Regions := nil;
+  Supports := nil;
+  Study := Default(TBendingStudy);
   if not FProject.Validate(Log) then
   begin
     Message := 'Projeto incompleto: ' + Log.Text;
@@ -612,6 +638,7 @@ begin
   end;
   Ok := True;
   CheckResult;
+  BuildStudy;
   Q := Mesh.Quality;
   Log.Add(Format('Malha: %d nos, %d elementos TET%d, forma minima %.2f, %d ruins',
     [Mesh.NodeCount, Mesh.ElemCount, Mesh.NodesPerElement, Q.MinShape, Q.Poor]));

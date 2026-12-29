@@ -65,6 +65,15 @@ Exemplo `viga_balanco.mphys` (ou **Novo teste → Resistência de peça** com o 
 3. Com **Força onde a peça mais flete** marcado, a força vai ao meio (na engastada, à ponta; na multiapoiada, ao meio do primeiro vão). Desmarque para digitar a posição.
 4. **Força variável** mostra a curva e as forças de escoamento e de ruptura. Clique em **Montar ensaio** e avance até **Resultados**.
 
+Na etapa **Resultados**, embaixo da peça, a lista **Gráfico do ensaio** traz:
+
+- **Força x flexão**, em N e mm, com o fim do ensaio, o escoamento e a ruptura marcados;
+- **Esforço em cada apoio** (barras), **Esforço nos apoios x força** e, no engaste, **Momento nos apoios x força**;
+- **Flecha**, **Esforço cortante**, **Momento fletor** e **Tensão** ao longo da peça, com os apoios e as forças no lugar;
+- **Fator de segurança x força**.
+
+As setas passam de um gráfico a outro, **Ampliar** aumenta e **Exportar CSV** salva os pontos. Os gráficos ao longo da peça só aparecem quando ela tem forma de viga e a força a flexiona; senão, o programa diz o motivo. O relatório leva todos.
+
 Para pôr um apoio ou uma força onde quiser, use o quadro **Marcar na peça**: escolha **Apoio fixo**, **Rolete** ou **Força**, gire a peça e clique no lugar, em qualquer face, inclusive a de baixo. O botão fica ligado para marcar vários; clique nele de novo para parar.
 
 Para montar à mão, inclua uma condição por vez: em **Onde se aplica**, escolha face inteira, ponto ou linha, e clique na peça para marcar o ponto. Fixe só o eixo da força para fazer um rolete.

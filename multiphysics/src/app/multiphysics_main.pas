@@ -24,7 +24,7 @@ uses
   multiphysics_sparse, DateUtils, multiphysics_hydro, multiphysics_history,
   multiphysics_stl, multiphysics_ccx, multiphysics_cfd, multiphysics_boardstation, multiphysics_tests,
   multiphysics_wizard, multiphysics_fatigue, multiphysics_degradation, multiphysics_components,
-  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, multiphysics_region, multiphysics_bending, multiphysics_fem, aimotionaxis, multiphysics_axis_input, multiphysics_axis_chart;
+  multiphysics_cnc_program, multisuite_i18n, EditBtn, Process, multiphysics_region, multiphysics_bending, multiphysics_study, multiphysics_fem, aimotionaxis, multiphysics_axis_input, multiphysics_axis_chart;
 
 const
   MAX_STEPS = 9;
@@ -32,6 +32,9 @@ const
   BEND_H = 386;   { altura do quadro do ensaio de flexao }
 
 type
+  { graficos do ensaio, na ordem da lista }
+  TStudyChart = (scForce, scSupports, scSupportForce, scSupportMoment, scDeflection, scShear, scMoment, scStress, scSafety);
+
   TViewDir = record
     Caption: string;
     W: Integer;
@@ -246,6 +249,11 @@ type
     Pages: TPageControl;
     View: TPhysicsView3D;
     Chart: TPhysicsChart;
+    StudyBar: TPanel;
+    CbStudy: TComboBox;
+    BtStudyBig: TSuiteButton;
+    FStudyKind: TStudyChart;
+    FStudyBig: Boolean;
     Log: TMemo;
     LogSplit: TSplitter;
     { 1 montagem }
@@ -374,7 +382,17 @@ type
     procedure BendChange(Sender: TObject);
     procedure BendClick(Sender: TObject);
     function BendingText: string;
-    procedure ShowRampCurve;
+    function HasStudy: Boolean;
+    function HasSupportMoment: Boolean;
+    function StudyApplies(K: TStudyChart): Boolean;
+    procedure FillStudyChart(C: TPhysicsChart; K: TStudyChart);
+    procedure ShowStudy;
+    function StudyFile(const Base: string; K: TStudyChart): string;
+    procedure SaveStudyImages(const Base: string);
+    procedure StudyChange(Sender: TObject);
+    procedure StudyStepClick(Sender: TObject);
+    procedure StudyBigClick(Sender: TObject);
+    procedure StudyCSVClick(Sender: TObject);
     procedure AddBCClick(Sender: TObject);
     procedure UpdateBCClick(Sender: TObject);
     procedure DeleteBCClick(Sender: TObject);
@@ -708,6 +726,32 @@ begin
   View.Parent := Work;
   View.Align := alClient;
   View.OnPickFace := @ViewPickFace;
+  StudyBar := TPanel.Create(Self);
+  StudyBar.Name := 'StudyBar'; StudyBar.Caption := '';
+  StudyBar.Parent := Work;
+  StudyBar.Align := alTop;
+  StudyBar.Height := 42;
+  StudyBar.BevelOuter := bvNone;
+  StudyBar.Color := clSuiteSurface;
+  StudyBar.Visible := False;
+  with Lbl(StudyBar, 'Gráfico do ensaio', 12, 12, 126, 20) do
+  begin
+    Font.Style := [fsBold];
+    Font.Color := clSuiteText;
+  end;
+  CbStudy := TComboBox.Create(Self);
+  CbStudy.Name := 'StudyChart';
+  CbStudy.Parent := StudyBar;
+  CbStudy.Style := csDropDownList;
+  CbStudy.DropDownCount := 12;
+  CbStudy.SetBounds(146, 9, 250, 26);
+  CbStudy.OnChange := @StudyChange;
+  with Btn(StudyBar, '', 402, 5, 38, 32, sikArrowLeft, @StudyStepClick) do begin Name := 'StudyPrev'; Caption := ''; Tag := -1; end;
+  with Btn(StudyBar, '', 444, 5, 38, 32, sikArrowRight, @StudyStepClick) do begin Name := 'StudyNext'; Caption := ''; Tag := 1; end;
+  BtStudyBig := Btn(StudyBar, 'Ampliar', 490, 5, 108, 32, sikFit, @StudyBigClick);
+  BtStudyBig.Name := 'StudyBig'; BtStudyBig.Caption := 'Ampliar';
+  Btn(StudyBar, 'Exportar CSV', 602, 5, 128, 32, sikExport, @StudyCSVClick);
+
   Chart := TPhysicsChart.Create(Self);
   Chart.Name := 'MainChart';
   Chart.Parent := Work;
@@ -2979,6 +3023,7 @@ begin
   if S <> tsLoads then SetPlaceMode(0) else UpdateViewHelp;
   if FKind = tkVirtualAxis then AxisRefreshInputs;
   ViewBar.Visible := View.Visible;
+  StudyBar.Visible := False;
   if S <> tsMotorRun then RuntimeTimer.Enabled := False;
   if S <> tsBoardRun then Station.Pause;
   if IsPartsKind(FKind) and (P.PartCount > 0) and (Run.Mesh.ElemCount = 0) and not FBusy then MeshClick(nil);
@@ -3576,6 +3621,8 @@ begin
         EdBendForce.Value := 1000;
         if Mode <> 'bendingunder' then BendClick(nil);
         if Pos('result', Mode) > 0 then SolveSync;
+        { --study=<pasta>: todos os graficos do ensaio, um arquivo por grafico }
+        if Application.HasOption('study') and HasStudy then SaveStudyImages(IncludeTrailingPathDelimiter(Application.GetOptionValue('study')) + Mode);
         if Mode = 'bendingmanual' then
         begin
           LbBCs.ItemIndex := P.BCCount - 1; BCListClick(nil);
@@ -4589,7 +4636,7 @@ begin
   LbSummary.AutoSize := True;
   BtExportCSV.Top := Max(560, LbSummary.Top + LbSummary.Height + 14);
   BtExportVTK.Top := BtExportCSV.Top;
-  ShowRampCurve;
+  ShowStudy;
   { cabecalho do grafico: modelo, estudo, tipo de grafico, escala }
   Txt := 'Modelo: ' + P.Name + #10'Estudo: ' + AnalysisKindName(Run.Kind) + ' (' + FidelityName(Run.Fidelity) + ')' +
     #10'Tipo de grafico: ' + CbField.Text;
@@ -4636,7 +4683,7 @@ begin
   Result := '';
   W := VLength(Run.StaticRes.Applied);
   Rm := Run.StaticRes.Ramp;
-  if (Length(Run.Regions) = 0) and not Rm.Active then Exit;
+  if (Length(Run.Regions) = 0) and (Length(Run.Supports) = 0) and not Rm.Active then Exit;
   if Rm.Active then
   begin
     Result := SuiteTr('FORÇA VARIÁVEL (ESTIMATIVA)');
@@ -4652,14 +4699,22 @@ begin
     Line(SuiteTr('Cálculo linear: metal dúctil costuma dobrar e aguentar mais que isso antes de quebrar. Confirme com ensaio real.'));
     Line('');
   end;
-  if Length(Run.Regions) > 0 then
+  if (Length(Run.Regions) > 0) or (Length(Run.Supports) > 0) then
   begin
     Line(SuiteTr('PONTOS DO ENSAIO'));
+    for I := 0 to High(Run.Supports) do
+    begin
+      with Run.Supports[I] do
+        T := Format(SuiteTr('%s: reação (%s, %s, %s)'), [Name, Fz(F0.X + F1.X, W), Fz(F0.Y + F1.Y, W), Fz(F0.Z + F1.Z, W)]);
+      if HasStudy and (SupportMoment(Run.Study, Run.Supports[I], 1) > 1e-3 * W * Run.Study.Height) then
+        T := T + ', ' + Format(SuiteTr('momento %s N·m'), [FormatFloat('0.##', SupportMoment(Run.Study, Run.Supports[I], 1))]);
+      Line(T);
+    end;
     for I := 0 to High(Run.Regions) do
       if Run.Regions[I].Kind = flForce then
         Line(Format(SuiteTr('%s: a peça cede %s nesse ponto'), [Run.Regions[I].Name,
           Mm(VDot(Run.Regions[I].Disp, VNormalize(Run.Regions[I].Vec)))]))
-      else
+      else if Length(Run.Supports) = 0 then
         Line(Format(SuiteTr('%s: reação (%s, %s, %s)'), [Run.Regions[I].Name, Fz(Run.Regions[I].Reaction.X, W),
           Fz(Run.Regions[I].Reaction.Y, W), Fz(Run.Regions[I].Reaction.Z, W)]));
   end;
@@ -4688,61 +4743,335 @@ begin
   Result := TrimLeft(Result) + #13#10#13#10;
 end;
 
-{ com forca variavel, a curva fica embaixo da vista }
-procedure TMultiPhysicsForm.ShowRampCurve;
+{ ---------------- graficos do ensaio ---------------- }
+
+const
+  STUDY_NAME: array[TStudyChart] of string = ('Força x flexão', 'Esforço em cada apoio', 'Esforço nos apoios x força',
+    'Momento nos apoios x força', 'Flecha ao longo da peça', 'Esforço cortante', 'Momento fletor',
+    'Tensão ao longo da peça', 'Fator de segurança x força');
+
+function TMultiPhysicsForm.HasStudy: Boolean;
+begin
+  Result := HasResult and not HasCFD and (Run.Kind = akStatic) and Run.Study.HasForce;
+end;
+
+{ o momento so interessa em apoio que prende o giro (engaste) }
+function TMultiPhysicsForm.HasSupportMoment: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not HasStudy then Exit;
+  for I := 0 to High(Run.Supports) do
+    if SupportMoment(Run.Study, Run.Supports[I], 1) > 1e-3 * VLength(Run.StaticRes.Applied) * Run.Study.Height then Exit(True);
+end;
+
+function TMultiPhysicsForm.StudyApplies(K: TStudyChart): Boolean;
+begin
+  Result := HasStudy;
+  case K of
+    scSupports, scSupportForce: Result := Result and (Length(Run.Supports) > 0);
+    scSupportMoment: Result := Result and HasSupportMoment;
+  end;
+end;
+
+procedure TMultiPhysicsForm.FillStudyChart(C: TPhysicsChart; K: TStudyChart);
+const
+  { cores separadas na luz e no matiz, para distinguir as linhas dos apoios }
+  LINE_COLORS: array[0..5] of TColor = ($00C06020, $002080E0, $0040A040, $003030D0, $00A040A0, $00808020);
 var
   Rm: TRampResult;
-  I, K: Integer;
-  Sw: Double;
-  F, D: array of Double;
+  St: TBendingStudy;
+  Mat: TMaterial;
+  I, J, Best, N: Integer;
+  F, W, TopF, Safety: Double;
+  V: array of Double;
 
-  procedure Add(AF, AD: Double);
-  var
-    J: Integer;
+  { 4 algarismos, sem zeros sobrando }
+  function Sig(X: Double): string;
   begin
-    J := Length(F);
-    SetLength(F, J + 1); SetLength(D, J + 1);
-    F[J] := AF; D[J] := AD;
+    if Abs(X) < 1e-9 then Result := '0'
+    else if Abs(X) >= 1000 then Result := FormatFloat('0', X)
+    else if Abs(X) >= 100 then Result := FormatFloat('0.#', X)
+    else if Abs(X) >= 10 then Result := FormatFloat('0.##', X)
+    else if Abs(X) >= 0.01 then Result := FormatFloat('0.###', X)
+    else Result := FormatFloat('0.#####', X);
+  end;
+
+  function Mm(X: Double): string;
+  begin
+    if Abs(X) < 1e-7 then X := 0;
+    Result := Sig(X * 1000) + ' mm';
+  end;
+
+  function Nm(X: Double): string;
+  begin
+    Result := FormatFloat('0.##', X) + ' N·m';
+  end;
+
+  { fator da carga na amostra I e a forca correspondente }
+  function Factor(I_: Integer): Double;
+  begin
+    if Rm.Active then Result := Rm.XFactor[I_] else Result := TopF * I_ / N;
+  end;
+
+  function Effort(const E: TSupportEffort; AF: Double; Moment: Boolean): Double;
+  var
+    Q: TSupportEffort;
+  begin
+    Q := E;
+    if not Rm.Active then
+    begin
+      { carga fixa: tudo cresce junto }
+      Q.F1 := VAdd(E.F0, E.F1); Q.F0 := V3(0, 0, 0);
+      Q.M1 := VAdd(E.M0, E.M1); Q.M0 := V3(0, 0, 0);
+    end;
+    if Moment then Result := SupportMoment(St, Q, AF) else Result := SupportForce(St, Q, AF);
+  end;
+
+  procedure ForceMarks;
+  begin
+    C.AddMarker(W, SuiteTr('Fim do ensaio') + ': ' + FormatForce(W), clSuiteMuted);
+    if (Safety > 0) and (Safety <= TopF * 1.000001) then
+      C.AddMarker(Safety * W, SuiteTr('Escoamento') + ': ' + FormatForce(Safety * W), clSuiteWarning);
+    if Rm.Active and (Rm.BreakFactor >= 0) and (Rm.BreakFactor <= TopF * 1.000001) then
+      C.AddMarker(Rm.BreakFactor * W, SuiteTr('Ruptura') + ': ' + FormatForce(Rm.BreakFactor * W), clSuiteDanger);
+  end;
+
+  procedure Along(const X, Y: TDoubleArray; Scale: Double; const AName, AUnit: string; AsLength: Boolean);
+  var
+    Q: Integer;
+  begin
+    C.SetX(SuiteTr('Posição na peça') + ' ' + Chr(Ord('X') + St.L), 'mm');
+    C.SetY(AName, AUnit);
+    if not St.Beam then begin C.Note := SuiteTr(St.Reason); Exit; end;
+    if St.Short then C.Note := SuiteTr('Peça curta para uma viga: use como aproximação.')
+    else if St.Skew then C.Note := SuiteTr('Há carga também fora deste plano: o gráfico mostra só o plano principal.');
+    C.AddSeries(AName, AUnit, clDefault);
+    Best := 0;
+    for Q := 0 to High(X) do
+    begin
+      C.AddSample(X[Q] * 1000, [Y[Q] * Scale]);
+      if Abs(Y[Q]) > Abs(Y[Best]) * (1 + 1e-6) then Best := Q;
+    end;
+    for Q := 0 to High(St.Places) do
+      if St.Places[Q].Support then C.AddMarker(St.Places[Q].X * 1000, St.Places[Q].Name, clSuiteSuccess)
+      else C.AddMarker(St.Places[Q].X * 1000, St.Places[Q].Name, clSuiteDanger);
+    if AsLength and (Length(X) > 0) then
+      C.AddPoint(X[Best] * 1000, Y[Best] * Scale, Sig(Y[Best] * Scale) + ' ' + AUnit + ' (' + Mm(X[Best]) + ')', clSuitePrimary);
   end;
 
 begin
-  if not View.Visible and not Chart.Visible then Exit;
+  C.Clear;
+  if not HasStudy then Exit;
   Rm := Run.StaticRes.Ramp;
-  if not HasResult or (Run.Kind <> akStatic) or not Rm.Active then
+  St := Run.Study;
+  Mat := P.Part(Run.Mesh.Elems[0].Part).Material;
+  C.Title := SuiteTr(STUDY_NAME[K]);
+  if Run.Fidelity <> flEngineering then C.Title := C.Title + ' (' + SuiteTr('ESTIMATIVA') + ')';
+  N := 40; TopF := 1; Safety := -1;
+  if Rm.Active then
+  begin
+    W := Rm.FinalForce; TopF := Rm.XFactor[N]; Safety := Rm.YieldFactor;
+  end
+  else
+  begin
+    W := VLength(Run.StaticRes.Applied);
+    if Run.StaticRes.MinSafety < 50 then Safety := Run.StaticRes.MinSafety;
+    if Safety > 1 then TopF := Safety;
+  end;
+  if (W <= 0) and (K in [scForce, scSupportForce, scSupportMoment, scSafety]) then
+  begin
+    C.SetY(SuiteTr('Força'), 'N');
+    C.Note := SuiteTr('Sem força aplicada: este gráfico precisa de uma força.');
+    Exit;
+  end;
+  case K of
+    scForce:
+      begin
+        C.SetX(SuiteTr('Flecha'), 'mm');
+        C.SetY(SuiteTr('Força'), 'N');
+        C.AddSeries(SuiteTr('Força'), 'N', clDefault);
+        for I := 0 to N do
+          if Rm.Active then C.AddSample(Rm.XDisp[I] * 1000, [Rm.XFactor[I] * W])
+          else C.AddSample(Factor(I) * Run.StaticRes.MaxDisp * 1000, [Factor(I) * W]);
+        C.AddPoint(Run.StaticRes.MaxDisp * 1000, W, SuiteTr('Fim do ensaio') + ': ' + FormatForce(W) + ', ' + Mm(Run.StaticRes.MaxDisp), clSuiteMuted);
+        if (Safety > 0) and (Safety <= TopF * 1.000001) then
+        begin
+          if Rm.Active then F := Rm.YieldDisp else F := Safety * Run.StaticRes.MaxDisp;
+          C.AddPoint(F * 1000, Safety * W, SuiteTr('Escoamento') + ': ' + FormatForce(Safety * W) + ', ' + Mm(F), clSuiteWarning);
+        end;
+        if Rm.Active and (Rm.BreakFactor >= 0) and (Rm.BreakFactor <= TopF * 1.000001) then
+          C.AddPoint(Rm.BreakDisp * 1000, Rm.BreakFactor * W, SuiteTr('Ruptura') + ': ' + FormatForce(Rm.BreakFactor * W) + ', ' + Mm(Rm.BreakDisp), clSuiteDanger);
+      end;
+    scSupports:
+      begin
+        C.SetY(SuiteTr('Força no apoio'), 'N');
+        C.Note := Format(SuiteTr('Com a força de %s. Negativo: a peça puxa o apoio.'), [FormatForce(W)]);
+        for I := 0 to High(Run.Supports) do
+        begin
+          F := SupportForce(St, Run.Supports[I], 1);
+          if Abs(F) < 1e-6 * W then F := 0;
+          if SupportMoment(St, Run.Supports[I], 1) > 1e-3 * W * St.Height then
+            C.AddBar(Run.Supports[I].Name, F, FormatForce(F) + ' / ' + Nm(SupportMoment(St, Run.Supports[I], 1)), clSuitePrimary)
+          else
+            C.AddBar(Run.Supports[I].Name, F, FormatForce(F), clSuitePrimary);
+        end;
+      end;
+    scSupportForce, scSupportMoment:
+      begin
+        C.SetX(SuiteTr('Força'), 'N');
+        if K = scSupportForce then C.SetY(SuiteTr('Força no apoio'), 'N') else C.SetY(SuiteTr('Momento no apoio'), 'N·m');
+        SetLength(V, Min(6, Length(Run.Supports)));
+        for J := 0 to High(V) do C.AddSeries(Run.Supports[J].Name, '', LINE_COLORS[J]);
+        for I := 0 to N do
+        begin
+          for J := 0 to High(V) do V[J] := Effort(Run.Supports[J], Factor(I), K = scSupportMoment);
+          C.AddSample(Factor(I) * W, V);
+        end;
+        if Length(Run.Supports) > 6 then C.Note := SuiteTr('Mostra os seis primeiros apoios; o gráfico por apoio mostra todos.');
+        ForceMarks;
+      end;
+    scDeflection: Along(St.DX, St.Defl, 1000, SuiteTr('Flecha'), 'mm', True);
+    scShear: Along(St.X, St.V, 1, SuiteTr('Esforço cortante'), 'N', True);
+    scMoment: Along(St.X, St.M, 1, SuiteTr('Momento fletor'), 'N·m', True);
+    scStress:
+      begin
+        Along(St.SX, St.Stress, 1e-6, SuiteTr('Tensão'), 'MPa', True);
+        if St.Beam then
+        begin
+          if Mat.YieldStrength > 0 then C.AddLimit(Mat.YieldStrength / 1e6, SuiteTr('Escoamento') + ': ' + FormatStress(Mat.YieldStrength), clSuiteWarning);
+          if Mat.UltimateStrength > 0 then C.AddLimit(Mat.UltimateStrength / 1e6, SuiteTr('Ruptura') + ': ' + FormatStress(Mat.UltimateStrength), clSuiteDanger);
+        end;
+      end;
+    scSafety:
+      begin
+        C.SetX(SuiteTr('Força'), 'N');
+        C.SetY(SuiteTr('Fator de segurança'), '-');
+        if Safety <= 0 then
+        begin
+          C.Note := SuiteTr('Informe a tensão de escoamento do material na etapa Materiais, ou aumente a força.');
+          Exit;
+        end;
+        C.Note := SuiteTr('Folga até a peça deformar de vez. Acima de 10 aparece como 10.');
+        C.AddSeries(SuiteTr('Fator de segurança'), '-', clDefault);
+        for I := 0 to N do
+        begin
+          if Rm.Active then F := Rm.XSafety[I]
+          else if Factor(I) > 0 then F := Safety / Factor(I)
+          else F := 10;
+          C.AddSample(Factor(I) * W, [Min(10, F)]);
+        end;
+        C.AddLimit(1, SuiteTr('Limite: 1'), clSuiteDanger);
+        ForceMarks;
+      end;
+  end;
+end;
+
+{ a curva principal mantem o nome antigo }
+function TMultiPhysicsForm.StudyFile(const Base: string; K: TStudyChart): string;
+begin
+  if K = scForce then Result := Base + '-curva.png' else Result := Base + '-grafico' + IntToStr(Ord(K) + 1) + '.png';
+end;
+
+procedure TMultiPhysicsForm.SaveStudyImages(const Base: string);
+var
+  K: TStudyChart;
+  C: TPhysicsChart;
+  Bmp: TBitmap;
+  Png: TPortableNetworkGraphic;
+begin
+  C := TPhysicsChart.Create(nil);
+  try
+    for K := Low(TStudyChart) to High(TStudyChart) do
+    begin
+      if not StudyApplies(K) then Continue;
+      FillStudyChart(C, K);
+      Bmp := TBitmap.Create; Png := TPortableNetworkGraphic.Create;
+      try
+        Bmp.SetSize(900, 340);
+        C.DrawTo(Bmp.Canvas, 900, 340);
+        Png.Assign(Bmp);
+        Png.SaveToFile(StudyFile(Base, K));
+      finally
+        Png.Free; Bmp.Free;
+      end;
+    end;
+  finally
+    C.Free;
+  end;
+end;
+
+{ o grafico do ensaio fica embaixo da peca, com a lista para trocar }
+procedure TMultiPhysicsForm.ShowStudy;
+var
+  K: TStudyChart;
+begin
+  if not View.Visible and not Chart.Visible then Exit;
+  StudyBar.Visible := HasStudy and (FStep = tsResults);
+  if not StudyBar.Visible then
   begin
     Chart.Visible := False;
     View.Align := alClient;
     Exit;
   end;
-  View.Align := alTop;
+  if not StudyApplies(FStudyKind) then FStudyKind := scForce;
+  CbStudy.Items.Clear;
+  for K := Low(TStudyChart) to High(TStudyChart) do
+    if StudyApplies(K) then
+    begin
+      CbStudy.Items.AddObject(SuiteTr(STUDY_NAME[K]), TObject(PtrUInt(Ord(K))));
+      if K = FStudyKind then CbStudy.ItemIndex := CbStudy.Items.Count - 1;
+    end;
   Log.Visible := False; LogSplit.Visible := False;
-  View.Height := Max(160, Work.ClientHeight * 3 div 5);
-  { a barra fica acima da vista }
+  View.Align := alTop;
+  if FStudyBig then View.Height := Max(90, Work.ClientHeight div 6)
+  else View.Height := Max(150, Work.ClientHeight div 2 - 40);
+  if FStudyBig then BtStudyBig.Caption := SuiteTr('Reduzir') else BtStudyBig.Caption := SuiteTr('Ampliar');
+  { de cima para baixo: barra da vista, vista, barra do grafico, grafico }
   ViewBar.Top := 0;
+  View.Top := ViewBar.Height;
+  StudyBar.Top := View.Top + View.Height + 1;
   Chart.Align := alClient;
   Chart.Visible := True;
-  F := nil; D := nil;
-  for I := 0 to High(Rm.Factor) do Add(Rm.Factor[I], Rm.Disp[I]);
-  { a reta segue ate o escoamento e a ruptura, se couberem na escala }
-  if (Rm.YieldFactor >= 0) and (Rm.YieldFactor < 50) then Add(Rm.YieldFactor, Rm.YieldDisp);
-  if (Rm.BreakFactor >= 0) and (Rm.BreakFactor < 50) then Add(Rm.BreakFactor, Rm.BreakDisp);
-  for I := 1 to High(F) do
-    for K := I downto 1 do
-      if F[K] < F[K - 1] then
-      begin
-        Sw := F[K]; F[K] := F[K - 1]; F[K - 1] := Sw;
-        Sw := D[K]; D[K] := D[K - 1]; D[K - 1] := Sw;
-              end;
-  Chart.Clear;
-  Chart.Title := SuiteTr('Força x flecha (ESTIMATIVA)');
-  Chart.SetX('F', 'N');
-  Chart.AddSeries(SuiteTr('Flecha'), 'mm', clDefault);
-  for I := 0 to High(F) do Chart.AddSample(F[I] * Rm.FinalForce, [D[I] * 1000]);
-  Chart.AddMarker(Rm.FinalForce, SuiteTr('Fim do ensaio') + ': ' + FormatForce(Rm.FinalForce), clSuiteMuted);
-  if Rm.YieldFactor >= 0 then
-    Chart.AddMarker(Rm.YieldFactor * Rm.FinalForce, SuiteTr('Escoamento') + ': ' + FormatForce(Rm.YieldFactor * Rm.FinalForce), clSuiteWarning);
-  if Rm.BreakFactor >= 0 then
-    Chart.AddMarker(Rm.BreakFactor * Rm.FinalForce, SuiteTr('Ruptura') + ': ' + FormatForce(Rm.BreakFactor * Rm.FinalForce), clSuiteDanger);
+  FillStudyChart(Chart, FStudyKind);
+end;
+
+procedure TMultiPhysicsForm.StudyChange(Sender: TObject);
+begin
+  if CbStudy.ItemIndex < 0 then Exit;
+  FStudyKind := TStudyChart(PtrUInt(CbStudy.Items.Objects[CbStudy.ItemIndex]));
+  FillStudyChart(Chart, FStudyKind);
+end;
+
+procedure TMultiPhysicsForm.StudyStepClick(Sender: TObject);
+begin
+  if CbStudy.Items.Count = 0 then Exit;
+  CbStudy.ItemIndex := (CbStudy.ItemIndex + TComponent(Sender).Tag + CbStudy.Items.Count) mod CbStudy.Items.Count;
+  StudyChange(nil);
+end;
+
+procedure TMultiPhysicsForm.StudyBigClick(Sender: TObject);
+begin
+  FStudyBig := not FStudyBig;
+  ShowStudy;
+end;
+
+procedure TMultiPhysicsForm.StudyCSVClick(Sender: TObject);
+var
+  D: TSaveDialog;
+begin
+  D := TSaveDialog.Create(Self);
+  try
+    D.Filter := 'CSV (*.csv)|*.csv';
+    D.DefaultExt := 'csv';
+    D.FileName := P.Name + ' - ' + CbStudy.Text + '.csv';
+    if not D.Execute then Exit;
+    Chart.SaveCSV(D.FileName);
+    SetStatus(SuiteTr('CSV salvo em') + ' ' + D.FileName);
+  finally
+    D.Free;
+  end;
 end;
 
 procedure TMultiPhysicsForm.FieldChange(Sender: TObject);
@@ -4857,6 +5186,7 @@ var
   I: Integer;
   Txt, HtmlLang, HtmlDir: string;
   Curve: Boolean;
+  K: TStudyChart;
 
   procedure Shot(C: TWinControl; const AFN: string);
   begin
@@ -4880,8 +5210,8 @@ begin
   H := TStringList.Create;
   try
     Shot(CenterControl, ChangeFileExt(FN, '.png'));
-    Curve := HasResult and (Run.Kind = akStatic) and Run.StaticRes.Ramp.Active and Chart.Visible and View.Visible;
-    if Curve then Shot(Chart, ChangeFileExt(FN, '') + '-curva.png');
+    Curve := HasStudy;
+    if Curve then SaveStudyImages(ChangeFileExt(FN, ''));
     HtmlLang := SUITE_LANG_CODES[SuiteCurrentLang];
     HtmlDir := '';
     if SuiteCurrentLang = slArSA then HtmlDir := ' dir="rtl"';
@@ -4903,7 +5233,9 @@ begin
       H.Add('<p><span class="fid">' + Esc(SuiteTr('ESTIMATIVA')) + '</span></p>');
     H.Add('<img src="' + Esc(ChangeFileExt(ExtractFileName(FN), '.png')) + '" style="max-width:100%;border:1px solid #e2e8f0">');
     if Curve then
-      H.Add('<img src="' + Esc(ChangeFileExt(ExtractFileName(FN), '') + '-curva.png') + '" style="max-width:100%;border:1px solid #e2e8f0">');
+      for K := Low(TStudyChart) to High(TStudyChart) do
+        if StudyApplies(K) then
+          H.Add('<img src="' + Esc(ExtractFileName(StudyFile(ChangeFileExt(FN, ''), K))) + '" style="max-width:100%;border:1px solid #e2e8f0">');
     if HasResult or HasCFD then Txt := LbSummary.Caption
     else if FKind = tkBoard then Txt := Station.ReportText
     else Txt := FResultText;

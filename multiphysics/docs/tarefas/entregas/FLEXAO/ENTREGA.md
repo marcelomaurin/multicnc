@@ -18,6 +18,13 @@ Pedido do usuário em 29/12/2026, feito pelo Claude, com o MultiPhysics ainda pa
 - **Marcar na peça:** apoio fixo, rolete ou força com um clique, em qualquer face (`PlacedCondition`). Arrastar só gira, não marca.
 - `test_wizard_ui` marca nas seis faces pelo clique; `test_bending` confere a flecha de um vão marcado assim.
 
+## Gráficos do ensaio (29/12/2026)
+
+- Barra **Gráfico do ensaio** nos Resultados, com nove gráficos: força x flexão, esforço em cada apoio, esforço e momento nos apoios x força, flecha, cortante, momento fletor e tensão ao longo da peça, e fator de segurança x força. Todos vão para o relatório.
+- `multiphysics_study.pas` tira cortante e momento do equilíbrio das forças de cada lado da seção, não de fórmula pronta: vale para qualquer número de apoios.
+- `test_bending` confere F/2, FL/4, FL no engaste, qL²/8 e a recusa em peça só puxada.
+- Sem **Força variável** marcada, força x flexão vai até o escoamento, sem a ruptura.
+
 ## Como é calculado
 
 - Apoio e força ficam no lugar exato, mesmo fora dos nós (`multiphysics_region.pas`).

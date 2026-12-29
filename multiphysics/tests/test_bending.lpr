@@ -9,7 +9,7 @@ program test_bending;
 uses
   Classes, SysUtils, Math, multiphysics_types, multiphysics_materials, multiphysics_vector,
   multiphysics_geometry, multiphysics_mesh, multiphysics_project, multiphysics_region,
-  multiphysics_bending, multiphysics_analysis, multiphysics_fem, multiphysics_scenario, multiphysics_check;
+  multiphysics_bending, multiphysics_study, multiphysics_sparse, multiphysics_analysis, multiphysics_fem, multiphysics_scenario, multiphysics_check;
 
 const
   LX = 0.2; BY = 0.01; HZ = 0.02;
@@ -316,6 +316,113 @@ begin
   end;
 end;
 
+{ graficos ao longo da peca e esforco nos apoios, contra a estatica da viga }
+procedure TestStudy;
+var
+  P: TPhysicsProject;
+  R: TAnalysisRun;
+  S: TBendingSetup;
+  B: TBoundaryCondition;
+  F: Double;
+
+  { maior e menor valor da serie }
+  procedure Span(const A: TDoubleArray; out Lo, Hi: Double);
+  var
+    K: Integer;
+  begin
+    Lo := A[0]; Hi := A[0];
+    for K := 1 to High(A) do begin Lo := Min(Lo, A[K]); Hi := Max(Hi, A[K]); end;
+  end;
+
+  function ValueAt(const X, A: TDoubleArray; AX: Double): Double;
+  var
+    K, Best: Integer;
+  begin
+    Best := 0;
+    for K := 1 to High(X) do if Abs(X[K] - AX) < Abs(X[Best] - AX) then Best := K;
+    Result := A[Best];
+  end;
+
+var
+  Lo, Hi: Double;
+begin
+  Section('Estudo da flexao: cortante, momento, apoios');
+  F := 1000;
+  P := Project(0.005); R := TAnalysisRun.Create(P);
+  try
+    S := BendingSetup(bnTwoSupports); S.Force := F; S.Margin := 0.02; S.Ramp := True;
+    Check(Setup(P, R, S) = '', 'biapoiada montada');
+    Check(R.Run(akStatic), 'resolvido: ' + R.Message);
+    Check(R.Study.HasForce and R.Study.Beam and not R.Study.Short, 'graficos ao longo da peca valem');
+    Check((R.Study.L = 0) and (R.Study.D = 2), 'comprimento X, flexao Z');
+    Span(R.Study.V, Lo, Hi);
+    CheckAbs(Hi, F / 2, 0.005 * F, 'cortante maximo = F/2');
+    CheckAbs(Lo, -F / 2, 0.005 * F, 'cortante minimo = -F/2');
+    Span(R.Study.M, Lo, Hi);
+    CheckAbs(Hi, F * 0.16 / 4, 0.01 * F * 0.16 / 4, 'momento maximo = F L / 4');
+    CheckAbs(Lo, 0, 0.01 * F * 0.16 / 4, 'sem momento negativo');
+    CheckAbs(ValueAt(R.Study.X, R.Study.M, 0.06), F / 2 * 0.04, 0.02 * F / 2 * 0.04, 'momento a 40 mm do apoio');
+    CheckAbs(ValueAt(R.Study.X, R.Study.V, 0.01), 0, 1e-6 * F, 'sem cortante na ponta livre');
+    CheckAbs(ValueAt(R.Study.DX, R.Study.Defl, 0.1), R.Regions[2].Disp.Z, 0.1 * Abs(R.Regions[2].Disp.Z), 'flecha no meio');
+    Check(ValueAt(R.Study.DX, R.Study.Defl, 0) > 0, 'a ponta alem do apoio sobe');
+    Span(R.Study.Stress, Lo, Hi);
+    CheckAbs(Hi, R.StaticRes.MaxVonMises, 1, 'maior tensao do grafico = resultado');
+    Check(Length(R.Supports) = 2, 'dois apoios');
+    CheckAbs(SupportForce(R.Study, R.Supports[0], 1), F / 2, 0.005 * F, 'a peca empurra o apoio com F/2');
+    CheckAbs(SupportForce(R.Study, R.Supports[1], 2), F, 0.01 * F, 'dobro da forca, dobro no apoio');
+    CheckAbs(SupportMoment(R.Study, R.Supports[0], 1), 0, 1e-6 * F, 'apoio simples nao tem momento');
+    CheckAbs(ValueAt(R.StaticRes.Ramp.XFactor, R.StaticRes.Ramp.XSafety, R.StaticRes.Ramp.XFactor[40]),
+      R.StaticRes.Ramp.YieldFactor / R.StaticRes.Ramp.XFactor[40], 1e-3, 'fator de seguranca x forca');
+    CheckAbs(R.StaticRes.Ramp.XFactor[40], R.StaticRes.Ramp.BreakFactor, 1e-9, 'a curva vai ate a ruptura');
+  finally
+    R.Free; P.Free;
+  end;
+
+  P := Project(0.005); R := TAnalysisRun.Create(P);
+  try
+    S := BendingSetup(bnCantilever); S.Force := F; S.Ramp := False;
+    Check(Setup(P, R, S) = '', 'engastada montada');
+    Check(R.Run(akStatic), 'resolvido: ' + R.Message);
+    Check(Length(R.Supports) = 1, 'um apoio, de face inteira');
+    CheckAbs(SupportForce(R.Study, R.Supports[0], 1), F, 0.005 * F, 'engaste segura F');
+    CheckAbs(SupportMoment(R.Study, R.Supports[0], 1), F * LX, 0.01 * F * LX, 'momento no engaste = F L');
+    Span(R.Study.M, Lo, Hi);
+    CheckAbs(Lo, -F * LX, 0.01 * F * LX, 'momento fletor no engaste = -F L');
+    CheckAbs(ValueAt(R.Study.X, R.Study.M, 0.1), -F * 0.1, 0.02 * F * 0.1, 'momento no meio = -F L / 2');
+    CheckAbs(ValueAt(R.Study.X, R.Study.V, 0.1), F, 0.005 * F, 'cortante constante');
+  finally
+    R.Free; P.Free;
+  end;
+
+  { carga espalhada na face de cima: q = F / L }
+  P := Project(0.005); R := TAnalysisRun.Create(P);
+  try
+    S := BendingSetup(bnTwoSupports); S.Force := F; S.Margin := 0;
+    Check(Setup(P, R, S) = '', 'montada');
+    P.DeleteBC(2);
+    B := NewBC('q', 'VIGA', 'VIGA/b/zmax', bkForce); B.Z := -F; P.AddBC(B);
+    Check(R.Run(akStatic), 'resolvido: ' + R.Message);
+    Span(R.Study.M, Lo, Hi);
+    CheckAbs(Hi, F * LX / 8, 0.01 * F * LX / 8, 'carga espalhada: momento maximo = q L^2 / 8');
+    CheckAbs(ValueAt(R.Study.X, R.Study.V, 0.05), F / 4, 0.02 * F, 'cortante cai em linha reta');
+    CheckAbs(ValueAt(R.Study.X, R.Study.M, 0.05), F * LX * 3 / 32, 0.01 * F * LX, 'momento a um quarto do vao');
+  finally
+    R.Free; P.Free;
+  end;
+
+  { puxada pelo comprimento: nada de grafico de viga }
+  P := Project(0.005); R := TAnalysisRun.Create(P);
+  try
+    P.AddBC(NewBC('a', 'VIGA', 'VIGA/b/xmin', bkFixed));
+    B := NewBC('f', 'VIGA', 'VIGA/b/xmax', bkForce); B.X := F; P.AddBC(B);
+    Check(R.Run(akStatic), 'resolvido: ' + R.Message);
+    Check(R.Study.HasForce and not R.Study.Beam and (R.Study.Reason <> ''), 'tracao: graficos de viga recusados, com motivo');
+    CheckAbs(SupportForce(R.Study, R.Supports[0], 1), F, 0.005 * F, 'mas o esforco no apoio aparece');
+  finally
+    R.Free; P.Free;
+  end;
+end;
+
 procedure TestBrittle;
 var
   P: TPhysicsProject;
@@ -355,5 +462,6 @@ begin
   TestRefusals;
   TestBrittle;
   TestPlaced;
+  TestStudy;
   Finish('Ensaio de flexao');
 end.

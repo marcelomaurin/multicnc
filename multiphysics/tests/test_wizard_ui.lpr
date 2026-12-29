@@ -9,7 +9,7 @@ uses {$IFDEF UNIX}cthreads,{$ENDIF}
 const
   VIEW_FACE: array[1..6] of string = ('zmax', 'zmin', 'ymin', 'ymax', 'xmin', 'xmax');
 var
-  View3: TPhysicsView3D; Yaw: Double;
+  View3: TPhysicsView3D; Yaw: Double; CB: TComboBox;
   F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
   P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
   AxisSamples: TAIAxisSamples; Lang: TSuiteLang;
@@ -434,8 +434,22 @@ begin
     Check(Pos('FORÇA VARIÁVEL (ESTIMATIVA)', Txt) = 1, 'primeiro no texto e marcadas como estimativa');
     Check((Pos('Apoio 1: reação', Txt) > 0) and (Pos('a peça cede', Txt) > 0), 'reacao dos apoios e flecha no ponto da forca');
     Check(TPhysicsChart(C('MainChart')).IsVisible and TControl(C('MainView')).IsVisible and
-      (TPhysicsChart(C('MainChart')).MarkerCount = 3) and (TControl(C('MainChart')).Height > 150), 'curva e peca na mesma tela');
+      (TPhysicsChart(C('MainChart')).SampleCount = 41) and (TControl(C('MainChart')).Height > 150), 'curva e peca na mesma tela');
     Shot('flexao_resultado');
+    { a lista mostra todos os graficos do ensaio, e cada um tem o que desenhar }
+    CB := TComboBox(C('StudyChart'));
+    Check(CB.IsVisible and (CB.Items.Count = 8) and (CB.Text = 'Força x flexão'), 'lista de graficos, comecando por forca x flexao');
+    for I := 0 to CB.Items.Count - 1 do
+    begin
+      CB.ItemIndex := I; CB.OnChange(nil); Application.ProcessMessages;
+      Check((TPhysicsChart(C('MainChart')).SampleCount > 20) or (TPhysicsChart(C('MainChart')).BarCount = 2), 'grafico: ' + CB.Text);
+      if CB.Text = 'Esforço em cada apoio' then
+        Check(SameValue(TPhysicsChart(C('MainChart')).BarValue(0) + TPhysicsChart(C('MainChart')).BarValue(1), TFloatSpinEdit(C('BendForce')).Value, 5), 'os apoios somam a forca');
+      if CB.Text = 'Momento fletor' then Shot('flexao_momento');
+    end;
+    Click('StudyNext'); Check(CB.ItemIndex = 0, 'a seta passa ao grafico seguinte e da a volta');
+    N := TControl(C('MainChart')).Height; Click('StudyBig'); Application.ProcessMessages;
+    Check(TControl(C('MainChart')).Height > N + 100, 'ampliar aumenta o grafico'); Click('StudyBig');
     for Lang := Low(TSuiteLang) to High(TSuiteLang) do
     begin
       SelectLang(Lang);
@@ -446,7 +460,9 @@ begin
     Check(TComboBox(C('BendKind')).ItemIndex = 0, 'a troca de idioma guarda a escolha');
     FN := Dir + '/r.html'; F.SaveReport(FN); L.LoadFromFile(FN);
     Check((Pos('Ruptura estimada', L.Text) > 0) and FileExists(Dir + '/r-curva.png') and (Pos('r-curva.png', L.Text) > 0), 'relatorio com a ruptura e a curva');
+    Check((Pos('r-grafico7.png', L.Text) > 0) and FileExists(Dir + '/r-grafico7.png') and (Pos('r-grafico4.png', L.Text) = 0), 'relatorio com os outros graficos, sem momento em apoio simples');
     DeleteFile(Dir + '/r-curva.png');
+    for I := 2 to 9 do DeleteFile(Dir + '/r-grafico' + IntToStr(I) + '.png');
     Click('TestStep4'); Check(not TControl(C('MainChart')).Visible and TControl(C('SimulationLog')).Visible, 'nas outras etapas a peca volta a ocupar a tela');
     FN := Dir + '/static.mphys'; F.SaveTo(FN); P.LoadFromFile(FN);
     Check(P.BC(2).Ramp and (P.BC(2).Region = 3), 'ensaio salvo no arquivo');
