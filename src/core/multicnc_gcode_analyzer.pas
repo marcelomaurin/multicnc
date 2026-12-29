@@ -301,9 +301,7 @@ begin
   if AFramingFeed <= 0 then AFramingFeed := 3000;
 
   Result.Add('; --- Inicio do Contorno (Framing) ---');
-  Result.Add('G21');
   Result.Add('G90');
-  Result.Add('G94');
   Result.Add('M5');
   Result.Add(Format('G0 X%.3f Y%.3f F%.0f', [Bounds.MinX, Bounds.MinY, AFramingFeed], InvariantFS));
   if AUseLaser and (ALaserPowerS > 0) then
