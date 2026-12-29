@@ -8,6 +8,7 @@ unit multiphysics_sparse;
 
   Solvers:
   - SolvePCG: gradiente conjugado com precondicionador Jacobi;
+  - TSparseCholesky: direto multifrontal, o mais usado (ver a classe);
   - TSkylineCholesky: Cholesky em perfil (envelope) apos reordenacao RCM dos
     nos; fatora uma vez e resolve muitas vezes (modal). Usado quando o
     envelope cabe na memoria (EnvelopeSize). }
@@ -58,16 +59,20 @@ type
     Method: string;
   end;
 
-  { Cholesky esparso (algoritmo "up-looking" com arvore de eliminacao, como
-    o cs_chol do CSparse) com ordenacao por disseccao aninhada geometrica dos
-    nos (bissecao pela mediana do eixo mais longo; separadores por ultimo).
-    Muito menos preenchimento que o perfil em pecas 3D compactas. }
+  { Cholesky esparso com ordenacao por disseccao aninhada geometrica dos nos
+    (bissecao pela mediana do eixo mais longo; separadores por ultimo): muito
+    menos preenchimento que o perfil em pecas 3D compactas.
+    A parte numerica e multifrontal: colunas com o mesmo padrao formam um
+    supernode, e a conta e feita em blocos densos que cabem no cache. }
   TSparseCholesky = class
   private
     FN: Integer;
     FPerm, FInv: TIntArray;          { FPerm[novo] = antigo }
-    FLp: array of Int64;
-    FLi: TIntArray;
+    { supernode S: colunas FSn[S] .. FSn[S+1]-1; as linhas (as proprias colunas
+      primeiro) em FRows a partir de FRowPtr[S]; valores por linha em FLx }
+    FSn: TIntArray;
+    FRows: TIntArray;
+    FRowPtr, FValPtr: array of Int64;
     FLx: TDoubleArray;
     FError: string;
     FNnzL: Int64;
@@ -76,6 +81,9 @@ type
     FFlops: Double;
     FCp, FCi, FParent, FCnt: TIntArray;
     FCx: TDoubleArray;
+    procedure BuildUpper(A: TCSRMatrix);
+    function PostOrder: Boolean;
+    procedure Supernodes;
   public
     MaxNonZeros: Int64;              { limite de memoria do fator (0 = sem limite) }
     { simbolico: ordem, arvore e contagem por coluna; Flops estima o custo }
@@ -144,6 +152,11 @@ var
   FEMCancelRequested: Boolean = False;
 
 implementation
+
+{$IFDEF CPUX86_64}
+uses
+  cpu;
+{$ENDIF}
 
 procedure CheckCancel;
 begin
@@ -552,7 +565,7 @@ function NestedDissectionOrder(A: TCSRMatrix; BlockSize: Integer; const Coords: 
 var
   NN, Outp: Integer;
   Side: array of ShortInt;     { 0 = livre, 1 = esquerda, 2 = direita }
-  Work: TIntArray;
+  Work, Rank: TIntArray;
   Res: TIntArray;
 
   function Comp(const V: TVector3; Ax: Integer): Double; inline;
@@ -564,7 +577,8 @@ var
     end;
   end;
 
-  procedure SelectK(var Arr: TIntArray; L, R, K, Ax: Integer);
+  { ordena Arr[L..R] pela coordenada }
+  procedure SortBy(var Arr: TIntArray; L, R, Ax: Integer);
   var
     I, J, T: Integer;
     Pv: Double;
@@ -582,8 +596,56 @@ var
           Inc(I); Dec(J);
         end;
       until I > J;
-      if J < K then L := I;
-      if K < I then R := J;
+      if J - L < R - I then begin SortBy(Arr, L, J, Ax); L := I; end
+      else begin SortBy(Arr, I, R, Ax); R := J; end;
+    end;
+  end;
+
+  { melhor corte do pedaco perpendicular a Ax. Cortando depois da posicao C da
+    ordem, o separador sao os nos ate C com vizinho depois de C; uma passada da
+    o tamanho dele em todos os cortes. Coordenadas iguais ficam do mesmo lado:
+    na malha em grade o corte cai num plano de nos, o menor separador que ha }
+  procedure BestCut(var Ord_: TIntArray; Ax: Integer; Tol: Double; var Score: Double; var CutAx, CutPos: Integer);
+  var
+    N, I, J, P, Nb, G, GN, S, L, R: Integer;
+    Grp, Delta: TIntArray;
+    Sc: Double;
+  begin
+    N := Length(Ord_);
+    SetLength(Grp, N); SetLength(Delta, N + 1);
+    G := 0;
+    for I := 0 to N - 1 do
+    begin
+      if (I > 0) and (Comp(Coords[Ord_[I]], Ax) > Comp(Coords[Ord_[I - 1]], Ax) + Tol) then Inc(G);
+      Grp[I] := G; Rank[Ord_[I]] := G; Delta[I] := 0;
+    end;
+    Delta[N] := 0;
+    for I := 0 to N - 1 do
+    begin
+      GN := Grp[I];
+      P := A.RowPtr[Ord_[I] * BlockSize];
+      while P < A.RowPtr[Ord_[I] * BlockSize + 1] do
+      begin
+        Nb := A.Col[P] div BlockSize;
+        if (Side[Nb] <> 0) and (Rank[Nb] > GN) then GN := Rank[Nb];
+        Inc(P, BlockSize);
+      end;
+      Inc(Delta[Grp[I]]); Dec(Delta[GN]);
+    end;
+    S := 0; I := 0;
+    while I < N do
+    begin
+      J := I;
+      while (J + 1 < N) and (Grp[J + 1] = Grp[I]) do Inc(J);
+      S := S + Delta[Grp[I]];
+      L := J + 1 - S; R := N - J - 1;
+      if (L > 0) and (R > 0) then
+      begin
+        Sc := S * (1 + 2 * Sqr((L - R) / N));
+        if Min(L, R) < 0.2 * N then Sc := Sc * 4;
+        if Sc < Score then begin Score := Sc; CutAx := Ax; CutPos := J; end;
+      end;
+      I := J + 1;
     end;
   end;
 
@@ -600,14 +662,15 @@ var
 
   procedure Dissect(Nodes: TIntArray);
   var
-    N, I, P, Ax, Mid, NL, NR, NS, Nb: Integer;
+    N, I, P, Ax, Cut, NL, NR, NS, Nb: Integer;
     Lo, Hi: TVector3;
+    Tol, Score: Double;
     Lft, Rgt, Sep: TIntArray;
     HasRight: Boolean;
   begin
     N := Length(Nodes);
     if N = 0 then Exit;
-    if N <= 48 then
+    if N <= 24 then
     begin
       Emit(Nodes);
       Exit;
@@ -618,12 +681,23 @@ var
       Lo := V3(Min(Lo.X, Coords[Nodes[I]].X), Min(Lo.Y, Coords[Nodes[I]].Y), Min(Lo.Z, Coords[Nodes[I]].Z));
       Hi := V3(Max(Hi.X, Coords[Nodes[I]].X), Max(Hi.Y, Coords[Nodes[I]].Y), Max(Hi.Z, Coords[Nodes[I]].Z));
     end;
-    if (Hi.X - Lo.X >= Hi.Y - Lo.Y) and (Hi.X - Lo.X >= Hi.Z - Lo.Z) then Ax := 0
-    else if Hi.Y - Lo.Y >= Hi.Z - Lo.Z then Ax := 1 else Ax := 2;
-    Mid := N div 2;
-    SelectK(Nodes, 0, N - 1, Mid, Ax);
-    for I := 0 to N - 1 do
-      if I < Mid then Side[Nodes[I]] := 1 else Side[Nodes[I]] := 2;
+    Tol := 1e-9 * VLength(VSub(Hi, Lo));
+    for I := 0 to N - 1 do Side[Nodes[I]] := 1;
+    Score := 1e300; Cut := -1; Ax := 0;
+    for I := 0 to 2 do
+      if Comp(Hi, I) - Comp(Lo, I) > Tol then
+      begin
+        SortBy(Nodes, 0, N - 1, I);
+        BestCut(Nodes, I, Tol, Score, Ax, Cut);
+      end;
+    if Cut < 0 then
+    begin
+      for I := 0 to N - 1 do Side[Nodes[I]] := 0;
+      Emit(Nodes);    { particao degenerada: ordena como esta }
+      Exit;
+    end;
+    SortBy(Nodes, 0, N - 1, Ax);
+    for I := Cut + 1 to N - 1 do Side[Nodes[I]] := 2;
     { separador: nos da esquerda com vizinho na direita }
     SetLength(Lft, N); SetLength(Rgt, N); SetLength(Sep, N);
     NL := 0; NR := 0; NS := 0;
@@ -648,11 +722,7 @@ var
       end;
     for I := 0 to N - 1 do Side[Nodes[I]] := 0;
     SetLength(Lft, NL); SetLength(Rgt, NR); SetLength(Sep, NS);
-    if (NL = 0) or (NR = 0) then
-    begin
-      Emit(Nodes);    { particao degenerada: ordena como esta }
-      Exit;
-    end;
+    Nodes := nil;
     Dissect(Lft);
     Dissect(Rgt);
     Emit(Sep);
@@ -664,7 +734,7 @@ begin
   NN := A.N div BlockSize;
   Res := nil;
   SetLength(Res, NN);
-  SetLength(Side, NN);
+  SetLength(Side, NN); SetLength(Rank, NN);
   SetLength(Work, NN);
   for I := 0 to NN - 1 do Work[I] := I;
   Outp := 0;
@@ -674,27 +744,13 @@ end;
 
 { ---------------- Cholesky esparso ---------------- }
 
-function TSparseCholesky.Analyze(A: TCSRMatrix; BlockSize: Integer; const Coords: array of TVector3): Boolean;
+procedure TSparseCholesky.BuildUpper(A: TCSRMatrix);
 var
-  NodeOrd: TIntArray;
-  N, NN, I, D, K, P, R, C, J: Integer;
-  Ancestor, Flag, Nxt: TIntArray;
+  N, R, P, J, I, C: Integer;
+  Nxt: TIntArray;
 begin
-  FError := '';
-  FBlock := BlockSize;
-  N := A.N;
-  FN := N;
-  NN := N div BlockSize;
-  if Length(Coords) >= NN then NodeOrd := NestedDissectionOrder(A, BlockSize, Coords)
-  else NodeOrd := RCMOrder(A, BlockSize);
-  SetLength(FPerm, N); SetLength(FInv, N);
-  for I := 0 to NN - 1 do
-    for D := 0 to BlockSize - 1 do
-    begin
-      FPerm[I * BlockSize + D] := NodeOrd[I] * BlockSize + D;
-      FInv[NodeOrd[I] * BlockSize + D] := I * BlockSize + D;
-    end;
   { parte superior de C = P A P^T, por colunas }
+  N := FN;
   FCp := nil;
   SetLength(FCp, N + 1);
   for R := 0 to N - 1 do
@@ -715,6 +771,78 @@ begin
         Inc(Nxt[C]);
       end;
     end;
+end;
+
+{ renumera a arvore em pos-ordem; False se ja estava }
+function TSparseCholesky.PostOrder: Boolean;
+var
+  Head, Next, Stack, Post, Inv, NP: TIntArray;
+  N, I, J, K, Top: Integer;
+begin
+  Result := False;
+  N := FN;
+  SetLength(Head, N); SetLength(Next, N); SetLength(Stack, N + 1); SetLength(Post, N);
+  for I := 0 to N - 1 do Head[I] := -1;
+  for I := N - 1 downto 0 do
+    if FParent[I] >= 0 then begin Next[I] := Head[FParent[I]]; Head[FParent[I]] := I; end;
+  K := 0;
+  for I := 0 to N - 1 do
+  begin
+    if FParent[I] >= 0 then Continue;
+    Top := 0; Stack[0] := I;
+    while Top >= 0 do
+    begin
+      J := Head[Stack[Top]];
+      if J >= 0 then
+      begin
+        Head[Stack[Top]] := Next[J];
+        Inc(Top); Stack[Top] := J;
+      end
+      else
+      begin
+        Post[K] := Stack[Top];
+        if Post[K] <> K then Result := True;
+        Inc(K); Dec(Top);
+      end;
+    end;
+  end;
+  if not Result then Exit;
+  SetLength(Inv, N); SetLength(NP, N);
+  for I := 0 to N - 1 do Inv[Post[I]] := I;
+  for I := 0 to N - 1 do
+  begin
+    Stack[I] := FPerm[Post[I]];
+    if FParent[Post[I]] >= 0 then NP[I] := Inv[FParent[Post[I]]] else NP[I] := -1;
+  end;
+  for I := 0 to N - 1 do
+  begin
+    FPerm[I] := Stack[I];
+    FInv[FPerm[I]] := I;
+  end;
+  FParent := NP;
+end;
+
+function TSparseCholesky.Analyze(A: TCSRMatrix; BlockSize: Integer; const Coords: array of TVector3): Boolean;
+var
+  NodeOrd: TIntArray;
+  N, NN, I, D, K, P, J: Integer;
+  Ancestor, Flag: TIntArray;
+begin
+  FError := '';
+  FBlock := BlockSize;
+  N := A.N;
+  FN := N;
+  NN := N div BlockSize;
+  if Length(Coords) >= NN then NodeOrd := NestedDissectionOrder(A, BlockSize, Coords)
+  else NodeOrd := RCMOrder(A, BlockSize);
+  SetLength(FPerm, N); SetLength(FInv, N);
+  for I := 0 to NN - 1 do
+    for D := 0 to BlockSize - 1 do
+    begin
+      FPerm[I * BlockSize + D] := NodeOrd[I] * BlockSize + D;
+      FInv[NodeOrd[I] * BlockSize + D] := I * BlockSize + D;
+    end;
+  BuildUpper(A);
   { arvore de eliminacao (com compressao de caminho) }
   SetLength(FParent, N); SetLength(Ancestor, N);
   for K := 0 to N - 1 do
@@ -732,6 +860,9 @@ begin
       end;
     end;
   end;
+  { ordem em que cada filho vem logo antes do pai: mesmo preenchimento, e as
+    colunas parecidas ficam vizinhas }
+  if PostOrder then BuildUpper(A);
   { cada linha k de L alcanca, pela arvore, as colunas do seu padrao }
   SetLength(Flag, N);
   FCnt := nil;
@@ -752,88 +883,544 @@ begin
       end;
     end;
   end;
-  SetLength(FLp, N + 1);
-  FLp[0] := 0;
+  FNnzL := 0;
   FFlops := 0;
   for K := 0 to N - 1 do
   begin
-    FLp[K + 1] := FLp[K] + FCnt[K];
+    FNnzL := FNnzL + FCnt[K];
     FFlops := FFlops + Sqr(Double(FCnt[K]));
   end;
-  FNnzL := FLp[N];
   FTooBig := (MaxNonZeros > 0) and (FNnzL > MaxNonZeros);
   if FTooBig then FError := Format('Fator com %d valores passa do limite de memória', [FNnzL]);
   Result := not FTooBig;
 end;
 
+{ junta colunas vizinhas de mesmo padrao, e tambem as quase iguais: alguns
+  zeros a mais no fator custam menos que muitos blocos pequenos }
+procedure TSparseCholesky.Supernodes;
+var
+  First, Rows: TIntArray;       { pilha: primeira coluna e numero de linhas }
+  Zeros: array of Double;
+  Last, J, N, M, NT: Integer;
+  Z, E: Double;
+begin
+  SetLength(First, FN + 1); SetLength(Rows, FN + 1); SetLength(Zeros, FN + 1);
+  N := 0;
+  J := 0;
+  while J < FN do
+  begin
+    Last := J;
+    while (Last + 1 < FN) and (FParent[Last] = Last + 1) and (FCnt[Last + 1] = FCnt[Last] - 1) do Inc(Last);
+    First[N] := J; Rows[N] := FCnt[J]; Zeros[N] := 0;
+    { o ultimo filho esta logo antes na pilha }
+    while (N > 0) and (FParent[First[N] - 1] >= First[N]) and (FParent[First[N] - 1] <= Last) do
+    begin
+      NT := First[N] - First[N - 1];
+      M := NT + Rows[N];
+      Z := Zeros[N - 1] + Zeros[N] + Double(NT) * (M - Rows[N - 1]);
+      E := Double(Last - First[N - 1] + 1) * M;
+      if not ((Z < 0.12 * E) or ((NT <= 12) and (Z < 0.3 * E))) then Break;
+      Dec(N);
+      Rows[N] := M; Zeros[N] := Z;
+    end;
+    Inc(N);
+    J := Last + 1;
+  end;
+  SetLength(FSn, N + 1);
+  for J := 0 to N - 1 do FSn[J] := First[J];
+  FSn[N] := FN;
+end;
+
+{ R[3 I + J] = linha I de A x linha J de B, tres linhas de cada, afastadas de
+  Stride bytes. Bytes multiplo de 32 e enderecos alinhados em 32 }
+type
+  TDot33 = procedure(A, B: PDouble; Stride, Bytes: SizeInt; R: PDouble);
+
+procedure Dot33Pas(A, B: PDouble; Stride, Bytes: SizeInt; R: PDouble);
+var
+  I, J, K: SizeInt;
+  S: Double;
+begin
+  Stride := Stride div SizeOf(Double);
+  for I := 0 to 2 do
+    for J := 0 to 2 do
+    begin
+      S := 0;
+      for K := 0 to Bytes div SizeOf(Double) - 1 do S := S + A[I * Stride + K] * B[J * Stride + K];
+      R[3 * I + J] := S;
+    end;
+end;
+
+{$IFDEF CPUX86_64}
+{$ASMMODE ATT}
+procedure Dot33SSE(A, B: PDouble; Stride, Bytes: SizeInt; R: PDouble);
+var
+  Keep: array[0..19] of Double;
+begin
+  asm
+    movq A, %rax
+    movq B, %rdx
+    movq Stride, %rcx
+    movq Bytes, %r9
+    movq R, %r10
+    leaq Keep, %r8
+    movups %xmm6, 0(%r8)
+    movups %xmm7, 16(%r8)
+    movups %xmm8, 32(%r8)
+    movups %xmm9, 48(%r8)
+    movups %xmm10, 64(%r8)
+    movups %xmm11, 80(%r8)
+    movups %xmm12, 96(%r8)
+    movups %xmm13, 112(%r8)
+    movups %xmm14, 128(%r8)
+    movups %xmm15, 144(%r8)
+    leaq (%rax,%rcx), %rsi
+    leaq (%rax,%rcx,2), %rdi
+    leaq (%rdx,%rcx), %r8
+    leaq (%rdx,%rcx,2), %rcx
+    xorpd %xmm0, %xmm0
+    xorpd %xmm1, %xmm1
+    xorpd %xmm2, %xmm2
+    xorpd %xmm3, %xmm3
+    xorpd %xmm4, %xmm4
+    xorpd %xmm5, %xmm5
+    xorpd %xmm6, %xmm6
+    xorpd %xmm7, %xmm7
+    xorpd %xmm8, %xmm8
+    xorq %r11, %r11
+    .LLoop:
+    movapd (%rdx,%r11), %xmm15
+    movapd (%rax,%r11), %xmm9
+    mulpd %xmm15, %xmm9
+    addpd %xmm9, %xmm0
+    movapd (%rsi,%r11), %xmm10
+    mulpd %xmm15, %xmm10
+    addpd %xmm10, %xmm3
+    movapd (%rdi,%r11), %xmm11
+    mulpd %xmm15, %xmm11
+    addpd %xmm11, %xmm6
+    movapd (%r8,%r11), %xmm15
+    movapd (%rax,%r11), %xmm9
+    mulpd %xmm15, %xmm9
+    addpd %xmm9, %xmm1
+    movapd (%rsi,%r11), %xmm10
+    mulpd %xmm15, %xmm10
+    addpd %xmm10, %xmm4
+    movapd (%rdi,%r11), %xmm11
+    mulpd %xmm15, %xmm11
+    addpd %xmm11, %xmm7
+    movapd (%rcx,%r11), %xmm15
+    movapd (%rax,%r11), %xmm9
+    mulpd %xmm15, %xmm9
+    addpd %xmm9, %xmm2
+    movapd (%rsi,%r11), %xmm10
+    mulpd %xmm15, %xmm10
+    addpd %xmm10, %xmm5
+    movapd (%rdi,%r11), %xmm11
+    mulpd %xmm15, %xmm11
+    addpd %xmm11, %xmm8
+    addq $16, %r11
+    cmpq %r9, %r11
+    jb .LLoop
+    movapd %xmm0, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm0
+    movsd %xmm0, 0(%r10)
+    movapd %xmm1, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm1
+    movsd %xmm1, 8(%r10)
+    movapd %xmm2, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm2
+    movsd %xmm2, 16(%r10)
+    movapd %xmm3, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm3
+    movsd %xmm3, 24(%r10)
+    movapd %xmm4, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm4
+    movsd %xmm4, 32(%r10)
+    movapd %xmm5, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm5
+    movsd %xmm5, 40(%r10)
+    movapd %xmm6, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm6
+    movsd %xmm6, 48(%r10)
+    movapd %xmm7, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm7
+    movsd %xmm7, 56(%r10)
+    movapd %xmm8, %xmm9
+    unpckhpd %xmm9, %xmm9
+    addsd %xmm9, %xmm8
+    movsd %xmm8, 64(%r10)
+    leaq Keep, %r8
+    movups 0(%r8), %xmm6
+    movups 16(%r8), %xmm7
+    movups 32(%r8), %xmm8
+    movups 48(%r8), %xmm9
+    movups 64(%r8), %xmm10
+    movups 80(%r8), %xmm11
+    movups 96(%r8), %xmm12
+    movups 112(%r8), %xmm13
+    movups 128(%r8), %xmm14
+    movups 144(%r8), %xmm15
+  end ['rax', 'rcx', 'rdx', 'rsi', 'rdi', 'r8', 'r9', 'r10', 'r11', 'xmm0', 'xmm1', 'xmm2', 'xmm3', 'xmm4', 'xmm5'];
+end;
+
+procedure Dot33AVX(A, B: PDouble; Stride, Bytes: SizeInt; R: PDouble);
+var
+  Keep: array[0..19] of Double;
+begin
+  asm
+    movq A, %rax
+    movq B, %rdx
+    movq Stride, %rcx
+    movq Bytes, %r9
+    movq R, %r10
+    leaq Keep, %r8
+    movups %xmm6, 0(%r8)
+    movups %xmm7, 16(%r8)
+    movups %xmm8, 32(%r8)
+    movups %xmm9, 48(%r8)
+    movups %xmm10, 64(%r8)
+    movups %xmm11, 80(%r8)
+    movups %xmm12, 96(%r8)
+    movups %xmm13, 112(%r8)
+    movups %xmm14, 128(%r8)
+    movups %xmm15, 144(%r8)
+    leaq (%rax,%rcx), %rsi
+    leaq (%rax,%rcx,2), %rdi
+    leaq (%rdx,%rcx), %r8
+    leaq (%rdx,%rcx,2), %rcx
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vxorpd %ymm3, %ymm3, %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vxorpd %ymm7, %ymm7, %ymm7
+    vxorpd %ymm8, %ymm8, %ymm8
+    xorq %r11, %r11
+    .LLoop:
+    vmovapd (%rdx,%r11), %ymm15
+    vmulpd (%rax,%r11), %ymm15, %ymm9
+    vaddpd %ymm9, %ymm0, %ymm0
+    vmulpd (%rsi,%r11), %ymm15, %ymm10
+    vaddpd %ymm10, %ymm3, %ymm3
+    vmulpd (%rdi,%r11), %ymm15, %ymm11
+    vaddpd %ymm11, %ymm6, %ymm6
+    vmovapd (%r8,%r11), %ymm15
+    vmulpd (%rax,%r11), %ymm15, %ymm9
+    vaddpd %ymm9, %ymm1, %ymm1
+    vmulpd (%rsi,%r11), %ymm15, %ymm10
+    vaddpd %ymm10, %ymm4, %ymm4
+    vmulpd (%rdi,%r11), %ymm15, %ymm11
+    vaddpd %ymm11, %ymm7, %ymm7
+    vmovapd (%rcx,%r11), %ymm15
+    vmulpd (%rax,%r11), %ymm15, %ymm9
+    vaddpd %ymm9, %ymm2, %ymm2
+    vmulpd (%rsi,%r11), %ymm15, %ymm10
+    vaddpd %ymm10, %ymm5, %ymm5
+    vmulpd (%rdi,%r11), %ymm15, %ymm11
+    vaddpd %ymm11, %ymm8, %ymm8
+    addq $32, %r11
+    cmpq %r9, %r11
+    jb .LLoop
+    vextractf128 $1, %ymm0, %xmm9
+    vaddpd %xmm9, %xmm0, %xmm0
+    vhaddpd %xmm0, %xmm0, %xmm0
+    vmovsd %xmm0, 0(%r10)
+    vextractf128 $1, %ymm1, %xmm9
+    vaddpd %xmm9, %xmm1, %xmm1
+    vhaddpd %xmm1, %xmm1, %xmm1
+    vmovsd %xmm1, 8(%r10)
+    vextractf128 $1, %ymm2, %xmm9
+    vaddpd %xmm9, %xmm2, %xmm2
+    vhaddpd %xmm2, %xmm2, %xmm2
+    vmovsd %xmm2, 16(%r10)
+    vextractf128 $1, %ymm3, %xmm9
+    vaddpd %xmm9, %xmm3, %xmm3
+    vhaddpd %xmm3, %xmm3, %xmm3
+    vmovsd %xmm3, 24(%r10)
+    vextractf128 $1, %ymm4, %xmm9
+    vaddpd %xmm9, %xmm4, %xmm4
+    vhaddpd %xmm4, %xmm4, %xmm4
+    vmovsd %xmm4, 32(%r10)
+    vextractf128 $1, %ymm5, %xmm9
+    vaddpd %xmm9, %xmm5, %xmm5
+    vhaddpd %xmm5, %xmm5, %xmm5
+    vmovsd %xmm5, 40(%r10)
+    vextractf128 $1, %ymm6, %xmm9
+    vaddpd %xmm9, %xmm6, %xmm6
+    vhaddpd %xmm6, %xmm6, %xmm6
+    vmovsd %xmm6, 48(%r10)
+    vextractf128 $1, %ymm7, %xmm9
+    vaddpd %xmm9, %xmm7, %xmm7
+    vhaddpd %xmm7, %xmm7, %xmm7
+    vmovsd %xmm7, 56(%r10)
+    vextractf128 $1, %ymm8, %xmm9
+    vaddpd %xmm9, %xmm8, %xmm8
+    vhaddpd %xmm8, %xmm8, %xmm8
+    vmovsd %xmm8, 64(%r10)
+    vzeroupper
+    leaq Keep, %r8
+    movups 0(%r8), %xmm6
+    movups 16(%r8), %xmm7
+    movups 32(%r8), %xmm8
+    movups 48(%r8), %xmm9
+    movups 64(%r8), %xmm10
+    movups 80(%r8), %xmm11
+    movups 96(%r8), %xmm12
+    movups 112(%r8), %xmm13
+    movups 128(%r8), %xmm14
+    movups 144(%r8), %xmm15
+  end ['rax', 'rcx', 'rdx', 'rsi', 'rdi', 'r8', 'r9', 'r10', 'r11', 'xmm0', 'xmm1', 'xmm2', 'xmm3', 'xmm4', 'xmm5'];
+end;
+{$ENDIF}
+
+var
+  Dot33: TDot33 = @Dot33Pas;
+
+{ Cholesky das NS primeiras colunas da frente F (M x M, por linhas, so a parte
+  de baixo) e desconto delas no resto. Diag0: diagonal original, para medir o
+  pivo. Devolve -1 ou a coluna do pivo ruim }
+function FactorFront(F: PDouble; M, NS: Integer; Diag0: PDouble; var Pack: TDoubleArray): Integer;
+const
+  NBig = 96;       { painel e, dentro dele, sub-painel }
+  NSmall = 16;
+  JB = 48;
+
+  { desconta as colunas P..Q-1 das colunas Q..CEnd-1, linhas Q..M-1; o painel
+    e copiado antes para um bloco continuo }
+  procedure Update(P, Q, CEnd: Integer);
+  var
+    W, I, J, J0, J1, Rows, Cols, A, B: Integer;
+    St: SizeInt;
+    Pk, RI: PDouble;
+    R: array[0..8] of Double;
+  begin
+    Rows := M - Q; Cols := CEnd - Q;
+    if (Rows <= 0) or (Cols <= 0) then Exit;
+    W := (Q - P + 3) and not 3;
+    if Length(Pack) < SizeInt(Rows + 2) * W + 4 then SetLength(Pack, SizeInt(Rows + 2) * W + 4);
+    Pk := PDouble((PtrUInt(@Pack[0]) + 31) and not PtrUInt(31));
+    FillChar(Pk^, SizeInt(Rows + 2) * W * SizeOf(Double), 0);
+    for I := 0 to Rows - 1 do Move(F[SizeInt(Q + I) * M + P], Pk[SizeInt(I) * W], (Q - P) * SizeOf(Double));
+    St := W * SizeOf(Double);
+    J0 := 0;
+    while J0 < Cols do
+    begin
+      J1 := Min(J0 + JB, Cols);
+      I := J0;
+      while I < Rows do
+      begin
+        RI := F + SizeInt(Q + I) * M + Q;
+        J := J0;
+        while (J < J1) and (J <= I) do
+        begin
+          Dot33(Pk + SizeInt(I) * W, Pk + SizeInt(J) * W, St, St, @R[0]);
+          if (I + 3 <= Rows) and (J + 3 <= Cols) then
+          begin
+            RI[J] := RI[J] - R[0]; RI[J + 1] := RI[J + 1] - R[1]; RI[J + 2] := RI[J + 2] - R[2];
+            RI[J + M] := RI[J + M] - R[3]; RI[J + M + 1] := RI[J + M + 1] - R[4]; RI[J + M + 2] := RI[J + M + 2] - R[5];
+            RI[J + 2 * M] := RI[J + 2 * M] - R[6]; RI[J + 2 * M + 1] := RI[J + 2 * M + 1] - R[7]; RI[J + 2 * M + 2] := RI[J + 2 * M + 2] - R[8];
+          end
+          else
+            for A := 0 to Min(3, Rows - I) - 1 do
+              for B := 0 to Min(3, Cols - J) - 1 do RI[A * M + J + B] := RI[A * M + J + B] - R[3 * A + B];
+          Inc(J, 3);
+        end;
+        Inc(I, 3);
+      end;
+      J0 := J1;
+    end;
+  end;
+
+var
+  P, Q, P0, Q0, I, J, K: Integer;
+  S: Double;
+  RI, RJ: PDouble;
+begin
+  P0 := 0;
+  while P0 < NS do
+  begin
+    CheckCancel;
+    Q0 := Min(P0 + NBig, NS);
+    P := P0;
+    while P < Q0 do
+    begin
+      Q := Min(P + NSmall, Q0);
+      for I := P to M - 1 do
+      begin
+        RI := F + SizeInt(I) * M;
+        for J := P to Min(I, Q) - 1 do
+        begin
+          RJ := F + SizeInt(J) * M;
+          S := RI[J];
+          for K := P to J - 1 do S := S - RI[K] * RJ[K];
+          RI[J] := S * RJ[J];          { a diagonal guarda 1/L ate o fim do sub-painel }
+        end;
+        if I < Q then
+        begin
+          S := RI[I];
+          for K := P to I - 1 do S := S - RI[K] * RI[K];
+          if (S <= 1e-12 * Abs(Diag0[I])) or (S <= 1e-300) then Exit(I);
+          RI[I] := 1 / Sqrt(S);
+        end;
+      end;
+      for I := P to Q - 1 do F[SizeInt(I) * M + I] := 1 / F[SizeInt(I) * M + I];
+      Update(P, Q, Q0);
+      P := Q;
+    end;
+    Update(P0, Q0, M);
+    P0 := Q0;
+  end;
+  Result := -1;
+end;
+
 function TSparseCholesky.Numeric: Boolean;
 var
-  N, I, K, P, Top, Len, J: Integer;
-  Flag, Stack, Cnt, Pattern: TIntArray;
-  X: TDoubleArray;
-  Q: Int64;
-  Dk, Lki, D0: Double;
-begin
-  N := FN;
-  SetLength(FLi, FNnzL); SetLength(FLx, FNnzL);
-  SetLength(X, N); SetLength(Flag, N); SetLength(Stack, N); SetLength(Cnt, N); SetLength(Pattern, N);
-  for K := 0 to N - 1 do begin Cnt[K] := 0; Flag[K] := -1; end;
-  for K := 0 to N - 1 do
+  NSup, S, C, C0, NS, M, I, J, K, T, Bad, Cnt, MU: Integer;
+  Tp, Ti, SupOf, Flag, Loc, Head, Next, Tmp: TIntArray;
+  Tx, D0, Front, Pack: TDoubleArray;
+  Upd: array of TDoubleArray;       { complemento de cada filho, ate o pai usar }
+  P: Integer;
+  RP: Int64;
+  Src, Dst: PDouble;
+  NRows: Int64;
+
+  procedure SortI(L, R: Integer);
+  var
+    A, B, V, X: Integer;
   begin
-    if K and 255 = 0 then CheckCancel;
-    Top := N;
-    Flag[K] := K;
+    while L < R do
+    begin
+      V := Tmp[(L + R) shr 1]; A := L; B := R;
+      repeat
+        while Tmp[A] < V do Inc(A);
+        while V < Tmp[B] do Dec(B);
+        if A <= B then begin X := Tmp[A]; Tmp[A] := Tmp[B]; Tmp[B] := X; Inc(A); Dec(B); end;
+      until A > B;
+      if B - L < R - A then begin SortI(L, B); L := A; end
+      else begin SortI(A, R); R := B; end;
+    end;
+  end;
+
+begin
+  Supernodes;
+  NSup := High(FSn);
+  { parte de baixo por colunas (transposta da de cima) }
+  Tp := nil;
+  SetLength(Tp, FN + 1);
+  for P := 0 to FCp[FN] - 1 do Inc(Tp[FCi[P] + 1]);
+  for J := 0 to FN - 1 do Tp[J + 1] := Tp[J + 1] + Tp[J];
+  SetLength(Ti, FCp[FN]); SetLength(Tx, FCp[FN]); SetLength(D0, FN);
+  SetLength(Tmp, FN);
+  for J := 0 to FN - 1 do begin Tmp[J] := Tp[J]; D0[J] := 0; end;
+  for K := 0 to FN - 1 do
     for P := FCp[K] to FCp[K + 1] - 1 do
     begin
       I := FCi[P];
-      X[I] := X[I] + FCx[P];
-      if I = K then Continue;
-      Len := 0;
-      while Flag[I] <> K do
-      begin
-        Stack[Len] := I;
-        Inc(Len);
-        Flag[I] := K;
-        I := FParent[I];
-      end;
-      while Len > 0 do
-      begin
-        Dec(Top); Dec(Len);
-        Pattern[Top] := Stack[Len];
-      end;
+      Ti[Tmp[I]] := K; Tx[Tmp[I]] := FCx[P];
+      Inc(Tmp[I]);
+      if I = K then D0[K] := D0[K] + FCx[P];
     end;
-    D0 := X[K];
-    Dk := X[K];
-    X[K] := 0;
-    for J := Top to N - 1 do
+  FCx := nil; FCi := nil;
+  SetLength(SupOf, FN); SetLength(Flag, FN); SetLength(Loc, FN);
+  for S := 0 to NSup - 1 do for J := FSn[S] to FSn[S + 1] - 1 do SupOf[J] := S;
+  for J := 0 to FN - 1 do Flag[J] := -1;
+  { linhas de cada supernode: as da matriz e as que sobram dos filhos }
+  SetLength(FRowPtr, NSup + 1); SetLength(FValPtr, NSup + 1);
+  SetLength(Head, NSup); SetLength(Next, NSup);
+  for S := 0 to NSup - 1 do begin Head[S] := -1; Next[S] := -1; end;
+  FRowPtr[0] := 0; FValPtr[0] := 0; NRows := 0;
+  FRows := nil;
+  for S := 0 to NSup - 1 do
+  begin
+    C0 := FSn[S]; NS := FSn[S + 1] - C0;
+    Cnt := 0;
+    for J := C0 to C0 + NS - 1 do begin Flag[J] := S; Tmp[Cnt] := J; Inc(Cnt); end;
+    for J := C0 to C0 + NS - 1 do
+      for P := Tp[J] to Tp[J + 1] - 1 do
+        if Flag[Ti[P]] <> S then begin Flag[Ti[P]] := S; Tmp[Cnt] := Ti[P]; Inc(Cnt); end;
+    C := Head[S];
+    while C >= 0 do
     begin
-      I := Pattern[J];
-      Lki := X[I] / FLx[FLp[I]];
-      X[I] := 0;
-      Q := FLp[I] + 1;
-      while Q < FLp[I] + Cnt[I] do
-      begin
-        X[FLi[Q]] := X[FLi[Q]] - FLx[Q] * Lki;
-        Inc(Q);
-      end;
-      Dk := Dk - Lki * Lki;
-      Q := FLp[I] + Cnt[I];
-      FLi[Q] := K;
-      FLx[Q] := Lki;
-      Inc(Cnt[I]);
+      for RP := FRowPtr[C] + FSn[C + 1] - FSn[C] to FRowPtr[C + 1] - 1 do
+        if Flag[FRows[RP]] <> S then begin Flag[FRows[RP]] := S; Tmp[Cnt] := FRows[RP]; Inc(Cnt); end;
+      C := Next[C];
     end;
-    if (Dk <= 1e-12 * Abs(D0)) or (Dk <= 1e-300) then
+    if Cnt > NS then SortI(NS, Cnt - 1);
+    if NRows + Cnt > Length(FRows) then SetLength(FRows, Max(NRows + Cnt, 1024 + 3 * NRows div 2));
+    for I := 0 to Cnt - 1 do FRows[NRows + I] := Tmp[I];
+    NRows := NRows + Cnt;
+    FRowPtr[S + 1] := NRows;
+    FValPtr[S + 1] := FValPtr[S] + Int64(Cnt) * NS;
+    if Cnt > NS then
     begin
+      T := SupOf[Tmp[NS]];
+      Next[S] := Head[T]; Head[T] := S;
+    end;
+  end;
+  SetLength(FRows, NRows);
+  FNnzL := FValPtr[NSup];
+  SetLength(FLx, FNnzL);
+  { frentes }
+  SetLength(Upd, NSup);
+  Front := nil; Pack := nil;
+  for S := 0 to NSup - 1 do
+  begin
+    if S and 31 = 0 then CheckCancel;
+    C0 := FSn[S]; NS := FSn[S + 1] - C0; M := FRowPtr[S + 1] - FRowPtr[S];
+    if Length(Front) < SizeInt(M) * M + 2 then begin Front := nil; SetLength(Front, SizeInt(M) * M + 2); end;
+    FillChar(Front[0], SizeInt(M) * M * SizeOf(Double), 0);
+    for I := 0 to M - 1 do Loc[FRows[FRowPtr[S] + I]] := I;
+    for J := 0 to NS - 1 do
+      for P := Tp[C0 + J] to Tp[C0 + J + 1] - 1 do
+        Front[SizeInt(Loc[Ti[P]]) * M + J] := Front[SizeInt(Loc[Ti[P]]) * M + J] + Tx[P];
+    C := Head[S];
+    while C >= 0 do
+    begin
+      RP := FRowPtr[C] + FSn[C + 1] - FSn[C];
+      MU := FRowPtr[C + 1] - RP;
+      for I := 0 to MU - 1 do Tmp[I] := Loc[FRows[RP + I]];
+      Src := @Upd[C][0];
+      for I := 0 to MU - 1 do
+      begin
+        Dst := @Front[SizeInt(Tmp[I]) * M];
+        for J := 0 to I do Dst[Tmp[J]] := Dst[Tmp[J]] + Src[J];
+        Inc(Src, I + 1);
+      end;
+      Upd[C] := nil;
+      C := Next[C];
+    end;
+    Bad := FactorFront(@Front[0], M, NS, @D0[C0], Pack);
+    if Bad >= 0 then
+    begin
+      K := C0 + Bad;
       FError := Format('Pivo não positivo no grau %d (nó %d): estrutura sem fixação suficiente (movimento livre) ou material inválido',
         [FPerm[K], FPerm[K] div FBlock]);
       Exit(False);
     end;
-    Q := FLp[K];
-    FLi[Q] := K;
-    FLx[Q] := Sqrt(Dk);
-    Cnt[K] := 1;
+    for I := 0 to M - 1 do
+      Move(Front[SizeInt(I) * M], FLx[FValPtr[S] + Int64(I) * NS], NS * SizeOf(Double));
+    if M > NS then
+    begin
+      SetLength(Upd[S], SizeInt(M - NS) * (M - NS + 1) div 2);
+      Dst := @Upd[S][0];
+      for I := NS to M - 1 do
+      begin
+        Move(Front[SizeInt(I) * M + NS], Dst^, (I - NS + 1) * SizeOf(Double));
+        Inc(Dst, I - NS + 1);
+      end;
+    end;
   end;
-  FCx := nil; FCi := nil;
   Result := True;
 end;
 
@@ -845,24 +1432,40 @@ end;
 procedure TSparseCholesky.Solve(const B: TDoubleArray; var X: TDoubleArray);
 var
   Y: TDoubleArray;
-  J: Integer;
-  Q: SizeInt;
-  S: Double;
+  S, I, J, C0, NS, M: Integer;
+  V: Double;
+  L, YC: PDouble;
+  R: PInteger;
 begin
   SetLength(Y, FN);
   for J := 0 to FN - 1 do Y[J] := B[FPerm[J]];
-  { L y = b (por colunas) }
-  for J := 0 to FN - 1 do
+  { L y = b }
+  for S := 0 to High(FSn) - 1 do
   begin
-    Y[J] := Y[J] / FLx[FLp[J]];
-    for Q := FLp[J] + 1 to FLp[J + 1] - 1 do Y[FLi[Q]] := Y[FLi[Q]] - FLx[Q] * Y[J];
+    C0 := FSn[S]; NS := FSn[S + 1] - C0; M := FRowPtr[S + 1] - FRowPtr[S];
+    YC := @Y[C0]; R := @FRows[FRowPtr[S]];
+    L := @FLx[FValPtr[S]];
+    for I := 0 to M - 1 do
+    begin
+      V := 0;
+      for J := 0 to Min(I, NS) - 1 do V := V + L[J] * YC[J];
+      if I < NS then YC[I] := (YC[I] - V) / L[I]
+      else Y[R[I]] := Y[R[I]] - V;
+      Inc(L, NS);
+    end;
   end;
   { L^T x = y }
-  for J := FN - 1 downto 0 do
+  for S := High(FSn) - 1 downto 0 do
   begin
-    S := Y[J];
-    for Q := FLp[J] + 1 to FLp[J + 1] - 1 do S := S - FLx[Q] * Y[FLi[Q]];
-    Y[J] := S / FLx[FLp[J]];
+    C0 := FSn[S]; NS := FSn[S + 1] - C0; M := FRowPtr[S + 1] - FRowPtr[S];
+    YC := @Y[C0]; R := @FRows[FRowPtr[S]];
+    for I := M - 1 downto 0 do
+    begin
+      L := @FLx[FValPtr[S] + Int64(I) * NS];
+      if I < NS then YC[I] := YC[I] / L[I];
+      V := Y[R[I]];
+      for J := 0 to Min(I, NS) - 1 do YC[J] := YC[J] - L[J] * V;
+    end;
   end;
   if Length(X) <> FN then SetLength(X, FN);
   for J := 0 to FN - 1 do X[FPerm[J]] := Y[J];
@@ -889,7 +1492,8 @@ begin
   FSp := TSparseCholesky.Create;
   FSp.MaxNonZeros := MaxNonZeros;
   FSp.Analyze(A, BlockSize, Coords);
-  FUseSparse := (FSp.Flops < SkyFlops) and not FSp.TooBig;
+  { a conta em blocos do esparso rende umas duas vezes a do perfil }
+  FUseSparse := (FSp.Flops < 2 * SkyFlops) and not FSp.TooBig;
   if FUseSparse then Flops := FSp.Flops else Flops := SkyFlops;
   { o PCG resolve blocos 3D compactos muito mais rapido que um fator caro }
   if (MaxFlops > 0) and (Flops > MaxFlops) then
@@ -1074,4 +1678,8 @@ begin
   for I := 0 to FN - 1 do X[FPerm[I]] := Y[I];
 end;
 
+{$IFDEF CPUX86_64}
+initialization
+  if AVXSupport then Dot33 := @Dot33AVX else Dot33 := @Dot33SSE;
+{$ENDIF}
 end.

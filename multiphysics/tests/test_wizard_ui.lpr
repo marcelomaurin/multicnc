@@ -564,6 +564,35 @@ begin
       Check(Pos('<figcaption>' + CB.Items[I], L.Text) > 0, 'grafico no documento: ' + CB.Items[I]);
     Check(Pos('<figcaption>Momento nos apoios', L.Text) = 0, 'sem momento em apoio simples');
 
+    Section('Peca do MultiCAD com furos: calculada com a forma do desenho');
+    Open(tkStatic, False);
+    W.Files.Add(ExpandFileName(ExtractFilePath(ParamStr(0)) + '../../models/multicad/placa_furos.mcad')); W.RefreshFiles;
+    Click('WizStart');
+    Check((F.Project.PartCount = 1) and (F.Project.Part(0).Shape <> nil), 'peca importada com a forma real');
+    Check(SameValue(TFloatSpinEdit(C('MeshSizeEdit')).Value, F.Project.Settings.MeshSize * 1000, 0.006) and
+      (F.Project.Settings.MeshSize > 0.001), 'tamanho sugerido aparece no campo');
+    Click('TestStep3');
+    CB := TComboBox(C('BCFace'));
+    Check((CB.Items.Count = F.Project.Part(0).Shape.FaceNames.Count + 1) and (Pos('/cad/', CB.Items[1]) > 0), 'a lista mostra as faces do desenho');
+    TComboBox(C('BendKind')).ItemIndex := 0; TComboBox(C('BendKind')).OnChange(nil);
+    TFloatSpinEdit(C('BendForce')).Value := 1000; Click('BendApply');
+    Check(F.Project.BCCount = 3, 'ensaio montado na peca com furos');
+    Shot('cad_montagem');
+    Click('TestStep4');
+    Check(F.Step = tsMesh, 'etapa da malha');
+    ClickText('Gerar malha'); Shot('cad_malha');
+    Guard := 0;
+    while (F.Step <> tsResults) and (Guard < 6) do begin Click('TestNext'); WaitSolve; Inc(Guard); end;
+    Txt := TLabel(C('ResultSummary')).Caption;
+    Check((F.Step = tsResults) and (Pos('Apoio 1: reação', Txt) > 0), 'calculado');
+    Check(Pos('bloco maciço', Txt) = 0, 'sem aviso de bloco macico');
+    Shot('cad_resultado');
+    FN := Dir + '/r.html'; F.SaveReport(FN); L.LoadFromFile(FN);
+    Check(Pos('Forma do desenho do MultiCAD', L.Text) > 0, 'o documento diz que usou a forma do desenho');
+    Check(Pos('bloco maciço', L.Text) = 0, 'e nao fala em bloco macico');
+    FN := Dir + '/furos.mphys'; F.SaveTo(FN); P.LoadFromFile(FN);
+    Check((P.Part(0).Shape <> nil) and (P.Part(0).Shape.FaceNames.Count = F.Project.Part(0).Shape.FaceNames.Count), 'o arquivo guarda a forma');
+
     Section('Janela do documento, com IA de mentira');
     Doc := TDocDriver.Create; F.OnDocDialog := @Doc.Opened; F.DocAsk := @Doc.Ask; Application.OnException := @Doc.Oops;
     FN := Dir + '/doc.html'; F.DocTarget := FN;

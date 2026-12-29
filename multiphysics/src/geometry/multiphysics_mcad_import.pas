@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils, Math, Graphics,
-  multiphysics_types, multiphysics_vector, multiphysics_geometry, multiphysics_mesh,
+  multiphysics_types, multiphysics_vector, multiphysics_geometry, multiphysics_mesh, multiphysics_solid, multiphysics_solidmesh,
   multiphysics_project, multiphysics_assembly_import,
   multicad_types, multicad_document, multicad_rebuild, multicad_mesh, multicad_rig;
 
@@ -33,6 +33,11 @@ type
 
 function ImportMCADFile(const FN: string; P: TPhysicsProject; AMesh: TFEMMesh;
   Log: TStrings; out Info: TMCADImportResult): Boolean;
+
+{ superficie do corpo, em metros; nil se nao for fechada }
+function SolidFromCad(M: TCadMesh): TSolidShape;
+{ tamanho inicial dos elementos (m) para um volume total em m3 }
+function SuggestedMeshSize(Volume: Double): Double;
 
 implementation
 
@@ -94,6 +99,78 @@ begin
   end;
 end;
 
+{ superficie do corpo, em metros; nil se nao for fechada }
+function SolidFromCad(M: TCadMesh): TSolidShape;
+var
+  I: Integer;
+  N: string;
+  Map: array of Integer;
+begin
+  Result := TSolidShape.Create;
+  SetLength(Result.Verts, M.VertCount);
+  for I := 0 to M.VertCount - 1 do
+    Result.Verts[I] := multiphysics_vector.V3(M.Verts[I].X * 0.001, M.Verts[I].Y * 0.001, M.Verts[I].Z * 0.001);
+  SetLength(Map, M.FaceCount + 1);
+  for I := 0 to High(Map) do Map[I] := -1;
+  SetLength(Result.Tris, M.TriCount);
+  for I := 0 to M.TriCount - 1 do
+  begin
+    Result.Tris[I].A := M.Tris[I].A; Result.Tris[I].B := M.Tris[I].B; Result.Tris[I].C := M.Tris[I].C;
+    Result.Tris[I].Face := EnsureRange(M.Tris[I].Face, 0, High(Map));
+    if Map[Result.Tris[I].Face] < 0 then
+    begin
+      { mesmo nome que a vista da peca importada mostra }
+      N := '';
+      if Result.Tris[I].Face < M.FaceCount then N := M.Faces[Result.Tris[I].Face].Name;
+      if N = '' then N := 'face' + IntToStr(Max(0, M.Tris[I].Face));
+      Map[Result.Tris[I].Face] := Result.FaceIndex('cad/' + N);
+    end;
+    Result.Tris[I].Face := Map[Result.Tris[I].Face];
+  end;
+  if not Result.IsClosed or (Result.Volume <= 0) then FreeAndNil(Result);
+end;
+
+{ uns 12 mil tetraedros no total, com dois algarismos }
+function SuggestedMeshSize(Volume: Double): Double;
+var
+  D: Double;
+begin
+  Result := Power(6 * Volume / 12000, 1 / 3);
+  D := Power(10, Floor(Log10(Result)) - 1);
+  Result := Max(0.0001, Round(Result / D) * D);
+end;
+
+{ furos e cantos pedem elementos menores em volta: aumenta o tamanho ate o
+  primeiro calculo caber em cerca de 16 mil elementos (segundos, nao minutos) }
+function FittedMeshSize(P: TPhysicsProject; H: Double): Double;
+var
+  I, N: Integer;
+  M: TFEMMesh;
+  Info: TSolidMeshInfo;
+  D: Double;
+begin
+  N := 0;
+  for I := 0 to P.PartCount - 1 do if P.Part(I).Shape <> nil then Inc(N);
+  Result := H;
+  for I := 0 to P.PartCount - 1 do
+  begin
+    if P.Part(I).Shape = nil then Continue;
+    M := TFEMMesh.Create;
+    try
+      M.AddPart(P.Part(I).ID);
+      if MeshSolid(M, 0, P.Part(I).ID, P.Part(I).Shape, IdentityTransform, Result, Info, 0.02, Max(3000, 16000 div N)) then
+        if Info.Coarsened then Result := Info.H;
+    finally
+      M.Free;
+    end;
+  end;
+  if Result > H then
+  begin
+    D := Power(10, Floor(Log10(Result)) - 1);
+    Result := Ceil(Result / D - 1e-9) * D;
+  end;
+end;
+
 function ImportMCADFile(const FN: string; P: TPhysicsProject; AMesh: TFEMMesh;
   Log: TStrings; out Info: TMCADImportResult): Boolean;
 var
@@ -108,6 +185,7 @@ var
   Seg: TCadRigSegment;
   Ax: TCadVec3;
   Lo, Hi, P3: TVector3;
+  VolSum: Double;
 begin
   Result := False;
   Info.Ok := False;
@@ -130,6 +208,7 @@ begin
     if Doc.Name <> '' then P.Name := Doc.Name
     else P.Name := ChangeFileExt(ExtractFileName(FN), '');
     AMesh.Clear;
+    VolSum := 0;
     SetLength(Info.Parts, RB.BodyCount);
     for I := 0 to RB.BodyCount - 1 do
     begin
@@ -181,9 +260,12 @@ begin
       if (M.VertCount > 0) and (Hi.X > Lo.X + 1e-6) and (Hi.Y > Lo.Y + 1e-6) and (Hi.Z > Lo.Z + 1e-6) then
       begin
         Part.AddPrimitive(BoxPrim('p0', Lo, multiphysics_vector.VSub(Hi, Lo)));
-        { o calculo usa o bloco que envolve a peca: guarda quanto dele ela ocupa }
+        { o calculo usa a forma do desenho; se a superficie nao fecha, usa o bloco que envolve a peca e guarda quanto dele ela ocupa }
+        Part.Shape := SolidFromCad(M);
+        if Part.Shape <> nil then VolSum := VolSum + Part.Shape.Volume
+        else
         Part.ShapeFill := EnsureRange(Abs(M.Volume) * 1e-9 / ((Hi.X - Lo.X) * (Hi.Y - Lo.Y) * (Hi.Z - Lo.Z)), 1e-6, 1);
-        if (Part.ShapeFill < 0.99) and (Log <> nil) then
+        if (Part.Shape = nil) and (Part.ShapeFill < 0.99) and (Log <> nil) then
           Log.Add(Format('Aviso: a peça %s ocupa %.0f%% do bloco que a envolve. O cálculo usa o bloco maciço, sem furos nem recortes.',
             [PartID, Part.ShapeFill * 100]));
       end;
@@ -198,6 +280,7 @@ begin
         AMesh.AddSurfaceTri(ElemIdx, BaseNode + T.A, BaseNode + T.B, BaseNode + T.C, FaceName);
       end;
     end;
+    if VolSum > 0 then P.Settings.MeshSize := FittedMeshSize(P, SuggestedMeshSize(VolSum));
     if Log <> nil then
       Log.Add(Format('MultiCAD "%s": %d peças, %d triângulos.', [P.Name, RB.BodyCount, AMesh.FaceCount]));
     P.Modified := True;

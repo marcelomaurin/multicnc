@@ -33,6 +33,16 @@ Pedido do usuário em 29/12/2026, feito pelo Claude, com o MultiPhysics ainda pa
 - Testes: `test_studydoc` (sem janela, com PDF de verdade) e `test_wizard_ui`, que monta o documento dos 14 tipos e usa a janela com uma IA de mentira (resposta, erro, espera, parar e cancelar).
 - Não testado: IA de verdade, Linux e computador sem Edge nem Chrome.
 
+## Forma real da peça do MultiCAD (29/12/2026)
+
+- A peça `.mcad` deixou de virar bloco maciço. `multiphysics_solid.pas` guarda a superfície do desenho no projeto (campo opcional `shape` no `.mphys`), e `multiphysics_solidmesh.pas` faz os tetraedros: grade alinhada com as faces planas, mais fina em furos e cantos internos, cortada e encaixada na superfície. Se o volume da malha passar de 1% de diferença, ela se refina sozinha.
+- As faces do desenho aparecem na lista de Fixações e cargas, com o nome do MultiCAD.
+- Superfície aberta continua como bloco, com aviso. Malha que não sai é erro com o motivo, nunca um bloco em silêncio.
+- **Cálculo mais rápido para todos os estudos:** `TSparseCholesky` agora trabalha em blocos (multifrontal, com AVX quando o processador tem) e a ordem dos nós corta nos planos da malha. A chapa furada de 22 mil nós caiu de 108 para 7 segundos no computador do usuário. O limite para usar o método direto subiu em `multiphysics_fem.pas`.
+- `test_solidshape`: barra, tubo quadrado e eixo redondo contra a fórmula (até 1%), concentração de tensão no furo (3,09 contra 3,14 da tabela), peça inclinada, furos cruzados, área de cada face, arquivo e os exemplos `placa_furos` e `cantoneira_L`.
+- Projeto salvo antes disto guarda o bloco: importe o `.mcad` de novo.
+- Limites: detalhe muito menor que o elemento some da malha; tensão em canto vivo cresce sempre que se refina (é assim na teoria). Não testado no Linux.
+
 ## Como é calculado
 
 - Apoio e força ficam no lugar exato, mesmo fora dos nós (`multiphysics_region.pas`).
@@ -51,5 +61,4 @@ Pedido do usuário em 29/12/2026, feito pelo Claude, com o MultiPhysics ainda pa
 
 - Linux, monitor em 150% e comparação com ensaio real.
 - O cálculo é linear: não mostra o metal dobrando depois do escoamento, nem trinca, flambagem ou impacto.
-- Peça do MultiCAD que não é um bloco continua calculada como bloco maciço, agora com aviso. Usar a forma real é outra tarefa.
 - CalculiX não aceita ponto, linha nem força variável: o programa recusa e diz por quê.

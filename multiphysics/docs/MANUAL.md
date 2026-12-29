@@ -48,6 +48,8 @@ Unidades na tela: mm, MPa, °C, N, W. No arquivo do projeto (`.mphys`, JSON) tud
    - Temperatura (°C), Fluxo de calor (W/m²), Convecção (h em W/m²K e temperatura ambiente), Potência dissipada na peça inteira (W).
    A face pode ser só o nome (`xmin`, `lateral`, `lado0` — vale em todas as primitivas da peça) ou o nome completo `PECA/primitiva/face`.
 4. **Malha** — tamanho dos elementos em mm, TET10 (recomendado) e estudo de convergência. Gerar malha mostra nós, elementos e qualidade.
+
+   **Peça do MultiCAD (`.mcad`):** a malha segue a forma do desenho, com furos, rasgos, curvas e paredes inclinadas, e fica mais fina em volta de furos e cantos internos. O programa sugere um tamanho para o primeiro cálculo levar segundos; diminua para ganhar precisão. Se a malha ficar mais de 2% diferente do volume do desenho, ou se o tamanho pedido for pequeno demais para a peça, o resultado avisa. Peça com a superfície aberta é calculada como bloco maciço, com aviso. Projeto salvo antes de 29/12/2026 guarda o bloco: importe o `.mcad` de novo.
 5. **Análise** — número de modos (na vibração) e solver: **FEM próprio** ou **CalculiX (ccx)** se instalado.
 6. **Resultados** — gráfico (deslocamento resultante URES ou componentes UX, UY, UZ, von Mises, fator de segurança, temperatura, modos), deformada com escala automática ou manual e contorno tracejado da forma original, setas verdes nas fixações e vermelhas nas cargas, animação dos modos, resumo com máximos, reações, frequências e massa efetiva. No canto da vista: modelo, estudo, tipo de gráfico e escala de deformação; à direita, a legenda com 11 valores. Exporta CSV, o documento do estudo (PDF ou HTML) e VTK para o ParaView.
 
@@ -151,7 +153,7 @@ No fim de qualquer tipo de teste, clique em **Documento** e em **Criar documento
 
 - Elementos de lados retos: cilindros são aproximados por polígonos (erro de volume de ≈ 1% com 32 segmentos).
 - Contato só colado (sem atrito, sem separação); material linear elástico; pequenos deslocamentos.
-- Geometria só por primitivas (caixa, cilindro/tubo/cone/setor, prisma); STL do MultiCAD ainda não vira malha.
+- Geometria por primitivas (caixa, cilindro/tubo/cone/setor, prisma) ou por peça `.mcad` do MultiCAD. STL solto ainda não vira malha.
 - Fluido, sistema, CNC e flutuação são modelos reduzidos (ESTIMATIVA); o escoamento 3D (CFD) é qualitativo, sem camada limite nem acoplamento térmico ou estrutural (ver S13).
 - Modelos muito grandes ficam lentos (o solver direto é escolhido pelo menor custo; acima do limite de memória usa gradiente conjugado).
 

@@ -60,9 +60,6 @@ type
     FTagVals: array of Integer;
     FTagCount: Integer;
     FCurBody: Integer;
-    procedure AddTet(A, B, C, D, Part: Integer);
-    procedure TagTri(A, B, C, Tag: Integer);
-    function FaceTagId(const Name: string): Integer;
   public
     Nodes: array of TVector3;
     NodeCount: Integer;
@@ -80,6 +77,12 @@ type
     procedure Clear;
     function AddPart(const Name: string): Integer;
     function AddNode(const P: TVector3): Integer;
+    { malha feita fora daqui (multiphysics_solidmesh): abre um corpo da peca,
+      acrescenta tetraedros e marca os triangulos do contorno }
+    procedure BeginBody(Part: Integer);
+    procedure AddTet(A, B, C, D, Part: Integer);
+    procedure TagTri(A, B, C, Tag: Integer);
+    function FaceTagId(const Name: string): Integer;
     { registra um elemento de superficie para associar faces a uma peca (CAD) }
     function AddPartElem(Part: Integer): Integer;
     procedure AddSurfaceTri(ElemIdx, A, B, C: Integer; const FaceName: string);
@@ -648,6 +651,14 @@ begin
   Elems[ElemCount].Part := Part;
   Elems[ElemCount].Body := FCurBody;
   Inc(ElemCount);
+end;
+
+procedure TFEMMesh.BeginBody(Part: Integer);
+begin
+  FCurBody := BodyCount;
+  Inc(BodyCount);
+  SetLength(BodyPart, BodyCount);
+  BodyPart[FCurBody] := Part;
 end;
 
 procedure TFEMMesh.TagTri(A, B, C, Tag: Integer);

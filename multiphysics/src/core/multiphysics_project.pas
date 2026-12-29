@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, Math, DateUtils, fpjson, jsonparser,
-  multiphysics_types, multiphysics_vector, multiphysics_geometry, multiphysics_materials;
+  multiphysics_types, multiphysics_vector, multiphysics_geometry, multiphysics_solid, multiphysics_materials;
 
 const
   MPHYS_FORMAT = 1;
@@ -35,7 +35,9 @@ type
     Suppressed: Boolean;                { fora da analise }
     ShapeFill: Double;                  { volume real / volume calculado, quando a peca do MultiCAD foi trocada
                                           pelo bloco que a envolve; 0 = nao se aplica }
+    Shape: TSolidShape;                 { forma real, do CAD; nil = so as primitivas. A peca e dona dela }
     constructor Create;
+    destructor Destroy; override;
     procedure AddPrimitive(const P: TGeoPrimitive);
     function Transform: TGeoTransform;
     function Volume: Double;
@@ -124,6 +126,12 @@ begin
   Pivot := V3(0, 0, 0);
 end;
 
+destructor TPhysicsPart.Destroy;
+begin
+  Shape.Free;
+  inherited Destroy;
+end;
+
 procedure TPhysicsPart.AddPrimitive(const P: TGeoPrimitive);
 begin
   SetLength(Primitives, Length(Primitives) + 1);
@@ -140,7 +148,8 @@ var
   I: Integer;
 begin
   Result := 0;
-  for I := 0 to High(Primitives) do Result := Result + PrimVolume(Primitives[I]);
+  if Shape <> nil then Result := Abs(Shape.Volume)
+  else for I := 0 to High(Primitives) do Result := Result + PrimVolume(Primitives[I]);
   Result := Result * Abs(Scale.X * Scale.Y * Scale.Z);
 end;
 
@@ -414,7 +423,7 @@ end;
 
 function TPhysicsProject.ToJSON(WithTest: Boolean): string;
 var
-  Root, O, E, S: TJSONObject;
+  Root, O, E, S, Sh: TJSONObject;
   A, PA, Ph: TJSONArray;
   I, J: Integer;
   P: TPhysicsPart;
@@ -446,6 +455,16 @@ begin
       PA := TJSONArray.Create;
       for J := 0 to High(P.Primitives) do PA.Add(PrimJSON(P.Primitives[J]));
       O.Add('geometry', PA);
+      if P.Shape <> nil then
+      begin
+        Sh := TJSONObject.Create;
+        PA := TJSONArray.Create;
+        for J := 0 to P.Shape.FaceNames.Count - 1 do PA.Add(P.Shape.FaceNames[J]);
+        Sh.Add('faces', PA);
+        Sh.Add('verts', P.Shape.VertsText);
+        Sh.Add('tris', P.Shape.TrisText);
+        O.Add('shape', Sh);
+      end;
       A.Add(O);
     end;
     Root.Add('parts', A);
@@ -528,7 +547,7 @@ end;
 procedure TPhysicsProject.FromJSON(const S: string);
 var
   D: TJSONData;
-  Root, O, E, St: TJSONObject;
+  Root, O, E, St, Sh: TJSONObject;
   A, PA, V: TJSONArray;
   I, J, Fmt: Integer;
   P: TPhysicsPart;
@@ -566,6 +585,15 @@ begin
         if PA <> nil then
           for J := 0 to PA.Count - 1 do P.AddPrimitive(JSONPrim(PA.Objects[J]));
         FParts.Add(P);
+        Sh := O.Get('shape', TJSONObject(nil));
+        if Sh <> nil then
+        begin
+          P.Shape := TSolidShape.Create;
+          PA := Sh.Get('faces', TJSONArray(nil));
+          if PA <> nil then
+            for J := 0 to PA.Count - 1 do P.Shape.FaceNames.Add(PA.Strings[J]);
+          P.Shape.SetText(Sh.Get('verts', ''), Sh.Get('tris', ''));
+        end;
       end;
     A := Root.Get('boundary_conditions', TJSONArray(nil));
     if A <> nil then

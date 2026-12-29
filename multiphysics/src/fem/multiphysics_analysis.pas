@@ -19,7 +19,7 @@ interface
 
 uses
   Classes, SysUtils, Math, StrUtils, multiphysics_types, multiphysics_vector,
-  multiphysics_geometry, multiphysics_mesh, multiphysics_sparse, multiphysics_fem,
+  multiphysics_geometry, multiphysics_mesh, multiphysics_solidmesh, multiphysics_sparse, multiphysics_fem,
   multiphysics_project, multiphysics_scenario, multiphysics_contact, multiphysics_ccx,
   multiphysics_region, multiphysics_materials, multiphysics_study;
 
@@ -29,6 +29,7 @@ type
   TAnalysisRun = class
   private
     FProject: TPhysicsProject;
+    FMeshError: string;
     function BuildMesh(M: TFEMMesh; H: Double): Boolean;
     function ResolveTags(M: TFEMMesh; const B: TBoundaryCondition): TIntArray;
     procedure SetupModel(F: TFEMModel; M: TFEMMesh; ThermalLoads: Boolean);
@@ -42,6 +43,7 @@ type
   public
     CCXExe: string;                 { caminho do ccx (Settings.Solver = 1) }
     CCXTimeout: Integer;            { s }
+    Shapes: array of TSolidMeshInfo; { por peca, quando a malha segue a forma do CAD }
     Mesh: TFEMMesh;                 { malha do ultimo resultado }
     Kind: TAnalysisKind;
     Ok: Boolean;
@@ -223,15 +225,34 @@ var
   P: TPhysicsPart;
   Hp: Double;
   T: TGeoTransform;
+  Info: TSolidMeshInfo;
+  Tol: Double;
 begin
+  FMeshError := '';
   M.Clear;
+  if M = Mesh then SetLength(Shapes, FProject.PartCount);
   for I := 0 to FProject.PartCount - 1 do
   begin
     P := FProject.Part(I);
     PI_ := M.AddPart(P.ID);
+    if M = Mesh then Shapes[I] := Default(TSolidMeshInfo);
     if P.Suppressed then Continue;
     if P.MeshSize > 0 then Hp := Min(P.MeshSize, H * P.MeshSize / FProject.Settings.MeshSize) else Hp := H;
     T := P.Transform;
+    if P.Shape <> nil then
+    begin
+      { a malha de comparacao, 1,5 vez maior, pode errar mais o volume: o erro
+        das curvas cai com o quadrado do tamanho }
+      if M = Mesh then Tol := 0.01 else Tol := 0.0225;
+      if not MeshSolid(M, PI_, P.ID, P.Shape, T, Hp, Info, Tol) then
+      begin
+        FMeshError := Format('Peça %s: não foi possível fazer a malha (%s). Diminua o tamanho dos elementos.', [P.ID, Info.Message]);
+        M.Clear;
+        Exit(False);
+      end;
+      if M = Mesh then Shapes[I] := Info;
+      Continue;
+    end;
     for J := 0 to High(P.Primitives) do
       M.AddPrimitive(PI_, P.Primitives[J], T, Hp);
   end;
@@ -434,6 +455,14 @@ var
   Size: Double;
 begin
   if Mesh.NodeCount = 0 then Exit;
+  for I := 0 to High(Shapes) do
+    if Shapes[I].Ok then
+    begin
+      if Abs(Shapes[I].MeshVolume / Shapes[I].ShapeVolume - 1) > 0.02 then
+        Notes.Add(Format('shape|%s|%.1f', [FProject.Part(I).ID, 100 * Abs(Shapes[I].MeshVolume / Shapes[I].ShapeVolume - 1)]));
+      if Shapes[I].Coarsened then
+        Notes.Add(Format('coarse|%s|%.3g', [FProject.Part(I).ID, Shapes[I].H * 1000]));
+    end;
   for I := 0 to FProject.PartCount - 1 do
     if not FProject.Part(I).Suppressed and (FProject.Part(I).ShapeFill > 0) and (FProject.Part(I).ShapeFill < 0.99) then
       Notes.Add(Format('block|%s|%.0f', [FProject.Part(I).ID, FProject.Part(I).ShapeFill * 100]));
@@ -506,7 +535,8 @@ begin
   Result := False;
   if not BuildMesh(M, H) then
   begin
-    Message := 'Nenhuma peça com geometria para malhar.';
+    if FMeshError <> '' then Message := FMeshError
+    else Message := 'Nenhuma peça com geometria para malhar.';
     Exit;
   end;
   F := TFEMModel.Create(M);
@@ -568,6 +598,7 @@ end;
 function TAnalysisRun.MeshOnly(out Q: TMeshQuality): Boolean;
 begin
   Result := BuildMesh(Mesh, FProject.Settings.MeshSize);
+  Message := FMeshError;
   Q := Mesh.Quality;
 end;
 
@@ -605,6 +636,7 @@ var
   SaveModal: TModalResult;
   SaveRegions: array of TFEMRegion;
   I: Integer;
+  Solved: Boolean;
 begin
   T0 := Now;
   Kind := AKind;
@@ -642,6 +674,10 @@ begin
   Q := Mesh.Quality;
   Log.Add(Format('Malha: %d nós, %d elementos TET%d, forma mínima %.2f, %d ruins',
     [Mesh.NodeCount, Mesh.ElemCount, Mesh.NodesPerElement, Q.MinShape, Q.Poor]));
+  for I := 0 to High(Shapes) do
+    if Shapes[I].Ok then
+      Log.Add(Format('Peça %s: malha com a forma do desenho, volume %.2f%% do real, elementos de %.3g mm',
+        [FProject.Part(I).ID, 100 * Shapes[I].MeshVolume / Shapes[I].ShapeVolume, Shapes[I].H * 1000]));
   Log.Add(Message);
   if (AKind in [akStatic, akThermoMechanical]) and StaticRes.Ok then
     Log.Add(Format('Equilíbrio: cargas (%.4g, %.4g, %.4g) N; reações (%.4g, %.4g, %.4g) N',
@@ -660,7 +696,11 @@ begin
     CheckCancel;
     CM := TFEMMesh.Create;
     try
-      if SolveOnce(CM, H * 1.5, AKind, Coarse) and (Abs(Fine) > 1e-300) then
+      Solved := SolveOnce(CM, H * 1.5, AKind, Coarse);
+      if Solved and (CM.ElemCount > 0.75 * Mesh.ElemCount) then
+        { a forma da peca pediu quase a mesma malha nas duas vezes: nao prova nada }
+        FidelityReason := 'as duas malhas ficaram quase iguais por causa dos detalhes da peça (diminua os elementos)'
+      else if Solved and (Abs(Fine) > 1e-300) then
       begin
         Convergence := Abs(Fine - Coarse) / Abs(Fine);
         if (AKind = akStatic) and (SaveStatic.MaxVonMises > 0) then

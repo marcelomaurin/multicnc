@@ -39,12 +39,23 @@ begin
   FIndex := 0;
 end;
 function TPhysicsHistory.Push(const State: string): Boolean;
+var
+  I: Integer;
+  Total: Int64;
 begin
   Result := False;
   if (FIndex >= 0) and (FStates[FIndex] = State) then Exit;
   while FStates.Count - 1 > FIndex do FStates.Delete(FStates.Count - 1);
   FStates.Add(State);
   while FStates.Count > FLimit do FStates.Delete(0);
+  { peca do CAD com muitos triangulos vai inteira em cada estado: limita a memoria }
+  Total := 0;
+  for I := 0 to FStates.Count - 1 do Total := Total + Length(FStates[I]);
+  while (FStates.Count > 2) and (Total > 60000000) do
+  begin
+    Total := Total - Length(FStates[0]);
+    FStates.Delete(0);
+  end;
   FIndex := FStates.Count - 1;
   Result := True;
 end;

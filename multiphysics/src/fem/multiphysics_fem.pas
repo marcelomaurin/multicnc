@@ -465,11 +465,11 @@ begin
   MaxIterations := 20000;
   MaxEnvelope := 80000000;
   TiePenalty := 1e3;
-  MaxFlopsSolve := 4e9;
+  MaxFlopsSolve := 2e11;     { menos de um minuto; o PCG leva mais em peca fina }
   { a penalidade dos contatos torna a matriz mal condicionada: o PCG emperra,
     entao o direto vale a pena bem alem do limite de uma peca so }
   MaxFlopsTied := 4e11;
-  MaxFlopsModal := 4e10;
+  MaxFlopsModal := 2e11;
 end;
 
 function TFEMModel.TieGroups: TIntGroups;

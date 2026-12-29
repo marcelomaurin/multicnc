@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPHYSICS_I18N_TR: array[0..595] of TTrEntry = (
+  MULTIPHYSICS_I18N_TR: array[0..601] of TTrEntry = (
     (S: (
       'O que você quer testar?',
       'What do you want to test?',
@@ -7761,6 +7761,84 @@ const
       'तापमान',
       '温度',
       'درجة الحرارة'
+    )),
+    (S: (
+      'Nenhuma peça com geometria.',
+      'No part with geometry.',
+      'Ninguna pieza con geometría.',
+      'Nessun pezzo con geometria.',
+      'Aucune pièce avec géométrie.',
+      'Kein Teil mit Geometrie.',
+      'Нет деталей с геометрией.',
+      '没有带几何形状的零件。',
+      'ज्यामिति वाला कोई भाग नहीं।',
+      '形状を持つ部品がありません。',
+      'لا توجد قطعة ذات شكل هندسي.'
+    )),
+    (S: (
+      'Forma do desenho do MultiCAD',
+      'Shape from the MultiCAD drawing',
+      'Forma del dibujo de MultiCAD',
+      'Forma del disegno MultiCAD',
+      'Forme du dessin MultiCAD',
+      'Form aus der MultiCAD-Zeichnung',
+      'Форма из чертежа MultiCAD',
+      'MultiCAD 图纸中的形状',
+      'MultiCAD ड्रॉइंग का आकार',
+      'MultiCAD 図面の形状',
+      'الشكل من رسم MultiCAD'
+    )),
+    (S: (
+      '%s: volume da malha igual a %s%% do volume do desenho',
+      '%s: mesh volume is %s%% of the drawing volume',
+      '%s: el volumen de la malla es el %s%% del volumen del dibujo',
+      '%s: il volume della mesh è il %s%% del volume del disegno',
+      '%s : le volume du maillage est %s%% du volume du dessin',
+      '%s: Das Netzvolumen beträgt %s%% des Zeichnungsvolumens',
+      '%s: объём сетки составляет %s%% объёма чертежа',
+      '%s：网格体积为图纸体积的 %s%%',
+      '%s: मेश का आयतन ड्रॉइंग के आयतन का %s%% है',
+      '%s：メッシュ体積は図面体積の %s%%',
+      '%s: حجم الشبكة يساوي %s%% من حجم الرسم'
+    )),
+    (S: (
+      '%s: a malha ficou %s%% diferente do volume do desenho. Diminua o tamanho dos elementos.',
+      '%s: the mesh differs by %s%% from the drawing volume. Reduce the element size.',
+      '%s: la malla difiere un %s%% del volumen del dibujo. Reduzca el tamaño de los elementos.',
+      '%s: la mesh differisce del %s%% dal volume del disegno. Riduca la dimensione degli elementi.',
+      '%s : le maillage diffère de %s%% du volume du dessin. Réduisez la taille des éléments.',
+      '%s: Das Netz weicht um %s%% vom Zeichnungsvolumen ab. Verkleinern Sie die Elemente.',
+      '%s: сетка отличается на %s%% от объёма чертежа. Уменьшите размер элементов.',
+      '%s：网格与图纸体积相差 %s%%。请减小单元尺寸。',
+      '%s: मेश ड्रॉइंग के आयतन से %s%% अलग है। एलिमेंट का आकार घटाएँ।',
+      '%s：メッシュが図面の体積と %s%% 異なります。要素サイズを小さくしてください。',
+      '%s: تختلف الشبكة بنسبة %s%% عن حجم الرسم. صغّر حجم العناصر.'
+    )),
+    (S: (
+      '%s: detalhes demais para o tamanho pedido; a malha usou elementos de %s mm.',
+      '%s: too much detail for the requested size; the mesh used %s mm elements.',
+      '%s: demasiados detalles para el tamaño pedido; la malla usó elementos de %s mm.',
+      '%s: troppi dettagli per la dimensione richiesta; la mesh ha usato elementi di %s mm.',
+      '%s : trop de détails pour la taille demandée ; le maillage a utilisé des éléments de %s mm.',
+      '%s: Zu viele Details für die gewünschte Größe; das Netz verwendet Elemente von %s mm.',
+      '%s: слишком много деталей для заданного размера; в сетке использованы элементы %s мм.',
+      '%s：细节过多，超出所需尺寸；网格使用了 %s mm 的单元。',
+      '%s: माँगे गए आकार के लिए बहुत अधिक विवरण; मेश ने %s mm के एलिमेंट इस्तेमाल किए।',
+      '%s：指定サイズに対して形状が細かすぎるため、%s mm の要素を使いました。',
+      '%s: تفاصيل كثيرة جدًا بالنسبة للحجم المطلوب؛ استخدمت الشبكة عناصر بحجم %s مم.'
+    )),
+    (S: (
+      'as duas malhas ficaram quase iguais por causa dos detalhes da peça (diminua os elementos)',
+      'the two meshes came out almost equal because of the part details (reduce the elements)',
+      'las dos mallas quedaron casi iguales por los detalles de la pieza (reduzca los elementos)',
+      'le due mesh sono quasi uguali a causa dei dettagli del pezzo (riduca gli elementi)',
+      'les deux maillages sont presque identiques à cause des détails de la pièce (réduisez les éléments)',
+      'die beiden Netze sind wegen der Teiledetails fast gleich (Elemente verkleinern)',
+      'обе сетки почти одинаковы из-за мелких деталей (уменьшите элементы)',
+      '由于零件细节，两个网格几乎相同（请减小单元）',
+      'भाग के विवरण के कारण दोनों मेश लगभग समान बने (एलिमेंट छोटे करें)',
+      '部品の細部のため 2 つのメッシュがほぼ同じになりました（要素を小さくしてください）',
+      'أصبحت الشبكتان متطابقتين تقريبًا بسبب تفاصيل القطعة (صغّر العناصر)'
     ))
   );
 

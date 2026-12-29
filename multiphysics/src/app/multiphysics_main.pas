@@ -1455,6 +1455,7 @@ begin
   CbBCPart := Combo(BCBox, 'Peça', 16, 230, 140);
   CbBCPart.OnChange := @BCPartChange;
   CbBCFace := Combo(BCBox, 'Face (ou clique na vista)', 166, 230, 140);
+  CbBCFace.Name := 'BCFace'; CbBCFace.ItemWidth := 340;      { nome de face do CAD e comprido }
   CbBCRegion := Combo(BCBox, 'Onde se aplica', 16, 280, 290);
   CbBCRegion.Name := 'BCRegion';
   CbBCRegion.OnChange := @BCKindChange;
@@ -3351,6 +3352,10 @@ begin
     Part := P.Part(CbBCPart.ItemIndex);
     Names := TStringList.Create; Seen := TStringList.Create;
     try
+      { peca do CAD: as faces do desenho }
+      if Part.Shape <> nil then
+        for I := 0 to Part.Shape.FaceNames.Count - 1 do CbBCFace.Items.Add(Part.ID + '/' + Part.Shape.FaceNames[I])
+      else
       for I := 0 to High(Part.Primitives) do
       begin
         Names.CommaText := PrimFaceNames(Part.Primitives[I]);
@@ -4278,6 +4283,7 @@ end;
 procedure TMultiPhysicsForm.MeshClick(Sender: TObject);
 var
   Q: TMeshQuality;
+  I: Integer;
 begin
   if (Run.Mesh.FaceCount > 0) and (P.PartCount > 0) and (Length(P.Part(0).Primitives) = 0) then
   begin
@@ -4296,7 +4302,7 @@ begin
     if not Run.MeshOnly(Q) then
     begin
       View.SetMesh(nil);
-      LbMeshInfo.Caption := 'Nenhuma peça com geometria.';
+      LbMeshInfo.Caption := IfThen(Run.Message <> '', Run.Message, SuiteTr('Nenhuma peça com geometria.'));
       Exit;
     end;
   finally
@@ -4304,12 +4310,19 @@ begin
   end;
   HasResult := False;
   View.SetMesh(Run.Mesh);
+  if (Length(FMCADInfo.Parts) = P.PartCount) and (P.PartCount > 0) and (P.Part(0).Shape <> nil) then ApplyMCADColors;
   View.Message := '';
   ShowMarks;
   LbMeshInfo.Caption := Format('%d nós, %d elementos TET%d'#13#10'%d faces de contorno'#13#10 +
     'Forma mínima %.2f, média %.2f'#13#10'Elementos ruins (< 0,1): %d'#13#10'Invertidos: %d'#13#10'Volume %.4g cm3',
     [Run.Mesh.NodeCount, Run.Mesh.ElemCount, Run.Mesh.NodesPerElement, Run.Mesh.FaceCount,
      Q.MinShape, Q.MeanShape, Q.Poor, Q.Inverted, Run.Mesh.Volume * 1e6]);
+  for I := 0 to High(Run.Shapes) do
+    if Run.Shapes[I].Ok then
+    begin
+      LbMeshInfo.Caption := LbMeshInfo.Caption + #13#10 + SuiteTr('Forma do desenho do MultiCAD');
+      Break;
+    end;
   if Sender <> nil then SetStatus('Malha gerada.');
 end;
 
@@ -4772,6 +4785,10 @@ begin
         T := Format(SuiteTr('%s: o ponto não estava na superfície e foi levado %s mm até ela.'), [L[1], L[2]])
       else if (L[0] = 'block') and (L.Count = 3) then
         T := Format(SuiteTr('%s foi calculada como bloco maciço, mas a peça real ocupa só %s%% dele: a peça real flete mais e quebra com menos força.'), [L[1], L[2]])
+      else if (L[0] = 'shape') and (L.Count = 3) then
+        T := Format(SuiteTr('%s: a malha ficou %s%% diferente do volume do desenho. Diminua o tamanho dos elementos.'), [L[1], L[2]])
+      else if (L[0] = 'coarse') and (L.Count = 3) then
+        T := Format(SuiteTr('%s: detalhes demais para o tamanho pedido; a malha usou elementos de %s mm.'), [L[1], L[2]])
       else if (L[0] = 'lift') and (L.Count = 2) then
         T := Format(SuiteTr('%s: a peça levantaria desse apoio, e a conta supõe que ele a segura.'), [L[1]])
       else if (L[0] = 'large') and (L.Count = 2) then
@@ -5515,6 +5532,10 @@ begin
       D.BeginTable([]);
       D.Row([SuiteTr('Tamanho dos elementos'), Sig4(P.Settings.MeshSize * 1000) + ' mm']);
       D.Row([SuiteTr('Malha'), Format('%d / %d TET%d', [Run.Mesh.NodeCount, Run.Mesh.ElemCount, Run.Mesh.NodesPerElement])]);
+      for I := 0 to High(Run.Shapes) do
+        if Run.Shapes[I].Ok and (I < P.PartCount) then
+          D.Row([SuiteTr('Forma do desenho do MultiCAD'), Format(SuiteTr('%s: volume da malha igual a %s%% do volume do desenho'),
+            [P.Part(I).ID, Sig4(100 * Run.Shapes[I].MeshVolume / Run.Shapes[I].ShapeVolume)])]);
       D.Row([SuiteTr('Solucionador'), IfThen(P.Settings.Solver = 1, 'CalculiX', SuiteTr('FEM próprio'))]);
       D.EndTable;
     end;
