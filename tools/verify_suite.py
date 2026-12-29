@@ -26,6 +26,10 @@ SLOW_TESTS = {"test_multicad": 600, "test_model_script": 600, "test_board_faults
               "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90}
 
 
+# testes que se recusam a rodar sem uma pasta de configuracao propria
+ISOLATED_CONFIG = {"test_multiproject_log"}
+
+
 def execute(command, cwd=ROOT, timeout=120, env=None):
     return subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True,
@@ -115,7 +119,12 @@ def console(args):
                     limit = int(os.environ.get("MULTICNC_TEST_TIMEOUT", "30"))
                     # nucleo do MultiCAD: corta roscas em helice (OpenCascade e Pascal), leva minutos no Wine
                     limit = max(limit, SLOW_TESTS.get(source.stem, 0))
-                    result = execute([*runner, str(binary)], cwd=source.parent, timeout=limit)
+                    env = None
+                    if source.stem in ISOLATED_CONFIG and not os.environ.get("MULTISUITE_CONFIG_DIR"):
+                        config = output / "config"
+                        config.mkdir(exist_ok=True)
+                        env = dict(os.environ, MULTISUITE_CONFIG_DIR=str(config))
+                    result = execute([*runner, str(binary)], cwd=source.parent, timeout=limit, env=env)
                     record["status"] = "passed" if result.returncode == 0 else "failed"
                     record["exit_code"] = result.returncode
                     (output / "run.log").write_text(result.stdout, encoding="utf-8")

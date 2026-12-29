@@ -271,10 +271,10 @@ begin
     { Doctor: o proprio protocolo }
     Errs.Clear;
     Check(Tr(Lib, 'doctor', 'MOVESERVO=2,120'#10'GARRA=0'#10'GARRA=100'#10'MOVEPASSO=1000'#10'MOVEESTEIRA=150'#10'CALIBRACAO',
-      Ctx, O, Errs, Warns) and (O = 'MOVESERVO=2,120'#13#10'MOVESERVO=4,50'#13#10'MOVESERVO=4,120'#13#10 +
-      'MOVEPASSO=1000'#13#10'MOVEPASSO=1000'#13#10'CALIBRACAO'), 'Doctor fala o proprio protocolo: ' + O + Errs.Text);
+      Ctx, O, Errs, Warns) and (O = 'MOVESERVO=2,120' + LineEnding + 'MOVESERVO=4,50' + LineEnding + 'MOVESERVO=4,120' + LineEnding +
+      'MOVEPASSO=1000' + LineEnding + 'MOVEPASSO=1000' + LineEnding + 'CALIBRACAO'), 'Doctor fala o proprio protocolo: ' + O + Errs.Text);
     Check(Tr(Lib, 'doctor', 'HOME', Ctx, O, Errs, Warns) and
-      (O = 'MOVESERVO=1,90'#13#10'MOVESERVO=2,150'#13#10'MOVESERVO=3,0'), 'HOME vira um MOVESERVO por servo: ' + O);
+      (O = 'MOVESERVO=1,90' + LineEnding + 'MOVESERVO=2,150' + LineEnding + 'MOVESERVO=3,0'), 'HOME vira um MOVESERVO por servo: ' + O);
     Check(not Tr(Lib, 'doctor', 'MOVESERVO=4,90', Ctx, O, Errs, Warns), 'eixo 4 nao e junta do braco (e a pinca)');
     Errs.Clear;
     Check(Tr(Lib, 'doctor', 'ESPERA=500', Ctx, O, Errs, Warns) and (O = ''), 'espera do Doctor fica no computador');
@@ -286,7 +286,7 @@ begin
 
     { SSC-32: pulso = 1500 + 11,1 us por grau }
     Check(Tr(Lib, 'ssc32', 'MOVESERVO=1,90'#10'MOVEJUNTAS=90,180,0'#10'VELOCIDADE=50'#10'GARRA=100', Ctx, O, Errs, Warns) and
-      (O = '#0P1500T1000'#13#10'#0P1500#1P2500#2P500T1000'#13#10'#5P2000T2000'), 'SSC-32: ' + O + Errs.Text);
+      (O = '#0P1500T1000' + LineEnding + '#0P1500#1P2500#2P500T1000' + LineEnding + '#5P2000T2000'), 'SSC-32: ' + O + Errs.Text);
     Warns.Clear;
     Check(Tr(Lib, 'ssc32', 'MAN'#10'PARAR', Ctx, O, Errs, Warns) and (Warns.Count = 2), 'informativos pulados com aviso');
     Check(not Tr(Lib, 'ssc32', 'MOVEESTEIRA=100', Ctx, O, Errs, Warns), 'sem esteira recusa movimento');
@@ -294,7 +294,7 @@ begin
 
     { G-code }
     Check(Tr(Lib, 'gcode', 'MOVEJUNTAS=90,100,80'#10'ESPERA=1500'#10'HOME'#10'MOVEPASSO=1000', Ctx, O, Errs, Warns) and
-      (O = 'G1 X0.00 Y10.00 Z-10.00 F3000.00'#13#10'G4 P1.500'#13#10'$H'#13#10'G1 B150.00 F3000.00'),
+      (O = 'G1 X0.00 Y10.00 Z-10.00 F3000.00' + LineEnding + 'G4 P1.500' + LineEnding + '$H' + LineEnding + 'G1 B150.00 F3000.00'),
       'G-code: ' + O + Errs.Text);
     Ctx.SourceMmPerStep := 0;
     Check(not Tr(Lib, 'gcode', 'MOVEPASSO=1000', Ctx, O, Errs, Warns) and (Pos('mm por passo', Errs.Text) > 0),
@@ -305,7 +305,7 @@ begin
     { padrao: sai como esta }
     Ctx.ArmJoints := 0;
     Check(Tr(Lib, 'padrao', 'MOVEJUNTAS=90,45'#10'GARRA=30'#10'MOVEESTEIRA=12.5', Ctx, O, Errs, Warns) and
-      (O = 'MOVEJUNTAS=90,45'#13#10'GARRA=30'#13#10'MOVEESTEIRA=12.5'), 'padrao: ' + O + Errs.Text);
+      (O = 'MOVEJUNTAS=90,45' + LineEnding + 'GARRA=30' + LineEnding + 'MOVEESTEIRA=12.5'), 'padrao: ' + O + Errs.Text);
     Ctx.ArmJoints := 3;
 
     { comandos do usuario }
@@ -370,7 +370,7 @@ begin
       if P[I].Kind = mskMove then
         Check(SameValue(P[I].Joints[1], P2[I].Joints[1], 1e-6) and SameValue(P[I].Joints[0], P2[I].Joints[0], 1e-6) and
           SameValue(P[I].Speed, P2[I].Speed), 'passo igual ' + IntToStr(I));
-    Check(MoveToStandard(M, P[0].Joints, P[1].Joints, False) = 'MOVEESTEIRA=300'#13#10, 'so a esteira mudou');
+    Check(MoveToStandard(M, P[0].Joints, P[1].Joints, False) = 'MOVEESTEIRA=300' + LineEnding, 'so a esteira mudou');
   finally P2.Free; P.Free; M.Free; Warns.Free; Errs.Free; Lib.Free; end;
 end;
 

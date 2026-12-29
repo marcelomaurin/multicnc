@@ -31,6 +31,7 @@ procedure MakeRaster(const FN: string);
 var F: TFileStream; L: TStringList; R, C: Integer; X: Double;
 begin
   F := TFileStream.Create(FN, fmCreate); L := TStringList.Create;
+  L.LineBreak := #13#10; { mesmo tamanho de arquivo no Windows e no Linux }
   try
     L.Text := '; LaserArt -> MultiCNC'#10'G21'#10'G90'#10'M5'#10'M4 S0'#10'G0 X10.000 Y10.000'#10'G1 X10.100 Y10.000 S500 F3000';
     for R := 0 to ROWS - 1 do begin

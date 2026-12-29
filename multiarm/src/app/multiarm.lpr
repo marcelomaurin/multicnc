@@ -10,6 +10,9 @@ program multiarm;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
+  { antes do PascalScript: a uPSUtils declara outra IUnknown, e no Linux o compilador
+    passaria a usa-la nas interfaces dos provedores de IA }
+  aillmproviders,
   Interfaces, SysUtils, Forms, multiarm_main, multisuite_context;
 
 {$R *.res}

@@ -34,8 +34,9 @@ procedure ListSerialPorts(AList: TStrings);
 
 implementation
 
-uses
-  {$IFDEF WINDOWS}Registry, Windows{$ENDIF};
+{$IFDEF WINDOWS}
+uses Registry, Windows;
+{$ENDIF}
 
 procedure ListSerialPorts(AList: TStrings);
 {$IFDEF WINDOWS}

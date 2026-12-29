@@ -5,7 +5,9 @@
 #
 # Uso: installer/linux/build_release.sh [amd64|arm64|armhf]   (padrao: amd64)
 #
-# Requisitos (Debian/Ubuntu): sudo apt install lazarus lcl-gtk2 dpkg-dev libcurl4-openssl-dev
+# Requisitos (Debian/Ubuntu): sudo apt install lazarus lcl-gtk2 dpkg-dev libcurl4-openssl-dev patchelf imagemagick
+# MULTICAD_OCCT_DIR: pasta com a libmcad_occt.so e as bibliotecas do OpenCascade
+# (installer/linux/build_occt.sh). Sem ela o MultiCAD fica so com o nucleo em Pascal.
 # Para arm64/armhf em maquina x86_64 e preciso um Free Pascal cruzado para o
 # alvo e binutils do alvo (veja installer/linux/README.md). Em uma maquina ARM
 # (ex.: Raspberry Pi) basta rodar sem argumento de cruzamento: o script detecta.
@@ -35,6 +37,9 @@ STAGE="$OUT/stage"
 APPDIR=/opt/multisuite
 
 cd "$ROOT"
+for tool in patchelf convert; do
+  command -v "$tool" >/dev/null || { echo "ERRO: $tool nao encontrado (instale patchelf e imagemagick)." >&2; exit 1; }
+done
 command -v lazbuild >/dev/null || { echo "ERRO: lazbuild nao encontrado no PATH." >&2; exit 1; }
 
 # id | projeto | executavel gerado | nome exibido | descricao
@@ -49,15 +54,19 @@ APPS=(
   "multislicer|multislicer/src/app/multislicer.lpi|multislicer/src/app/multislicer|MultiSlicer|Fatiamento para impressao 3D"
   "makepcb|makepcb/src/app/makepcb.lpi|makepcb/src/app/makepcb|MakePCB|Projeto de placas do zero"
   "makerouter|makerouter/src/app/makerouter.lpi|makerouter/src/app/makerouter|MakeRouter|Projeto e usinagem de madeira"
+  "routeart|routerart/src/app/routeart.lpi|routerart/src/app/routeart|RouterArt|Pecas em madeira e relevo 3D para CNC Router"
   "routerpcb|routerpcb/src/app/routerpcb.lpi|routerpcb/src/app/routerpcb|RouterPCB|Fresagem de PCB na CNC Router"
   "laserpcb|laserpcb/src/app/laserpcb.lpi|laserpcb/src/app/laserpcb|LaserPCB|Preparacao de PCB para laser"
   "laserart|laserart/src/app/laserart.lpi|laserart/src/app/laserart|LaserArt|Imagem, vetor e arte para laser"
   "multicnc|src/app/multicnc.lpi|src/app/multicnc|MultiCNC|Controle e execucao da maquina"
+  "SimuCNC|src/simucnc/simucnc.lpi|src/simucnc/SimuCNC|SimuCNC|Simulador de CNC, laser e impressora 3D"
+  "multisuite_tray|multisuite/src/tray/multisuite_tray.lpi|multisuite/src/tray/multisuite_tray|MultiSuite Bandeja|Painel de atalhos ao lado do relogio"
   "multisuite_test_center|multisuite/src/testing/multisuite_test_center.lpi|multisuite/src/testing/multisuite_test_center|MultiSuite Central de Testes|Central de testes do MultiSuite"
 )
 
 rm -rf "$OUT"
-mkdir -p "$STAGE$APPDIR" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/mime/packages" "$STAGE/DEBIAN"
+mkdir -p "$STAGE$APPDIR" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/mime/packages" \
+  "$STAGE/usr/share/icons/hicolor/128x128/apps" "$STAGE$APPDIR/lib" "$STAGE/DEBIAN"
 
 if [ "$ARCH" = armhf ]; then
   # Debian's native FPC can default to EABI soft-float despite the armhf host.
@@ -141,6 +150,14 @@ for entry in "${APPS[@]}"; do
   [ -x "$exe" ] || { echo "ERRO: executavel nao encontrado: $exe" >&2; exit 1; }
   install -m 0755 "$exe" "$STAGE$APPDIR/$id"
   strip_executable "$STAGE$APPDIR/$id"
+  # O Free Pascal 3.2.2 so procura libssl.so e libssl.so.1.1; o Ubuntu 22.04 em
+  # diante tem libssl.so.3. Os atalhos ficam em lib/, achados pelo RUNPATH.
+  patchelf --set-rpath '$ORIGIN/lib' "$STAGE$APPDIR/$id"
+
+  icon="${lpi%.lpi}.ico"
+  # o .ico tem varios tamanhos: usa o maior
+  largest="$(identify -format '%w %s\n' "$icon" | sort -n | tail -1 | cut -d' ' -f2)"
+  convert "$icon[$largest]" -resize 128x128 "$STAGE/usr/share/icons/hicolor/128x128/apps/multisuite-$id.png"
 
   # Wrapper em /usr/bin: o launcher procura as ferramentas ao lado do executavel real.
   printf '#!/bin/sh\nexec %s/%s "$@"\n' "$APPDIR" "$id" > "$STAGE/usr/bin/$id"
@@ -153,6 +170,7 @@ Type=Application
 Name=$name
 Comment=$desc
 Exec=$APPDIR/$id %f
+Icon=multisuite-$id
 Terminal=false
 Categories=Engineering;Development;
 $mime
@@ -169,6 +187,26 @@ fi
 cp -r docs "$STAGE$APPDIR/docs"
 # biblioteca de componentes comum ao MakePCB e ao LaserPCB
 install -m 0644 bin/componentes_pcb.json "$STAGE$APPDIR/componentes_pcb.json"
+# mesmos modelos e exemplos do instalador do Windows
+# (no Linux multiarm e multicad sao os programas: as pastas deles nao podem ter esse nome)
+mkdir -p "$STAGE$APPDIR/models/components"
+cp -r models/components/mec "$STAGE$APPDIR/models/components/"
+cp -r models/multiproject "$STAGE$APPDIR/models/"
+cp -r multiarm/samples "$STAGE$APPDIR/samples"
+cp -r multicad/examples "$STAGE$APPDIR/examples"
+
+ln -s "/usr/lib/$TRIPLE/libssl.so.3" "$STAGE$APPDIR/lib/libssl.so"
+ln -s "/usr/lib/$TRIPLE/libcrypto.so.3" "$STAGE$APPDIR/lib/libcrypto.so"
+if [ -n "${MULTICAD_OCCT_DIR:-}" ]; then
+  # as bibliotecas se acham entre si pelo RUNPATH ($ORIGIN)
+  cp "$MULTICAD_OCCT_DIR"/lib*.so* "$STAGE$APPDIR/lib/"
+  [ -f "$STAGE$APPDIR/lib/libmcad_occt.so" ] || { echo "ERRO: libmcad_occt.so ausente em $MULTICAD_OCCT_DIR" >&2; exit 1; }
+  mkdir -p "$STAGE$APPDIR/licenses/OpenCascade"
+  cp "$MULTICAD_OCCT_DIR"/*.txt "$STAGE$APPDIR/licenses/OpenCascade/"
+  export MULTICAD_OCCT_LIB="$STAGE$APPDIR/lib/libmcad_occt.so"
+else
+  echo "AVISO: MULTICAD_OCCT_DIR nao definido: MultiCAD sem o nucleo OpenCascade (STEP, IGES, rosca)." >&2
+fi
 
 # Testes acompanham a instalacao e executam em diretorios temporarios gravaveis.
 if [ "$ARCH" = "$HOSTARCH" ]; then
@@ -178,6 +216,8 @@ else
 fi
 while IFS= read -r -d '' exe; do
   strip_executable "$exe"
+  # teste estatico nao carrega biblioteca nenhuma
+  if readelf -l "$exe" | grep -q INTERP; then patchelf --set-rpath '$ORIGIN/../../lib' "$exe"; fi
 done < <(find "$STAGE$APPDIR/tests" -type f -name 'test_*' -print0)
 
 # A dependência minima vem dos simbolos dos executaveis efetivamente gerados.
@@ -205,13 +245,16 @@ Version: $VERSION
 Section: science
 Priority: optional
 Architecture: $ARCH
-Depends: libgtk2.0-0 | libgtk2.0-0t64, libcurl4 | libcurl4t64, libc6 (>= $GLIBC_MIN)
+Depends: libgtk2.0-0 | libgtk2.0-0t64, libcurl4 | libcurl4t64, libssl3 | libssl3t64, libstdc++6, libc6 (>= $GLIBC_MIN)
+Recommends: libpq5
+Suggests: calculix-ccx
 Installed-Size: $SIZE
 Maintainer: Maurinsoft <marcelomaurinmartins@gmail.com>
 Homepage: https://github.com/marcelomaurin/multicnc
 Description: MultiSuite - CAD, PCB, CAM, fatiamento, laser e controle CNC
  Inclui MultiSuite, MultiCAD, MakePCB, MultiAssembly, MultiPhysics, MultiCAM,
- MultiSlicer, MakePCB, MakeRouter, RouterPCB, LaserPCB, LaserArt, MultiCNC e Central de Testes.
+ MultiSlicer, MakeRouter, RouterArt, RouterPCB, LaserPCB, LaserArt, MultiCNC, SimuCNC,
+ MultiProject, MultiArm, Bandeja e Central de Testes.
 EOF
 
 cat > "$STAGE/DEBIAN/postinst" <<'EOF'
@@ -219,6 +262,7 @@ cat > "$STAGE/DEBIAN/postinst" <<'EOF'
 set -e
 command -v update-mime-database >/dev/null && update-mime-database /usr/share/mime || true
 command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
 EOF
 cp "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
 chmod 0755 "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
