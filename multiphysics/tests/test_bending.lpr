@@ -280,6 +280,42 @@ begin
   end;
 end;
 
+procedure TestPlaced;
+var
+  P: TPhysicsProject;
+  R: TAnalysisRun;
+  Q: TMeshQuality;
+  B: TBoundaryCondition;
+  Defl: Double;
+begin
+  Section('Apoio e forca no lugar clicado');
+  P := Project(0.005);
+  R := TAnalysisRun.Create(P);
+  try
+    R.MeshOnly(Q);
+    B := PlacedCondition(R.Mesh, 0, R.Mesh.FindTag('VIGA/b/zmin'), V3(0.02, 0.003, 0), plFixed, True, 0, 'a');
+    Check((B.Region = rgLineY) and (B.DofMask = 0) and SameValue(B.PX, 0.02, 1e-9), 'apoio fixo embaixo, de lado a lado');
+    P.AddBC(B);
+    B := PlacedCondition(R.Mesh, 0, R.Mesh.FindTag('VIGA/b/zmin'), V3(0.18, 0.003, 0), plRoller, True, 0, 'b');
+    Check(B.DofMask = 4, 'rolete segura so em Z');
+    P.AddBC(B);
+    B := PlacedCondition(R.Mesh, 0, R.Mesh.FindTag('VIGA/b/zmax'), V3(0.1, 0.003, HZ), plForce, True, 1000, 'f');
+    Check((B.Z = -1000) and (B.X = 0) and (B.Y = 0), 'forca em cima empurra para baixo');
+    P.AddBC(B);
+    Check(R.Run(akStatic), 'resolvido: ' + R.Message);
+    Defl := 1000 * Power(0.16, 3) / (48 * E * IY);
+    CheckAbs(-R.Regions[2].Disp.Z, Defl, 0.08 * Defl, 'flecha do vao marcado');
+    B := PlacedCondition(R.Mesh, 0, R.Mesh.FindTag('VIGA/b/zmin'), V3(0.1, 0.003, 0), plForce, False, 50, 'g');
+    Check((B.Z = 50) and (B.Region = rgPoint) and SameValue(B.PY, 0.003, 1e-9), 'forca por baixo empurra para cima, num ponto');
+    B := PlacedCondition(R.Mesh, 0, R.Mesh.FindTag('VIGA/b/ymax'), V3(0.1, BY, 0.01), plRoller, True, 0, 'h');
+    Check((B.DofMask = 2) and (B.Region = rgLineZ), 'rolete na lateral segura em Y');
+    B := PlacedCondition(R.Mesh, 0, R.Mesh.FindTag('VIGA/b/xmax'), V3(LX, 0.005, 0.01), plFixed, True, 0, 'i');
+    Check(B.Region = rgLineY, 'na ponta atravessa o lado menor');
+  finally
+    R.Free; P.Free;
+  end;
+end;
+
 procedure TestBrittle;
 var
   P: TPhysicsProject;
@@ -318,5 +354,6 @@ begin
   TestRound;
   TestRefusals;
   TestBrittle;
+  TestPlaced;
   Finish('Ensaio de flexao');
 end.

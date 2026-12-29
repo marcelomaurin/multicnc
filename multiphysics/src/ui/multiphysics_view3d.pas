@@ -89,7 +89,7 @@ type
     FPickedPoint: TVector3;
     FSelectedTag: Integer;
     FOnPickFace: TPickFaceEvent;
-    FMessage: string;
+    FMessage, FHelpText: string;
     FShowUndeformed: Boolean;
     FFeatureEdges: array of Integer;   { pares de nos }
     FFeatureMesh: TFEMMesh;
@@ -152,6 +152,12 @@ type
     { enquadra a caixa (dominio do escoamento) }
     procedure FitBox(const Lo, Hi: TVector3);
     procedure SetView(Yaw, Pitch: Double);
+    { gira a partir da posicao atual (graus) }
+    procedure Orbit(DYaw, DPitch: Double);
+    property Yaw: Double read FYaw;
+    property Pitch: Double read FPitch;
+    { como girar, escrito embaixo da peca }
+    property HelpText: string read FHelpText write FHelpText;
     { escala automatica: maior deslocamento = 8% do tamanho do modelo }
     function AutoScale(const U: array of Double): Double;
     function LineCount: Integer;
@@ -523,6 +529,14 @@ begin
   FZoom := 1; FPanX := 0; FPanY := 0;
   FCenter := VScale(VAdd(Lo, Hi), 0.5);
   FRadius := Max(VLength(VSub(Hi, Lo)) / 2, 1e-6);
+  Invalidate;
+end;
+
+procedure TPhysicsView3D.Orbit(DYaw, DPitch: Double);
+begin
+  FYaw := FYaw + DYaw;
+  { 90 = de cima, -90 = de baixo }
+  FPitch := EnsureRange(FPitch + DPitch, -90, 90);
   Invalidate;
 end;
 
@@ -1078,6 +1092,13 @@ begin
   C.Pen.Width := 1;
   C.Brush.Style := bsSolid;
   if FHasScalar or (FScalarTitle <> '') then DrawLegend(C);
+  if FHelpText <> '' then
+  begin
+    C.Font.Color := clSuiteMuted; C.Font.Size := 9; C.Font.Style := [];
+    C.Brush.Style := bsClear;
+    C.TextOut(Max(4, (ClientWidth - C.TextWidth(FHelpText)) div 2), ClientHeight - 22, FHelpText);
+    C.Brush.Style := bsSolid;
+  end;
   if FMessage <> '' then
   begin
     C.Font.Color := clSuiteText; C.Font.Size := 9;
@@ -1144,8 +1165,7 @@ begin
   if Abs(X - FDownPt.X) + Abs(Y - FDownPt.Y) > 3 then FMoved := True;
   if FDownBtn = mbLeft then
   begin
-    FYaw := FYaw + (X - FLastPt.X) * 0.5;
-    FPitch := EnsureRange(FPitch + (Y - FLastPt.Y) * 0.5, -89, 89);
+    Orbit((X - FLastPt.X) * 0.5, (Y - FLastPt.Y) * 0.5);
   end
   else
   begin

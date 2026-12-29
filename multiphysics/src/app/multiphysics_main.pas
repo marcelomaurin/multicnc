@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils, Math, StrUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
-  ComCtrls, Spin, LCLType, IniFiles, multisuite_numfmt, multisuite_controls, multisuite_icons,
+  ComCtrls, Spin, LCLType, LMessages, IniFiles, multisuite_numfmt, multisuite_controls, multisuite_icons,
   multisuite_context, multisuite_taskrefs, multiphysics_types, multiphysics_materials, multiphysics_vector,
   multiphysics_geometry, multiphysics_mesh, multiphysics_project, multiphysics_analysis,
   multiphysics_scenario, multiphysics_environment, multiphysics_rigidbody,
@@ -28,7 +28,29 @@ uses
 
 const
   MAX_STEPS = 9;
+  PLACE_H = 206;  { altura do quadro de marcar na peca }
   BEND_H = 386;   { altura do quadro do ensaio de flexao }
+
+type
+  TViewDir = record
+    Caption: string;
+    W: Integer;
+    Icon: TSuiteIconKind;
+    Yaw, Pitch: Double;
+  end;
+
+const
+  { frente = lado de menor Y, com X para a direita }
+  VIEW_DIRS: array[0..6] of TViewDir = (
+    (Caption: 'Iso'; W: 64; Icon: sikFrame; Yaw: -35; Pitch: 25),
+    (Caption: 'Superior'; W: 94; Icon: sikArrowDown; Yaw: 0; Pitch: 90),
+    (Caption: 'Inferior'; W: 90; Icon: sikArrowUp; Yaw: 0; Pitch: -90),
+    (Caption: 'Frente'; W: 82; Icon: sikRect; Yaw: 0; Pitch: 0),
+    (Caption: 'Trás'; W: 72; Icon: sikRect; Yaw: 180; Pitch: 0),
+    (Caption: 'Esquerda'; W: 98; Icon: sikArrowRight; Yaw: 90; Pitch: 0),
+    (Caption: 'Direita'; W: 86; Icon: sikArrowLeft; Yaw: -90; Pitch: 0));
+  PLACE_ICON: array[1..3] of TSuiteIconKind = (sikTarget, sikTarget, sikArrowDown);
+  TURN_ICON: array[0..3] of TSuiteIconKind = (sikArrowLeft, sikArrowRight, sikArrowUp, sikArrowDown);
 
 type
   { resolve em segundo plano: a janela continua respondendo e pode cancelar }
@@ -248,7 +270,11 @@ type
     EdVal1, EdVal2: TFloatSpinEdit;
     LbVecUnit, LbVal1, LbVal2: TLabel;
     CkDof: array[0..2] of TCheckBox;
-    BendBox, BCBox: TPanel;
+    BendBox, BCBox, PlaceBox: TPanel;
+    PlaceBtn: array[1..3] of TSuiteButton;
+    FPlace: Integer;
+    CkPlaceLine, CkPlaceRamp: TCheckBox;
+    EdPlaceForce: TFloatSpinEdit;
     CbBend, CbBendDir, CbBCRegion: TComboBox;
     EdBendCount, EdBendSteps: TSpinEdit;
     EdBendForce, EdBendMargin, EdBendPos, EdBendFrom: TFloatSpinEdit;
@@ -369,6 +395,11 @@ type
     procedure ExportVTKClick(Sender: TObject);
     procedure ViewFitClick(Sender: TObject);
     procedure ViewDirClick(Sender: TObject);
+    procedure ViewTurnClick(Sender: TObject);
+    procedure PlaceClick(Sender: TObject);
+    procedure SetPlaceMode(AMode: Integer);
+    procedure PlaceAt(FaceTag: Integer; const TagName: string);
+    procedure UpdateViewHelp;
     procedure RuntimeStartClick(Sender: TObject);
     procedure RuntimePauseClick(Sender: TObject);
     procedure RuntimeStopClick(Sender: TObject);
@@ -496,7 +527,7 @@ end;
 
 constructor TMultiPhysicsForm.Create(AOwner: TComponent);
 var
-  I: Integer;
+  I, X: Integer;
   B: TSuiteButton;
 begin
   inherited CreateNew(AOwner, 1);
@@ -631,18 +662,30 @@ begin
   ViewBar := TPanel.Create(Self);
   ViewBar.Parent := Work;
   ViewBar.Align := alTop;
-  ViewBar.Height := 46;
+  ViewBar.Height := 84;
   ViewBar.BevelOuter := bvNone;
   ViewBar.Color := clSuiteSurface;
   Btn(ViewBar, 'Ajustar', 10, 7, 92, 32, sikFit, @ViewFitClick);
-  B := Btn(ViewBar, 'Iso', 106, 7, 64, 32, sikFrame, @ViewDirClick); B.Tag := 0;
-  B := Btn(ViewBar, 'Frente', 174, 7, 76, 32, sikRect, @ViewDirClick); B.Tag := 1;
-  B := Btn(ViewBar, 'Topo', 254, 7, 70, 32, sikLayers, @ViewDirClick); B.Tag := 2;
-  B := Btn(ViewBar, 'Lado', 328, 7, 70, 32, sikRect, @ViewDirClick); B.Tag := 3;
-  Btn(ViewBar, 'Ocultar face', 406, 7, 120, 32, sikEye, @ViewHideFaceClick);
-  Btn(ViewBar, 'Ocultar peça', 530, 7, 122, 32, sikEye, @ViewHidePartClick);
-  Btn(ViewBar, 'Mostrar tudo', 656, 7, 122, 32, sikFit, @ViewShowAllClick);
-  Lbl(ViewBar, 'Arraste gira; dir. desloca; roda zoom.', 784, 14, 280, 20);
+  X := 106;
+  for I := 0 to High(VIEW_DIRS) do
+  begin
+    B := Btn(ViewBar, VIEW_DIRS[I].Caption, X, 7, VIEW_DIRS[I].W, 32, VIEW_DIRS[I].Icon, @ViewDirClick);
+    B.Name := 'ViewDir' + IntToStr(I);
+    B.Tag := I;
+    Inc(X, VIEW_DIRS[I].W + 4);
+  end;
+  { giro por botao, para quem nao usa o mouse }
+  for I := 0 to 3 do
+  begin
+    B := Btn(ViewBar, '', 10 + I * 42, 45, 38, 32, TURN_ICON[I], @ViewTurnClick);
+    B.Name := 'ViewTurn' + IntToStr(I);
+    B.Caption := '';
+    B.Hint := 'Girar a peça'; B.ShowHint := True;
+    B.Tag := I;
+  end;
+  Btn(ViewBar, 'Ocultar face', 186, 45, 120, 32, sikEye, @ViewHideFaceClick);
+  Btn(ViewBar, 'Ocultar peça', 310, 45, 122, 32, sikEye, @ViewHidePartClick);
+  Btn(ViewBar, 'Mostrar tudo', 436, 45, 122, 32, sikFit, @ViewShowAllClick);
 
   Log := TMemo.Create(Self);
   Log.Name := 'SimulationLog';
@@ -742,8 +785,7 @@ begin
           if L.Count > 1 then
           begin
             Log.Lines.Add('Mais de uma montagem de entrada; escolha a correta no assistente.');
-            L.Clear;
-          end;
+            end;
         except
           on E: Exception do Log.Lines.Add('Contexto: ' + E.Message);
         end;
@@ -1250,8 +1292,30 @@ var
   end;
 
 begin
+  { apoio e forca onde a pessoa clicar }
+  PlaceBox := Group(44, PLACE_H);
+  with Lbl(PlaceBox, 'Marcar na peça', 16, 0, 290, 20) do
+  begin
+    Font.Style := [fsBold];
+    Font.Color := clSuiteText;
+  end;
+  PlaceBtn[1] := Btn(PlaceBox, 'Apoio fixo', 16, 26, 104, 32, PLACE_ICON[1], @PlaceClick);
+  PlaceBtn[2] := Btn(PlaceBox, 'Rolete', 124, 26, 90, 32, PLACE_ICON[2], @PlaceClick);
+  PlaceBtn[3] := Btn(PlaceBox, 'Força', 218, 26, 88, 32, PLACE_ICON[3], @PlaceClick);
+  for I := 1 to 3 do begin PlaceBtn[I].Tag := I; PlaceBtn[I].Name := 'Place' + IntToStr(I); end;
+  CkPlaceLine := Tick(PlaceBox, 'De lado a lado da peça (não só um ponto)', 16, 66, 290);
+  CkPlaceLine.Name := 'PlaceLine';
+  CkPlaceLine.Checked := True;
+  EdPlaceForce := Num(PlaceBox, 'Força (N)', 16, 92, 140, 0, 1e9, 100, 2);
+  EdPlaceForce.Name := 'PlaceForce';
+  CkPlaceRamp := Tick(PlaceBox, 'Até a ruptura', 166, 113, 140);
+  CkPlaceRamp.Name := 'PlaceRamp';
+  CkPlaceRamp.Checked := True;
+  Lbl(PlaceBox, 'Escolha, gire a peça e clique no lugar, em qualquer face. O apoio fixo prende; o rolete só segura ' +
+    'na direção da face.', 16, 144, 290, 54);
+
   { ensaio de flexao: monta apoios e forca de uma vez }
-  BendBox := Group(44, BEND_H);
+  BendBox := Group(44 + PLACE_H, BEND_H);
   with Lbl(BendBox, 'Ensaio de flexão', 16, 0, 290, 20) do
   begin
     Font.Style := [fsBold];
@@ -1301,7 +1365,7 @@ begin
   Reg(tsLoads, 'bend_supports', EdBendCount);
 
   { condicoes, uma a uma }
-  BCBox := Group(44 + BEND_H, 740);
+  BCBox := Group(44 + PLACE_H + BEND_H, 740);
   with Lbl(BCBox, 'Apoios e cargas da peça', 16, 0, 290, 20) do
   begin
     Font.Style := [fsBold];
@@ -2386,7 +2450,10 @@ begin
   Mech := Kind = tkThermoMech;
   EdStressFree.Visible := Mech; LbStressFree.Visible := Mech;
   BendBox.Visible := FKind in [tkStatic, tkContact, tkThermoMech];
-  BCBox.Top := IfThen(BendBox.Visible, 44 + BEND_H, 44);
+  PlaceBox.Visible := BendBox.Visible;
+  BCBox.Top := IfThen(BendBox.Visible, 44 + PLACE_H + BEND_H, 44);
+  CkPlaceRamp.Visible := FKind <> tkThermoMech;
+  SetPlaceMode(0);
   CkBendRamp.Visible := FKind <> tkThermoMech;
   CkBendRamp.Checked := CkBendRamp.Visible;
   EdModes.Visible := Kind = tkModal; LbModes.Visible := Kind = tkModal;
@@ -2485,6 +2552,7 @@ begin
     FUpdating := Old;
   end;
   FillLoadCombos;
+  UpdateViewHelp;
   AxisTranslate;
   AxisChart.Invalidate;
   if FKind = tkNone then Exit;
@@ -2908,6 +2976,7 @@ begin
     Chart.Align := alClient;
     Chart.Visible := not View.Visible and not Station.Center.Visible and not AxisChart.Visible and not AxisSketch.Visible;
   end;
+  if S <> tsLoads then SetPlaceMode(0) else UpdateViewHelp;
   if FKind = tkVirtualAxis then AxisRefreshInputs;
   ViewBar.Visible := View.Visible;
   if S <> tsMotorRun then RuntimeTimer.Enabled := False;
@@ -3491,16 +3560,26 @@ begin
       else if Pos('bending', Mode) = 1 then
       begin
         ShowStep(tsLoads);
+        if Mode = 'bendingunder' then
+        begin
+          { por baixo, com apoios marcados pelo clique }
+          while P.BCCount > 0 do P.DeleteBC(0);
+          View.SetView(-35, -35); View.Repaint; Application.ProcessMessages;
+          PlaceClick(PlaceBtn[1]);
+          View.Perform(LM_LBUTTONDOWN, 1, ((View.Height div 2) shl 16) or (View.Width div 2));
+          View.Perform(LM_LBUTTONUP, 0, ((View.Height div 2) shl 16) or (View.Width div 2));
+          View.Repaint;
+        end;
         if Pos('bending3', Mode) = 1 then CbBend.ItemIndex := 1;
         if Pos('bending1', Mode) = 1 then CbBend.ItemIndex := 2;
         BendChange(nil);
         EdBendForce.Value := 1000;
-        BendClick(nil);
+        if Mode <> 'bendingunder' then BendClick(nil);
         if Pos('result', Mode) > 0 then SolveSync;
         if Mode = 'bendingmanual' then
         begin
           LbBCs.ItemIndex := P.BCCount - 1; BCListClick(nil);
-          Boxes[tsLoads].VertScrollBar.Position := BEND_H;
+          Boxes[tsLoads].VertScrollBar.Position := PLACE_H + BEND_H;
         end;
       end
       else if Mode = 'mesh' then ShowStep(tsMesh)
@@ -4082,6 +4161,11 @@ var
 begin
   SetStatus('Face: ' + TagName);
   if FStep <> tsLoads then Exit;
+  if FPlace > 0 then
+  begin
+    PlaceAt(FaceTag, TagName);
+    Exit;
+  end;
   EdBCPos[0].Value := MToMm(View.PickedPoint.X);
   EdBCPos[1].Value := MToMm(View.PickedPoint.Y);
   EdBCPos[2].Value := MToMm(View.PickedPoint.Z);
@@ -4895,12 +4979,100 @@ end;
 
 procedure TMultiPhysicsForm.ViewDirClick(Sender: TObject);
 begin
+  with VIEW_DIRS[EnsureRange(TComponent(Sender).Tag, 0, High(VIEW_DIRS))] do View.SetView(Yaw, Pitch);
+end;
+
+procedure TMultiPhysicsForm.ViewTurnClick(Sender: TObject);
+begin
   case TComponent(Sender).Tag of
-    1: View.SetView(0, 0);
-    2: View.SetView(0, 89);
-    3: View.SetView(-90, 0);
-    else View.SetView(-35, 25);
+    0: View.Orbit(-15, 0);
+    1: View.Orbit(15, 0);
+    2: View.Orbit(0, -15);
+    else View.Orbit(0, 15);
   end;
+end;
+
+{ ---------------- apoio e forca pelo clique ---------------- }
+
+procedure TMultiPhysicsForm.UpdateViewHelp;
+begin
+  if (FStep = tsLoads) and (FPlace > 0) then
+    View.HelpText := SuiteTr('Clique na peça para marcar. Arraste para girar.')
+  else
+    View.HelpText := SuiteTr('Arraste para girar a peça. Botão direito move, roda aproxima.');
+  View.Invalidate;
+end;
+
+{ 0 = nada; 1 = apoio fixo; 2 = rolete; 3 = forca }
+procedure TMultiPhysicsForm.SetPlaceMode(AMode: Integer);
+var
+  I: Integer;
+begin
+  FPlace := AMode;
+  for I := 1 to 3 do
+    if I = FPlace then PlaceBtn[I].SetLook(sbsSolid, clSuitePrimary, PLACE_ICON[I])
+    else PlaceBtn[I].SetLook(sbsSoft, clSuitePrimary, PLACE_ICON[I]);
+  if FPlace > 0 then View.Cursor := crCross else View.Cursor := crDefault;
+  UpdateViewHelp;
+end;
+
+procedure TMultiPhysicsForm.PlaceClick(Sender: TObject);
+begin
+  if P.PartCount = 0 then begin SetStatus(SuiteTr('Adicione ou importe uma peça antes.')); Exit; end;
+  if FPlace = TComponent(Sender).Tag then
+  begin
+    SetPlaceMode(0);
+    SetStatus(SuiteTr('Marcação desligada.'));
+    Exit;
+  end;
+  SetPlaceMode(TComponent(Sender).Tag);
+  SetStatus(SuiteTr('Clique na peça no lugar desejado. Gire para ver as outras faces. Clique no botão de novo para parar.'));
+end;
+
+procedure TMultiPhysicsForm.PlaceAt(FaceTag: Integer; const TagName: string);
+const
+  KINDS: array[1..3] of TPlacedKind = (plFixed, plRoller, plForce);
+var
+  B: TBoundaryCondition;
+  I, N, Part: Integer;
+  Base: string;
+
+  function Used(const S: string): Boolean;
+  var
+    J: Integer;
+  begin
+    Result := False;
+    for J := 0 to P.BCCount - 1 do if SameText(P.BC(J).Name, S) then Exit(True);
+  end;
+
+begin
+  Part := P.FindPart(Copy(TagName, 1, Pos('/', TagName) - 1));
+  if Part < 0 then Exit;
+  if (FPlace = 3) and (EdPlaceForce.Value <= 0) then
+  begin
+    SetStatus(SuiteTr('Informe uma força maior que zero.'));
+    Exit;
+  end;
+  if FPlace = 3 then Base := SuiteTr('Força') else Base := SuiteTr('Apoio');
+  N := 1;
+  while Used(Base + ' ' + IntToStr(N)) do Inc(N);
+  B := PlacedCondition(Run.Mesh, Part, FaceTag, View.PickedPoint, KINDS[FPlace], CkPlaceLine.Checked,
+    EdPlaceForce.Value, Base + ' ' + IntToStr(N));
+  if (FPlace = 3) and CkPlaceRamp.Visible and CkPlaceRamp.Checked then
+  begin
+    B.Ramp := True;
+    B.Value2 := 20;
+  end;
+  P.AddBC(B);
+  RefreshBCList;
+  LbBCs.ItemIndex := P.BCCount - 1;
+  BCListClick(nil);
+  RefreshTree;
+  ShowMarks;
+  UpdateNav;
+  I := LastDelimiter('/', TagName);
+  SetStatus(Format(SuiteTr('%s em X %s, Y %s, Z %s mm, face %s.'), [B.Name, FormatFloat('0.##', MToMm(B.PX)),
+    FormatFloat('0.##', MToMm(B.PY)), FormatFloat('0.##', MToMm(B.PZ)), Copy(TagName, I + 1, MaxInt)]));
 end;
 
 { ---------------- escoamento externo (CFD) ---------------- }

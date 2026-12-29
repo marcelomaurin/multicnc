@@ -5,8 +5,11 @@ program test_wizard_ui;
 uses {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, Math, Graphics, Controls, StdCtrls, Spin, EditBtn, LMessages,
   multisuite_controls, multisuite_context, multiphysics_types, multiphysics_project, multiphysics_tests, multiphysics_wizard,
-  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_chart, multiphysics_check, aimotionaxis, multiphysics_axis_chart;
+  multiphysics_main, multiphysics_i18n, multisuite_i18n, multiphysics_chart, multiphysics_view3d, multiphysics_check, aimotionaxis, multiphysics_axis_chart;
+const
+  VIEW_FACE: array[1..6] of string = ('zmax', 'zmin', 'ymin', 'ymax', 'xmin', 'xmax');
 var
+  View3: TPhysicsView3D; Yaw: Double;
   F: TMultiPhysicsForm; W: TTestWizard; Shots, Dir, FN, Txt, Before: string; K: TTestKind; I, N, Guard: Integer; L: TStringList;
   P: TPhysicsProject; Q: TPhysicsProject; T0: QWord; B: TBoundaryCondition;
   AxisSamples: TAIAxisSamples; Lang: TSuiteLang;
@@ -30,6 +33,20 @@ begin
     if (F.Components[X] is TSuiteButton) and (TSuiteButton(F.Components[X]).Caption = S) and TSuiteButton(F.Components[X]).IsVisible then
     begin TSuiteButton(F.Components[X]).Click; Exit; end;
   raise Exception.Create('Botao ausente: ' + S);
+end;
+
+procedure ClickView;
+var
+  V: TControl; Pt: PtrInt;
+begin
+  V := TControl(C('MainView')); V.Repaint; Application.ProcessMessages;
+  Pt := ((V.Height div 2) shl 16) or (V.Width div 2);
+  V.Perform(LM_LBUTTONDOWN, 1, Pt); V.Perform(LM_LBUTTONUP, 0, Pt);
+end;
+
+function FaceOf(I: Integer): string;
+begin
+  Result := F.Project.BC(I).TargetFace; Result := Copy(Result, LastDelimiter('/', Result) + 1, 9);
 end;
 
 procedure SelectLang(Lang: TSuiteLang);
@@ -379,6 +396,28 @@ begin
     Check(Pos('xmin', F.Project.BC(0).TargetFace) > 0, 'atualizar o engaste nao troca a face por todas');
     TComboBox(C('BendKind')).ItemIndex := 0; TComboBox(C('BendKind')).OnChange(nil); Click('BendApply');
     Shot('flexao_montagem');
+    { girar e marcar em cada face }
+    N := F.Project.BCCount;
+    Click('Place1');
+    for I := 1 to 6 do
+    begin
+      Click('ViewDir' + IntToStr(I)); ClickView;
+      Check((F.Project.BCCount = N + I) and (FaceOf(N + I - 1) = string(VIEW_FACE[I])), 'vista ' + TSuiteButton(C('ViewDir' + IntToStr(I))).Caption + ' mostra e marca ' + VIEW_FACE[I]);
+    end;
+    Shot('flexao_direita');
+    { arrastar gira e nao marca; por baixo tambem da para chegar arrastando }
+    Click('ViewDir0'); View3 := TPhysicsView3D(C('MainView')); Yaw := View3.Yaw;
+    View3.Perform(LM_LBUTTONDOWN, 1, (200 shl 16) or 200); View3.Perform(LM_MOUSEMOVE, 1, (100 shl 16) or 260);
+    View3.Perform(LM_LBUTTONUP, 0, (100 shl 16) or 260);
+    Check((F.Project.BCCount = N + 6) and SameValue(View3.Yaw, Yaw + 30, 1e-6) and (View3.Pitch < -20), 'arrastar gira a peca, ate por baixo, sem marcar');
+    ClickView; Check(F.Project.BCCount = N + 7, 'depois de girar, o clique marca');
+    Shot('flexao_por_baixo');
+    Click('ViewTurn1'); Check(SameValue(View3.Yaw, Yaw + 45, 1e-6), 'botao gira 15 graus');
+    Click('Place1'); ClickView; Check(F.Project.BCCount = N + 7, 'marcacao desligada: clicar nao inclui');
+    Click('Place3'); Click('ViewDir1'); ClickView;
+    Check((F.Project.BC(N + 7).Kind = bkForce) and (F.Project.BC(N + 7).Z < 0) and F.Project.BC(N + 7).Ramp, 'forca marcada por cima empurra para baixo');
+    Click('ViewDir0'); Click('Place3');
+    Click('BendApply'); Check(F.Project.BCCount = 3, 'Montar ensaio substitui o que foi marcado');
     { a peca clicada marca o ponto }
     { a escolha usa o ultimo desenho da vista, como para quem clica }
     TControl(C('MainView')).Repaint; Application.ProcessMessages;

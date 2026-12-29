@@ -35,7 +35,7 @@ Os exemplos citados abaixo ficam em `documentation/models/multiphysics` na insta
 | Placa eletrônica | Placa e programa, Ligações, Rodar o programa |
 | Circuito (netlist) | Netlist, Resultado |
 
-Na vista 3D: arraste com o botão esquerdo para girar, com o direito para deslocar, use a roda para aproximar, clique numa face para selecioná-la. Os botões Ajustar, Iso, Frente, Topo e Lado reposicionam a câmera.
+Na vista 3D: arraste com o botão esquerdo para girar, com o direito para deslocar, use a roda para aproximar, clique numa face para selecioná-la. Os botões Iso, Superior, Inferior, Frente, Trás, Esquerda e Direita mostram cada lado da peça, e as quatro setas giram 15 graus por clique. Ajustar centraliza.
 
 Unidades na tela: mm, MPa, °C, N, W. No arquivo do projeto (`.mphys`, JSON) tudo é SI (m, Pa, N).
 
@@ -64,6 +64,8 @@ Exemplo `viga_balanco.mphys` (ou **Novo teste → Resistência de peça** com o 
 2. Em **Fixações e cargas**, no quadro **Ensaio de flexão**, escolha biapoiada, multiapoiada ou um apoio (engastada), a força em N e a distância da ponta até o apoio.
 3. Com **Força onde a peça mais flete** marcado, a força vai ao meio (na engastada, à ponta; na multiapoiada, ao meio do primeiro vão). Desmarque para digitar a posição.
 4. **Força variável** mostra a curva e as forças de escoamento e de ruptura. Clique em **Montar ensaio** e avance até **Resultados**.
+
+Para pôr um apoio ou uma força onde quiser, use o quadro **Marcar na peça**: escolha **Apoio fixo**, **Rolete** ou **Força**, gire a peça e clique no lugar, em qualquer face, inclusive a de baixo. O botão fica ligado para marcar vários; clique nele de novo para parar.
 
 Para montar à mão, inclua uma condição por vez: em **Onde se aplica**, escolha face inteira, ponto ou linha, e clique na peça para marcar o ponto. Fixe só o eixo da força para fazer um rolete.
 

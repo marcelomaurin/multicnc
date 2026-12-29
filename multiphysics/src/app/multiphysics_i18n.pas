@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPHYSICS_I18N_TR: array[0..389] of TTrEntry = (
+  MULTIPHYSICS_I18N_TR: array[0..403] of TTrEntry = (
     (S: (
       'O que voce quer testar?',
       'What do you want to test?',
@@ -1978,32 +1978,6 @@ const
       'أمامي'
     )),
     (S: (
-      'Topo',
-      'Top',
-      'Superior',
-      'Superiore',
-      'Dessus',
-      'Draufsicht',
-      'Сверху',
-      '俯视',
-      'ऊपर',
-      '上面',
-      'علوي'
-    )),
-    (S: (
-      'Lado',
-      'Side',
-      'Lateral',
-      'Vista laterale',
-      'Côté',
-      'Seitenansicht',
-      'Сбоку',
-      '侧视',
-      'बगल',
-      '側面',
-      'جانبي'
-    )),
-    (S: (
       'Arraste para girar; botão direito para deslocar; roda para aproximar.',
       'Drag to rotate; right button to pan; wheel to zoom.',
       'Arrastre para girar; botón derecho para desplazar; rueda para acercar.',
@@ -3785,19 +3759,6 @@ const
       'استيراد MultiCAD'
     )),
     (S: (
-      'Arraste gira; dir. desloca; roda zoom.',
-      'Drag to rotate; right drag to pan; wheel zooms.',
-      'Arrastre para girar; botón derecho para desplazar; rueda para zoom.',
-      'Trascina per ruotare; destro per spostare; rotella per zoom.',
-      'Glisser pour tourner ; clic droit pour déplacer ; molette pour zoomer.',
-      'Ziehen dreht; rechts ziehen verschiebt; Rad zoomt.',
-      'Перетаскивание вращает; правой кнопкой — сдвиг; колесом — масштаб.',
-      '拖动旋转；右键拖动平移；滚轮缩放。',
-      'खींचकर घुमाएँ; दाएँ बटन से खिसकाएँ; पहिए से ज़ूम करें।',
-      'ドラッグで回転、右ドラッグで移動、ホイールでズーム。',
-      'اسحب للتدوير؛ اسحب بالزر الأيمن للتحريك؛ العجلة للتكبير.'
-    )),
-    (S: (
       'Peça do MultiCAD (.mcad), montagem ou outro teste (opcional)',
       'MultiCAD part (.mcad), assembly or another test (optional)',
       'Pieza de MultiCAD (.mcad), montaje u otra prueba (opcional)',
@@ -5083,6 +5044,227 @@ const
       'आधार पर्याप्त नहीं: भाग अभी भी घूम या फिसल सकता है। अकेला सरल आधार उसे नहीं पकड़ता। जकड़ (पूरा फलक) या कम से कम दो आधार,' + ' एक स्थिर, उपयोग करें।',
       '支点が不足し、部品がまだ回転または滑ります。単純な支点1つでは保持できません。固定端（面全体の固定）か、1つを固定にした2つ以上の支点を使ってください。',
       'الدعامات غير كافية: ما زالت القطعة قابلة للدوران أو الانزلاق. دعامة بسيطة واحدة لا تمسكها. استخدم تثبيتًا (الوجه كاملًا)' + ' أو دعامتين على الأقل إحداهما ثابتة.'
+    )),
+    (S: (
+      'Superior',
+      'Top',
+      'Superior',
+      'Superiore',
+      'Dessus',
+      'Oben',
+      'Сверху',
+      '上面',
+      'ऊपर',
+      '上面',
+      'علوي'
+    )),
+    (S: (
+      'Inferior',
+      'Bottom',
+      'Inferior',
+      'Inferiore',
+      'Dessous',
+      'Unten',
+      'Снизу',
+      '底面',
+      'नीचे',
+      '下面',
+      'سفلي'
+    )),
+    (S: (
+      'Trás',
+      'Back',
+      'Trasera',
+      'Retro',
+      'Arrière',
+      'Hinten',
+      'Сзади',
+      '后面',
+      'पीछे',
+      '背面',
+      'خلفي'
+    )),
+    (S: (
+      'Esquerda',
+      'Left',
+      'Izquierda',
+      'Sinistra',
+      'Gauche',
+      'Links',
+      'Слева',
+      '左面',
+      'बाएँ',
+      '左',
+      'يسار'
+    )),
+    (S: (
+      'Direita',
+      'Right',
+      'Derecha',
+      'Destra',
+      'Droite',
+      'Rechts',
+      'Справа',
+      '右面',
+      'दाएँ',
+      '右',
+      'يمين'
+    )),
+    (S: (
+      'Girar a peça',
+      'Rotate the part',
+      'Girar la pieza',
+      'Ruota il pezzo',
+      'Tourner la pièce',
+      'Teil drehen',
+      'Повернуть деталь',
+      '旋转零件',
+      'भाग घुमाएँ',
+      '部品を回転',
+      'تدوير القطعة'
+    )),
+    (S: (
+      'Arraste para girar a peça. Botão direito move, roda aproxima.',
+      'Drag to rotate the part. Right button moves, wheel zooms.',
+      'Arrastre para girar la pieza. Botón derecho mueve, rueda acerca.',
+      'Trascina per ruotare il pezzo. Tasto destro sposta, rotella ingrandisce.',
+      'Glissez pour tourner la pièce. Bouton droit déplace, molette zoome.',
+      'Ziehen dreht das Teil. Rechte Taste verschiebt, Rad zoomt.',
+      'Тяните, чтобы повернуть деталь. Правая кнопка двигает, колесо приближает.',
+      '拖动旋转零件。右键平移，滚轮缩放。',
+      'भाग घुमाने के लिए खींचें। दायाँ बटन खिसकाता है, पहिया ज़ूम करता है।',
+      'ドラッグで部品を回転。右ボタンで移動、ホイールで拡大。',
+      'اسحب لتدوير القطعة. الزر الأيمن يحرك، والعجلة تقرّب.'
+    )),
+    (S: (
+      'Clique na peça para marcar. Arraste para girar.',
+      'Click the part to mark. Drag to rotate.',
+      'Haga clic en la pieza para marcar. Arrastre para girar.',
+      'Fai clic sul pezzo per segnare. Trascina per ruotare.',
+      'Cliquez sur la pièce pour marquer. Glissez pour tourner.',
+      'Zum Markieren auf das Teil klicken. Ziehen dreht.',
+      'Щёлкните деталь, чтобы отметить. Тяните, чтобы повернуть.',
+      '点击零件标记。拖动旋转。',
+      'चिह्नित करने के लिए भाग पर क्लिक करें। घुमाने के लिए खींचें।',
+      '部品をクリックして指定。ドラッグで回転。',
+      'انقر على القطعة للتحديد. اسحب للتدوير.'
+    )),
+    (S: (
+      'Marcação desligada.',
+      'Marking off.',
+      'Marcado desactivado.',
+      'Marcatura disattivata.',
+      'Marquage désactivé.',
+      'Markieren aus.',
+      'Отметка выключена.',
+      '标记已关闭。',
+      'चिह्नांकन बंद।',
+      '指定を終了しました。',
+      'تم إيقاف التحديد.'
+    )),
+    (S: (
+      'Clique na peça no lugar desejado. Gire para ver as outras faces. Clique no botão de novo para parar.',
+      'Click the part where you want it. Rotate to see the other faces. Click the button again to stop.',
+      'Haga clic en la pieza en el lugar deseado. Gire para ver las otras caras. Haga clic de nuevo en el botón para parar.',
+      'Fai clic sul pezzo nel punto voluto. Ruota per vedere le altre facce. Fai di nuovo clic sul pulsante per terminare.',
+      'Cliquez sur la pièce à l''endroit voulu. Tournez pour voir les autres faces. Recliquez sur le bouton pour arrêter.',
+      'An der gewünschten Stelle auf das Teil klicken. Drehen zeigt die anderen Flächen. Knopf erneut klicken zum Beenden.',
+      'Щёлкните деталь в нужном месте. Поверните, чтобы увидеть другие грани. Нажмите кнопку ещё раз, чтобы закончить.',
+      '在零件所需位置点击。旋转可查看其他面。再次点击按钮停止。',
+      'भाग पर इच्छित स्थान पर क्लिक करें। अन्य फलक देखने के लिए घुमाएँ। रोकने के लिए बटन फिर दबाएँ।',
+      '部品の希望の位置をクリックしてください。回転すると他の面が見えます。もう一度ボタンを押すと終了します。',
+      'انقر على القطعة في المكان المطلوب. دوّرها لرؤية الأوجه الأخرى. انقر الزر مجددًا للتوقف.'
+    )),
+    (S: (
+      '%s em X %s, Y %s, Z %s mm, face %s.',
+      '%s at X %s, Y %s, Z %s mm, face %s.',
+      '%s en X %s, Y %s, Z %s mm, cara %s.',
+      '%s a X %s, Y %s, Z %s mm, faccia %s.',
+      '%s à X %s, Y %s, Z %s mm, face %s.',
+      '%s bei X %s, Y %s, Z %s mm, Fläche %s.',
+      '%s: X %s, Y %s, Z %s мм, грань %s.',
+      '%s：X %s，Y %s，Z %s mm，面 %s。',
+      '%s: X %s, Y %s, Z %s mm, फलक %s।',
+      '%s：X %s、Y %s、Z %s mm、面 %s。',
+      '%s عند X %s وY %s وZ %s مم، الوجه %s.'
+    )),
+    (S: (
+      'Marcar na peça',
+      'Mark on the part',
+      'Marcar en la pieza',
+      'Segna sul pezzo',
+      'Marquer sur la pièce',
+      'Am Teil markieren',
+      'Отметить на детали',
+      '在零件上标记',
+      'भाग पर चिह्नित करें',
+      '部品上で指定',
+      'التحديد على القطعة'
+    )),
+    (S: (
+      'Apoio fixo',
+      'Fixed',
+      'Fijo',
+      'Fisso',
+      'Fixe',
+      'Fest',
+      'Неподв.',
+      '固定',
+      'स्थिर',
+      '固定',
+      'ثابت'
+    )),
+    (S: (
+      'Rolete',
+      'Roller',
+      'Rodillo',
+      'Rullo',
+      'Rouleau',
+      'Rolle',
+      'Ролик',
+      '滚轴',
+      'रोलर',
+      'ローラー',
+      'بكرة'
+    )),
+    (S: (
+      'De lado a lado da peça (não só um ponto)',
+      'From side to side of the part (not just a point)',
+      'De lado a lado de la pieza (no solo un punto)',
+      'Da un lato all''altro del pezzo (non solo un punto)',
+      'D''un côté à l''autre (pas un seul point)',
+      'Quer über das Teil (nicht nur ein Punkt)',
+      'Через всю деталь (а не одна точка)',
+      '横贯零件（不只是一个点）',
+      'भाग के आर-पार (केवल एक बिंदु नहीं)',
+      '部品の端から端まで（1点ではなく）',
+      'من جانب إلى جانب (وليس نقطة فقط)'
+    )),
+    (S: (
+      'Até a ruptura',
+      'Up to breaking',
+      'Hasta la rotura',
+      'Fino alla rottura',
+      'Jusqu''à la rupture',
+      'Bis zum Bruch',
+      'До разрушения',
+      '直至断裂',
+      'टूटने तक',
+      '破断まで',
+      'حتى الكسر'
+    )),
+    (S: (
+      'Escolha, gire a peça e clique no lugar, em qualquer face. O apoio fixo prende; o rolete só segura na direção da face.',
+      'Choose, rotate the part and click the place, on any face. The fixed support holds; the roller only holds in the face dir' + 'ection.',
+      'Elija, gire la pieza y haga clic en el lugar, en cualquier cara. El apoyo fijo sujeta; el rodillo solo sostiene en la di' + 'rección de la cara.',
+      'Scegli, ruota il pezzo e fai clic sul punto, su qualsiasi faccia. L''appoggio fisso blocca; il rullo regge solo nella di' + 'rezione della faccia.',
+      'Choisissez, tournez la pièce et cliquez à l''endroit, sur n''importe quelle face. L''appui fixe bloque ; le rouleau ne t' + 'ient que dans la direction de la face.',
+      'Wählen, Teil drehen und auf beliebiger Fläche klicken. Fest hält ganz; die Rolle hält nur in Flächenrichtung.',
+      'Выберите, поверните деталь и щёлкните место на любой грани. Неподвижная опора держит; ролик держит только по направлению' + ' грани.',
+      '选择后旋转零件，在任意面点击位置。固定支座完全约束；滚轴只在面的法向支撑。',
+      'चुनें, भाग घुमाएँ और किसी भी फलक पर क्लिक करें। स्थिर आधार पकड़ता है; रोलर केवल फलक की दिशा में रोकता है।',
+      '選んで部品を回し、どの面でもクリックします。固定は完全に保持し、ローラーは面の方向だけ支えます。',
+      'اختر ودوّر القطعة وانقر المكان على أي وجه. الثابت يمسك؛ والبكرة تسند في اتجاه الوجه فقط.'
     ))
   );
 

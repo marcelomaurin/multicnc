@@ -41,6 +41,15 @@ function BendingSetup(Kind: TBendingKind): TBendingSetup;
 function BuildBendingTest(P: TPhysicsProject; M: TFEMMesh; PartIndex: Integer;
   const S: TBendingSetup; out Err: string): Boolean;
 
+type
+  TPlacedKind = (plFixed, plRoller, plForce);
+
+{ apoio ou forca no ponto clicado P (m) da face Tag. Rolete segura so na
+  direcao que sai da face; a forca empurra para dentro dela. AsLine: de lado a
+  lado da peca, atravessado ao comprimento }
+function PlacedCondition(M: TFEMMesh; PartIndex, Tag: Integer; const P: TVector3; Kind: TPlacedKind;
+  AsLine: Boolean; ForceN: Double; const AName: string): TBoundaryCondition;
+
 { eixo do comprimento (0..2) e caixa da peca }
 function BendingAxis(M: TFEMMesh; PartIndex: Integer; out Lo, Hi: TVector3): Integer;
 
@@ -97,6 +106,45 @@ begin
   if Result < 0 then Exit;
   for K := 1 to 2 do
     if Get(Hi, K) - Get(Lo, K) > (Get(Hi, Result) - Get(Lo, Result)) * 1.000001 then Result := K;
+end;
+
+function PlacedCondition(M: TFEMMesh; PartIndex, Tag: Integer; const P: TVector3; Kind: TPlacedKind;
+  AsLine: Boolean; ForceN: Double; const AName: string): TBoundaryCondition;
+var
+  Tags: TIntArray;
+  Info: TRegionInfo;
+  Lo, Hi: TVector3;
+  L, D, C, K: Integer;
+begin
+  SetLength(Tags, 1); Tags[0] := Tag;
+  RegionPoints(M, Tags, rgPoint, P, Info);
+  D := 0;
+  for K := 1 to 2 do if Abs(Get(Info.Normal, K)) > Abs(Get(Info.Normal, D)) + 1e-9 then D := K;
+  if Kind = plForce then Result := NewBC(AName, M.PartNames[PartIndex], M.FaceNames[Tag], bkForce)
+  else Result := NewBC(AName, M.PartNames[PartIndex], M.FaceNames[Tag], bkFixed);
+  Result.Region := rgPoint;
+  Result.PX := Info.At.X; Result.PY := Info.At.Y; Result.PZ := Info.At.Z;
+  if AsLine then
+  begin
+    L := BendingAxis(M, PartIndex, Lo, Hi);
+    if L = D then
+    begin
+      { face da ponta: atravessa pelo lado menor }
+      C := (D + 1) mod 3;
+      if Get(Hi, (D + 2) mod 3) - Get(Lo, (D + 2) mod 3) < Get(Hi, C) - Get(Lo, C) then C := (D + 2) mod 3;
+    end
+    else C := 3 - L - D;
+    RegionPoints(M, Tags, rgLineX + C, Info.At, Info);
+    if not Info.AsPoint then Result.Region := rgLineX + C;
+  end;
+  case Kind of
+    plRoller: Result.DofMask := 1 shl D;
+    plForce:
+      begin
+        Lo := V3(0, 0, 0); Put(Lo, D, -Sign(Get(Info.Normal, D)) * ForceN);
+        Result.X := Lo.X; Result.Y := Lo.Y; Result.Z := Lo.Z;
+      end;
+  end;
 end;
 
 function BuildBendingTest(P: TPhysicsProject; M: TFEMMesh; PartIndex: Integer;

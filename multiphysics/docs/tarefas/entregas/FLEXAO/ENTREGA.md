@@ -12,6 +12,12 @@ Pedido do usuário em 29/12/2026, feito pelo Claude, com o MultiPhysics ainda pa
 - **Força em zero** não entra na lista nem é calculada. Um apoio simples sozinho é recusado, com o motivo.
 - Consertos no caminho: data 30/12/1899 em teste sem data, e botões cortados na barra da vista.
 
+## Vista e marcação na peça (29/12/2026)
+
+- Vistas Superior, Inferior, Frente, Trás, Esquerda e Direita, setas de giro e a dica de como girar escrita na vista. O giro com o mouse já existia, sem explicação visível.
+- **Marcar na peça:** apoio fixo, rolete ou força com um clique, em qualquer face (`PlacedCondition`). Arrastar só gira, não marca.
+- `test_wizard_ui` marca nas seis faces pelo clique; `test_bending` confere a flecha de um vão marcado assim.
+
 ## Como é calculado
 
 - Apoio e força ficam no lugar exato, mesmo fora dos nós (`multiphysics_region.pas`).
