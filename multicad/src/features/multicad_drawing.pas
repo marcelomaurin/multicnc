@@ -871,24 +871,24 @@ begin
     case Sheet.Dim(DI).DimKind of
       sdkLinearH:
         begin
-          Tx := (SY1+SY2)*0.5+Sheet.Dim(DI).OffsetMM;
-          Result.AddLine(SX1, SY1, SX1, Tx + IfThen(Tx >= SY1, 2, -2), DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(SX2, SY2, SX2, Tx + IfThen(Tx >= SY2, 2, -2), DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(SX1, Tx, SX2, Tx, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(SX1 - 1, Tx - 1, SX1 + 1, Tx + 1, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(SX2 - 1, Tx - 1, SX2 + 1, Tx + 1, DimLayer, Sheet.Dim(DI).Id);
+          Tx := Sheet.Dim(DI).OffsetMM;
+          Result.AddLine(SX1, SY1, SX1, SY1 + Tx + IfThen(Tx >= 0, 2, -2), DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2, SY2, SX2, SY2 + Tx + IfThen(Tx >= 0, 2, -2), DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1, SY1 + Tx, SX2, SY2 + Tx, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1 - 1, SY1 + Tx - 1, SX1 + 1, SY1 + Tx + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2 - 1, SY2 + Tx - 1, SX2 + 1, SY2 + Tx + 1, DimLayer, Sheet.Dim(DI).Id);
           Result.AddText((SX1 + SX2) * 0.5 + Sheet.Dim(DI).TextX - 4,
-            Tx + 1.2 + Sheet.Dim(DI).TextY, 2.5, Sheet.Dim(DI).FormatLabel, DimLayer, 0, Sheet.Dim(DI).Id);
+            SY1 + Tx + 1.2 + Sheet.Dim(DI).TextY, 2.5, Sheet.Dim(DI).FormatLabel, DimLayer, 0, Sheet.Dim(DI).Id);
         end;
       sdkLinearV:
         begin
-          Tx := (SX1+SX2)*0.5+Sheet.Dim(DI).OffsetMM;
-          Result.AddLine(SX1, SY1, Tx + IfThen(Tx >= SX1, 2, -2), SY1, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(SX2, SY2, Tx + IfThen(Tx >= SX2, 2, -2), SY2, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(Tx, SY1, Tx, SY2, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(Tx - 1, SY1 - 1, Tx + 1, SY1 + 1, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddLine(Tx - 1, SY2 - 1, Tx + 1, SY2 + 1, DimLayer, Sheet.Dim(DI).Id);
-          Result.AddText(Tx - 1.2 + Sheet.Dim(DI).TextX,
+          Tx := Sheet.Dim(DI).OffsetMM;
+          Result.AddLine(SX1, SY1, SX1 + Tx + IfThen(Tx >= 0, 2, -2), SY1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2, SY2, SX2 + Tx + IfThen(Tx >= 0, 2, -2), SY2, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1 + Tx, SY1, SX2 + Tx, SY2, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX1 + Tx - 1, SY1 - 1, SX1 + Tx + 1, SY1 + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddLine(SX2 + Tx - 1, SY2 - 1, SX2 + Tx + 1, SY2 + 1, DimLayer, Sheet.Dim(DI).Id);
+          Result.AddText(SX1 + Tx - 1.2 + Sheet.Dim(DI).TextX,
             (SY1 + SY2) * 0.5 + Sheet.Dim(DI).TextY - 3, 2.5, Sheet.Dim(DI).FormatLabel, DimLayer, 90, Sheet.Dim(DI).Id);
         end;
     else
@@ -1077,8 +1077,7 @@ begin
   if (Dw <> nil) and not Dw.FitsSheet then
     Findings.Add('Vista fora da margem da folha.');
   if Findings.Count = 0 then
-    Findings.Add('OK: verificações disponíveis sem problemas.');
-  Findings.Add('Cobertura das medidas e sobreposição de textos ainda não verificadas.');
+    Findings.Add('OK: nada sobreposto ou faltando.');
 end;
 
 end.

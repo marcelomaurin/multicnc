@@ -9,9 +9,3 @@
 - CI: execução do test_tol em Linux e Windows; etapa UI apresenta nome, tempo e código de cada teste de 200 s, continua após falha e falha ao final. Sem remover testes ou elevar timeout. Ainda não executada nesta entrega.
 
 **Falta:** finalizar integração visual de cotas/tolerâncias/geométrica/acabamento e conferência, ligação paramétrica real à peça, testes de GUI e capturas, resolver teste Linux identificado pelo fluxo. CAD4 e CAD5 dependem da sequência; CAD6 continua com Claude. Não alterados bin, instalador ou código da CAD6.
-
-## Segunda etapa — interface inicial
-
-Conectados os eventos existentes de cota na folha, tolerância ISO 286, tolerância geométrica, acabamento Ra, seleção e exclusão; a anotação usa coordenadas da vista e escala real. Pontos medidos precisam estar capturados e na mesma vista ortogonal. Corrigida a geometria da linha de cota horizontal/vertical para pontos desalinhados e a captura do ponto mais próximo. A conferência não declara sobreposição/cobertura como aprovada quando não as calcula.
-
-Windows: compilação do test_multicad_ui.lpr com FPC 3.2.2; executado test_multicad_ui.exe shots: **MultiCAD UI: 358 checks, 0 falhas; MultiCAD UI: OK**. Inclui novo gesto real em aresta, valor nominal em mm da peça, desfazer; captura 07a_cota_cad3.png conferida localmente. Não foram automatizados os diálogos de ajuste, acabamento e geométrica; não conferidos 11 idiomas, escala de tela 150%, OCCT ou Linux. A ficha permanece parcial: cotas paramétricas da peça, diâmetro/raio e agrupamento, ±/limites e escolha por uso na UI, referências perdidas, ISO 2768 selecionável, auditoria de cobertura e sobreposição pendentes. CAD4 e CAD5 não iniciadas.
