@@ -500,7 +500,11 @@ O menu **Script** cria um script novo (`.mcscript`), abre um existente ou pede u
 - rodar de novo refaz a peça de mesmo nome do script (o MNote2 pergunta antes). Outra peça existente nunca é substituída.
 
 Procura do MNote2: `MULTICAD_MNOTE2_EXE`, o indicado pela pessoa, a pasta do `multicad.exe`, `../../MNote2/src`, `../../MNote2/bin` e
-`Program Files (x86)\MNote2`. O MNote2 aberto sozinho procura o `multicad.exe` na própria pasta ou em `MNOTE_MULTICAD_EXE`.
+`Program Files (x86)\MNote2`. O MNote2 aberto sozinho procura o `multicad.exe` em `MNOTE_MULTICAD_EXE`,
+na própria pasta, no último usado e em `../../multicnc/bin`; se não achar, pede para indicar.
+
+No MNote2, o botão direito na aba, **Type > Pascal Script MultiCAD**, trata um `.pas` ou uma aba nova como script do MultiCAD, e habilita
+**Rodar no MultiCAD** (o mesmo que F5).
 
 Linha de comando: `multicad --script <arquivo> --result <novo.json> [--output <peca.mcad>] [--mode new] [--show yes|no]`.
 Linguagem: `docs/Linguagem Script MultiCAD.md`. Código: `multicad_script_cli.pas`, `multicad_scriptpost.pas`, `multicad_scriptlink.pas` e `multicad_script_ui.pas`.
