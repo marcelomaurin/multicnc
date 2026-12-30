@@ -48,6 +48,7 @@ APPS=(
   "multiproject|multiproject/src/app/multiproject.lpi|multiproject/src/app/multiproject|MultiProject|Gestao de projetos mecanicos e eletronicos"
   "multiarm|multiarm/src/app/multiarm.lpi|multiarm/src/app/multiarm|MultiArm|Automacao com bracos roboticos"
   "multicad|multicad/src/app/multicad.lpi|multicad/src/app/multicad|MultiCAD|Modelagem CAD mecanica"
+  "multiscan3d|multiscan3d/src/app/multiscan3d.lpi|multiscan3d/src/app/multiscan3d|MultiScan3D|Digitalizacao 3D com Kinect"
   "multiassembly|multiassembly/src/app/multiassembly.lpi|multiassembly/src/app/multiassembly|MultiAssembly|Montagem eletromecanica"
   "multiphysics|multiphysics/src/app/multiphysics.lpi|multiphysics/src/app/multiphysics|MultiPhysics|Simulacao estrutural, termica e dinamica"
   "multicam|multicam/src/app/multicam.lpi|multicam/src/app/multicam|MultiCAM|CAM e simulacao CNC Router"
@@ -247,14 +248,14 @@ Priority: optional
 Architecture: $ARCH
 Depends: libgtk2.0-0 | libgtk2.0-0t64, libcurl4 | libcurl4t64, libssl3 | libssl3t64, libstdc++6, libc6 (>= $GLIBC_MIN)
 Recommends: libpq5
-Suggests: calculix-ccx
+Suggests: calculix-ccx, libfreenect0.5
 Installed-Size: $SIZE
 Maintainer: Maurinsoft <marcelomaurinmartins@gmail.com>
 Homepage: https://github.com/marcelomaurin/multicnc
 Description: MultiSuite - CAD, PCB, CAM, fatiamento, laser e controle CNC
  Inclui MultiSuite, MultiCAD, MakePCB, MultiAssembly, MultiPhysics, MultiCAM,
  MultiSlicer, MakeRouter, RouterArt, RouterPCB, LaserPCB, LaserArt, MultiCNC, SimuCNC,
- MultiProject, MultiArm, Bandeja e Central de Testes.
+ MultiProject, MultiArm, MultiScan3D, Bandeja e Central de Testes.
 EOF
 
 cat > "$STAGE/DEBIAN/postinst" <<'EOF'

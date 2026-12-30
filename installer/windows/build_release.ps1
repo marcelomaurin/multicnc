@@ -47,6 +47,7 @@ $targets = @(
  @('multiarm\src\app\multiarm','multiarm'),
  @('multiarm\src\cli\multiarmc','multiarmc'),
  @('multicad\src\app\multicad','multicad'),
+ @('multiscan3d\src\app\multiscan3d','multiscan3d'),
  @('multiassembly\src\app\multiassembly','multiassembly'),
  @('multiphysics\src\app\multiphysics','multiphysics'),
  @('multicam\src\app\multicam','multicam'),

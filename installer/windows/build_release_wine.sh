@@ -41,6 +41,7 @@ TARGETS=(
   "multiproject/src/app/multiproject|multiproject"
   "multiarm/src/app/multiarm|multiarm"
   "multicad/src/app/multicad|multicad"
+  "multiscan3d/src/app/multiscan3d|multiscan3d"
   "multiassembly/src/app/multiassembly|multiassembly"
   "multiphysics/src/app/multiphysics|multiphysics"
   "multicam/src/app/multicam|multicam"

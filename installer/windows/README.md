@@ -13,7 +13,7 @@ AI/AISerial quando estiverem fora da pasta CHATGPT ao lado do repositorio.
 A publicacao exige arvore Git limpa. Para gerar e testar um setup local antes do
 commit, acrescente -AllowDirty; o manifesto registra source_dirty=true.
 
-O build compila os 15 executaveis, copia a biblioteca de componentes 3D do MultiAssembly
+O build compila os 18 executaveis, copia a biblioteca de componentes 3D do MultiAssembly
 (models\components\mec, instalada junto com o MultiAssembly), executa os testes de console, inclui relatorio de testes e
 documentacao, valida a arquitetura amd64 e gera manifesto, relatorio e SHA256SUMS.
 Os executaveis atualizados ficam em bin. setup_multcnc_024.exe fica em setup e bin; a copia de staging
@@ -39,7 +39,7 @@ Precisa de internet durante o build; na instalacao, nao.
 
 ## Conteudo e inicializacao
 
-Inclui MultiSuite Bandeja, MultiProject, MultiArm, MultiCAD, MultiAssembly,
+Inclui MultiSuite Bandeja, MultiProject, MultiArm, MultiCAD, MultiScan3D, MultiAssembly,
 MultiPhysics, MultiCAM, MultiSlicer, MakePCB, MakeRouter, RouterPCB, LaserPCB,
 LaserArt, MultiCNC, SimuCNC.
 

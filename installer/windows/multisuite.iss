@@ -58,6 +58,7 @@ Name: "tools\simucnc"; Description: "SimuCNC - Simulador de maquina (impressora,
 Name: "tools\multiproject"; Description: "MultiProject - Gestao de Projetos Mecanicos e Eletronicos (tarefas, grafo, Gantt)"; Types: full custom
 Name: "tools\multiarm"; Description: "MultiArm - Automacao com Bracos Roboticos (ensino, sequencias e simulacao)"; Types: full custom
 Name: "tools\multicad"; Description: "MultiCAD - Modelagem e Desenho CAD 2D/3D"; Types: full custom
+Name: "tools\multiscan3d"; Description: "MultiScan3D - Digitalizacao 3D com Kinect e mesa giratoria (o driver do Kinect nao vai junto)"; Types: full custom
 Name: "tools\mnote2"; Description: "MNote2 - Editor de programas e de scripts em Pascal do MultiCAD e do MultiArm"; Types: full custom
 Name: "tools\multiassembly"; Description: "MultiAssembly - Montagem Eletromecanica"; Types: full custom
 Name: "tools\multiphysics"; Description: "MultiPhysics - Simulacao Fisica, Termica e Dinamica"; Types: full custom
@@ -104,6 +105,7 @@ Source: "..\..\dist\mnote2\*"; Excludes: "\*.con,\db\*"; DestDir: "{app}"; Compo
 ; estes a pessoa muda: atualizar nao apaga a conexao nem o banco dela
 Source: "..\..\dist\mnote2\*.con"; DestDir: "{app}"; Components: tools\mnote2; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\..\dist\mnote2\db\*"; DestDir: "{app}\db"; Components: tools\mnote2; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\..\dist\app\multiscan3d.exe"; DestDir: "{app}"; Components: tools\multiscan3d; Flags: ignoreversion
 Source: "..\..\dist\app\multiassembly.exe"; DestDir: "{app}"; Components: tools\multiassembly; Flags: ignoreversion
 Source: "..\..\dist\app\models\components\mec\*"; DestDir: "{app}\models\components\mec"; Components: tools\multiassembly; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\app\multiphysics.exe"; DestDir: "{app}"; Components: tools\multiphysics; Flags: ignoreversion
@@ -147,6 +149,7 @@ Name: "{autoprograms}\MultiSuite\SimuCNC"; Filename: "{app}\SimuCNC.exe"; Compon
 Name: "{autoprograms}\MultiSuite\MultiProject"; Filename: "{app}\multiproject.exe"; Components: tools\multiproject
 Name: "{autoprograms}\MultiSuite\MultiArm"; Filename: "{app}\multiarm.exe"; Components: tools\multiarm
 Name: "{autoprograms}\MultiSuite\MultiCAD"; Filename: "{app}\multicad.exe"; Components: tools\multicad
+Name: "{autoprograms}\MultiSuite\MultiScan3D"; Filename: "{app}\multiscan3d.exe"; Components: tools\multiscan3d
 Name: "{autoprograms}\MultiSuite\MNote2"; Filename: "{app}\MNote2.exe"; Components: tools\mnote2
 Name: "{autoprograms}\MultiSuite\MultiAssembly"; Filename: "{app}\multiassembly.exe"; Components: tools\multiassembly
 Name: "{autoprograms}\MultiSuite\MultiPhysics"; Filename: "{app}\multiphysics.exe"; Components: tools\multiphysics
