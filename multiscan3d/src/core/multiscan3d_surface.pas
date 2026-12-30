@@ -1,5 +1,5 @@
 unit multiscan3d_surface;
-{ Superficie por TSDF: cada voxel guarda a distancia media ate a superficie vista
+{ Superficie por TSDF: cada voxel guarda a distancia media até a superfície vista
   por todos os quadros, e a malha passa por onde ela e zero (surface nets). O
   detalhe deixa de depender do tamanho do cubo. As poses sao corridas por ICP
   contra o proprio volume, e dois scans da mesma peca podem ser juntados. }
@@ -132,7 +132,7 @@ begin
   FillChar(Hist,SizeOf(Hist),0); N:=0;
   for I:=0 to High(Views) do with Views[I] do begin M:=Inverse(Pose); K:=0; Step:=3;
     while K<=High(Kind) do begin if Kind[K]=2 then begin P:=Apply(M,ProjectPoint(Cal,K mod Frame.Width,K div Frame.Width,Frame.Depth[K])); Put(0,P.X); Put(1,P.Y); Put(2,P.Z); Inc(N); end; Inc(K,Step); end; end;
-  if N<100 then raise Exception.Create('Poucos pontos da peca para reconstruir');
+  if N<100 then raise Exception.Create('Poucos pontos da peça para reconstruir');
   for A:=0 to 2 do begin C:=0; K:=0; while (K<BINS-1) and (C+Hist[A,K]<=N div 2000) do begin Inc(C,Hist[A,K]); Inc(K); end; L[A]:=(K/BINS-0.5)*SPAN;
     C:=0; K:=BINS-1; while (K>0) and (C+Hist[A,K]<=N div 2000) do begin Inc(C,Hist[A,K]); Dec(K); end; H[A]:=((K+1)/BINS-0.5)*SPAN; end;
   Lo:=V3(L[0],L[1],L[2]); Hi:=V3(H[0],H[1],H[2]);
@@ -145,7 +145,7 @@ begin Sum:=0; for I:=0 to High(Views) do Sum:=Sum+Views[I].Frame.DistanceMM/View
 constructor TSurfaceVolume.Create(const Views:TSurfaceViews; const Planes:TSurfacePlanes; VoxelMM:Double);
 var Lo,Hi:TVec3; A:Integer; S:array[0..2] of Double; Pad:Double;
 begin
-  inherited Create; if Length(Views)<6 then raise Exception.Create('Sao precisos pelo menos 6 quadros');
+  inherited Create; if Length(Views)<6 then raise Exception.Create('São precisos pelo menos 6 quadros');
   FViews:=Copy(Views); FPlanes:=Planes; ViewBounds(FViews,Lo,Hi); FH:=VoxelMM;
   S[0]:=Hi.X-Lo.X; S[1]:=Hi.Y-Lo.Y; S[2]:=Hi.Z-Lo.Z;
   if Max(S[0],Max(S[1],S[2]))>1000 then raise Exception.Create('Peca maior que 1 m ou pontos fora do lugar');
@@ -203,7 +203,7 @@ begin
   for I:=0 to High(FF) do if (FF[I]<0) and (Lab[I]=0) then begin Inc(L); Head:=0; Tail:=0; Visit(I);
     while Head<Tail do begin K:=Queue[Head]; Inc(Head); Visit(K-1); Visit(K+1); Visit(K-S1); Visit(K+S1); Visit(K-S2); Visit(K+S2); end;
     if Tail>BestN then begin BestN:=Tail; Best:=L; end; end;
-  if BestN<8 then raise Exception.Create('Nenhum volume consistente; confira eixo, calibracao e rotacao');
+  if BestN<8 then raise Exception.Create('Nenhum volume consistente; confira eixo, calibração e rotação');
   for I:=0 to High(FF) do if (FF[I]<0) and (Lab[I]<>Best) then FF[I]:=0.05;
   { duas partes que so se tocam por uma aresta deixam a malha ambigua: une }
   for L:=1 to 12 do begin Head:=0;
@@ -282,7 +282,7 @@ begin
 end;
 
 procedure TSurfaceVolume.BuildFar;
-{ distancia aproximada (3-4-5) ate a superficie, por dentro e por fora }
+{ distancia aproximada (3-4-5) até a superfície, por dentro e por fora }
 var K,X,Y,Z,Pass,S1,S2:Integer; Inside:Boolean; Best:Single;
   procedure Try_(Off:Integer; C:Single); var Q:Single; begin Q:=FFar[K+Off]+C; if Q<Best then Best:=Q; end;
 begin

@@ -105,7 +105,7 @@ var X,Z,C,S:Double;
 begin X:=P.X-Cal.AxisX; Z:=P.Z-Cal.AxisZ; C:=Cos(Angle); S:=Sin(Angle);
   Result:=V3(C*X-S*Z,P.Y-Cal.AxisY,S*X+C*Z); end;
 constructor TScanFrame.Create(W,H:Integer);
-begin inherited Create; if (W<1) or (H<1) or (W>1920) or (H>1080) then raise Exception.Create('Dimensoes RGB-D invalidas');
+begin inherited Create; if (W<1) or (H<1) or (W>1920) or (H>1080) then raise Exception.Create('Dimensões RGB-D inválidas');
   Width:=W; Height:=H; SetLength(Depth,W*H); SetLength(Color,W*H); SetLength(Mask,W*H);
 end;
 procedure TScanFrame.SaveRaw(const FN:string);
@@ -122,11 +122,11 @@ end;
 class function TScanFrame.LoadRaw(const FN:string):TScanFrame;
 var F:TFileStream; M:array[0..3] of Char; W,H:Integer;
 begin Result:=nil; F:=TFileStream.Create(FN,fmOpenRead or fmShareDenyWrite);
-  try F.ReadBuffer(M,4); if not CompareMem(@M,@RawMagic,4) then raise Exception.Create('Formato RGB-D invalido');
+  try F.ReadBuffer(M,4); if not CompareMem(@M,@RawMagic,4) then raise Exception.Create('Formato RGB-D inválido');
     F.ReadBuffer(W,4); F.ReadBuffer(H,4);
     Result:=TScanFrame.Create(W,H);
     try
-      if F.Size<>28+Int64(W)*H*6 then raise Exception.Create('Tamanho RGB-D invalido');
+      if F.Size<>28+Int64(W)*H*6 then raise Exception.Create('Tamanho RGB-D inválido');
       F.ReadBuffer(Result.StampMS,8); F.ReadBuffer(Result.DepthStamp,4); F.ReadBuffer(Result.ColorStamp,4);
       F.ReadBuffer(Result.Depth[0],W*H*2); F.ReadBuffer(Result.Color[0],W*H*3); F.ReadBuffer(Result.Mask[0],W*H);
     except FreeAndNil(Result); raise; end;
@@ -145,14 +145,14 @@ begin
     IsNan(Cal.AxisX) or IsInfinite(Cal.AxisX) or IsNan(Cal.AxisY) or IsInfinite(Cal.AxisY) or
     IsNan(Cal.AxisZ) or IsInfinite(Cal.AxisZ) or (Cal.AxisZ<=0) or
     (Cal.MinMM<200) or (Cal.MaxMM>1200) or (Cal.MaxMM<=Cal.MinMM) or (Cal.DeltaMM<5) or (Cal.DeltaMM>100) or
-    (Abs(Direction)<>1) then raise Exception.Create('Calibracao ou faixa invalida');
+    (Abs(Direction)<>1) then raise Exception.Create('Calibração ou faixa inválida');
   FCal:=Cal; FDirection:=Direction;
 end;
 procedure TAIRGBDScan.ApplyDetectedGeometry(const Cal:TScanCalibration; Direction:Integer);
-begin if ((FPeriod<=0) and (Length(FAngles)=0)) or (Abs(Direction)<>1) then raise Exception.Create('Geometria nao validada'); FCal.AxisX:=Cal.AxisX; FCal.AxisY:=Cal.AxisY; FCal.AxisZ:=Cal.AxisZ; FDirection:=Direction; end;
+begin if ((FPeriod<=0) and (Length(FAngles)=0)) or (Abs(Direction)<>1) then raise Exception.Create('Geometria não validada'); FCal.AxisX:=Cal.AxisX; FCal.AxisY:=Cal.AxisY; FCal.AxisZ:=Cal.AxisZ; FDirection:=Direction; end;
 procedure TAIRGBDScan.SetBackground(Frame:TScanFrame);
-begin if (Frame=nil) or (FCal.FX<=0) or Assigned(FBackground) then raise Exception.Create('Fundo invalido');
-  if (FCal.CX<0) or (FCal.CX>=Frame.Width) or (FCal.CY<0) or (FCal.CY>=Frame.Height) then raise Exception.Create('Centro optico fora do frame');
+begin if (Frame=nil) or (FCal.FX<=0) or Assigned(FBackground) then raise Exception.Create('Fundo inválido');
+  if (FCal.CX<0) or (FCal.CX>=Frame.Width) or (FCal.CY<0) or (FCal.CY>=Frame.Height) then raise Exception.Create('Centro óptico fora do frame');
   FBackground:=Frame;
 end;
 procedure TAIRGBDScan.Segment(Frame:TScanFrame);
@@ -253,9 +253,9 @@ var S:TScanSignature; Dist,Elapsed:Double; N:Integer;
 begin
   if Frame=nil then raise Exception.Create('Frame vazio');
   if FFrames.Count>=240 then raise Exception.Create('Limite de capturas');
-  if (FFrames.Count>0) and (Frame.StampMS<=Self.Frame(FFrames.Count-1).StampMS) then raise Exception.Create('Timestamp nao crescente');
+  if (FFrames.Count>0) and (Frame.StampMS<=Self.Frame(FFrames.Count-1).StampMS) then raise Exception.Create('Timestamp não crescente');
   Segment(Frame);
-  if Frame.DistanceMM=0 then raise EScanEmptyFrame.Create('Objeto sem profundidade valida na faixa configurada');
+  if Frame.DistanceMM=0 then raise EScanEmptyFrame.Create('Objeto sem profundidade válida na faixa configurada');
   N:=FFrames.Count; if N=0 then FRefMM:=Frame.DistanceMM; S:=Signature(Frame,FRefMM);
   SetLength(FSigs,N+1); FSigs[N]:=S; FFrames.Add(Frame);
   if N>0 then begin Dist:=SignatureDistance(FSigs[0],S); FMaxChange:=Max(FMaxChange,Dist);
@@ -271,16 +271,16 @@ function TAIRGBDScan.FrameAngle(Index:Integer):Double;
 begin
   if Index<Length(FAngles) then Result:=FAngles[Index]
   else if FPeriod>0 then Result:=FDirection*2*Pi*(Frame(Index).StampMS-Frame(0).StampMS)/1000/FPeriod
-  else raise Exception.Create('Rotacao ainda nao detectada');
+  else raise Exception.Create('Rotação ainda não detectada');
 end;
 procedure TAIRGBDScan.SetMeasuredAngles(const Angles:array of Double);
 var I:Integer;
-begin if Length(Angles)<>FFrames.Count then raise Exception.Create('Um angulo por quadro'); SetLength(FAngles,Length(Angles)); for I:=0 to High(Angles) do FAngles[I]:=Angles[I]; end;
+begin if Length(Angles)<>FFrames.Count then raise Exception.Create('Um ângulo por quadro'); SetLength(FAngles,Length(Angles)); for I:=0 to High(Angles) do FAngles[I]:=Angles[I]; end;
 procedure TAIRGBDScan.AddLoose(F:TScanFrame);
 begin
   if F=nil then raise Exception.Create('Frame vazio');
   if FFrames.Count>=240 then raise Exception.Create('Limite de capturas');
-  Segment(F); if F.DistanceMM=0 then raise EScanEmptyFrame.Create('Objeto sem profundidade valida na faixa configurada');
+  Segment(F); if F.DistanceMM=0 then raise EScanEmptyFrame.Create('Objeto sem profundidade válida na faixa configurada');
   FFrames.Add(F);
 end;
 { o que esta abaixo de FloorY nao e peca }
@@ -333,7 +333,7 @@ var Lo,Hi,P,Q,A,B,C,D:TVec3; F:TScanFrame; I,J,K,X,Y,Z,NX,NY,NZ,Idx,Step,Views,V
   begin FaceColor(V3((A.X+B.X+C.X+D.X)/4,(A.Y+B.Y+C.Y+D.Y)/4,(A.Z+B.Z+C.Z+D.Z)/4),Color,Known);
     Result.Add(A,B,C,D,Color,Known); end;
 begin
-  if (FPeriod<=0) or (FrameCount<13) then raise Exception.Create('Volta nao detectada');
+  if (FPeriod<=0) or (FrameCount<13) then raise Exception.Create('Volta não detectada');
   if IsNan(VoxelMM) or IsInfinite(VoxelMM) or (VoxelMM<2) or (VoxelMM>30) then raise Exception.Create('Voxel deve estar entre 2 e 30 mm');
   Lo:=V3(1e9,1e9,1e9); Hi:=V3(-1e9,-1e9,-1e9); Step:=Max(1,(FrameCount-1) div 48);
   SetLength(Used,0); SetLength(CS,0); SetLength(SS,0);
@@ -388,7 +388,7 @@ begin FS:=DefaultFormatSettings; FS.DecimalSeparator:='.'; Result:=FloatToStrF(V
 function PointStr(P:TVec3):string; begin Result:=Num(P.X)+' '+Num(P.Y)+' '+Num(P.Z); end;
 procedure TAIRGBDScan.ExportPoints(const FN:string);
 var F:TextFile; I,X,Y,N,J:Integer; R:TScanFrame; P:TVec3; A:Double;
-begin if (FPeriod<=0) and (Length(FAngles)=0) then raise Exception.Create('Volta nao detectada');
+begin if (FPeriod<=0) and (Length(FAngles)=0) then raise Exception.Create('Volta não detectada');
   if FileExists(FN) then raise Exception.Create('Arquivo existente');
   N:=0;
   for I:=0 to FrameCount-2 do begin R:=Frame(I); for Y:=0 to R.Height-1 do for X:=0 to R.Width-1 do if (X mod 3=0) and (Y mod 3=0) and (R.Mask[Y*R.Width+X]<>0) then Inc(N); end;

@@ -67,7 +67,7 @@ end;
 
 procedure TapeLayout(DiameterMM:Double; out Tags:Integer; out CellMM:Double);
 begin
-  if (DiameterMM<100) or (DiameterMM>800) then raise Exception.Create('Diametro da mesa: use de 100 a 800 mm');
+  if (DiameterMM<100) or (DiameterMM>800) then raise Exception.Create('Diâmetro da mesa: use de 100 a 800 mm');
   Tags:=EnsureRange(Floor(Pi*DiameterMM/56),6,TAPE_MAX_TAGS);
   CellMM:=Pi*DiameterMM/Tags/PITCH_CELLS;
 end;
@@ -288,8 +288,12 @@ procedure SaveTapePDF(const FileName:string; DiameterMM:Double);
 const PT=72/25.4; PAGE_W=297.0; PAGE_H=210.0; LEFT=14.0;
 var Tags,PerRow,K,I,X,Y,Pages,Rows,P,R,Obj:Integer; Cell,X0,Y0,RowH:Double; Body,Pdf:string; Offs:array of Integer; FS:TFormatSettings;
   function N(V:Double):string; begin Result:=FormatFloat('0.###',V*PT,FS); end;
+  { UTF-8 para a codificacao da fonte; so ha letras do portugues }
+  function Latin(const S:string):string;
+  var I:Integer;
+  begin Result:=''; I:=1; while I<=Length(S) do begin if (Ord(S[I])=$C3) and (I<Length(S)) then begin Result:=Result+Chr(Ord(S[I+1])+$40); Inc(I,2); end else begin Result:=Result+S[I]; Inc(I); end; end; end;
   procedure Rect(AX,AY,AW,AH:Double); begin Body:=Body+N(AX)+' '+N(PAGE_H-AY-AH)+' '+N(AW)+' '+N(AH)+' re f'#10; end;
-  procedure Text(AX,AY,Size:Double; const S:string); begin Body:=Body+'BT /F1 '+FormatFloat('0.#',Size,FS)+' Tf '+N(AX)+' '+N(PAGE_H-AY)+' Td ('+S+') Tj ET'#10; end;
+  procedure Text(AX,AY,Size:Double; const S:string); begin Body:=Body+'BT /F1 '+FormatFloat('0.#',Size,FS)+' Tf '+N(AX)+' '+N(PAGE_H-AY)+' Td ('+Latin(S)+') Tj ET'#10; end;
   procedure AddObj(const S:string); begin SetLength(Offs,Length(Offs)+1); Offs[High(Offs)]:=Length(Pdf); Pdf:=Pdf+IntToStr(Length(Offs))+' 0 obj'#10+S+#10'endobj'#10; end;
 var F:TFileStream; Kids:string; PageBody:array of string;
 begin
@@ -298,8 +302,8 @@ begin
   Pages:=(Tags+PerRow*Rows-1) div (PerRow*Rows); SetLength(PageBody,Pages);
   for P:=0 to Pages-1 do begin Body:='';
     Text(LEFT,10,10,Format('MultiScan3D - fita para mesa de %s mm - folha %d de %d - imprima em 100%% (tamanho real)',[FormatFloat('0.#',DiameterMM,FS),P+1,Pages]));
-    Text(LEFT,15,8,'Recorte as tiras na linha, emende na ordem dos numeros e cole em volta da mesa, com os numeros para baixo. O alto da fita fica na altura do tampo.');
-    Text(LEFT,19.5,8,'Confira com regua: esta barra tem 100 mm.'); Rect(LEFT+70,17.5,100,1.5);
+    Text(LEFT,15,8,'Recorte as tiras na linha, emende na ordem dos números e cole em volta da mesa, com os números para baixo. O alto da fita fica na altura do tampo.');
+    Text(LEFT,19.5,8,'Confira com régua: esta barra tem 100 mm.'); Rect(LEFT+70,17.5,100,1.5);
     for R:=0 to Rows-1 do begin Y0:=26+R*RowH;
       for I:=0 to PerRow-1 do begin K:=(P*Rows+R)*PerRow+I; if K>=Tags then Break; X0:=LEFT+I*PITCH_CELLS*Cell;
         for Y:=0 to TAPE_CELLS-1 do for X:=0 to TAG_CELLS-1 do if TapeInk(K*PITCH_CELLS+X+0.5,Y+0.5,Tags) then Rect(X0+X*Cell,Y0+Y*Cell,Cell+0.02,Cell+0.02);
@@ -311,7 +315,7 @@ begin
     PageBody[P]:=Body; end;
   Pdf:='%PDF-1.4'#10; AddObj('<< /Type /Catalog /Pages 2 0 R >>');
   Kids:=''; for P:=0 to Pages-1 do Kids:=Kids+IntToStr(4+2*P)+' 0 R '; AddObj('<< /Type /Pages /Kids ['+Kids+'] /Count '+IntToStr(Pages)+' >>');
-  AddObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  AddObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   for P:=0 to Pages-1 do begin
     AddObj('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+N(PAGE_W)+' '+N(PAGE_H)+'] /Resources << /Font << /F1 3 0 R >> >> /Contents '+IntToStr(5+2*P)+' 0 R >>');
     AddObj('<< /Length '+IntToStr(Length(PageBody[P]))+' >>'#10'stream'#10+PageBody[P]+'endstream'); end;

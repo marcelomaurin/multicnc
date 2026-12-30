@@ -68,26 +68,27 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 
 | Nº | Atividade | Situação |
 | --- | --- | --- |
-| 14 | Fita de marcadores em volta da mesa giratória: ângulo medido em cada quadro, para qualquer peça e com giro irregular. Feita em Pascal puro (`multiscan3d_tape.pas`), e não com a DLL do AprilTag: não há compilador C aqui, e a câmera nivelada vê o tampo de lado, então os marcadores ficam em pé, na borda | **Fazendo** (Claude, 30/12): falta o botão que imprime a fita |
+| 14 | Fita de marcadores em volta da mesa giratória: ângulo medido em cada quadro, para qualquer peça e com giro irregular. Feita em Pascal puro (`multiscan3d_tape.pas`), e não com a DLL do AprilTag: não há compilador C aqui, e a câmera nivelada vê o tampo de lado, então os marcadores ficam em pé, na borda | **Pronta** (Claude, 30/12) |
 | 15 | Separar mesa e peça por plano e cilindro, sem depender de limites digitados | **Pronta** (Claude, 30/12), com a fita; sem ela, vale o fundo com a mesa vazia no lugar |
-| 16 | Parar a mesa e somar vários quadros por posição; descartar pontos de borda | **Fazendo** (Claude, 30/12): falta a opção na tela |
+| 16 | Parar a mesa e somar vários quadros por posição; descartar pontos de borda | **Pronta** (Claude, 30/12) |
 | 17 | Malha por TSDF e Marching Cubes em Pascal, no lugar dos cubos (hoje o menor cubo tem 6 mm e a tolerância é 12 mm) | **Pronta** (Claude, 30/12) |
 | 18 | Alinhar as vistas por ICP depois do eixo (em Pascal, ou small_gicp por DLL) | **Pronta** (Claude, 30/12) |
-| 19 | Digitalizar em mais de uma posição e juntar (`--join`); simplificar a malha (`modelo-leve.stl`). Tudo em Pascal, sem meshoptimizer nem Manifold | **Fazendo** (Claude, 30/12): falta o botão |
+| 19 | Digitalizar em mais de uma posição e juntar (`--join`); simplificar a malha (`modelo-leve.stl`). Tudo em Pascal, sem meshoptimizer nem Manifold | **Pronta** (Claude, 30/12) |
 | 20 | Sensor de perto ou laser de linha com webcam. **Depende do usuário:** tamanho da peça e erro aceito, em mm | Com o usuário |
 
 **Tela, suíte e prova real**
 
 | Nº | Atividade | Situação |
 | --- | --- | --- |
-| 21 | Acentos, tradução nos 11 idiomas e vista 3D que gira com o mouse | A fazer |
-| 22 | Entrar na suíte: bandeja, `verify_suite.py`, CI e botão "Abrir no MultiCAD". Pastas comuns: avisar antes. Instalador só a pedido | A fazer |
+| 21 | Acentos, tradução nos 11 idiomas e vista 3D que gira com o mouse | **Pronta** (Claude, 30/12) |
+| 22 | Entrar na suíte: bandeja, `verify_suite.py`, CI e botão "Abrir no MultiCAD". Pastas comuns: avisar antes. Instalador só a pedido | **Fazendo** (Claude, 30/12): pronto o "Abrir no MultiCAD" (o scan grava `modelo.mcad`); faltam bandeja, testes e CI. Aviso: D10 |
 | 23 | Um só driver do Kinect para a suíte (hoje há cópia em `multiscan3d/src/vendor/chatgpt` e em `third_party/chatgpt`) | A fazer |
 | 24 | Atualizar `multiscan3d/README.md` e `multiscan3d/docs/` com o que mudou | A fazer |
 | 25 | Prova com o Kinect: bloco de medida conhecida e texto gravado (mostra espelhamento), três vezes, medindo com paquímetro. **Depende do usuário** | Com o usuário |
 
 **Registro das entregas** (o mais novo em cima: número, commit, prova e o que não foi testado)
 
+- 30/12, Claude: itens 7, 9 e 14 a 19 e 21. Fita de marcadores em volta da mesa (botão **Fita da mesa (PDF)**), giro à mão com paradas, malha por TSDF, vistas ajustadas entre si, **Juntar com outra posição** (`--join`), `modelo-leve.stl`, `modelo.mcad` com **Abrir no MultiCAD**, vista 3D que gira com o mouse e 11 idiomas. Com o Kinect simulado, no Windows, passam: `test_multiscan3d` 14, `autocal` 6, `job` 6, `tape` 14, `surface` 10 e o scan inteiro em cinco modos (`cinza` 16, `cor` 16, `bloco` 10, `mao` 10, `juntar` 9); erro médio da forma de 0,3 a 0,7 mm e volume de 96% a 104%. O `modelo.mcad` abre no núcleo do MultiCAD como sólido. **Não testado:** Kinect real, fita impressa, botões com o mouse, Linux e a revisão das traduções por quem fala os idiomas. O registro técnico (`scan.log`) continua só em português.
 - 30/12, Claude: itens 8 e 10 a 13. Botão **Recalcular scan gravado** e comando `--recalc <pasta>`: repete o mesmo modelo, e o resultado anterior vai para `anterior-<data>`. A lente do Kinect One é lida do aparelho e gravada em `lente.json`; preto absoluto marca ponto sem cor. Testado com sensor simulado e malha sintética; **não testado:** Kinect One real (leitura da lente e faixa de 500 a 800 mm) e o botão com o mouse.
 - 30/12, Claude: itens 1 a 6, no commit "MultiScan3D: corrige volta, quadro ruim, peca cinza e espelhamento". No Windows, os quatro testes passam; no scan simulado a volta de 9,1 s sai com 9,12 s ou menos, o volume com 108% do real (cubos de 6 mm) e o modelo não sai espelhado. `bin/multiscan3d.exe` recompilado, e ele mesmo fez o scan simulado até o fim. Não testado: Kinect real, Kinect One e Linux.
 
@@ -154,6 +155,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 | D7 | 27/12/2026 | MA11 (aviso do Claude; **Para:** MultiCAD, sem pressa) | Entrou uma unidade **nova** em `src/shared/`: `multisuite_agentmsg.pas`, as mensagens entre o MultiProject e o programa que executa uma tarefa. Nenhum arquivo comum foi alterado, e nenhum outro programa a usa ainda. Regras em `docs/MENSAGENS_ENTRE_PROGRAMAS.md`. O lado do MultiCAD é a ficha `multicad/docs/tarefas/CAD6_AGENTE_DO_MULTIPROJECT.md`, já escrita, depois da CAD5. Se algo no formato atrapalhar o MultiCAD, responda nesta linha antes de começar a CAD6. | Segue | | Aberta |
 | D8 | 28/12/2026 | Banco único (aviso do Claude; **Para:** todos os programas, sem pressa) | Pedido do usuário: o banco é configurado uma vez para todo o MultiCNC, e todos os programas enxergam. Entrou uma unidade **nova** em `src/shared/`: `multisuite_database.pas`, que diz onde está o banco e com qual acesso, sem abrir conexão. Nenhum arquivo comum foi alterado. Quem precisar de banco lê dali, sem tela nem arquivo próprio de conexão, e guarda o que é seu em schema próprio. Regras em `docs/BANCO_DE_DADOS.md`. Não há nada a fazer agora em programa que não usa banco. **Instalação no DESKTOP-BU2LE4L:** o usuário vai pedir a outra IA (decisão dele em 28/12/2026). Quem receber o pedido segue `multiproject/sql/admin/NO_MEU_COMPUTADOR.md`, seção "Para a IA que for instalar". | Segue | | Aberta |
 | D9 | 28/12/2026 | IA sem conexão no Windows (aviso do Claude; **Para:** quem usa `third_party/chatgpt`, sem pressa) | No Windows, com a IA desligada ou a rede fora, `aillmproviders.pas` espera o `Timeout` inteiro, duas vezes: o `Connect` do Free Pascal 3.2.2 não olha o conjunto de erros do `select`, e o `ConnectTimeout` recebe o mesmo valor do tempo de resposta. O MultiProject já resolveu do lado dele (`multiproject/src/integration/multiproject_reach.pas`), e nenhum arquivo comum mudou. Os outros programas com IA, como o MultiCAD, têm a mesma espera. Recomendo limitar o `ConnectTimeout` a 15 s na biblioteca, como `aiimageproviders.pas` já faz. | Segue | | Aberta |
+| D10 | 30/12/2026 | MultiScan3D na suíte (aviso do Claude; **Para:** MultiSuite e quem mexe em `tools/`, sem pressa) | Item 22 do MultiScan3D. Vai mudar, só acrescentando: `multisuite/src/core/multisuite_types.pas` (`stiMultiScan3D` no **fim** da lista, ordinal 17, sem mudar os outros), `multisuite_registry.pas` (17 programas), a bandeja (grupo PROJETAR), o catálogo de testes, `tools/verify_suite.py` (módulo `multiscan3d`) e um fluxo novo, `.github/workflows/multiscan3d-ci.yml`. Nenhum teste existente perde verificação; `test_registry` passa a exigir 17. O instalador não muda. | Segue | | Aberta |
 
 **Entregas e revisão do MultiPhysics**
 

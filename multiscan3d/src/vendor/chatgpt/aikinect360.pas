@@ -441,7 +441,7 @@ begin
   H:=LoadLibrary(FN);
   if (H=0) and (GetEnvironmentVariable('MULTISCAN3D_FREENECT_LIB')='') then
   begin {$ifdef windows}H:=LoadLibrary('libfreenect.dll');{$else}H:=LoadLibrary('libfreenect.so');{$endif} end;
-  if H=0 then raise Exception.Create('Biblioteca Kinect10.dll (Kinect 360), Kinect20.dll (Kinect One) ou freenect nao encontrada.');
+  if H=0 then raise Exception.Create('Biblioteca Kinect10.dll (Kinect 360), Kinect20.dll (Kinect One) ou freenect não encontrada.');
   try
     Pointer(Init):=GetProcedureAddress(H,'freenect_init'); Pointer(Num):=GetProcedureAddress(H,'freenect_num_devices'); Pointer(Shut):=GetProcedureAddress(H,'freenect_shutdown');
     if not Assigned(Init) or not Assigned(Num) or not Assigned(Shut) then raise Exception.Create('API freenect incompativel');
@@ -470,7 +470,7 @@ begin
     if FK2Handle = NilHandle then
       FK2Handle := LoadSystemDll('Kinect20.dll');
     if FK2Handle = NilHandle then
-      raise Exception.Create('Kinect20.dll nao encontrada. Instale o Kinect for Windows SDK 2.0.');
+      raise Exception.Create('Kinect20.dll não encontrada. Instale o Kinect for Windows SDK 2.0.');
 
     Pointer(GetDef) := GetProcedureAddress(FK2Handle, 'GetDefaultKinectSensor');
     if not Assigned(GetDef) then
@@ -500,7 +500,7 @@ begin
     if not Avail then
     begin
       Close;
-      raise Exception.Create('Kinect One nao disponivel. Verifique conexao USB 3.0 e fonte de alimentacao.');
+      raise Exception.Create('Kinect One não disponível. Verifique conexão USB 3.0 e fonte de alimentação.');
     end;
 
     ColorSrc := nil;
@@ -688,7 +688,7 @@ begin
       if DWord(HR) = $8301027F then
         raise Exception.Create(Format('Kinect #%d sem alimentacao eletrica (E_NUI_NOTPOWERED). Conecte a fonte de energia do sensor.', [Index]))
       else
-        raise Exception.Create(Format('Falha ao inicializar Kinect #%d (NuiInitialize=0x%.8x). Verifique energia/USB e se o sensor esta livre.', [Index, DWord(HR)]));
+        raise Exception.Create(Format('Falha ao inicializar Kinect #%d (NuiInitialize=0x%.8x). Verifique energia/USB e se o sensor está livre.', [Index, DWord(HR)]));
     end;
 
     FSDKOpened := True;
@@ -835,7 +835,7 @@ begin
     begin
       {$ifdef windows}FHandle:=LoadLibrary('libfreenect_sync.dll');{$else}FHandle:=LoadLibrary('libfreenect_sync.so');{$endif}
     end;
-    if FHandle=0 then raise Exception.Create('Kinect10.dll (Kinect 360), Kinect20.dll (Kinect One) e libfreenect_sync nao encontrados.');
+    if FHandle=0 then raise Exception.Create('Kinect10.dll (Kinect 360), Kinect20.dll (Kinect One) e libfreenect_sync não encontrados.');
   end;
   Pointer(FDepth):=GetProcedureAddress(FHandle,'freenect_sync_get_depth');
   Pointer(FVideo):=GetProcedureAddress(FHandle,'freenect_sync_get_video');
@@ -918,7 +918,7 @@ end;
 function TAIKinect360.CaptureOnce(Index:Integer):TScanFrame;
 var P:Pointer; D,V:LongWord;
 begin
-  if (Index<0) or (Index>15) then raise Exception.Create('Indice Kinect invalido');
+  if (Index<0) or (Index>15) then raise Exception.Create('Índice Kinect inválido');
   {$ifdef windows}
   if Index = KINECT_ONE_INDEX then
   begin

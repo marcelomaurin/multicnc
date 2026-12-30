@@ -52,7 +52,7 @@ begin
   GLastDiag:='';
   if Length(E)<8 then
   begin
-    GLastDiag:=Format('poucas evidencias visuais (%d, minimo 8)',[Length(E)]);
+    GLastDiag:=Format('poucas evidências visuais (%d, mínimo 8)',[Length(E)]);
     Exit;
   end;
   for D:=-1 to 1 do begin
@@ -79,11 +79,11 @@ begin
   if not Result then
   begin
     if Direction=0 then
-      GLastDiag:=Format('sem pares angulares validos (%d evidencias)',[Length(E)])
+      GLastDiag:=Format('sem pares angulares válidos (%d evidências)',[Length(E)])
     else if (Cal.AxisZ<Cal.MinMM) or (Cal.AxisZ>Cal.MaxMM) then
       GLastDiag:=Format('eixo Z estimado (%.0f mm) fora da faixa %d-%d mm (erro=%.1f mm, %d/%d inliers)',[Cal.AxisZ,Cal.MinMM,Cal.MaxMM,Best,BestN,Length(E)])
     else if Other<=Best+4 then
-      GLastDiag:=Format('sentido de rotacao ambiguo (melhor=%.1f mm vs oposto=%.1f mm, %d evidencias)',[Best,Other,Length(E)])
+      GLastDiag:=Format('sentido de rotação ambíguo (melhor=%.1f mm vs oposto=%.1f mm, %d evidências)',[Best,Other,Length(E)])
     else
       GLastDiag:=Format('ajuste de eixo impreciso (erro=%.1f mm, inliers=%d/%d)',[Best,BestN,Length(E)]);
   end;
@@ -221,9 +221,9 @@ begin
   if Err[1,0]<=Err[-1,0] then D:=1 else D:=-1;
   Best:=Err[D,0]; ErrorMM:=Best;
   for T:=1 to 3 do if Min(Err[1,T],Err[-1,T])<Best*0.75 then begin
-    GLastDiag:=Format('a peca parece igual em mais de um lado e a volta foi fechada antes da hora (1/%d de volta); prenda nela algo que a deixe assimetrica, como um calco de um lado so',[TurnList[T]]); Exit; end;
-  if Best>SHAPE_MAX_ERROR then begin GLastDiag:=Format('a forma nao fecha em torno de um eixo vertical (erro=%.1f mm); confira camera nivelada e giro constante',[Best]); Exit; end;
-  if Err[-D,0]<Best*1.25+0.4 then begin GLastDiag:=Format('sentido de rotacao ambiguo pela forma (%.1f mm vs %.1f mm)',[Best,Err[-D,0]]); Exit; end;
+    GLastDiag:=Format('a peça parece igual em mais de um lado e a volta foi fechada antes da hora (1/%d de volta); prenda nela algo que a deixe assimétrica, como um calço de um lado só',[TurnList[T]]); Exit; end;
+  if Best>SHAPE_MAX_ERROR then begin GLastDiag:=Format('a forma não fecha em torno de um eixo vertical (erro=%.1f mm); confira câmera nivelada e giro constante',[Best]); Exit; end;
+  if Err[-D,0]<Best*1.25+0.4 then begin GLastDiag:=Format('sentido de rotação ambíguo pela forma (%.1f mm vs %.1f mm)',[Best,Err[-D,0]]); Exit; end;
   if (PZ[D,0]<Cal.MinMM) or (PZ[D,0]>Cal.MaxMM) then begin GLastDiag:=Format('eixo Z estimado (%.0f mm) fora da faixa %d-%d mm',[PZ[D,0],Cal.MinMM,Cal.MaxMM]); Exit; end;
   Cal.AxisX:=PX[D,0]; Cal.AxisZ:=PZ[D,0]; Direction:=D; Result:=True;
 end;
@@ -233,7 +233,7 @@ var E:TAxisEvidenceArray; P,Q:TPalette; I,J,K,L,N,Slot:Integer;
     A,B:TScanFrame; Theta,Lo,Hi,Sum:Double; V:TVec3; ColorDiag:string;
 begin
   Result:=False; Direction:=0; Voxel:=0; ErrorMM:=0; GLastDiag:='';
-  if S.PeriodSeconds<=0 then begin GLastDiag:='periodo de rotacao invalido'; Exit; end;
+  if S.PeriodSeconds<=0 then begin GLastDiag:='período de rotação inválido'; Exit; end;
   N:=0; Lo:=1e10; Hi:=-1e10; Sum:=0;
   for I:=0 to S.FrameCount-1 do begin A:=S.Frame(I); Sum:=Sum+A.DistanceMM;
     for K:=0 to High(A.Mask) do if A.Mask[K]<>0 then begin V:=ProjectPoint(Cal,K mod A.Width,K div A.Width,A.Depth[K]); Lo:=Min(Lo,V.Y); Hi:=Max(Hi,V.Y); end;

@@ -39,7 +39,7 @@ begin
   if not Settings.Automatic then begin S:=TAIRGBDScan.Create(nil); try S.Configure(Settings.Cal,Settings.Direction); finally S.Free; end; end;
   if (Settings.DeviceIndex<0) or (Settings.DeviceIndex>15) or IsNan(Settings.VoxelMM) or IsInfinite(Settings.VoxelMM) or
      (not Settings.Automatic and ((Settings.VoxelMM<2) or (Settings.VoxelMM>30) or not Settings.MarkerConfirmed)) or (Settings.Cal.MinMM<200) or (Settings.Cal.MaxMM>1200) or (Settings.Cal.MaxMM<=Settings.Cal.MinMM) then raise Exception.Create('Configuração inválida ou referência única não confirmada');
-  if not ForceDirectories(Folder) then raise Exception.Create('Nao foi possivel criar pasta');
+  if not ForceDirectories(Folder) then raise Exception.Create('Não foi possível criar pasta');
   O:=TJSONObject.Create;
   try
     O.Add('format','MultiScan3D'); O.Add('version',1); O.Add('automatic',Settings.Automatic); O.Add('hand_turn',Settings.HandTurn); O.Add('device',Settings.DeviceIndex); O.Add('direction',Settings.Direction);
@@ -55,17 +55,17 @@ var L:TStringList; J:TJSONData; O:TJSONObject; S:TAIRGBDScan;
 begin
   Result:=Default(TScanSettings); L:=TStringList.Create; J:=nil;
   try L.LoadFromFile(Path(Folder,'projeto.mscan')); J:=GetJSON(L.Text);
-    if not (J is TJSONObject) then raise Exception.Create('Projeto invalido'); O:=TJSONObject(J);
-    if (O.Get('format','')<>'MultiScan3D') or (O.Get('version',0)<>1) then raise Exception.Create('Versao do projeto invalida');
+    if not (J is TJSONObject) then raise Exception.Create('Projeto inválido'); O:=TJSONObject(J);
+    if (O.Get('format','')<>'MultiScan3D') or (O.Get('version',0)<>1) then raise Exception.Create('Versão do projeto inválida');
     Result.Automatic:=O.Get('automatic',False); Result.HandTurn:=O.Get('hand_turn',False); Result.DeviceIndex:=O.Get('device',-1); Result.Direction:=O.Get('direction',0);
     Result.Cal.FX:=O.Get('fx',0.0); Result.Cal.FY:=O.Get('fy',0.0); Result.Cal.CX:=O.Get('cx',-1.0); Result.Cal.CY:=O.Get('cy',-1.0);
     Result.Cal.AxisX:=O.Get('axis_x_mm',0.0); Result.Cal.AxisY:=O.Get('axis_y_mm',0.0); Result.Cal.AxisZ:=O.Get('axis_z_mm',0.0);
     if (O.Get('min_mm',0)<200) or (O.Get('max_mm',0)>1200) or (O.Get('max_mm',0)<=O.Get('min_mm',0)) or
-      (O.Get('delta_mm',0)<5) or (O.Get('delta_mm',0)>100) then raise Exception.Create('Faixa invalida');
+      (O.Get('delta_mm',0)<5) or (O.Get('delta_mm',0)>100) then raise Exception.Create('Faixa inválida');
     Result.Cal.MinMM:=O.Get('min_mm',0); Result.Cal.MaxMM:=O.Get('max_mm',0); Result.Cal.DeltaMM:=O.Get('delta_mm',0);
     Result.VoxelMM:=O.Get('voxel_mm',0.0); Result.MarkerConfirmed:=O.Get('marker_confirmed',False);
     if (Result.DeviceIndex<0) or (Result.DeviceIndex>15) or IsNan(Result.VoxelMM) or IsInfinite(Result.VoxelMM) or
-      (not Result.Automatic and ((Result.VoxelMM<2) or (Result.VoxelMM>30) or not Result.MarkerConfirmed)) then raise Exception.Create('Configuracao invalida');
+      (not Result.Automatic and ((Result.VoxelMM<2) or (Result.VoxelMM>30) or not Result.MarkerConfirmed)) then raise Exception.Create('Configuração inválida');
     if not Result.Automatic then begin S:=TAIRGBDScan.Create(nil); try S.Configure(Result.Cal,Result.Direction); finally S.Free; end; end;
   finally J.Free; L.Free; end;
 end;
@@ -88,8 +88,8 @@ begin
   if FileExists(Path(Folder,'lente.json')) then begin
     L:=TStringList.Create; J:=nil;
     try L.LoadFromFile(Path(Folder,'lente.json')); J:=GetJSON(L.Text);
-      if not (J is TJSONObject) then raise Exception.Create('lente.json invalido'); O:=TJSONObject(J);
-      if (O.Get('fx',0.0)<=0) or (O.Get('fy',0.0)<=0) then raise Exception.Create('lente.json invalido');
+      if not (J is TJSONObject) then raise Exception.Create('lente.json inválido'); O:=TJSONObject(J);
+      if (O.Get('fx',0.0)<=0) or (O.Get('fy',0.0)<=0) then raise Exception.Create('lente.json inválido');
       Cal.FX:=O.Get('fx',0.0); Cal.FY:=O.Get('fy',0.0); Cal.CX:=O.Get('cx',Cal.CX); Cal.CY:=O.Get('cy',Cal.CY);
       Source:='read from the sensor';
     finally J.Free; L.Free; end;
@@ -104,12 +104,12 @@ begin
     JobLog(Folder,'Capturando fundo vazio (3 frames)');
     A:=K.Capture(Settings.DeviceIndex); B:=K.Capture(Settings.DeviceIndex); C:=K.Capture(Settings.DeviceIndex);
     for I:=0 to High(C.Depth) do begin P:=A.Depth[I]; Q:=B.Depth[I]; R:=C.Depth[I]; C.Depth[I]:=P+Q+R-Min(P,Min(Q,R))-Max(P,Max(Q,R)); end;
-    SaveLens(Folder,K); C.SaveRaw(Path(Folder,'fundo.rgbd')); JobLog(Folder,'Fundo gravado. Coloque a peca e inicie a rotacao.');
+    SaveLens(Folder,K); C.SaveRaw(Path(Folder,'fundo.rgbd')); JobLog(Folder,'Fundo gravado. Coloque a peça e inicie a rotação.');
   finally A.Free; B.Free; C.Free; K.Free; end;
 end;
 { um resultado anterior nunca e apagado: vai para a pasta anterior-<data> }
 procedure KeepPrevious(const Folder:string);
-const Names:array[0..8] of string=('modelo-leve.stl','calibracao.json','resultado.json','modelo.stl','modelo.obj','modelo.mtl','textura.bmp','modelo.ply','pontos.ply');
+const Names:array[0..9] of string=('modelo.mcad','modelo-leve.stl','calibracao.json','resultado.json','modelo.stl','modelo.obj','modelo.mtl','textura.bmp','modelo.ply','pontos.ply');
 var Old:string; I:Integer;
 begin
   Old:='';
@@ -123,10 +123,10 @@ end;
 function FindTape(const Folder:string; B:TScanFrame; const Cal:TScanCalibration; S:TAIRGBDScan):TTapeTracker;
 var Tags:TTapeTags;
 begin
-  Result:=nil; Tags:=FindTapeTags(B,Cal); if Length(Tags)<2 then begin if Length(Tags)=1 then JobLog(Folder,'So um marcador da fita foi lido no fundo; seguindo sem a fita'); Exit; end;
+  Result:=nil; Tags:=FindTapeTags(B,Cal); if Length(Tags)<2 then begin if Length(Tags)=1 then JobLog(Folder,'Só um marcador da fita foi lido no fundo; seguindo sem a fita'); Exit; end;
   Result:=TTapeTracker.Create(Cal); Result.Add(Tags);
-  if not Result.Solve(True) then begin FreeAndNil(Result); JobLog(Folder,'Marcadores vistos, mas nao formam uma mesa redonda; seguindo sem a fita'); Exit; end;
-  JobLog(Folder,Format('Fita da mesa encontrada: %d marcadores, diametro %.0f mm, centro a %.0f mm',[Length(Tags),Result.Radius*2,Result.AxisZ]));
+  if not Result.Solve(True) then begin FreeAndNil(Result); JobLog(Folder,'Marcadores vistos, mas não formam uma mesa redonda; seguindo sem a fita'); Exit; end;
+  JobLog(Folder,Format('Fita da mesa encontrada: %d marcadores, diâmetro %.0f mm, centro a %.0f mm',[Length(Tags),Result.Radius*2,Result.AxisZ]));
   S.SetTable(Floor(Result.AxisZ-Result.Radius*1.15),Ceil(Result.AxisZ+Result.Radius*1.15),Result.FloorY+3);
   FreeAndNil(Result); Result:=TTapeTracker.Create(Cal);
 end;
@@ -135,25 +135,42 @@ procedure ApplyTape(const Folder:string; S:TAIRGBDScan; T:TTapeTracker; var Cal:
 var A:array of Double; I:Integer; Gap,Last,First:Double;
   procedure Sort; var I,J:Integer; X:Double; begin for I:=1 to High(A) do begin X:=A[I]; J:=I-1; while (J>=0) and (A[J]>X) do begin A[J+1]:=A[J]; Dec(J); end; A[J+1]:=X; end; end;
 begin
-  if not T.Solve(True) then raise Exception.Create(Format('A fita da mesa nao foi lida com firmeza (erro de %.1f graus); confira se ela esta lisa, inteira e bem iluminada',[T.ResidualDeg]));
+  if not T.Solve(True) then raise Exception.Create(Format('A fita da mesa não foi lida com firmeza (erro de %.1f graus); confira se ela está lisa, inteira e bem iluminada',[T.ResidualDeg]));
   SetLength(A,S.FrameCount); for I:=0 to High(A) do if T.HasAngle(I) then A[I]:=T.Angle(I) else A[I]:=0;
   S.SetMeasuredAngles(A); for I:=S.FrameCount-1 downto 0 do if not T.HasAngle(I) then S.DropFrame(I);
   Cal.AxisX:=T.AxisX; Cal.AxisY:=T.FloorY; Cal.AxisZ:=T.AxisZ; S.ApplyDetectedGeometry(Cal,1);
   { 1,5 mm acima do tampo: o degrau do sensor nao pode virar peca }
   S.SetTable(Floor(T.AxisZ-T.Radius*1.15),Ceil(T.AxisZ+T.Radius*1.15),T.FloorY+1.5); S.Resegment;
-  if S.FrameCount<12 then raise Exception.Create('Poucas posicoes com a peca visivel sobre a mesa');
+  if S.FrameCount<12 then raise Exception.Create('Poucas posições com a peça visível sobre a mesa');
   SetLength(A,S.FrameCount); for I:=0 to High(A) do begin A[I]:=S.FrameAngle(I); A[I]:=A[I]-2*Pi*Floor(A[I]/(2*Pi)); end; Sort;
   Gap:=0; First:=A[0]; Last:=First; for I:=1 to High(A) do begin Gap:=Max(Gap,A[I]-Last); Last:=A[I]; end; Gap:=Max(Gap,First+2*Pi-Last);
   JobLog(Folder,Format('Fita: eixo %.1f / %.1f mm, alto da mesa %.1f mm, erro %.2f graus, maior intervalo %.0f graus',[T.AxisX,T.AxisZ,T.FloorY,T.ResidualDeg,RadToDeg(Gap)]));
-  if RadToDeg(Gap)>45 then raise Exception.Create(Format('Falta um lado da peca: ha um intervalo de %.0f graus sem quadro',[RadToDeg(Gap)]));
+  if RadToDeg(Gap)>45 then raise Exception.Create(Format('Falta um lado da peça: há um intervalo de %.0f graus sem quadro',[RadToDeg(Gap)]));
 end;
 function ScanLimits:string;
-begin Result:='Modelo estimado; o que o sensor nao viu e fechado pelo contorno. Nao e medicao certificada.'; end;
+begin Result:='Modelo estimado; o que o sensor não viu é fechado pelo contorno. Não é medição certificada.'; end;
+{ projeto do MultiCAD com a versao leve importada; Y ja esta para cima }
+procedure SaveCadProject(const Folder:string);
+const Std:array[0..2] of string=('frontal','superior','lateral'); Names:array[0..2] of string=('Plano Frontal','Plano Superior','Plano Lateral');
+var O,P:TJSONObject; A:TJSONArray; I:Integer;
+  procedure Feature(ID:Integer; const Kind,Name:string; Params:TJSONObject);
+  var F:TJSONObject;
+  begin F:=TJSONObject.Create; F.Add('id',ID); F.Add('kind',Kind); F.Add('name',Name); F.Add('suppressed',False); F.Add('params',Params); A.Add(F); end;
+begin
+  O:=TJSONObject.Create;
+  try
+    O.Add('format','multicad'); O.Add('version',1); O.Add('name','Peça digitalizada'); O.Add('units','mm'); O.Add('material',''); O.Add('next_id',6); O.Add('rollback',-1); A:=TJSONArray.Create; O.Add('features',A);
+    for I:=0 to 2 do begin P:=TJSONObject.Create; P.Add('type','standard'); P.Add('std',Std[I]); Feature(I+1,'plane',Names[I],P); end;
+    Feature(4,'origin','Origem',TJSONObject.Create);
+    P:=TJSONObject.Create; P.Add('file','modelo-leve.stl'); P.Add('z_up',False); Feature(5,'import','Digitalização 3D',P);
+    SaveJSON(Path(Folder,'modelo.mcad'),O);
+  finally O.Free; end;
+end;
 procedure SaveModel(const Folder:string; M:TScanMesh);
 var Light:TSimpleMesh; N:Integer;
 begin
   M.ExportAll(Folder); Light:=WeldMesh(M); N:=Length(Light.T); SimplifyMesh(Light,Max(2000,N div 20),Min(0.5,M.VoxelMM*0.25));
-  SaveBinarySTL(Path(Folder,'modelo-leve.stl'),Light); JobLog(Folder,Format('Modelo com %d triangulos; versao leve com %d',[N,Length(Light.T)]));
+  SaveBinarySTL(Path(Folder,'modelo-leve.stl'),Light); SaveCadProject(Folder); JobLog(Folder,Format('Modelo com %d triângulos; versão leve com %d',[N,Length(Light.T)]));
 end;
 function FloorPlane:TSurfacePlanes;
 begin SetLength(Result,1); Result[0].N:=V3(0,1,0); Result[0].D:=0; end;
@@ -162,12 +179,12 @@ procedure FindGeometry(const Folder:string; S:TAIRGBDScan; Tape:TTapeTracker; va
 var Voxel:Double; Why:string;
 begin
   FitError:=0; Method:='manual';
-  if Tape<>nil then begin ApplyTape(Folder,S,Tape,Cal); Dir:=1; Method:='fita'; Exit; end;
-  JobLog(Folder,Format('Periodo estimado %.3f s; RPM %.3f; %d frames',[S.PeriodSeconds,S.RPM,S.FrameCount]));
+  if Tape<>nil then begin ApplyTape(Folder,S,Tape,Cal); if S.FrameAngle(S.FrameCount-1)<S.FrameAngle(0) then Dir:=-1 else Dir:=1; Method:='fita'; Exit; end;
+  JobLog(Folder,Format('Período estimado %.3f s; RPM %.3f; %d frames',[S.PeriodSeconds,S.RPM,S.FrameCount]));
   if not Automatic then Exit;
   if not EstimateGeometry(S,Cal,Dir,Voxel,FitError) then begin
     Why:=LastGeometryDiag; if Why<>'' then Why:=' ('+Why+')';
-    raise Exception.Create('Eixo/sentido nao identificados com confianca'+Why+'. Use a fita de marcadores na mesa, ou confira camera nivelada, giro constante e uma peca que nao seja igual de todos os lados.'); end;
+    raise Exception.Create('Eixo/sentido não identificados com confiança'+Why+'. Use a fita de marcadores na mesa, ou confira câmera nivelada, giro constante e uma peça que não seja igual de todos os lados.'); end;
   S.ApplyDetectedGeometry(Cal,Dir); Method:=LastGeometryMethod;
 end;
 procedure Reconstruct(const Folder:string; S:TAIRGBDScan; Tape:TTapeTracker; Cal:TScanCalibration; Dir:Integer; Voxel:Double; Automatic:Boolean; Skipped:Integer; const Source:string);
@@ -178,9 +195,9 @@ begin
     FindGeometry(Folder,S,Tape,Cal,Dir,Automatic,FitError,Method);
     Mean:=0; for I:=0 to S.FrameCount-1 do Mean:=Mean+S.Frame(I).DistanceMM;
     Views:=ScanViews(S,0); if Automatic then Voxel:=DefaultVoxel(Views);
-    JobLog(Folder,'Reconstruindo a superficie na CPU...');
-    V:=TSurfaceVolume.Create(Views,FloorPlane,Voxel); JobLog(Folder,'Ajustando a posicao de cada vista...'); V.Refine(2); Voxel:=V.VoxelMM;
-    JobLog(Folder,Format('Vistas ajustadas: distancia media ate a superficie %.2f mm',[V.ResidualMM]));
+    JobLog(Folder,'Reconstruindo a superfície na CPU...');
+    V:=TSurfaceVolume.Create(Views,FloorPlane,Voxel); JobLog(Folder,'Ajustando a posição de cada vista...'); V.Refine(2); Voxel:=V.VoxelMM;
+    JobLog(Folder,Format('Vistas ajustadas: distância média até a superfície %.2f mm',[V.ResidualMM]));
     M:=V.Mesh; KeepPrevious(Folder);
     if Automatic or (Tape<>nil) then begin
       O:=TJSONObject.Create;
@@ -205,7 +222,7 @@ begin
       O.Add('surface_residual_mm',V.ResidualMM); O.Add('limitations',ScanLimits);
       SaveJSON(Path(Folder,'resultado.json'),O);
     finally O.Free; end;
-    JobLog(Folder,'Concluido: modelo.stl, modelo-leve.stl, modelo.obj, modelo.mtl, textura.bmp, modelo.ply, pontos.ply, resultado.json');
+    JobLog(Folder,'Concluído: modelo.stl, modelo-leve.stl, modelo.mcad, modelo.obj, modelo.mtl, textura.bmp, modelo.ply, pontos.ply, resultado.json');
   finally M.Free; V.Free; end;
 end;
 { captura com a fita: o angulo de cada quadro e medido, entao a mesa pode ir devagar,
@@ -228,16 +245,16 @@ var F,M:TScanFrame; G:TFrameMean; Tags,Base:TTapeTags; Start,T0,Limit,LastNew:QW
       if S.FrameCount>=239 then begin G.Clear; Exit; end;
       if (S.FrameCount>0) and (M.StampMS<=S.Frame(S.FrameCount-1).StampMS) then M.StampMS:=S.Frame(S.FrameCount-1).StampMS+1;
       try S.AddLoose(M); except on E:EScanEmptyFrame do begin Inc(Skipped); M.SaveRaw(Path(Folder,'capturas'+PathDelim+Format('descartado-%.4d.rgbd',[Skipped])));
-        JobLog(Folder,'Posicao sem a peca sobre a mesa, descartada'); G.Clear; Exit; end; end;
+        JobLog(Folder,'Posição sem a peça sobre a mesa, descartada'); G.Clear; Exit; end; end;
       S.Frame(N).SaveRaw(Path(Folder,'capturas'+PathDelim+Format('frame-%.4d.rgbd',[N]))); M:=nil; T.Add(Tags); Inc(N); LastNew:=GetTickCount64;
       Turn:=0; if T.Solve(False) then Turn:=T.TurnDegrees;
-      if Settings.HandTurn or (N mod 5=1) then JobLog(Folder,Format('Posicao %d gravada (%d quadros somados), giro %.0f de 360 graus%s',[N,G.Count,Turn,BoolToStr(Settings.HandTurn,'. Pode girar mais um pouco','')]));
+      if Settings.HandTurn or (N mod 5=1) then JobLog(Folder,Format('Posição %d gravada (%d quadros somados), giro %.0f de 360 graus%s',[N,G.Count,Turn,BoolToStr(Settings.HandTurn,'. Pode girar mais um pouco','')]));
       if Settings.HandTurn then Done:=(Turn>=345) and (N>=12) else Done:=(Turn>=364) and (N>=12);
     finally M.Free; G.Clear; end;
   end;
 begin
   Skipped:=0; N:=0; Failures:=0; Done:=False; Told:=False; Turn:=0; G:=TFrameMean.Create; Start:=GetTickCount64; LastNew:=Start;
-  if Settings.HandTurn then begin Limit:=900000; Need:=HAND_FRAMES; JobLog(Folder,'Gire a mesa de 10 a 15 graus por vez, pare e tire a mao; cada posicao leva uns 2 segundos'); end
+  if Settings.HandTurn then begin Limit:=900000; Need:=HAND_FRAMES; JobLog(Folder,'Gire a mesa de 10 a 15 graus por vez, pare e tire a mão; cada posição leva uns 2 segundos'); end
   else begin Limit:=120000; Need:=1; end;
   try
     repeat
@@ -255,8 +272,8 @@ begin
       if GetTickCount64-LastNew>60000 then raise Exception.Create('A mesa parou de girar ou a fita saiu da vista do Kinect');
       if not Done and (GetTickCount64-T0<100) then Sleep(100-(GetTickCount64-T0));
     until Done or (S.FrameCount>=239) or (GetTickCount64-Start>Limit);
-    if not Done then raise Exception.Create(Format('A volta nao foi completada: a mesa girou %.0f graus',[Turn]));
-    JobLog(Folder,Format('Volta completa pela fita em %d posicoes (%.1f s)',[N,(GetTickCount64-Start)/1000]));
+    if not Done then raise Exception.Create(Format('A volta não foi completada: a mesa girou %.0f graus',[Turn]));
+    JobLog(Folder,Format('Volta completa pela fita em %d posições (%.1f s)',[N,(GetTickCount64-Start)/1000]));
   finally G.Free; end;
 end;
 procedure CaptureScan(const Folder:string; const Settings:TScanSettings);
@@ -264,17 +281,17 @@ var S:TAIRGBDScan; K:TAIKinect360; F,B:TScanFrame; Start,T:QWord; N,I,J,CountIdx
     MaskSum:Int64;
     Done:Boolean; CSV:TStringList; Voxel:Double; Cal:TScanCalibration; Dir:Integer; Source:string; Tape:TTapeTracker;
 begin
-  if DirectoryExists(Path(Folder,'capturas')) or FileExists(Path(Folder,'resultado.json')) then raise Exception.Create('Scan ja iniciado; use novo projeto');
+  if DirectoryExists(Path(Folder,'capturas')) or FileExists(Path(Folder,'resultado.json')) then raise Exception.Create('Scan já iniciado; use novo projeto');
   B:=TScanFrame.LoadRaw(Path(Folder,'fundo.rgbd')); S:=TAIRGBDScan.Create(nil); K:=TAIKinect360.Create(nil); Tape:=nil;
   CSV:=TStringList.Create; CSV.Add('frame;timestamp_ms;distancia_mm;esquerda;centro;direita'); Source:='manual';
   try
     Cal:=Settings.Cal; Dir:=Settings.Direction; Voxel:=Settings.VoxelMM;
     if Settings.Automatic then begin
       StartCalibration(Folder,B,Cal,Source); Dir:=1;
-      JobLog(Folder,'Lente: '+Source+'; eixo, sentido e voxel serao calculados.');
+      JobLog(Folder,'Lente: '+Source+'; eixo, sentido e voxel serão calculados.');
     end;
     S.Configure(Cal,Dir); Tape:=FindTape(Folder,B,Cal,S); S.SetBackground(B); B:=nil;
-    if Settings.HandTurn and (Tape=nil) then raise Exception.Create('Para girar a mesa a mao, a fita de marcadores precisa aparecer no fundo; capture o fundo de novo com a mesa e a fita');
+    if Settings.HandTurn and (Tape=nil) then raise Exception.Create('Para girar a mesa à mão, a fita de marcadores precisa aparecer no fundo; capture o fundo de novo com a mesa e a fita');
     if not CreateDir(Path(Folder,'capturas')) then raise Exception.Create('Falha ao criar pasta de capturas');
     JobLog(Folder,'Preparando Kinect para contagem regressiva...');
     F:=K.Capture(Settings.DeviceIndex); F.Free;
@@ -296,9 +313,9 @@ begin
         if GetTickCount64-T<900 then Sleep(150);
       until GetTickCount64-T>=1000;
       if MaskPts>0 then
-        JobLog(Folder,Format('Inicio em %d s... (peca detectada: %.0f mm, %d px)',[I,MaskSum/MaskPts,MaskPts]))
+        JobLog(Folder,Format('Início em %d s... (peça detectada: %.0f mm, %d px)',[I,MaskSum/MaskPts,MaskPts]))
       else
-        JobLog(Folder,Format('Inicio em %d s... (nenhuma peca na faixa %d-%d mm)',[I,S.Calibration.MinMM,S.Calibration.MaxMM]));
+        JobLog(Folder,Format('Início em %d s... (nenhuma peça na faixa %d-%d mm)',[I,S.Calibration.MinMM,S.Calibration.MaxMM]));
     end;
     if Tape<>nil then begin
       for I:=CountIdx-1 to CountIdx do DeleteFile(Path(Folder,'contagem-'+Format('%.4d',[I])+'.rgbd'));
@@ -322,7 +339,7 @@ begin
           on E:EScanEmptyFrame do begin
             Inc(Empty); Inc(Skipped);
             F.SaveRaw(Path(Folder,'capturas'+PathDelim+Format('descartado-%.4d.rgbd',[Skipped])));
-            JobLog(Folder,Format('Quadro sem a peca, descartado (%d seguidos): %s',[Empty,E.Message]));
+            JobLog(Folder,Format('Quadro sem a peça, descartado (%d seguidos): %s',[Empty,E.Message]));
             if Empty>=MAX_EMPTY then raise; Sleep(150); Continue; end;
           else F.SaveRaw(Path(Folder,'capturas'+PathDelim+Format('frame-%.4d.rgbd',[N]))); raise; end;
         F:=nil;
@@ -330,7 +347,7 @@ begin
         with S.Frame(N) do begin
           CSV.Add(IntToStr(N)+';'+IntToStr(StampMS)+';'+FloatToStr(DistanceMM)+';'+IntToStr(Profile[0])+';'+IntToStr(Profile[1])+';'+IntToStr(Profile[2]));
         end;
-        if S.Frame(N).SyncMS>75 then JobLog(Folder,Format('Aviso: cor e profundidade com %d ms de diferenca no quadro %d',[S.Frame(N).SyncMS,N]));
+        if S.Frame(N).SyncMS>75 then JobLog(Folder,Format('Aviso: cor e profundidade com %d ms de diferença no quadro %d',[S.Frame(N).SyncMS,N]));
         Inc(N);
         if N=1 then for I:=CountIdx-1 to CountIdx do DeleteFile(Path(Folder,'contagem-'+Format('%.4d',[I])+'.rgbd'));
         if (N=1) or (N mod 5=0) or Done then
@@ -346,7 +363,7 @@ begin
       JobLog(Folder,Format('Limite de captura atingido (%d frames, %.1f s). Encerrando Kinect...',[N,(GetTickCount64-Start)/1000.0]));
     K.Close;
     JobLog(Folder,'Kinect encerrado.');
-    if not Done then raise Exception.Create('Nao foi detectada uma volta completa; confira marcador e velocidade');
+    if not Done then raise Exception.Create('Não foi detectada uma volta completa; confira a velocidade do giro ou use a fita na mesa');
     Reconstruct(Folder,S,nil,Cal,Dir,Voxel,Settings.Automatic,Skipped,Source);
   finally
     Tape.Free; if CSV.Count>1 then CSV.SaveToFile(Path(Folder,'perfis.csv'));
@@ -357,7 +374,7 @@ end;
 function LoadScan(const Folder:string; const Settings:TScanSettings; out Tape:TTapeTracker; out Cal:TScanCalibration; out Dir,Skipped:Integer; out Source:string):TAIRGBDScan;
 var B,F:TScanFrame; I:Integer; Done:Boolean; FN:string; R:TSearchRec; Tags:TTapeTags;
 begin
-  if not FileExists(Path(Folder,'fundo.rgbd')) or not FileExists(Path(Folder,'capturas'+PathDelim+'frame-0000.rgbd')) then raise Exception.Create('Este scan nao tem quadros gravados para recalcular');
+  if not FileExists(Path(Folder,'fundo.rgbd')) or not FileExists(Path(Folder,'capturas'+PathDelim+'frame-0000.rgbd')) then raise Exception.Create('Este scan não tem quadros gravados para recalcular');
   Cal:=Settings.Cal; Dir:=Settings.Direction; Source:='manual'; Skipped:=0; Done:=False; I:=0; Tape:=nil;
   if FindFirst(Path(Folder,'capturas'+PathDelim+'descartado-*.rgbd'),faAnyFile,R)=0 then repeat Inc(Skipped) until FindNext(R)<>0;
   FindClose(R);
@@ -372,18 +389,18 @@ begin
         try
           if Tape<>nil then begin Tags:=FindTapeTags(F,Cal); Result.AddLoose(F); Tape.Add(Tags); end else Done:=Result.AddFrame(F);
           F:=nil;
-        except on E:EScanEmptyFrame do begin Inc(Skipped); JobLog(Folder,ExtractFileName(FN)+' sem a peca, ignorado'); end; end;
+        except on E:EScanEmptyFrame do begin Inc(Skipped); JobLog(Folder,ExtractFileName(FN)+' sem a peça, ignorado'); end; end;
       finally F.Free; end;
       Inc(I);
     end;
-    if (Tape=nil) and not Done and not Result.FinishTurn then raise Exception.Create('Os quadros gravados nao completam uma volta; faca um novo scan');
+    if (Tape=nil) and not Done and not Result.FinishTurn then raise Exception.Create('Os quadros gravados não completam uma volta; faça um novo scan');
   except B.Free; Result.Free; FreeAndNil(Tape); raise; end;
 end;
 { refaz eixo e malha com os quadros ja gravados; nao abre o Kinect }
 procedure RecalculateScan(const Folder:string; const Settings:TScanSettings);
 var S:TAIRGBDScan; Tape:TTapeTracker; Cal:TScanCalibration; Dir,Skipped:Integer; Source:string;
 begin
-  JobLog(Folder,'Recalculando com os quadros gravados; o Kinect nao e usado');
+  JobLog(Folder,'Recalculando com os quadros gravados; o Kinect não é usado');
   S:=LoadScan(Folder,Settings,Tape,Cal,Dir,Skipped,Source);
   try Reconstruct(Folder,S,Tape,Cal,Dir,Settings.VoxelMM,Settings.Automatic,Skipped,Source); finally S.Free; Tape.Free; end;
 end;
@@ -402,10 +419,10 @@ begin
   SA:=nil; SB:=nil; TA:=nil; TB:=nil; V:=nil; M:=nil;
   try
     Load(FolderA,0,SA,TA,VA); Load(FolderB,1,SB,TB,VB);
-    JobLog(NewFolder,'Procurando como a segunda posicao encaixa na primeira...');
-    if not AlignScans(VA,VB,FloorPlane,FloorPlane,Q,Err,Amb) then raise Exception.Create(Format('Os dois scans nao encaixam (diferenca media de %.1f mm); confira se sao da mesma peca',[Err]));
-    if Amb>0.8 then raise Exception.Create('A peca encaixa quase igual em mais de uma posicao; prenda nela algo que a deixe assimetrica e refaca os dois scans');
-    JobLog(NewFolder,Format('Posicoes encaixadas: diferenca media de %.1f mm',[Err]));
+    JobLog(NewFolder,'Procurando como a segunda posição encaixa na primeira...');
+    if not AlignScans(VA,VB,FloorPlane,FloorPlane,Q,Err,Amb) then raise Exception.Create(Format('Os dois scans não encaixam (diferença média de %.1f mm); confira se são da mesma peça',[Err]));
+    if Amb>0.8 then raise Exception.Create('A peça encaixa quase igual em mais de uma posição; prenda nela algo que a deixe assimétrica e refaça os dois scans');
+    JobLog(NewFolder,Format('Posições encaixadas: diferença média de %.1f mm',[Err]));
     K:=Length(VA); SetLength(VA,K+Length(VB)); for I:=0 to High(VB) do begin VA[K+I]:=VB[I]; VA[K+I].Pose:=Compose(VB[I].Pose,Inverse(Q)); end;
     { a peca fica acima do tampo nas duas posicoes }
     P:=FloorPlane; SetLength(P,2); N:=V3(Q.R[0,1],Q.R[1,1],Q.R[2,1]); P[1].N:=N; P[1].D:=N.X*Q.T.X+N.Y*Q.T.Y+N.Z*Q.T.Z-2; P[0].D:=-2;
@@ -416,7 +433,7 @@ begin
       O.Add('frames',Length(VA)); O.Add('join_error_mm',Err); O.Add('volume_mm3',M.VolumeMM3); O.Add('voxel_mm',M.VoxelMM); O.Add('triangles',M.Count*2); O.Add('unknown_color_faces',M.UnknownFaces);
       O.Add('surface_residual_mm',V.ResidualMM); O.Add('limitations',ScanLimits); SaveJSON(Path(NewFolder,'resultado.json'),O);
     finally O.Free; end;
-    JobLog(NewFolder,'Concluido: as duas posicoes viraram um modelo so');
+    JobLog(NewFolder,'Concluído: as duas posições viraram um modelo só');
   finally M.Free; V.Free; SA.Free; SB.Free; TA.Free; TB.Free; end;
 end;
 procedure CapturePreview(const Folder:string; Index:Integer; const BackgroundFolder:string);
@@ -430,7 +447,7 @@ begin K:=TAIKinect360.Create(nil); N:=0; S:=nil; B:=nil;
     end;
     while not FileExists(Path(Folder,'stop')) do begin F:=K.Capture(Index);
       try if S<>nil then S.Segment(F); FN:=Path(Folder,Format('live-%.8d.rgbd',[N])); F.SaveRaw(FN+'.tmp');
-        if not RenameFile(FN+'.tmp',FN) then raise Exception.Create('Falha ao publicar previa');
+        if not RenameFile(FN+'.tmp',FN) then raise Exception.Create('Falha ao publicar prévia');
       finally F.Free; end;
       if N>=4 then DeleteFile(Path(Folder,Format('live-%.8d.rgbd',[N-4])));
       Inc(N); Sleep(30);
