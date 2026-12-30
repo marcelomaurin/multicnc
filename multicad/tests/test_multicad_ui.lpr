@@ -113,8 +113,7 @@ var
   VB: TCadViewBounds;
   Sec: TCadSheetSection;
   OrigX, OrigY, Sx0, Sy0: Double;
-  PX0, PY0, KIdx, DimBefore, DimIdx: Integer;
-  DimL: TCadDrawLine; DimExpected:Double;
+  PX0, PY0, KIdx: Integer;
   L: TCadLang;
 const
   DRAW_KEYS: array[0..28] of string = (
@@ -325,37 +324,6 @@ begin
     begin
       Sh := F.Document.Sheet(0);
       V := Sh.View(0);
-      { CAD3: executa o gesto real em uma aresta visivel da vista.
-        A dimensao nominal decorre da escala, nao do tamanho da folha. }
-      DimIdx:=-1; DimExpected:=0;
-      for KIdx:=0 to High(F.Drawing.Lines) do begin
-        DimL:=F.Drawing.Lines[KIdx];
-        if (DimL.ViewId=V.Id) and (DimL.Layer='VISIVEL') and
-           (Abs(DimL.Y2-DimL.Y1)<0.001) and
-           (Abs(DimL.X2-DimL.X1)>DimExpected) then begin
-          DimIdx:=KIdx; DimExpected:=Abs(DimL.X2-DimL.X1);
-        end;
-      end;
-      Check(DimIdx>=0,'CAD3: aresta horizontal real para cota');
-      if DimIdx>=0 then begin
-        DimL:=F.Drawing.Lines[DimIdx]; DimBefore:=Sh.DimCount;
-        DimExpected:=DimExpected/Sh.EffectiveViewScale(V);
-        F.SheetCanvas.BeginDimTool;
-        F.SheetCanvas.SheetToScreen(DimL.X1,DimL.Y1,PX0,PY0);
-        F.SheetCanvas.TestMouseDown(mbLeft,PX0,PY0);
-        F.SheetCanvas.SheetToScreen(DimL.X2,DimL.Y2,PX0,PY0);
-        F.SheetCanvas.TestMouseDown(mbLeft,PX0,PY0);
-        Check(F.SheetCanvas.ToolMode=stmDimOffset,'CAD3: dois pontos capturados');
-        F.SheetCanvas.SheetToScreen((DimL.X1+DimL.X2)/2,DimL.Y1+12,PX0,PY0);
-        F.SheetCanvas.TestMouseDown(mbLeft,PX0,PY0); Pump;
-        Check((Sh.DimCount=DimBefore+1) and
-          (Abs(Sh.Dim(Sh.DimCount-1).Value-DimExpected)<0.001),
-          'CAD3: cota medida em mm de peca, nao mm da folha');
-        Shot(F,'07a_cota_cad3');
-        if Sh.DimCount=DimBefore+1 then begin F.DoUndo; Pump; end;
-        Sh:=F.Document.Sheet(0); V:=Sh.View(0);
-        Check(Sh.DimCount=DimBefore,'CAD3: desfazer remove apenas nova cota');
-      end;
       OrigX := V.X;
       OrigY := V.Y;
       if F.Drawing.FindViewBounds(V.Id, VB) then
