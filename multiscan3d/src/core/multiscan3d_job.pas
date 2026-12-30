@@ -15,6 +15,9 @@ function RunScanCommand(out ExitCode:Integer):Boolean;
 procedure JobLog(const Folder,Msg:string);
 implementation
 uses Math,fpjson,jsonparser,aikinect360,multiscan3d_autocal;
+const
+  MAX_EMPTY = 10;   { quadros seguidos sem a peca antes de desistir }
+  MAX_FAILURES = 3; { falhas seguidas do sensor antes de desistir }
 function Path(const Folder,Name:string):string; begin Result:=IncludeTrailingPathDelimiter(Folder)+Name; end;
 procedure JobLog(const Folder,Msg:string);
 var F:TFileStream; S:string; FN:string;
@@ -78,7 +81,7 @@ begin
   finally A.Free; B.Free; C.Free; K.Free; end;
 end;
 procedure CaptureScan(const Folder:string; const Settings:TScanSettings);
-var S:TAIRGBDScan; K:TAIKinect360; F,B:TScanFrame; M:TScanMesh; Start,T:QWord; N,I,J,CountIdx,MaskPts:Integer;
+var S:TAIRGBDScan; K:TAIKinect360; F,B:TScanFrame; M:TScanMesh; Start,T:QWord; N,I,J,CountIdx,MaskPts,Skipped,Empty,Failures:Integer;
     MaskSum:Int64;
     Done:Boolean; O:TJSONObject; CSV:TStringList; Mean,Voxel,FitError:Double; Cal:TScanCalibration; Dir:Integer;
 begin
@@ -126,11 +129,23 @@ begin
     end;
     JobLog(Folder,'Capturando RGB-D; estimando a velocidade e retorno visual inicial');
     Start:=GetTickCount64; N:=0; Done:=False; Mean:=0;
+    Skipped:=0; Empty:=0; Failures:=0;
     repeat
-      T:=GetTickCount64; F:=K.Capture(Settings.DeviceIndex);
+      T:=GetTickCount64; F:=nil;
+      try F:=K.Capture(Settings.DeviceIndex); Failures:=0;
+      except on E:Exception do begin
+        Inc(Failures); Inc(Skipped); JobLog(Folder,'Falha do sensor num quadro; seguindo: '+E.Message);
+        if Failures>=MAX_FAILURES then raise; Sleep(100); Continue; end;
+      end;
       try
-        try Done:=S.AddFrame(F);
-        except F.SaveRaw(Path(Folder,'capturas'+PathDelim+Format('frame-%.4d.rgbd',[N]))); raise; end;
+        try Done:=S.AddFrame(F); Empty:=0;
+        except
+          on E:EScanEmptyFrame do begin
+            Inc(Empty); Inc(Skipped);
+            F.SaveRaw(Path(Folder,'capturas'+PathDelim+Format('descartado-%.4d.rgbd',[Skipped])));
+            JobLog(Folder,Format('Quadro sem a peca, descartado (%d seguidos): %s',[Empty,E.Message]));
+            if Empty>=MAX_EMPTY then raise; Sleep(150); Continue; end;
+          else F.SaveRaw(Path(Folder,'capturas'+PathDelim+Format('frame-%.4d.rgbd',[N]))); raise; end;
         F:=nil;
         S.Frame(N).SaveRaw(Path(Folder,'capturas'+PathDelim+Format('frame-%.4d.rgbd',[N])));
         with S.Frame(N) do begin Mean:=Mean+DistanceMM;
@@ -143,8 +158,9 @@ begin
       finally F.Free; end;
       if not Done and (GetTickCount64-T<200) then Sleep(200-(GetTickCount64-T));
     until Done or (N>=240) or (GetTickCount64-Start>45000);
+    if not Done then Done:=S.FinishTurn;
     if Done then
-      JobLog(Folder,Format('Volta completa detectada em %d frames (%.1f s). Encerrando Kinect...',[N,(GetTickCount64-Start)/1000.0]))
+      JobLog(Folder,Format('Volta completa detectada em %d frames, %d descartados (%.1f s). Encerrando Kinect...',[N,Skipped,(GetTickCount64-Start)/1000.0]))
     else
       JobLog(Folder,Format('Limite de captura atingido (%d frames, %.1f s). Encerrando Kinect...',[N,(GetTickCount64-Start)/1000.0]));
     K.Close;
@@ -157,9 +173,9 @@ begin
       if not EstimateGeometry(S,Cal,Dir,Voxel,FitError) then
       begin
         if LastGeometryDiag<>'' then
-          raise Exception.Create('Eixo/sentido nao identificados com confianca ('+LastGeometryDiag+'). Use peca com detalhes de cor distintos, camera nivelada e giro constante.')
+          raise Exception.Create('Eixo/sentido nao identificados com confianca ('+LastGeometryDiag+'). Confira camera nivelada, giro constante e uma peca que nao seja igual de todos os lados.')
         else
-          raise Exception.Create('Eixo/sentido nao identificados com confianca. Use peca com detalhes de cor distintos, camera nivelada e giro constante.');
+          raise Exception.Create('Eixo/sentido nao identificados com confianca. Confira camera nivelada, giro constante e uma peca que nao seja igual de todos os lados.');
       end;
       S.ApplyDetectedGeometry(Cal,Dir);
       O:=TJSONObject.Create;
@@ -167,16 +183,18 @@ begin
         O.Add('fx',Cal.FX); O.Add('fy',Cal.FY); O.Add('cx',Cal.CX); O.Add('cy',Cal.CY);
         O.Add('axis_x_mm',Cal.AxisX); O.Add('axis_y_mm',Cal.AxisY); O.Add('axis_z_mm',Cal.AxisZ);
         O.Add('direction',Dir); O.Add('voxel_mm',Voxel); O.Add('fit_error_mm',FitError);
-        O.Add('intrinsics_source','Kinect v1 nominal RGB model; not individual calibration');
+        O.Add('axis_method',LastGeometryMethod);
+        if S.Frame(0).Width=512 then O.Add('intrinsics_source','Kinect One v2 nominal depth model; not individual calibration')
+        else O.Add('intrinsics_source','Kinect v1 nominal RGB model; not individual calibration');
         SaveJSON(Path(Folder,'calibracao.json'),O);
       finally O.Free; end;
-      JobLog(Folder,Format('Eixo estimado: %.1f / %.1f / %.1f mm; erro %.1f mm; sentido %d; voxel %.1f mm',[Cal.AxisX,Cal.AxisY,Cal.AxisZ,FitError,Dir,Voxel]));
+      JobLog(Folder,Format('Eixo estimado pela '+LastGeometryMethod+': %.1f / %.1f / %.1f mm; erro %.1f mm; sentido %d; voxel %.1f mm',[Cal.AxisX,Cal.AxisY,Cal.AxisZ,FitError,Dir,Voxel]));
     end;
     JobLog(Folder,'Gerando malha 3D e exportando STL/OBJ/MTL/BMP/PLY...');
     M:=S.BuildMesh(Voxel); M.ExportAll(Folder); S.ExportPoints(Path(Folder,'pontos.ply'));
     O:=TJSONObject.Create;
     try O.Add('format','MultiScan3D.Result'); O.Add('version',1); O.Add('status','estimativa');
-      O.Add('period_s',S.PeriodSeconds); O.Add('rpm',S.RPM); O.Add('frames',N); O.Add('distance_mean_mm',Mean/N);
+      O.Add('period_s',S.PeriodSeconds); O.Add('rpm',S.RPM); O.Add('frames',N); O.Add('frames_skipped',Skipped); O.Add('distance_mean_mm',Mean/N);
       O.Add('volume_mm3',M.VolumeMM3); O.Add('voxel_mm',M.VoxelMM); O.Add('triangles',M.Count*2); O.Add('unknown_color_faces',M.UnknownFaces);
       O.Add('limitations','Rotacao aproximadamente constante e referencia unica; casco visual estimado; superficies nao observadas podem ser inferidas. Nao e medicao certificada.');
       SaveJSON(Path(Folder,'resultado.json'),O);

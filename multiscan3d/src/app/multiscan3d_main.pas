@@ -145,7 +145,7 @@ begin
         else WizardHelp.Caption:='A captura do fundo falhou. Use Novo Scan para tentar novamente.';
       end
       else WizardHelp.Caption:='Posicione a camera nivelada, aponte para a plataforma vazia e mantenha o local fixo. Observe a profundidade na imagem. Depois capture o fundo.'; end;
-    3:begin WizardTitle.Caption:='3 / 5 - Posicionar a peca'; WizardHelp.Caption:='Coloque a peca na plataforma, confira a mascara verde na imagem e inicie a rotacao constante. Use detalhes de cor distintos. Ao continuar, aguarde 5 segundos.'; end;
+    3:begin WizardTitle.Caption:='3 / 5 - Posicionar a peca'; WizardHelp.Caption:='Coloque a peca na plataforma, confira a mascara verde na imagem e inicie a rotacao constante. Evite peca igual de todos os lados. Ao continuar, aguarde 5 segundos.'; end;
     4:begin WizardTitle.Caption:='4 / 5 - Digitalizar';
       if Worker<>nil then WizardHelp.Caption:='Acompanhe os frames, mascara e distancia. Mantenha o giro constante. O scan termina quando detectar a volta e reconstruir o modelo.'
       else if LastErrorMessage<>'' then WizardHelp.Caption:='Falha na digitalizacao: '+LastErrorMessage

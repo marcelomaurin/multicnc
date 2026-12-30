@@ -3,6 +3,8 @@ unit airgbdscan;
 interface
 uses Classes, SysUtils, Math;
 type
+  { quadro sem a peca: quem captura pode pular e seguir }
+  EScanEmptyFrame = class(Exception);
   TRGB = packed record R,G,B: Byte; end;
   TVec3 = record X,Y,Z: Double; end;
   TScanCalibration = record
@@ -22,7 +24,7 @@ type
     procedure SaveRaw(const FN:string);
     class function LoadRaw(const FN:string):TScanFrame;
   end;
-  TScanSignature = array[0..47] of Double;
+  TScanSignature = array of Single; // imagem reduzida: ocupacao, relevo e cor por celula
   TScanQuad = record
     P: array[0..3] of TVec3;
     RGB: TRGB;
@@ -41,10 +43,14 @@ type
     FBackground:TScanFrame;
     FFrames:TList;
     FCal:TScanCalibration;
-    FInitial:TScanSignature;
+    FSigs:array of TScanSignature;
+    FCandidate:Integer;
     FMaxChange:Double;
+    FRefMM:Double;
     FPeriod:Double;
     FDirection:Integer;
+    function BestReturn:Integer;
+    function RefineTurn(Best:Integer):Double;
   public
     constructor Create(AOwner:TComponent); override;
     destructor Destroy; override;
@@ -53,6 +59,7 @@ type
     procedure ApplyDetectedGeometry(const Cal:TScanCalibration; Direction:Integer);
     procedure Segment(Frame:TScanFrame);
     function AddFrame(Frame:TScanFrame):Boolean; // ownership transfer on success
+    function FinishTurn:Boolean; // fim da captura: usa a volta ja vista, se houver
     function FrameCount:Integer;
     function Frame(Index:Integer):TScanFrame;
     function PeriodSeconds:Double;
@@ -64,10 +71,11 @@ type
 function V3(X,Y,Z:Double):TVec3;
 function ProjectPoint(const Cal:TScanCalibration; X,Y:Integer; DepthMM:Word):TVec3;
 function ToObject(const Cal:TScanCalibration; const P:TVec3; Angle:Double):TVec3;
-function Signature(F:TScanFrame):TScanSignature;
+function Signature(F:TScanFrame; RefMM:Double):TScanSignature;
 function SignatureDistance(const A,B:TScanSignature):Double;
 implementation
 uses fpjson;
+const TOLERATED_VIEWS = 40;
 const RawMagic: array[0..3] of Char = ('R','G','D','1');
 function V3(X,Y,Z:Double):TVec3;
 begin Result.X:=X; Result.Y:=Y; Result.Z:=Z; end;
@@ -106,7 +114,7 @@ begin Result:=nil; F:=TFileStream.Create(FN,fmOpenRead or fmShareDenyWrite);
   finally F.Free; end;
 end;
 constructor TAIRGBDScan.Create(AOwner:TComponent);
-begin inherited Create(AOwner); FFrames:=TList.Create; end;
+begin inherited Create(AOwner); FFrames:=TList.Create; FCandidate:=-1; end;
 destructor TAIRGBDScan.Destroy;
 var I:Integer;
 begin for I:=0 to FFrames.Count-1 do TObject(FFrames[I]).Free; FFrames.Free; FBackground.Free; inherited Destroy; end;
@@ -161,36 +169,83 @@ begin
   for I:=0 to N-1 do if Frame.Mask[I]=1 then
     Inc(Frame.Profile[Min(2,((I mod Frame.Width)-Lo)*3 div (Hi-Lo+1))]);
 end;
-function Signature(F:TScanFrame):TScanSignature;
-var X,Y,I,J:Integer; Cnt:array[0..15] of Integer; Total:array[0..15] of Integer; C:TRGB;
+{ Uma imagem de ate 80x60 celulas da peca. Poucas celulas no quadro inteiro
+  confundem posicoes diferentes de uma peca pequena. }
+function Signature(F:TScanFrame; RefMM:Double):TScanSignature;
+var X,Y,I,J,CS,GW:Integer; U:Double; C:TRGB;
 begin
-  Result:=Default(TScanSignature); FillChar(Cnt,SizeOf(Cnt),0); FillChar(Total,SizeOf(Total),0);
-  for Y:=0 to F.Height-1 do for X:=0 to F.Width-1 do begin I:=Y*F.Width+X; J:=(Y*4 div F.Height)*4+X*4 div F.Width; Inc(Total[J]);
-    if F.Mask[I]=0 then Continue; Inc(Cnt[J]); C:=F.Color[I];
-    Result[J]:=Result[J]+1; Result[16+J]:=Result[16+J]+(F.Depth[I]-F.DistanceMM)/200;
-    Result[32+J]:=Result[32+J]+(C.R-C.B)/255;
+  CS:=Max(1,F.Width div 80); GW:=(F.Width+CS-1) div CS; U:=1/(CS*CS);
+  Result:=nil; SetLength(Result,GW*((F.Height+CS-1) div CS)*5);
+  for Y:=0 to F.Height-1 do for X:=0 to F.Width-1 do begin I:=Y*F.Width+X;
+    if F.Mask[I]=0 then Continue; J:=((Y div CS)*GW+X div CS)*5; C:=F.Color[I];
+    Result[J]:=Result[J]+U; Result[J+1]:=Result[J+1]+U*(F.Depth[I]-RefMM)/200;
+    Result[J+2]:=Result[J+2]+U*C.R/255; Result[J+3]:=Result[J+3]+U*C.G/255; Result[J+4]:=Result[J+4]+U*C.B/255;
   end;
-  for J:=0 to 15 do if Total[J]>0 then begin Result[J]:=Result[J]/Total[J]; Result[16+J]:=Result[16+J]/Total[J]; Result[32+J]:=Result[32+J]/Total[J]; end;
 end;
+{ 0 = mesma vista; perto de 1 = sem relacao }
 function SignatureDistance(const A,B:TScanSignature):Double;
-var I:Integer;
-begin Result:=0; for I:=0 to High(A) do Result:=Result+Abs(A[I]-B[I]); end;
+var I:Integer; Sum,Area,O:Double;
+begin
+  Sum:=0; Area:=0; I:=0;
+  while I<Length(A) do begin
+    O:=Max(A[I],B[I]);
+    if O>0 then begin Area:=Area+O;
+      Sum:=Sum+Abs(A[I]-B[I])+Abs(A[I+1]-B[I+1])+(Abs(A[I+2]-B[I+2])+Abs(A[I+3]-B[I+3])+Abs(A[I+4]-B[I+4]))/3; end;
+    Inc(I,5);
+  end;
+  if Area>0 then Result:=Sum/Area else Result:=0;
+end;
+function TAIRGBDScan.BestReturn:Integer;
+var K:Integer; D,Best:Double;
+begin
+  Result:=-1; Best:=1e30;
+  if FCandidate>=0 then for K:=FCandidate to High(FSigs) do begin
+    D:=SignatureDistance(FSigs[0],FSigs[K]); if D<Best then begin Best:=D; Result:=K; end; end;
+end;
+{ A volta termina onde a diferenca para o inicio e minima, e esse ponto quase
+  nunca cai em cima de um quadro. Ajusta uma parabola em torno do minimo, com
+  os tres primeiros quadros como referencia, e usa a media. }
+function TAIRGBDScan.RefineTurn(Best:Integer):Double;
+var J,K,M,H,N:Integer; Sum,D,Low,T0,T1,T2,E0,E1,E2,A,B:Double;
+  function E(R,Q:Integer):Double; begin Result:=Sqr(SignatureDistance(FSigs[R],FSigs[Q])); end;
+  function T(Q:Integer):Double; begin Result:=(Frame(Q).StampMS-Frame(0).StampMS)/1000; end;
+begin
+  H:=Max(1,Round(Best/72)); Sum:=0; N:=0;
+  for J:=0 to 2 do begin
+    M:=-1; Low:=1e30;
+    for K:=Max(FCandidate,Best+J-2*H) to Min(High(FSigs),Best+J+2*H) do begin D:=E(J,K); if D<Low then begin Low:=D; M:=K; end; end;
+    if (M-H<=J) or (M+H>High(FSigs)) then Continue;
+    T1:=T(M); T0:=T(M-H)-T1; T2:=T(M+H)-T1; E1:=E(J,M); E0:=E(J,M-H)-E1; E2:=E(J,M+H)-E1;
+    A:=(E0/T0-E2/T2)/(T0-T2); B:=E0/T0-A*T0;
+    if A<=0 then Continue;
+    Sum:=Sum+T1+EnsureRange(-B/(2*A),T0,T2)-T(J); Inc(N);
+  end;
+  if N>0 then Result:=Sum/N else Result:=T(Best);
+end;
+function TAIRGBDScan.FinishTurn:Boolean;
+var B:Integer;
+begin
+  if FPeriod=0 then begin B:=BestReturn; if B>=0 then FPeriod:=RefineTurn(B); end;
+  Result:=FPeriod>0;
+end;
 function TAIRGBDScan.AddFrame(Frame:TScanFrame):Boolean;
-var S:TScanSignature; Dist,Elapsed:Double;
+var S:TScanSignature; Dist,Elapsed:Double; N:Integer;
 begin
   if Frame=nil then raise Exception.Create('Frame vazio');
   if FFrames.Count>=240 then raise Exception.Create('Limite de capturas');
   if (FFrames.Count>0) and (Frame.StampMS<=Self.Frame(FFrames.Count-1).StampMS) then raise Exception.Create('Timestamp nao crescente');
   Segment(Frame);
-  if Frame.DistanceMM=0 then raise Exception.Create('Objeto sem profundidade valida na faixa configurada');
-  S:=Signature(Frame);
-  if FFrames.Count=0 then FInitial:=S
-  else begin Dist:=SignatureDistance(FInitial,S); FMaxChange:=Max(FMaxChange,Dist);
+  if Frame.DistanceMM=0 then raise EScanEmptyFrame.Create('Objeto sem profundidade valida na faixa configurada');
+  N:=FFrames.Count; if N=0 then FRefMM:=Frame.DistanceMM; S:=Signature(Frame,FRefMM);
+  SetLength(FSigs,N+1); FSigs[N]:=S; FFrames.Add(Frame);
+  if N>0 then begin Dist:=SignatureDistance(FSigs[0],S); FMaxChange:=Max(FMaxChange,Dist);
     Elapsed:=(Frame.StampMS-Self.Frame(0).StampMS)/1000;
-    if (FPeriod=0) and (FFrames.Count>=12) and (Elapsed>=2) and (FMaxChange>0.15) and
-      (Dist<Min(0.12,FMaxChange*0.15)) then FPeriod:=Elapsed;
+    if (FCandidate<0) and (N>=12) and (Elapsed>=2) and (FMaxChange>0.15) and
+      (Dist<Min(0.25,FMaxChange*0.3)) then FCandidate:=N;
+    { o primeiro quadro parecido vem antes da volta completa: segue ate passar do minimo }
+    if (FPeriod=0) and (FCandidate>=0) and (N>=BestReturn+Max(4,FCandidate div 15)) then FinishTurn;
   end;
-  FFrames.Add(Frame); Result:=FPeriod>0;
+  Result:=FPeriod>0;
 end;
 function TAIRGBDScan.FrameCount:Integer; begin Result:=FFrames.Count; end;
 function TAIRGBDScan.Frame(Index:Integer):TScanFrame; begin Result:=TScanFrame(FFrames[Index]); end;
@@ -201,7 +256,7 @@ begin if Count=Length(Faces) then SetLength(Faces,Max(128,Count*2));
   Faces[Count].P[0]:=A; Faces[Count].P[1]:=B; Faces[Count].P[2]:=C; Faces[Count].P[3]:=D;
   Faces[Count].RGB:=RGB; Faces[Count].Observed:=Observed; if not Observed then Inc(UnknownFaces); Inc(Count); end;
 function TAIRGBDScan.BuildMesh(VoxelMM:Double):TScanMesh;
-var Lo,Hi,P,Q,A,B,C,D:TVec3; F:TScanFrame; I,J,K,X,Y,Z,NX,NY,NZ,Idx,Step,Views,Votes,XX,YY,H,RR,GG,BB,NC:Integer;
+var Lo,Hi,P,Q,A,B,C,D:TVec3; F:TScanFrame; I,J,K,X,Y,Z,NX,NY,NZ,Idx,Step,Views,Votes,XX,YY,H,RR,GG,BB,NC,Against,MaxAgainst:Integer;
   S,CosA,SinA,Angle,XC,YC,ZC,Tol:Double; Occ:array of Byte; CS,SS:array of Double; Used:array of Integer;
   RGB:TRGB; Rejected:Boolean;
   function Index(A,B,C:Integer):Integer; begin Result:=(C*NY+B)*NX+A; end;
@@ -247,16 +302,17 @@ begin
   Lo:=V3(Lo.X-VoxelMM,Lo.Y-VoxelMM,Lo.Z-VoxelMM);
   NX:=Ceil((Hi.X-Lo.X)/VoxelMM)+1; NY:=Ceil((Hi.Y-Lo.Y)/VoxelMM)+1; NZ:=Ceil((Hi.Z-Lo.Z)/VoxelMM)+1;
   if (NX<3) or (NY<3) or (NZ<3) or (Int64(NX)*NY*NZ>1000000) then raise Exception.Create('Grade muito grande: aumente voxel');
+  { uma vista com falha nao pode apagar material sozinha }
+  MaxAgainst:=Max(1,Views div TOLERATED_VIEWS);
   SetLength(Occ,NX*NY*NZ); Tol:=Max(VoxelMM*1.5,12); H:=0;
   for Z:=1 to NZ-2 do for Y:=1 to NY-2 do for X:=1 to NX-2 do begin
-    P:=V3(Lo.X+(X+0.5)*VoxelMM,Lo.Y+(Y+0.5)*VoxelMM,Lo.Z+(Z+0.5)*VoxelMM); Votes:=0; Rejected:=False;
+    P:=V3(Lo.X+(X+0.5)*VoxelMM,Lo.Y+(Y+0.5)*VoxelMM,Lo.Z+(Z+0.5)*VoxelMM); Votes:=0; Against:=0; Rejected:=False;
     for I:=0 to Views-1 do begin F:=Frame(Used[I]); XC:=FCal.AxisX+CS[I]*P.X+SS[I]*P.Z; YC:=FCal.AxisY+P.Y; ZC:=FCal.AxisZ-SS[I]*P.X+CS[I]*P.Z;
       if ZC<=0 then begin Rejected:=True; Break; end; XX:=Round(FCal.CX+FCal.FX*XC/ZC); YY:=Round(FCal.CY-FCal.FY*YC/ZC);
       if (XX<0) or (XX>=F.Width) or (YY<0) or (YY>=F.Height) then Continue;
       Idx:=YY*F.Width+XX;
       if F.Depth[Idx]=0 then Continue;
-      if F.Mask[Idx]=0 then begin Rejected:=True; Break; end;
-      if ZC<F.Depth[Idx]-Tol then begin Rejected:=True; Break; end;
+      if (F.Mask[Idx]=0) or (ZC<F.Depth[Idx]-Tol) then begin Inc(Against); if Against>MaxAgainst then begin Rejected:=True; Break; end; Continue; end;
       Inc(Votes);
     end;
     if (not Rejected) and (Votes>=Max(6,Views div 2)) then

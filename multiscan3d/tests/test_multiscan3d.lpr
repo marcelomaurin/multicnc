@@ -34,9 +34,9 @@ begin
     F:=SphereFrame(0,100); for I:=0 to High(F.Depth) do F.Depth[I]:=700; S.Segment(F); Check(F.DistanceMM=0,'bloqueia fora da faixa'); F.Free;
     P:=ProjectPoint(Cal,40,30,900); Check((Abs(P.X-2.5)<1e-6) and (Abs(P.Y+2.5)<1e-6),'projecao metrificada');
     Done:=False;
-    for I:=0 to 40 do begin F:=SphereFrame(2*Pi*I/40,I*200+100); Done:=S.AddFrame(F); if Done then Break; end;
+    for I:=0 to 60 do begin F:=SphereFrame(2*Pi*I/40,I*200+100); Done:=S.AddFrame(F); if Done then Break; end;
     Writeln('periodo=',S.PeriodSeconds:0:3,' s; RPM=',S.RPM:0:3,'; frames=',S.FrameCount);
-    Check(Done and (Abs(S.PeriodSeconds-8)<=0.6),'periodo de rotacao'); Check(Abs(S.RPM-7.5)<0.8,'RPM');
+    Check(Done and (Abs(S.PeriodSeconds-8)<=0.1),'periodo de rotacao'); Check(Abs(S.RPM-7.5)<0.1,'RPM');
     M:=S.BuildMesh(8);
     try
       Writeln('volume=',M.VolumeMM3:0:1,' mm3; faces=',M.Count,'; sem cor=',M.UnknownFaces);

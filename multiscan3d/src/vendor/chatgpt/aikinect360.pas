@@ -826,6 +826,20 @@ begin
   begin UnloadLibrary(FHandle); FHandle:=0; raise Exception.Create('API libfreenect_sync incompativel'); end;
 end;
 
+{ O libfreenect entrega a imagem sem espelhar (X para a direita do sensor); os
+  SDKs da Microsoft, espelhada (X para a esquerda). Com Y para cima e Z para a
+  frente, so a segunda forma um sistema direto: sem inverter as linhas, o STL
+  sairia como a imagem da peca no espelho. }
+procedure MirrorRows(F:TScanFrame);
+var X,Y,A,B:Integer; D:Word; C:TRGB;
+begin
+  for Y:=0 to F.Height-1 do for X:=0 to F.Width div 2-1 do begin
+    A:=Y*F.Width+X; B:=Y*F.Width+F.Width-1-X;
+    D:=F.Depth[A]; F.Depth[A]:=F.Depth[B]; F.Depth[B]:=D;
+    C:=F.Color[A]; F.Color[A]:=F.Color[B]; F.Color[B]:=C;
+  end;
+end;
+
 function TAIKinect360.Capture(Index:Integer):TScanFrame;
 var P:Pointer; D,V:LongWord; I:Integer;
 begin
@@ -853,7 +867,7 @@ begin
       P:=nil; if (FVideo(P,V,Index,0)<>0) or (P=nil) then raise Exception.Create('Falha na cor RGB do Kinect');
       Move(P^,Result.Color[0],640*480*3);
       if Abs(Int64(LongInt(D-V)))<=75 then begin
-        Result.DepthStamp:=D; Result.ColorStamp:=V; Result.StampMS:=GetTickCount64; Exit;
+        Result.DepthStamp:=D; Result.ColorStamp:=V; Result.StampMS:=GetTickCount64; MirrorRows(Result); Exit;
       end;
     end;
     raise Exception.Create('RGB e profundidade nao sincronizados');

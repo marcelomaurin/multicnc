@@ -42,19 +42,19 @@ Pedido do usuário em 30/12/2026: corrigir e melhorar o MultiScan3D. **Qualquer 
 C:/lazarus/lazbuild.exe multiscan3d/src/app/multiscan3d.lpi
 ```
 
-Os testes são `test_multiscan3d`, `test_multiscan_autocal` e `test_multiscan_job`. Nenhum usa Kinect real.
+Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job` e `test_multiscan_scan` (o scan inteiro com Kinect simulado: compile antes `fake_freenect.lpr`, com `-Fumultiscan3d/tests`, e passe a DLL e `cinza` ou `cor`). Nenhum usa Kinect real.
 
 **Correções**
 
 | Nº | Atividade | Situação |
 | --- | --- | --- |
-| 1 | Fechar a volta no ponto certo: hoje para de 5 a 15 graus antes do fim (`airgbdscan.pas`, `AddFrame`) | **Fazendo** (Claude, 30/12) |
-| 2 | Um quadro ruim não pode apagar a peça: com um só, o volume caía para 60% (`BuildMesh`) | **Fazendo** (Claude, 30/12) |
-| 3 | Quadro vazio ou falha passageira do sensor não cancela o scan (`multiscan3d_job.pas`) | **Fazendo** (Claude, 30/12) |
-| 4 | Peça cinza ou de uma cor só: achar o eixo pela forma (`multiscan3d_autocal.pas`) | **Fazendo** (Claude, 30/12) |
-| 5 | Modelo espelhado quando o driver é o libfreenect (`aikinect360.pas`) | **Fazendo** (Claude, 30/12) |
-| 6 | Teste do scan completo com um Kinect simulado (DLL falsa em Pascal), com quadro ruim e quadro vazio | A fazer |
-| 7 | Peça simétrica (cubo, bloco): a volta não é detectada ou fecha em meia volta. Paliativo: campo para informar os segundos por volta. Solução: item 14 | A fazer |
+| 1 | Fechar a volta no ponto certo: parava de 5 a 15 graus antes do fim (`airgbdscan.pas`, `AddFrame`) | **Pronta** (Claude, 30/12) |
+| 2 | Um quadro ruim não pode apagar a peça: com um só, o volume caía para 60% (`BuildMesh`) | **Pronta** (Claude, 30/12) |
+| 3 | Quadro vazio ou falha passageira do sensor não cancela o scan (`multiscan3d_job.pas`) | **Pronta** (Claude, 30/12) |
+| 4 | Peça cinza ou de uma cor só: achar o eixo pela forma (`multiscan3d_autocal.pas`) | **Pronta** (Claude, 30/12) |
+| 5 | Modelo espelhado quando o driver é o libfreenect (`aikinect360.pas`) | **Pronta** (Claude, 30/12) |
+| 6 | Teste do scan completo com um Kinect simulado (DLL falsa em Pascal), com quadro ruim e quadro vazio | **Pronta** (Claude, 30/12) |
+| 7 | Peça simétrica de uma cor só (cubo, bloco): a volta fecha em meia volta ou menos; o modo automático recusa e avisa, em vez de gerar modelo errado. Paliativo: campo para informar os segundos por volta. Solução: item 14 | A fazer |
 | 8 | Recalcular uma digitalização gravada, a partir de `capturas/`, por botão e linha de comando | A fazer |
 | 9 | Usar o horário do sensor em cada quadro e conferir se cor e profundidade são do mesmo instante | A fazer |
 | 10 | Kinect One: ler as medidas da lente do aparelho (`GetDepthCameraIntrinsics`) e corrigir `intrinsics_source` no JSON | A fazer |
@@ -86,7 +86,7 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal` e `test_multiscan_jo
 
 **Registro das entregas** (o mais novo em cima: número, commit, prova e o que não foi testado)
 
-- 30/12, Claude: itens 1, 2, 4 e 5 escritos na cópia local, ainda sem envio. Em peça simulada, o erro da volta caiu para menos de 3 graus, e a peça cinza passou a ser reconhecida.
+- 30/12, Claude: itens 1 a 6, no commit "MultiScan3D: corrige volta, quadro ruim, peca cinza e espelhamento". No Windows, os quatro testes passam; no scan simulado a volta de 9,1 s sai com 9,12 s ou menos, o volume com 108% do real (cubos de 6 mm) e o modelo não sai espelhado. `bin/multiscan3d.exe` recompilado, e ele mesmo fez o scan simulado até o fim. Não testado: Kinect real, Kinect One e Linux.
 
 ## Tarefas do outro agente: MNote2 e SSC
 

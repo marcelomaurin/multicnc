@@ -6,7 +6,9 @@ type TAxisEvidence = record A,B: TVec3; Angle: Double; end;
      TAxisEvidenceArray = array of TAxisEvidence;
 function FitAxis(const E: TAxisEvidenceArray; var Cal:TScanCalibration; out Direction:Integer; out ErrorMM:Double):Boolean;
 function EstimateGeometry(S:TAIRGBDScan; var Cal:TScanCalibration; out Direction:Integer; out Voxel,ErrorMM:Double):Boolean;
+function FitAxisByShape(S:TAIRGBDScan; var Cal:TScanCalibration; out Direction:Integer; out ErrorMM:Double):Boolean;
 function LastGeometryDiag:string;
+function LastGeometryMethod:string; // 'cor' ou 'forma'
 implementation
 const
   PAL_BUCKETS = 16384;
@@ -22,10 +24,16 @@ type
   TPalette = array of TObservation;
 var
   GLastDiag: string = '';
+  GMethod: string = '';
 
 function LastGeometryDiag:string;
 begin
   Result := GLastDiag;
+end;
+
+function LastGeometryMethod:string;
+begin
+  Result := GMethod;
 end;
 
 function Median(var A:array of Double):Double;
@@ -127,9 +135,102 @@ begin
   end;
 end;
 
+{ Eixo e sentido so pela forma: os pontos de um quadro, girados em torno do eixo
+  candidato, tem de cair sobre a superficie medida em outro quadro. Serve para
+  peca cinza ou de uma cor so. }
+type
+  TShapePair = record
+    F: TScanFrame;       { quadro que confere }
+    Angle: Double;       { giro com sinal entre os dois }
+    P: array of TVec3;
+  end;
+  TShapePairs = array of TShapePair;
+const
+  SHAPE_CAP = 20.0;      { mm; acima disso o ponto nao pertence a superficie }
+  SHAPE_MAX_ERROR = 6.0;
+
+function ShapeError(const Pairs:TShapePairs; const Cal:TScanCalibration; Dir,Turns:Integer; AX,AZ:Double):Double;
+var I,K,U,V,J,N:Integer; C,Sn,X,Z,D,DX,DZ,Sum:Double;
+begin
+  Sum:=0; N:=0;
+  for I:=0 to High(Pairs) do with Pairs[I] do begin
+    C:=Cos(Dir*Angle/Turns); Sn:=Sin(Dir*Angle/Turns);
+    for K:=0 to High(P) do begin
+      DX:=P[K].X-AX; DZ:=P[K].Z-AZ; X:=AX+C*DX+Sn*DZ; Z:=AZ-Sn*DX+C*DZ;
+      if Z<=1 then begin Sum:=Sum+SHAPE_CAP; Inc(N); Continue; end;
+      U:=Round(Cal.CX+Cal.FX*X/Z); V:=Round(Cal.CY-Cal.FY*P[K].Y/Z);
+      if (U<0) or (U>=F.Width) or (V<0) or (V>=F.Height) then Continue;
+      J:=V*F.Width+U; if F.Depth[J]=0 then Continue;
+      Inc(N);
+      if F.Mask[J]=0 then Sum:=Sum+SHAPE_CAP
+      else begin D:=Z-F.Depth[J];
+        if D>SHAPE_CAP then Sum:=Sum+SHAPE_CAP/2   { atras da superficie: pode estar so escondido }
+        else Sum:=Sum+Min(Abs(D),SHAPE_CAP); end;
+    end;
+  end;
+  if N<200 then Result:=SHAPE_CAP else Result:=Sum/N;
+end;
+
+function FitAxisByShape(S:TAIRGBDScan; var Cal:TScanCalibration; out Direction:Integer; out ErrorMM:Double):Boolean;
+const TurnList:array[0..3] of Integer=(1,2,3,4);
+var Pairs:TShapePairs; I,J,K,D,T,Turn,N,Stride,Sel:Integer; Mean,CX0,Best,E,AX,AZ,BX,BZ,Step,Theta:Double;
+    Err:array[-1..1,0..3] of Double; PX,PZ:array[-1..1,0..3] of Double; Moved:Boolean;
+  procedure AddPair(A,B:TScanFrame; Ang:Double);
+  var Q,X,Y,Cnt,M,W:Integer; DD:Word;
+  begin
+    W:=A.Width; Cnt:=0; for Q:=0 to High(A.Mask) do Inc(Cnt,A.Mask[Q]);
+    M:=Max(1,Round(Sqrt(Cnt/220)));
+    SetLength(Pairs,Length(Pairs)+1);
+    with Pairs[High(Pairs)] do begin F:=B; Angle:=Ang; SetLength(P,0);
+      Y:=2; while Y<A.Height-2 do begin X:=2; while X<W-2 do begin Q:=Y*W+X; DD:=A.Depth[Q];
+          { so o miolo: na borda o sensor mistura a peca com o fundo }
+          if (A.Mask[Q]<>0) and (A.Mask[Q-2]<>0) and (A.Mask[Q+2]<>0) and (A.Mask[Q-2*W]<>0) and (A.Mask[Q+2*W]<>0) and
+             (Abs(Integer(A.Depth[Q-2])-A.Depth[Q+2])<25) then begin SetLength(P,Length(P)+1); P[High(P)]:=ProjectPoint(Cal,X,Y,DD); end;
+          Inc(X,M); end; Inc(Y,M); end;
+    end;
+  end;
+begin
+  Result:=False; Direction:=0; ErrorMM:=0; Pairs:=nil; Mean:=0; CX0:=0; N:=0;
+  Stride:=Max(1,S.FrameCount div 16); I:=0;
+  while I<S.FrameCount do begin
+    J:=I+1; while (J<S.FrameCount) and ((S.Frame(J).StampMS-S.Frame(I).StampMS)/1000<S.PeriodSeconds/9) do Inc(J);
+    if J<S.FrameCount then begin
+      Theta:=2*Pi*(S.Frame(J).StampMS-S.Frame(I).StampMS)/1000/S.PeriodSeconds;
+      if Theta<=Pi/2 then begin AddPair(S.Frame(I),S.Frame(J),Theta); AddPair(S.Frame(J),S.Frame(I),-Theta); end;
+    end;
+    Mean:=Mean+S.Frame(I).DistanceMM; Inc(N);
+    AX:=0; K:=0; for D:=0 to High(S.Frame(I).Mask) do if S.Frame(I).Mask[D]<>0 then begin AX:=AX+D mod S.Frame(I).Width; Inc(K); end;
+    if K>0 then CX0:=CX0+(AX/K-Cal.CX)*S.Frame(I).DistanceMM/Cal.FX;
+    Inc(I,Stride);
+  end;
+  if (N=0) or (Length(Pairs)<8) then begin GLastDiag:='poucos quadros para comparar a forma'; Exit; end;
+  Mean:=Mean/N; CX0:=CX0/N;
+  for D:=-1 to 1 do if D<>0 then for T:=0 to 3 do begin
+    Turn:=TurnList[T]; Best:=1e30; BX:=CX0; BZ:=Mean;
+    for J:=-2 to 16 do for K:=-5 to 5 do begin AX:=CX0+K*12; AZ:=Mean+J*15;
+      E:=ShapeError(Pairs,Cal,D,Turn,AX,AZ); if E<Best then begin Best:=E; BX:=AX; BZ:=AZ; end; end;
+    Step:=8;
+    while Step>=0.25 do begin Moved:=False;
+      for Sel:=0 to 3 do begin AX:=BX; AZ:=BZ;
+        case Sel of 0:AX:=BX+Step; 1:AX:=BX-Step; 2:AZ:=BZ+Step; 3:AZ:=BZ-Step; end;
+        E:=ShapeError(Pairs,Cal,D,Turn,AX,AZ); if E<Best then begin Best:=E; BX:=AX; BZ:=AZ; Moved:=True; Break; end; end;
+      if not Moved then Step:=Step/2;
+    end;
+    Err[D,T]:=Best; PX[D,T]:=BX; PZ[D,T]:=BZ;
+  end;
+  if Err[1,0]<=Err[-1,0] then D:=1 else D:=-1;
+  Best:=Err[D,0]; ErrorMM:=Best;
+  for T:=1 to 3 do if Min(Err[1,T],Err[-1,T])<Best*0.75 then begin
+    GLastDiag:=Format('a peca parece igual em mais de um lado e a volta foi fechada antes da hora (1/%d de volta); prenda nela algo que a deixe assimetrica, como um calco de um lado so',[TurnList[T]]); Exit; end;
+  if Best>SHAPE_MAX_ERROR then begin GLastDiag:=Format('a forma nao fecha em torno de um eixo vertical (erro=%.1f mm); confira camera nivelada e giro constante',[Best]); Exit; end;
+  if Err[-D,0]<Best*1.25+0.4 then begin GLastDiag:=Format('sentido de rotacao ambiguo pela forma (%.1f mm vs %.1f mm)',[Best,Err[-D,0]]); Exit; end;
+  if (PZ[D,0]<Cal.MinMM) or (PZ[D,0]>Cal.MaxMM) then begin GLastDiag:=Format('eixo Z estimado (%.0f mm) fora da faixa %d-%d mm',[PZ[D,0],Cal.MinMM,Cal.MaxMM]); Exit; end;
+  Cal.AxisX:=PX[D,0]; Cal.AxisZ:=PZ[D,0]; Direction:=D; Result:=True;
+end;
+
 function EstimateGeometry(S:TAIRGBDScan; var Cal:TScanCalibration; out Direction:Integer; out Voxel,ErrorMM:Double):Boolean;
 var E:TAxisEvidenceArray; P,Q:TPalette; I,J,K,L,N,Slot:Integer;
-    A,B:TScanFrame; Theta,Lo,Hi,Sum:Double; V:TVec3;
+    A,B:TScanFrame; Theta,Lo,Hi,Sum:Double; V:TVec3; ColorDiag:string;
 begin
   Result:=False; Direction:=0; Voxel:=0; ErrorMM:=0; GLastDiag:='';
   if S.PeriodSeconds<=0 then begin GLastDiag:='periodo de rotacao invalido'; Exit; end;
@@ -149,7 +250,9 @@ begin
     end;
     if N>=10000 then Break;
   end;
-  Result:=FitAxis(E,Cal,Direction,ErrorMM);
+  Result:=FitAxis(E,Cal,Direction,ErrorMM); GMethod:='cor';
+  if not Result then begin ColorDiag:=GLastDiag; GMethod:='forma'; Result:=FitAxisByShape(S,Cal,Direction,ErrorMM);
+    if Result then GLastDiag:='' else GLastDiag:='pela forma: '+GLastDiag+'; pela cor: '+ColorDiag; end;
   if Result then begin Cal.AxisY:=Lo; Voxel:=Max(6,Min(20,Ceil(Max(2*Sum/S.FrameCount/Min(Cal.FX,Cal.FY),ErrorMM*1.5)))); end;
 end;
 end.
