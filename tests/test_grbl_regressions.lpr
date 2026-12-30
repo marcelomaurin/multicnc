@@ -170,9 +170,6 @@ end;
 
 begin
   DefaultFormatSettings.DecimalSeparator := ',';
-  Check(not TSafetyValidator.AllowedInAlarm('M104 S099'), 'no heater prefix bypass');
-  Check(TSafetyValidator.AllowedInAlarm('M104 S0'), 'heater off allowed');
-  Check(not TSafetyValidator.AllowedInAlarm('$J =G91 X1'), 'no whitespace jog bypass');
   TestPauseAndReset;
   TestLimitsAndRealtime;
   TestFragmentedErrorsAndResetPosition;

@@ -98,7 +98,6 @@ end;
 function LaserCalcPowerS(const Settings: TLaserSettings; APercent: Double): Integer;
 var P: Double;
 begin
-  if IsNan(APercent) or IsInfinite(APercent) or (Settings.MaxS<=0) then Exit(0);
   P := EnsureRange(APercent, 0.0, 100.0);
   Result := Round((P / 100.0) * Settings.MaxS);
 end;
@@ -185,37 +184,6 @@ begin
   end;
 end;
 
-{ Never raise source power or alter comments. Compact M3S... is valid. }
-function LimitLaserWords(const Line, LaserCmd: string; Limit: Integer): string;
-var I,J,K,Mode:Integer; V:Double; C:Char; Token:string;
-begin
-  Result:=''; I:=1;
-  if (Trim(Line)<>'') and (Trim(Line)[1]='$') then Exit(Line);
-  while I<=Length(Line) do begin
-    C:=Line[I];
-    if C=';' then begin Result:=Result+Copy(Line,I,MaxInt); Exit;end;
-    if C='(' then begin
-      J:=I+1; while (J<=Length(Line)) and (Line[J]<>')') do Inc(J);
-      if J<=Length(Line) then Inc(J);
-      Result:=Result+Copy(Line,I,J-I); I:=J; Continue;
-    end;
-    if UpCase(C) in ['M','S'] then begin
-      J:=I+1; while (J<=Length(Line)) and (Line[J] in [' ',#9]) do Inc(J);
-      K:=J; while (K<=Length(Line)) and (Line[K] in ['0'..'9','.','+','-']) do Inc(K);
-      Token:=Copy(Line,J,K-J);
-      if UpCase(C)='M' then begin
-        Mode:=StrToIntDef(Token,-1);
-        if Mode in [3,4] then begin Result:=Result+LaserCmd; I:=K; Continue;end;
-      end else if TryStrToFloat(Token,V,InvariantFS) and not IsNan(V) and not IsInfinite(V) then begin
-        if (V<0) or (V>Limit) then begin
-          Result:=Result+'S'+IntToStr(Trunc(EnsureRange(V,0.0,Double(Limit)))); I:=K; Continue;
-        end;
-      end;
-    end;
-    Result:=Result+C; Inc(I);
-  end;
-end;
-
 function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings): TStringList;
 var
   Pass, I, SVal: Integer;
@@ -243,9 +211,7 @@ begin
     EffectiveFeed := Settings.PerforateFeed;
   end;
 
-  SVal:=Min(SVal,LaserCalcPowerS(Settings,Settings.MaxPower));
   Result.Add('; === MultiCNC Laser Preparation ===');
-  Result.Add('M5 S0');
   if Settings.AirAssist and (Trim(Settings.AirAssistOnCmd) <> '') then
     Result.Add(Trim(Settings.AirAssistOnCmd) + ' ; Air assist on');
 
@@ -259,7 +225,11 @@ begin
       Line := Trim(ASourceLines[I]);
       if Line = '' then Continue;
 
-      Line := LimitLaserWords(Line,LaserCmd,SVal);
+      // Substituicao de M3 / M4 conforme modo configurado
+      if (Copy(Line, 1, 3) = 'M3 ') or (Line = 'M3') then
+        Line := LaserCmd + Copy(Line, 3, MaxInt)
+      else if (Copy(Line, 1, 3) = 'M4 ') or (Line = 'M4') then
+        Line := LaserCmd + Copy(Line, 3, MaxInt);
 
       // Substituicao de velocidade se habilitado
       if Settings.OverrideSpeeds then
@@ -271,12 +241,8 @@ begin
     // Entre passadas no corte
     if (Settings.WorkMode = lwmCut) and (Pass < Settings.PassCount) then
     begin
-      Result.Add('M5 S0');
-      if Settings.PassZStep > 0 then begin
-        Result.Add('G91');
-        Result.Add(Format('G0 Z-%.3f ; Z step per pass', [Settings.PassZStep], InvariantFS));
-        Result.Add('G90');
-      end;
+      if Settings.PassZStep > 0 then
+        Result.Add(Format('G91 G0 Z-%.3f G90 ; Z step per pass', [Settings.PassZStep], InvariantFS));
       if Settings.PassPauseMS > 0 then
         Result.Add(Format('G4 P%.3f ; Pause between passes', [Settings.PassPauseMS / 1000.0], InvariantFS));
     end;

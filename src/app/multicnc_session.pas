@@ -80,7 +80,6 @@ type
     procedure Receive(const Data: string);
     procedure ReleaseConnection;
     procedure CheckFirmwareFaults;
-    procedure AbortFault(const Reason:string);
     procedure FeedJob;
     procedure BeginHold;
     procedure NoteTool(const Line: string);
@@ -766,7 +765,8 @@ begin
     finally
       Transformed.Free;
     end;
-    { Air assist is already part of the transformed job. }
+    if FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOnCmd) <> '') then
+      FMachine.SendGCode(Trim(FLaserSettings.AirAssistOnCmd));
   end
   else
     FLines.Assign(FLoadedLines);
@@ -784,34 +784,23 @@ begin
   Result := FState in [ssRunning, ssDone];
 end;
 
-procedure TSimulationSession.AbortFault(const Reason:string);
-var Stopped:Boolean;
-begin
-  FState:=ssError; FLastError:=Reason; FHold:=0; FJoystickMotion:=False;
-  FFinishing:=False;
-  if Assigned(FMachine) then begin
-    FMachine.ClearQueue;
-    Stopped:=Connected and FMachine.Stop;
-    if Stopped then FLastError:=FLastError+'; parada solicitada, estado fisico nao confirmado'
-    else FLastError:=FLastError+'; falha ao solicitar parada';
-  end;
-  Trace('ERROR',FLastError);
-end;
-
 procedure TSimulationSession.CheckFirmwareFaults;
-var Reason:string;
 begin
   if not (FState in [ssRunning, ssPaused]) or not Assigned(FMachine) then Exit;
   if FMachine.AlarmCount <> FAlarmBase then
   begin
-    AbortFault('Alarme da controladora: ' + FMachine.LastError);
+    FMachine.ClearQueue;
+    FState := ssError;
+    FLastError := 'Alarme da controladora: ' + FMachine.LastError;
   end
   else if FMachine.ErrorCount <> FErrorBase then
   begin
-    Reason := 'Erro da controladora: ' + FMachine.LastError;
+    FMachine.ClearQueue;
+    FState := ssError;
+    FLastError := 'Erro da controladora: ' + FMachine.LastError;
     if FMachine.FirstControllerError<>'' then
-      Reason:='Erro da controladora: '+FMachine.FirstControllerError;
-    AbortFault(Reason);
+      FLastError:='Erro da controladora: '+FMachine.FirstControllerError;
+    Trace('ERROR',FLastError);
   end;
 end;
 
@@ -857,7 +846,9 @@ begin
   else Commands := 'G4 P0';
   if not FMachine.SendGCode(Commands) then
   begin
-    AbortFault('Falha ao parar no M0: ' + FMachine.LastError);
+    FMachine.ClearQueue;
+    FState := ssError;
+    FLastError := 'Falha ao parar no M0: ' + FMachine.LastError;
   end;
 end;
 
@@ -892,7 +883,9 @@ begin
     NoteTool(FLines[FIndex]);
     if not FMachine.SendGCode(FLines[FIndex]) then
     begin
-      AbortFault(Format('Linha %d recusada: %s', [FIndex + 1, FMachine.LastError]));
+      FMachine.ClearQueue;
+      FState := ssError;
+      FLastError := Format('Linha %d recusada: %s', [FIndex + 1, FMachine.LastError]);
       Exit;
     end;
     Inc(FIndex);
@@ -926,7 +919,9 @@ begin
         FFinishing := True;
         if not FMachine.SendGCode(FinishCommands) then
         begin
-          AbortFault('Falha no desligamento ao encerrar o programa: ' + FMachine.LastError);
+          FMachine.ClearQueue;
+          FState := ssError;
+          FLastError := 'Falha no desligamento ao encerrar o programa: ' + FMachine.LastError;
           Exit;
         end;
         CheckFirmwareFaults;
@@ -1018,15 +1013,18 @@ end;
 function TSimulationSession.Pause: Boolean;
 begin
   if not (Connected and (FState = ssRunning)) then Exit(Fail('Nada em execucao'));
-  { A feed hold freezes the queue, so M5 cannot be guaranteed to run.
-    Abort the laser job instead. Programmed M0 remains resumable. }
-  if FMachineKind=mtLaser then begin
-    Result:=Stop;
-    if Result then Diag('Pausa do laser: trabalho interrompido; reinicio exige nova acao do operador.');
-    Exit;
-  end;
   Result := FMachine.Pause;
-  if Result then FState := ssPaused else FLastError := FMachine.LastError;
+  if Result then
+  begin
+    FState := ssPaused;
+    if (FMachineKind = mtLaser) and Assigned(FMachine) then
+    begin
+      FMachine.SendGCode('M5');
+      if FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOffCmd) <> '') then
+        FMachine.SendGCode(Trim(FLaserSettings.AirAssistOffCmd));
+    end;
+  end
+  else FLastError := FMachine.LastError;
 end;
 
 function TSimulationSession.Resume: Boolean;
@@ -1074,12 +1072,13 @@ begin
     FIndex := 0;
     FFramingActive := False;
   end;
-  { GRBL is waiting for its reset banner. Do not enqueue commands that
-    would be refused. Stop means request sent, not verified hardware state. }
-  if Result then begin
-    FState := ssStopped;
-    Diag('Parada solicitada; aguarde a confirmacao da controladora.');
-  end
+  if (FMachineKind = mtLaser) and Assigned(FMachine) then
+  begin
+    FMachine.SendGCode('M5');
+    if FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOffCmd) <> '') then
+      FMachine.SendGCode(Trim(FLaserSettings.AirAssistOffCmd));
+  end;
+  if Result then FState := ssStopped
   else
   begin
     FState := ssError;
