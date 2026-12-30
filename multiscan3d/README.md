@@ -1,19 +1,44 @@
-# Atualizacao do fluxo: assistente guiado
-O Novo Scan agora segue cinco etapas, com previa RGB-D e calibracao automatica estimada. Leia [Assistente de digitalizacao](docs/assistente_scan.md). As orientacoes antigas sobre digitacao manual ficaram restritas aos projetos legados.
-
 # MultiScan3D
-Ferramenta da MultiSuite para digitalização RGB-D de uma peça física giratória. Implementação inicial em Object Pascal/Lazarus com captura via libfreenect e reconstrução CPU. Consulte docs/especificacao_tecnica.md antes de operar.
-## Executar
-- Windows: bin/multiscan3d.exe (compilação local da entrega).
-- No repositório MultiCNC: abrir src/app/multiscan3d.lpi no Lazarus; utiliza os controles multisuite_controls, multisuite_icons e multisuite_i18n da suite. Não requer GPU/CUDA.
-- Kinect Xbox 360 com alimentação e USB, driver libusb compatível e bibliotecas freenect e freenect_sync da mesma arquitetura do executável. Indique caminhos absolutos pelas variáveis MULTISCAN3D_FREENECT_LIB e MULTISCAN3D_FREENECT_SYNC_LIB caso necessário. A instalação de driver não é automática.
-- Novo Scan, Detectar, selecionar a câmera, inserir calibração, escolher faixa 800–1000 mm (ou 800–1200), sentido e referência única; capturar fundo vazio; colocar a peça girando de forma constante; Iniciar; aguardar 5 s; concluir quando a posição inicial retornar. Para a primeira experiência, tente uma volta lenta de 6–20 s. Capturas e reconstrução são processos filhos; Cancelar interrompe o processo e não apaga arquivos.
-## Calibração
-Use intrínsecos da câmera RGB registrada (fx,fy,cx,cy em pixels), obtidos por calibração de alvo conhecido/checkerboard ou parâmetros calibrados do sensor; não use valores arbitrários como se fossem medidos. O eixo da plataforma deve estar alinhado com o eixo Y da câmera, vertical, com câmera nivelada. X,Y,Z são coordenadas em mm relativas à câmera, com X para a esquerda do sensor, Y para cima, Z à frente (a imagem é espelhada; o driver libfreenect é invertido na captura para seguir a mesma regra). Para um ponto visível de referência do eixo, X=(u-cx)*Z/fx e Y=(cy-v)*Z/fy. O Z do centro deve ser medido/calibrado; a distância da superfície da peça é medida automaticamente em cada frame. Faça primeiro um objeto conhecido, confirme sentido de rotação e compare medidas com instrumento. Não há calibração automática nesta versão.
-## Saída
-Cada projeto cria uma nova pasta com projeto.mscan (JSON), fundo.rgbd, capturas/frame-*.rgbd, perfis.csv, scan.log. Após sucesso: resultado.json, pontos.ply, modelo.stl (mm), modelo.ply (cor por vértice), modelo.obj + modelo.mtl + textura.bmp (atlas de cor amostrada por face). Mantenha os três últimos arquivos juntos. O atlas é de cor plana por face, não uma textura fotográfica de alta resolução. Cinza corresponde a faces sem cor observada, registradas em PLY e no resultado. A malha STL não tem cor.
-Pode abrir um projeto existente no programa pelo botão Abrir Scan ou por multiscan3d.exe --file caminho/projeto.mscan. O arquivo de projeto e dados brutos são preservados. Para nova captura, crie novo projeto.
-## Testes e limites
-test_multiscan_scan.lpr digitaliza uma peça inteira com um Kinect simulado (fake_freenect.lpr); veja docs/testes.md.
-test_multiscan3d.lpr: dados sintéticos (esfera), máscara, três perfis, distância, período, RPM, volume, formatos e objeto parado. O cenário sintético não valida o Kinect físico. O STL resultante do teste foi inspecionado pelo leitor MultiPhysics: 3300 triângulos, superfície fechada e volume 0,001753088 m³. Não representa ensaio mecânico nem medição certificada. O casco visual pode inferir superfícies ocultas; detalhes finos, cavidades e textura fotográfica requerem evolução. A estimativa de uma volta depende de referência única e velocidade constante. Não se garante que qualquer modelo real será fechado; validar antes de fabricar ou simular.
-O código da biblioteca foi separado em AI Vision e um pacote Lazarus openai_scan3d.lpk; snapshot privado em src/vendor/chatgpt. O componente registra TAIRGBDScan e TAIKinect360. O projeto não altera os componentes originais, o registro de apps compartilhado nem o instalador. Inclusão no menu principal e na CI deverá ser coordenada e validada com o projeto MultiSuite.
+
+Digitaliza uma peça em 3D com um Kinect parado e uma mesa giratória, e entrega STL, OBJ, PLY e um projeto do MultiCAD. Feito em Object Pascal (Lazarus), roda na CPU.
+
+![Resultado de um scan simulado](imgs/resultado.png)
+
+## Como usar
+
+1. **Fita da mesa (PDF)** (etapa 2): informe o diâmetro da mesa, de 100 a 800 mm. Imprima em 100%, confira a barra de 100 mm com a régua, recorte, emende na ordem dos números e cole em volta da mesa, com os números para baixo e o alto da fita na altura do tampo.
+2. **Novo Scan**, **Detectar** e escolha o Kinect.
+3. Câmera nivelada, mesa vazia no lugar, e capture o fundo. Não mexa mais na câmera.
+4. Coloque a peça, inicie e gire a mesa. O scan para sozinho quando a volta se completa.
+5. Confira o modelo: arraste para girar, use a roda do mouse para aproximar.
+
+Com a fita, o programa mede o ângulo em cada quadro: serve para qualquer peça e para giro irregular. Sem ela, o giro tem de ser constante e a peça não pode ser igual de todos os lados. Detalhes em [docs/assistente_scan.md](docs/assistente_scan.md).
+
+Botões do resultado:
+
+- **Recalcular scan gravado:** refaz o modelo a partir de `capturas/`, sem o Kinect. O resultado anterior vai para `anterior-<data>`.
+- **Juntar com outra posição:** une dois scans da mesma peça, por exemplo em pé e deitada, para cobrir a base.
+- **Abrir no MultiCAD:** abre o `modelo.mcad`, com a versão leve da malha importada.
+
+## Sensores
+
+- Kinect 360: SDK da Microsoft (`Kinect10.dll`) ou libfreenect. As bibliotecas da libfreenect podem ser indicadas em `MULTISCAN3D_FREENECT_LIB` e `MULTISCAN3D_FREENECT_SYNC_LIB`.
+- Kinect One: SDK 2.0 (`Kinect20.dll`).
+
+O programa não instala driver.
+
+## Arquivos de cada scan
+
+`projeto.mscan`, `fundo.rgbd`, `capturas/`, `calibracao.json`, `perfis.csv`, `scan.log` e `resultado.json`; `modelo.stl` (mm), `modelo-leve.stl` (menos triângulos), `modelo.mcad`, `modelo.ply` (cor por vértice), `modelo.obj` com `modelo.mtl` e `textura.bmp`, e `pontos.ply`. Kinect One grava também `lente.json`. Face sem cor medida fica cinza.
+
+## Linha de comando
+
+```
+multiscan3d --file <pasta>/projeto.mscan
+multiscan3d --recalc <pasta>
+multiscan3d --join <scan A> <scan B> <pasta nova>
+```
+
+## Limites
+
+Tudo foi testado com um Kinect **simulado**: veja [docs/testes.md](docs/testes.md). Falta a prova com o Kinect, a fita impressa e uma peça medida com paquímetro. Os valores são estimativas, não medição certificada. O que a câmera não vê, como a base e o fundo de furos, é suposto. Confira o modelo antes de fabricar.

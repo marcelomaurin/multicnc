@@ -44,7 +44,7 @@ Em 30/12/2026 o usuário pediu para fazer **todas** as atividades abaixo ("entao
 C:/lazarus/lazbuild.exe multiscan3d/src/app/multiscan3d.lpi
 ```
 
-Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job` e `test_multiscan_scan` (o scan inteiro com Kinect simulado: compile antes `fake_freenect.lpr`, com `-Fumultiscan3d/tests`, e passe a DLL e `cinza` ou `cor`). Nenhum usa Kinect real.
+Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job`, `test_multiscan_tape`, `test_multiscan_surface` e `integration/test_multiscan_scan` (o scan inteiro com Kinect simulado: compile antes `fake_freenect.lpr`, com `-Fumultiscan3d/tests`, e passe a DLL e `cinza`, `cor`, `bloco`, `mao` ou `juntar`). Nenhum usa Kinect real.
 
 **Correções**
 
@@ -81,13 +81,14 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 | Nº | Atividade | Situação |
 | --- | --- | --- |
 | 21 | Acentos, tradução nos 11 idiomas e vista 3D que gira com o mouse | **Pronta** (Claude, 30/12) |
-| 22 | Entrar na suíte: bandeja, `verify_suite.py`, CI e botão "Abrir no MultiCAD". Pastas comuns: avisar antes. Instalador só a pedido | **Fazendo** (Claude, 30/12): pronto o "Abrir no MultiCAD" (o scan grava `modelo.mcad`); faltam bandeja, testes e CI. Aviso: D10 |
-| 23 | Um só driver do Kinect para a suíte (hoje há cópia em `multiscan3d/src/vendor/chatgpt` e em `third_party/chatgpt`) | A fazer |
-| 24 | Atualizar `multiscan3d/README.md` e `multiscan3d/docs/` com o que mudou | A fazer |
+| 22 | Entrar na suíte: bandeja, `verify_suite.py`, CI e botão "Abrir no MultiCAD". Pastas comuns: avisar antes. Instalador só a pedido | **Pronta** (Claude, 30/12); o instalador ainda não leva o MultiScan3D (só a pedido) |
+| 23 | Um só driver do Kinect para a suíte (hoje há cópia em `multiscan3d/src/vendor/chatgpt` e em `third_party/chatgpt`) | **Espera a 25**: os dois drivers são diferentes (o do MultiArm tem inclinação, esqueleto e LCL, e não fala com o Kinect One; o do MultiScan3D tem Kinect One, horário do sensor e roda sem janela). Juntar sem um Kinect para testar pode quebrar a câmera do MultiArm, que hoje funciona. Proposta: depois da prova, o driver do MultiScan3D vira a base comum, com aviso em "Dúvidas" |
+| 24 | Atualizar `multiscan3d/README.md` e `multiscan3d/docs/` com o que mudou | **Pronta** (Claude, 30/12) |
 | 25 | Prova com o Kinect: bloco de medida conhecida e texto gravado (mostra espelhamento), três vezes, medindo com paquímetro. **Depende do usuário** | Com o usuário |
 
 **Registro das entregas** (o mais novo em cima: número, commit, prova e o que não foi testado)
 
+- 30/12, Claude: itens 22 e 24, e decisão sobre o 23. MultiScan3D na bandeja e no painel da MultiSuite (17 programas), no `verify_suite.py` (`console multiscan3d`: 5 de 5; `console multisuite`: 7 de 7), no catálogo de testes e no fluxo `multiscan3d-ci.yml`. `test_tray` e `test_suite_app` passam; `bin/multisuite_tray.exe` recompilado. README e `docs/` atualizados. Não testado: abrir o MultiScan3D clicando na bandeja.
 - 30/12, Claude: itens 7, 9 e 14 a 19 e 21. Fita de marcadores em volta da mesa (botão **Fita da mesa (PDF)**), giro à mão com paradas, malha por TSDF, vistas ajustadas entre si, **Juntar com outra posição** (`--join`), `modelo-leve.stl`, `modelo.mcad` com **Abrir no MultiCAD**, vista 3D que gira com o mouse e 11 idiomas. Com o Kinect simulado, no Windows, passam: `test_multiscan3d` 14, `autocal` 6, `job` 6, `tape` 14, `surface` 10 e o scan inteiro em cinco modos (`cinza` 16, `cor` 16, `bloco` 10, `mao` 10, `juntar` 9); erro médio da forma de 0,3 a 0,7 mm e volume de 96% a 104%. O `modelo.mcad` abre no núcleo do MultiCAD como sólido. **Não testado:** Kinect real, fita impressa, botões com o mouse, Linux e a revisão das traduções por quem fala os idiomas. O registro técnico (`scan.log`) continua só em português.
 - 30/12, Claude: itens 8 e 10 a 13. Botão **Recalcular scan gravado** e comando `--recalc <pasta>`: repete o mesmo modelo, e o resultado anterior vai para `anterior-<data>`. A lente do Kinect One é lida do aparelho e gravada em `lente.json`; preto absoluto marca ponto sem cor. Testado com sensor simulado e malha sintética; **não testado:** Kinect One real (leitura da lente e faixa de 500 a 800 mm) e o botão com o mouse.
 - 30/12, Claude: itens 1 a 6, no commit "MultiScan3D: corrige volta, quadro ruim, peca cinza e espelhamento". No Windows, os quatro testes passam; no scan simulado a volta de 9,1 s sai com 9,12 s ou menos, o volume com 108% do real (cubos de 6 mm) e o modelo não sai espelhado. `bin/multiscan3d.exe` recompilado, e ele mesmo fez o scan simulado até o fim. Não testado: Kinect real, Kinect One e Linux.

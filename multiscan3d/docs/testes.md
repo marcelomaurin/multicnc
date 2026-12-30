@@ -1,3 +1,25 @@
+# Fita, malha nova e tela: 30/12/2026
+
+Windows, FPC 3.2.2 Win64, com Kinect **simulado**.
+
+| Teste | Verificações | O que prova |
+| --- | --- | --- |
+| `test_multiscan3d` | PASS 14 | máscara, medidas, período e formatos |
+| `test_multiscan_autocal` | PASS 6 | eixo e sentido sem a fita |
+| `test_multiscan_job` | PASS 6 | projeto, registro e recusas |
+| `test_multiscan_tape` | PASS 14 | marcadores, ângulo (pior erro 0,44 grau) e PDF |
+| `test_multiscan_surface` | PASS 10 | malha fechada, ajuste das vistas, versão leve e junção |
+| `integration/test_multiscan_scan cinza` / `cor` | PASS 16 / 16 | scan inteiro sem a fita |
+| `... bloco` | PASS 10 | bloco cinza simétrico com giro irregular, com a fita |
+| `... mao` | PASS 10 | mesa girada à mão, com paradas |
+| `... juntar` | PASS 9 | dois scans, em pé e deitado, viram um |
+
+Erro médio da forma entre 0,3 e 0,7 mm; volume entre 96% e 104% do real. O sensor simulado tem ruído inventado: esses números **não** valem para o Kinect real.
+
+Como rodar, na raiz do repositório: `python tools/verify_suite.py console multiscan3d` faz os cinco primeiros. Para o scan inteiro, compile `tests/integration/fake_freenect.lpr` e `tests/integration/test_multiscan_scan.lpr` com `-Fumultiscan3d/src/core -Fumultiscan3d/src/vendor/chatgpt -Fumultiscan3d/tests` e chame `test_multiscan_scan <fake_freenect.dll> <modo>`. O modo `cinza` mede tempo real: não rode muitos ao mesmo tempo. O fluxo `multiscan3d-ci.yml` roda tudo no Linux.
+
+Não testado: Kinect 360 e Kinect One reais, fita impressa, botões com o mouse, medida de peça real e a revisão das traduções por quem fala os idiomas.
+
 # Correcoes da digitalizacao — 30/12/2026
 Windows, FPC 3.2.2 Win64, sem Kinect real:
 - `test_multiscan3d` 12, `test_multiscan_autocal` 6, `test_multiscan_job` 6: PASS. O periodo da esfera agora e conferido com 0,1 s de folga (era 0,6 s).

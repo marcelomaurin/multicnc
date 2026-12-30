@@ -8,3 +8,7 @@ RF06 Registrar perfil esquerdo, centro e direito e projetar todos os pontos vál
 RF07 Reconstruir malha volumétrica em CPU. Exportar STL, PLY colorido, OBJ/MTL e BMP.
 RF08 Registrar parâmetros, limitações e dados no projeto.
 RNF01 Padrão visual MultiSuite; textos SuiteTr. RNF02 Sem hardware automático na abertura. RNF03 CPU, sem CUDA obrigatória. RNF04 Não sobrescrever capturas. RNF05 Não prometer precisão industrial. RNF06 Drivers reais testados somente com dispositivo.
+
+Acrescentados em 30/12/2026:
+RF09 Medir o ângulo por fita de marcadores, gerada em PDF pelo programa. RF10 Mesa girada à mão, somando quadros parados. RF11 Recalcular um scan gravado. RF12 Juntar dois scans da mesma peça. RF13 Gerar malha leve e projeto do MultiCAD.
+O RF05 vale para o Kinect 360; as faixas oferecidas dependem do sensor.

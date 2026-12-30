@@ -1,4 +1,7 @@
 # MultiScan3D — especificação técnica inicial
+
+> Atualização de 30/12/2026: este é o texto da versão inicial. Mudou: o item 4 (com a fita de marcadores, o ângulo é medido em cada quadro), o item 6 (o eixo é calculado, não digitado) e o item 7 (a malha agora sai de TSDF com ajuste das vistas; o casco visual por cubos saiu). O Kinect One também é aceito. Vale o que está em `assistente_scan.md`.
+
 Data: 29/12/2026 | versão 0.1
 ## Finalidade
 Digitalizar uma peça física girando em uma plataforma com Kinect Xbox 360 fixo. Gerar uma malha métrica, exportar STL e preservar cor/textura e capturas para engenharia reversa. Não é metrologia certificada nem CAD paramétrico.
