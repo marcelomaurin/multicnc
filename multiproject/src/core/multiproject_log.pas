@@ -99,8 +99,9 @@ end;
 procedure BuildMasks;
 const
   M: array[0..3] of string = (
-    { as formas conhecidas de chave de IA }
-    '(?i)()\b(sk-[a-z0-9_\-]{8,}|AIza[a-z0-9_\-]{20,}|gsk_[a-z0-9]{10,}|xai-[a-z0-9]{10,})',
+    { as formas conhecidas de chave de IA; com + porque o {n,} do RegExpr erra no
+      ARM de 64 bits e deixava a chave do Google no registro }
+    '(?i)()\b(sk-[a-z0-9_\-]{8,}|AIza[a-z0-9_\-]+|gsk_[a-z0-9]+|xai-[a-z0-9]+)',
     '(?i)(\bbearer\s+)[a-z0-9_\-\.=/+]{8,}',
     '(?i)([?&](?:api[_-]?key|key|token|access_token)=)[^&\s"]+',
     '(?i)("?\b(?:x-)?(?:api[_-]?key|access[_-]?token|password|pgpassword|senha)"?\s*[:=]\s*)("[^"\r\n]*"|''[^''\r\n]*''|[^\s,;}"'']+)');

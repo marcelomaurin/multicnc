@@ -47,6 +47,10 @@ O build ARM exige GCC do alvo para `crtbegin.o`/`crtend.o`. O script fornece ess
 
 O Free Pascal 3.2.2 só procura `libssl.so` e `libssl.so.1.1`, e o Ubuntu 22.04 em diante traz `libssl.so.3`. O pacote cria os atalhos em `/opt/multisuite/lib`, e os programas os acham pelo RUNPATH. Sem isso a IA responde "Could not initialize OpenSSL library".
 
+### PascalScript no arm64
+
+Antes de gerar o pacote arm64, rode `sudo installer/linux/pascalscript_arm64.sh` na máquina ARM. O PascalScript do Lazarus não funciona no ARM de 64 bits, e sem a troca os scripts do MultiArm e do MultiCAD param com erro.
+
 ## CI
 
 `Linux Packages` gera amd64 e arm64 em runners nativos. armhf usa Debian Bookworm ARMv7 dentro de QEMU; testes são executados nesse userspace. Emulação não valida uma placa física, dispositivo serial, display ou periféricos.
