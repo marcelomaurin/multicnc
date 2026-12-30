@@ -25,5 +25,8 @@ fi
 sed -i -E 's/\bInc\((Variant\([^;]*\))\);/\1 := \1 + 1;/I; s/\bDec\((Variant\([^;]*\))\);/\1 := \1 - 1;/I' "$DEST/uPSRuntime.pas"
 # Declaracao adiantada de uma funcao que so existe fora do ARM.
 sed -i '0,/^function ResultAsRegister(b: TPSTypeRec): Boolean;/{//d}' "$DEST/uPSRuntime.pas"
+# Funcoes que o PascalScript do Lazarus nao tem: um script feito no ARM tem que rodar
+# igual no PC (test_multiarmc confere a lista).
+sed -i -E "/AddFunction\('function (UIntToStr|UInt64ToStr|StrToUInt64|StrToUInt64Def)\(/d" "$DEST/uPSCompiler.pas"
 gcc -c "$DEST/arm64sysv.S" -o "$DEST/arm64sysv-linux.o"
 echo "PascalScript $REV em $DEST"
