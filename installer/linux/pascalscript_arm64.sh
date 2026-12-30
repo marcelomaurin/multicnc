@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# O PascalScript do Lazarus 3.0 e 4.4 nao chama funcoes no ARM de 64 bits ("This
+# code is not supported on this CPU at the moment!"), e os scripts do MultiArm e do
+# MultiCAD nao rodam. O original da RemObjects ja sabe: esta receita troca os fontes
+# dele no Lazarus da maquina que compila o pacote arm64.
+#
+# Uso (como root, so em arm64): installer/linux/pascalscript_arm64.sh
+set -euo pipefail
+REV=20c4c18f8b73f9b27cd912751ee3e01070158101
+[ "$(dpkg --print-architecture)" = arm64 ] || { echo "ERRO: so para arm64." >&2; exit 1; }
+DEST=$(ls -d /usr/lib/lazarus/*/components/PascalScript/Source | head -1)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+curl -fsSL "https://codeload.github.com/remobjects/pascalscript/tar.gz/$REV" -o "$TMP/ps.tgz"
+mkdir "$TMP/ps"
+tar -xzf "$TMP/ps.tgz" -C "$TMP/ps" --strip-components=1
+cp "$TMP"/ps/Source/*.pas "$TMP"/ps/Source/*.inc "$TMP/ps/Source/arm64sysv.S" "$DEST/"
+gcc -c "$DEST/arm64sysv.S" -o "$DEST/arm64sysv-linux.o"
+echo "PascalScript $REV em $DEST"

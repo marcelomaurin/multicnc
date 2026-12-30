@@ -46,6 +46,9 @@ jobs:
             pacote/AI
       - name: Instalar ferramentas
         run: sudo apt-get update && sudo apt-get install -y lazarus lcl-gtk2 libgtk2.0-dev fp-units-misc fp-units-db fp-units-net libpq-dev binutils gcc dpkg-dev patchelf imagemagick xvfb xauth libcurl4-openssl-dev
+      - name: PascalScript com ARM de 64 bits
+        if: matrix.arch == 'arm64'
+        run: sudo installer/linux/pascalscript_arm64.sh
       - name: Gerar pacotes e executar testes nativos
         run: installer/linux/build_release.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
