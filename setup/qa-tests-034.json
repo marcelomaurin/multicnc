@@ -1,0 +1,299 @@
+{
+  "tests_executed": true,
+  "tests": [
+    {
+      "source": "multiphysics/tests/test_actuator_scheduler.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_aimotionaxis.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_assembly_contact.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_avr.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_bending.lpr",
+      "status": "error",
+      "error": "Command '['C:\\\\projetos\\\\maurinsoft\\\\multicnc\\\\multiphysics\\\\tests\\\\test_bending.exe']' timed out after 30 seconds"
+    },
+    {
+      "source": "multiphysics/tests/test_board.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_board_faults.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_buoyancy.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_ccx.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_cfd.lpr",
+      "status": "build-failed"
+    },
+    {
+      "source": "multiphysics/tests/test_circuit_netlist.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_cnc_cycle.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_common_electronics.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_degradation_faults.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_digital_power.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_document_workflow.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_electromagnetics.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_energy_chemistry.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_environment.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_extended_models.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_fem_benchmarks.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_geometry_mesh.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_graph_runtime.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_hydro.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_integration_suite.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_machine_faults.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_machine_xyz.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_materials.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_mcu.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_mcu_graph.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_mcu_stepper.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_mechanics.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_mna.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_newton_ode.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_physical_devices.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_project_analysis.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_rigidbody.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_runtime.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_samples.lpr",
+      "status": "error",
+      "error": "Command '['C:\\\\projetos\\\\maurinsoft\\\\multicnc\\\\multiphysics\\\\tests\\\\test_samples.exe']' timed out after 30 seconds"
+    },
+    {
+      "source": "multiphysics/tests/test_scheduler.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_solidshape.lpr",
+      "status": "error",
+      "error": "Command '['C:\\\\projetos\\\\maurinsoft\\\\multicnc\\\\multiphysics\\\\tests\\\\test_solidshape.exe']' timed out after 30 seconds"
+    },
+    {
+      "source": "multiphysics/tests/test_studies.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_studydoc.lpr",
+      "status": "error",
+      "error": "Command '['C:\\\\projetos\\\\maurinsoft\\\\multicnc\\\\multiphysics\\\\tests\\\\test_studydoc.exe']' timed out after 30 seconds"
+    },
+    {
+      "source": "multiphysics/tests/test_system_models.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_transient_nonlinear.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_unified_merge.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiphysics/tests/test_virtual_axis_inputs.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_context.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_launcher_delivery.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_launcher_paths.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_registry.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_runner.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_workspace.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multisuite/tests/test_workspace_validation.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiscan3d/tests/test_multiscan3d.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiscan3d/tests/test_multiscan_autocal.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiscan3d/tests/test_multiscan_job.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiscan3d/tests/test_multiscan_surface.lpr",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "source": "multiscan3d/tests/test_multiscan_tape.lpr",
+      "status": "passed",
+      "exit_code": 0
+    }
+  ]
+}
