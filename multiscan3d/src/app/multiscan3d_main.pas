@@ -10,7 +10,7 @@ type
     Cameras,RangeChoice,DirectionChoice:TComboBox;
     Ed:array[0..7] of TEdit;
     Marker:TCheckBox;
-    NewBtn,OpenBtn,DetectBtn,NextBtn,BackgroundBtn,StartBtn,CancelBtn,FolderBtn,MeshBtn,RGBBtn:TSuiteButton;
+    NewBtn,OpenBtn,DetectBtn,NextBtn,BackgroundBtn,StartBtn,RecalcBtn,CancelBtn,FolderBtn,MeshBtn,RGBBtn:TSuiteButton;
     Status,ProjectLabel,PreviewLabel,WizardTitle,WizardHelp,RangeLabel,CameraLabel:TLabel; DetailLabels:array[0..7] of TLabel;
     Log:TMemo; Preview:TImage; Poll:TTimer; Worker,PreviewWorker:TProcess; PreviewFolder:string;
     CurrentFolder,Job,LastFrame:string;
@@ -25,6 +25,8 @@ type
     procedure ShowCalibration;
     procedure BackgroundClick(Sender:TObject);
     procedure StartClick(Sender:TObject);
+    procedure RecalcClick(Sender:TObject);
+    procedure FillRanges;
     procedure CancelClick(Sender:TObject);
     procedure FolderClick(Sender:TObject);
     procedure MeshClick(Sender:TObject);
@@ -84,7 +86,7 @@ begin
 
   RangeLabel:=LabelAt(Setup,'Limite de distancia permitido',16,260,320);
   RangeChoice:=TComboBox.Create(Self); RangeChoice.Parent:=Setup; RangeChoice.SetBounds(16,284,316,28);
-  RangeChoice.Style:=csDropDownList; RangeChoice.Items.Add('200 - 800 mm'); RangeChoice.Items.Add('800 - 1000 mm'); RangeChoice.Items.Add('800 - 1200 mm'); RangeChoice.ItemIndex:=1;
+  RangeChoice.Style:=csDropDownList; FillRanges;
 
   DirectionChoice:=TComboBox.Create(Self); DirectionChoice.Parent:=Setup; DirectionChoice.SetBounds(16,494,316,28);
   DirectionChoice.Style:=csDropDownList; DirectionChoice.Items.Add(SuiteTr('Horário')); DirectionChoice.Items.Add(SuiteTr('Anti-horário')); DirectionChoice.Items.Insert(0,SuiteTr('Automatico')); DirectionChoice.ItemIndex:=0; DirectionChoice.Enabled:=False;
@@ -96,6 +98,7 @@ begin
   BackgroundBtn:=Btn(Setup,'Continuar: capturar fundo',16,350,316,sikSearch,@BackgroundClick);
   StartBtn:=Btn(Setup,'Iniciar digitalizacao',16,350,316,sikArrowRight,@StartClick);
   StartBtn.SetLook(sbsSolid,clSuitePrimary,sikArrowRight);
+  RecalcBtn:=Btn(Setup,'Recalcular scan gravado',16,532,316,sikArrowRight,@RecalcClick);
   Workspace:=TPanel.Create(Self); Workspace.Parent:=Self; Workspace.Align:=alClient; Workspace.BevelOuter:=bvNone;
   ProjectLabel:=TLabel.Create(Self); ProjectLabel.Parent:=Workspace; ProjectLabel.Align:=alTop; ProjectLabel.Height:=28; ProjectLabel.AutoSize:=False; ProjectLabel.Caption:=SuiteTr('Nenhum scan aberto');
   PreviewLabel:=TLabel.Create(Self); PreviewLabel.Parent:=Workspace; PreviewLabel.Align:=alTop; PreviewLabel.Height:=26; PreviewLabel.AutoSize:=False; PreviewLabel.Caption:=SuiteTr('Aguardando imagem do Kinect');
@@ -109,6 +112,15 @@ begin
 end;
 destructor TMultiScanForm.Destroy;
 begin Poll.Enabled:=False; StopPreview; if Worker<>nil then begin if Worker.Running then Worker.Terminate(1); Worker.Free; end; inherited Destroy; end;
+{ so a faixa que o sensor le: o Kinect One comeca em 500 mm; o 360, em 800 }
+procedure TMultiScanForm.FillRanges;
+  procedure Add(Lo,Hi:Integer);
+  begin RangeChoice.Items.AddObject(Format('%d - %d mm',[Lo,Hi]),TObject(PtrInt(Lo*10000+Hi))); end;
+begin
+  RangeChoice.Items.Clear; Add(800,1000); Add(800,1200);
+  if SelectedDeviceIndex=KINECT_ONE_INDEX then Add(500,800);
+  RangeChoice.ItemIndex:=0;
+end;
 procedure TMultiScanForm.UpdateButtons;
 var Busy:Boolean;
 begin Busy:=Worker<>nil; NewBtn.Enabled:=not Busy; OpenBtn.Enabled:=not Busy; DetectBtn.Enabled:=not Busy and (CurrentFolder='');
@@ -134,7 +146,7 @@ begin
   NextBtn.Visible:=(Stage=1) and (Worker=nil) and (CurrentFolder='');
   RangeLabel.Visible:=(Stage=2) and (Worker=nil); RangeChoice.Visible:=RangeLabel.Visible;
   BackgroundBtn.Visible:=(Stage=2) and (Worker=nil) and (CurrentFolder='');
-  StartBtn.Visible:=(Stage=3); DirectionChoice.Visible:=Finished;
+  StartBtn.Visible:=(Stage=3); RecalcBtn.Visible:=(Worker=nil) and (CurrentFolder<>'') and FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'capturas'+PathDelim+'frame-0000.rgbd'); DirectionChoice.Visible:=Finished;
   for I:=0 to 7 do begin DetailLabels[I].Visible:=Finished; Ed[I].Visible:=Finished; end;
   case Stage of
     1:begin WizardTitle.Caption:='1 / 5 - Conectar Kinect'; WizardHelp.Caption:='Conecte o Kinect, clique em Detectar e selecione o sensor. Aguarde a imagem ao vivo.'; end;
@@ -177,7 +189,7 @@ begin
 end;
 procedure TMultiScanForm.DetectClick(Sender:TObject);
 var N:Integer;
-begin StopPreview; FStage1Confirmed:=False; Cameras.Clear;
+begin StopPreview; FStage1Confirmed:=False; RangeChoice.ItemIndex:=-1; Cameras.Clear;
   try N:=TAIKinect360.ListDevices(Cameras.Items);
     if N>0 then begin Cameras.ItemIndex:=0; Status.Caption:=SuiteTr('Camera detectada'); CameraChanged(nil); end
     else Status.Caption:=SuiteTr('Nenhum Kinect conectado');
@@ -211,6 +223,7 @@ end;
 procedure TMultiScanForm.CameraChanged(Sender:TObject);
 var G:TGUID;
 begin
+  if (CurrentFolder='') and (Sender<>nil) or (RangeChoice.ItemIndex<0) then FillRanges;
   StopPreview; if (Worker<>nil) or (Cameras.ItemIndex<0) then Exit;
   CreateGUID(G); PreviewFolder:=IncludeTrailingPathDelimiter(GetTempDir)+'multiscan-preview-'+GUIDToString(G);
   if not CreateDir(PreviewFolder) then begin Status.Caption:='Falha na pasta de previa'; Exit; end;
@@ -238,14 +251,11 @@ begin
   Result:=PtrInt(Cameras.Items.Objects[Cameras.ItemIndex]);
 end;
 function TMultiScanForm.Settings:TScanSettings;
+var I:PtrInt;
 begin
   Result:=Default(TScanSettings); Result.Automatic:=True; Result.DeviceIndex:=SelectedDeviceIndex;
-  case RangeChoice.ItemIndex of
-    0: begin Result.Cal.MinMM:=200; Result.Cal.MaxMM:=800; end;
-    1: begin Result.Cal.MinMM:=800; Result.Cal.MaxMM:=1000; end;
-  else
-    begin Result.Cal.MinMM:=800; Result.Cal.MaxMM:=1200; end;
-  end;
+  if RangeChoice.ItemIndex<0 then raise Exception.Create('Escolha a faixa de distancia');
+  I:=PtrInt(RangeChoice.Items.Objects[RangeChoice.ItemIndex]); Result.Cal.MinMM:=I div 10000; Result.Cal.MaxMM:=I mod 10000;
   Result.Cal.DeltaMM:=20;
 end;
 procedure TMultiScanForm.BackgroundClick(Sender:TObject);
@@ -269,6 +279,8 @@ begin
   if MessageDlg(SuiteTr('Coloque a peca e inicie a rotacao constante. Captura comeca em 5 segundos.'),mtConfirmation,[mbYes,mbNo],0)<>mrYes then Exit;
   StopPreview; StartJob('--scan');
 end;
+procedure TMultiScanForm.RecalcClick(Sender:TObject);
+begin StopPreview; ShowingMesh:=False; StartJob('--recalc'); end;
 procedure TMultiScanForm.StartJob(const Command:string);
 begin if Worker<>nil then Exit;
   Worker:=TProcess.Create(nil); Job:=Command;

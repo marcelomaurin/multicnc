@@ -167,6 +167,9 @@ type
   end;
   TK2DepthFrameSource = record lpVtbl: PK2DepthFrameSourceVtbl; end;
 
+  { ordem e campos como em Kinect.h, SDK 2.0 }
+  TK2Intrinsics = record FocalX, FocalY, CenterX, CenterY, Radial2, Radial4, Radial6: Single; end;
+  PK2Intrinsics = ^TK2Intrinsics;
   PK2CoordinateMapper = ^TK2CoordinateMapper;
   PK2CoordinateMapperVtbl = ^TK2CoordinateMapperVtbl;
   TK2CoordinateMapperVtbl = record
@@ -186,6 +189,10 @@ type
     MapDepthPointsToColorSpace: Pointer;
     MapDepthFrameToCameraSpace: Pointer;
     MapDepthFrameToColorSpace: function(This: PK2CoordinateMapper; depthPointCount: DWord; depthFrameData: PWord; colorPointCount: DWord; colorSpacePoints: PColorSpacePoint2): HRESULT; stdcall;
+    MapColorFrameToDepthSpace: Pointer;
+    MapColorFrameToCameraSpace: Pointer;
+    GetDepthFrameToCameraSpaceTable: Pointer;
+    GetDepthCameraIntrinsics: function(This: PK2CoordinateMapper; intrinsics: PK2Intrinsics): HRESULT; stdcall;
   end;
   TK2CoordinateMapper = record lpVtbl: PK2CoordinateMapperVtbl; end;
 
@@ -254,6 +261,8 @@ type
     class function HasKinectOne:Boolean; static;
     class function ListDevices(AList:TStrings):Integer; static;
     function Capture(Index:Integer):TScanFrame;
+    { medidas da lente lidas do aparelho; so o Kinect One informa, e depois do primeiro quadro }
+    function DepthLens(out FX,FY,CX,CY:Double):Boolean;
     procedure Close;
   end;
 
@@ -612,13 +621,14 @@ begin
           end;
           if (CX < 0) or (CX >= K2_COLOR_W) or (CY < 0) or (CY >= K2_COLOR_H) then
           begin
-            CX := (X * K2_COLOR_W) div K2_DEPTH_W;
-            CY := (Y * K2_COLOR_H) div K2_DEPTH_H;
+            Result.Color[I] := UnknownColor;
+            Continue;
           end;
           CIdx := (CY * K2_COLOR_W + CX) * 4;
           Result.Color[I].R := FK2ColorBGRA[CIdx + 2];
           Result.Color[I].G := FK2ColorBGRA[CIdx + 1];
           Result.Color[I].B := FK2ColorBGRA[CIdx + 0];
+          if IsUnknownColor(Result.Color[I]) then Result.Color[I].B := 1; { preto de verdade }
         end;
 
       Result.StampMS := GetTickCount64;
@@ -838,6 +848,21 @@ begin
     D:=F.Depth[A]; F.Depth[A]:=F.Depth[B]; F.Depth[B]:=D;
     C:=F.Color[A]; F.Color[A]:=F.Color[B]; F.Color[B]:=C;
   end;
+end;
+
+function TAIKinect360.DepthLens(out FX,FY,CX,CY:Double):Boolean;
+{$ifdef windows}var L:TK2Intrinsics;{$endif}
+begin
+  Result:=False; FX:=0; FY:=0; CX:=0; CY:=0;
+  {$ifdef windows}
+  if (FK2Mapper=nil) or not Assigned(FK2Mapper^.lpVtbl^.GetDepthCameraIntrinsics) then Exit;
+  L:=Default(TK2Intrinsics);
+  if FK2Mapper^.lpVtbl^.GetDepthCameraIntrinsics(FK2Mapper,@L)<0 then Exit;
+  { sem quadro ainda, o SDK devolve zeros }
+  if (L.FocalX<200) or (L.FocalX>600) or (L.FocalY<200) or (L.FocalY>600) or
+     (L.CenterX<150) or (L.CenterX>360) or (L.CenterY<120) or (L.CenterY>300) then Exit;
+  FX:=L.FocalX; FY:=L.FocalY; CX:=L.CenterX; CY:=L.CenterY; Result:=True;
+  {$endif}
 end;
 
 function TAIKinect360.Capture(Index:Integer):TScanFrame;

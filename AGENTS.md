@@ -26,6 +26,8 @@ Defina `FPC=C:/lazarus/fpc/3.2.2/bin/x86_64-win64/fpc.exe`. Nos testes de tela, 
 
 Pedido do usuário em 30/12/2026: corrigir e melhorar o MultiScan3D. **Qualquer IA pode continuar daqui.** O motivo de cada item está na análise: https://claude.ai/artifact/7ACLiKrAjwxkWooK4MxPUB (particular do usuário; o essencial está nesta tabela).
 
+Em 30/12/2026 o usuário pediu para fazer **todas** as atividades abaixo ("entao faça tudo").
+
 **Regras desta frente**
 
 - Só Lazarus. DLL de terceiros pode.
@@ -55,12 +57,12 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 | 5 | Modelo espelhado quando o driver é o libfreenect (`aikinect360.pas`) | **Pronta** (Claude, 30/12) |
 | 6 | Teste do scan completo com um Kinect simulado (DLL falsa em Pascal), com quadro ruim e quadro vazio | **Pronta** (Claude, 30/12) |
 | 7 | Peça simétrica de uma cor só (cubo, bloco): a volta fecha em meia volta ou menos; o modo automático recusa e avisa, em vez de gerar modelo errado. Paliativo: campo para informar os segundos por volta. Solução: item 14 | A fazer |
-| 8 | Recalcular uma digitalização gravada, a partir de `capturas/`, por botão e linha de comando | A fazer |
-| 9 | Usar o horário do sensor em cada quadro e conferir se cor e profundidade são do mesmo instante | A fazer |
-| 10 | Kinect One: ler as medidas da lente do aparelho (`GetDepthCameraIntrinsics`) e corrigir `intrinsics_source` no JSON | A fazer |
-| 11 | Kinect One: ponto sem cor vira "sem cor", e não preto | A fazer |
-| 12 | Oferecer só a faixa de distância que o sensor alcança (hoje oferece 200 a 800 mm a quem não lê tão perto) | A fazer |
-| 13 | Apagar os `contagem-*.rgbd`, que ficam no disco sem uso | A fazer |
+| 8 | Recalcular uma digitalização gravada, a partir de `capturas/`, por botão e linha de comando | **Pronta** (Claude, 30/12) |
+| 9 | Usar o horário do sensor em cada quadro e conferir se cor e profundidade são do mesmo instante | **Fazendo** (Claude, 30/12) |
+| 10 | Kinect One: ler as medidas da lente do aparelho (`GetDepthCameraIntrinsics`) e corrigir `intrinsics_source` no JSON | **Pronta** (Claude, 30/12) |
+| 11 | Kinect One: ponto sem cor vira "sem cor", e não preto | **Pronta** (Claude, 30/12) |
+| 12 | Oferecer só a faixa de distância que o sensor alcança (hoje oferece 200 a 800 mm a quem não lê tão perto) | **Pronta** (Claude, 30/12) |
+| 13 | Apagar os `contagem-*.rgbd`, que ficam no disco sem uso | **Pronta** (Claude, 30/12) |
 
 **Melhorias de detecção**
 
@@ -86,6 +88,7 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 
 **Registro das entregas** (o mais novo em cima: número, commit, prova e o que não foi testado)
 
+- 30/12, Claude: itens 8 e 10 a 13. Botão **Recalcular scan gravado** e comando `--recalc <pasta>`: repete o mesmo modelo, e o resultado anterior vai para `anterior-<data>`. A lente do Kinect One é lida do aparelho e gravada em `lente.json`; preto absoluto marca ponto sem cor. Testado com sensor simulado e malha sintética; **não testado:** Kinect One real (leitura da lente e faixa de 500 a 800 mm) e o botão com o mouse.
 - 30/12, Claude: itens 1 a 6, no commit "MultiScan3D: corrige volta, quadro ruim, peca cinza e espelhamento". No Windows, os quatro testes passam; no scan simulado a volta de 9,1 s sai com 9,12 s ou menos, o volume com 108% do real (cubos de 6 mm) e o modelo não sai espelhado. `bin/multiscan3d.exe` recompilado, e ele mesmo fez o scan simulado até o fim. Não testado: Kinect real, Kinect One e Linux.
 
 ## Tarefas do outro agente: MNote2 e SSC

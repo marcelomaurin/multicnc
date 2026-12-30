@@ -1,7 +1,7 @@
 program test_multiscan3d;
 {$mode objfpc}{$H+}
 uses Classes,SysUtils,Math,airgbdscan,aikinect360;
-var S:TAIRGBDScan; Cal:TScanCalibration; F,B,L:TScanFrame; M:TScanMesh; Dir:string; I,Checks:Integer; P:TVec3; Done:Boolean; G:TGUID;
+var S:TAIRGBDScan; Cal:TScanCalibration; F,B,L:TScanFrame; M:TScanMesh; Dir:string; I,J,Checks:Integer; P:TVec3; Done:Boolean; G:TGUID;
 procedure Check(Condition:Boolean; const Msg:string);
 begin Inc(Checks); if not Condition then begin Writeln('FAIL ',Msg); Halt(1); end; Writeln('OK ',Msg); end;
 function SphereFrame(Angle:Double; Timestamp:QWord):TScanFrame;
@@ -50,6 +50,16 @@ begin
   try S.Configure(Cal,1); S.SetBackground(Background);
     for I:=0 to 20 do S.AddFrame(SphereFrame(0,I*200+100));
     Check(S.PeriodSeconds=0,'objeto parado nao retorna volta');
+  finally S.Free; end;
+  S:=TAIRGBDScan.Create(nil);
+  try S.Configure(Cal,1); S.SetBackground(Background); Done:=False;
+    for I:=0 to 60 do begin F:=SphereFrame(2*Pi*I/40,I*200+100);
+      if I mod 40<20 then for J:=0 to High(F.Color) do if J div 80<30 then F.Color[J]:=UnknownColor;
+      Done:=S.AddFrame(F); if Done then Break; end;
+    Check(Done,'volta com pontos sem cor');
+    M:=S.BuildMesh(8);
+    try for I:=0 to M.Count-1 do if M.Faces[I].Observed and (M.Faces[I].RGB.G<60) then Done:=False;
+      Check(Done,'ponto sem cor nao escurece a malha'); finally M.Free; end;
   finally S.Free; end;
   Writeln('PASS MultiScan3D (',Checks,' verificacoes); arquivos: ',Dir);
 end.

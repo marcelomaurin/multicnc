@@ -71,12 +71,19 @@ type
 function V3(X,Y,Z:Double):TVec3;
 function ProjectPoint(const Cal:TScanCalibration; X,Y:Integer; DepthMM:Word):TVec3;
 function ToObject(const Cal:TScanCalibration; const P:TVec3; Angle:Double):TVec3;
+{ preto absoluto marca o ponto que a camera de cor nao viu }
+function UnknownColor:TRGB;
+function IsUnknownColor(const C:TRGB):Boolean;
 function Signature(F:TScanFrame; RefMM:Double):TScanSignature;
 function SignatureDistance(const A,B:TScanSignature):Double;
 implementation
 uses fpjson;
 const TOLERATED_VIEWS = 40;
 const RawMagic: array[0..3] of Char = ('R','G','D','1');
+function UnknownColor:TRGB;
+begin Result.R:=0; Result.G:=0; Result.B:=0; end;
+function IsUnknownColor(const C:TRGB):Boolean;
+begin Result:=(C.R=0) and (C.G=0) and (C.B=0); end;
 function V3(X,Y,Z:Double):TVec3;
 begin Result.X:=X; Result.Y:=Y; Result.Z:=Z; end;
 function ProjectPoint(const Cal:TScanCalibration; X,Y:Integer; DepthMM:Word):TVec3;
@@ -272,7 +279,7 @@ var Lo,Hi,P,Q,A,B,C,D:TVec3; F:TScanFrame; I,J,K,X,Y,Z,NX,NY,NZ,Idx,Step,Views,V
       U:=Round(FCal.CX+FCal.FX*VX/VZ); W:=Round(FCal.CY-FCal.FY*VY/VZ);
       if (U<0) or (U>=FF.Width) or (W<0) or (W>=FF.Height) then Continue;
       Posn:=W*FF.Width+U;
-      if (FF.Mask[Posn]<>0) and (Abs(VZ-FF.Depth[Posn])<=Tol*2) then
+      if (FF.Mask[Posn]<>0) and (Abs(VZ-FF.Depth[Posn])<=Tol*2) and not IsUnknownColor(FF.Color[Posn]) then
       begin Inc(RR,FF.Color[Posn].R); Inc(GG,FF.Color[Posn].G); Inc(BB,FF.Color[Posn].B); Inc(NC); end;
     end;
     Observed:=NC>0; if Observed then begin Color.R:=RR div NC; Color.G:=GG div NC; Color.B:=BB div NC; end

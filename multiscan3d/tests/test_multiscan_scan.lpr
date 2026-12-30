@@ -43,7 +43,7 @@ end;
 function CountFiles(const Mask:string):Integer;
 var R:TSearchRec;
 begin Result:=0; if FindFirst(Mask,faAnyFile,R)=0 then repeat Inc(Result) until FindNext(R)<>0; FindClose(R); end;
-var T:TScanSettings; Dir:string; G:TGUID; L:TStringList; O:TJSONObject; V,Right,Wrong:Double;
+var T:TScanSettings; Dir,First:string; G:TGUID; L:TStringList; O:TJSONObject; V,Right,Wrong:Double;
 begin
   if RunScanCommand(Code) then Halt(Code);
   LibName:=ExpandFileName(ParamStr(1)); Piece:=ParamStr(2); if Piece='' then Piece:='cinza';
@@ -65,6 +65,12 @@ begin
   L.LoadFromFile(Dir+'calibracao.json'); O:=TJSONObject(GetJSON(L.Text));
   Check((Piece<>'cinza') or (O.Get('axis_method','')='forma'),'peca cinza usa a forma');
   Check((Abs(O.Get('axis_x_mm',0.0)-AXIS_X)<4) and (Abs(O.Get('axis_z_mm',0.0)-AXIS_Z)<6),'eixo no lugar'); O.Free;
+  Check(CountFiles(Dir+'contagem-*.rgbd')=0,'arquivos da contagem apagados');
+  L.LoadFromFile(Dir+'modelo.stl'); First:=L.Text;
+  Check(RunStep('--recalc',Dir,'fundo')=0,'recalcula com os quadros gravados');
+  L.LoadFromFile(Dir+'modelo.stl');
+  Check(L.Text=First,'recalculo repete o mesmo modelo');
+  Check(CountFiles(Dir+'anterior-*')=1,'resultado anterior guardado');
   Right:=MeanDistance(Dir+'modelo.stl',False); Wrong:=MeanDistance(Dir+'modelo.stl',True);
   Writeln('distancia media: certa ',Right:0:2,' mm; no espelho ',Wrong:0:2,' mm');
   Check((Right<5) and (Right<0.7*Wrong),'modelo nao esta espelhado');
