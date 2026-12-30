@@ -235,7 +235,6 @@ type
     FSDKHandle: TLibHandle;
     FSensor: PNuiSensor;
     FSDKOpened: Boolean;
-    FSDKShutdownPending: Boolean;
     FSDKIndex: Integer;
     FColorStream, FDepthStream: THandle;
     FColorCoords: array of LongInt;
@@ -958,10 +957,11 @@ type
 
 constructor TSDKShutdownThread.Create(ASensor: PNuiSensor; AShutdown: Boolean);
 begin
-  inherited Create(False);
+  inherited Create(True);
   FreeOnTerminate := False;
   FSensor := ASensor;
   FShutdown := AShutdown;
+  Start;
 end;
 
 procedure TSDKShutdownThread.Execute;
@@ -987,8 +987,6 @@ procedure TAIKinect360.Close;
 {$ifdef windows}
 var
   ShutThread: TSDKShutdownThread;
-  T0: QWord;
-  Done: Boolean;
   SavedMask: TFPUExceptionMask;
 {$endif}
 begin
@@ -1026,33 +1024,20 @@ begin
   begin
     ShutThread := TSDKShutdownThread.Create(FSensor, FSDKOpened);
     FSensor := nil;
-    T0 := GetTickCount64;
-    Done := False;
-    while GetTickCount64 - T0 < 2000 do
-    begin
-      PumpMessages;
-      if WaitForSingleObject(ShutThread.Handle, 20) = WAIT_OBJECT_0 then
-      begin
-        Done := True;
-        Break;
-      end;
-    end;
-    if Done then
-      ShutThread.Free
-    else
-    begin
-      FSDKShutdownPending := True;
-      ShutThread.FreeOnTerminate := True;
-    end;
-  end
-  else
-    Done := True;
+    { O processo pai tem prazo de encerramento; nao abandone a thread
+      enquanto o SDK ainda possui o dispositivo ou a DLL. }
+    try
+      repeat
+        PumpMessages;
+      until WaitForSingleObject(ShutThread.Handle, 20) = WAIT_OBJECT_0;
+    finally ShutThread.Free; end;
+  end;
   FSDKOpened := False;
   FSDKIndex := -1;
   FColorStream := 0;
   FDepthStream := 0;
   FColorCoords := nil;
-  if Done and (not FSDKShutdownPending) and (FSDKHandle <> NilHandle) then
+  if FSDKHandle <> NilHandle then
   begin
     UnloadLibrary(FSDKHandle);
     FSDKHandle := NilHandle;

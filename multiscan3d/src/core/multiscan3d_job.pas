@@ -20,6 +20,10 @@ const
   MAX_EMPTY = 10;   { quadros seguidos sem a peca antes de desistir }
   MAX_FAILURES = 3; { falhas seguidas do sensor antes de desistir }
 function Path(const Folder,Name:string):string; begin Result:=IncludeTrailingPathDelimiter(Folder)+Name; end;
+procedure CheckCancelled(const Folder:string);
+begin
+  if FileExists(Path(Folder,'stop.request')) then raise Exception.Create('Captura cancelada pelo usuário');
+end;
 procedure JobLog(const Folder,Msg:string);
 var F:TFileStream; S:string; FN:string;
 begin FN:=Path(Folder,'scan.log'); if FileExists(FN) then F:=TFileStream.Create(FN,fmOpenWrite or fmShareDenyNone) else F:=TFileStream.Create(FN,fmCreate or fmShareDenyNone);
@@ -102,7 +106,9 @@ begin
   K:=TAIKinect360.Create(nil); A:=nil; B:=nil; C:=nil;
   try
     JobLog(Folder,'Capturando fundo vazio (3 frames)');
-    A:=K.Capture(Settings.DeviceIndex); B:=K.Capture(Settings.DeviceIndex); C:=K.Capture(Settings.DeviceIndex);
+    CheckCancelled(Folder); A:=K.Capture(Settings.DeviceIndex);
+    CheckCancelled(Folder); B:=K.Capture(Settings.DeviceIndex);
+    CheckCancelled(Folder); C:=K.Capture(Settings.DeviceIndex); CheckCancelled(Folder);
     for I:=0 to High(C.Depth) do begin P:=A.Depth[I]; Q:=B.Depth[I]; R:=C.Depth[I]; C.Depth[I]:=P+Q+R-Min(P,Min(Q,R))-Max(P,Max(Q,R)); end;
     SaveLens(Folder,K); C.SaveRaw(Path(Folder,'fundo.rgbd')); JobLog(Folder,'Fundo gravado. Coloque a peça e inicie a rotação.');
   finally A.Free; B.Free; C.Free; K.Free; end;
@@ -258,7 +264,7 @@ begin
   else begin Limit:=120000; Need:=1; end;
   try
     repeat
-      T0:=GetTickCount64; F:=nil;
+      CheckCancelled(Folder); T0:=GetTickCount64; F:=nil;
       try F:=K.Capture(Settings.DeviceIndex); Failures:=0;
       except on E:Exception do begin Inc(Failures); Inc(Skipped); JobLog(Folder,'Falha do sensor num quadro; seguindo: '+E.Message); if Failures>=MAX_FAILURES then raise; Sleep(100); Continue; end; end;
       try
@@ -294,13 +300,13 @@ begin
     if Settings.HandTurn and (Tape=nil) then raise Exception.Create('Para girar a mesa à mão, a fita de marcadores precisa aparecer no fundo; capture o fundo de novo com a mesa e a fita');
     if not CreateDir(Path(Folder,'capturas')) then raise Exception.Create('Falha ao criar pasta de capturas');
     JobLog(Folder,'Preparando Kinect para contagem regressiva...');
-    F:=K.Capture(Settings.DeviceIndex); F.Free;
+    CheckCancelled(Folder); F:=K.Capture(Settings.DeviceIndex); F.Free;
     CountIdx:=0;
     for I:=5 downto 1 do begin
       T:=GetTickCount64;
       MaskPts:=0; MaskSum:=0;
       repeat
-        F:=K.Capture(Settings.DeviceIndex);
+        CheckCancelled(Folder); F:=K.Capture(Settings.DeviceIndex);
         try
           S.Segment(F);
           MaskPts:=0; MaskSum:=0;
@@ -327,7 +333,7 @@ begin
     Start:=GetTickCount64; N:=0; Done:=False;
     Skipped:=0; Empty:=0; Failures:=0;
     repeat
-      T:=GetTickCount64; F:=nil;
+      CheckCancelled(Folder); T:=GetTickCount64; F:=nil;
       try F:=K.Capture(Settings.DeviceIndex); Failures:=0;
       except on E:Exception do begin
         Inc(Failures); Inc(Skipped); JobLog(Folder,'Falha do sensor num quadro; seguindo: '+E.Message);
@@ -366,8 +372,10 @@ begin
     if not Done then raise Exception.Create('Não foi detectada uma volta completa; confira a velocidade do giro ou use a fita na mesa');
     Reconstruct(Folder,S,nil,Cal,Dir,Voxel,Settings.Automatic,Skipped,Source);
   finally
-    Tape.Free; if CSV.Count>1 then CSV.SaveToFile(Path(Folder,'perfis.csv'));
-    CSV.Free; K.Free; S.Free; B.Free;
+    try K.Free; finally
+      try Tape.Free; if CSV.Count>1 then CSV.SaveToFile(Path(Folder,'perfis.csv'));
+      finally CSV.Free; S.Free; B.Free; end;
+    end;
   end;
 end;
 { carrega um scan gravado; o angulo sai da fita, quando ela aparece no fundo }
@@ -452,7 +460,9 @@ begin K:=TAIKinect360.Create(nil); N:=0; S:=nil; B:=nil;
       if N>=4 then DeleteFile(Path(Folder,Format('live-%.8d.rgbd',[N-4])));
       Inc(N); Sleep(30);
     end;
-  finally S.Free; B.Free; K.Free; end;
+  finally
+    try K.Free; finally S.Free; B.Free; end;
+  end;
 end;
 function RunScanCommand(out ExitCode:Integer):Boolean;
 var Cmd,Folder:string; Settings:TScanSettings;

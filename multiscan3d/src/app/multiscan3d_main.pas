@@ -23,6 +23,8 @@ type
     procedure NextClick(Sender:TObject);
     procedure CameraChanged(Sender:TObject);
     procedure StopPreview;
+    procedure StopJob;
+    procedure StopProcess(var P:TProcess; const StopFile:string);
     procedure ShowCalibration;
     procedure BackgroundClick(Sender:TObject);
     procedure StartClick(Sender:TObject);
@@ -124,7 +126,10 @@ begin
   Log.Text:=SuiteTr('Novo Scan: selecione o Kinect e capture o fundo sem a peça.');
 end;
 destructor TMultiScanForm.Destroy;
-begin Poll.Enabled:=False; StopPreview; if Worker<>nil then begin if Worker.Running then Worker.Terminate(1); Worker.Free; end; inherited Destroy; end;
+begin
+  if Poll<>nil then Poll.Enabled:=False;
+  try StopPreview; finally try StopJob; finally inherited Destroy; end; end;
+end;
 { traduz a parte fixa do erro; o detalhe entre parenteses fica como veio }
 function TranslateError(const S:string):string;
 var P:Integer;
@@ -211,9 +216,16 @@ begin
   except on E:Exception do ShowMessage(E.Message); end;
 end;
 procedure TMultiScanForm.DetectClick(Sender:TObject);
-var N:Integer;
+var N,I:Integer;
 begin StopPreview; FStage1Confirmed:=False; RangeChoice.ItemIndex:=-1; Cameras.Clear;
-  try N:=TAIKinect360.ListDevices(Cameras.Items);
+  try
+    N:=0;
+    for I:=1 to 3 do begin
+      try N:=TAIKinect360.ListDevices(Cameras.Items);
+      except on E:Exception do begin Log.Lines.Add(Format('Kinect: tentativa %d: %s',[I,E.Message])); if I=3 then raise; end; end;
+      if N>0 then Break;
+      if I<3 then Sleep(350);
+    end;
     if N>0 then begin Cameras.ItemIndex:=0; Status.Caption:=SuiteTr('Câmera detectada'); CameraChanged(nil); end
     else Status.Caption:=SuiteTr('Nenhum Kinect conectado');
   except on E:Exception do begin Status.Caption:=SuiteTr('Câmera indisponível'); Log.Lines.Add(E.Message); end; end;
@@ -226,16 +238,42 @@ begin
   if PreviewWorker=nil then CameraChanged(nil);
   UpdateButtons;
 end;
+procedure TMultiScanForm.StopProcess(var P:TProcess; const StopFile:string);
+var F:TFileStream; T:QWord;
+begin
+  if P=nil then Exit;
+  if P.Running and (StopFile<>'') then begin
+    try F:=TFileStream.Create(StopFile,fmCreate); F.Free;
+    except on E:Exception do Log.Lines.Add('Kinect: '+E.Message); end;
+    T:=GetTickCount64;
+    while P.Running and (GetTickCount64-T<8000) do Sleep(20);
+  end;
+  if P.Running then begin
+    Log.Lines.Add('Kinect: encerramento gracioso excedeu o prazo; encerrando processo.');
+    P.Terminate(1);
+    T:=GetTickCount64;
+    while P.Running and (GetTickCount64-T<3000) do Sleep(20);
+  end;
+  if P.Running then raise Exception.Create('Processo de captura ainda ativo; reconexão bloqueada.');
+  FreeAndNil(P);
+end;
+procedure TMultiScanForm.StopJob;
+var StopFile:string;
+begin
+  if Worker=nil then Exit;
+  StopFile:='';
+  if (Job='--background') or (Job='--scan') then
+    StopFile:=IncludeTrailingPathDelimiter(CurrentFolder)+'stop.request';
+  StopProcess(Worker,StopFile);
+  if StopFile<>'' then DeleteFile(StopFile);
+end;
 procedure TMultiScanForm.StopPreview;
-var F:TFileStream; R:TSearchRec; T:QWord;
+var R:TSearchRec;
 begin
   if PreviewWorker<>nil then begin
-    if PreviewWorker.Running then begin
-      try F:=TFileStream.Create(IncludeTrailingPathDelimiter(PreviewFolder)+'stop',fmCreate); F.Free; except end;
-      T:=GetTickCount64; while PreviewWorker.Running and (GetTickCount64-T<1200) do Sleep(20);
-      if PreviewWorker.Running then PreviewWorker.Terminate(1);
-    end;
-    FreeAndNil(PreviewWorker);
+    if (not PreviewWorker.Running) and FileExists(IncludeTrailingPathDelimiter(PreviewFolder)+'scan.log') then
+      Log.Lines.LoadFromFile(IncludeTrailingPathDelimiter(PreviewFolder)+'scan.log');
+    StopProcess(PreviewWorker,IncludeTrailingPathDelimiter(PreviewFolder)+'stop');
   end;
   if PreviewFolder<>'' then begin
     if FindFirst(IncludeTrailingPathDelimiter(PreviewFolder)+'*',faAnyFile,R)=0 then
@@ -306,6 +344,11 @@ procedure TMultiScanForm.RecalcClick(Sender:TObject);
 begin StopPreview; ShowMeshView(False); StartJob('--recalc'); end;
 procedure TMultiScanForm.StartJob(const Command:string);
 begin if Worker<>nil then Exit;
+  StopPreview;
+  if (Command='--background') or (Command='--scan') then
+    if FileExists(IncludeTrailingPathDelimiter(CurrentFolder)+'stop.request') and
+       not DeleteFile(IncludeTrailingPathDelimiter(CurrentFolder)+'stop.request') then
+      raise Exception.Create('Não foi possível remover a solicitação de parada anterior.');
   Worker:=TProcess.Create(nil); Job:=Command;
   try Worker.Executable:=ParamStr(0); Worker.Parameters.Add(Command); Worker.Parameters.Add(CurrentFolder); Worker.Execute;
     Started:=GetTickCount64; LastProgress:=Started; LastLogLen:=0; Status.Caption:=SuiteTr('Processando'); Poll.Enabled:=True;
@@ -316,8 +359,7 @@ procedure TMultiScanForm.CancelClick(Sender:TObject);
 begin
   if (Worker<>nil) and Worker.Running and (MessageDlg(SuiteTr('Cancelar captura ou processamento?'),mtConfirmation,[mbYes,mbNo],0)=mrYes) then
   begin
-    Worker.Terminate(1);
-    FreeAndNil(Worker);
+    StopJob;
     Poll.Enabled:=False;
     Status.Caption:=SuiteTr('Cancelado');
     Log.Lines.Add(SuiteTr('Processo cancelado pelo usuário.'));
@@ -456,12 +498,12 @@ begin
     if Worker.Running and (Job='--background') and (GetTickCount64-Started>30000) then
     begin
       try JobLog(CurrentFolder,'ERRO: '+SuiteTr('Tempo limite da câmera (30 s)')); except end;
-      Worker.Terminate(1);
+      StopJob; Poll.Enabled:=False; Status.Caption:=SuiteTr('Falha ou cancelamento'); ReadLog; UpdateButtons; Exit;
     end
     else if Worker.Running and (Job<>'--background') and ((GetTickCount64-LastProgress>90000) or (GetTickCount64-Started>1200000)) then
     begin
       try JobLog(CurrentFolder,'ERRO: '+SuiteTr('Tempo limite atingido sem progresso; processo encerrado.')); except end;
-      Worker.Terminate(1);
+      StopJob; Poll.Enabled:=False; Status.Caption:=SuiteTr('Falha ou cancelamento'); ReadLog; UpdateButtons; Exit;
     end;
     if not Worker.Running then begin ShowCalibration; Code:=Worker.ExitStatus; FreeAndNil(Worker); Poll.Enabled:=False; ReadLog;
       if Code=0 then begin if Job='--background' then begin Status.Caption:=SuiteTr('Fundo pronto: coloque a peça'); CameraChanged(nil); end else begin Status.Caption:=SuiteTr('Scan concluído (estimativa)'); MeshClick(nil); end; end
@@ -478,5 +520,13 @@ begin
   end;
 end;
 procedure TMultiScanForm.CloseCheck(Sender:TObject; var CanClose:Boolean);
-begin CanClose:=Worker=nil; if not CanClose then ShowMessage(SuiteTr('Cancele o processo antes de fechar.')); end;
+begin
+  CanClose:=False;
+  if (Worker<>nil) and Worker.Running and
+     (MessageDlg(SuiteTr('Cancelar captura ou processamento?'),mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
+  Poll.Enabled:=False;
+  try
+    StopPreview; StopJob; CanClose:=True;
+  except on E:Exception do begin Log.Lines.Add(E.Message); ShowMessage(E.Message); Poll.Enabled:=(Worker<>nil) or (PreviewWorker<>nil); end; end;
+end;
 end.
