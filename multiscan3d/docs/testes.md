@@ -16,7 +16,7 @@ Windows, FPC 3.2.2 Win64, com Kinect **simulado**.
 
 Erro médio da forma entre 0,3 e 0,7 mm; volume entre 96% e 104% do real. O sensor simulado tem ruído inventado: esses números **não** valem para o Kinect real.
 
-Como rodar, na raiz do repositório: `python tools/verify_suite.py console multiscan3d` faz os cinco primeiros. Para o scan inteiro, compile `tests/integration/fake_freenect.lpr` e `tests/integration/test_multiscan_scan.lpr` com `-Fumultiscan3d/src/core -Fumultiscan3d/src/vendor/chatgpt -Fumultiscan3d/tests` e chame `test_multiscan_scan <fake_freenect.dll> <modo>`. O modo `cinza` mede tempo real: não rode muitos ao mesmo tempo. O fluxo `multiscan3d-ci.yml` roda tudo no Linux.
+Como rodar, na raiz do repositório: `python tools/verify_suite.py console multiscan3d` faz os cinco primeiros. Para o scan inteiro, compile `tests/integration/fake_freenect.lpr` e `tests/integration/test_multiscan_scan.lpr` com `-Fumultiscan3d/src/core -Fumultiscan3d/src/vendor/chatgpt -Fumultiscan3d/tests` e chame `test_multiscan_scan <fake_freenect.dll> <modo>`. O modo `cinza` mede tempo real: não rode muitos ao mesmo tempo. O fluxo `multiscan3d-ci.yml` roda tudo no Linux; passou em 30/12/2026 (`c8816ba`).
 
 Não testado: Kinect 360 e Kinect One reais, fita impressa, botões com o mouse, medida de peça real e a revisão das traduções por quem fala os idiomas.
 
