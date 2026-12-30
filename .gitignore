@@ -103,3 +103,4 @@ tests/debug_parser
 /multiarm/src/cli/multiarmc
 /multisuite/src/tray/multisuite_tray
 /routerart/src/app/routeart
+/multiscan3d/src/app/multiscan3d
