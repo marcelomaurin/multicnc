@@ -133,7 +133,7 @@ begin
     stiMultiCNC, stiRouterPCB, stiMakeRouter, stiSimuCNC: Result := akGCode;
     stiMakePCB: Result := akPCB;
     stiMultiProject: Result := akProject;
-    stiMultiArm, stiMNote2: Result := akOther;
+    stiMultiArm, stiMNote2, stiMultiScan3D: Result := akOther;
     stiRouterArt: Result := akRouterArt;
   end;
 end;
@@ -497,7 +497,7 @@ begin
     SEC_PROGRAM:
       Result := AID = stiMNote2;
     SEC_DESIGN:
-      Result := AID in [stiMultiCAD, stiMakePCB, stiMakeRouter, stiRouterArt, stiLaserPCB, stiLaserArt];
+      Result := AID in [stiMultiCAD, stiMultiScan3D, stiMakePCB, stiMakeRouter, stiRouterArt, stiLaserPCB, stiLaserArt];
     SEC_PREPARE:
       Result := AID in [stiMultiCAM, stiRouterPCB, stiMultiSlicer];
     SEC_SIMULATE:

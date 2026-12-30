@@ -96,5 +96,10 @@ function DefaultTestCatalog:TTestDefinitions;begin SetLength(Result,0);
  Add(Result,'MultiAssembly','ERC, BOM e configuracao de firmware','multiassembly/tests/test_engineering.lpr','multiassembly/tests/test_engineering');
  Add(Result,'RouterArt','Projeto, formas, texto e percursos','routerart/tests/test_routeart_core.lpr','routerart/tests/test_routeart_core');
  Add(Result,'RouterArt','Relevo 3D e componentes parametricos','routerart/tests/test_routeart_relief.lpr','routerart/tests/test_routeart_relief');
+ Add(Result,'MultiScan3D','Mascara, medidas e formatos','multiscan3d/tests/test_multiscan3d.lpr','multiscan3d/tests/test_multiscan3d');
+ Add(Result,'MultiScan3D','Eixo e volta automaticos','multiscan3d/tests/test_multiscan_autocal.lpr','multiscan3d/tests/test_multiscan_autocal');
+ Add(Result,'MultiScan3D','Projeto e processo','multiscan3d/tests/test_multiscan_job.lpr','multiscan3d/tests/test_multiscan_job');
+ Add(Result,'MultiScan3D','Fita de marcadores da mesa','multiscan3d/tests/test_multiscan_tape.lpr','multiscan3d/tests/test_multiscan_tape');
+ Add(Result,'MultiScan3D','Malha, vistas e juncao','multiscan3d/tests/test_multiscan_surface.lpr','multiscan3d/tests/test_multiscan_surface');
 end;
 end.

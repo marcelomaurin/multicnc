@@ -596,6 +596,7 @@ begin
     stiMultiProject:  Result := sikProject;
     stiMultiArm:      Result := sikArm;
     stiMNote2:        Result := sikTerminal;
+    stiMultiScan3D:   Result := sikSearch;
     stiMultiAssembly: Result := sikAssembly;
     stiMultiPhysics, stiSimuCNC: Result := sikPhysics;
     stiMultiCAM:      Result := sikCAM;
@@ -619,6 +620,7 @@ begin
     stiMultiProject:  Result := C(2, 132, 199);
     stiMultiArm:      Result := C(13, 148, 136);
     stiMNote2:        Result := C(79, 70, 229);
+    stiMultiScan3D:   Result := C(8, 145, 178);
     stiLaserPCB:      Result := C(239, 68, 68);
     stiLaserArt:      Result := C(219, 39, 119);
     stiMultiCAM:      Result := C(217, 119, 6);
@@ -809,7 +811,7 @@ begin
   FList.OnResize := @ListResize;
 
   AddGroup('PLANEJAR', [stiMultiProject]);
-  AddGroup('PROJETAR', [stiMultiCAD, stiMakePCB, stiMakeRouter, stiRouterArt, stiLaserPCB, stiLaserArt]);
+  AddGroup('PROJETAR', [stiMultiCAD, stiMultiScan3D, stiMakePCB, stiMakeRouter, stiRouterArt, stiLaserPCB, stiLaserArt]);
   AddGroup('PROGRAMAR', [stiMNote2]);
   AddGroup('PREPARAR', [stiMultiCAM, stiRouterPCB, stiMultiSlicer]);
   AddGroup('SIMULAR', [stiMultiPhysics, stiMultiAssembly, stiSimuCNC]);

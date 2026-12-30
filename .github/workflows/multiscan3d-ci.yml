@@ -1,0 +1,31 @@
+name: MultiScan3D CI
+on:
+  workflow_dispatch:
+  push:
+    paths: ['multiscan3d/**', '.github/workflows/multiscan3d-ci.yml']
+  pull_request:
+    paths: ['multiscan3d/**', '.github/workflows/multiscan3d-ci.yml']
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lazarus xvfb libgtk2.0-dev
+      - name: Compile the application
+        run: lazbuild multiscan3d/src/app/multiscan3d.lpi
+      - name: Compile the tests
+        run: |
+          set -e
+          mkdir -p build
+          for t in test_multiscan3d test_multiscan_autocal test_multiscan_job test_multiscan_tape test_multiscan_surface integration/fake_freenect integration/test_multiscan_scan; do
+            fpc -v0e -O2 -Fumultiscan3d/src/core -Fumultiscan3d/src/vendor/chatgpt -Fumultiscan3d/tests -FUbuild -FEbuild multiscan3d/tests/$t.lpr
+          done
+      - name: Core tests
+        run: |
+          set -e
+          for t in test_multiscan3d test_multiscan_autocal test_multiscan_job test_multiscan_tape test_multiscan_surface; do timeout 300 build/$t; done
+      - name: Whole scan with a simulated Kinect
+        run: |
+          set -e
+          for m in cinza cor bloco mao juntar; do timeout 300 build/test_multiscan_scan "$PWD/build/libfake_freenect.so" $m; done
