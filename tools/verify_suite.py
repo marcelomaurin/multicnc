@@ -23,7 +23,7 @@ MODULES = [".", "multisuite", "multiphysics", "multicam",
 
 # testes de console mais demorados (segundos)
 SLOW_TESTS = {"test_multicad": 600, "test_model_script": 600, "test_board_faults": 90, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 180,
-              "test_fem_benchmarks": 180, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90, "test_multiscan_surface": 240, "test_multiscan_tape": 90, "test_multiscan_autocal": 90}
+              "test_fem_benchmarks": 180, "test_solidshape": 240, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90, "test_multiscan_surface": 240, "test_multiscan_tape": 90, "test_multiscan_autocal": 90}
 
 
 # testes que se recusam a rodar sem uma pasta de configuracao propria
