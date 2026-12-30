@@ -254,7 +254,15 @@ type
     function TryEnsureKinectOne: Boolean;
     function CaptureKinectOne: TScanFrame;
     {$endif}
+  private { relogio do sensor }
+    FTicksPerMS,FClock: Double;
+    FClockBase,FLastMS: QWord;
+    FLastStamp: LongWord;
+    FHasClock: Boolean;
     procedure EnsureLibrary;
+    function CaptureOnce(Index:Integer):TScanFrame;
+    procedure FindTicks(Index:Integer);
+    procedure StampFrame(F:TScanFrame);
   public
     destructor Destroy; override;
     class function DeviceCount:Integer; static;
@@ -865,8 +873,50 @@ begin
   {$endif}
 end;
 
+{ O SDK da Microsoft marca o tempo em ms; o libfreenect, no relogio do sensor
+  (60 MHz). Mede em vez de supor. }
+procedure TAIKinect360.FindTicks(Index:Integer);
+var F:TScanFrame; S0:LongWord; T0,T:QWord; I:Integer;
+begin
+  F:=CaptureOnce(Index); S0:=F.DepthStamp; F.Free; T0:=GetTickCount64; FTicksPerMS:=1;
+  for I:=1 to 30 do begin
+    F:=CaptureOnce(Index); T:=GetTickCount64-T0;
+    try if T>=100 then begin if (F.DepthStamp-S0)/T>1000 then FTicksPerMS:=60000; Break; end; finally F.Free; end;
+    Sleep(5);
+  end;
+end;
+{ StampMS passa a ser a hora em que o sensor viu o quadro, e nao a hora em que
+  ele chegou ao programa, que varia com a carga do computador. }
+procedure TAIKinect360.StampFrame(F:TScanFrame);
+var Now64:QWord; Step:Double;
+begin
+  Now64:=GetTickCount64;
+  F.SyncMS:=Round(Abs(Int64(LongInt(F.DepthStamp-F.ColorStamp)))/FTicksPerMS);
+  if not FHasClock then begin FHasClock:=True; FClockBase:=Now64; FClock:=0; FLastMS:=0; end
+  else begin
+    Step:=F.DepthStamp-FLastStamp; if Step<0 then Step:=Step+4294967296.0;
+    FClock:=FClock+Step/FTicksPerMS;
+    { sem relogio do sensor, ou relogio que voltou a zero: usa o do computador }
+    if (Step=0) or (Abs(FClock-(Now64-FClockBase))>500) then FClock:=Now64-FClockBase;
+  end;
+  FLastStamp:=F.DepthStamp; F.StampMS:=FClockBase+Round(Max(0,FClock));
+  if F.StampMS<=FLastMS then F.StampMS:=FLastMS+1; FLastMS:=F.StampMS;
+end;
 function TAIKinect360.Capture(Index:Integer):TScanFrame;
-var P:Pointer; D,V:LongWord; I:Integer;
+var I:Integer;
+begin
+  if FTicksPerMS=0 then FindTicks(Index);
+  for I:=1 to 5 do begin
+    Result:=CaptureOnce(Index);
+    { cor e profundidade tem de ser do mesmo instante }
+    if (Abs(Int64(LongInt(Result.DepthStamp-Result.ColorStamp)))<=75*FTicksPerMS) or (I=5) then Break;
+    FreeAndNil(Result);
+  end;
+  StampFrame(Result);
+end;
+
+function TAIKinect360.CaptureOnce(Index:Integer):TScanFrame;
+var P:Pointer; D,V:LongWord;
 begin
   if (Index<0) or (Index>15) then raise Exception.Create('Indice Kinect invalido');
   {$ifdef windows}
@@ -886,16 +936,11 @@ begin
   {$endif}
   EnsureLibrary; FOpened:=True; Result:=TScanFrame.Create(640,480);
   try
-    for I:=0 to 4 do begin
-      P:=nil; if (FDepth(P,D,Index,4)<>0) or (P=nil) then raise Exception.Create('Falha na profundidade registrada do Kinect');
-      Move(P^,Result.Depth[0],640*480*2);
-      P:=nil; if (FVideo(P,V,Index,0)<>0) or (P=nil) then raise Exception.Create('Falha na cor RGB do Kinect');
-      Move(P^,Result.Color[0],640*480*3);
-      if Abs(Int64(LongInt(D-V)))<=75 then begin
-        Result.DepthStamp:=D; Result.ColorStamp:=V; Result.StampMS:=GetTickCount64; MirrorRows(Result); Exit;
-      end;
-    end;
-    raise Exception.Create('RGB e profundidade nao sincronizados');
+    P:=nil; if (FDepth(P,D,Index,4)<>0) or (P=nil) then raise Exception.Create('Falha na profundidade registrada do Kinect');
+    Move(P^,Result.Depth[0],640*480*2);
+    P:=nil; if (FVideo(P,V,Index,0)<>0) or (P=nil) then raise Exception.Create('Falha na cor RGB do Kinect');
+    Move(P^,Result.Color[0],640*480*3);
+    Result.DepthStamp:=D; Result.ColorStamp:=V; Result.StampMS:=GetTickCount64; MirrorRows(Result);
   except Result.Free; raise; end;
 end;
 

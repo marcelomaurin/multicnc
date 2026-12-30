@@ -56,9 +56,9 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 | 4 | Peça cinza ou de uma cor só: achar o eixo pela forma (`multiscan3d_autocal.pas`) | **Pronta** (Claude, 30/12) |
 | 5 | Modelo espelhado quando o driver é o libfreenect (`aikinect360.pas`) | **Pronta** (Claude, 30/12) |
 | 6 | Teste do scan completo com um Kinect simulado (DLL falsa em Pascal), com quadro ruim e quadro vazio | **Pronta** (Claude, 30/12) |
-| 7 | Peça simétrica de uma cor só (cubo, bloco): a volta fecha em meia volta ou menos; o modo automático recusa e avisa, em vez de gerar modelo errado. Paliativo: campo para informar os segundos por volta. Solução: item 14 | A fazer |
+| 7 | Peça simétrica de uma cor só (cubo, bloco): a volta fecha em meia volta ou menos; o modo automático recusa e avisa, em vez de gerar modelo errado. Paliativo: campo para informar os segundos por volta. Solução: item 14 | **Pronta** (Claude, 30/12), pela fita do item 14 |
 | 8 | Recalcular uma digitalização gravada, a partir de `capturas/`, por botão e linha de comando | **Pronta** (Claude, 30/12) |
-| 9 | Usar o horário do sensor em cada quadro e conferir se cor e profundidade são do mesmo instante | **Fazendo** (Claude, 30/12) |
+| 9 | Usar o horário do sensor em cada quadro e conferir se cor e profundidade são do mesmo instante | **Pronta** (Claude, 30/12) |
 | 10 | Kinect One: ler as medidas da lente do aparelho (`GetDepthCameraIntrinsics`) e corrigir `intrinsics_source` no JSON | **Pronta** (Claude, 30/12) |
 | 11 | Kinect One: ponto sem cor vira "sem cor", e não preto | **Pronta** (Claude, 30/12) |
 | 12 | Oferecer só a faixa de distância que o sensor alcança (hoje oferece 200 a 800 mm a quem não lê tão perto) | **Pronta** (Claude, 30/12) |
@@ -68,12 +68,12 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 
 | Nº | Atividade | Situação |
 | --- | --- | --- |
-| 14 | Marcadores AprilTag 3 na mesa giratória (DLL em C, licença BSD-2): ângulo exato em cada quadro, para qualquer peça | A fazer |
-| 15 | Separar mesa e peça por plano e cilindro, sem depender de limites digitados | A fazer |
-| 16 | Parar a mesa e somar vários quadros por posição; descartar pontos de borda | A fazer |
-| 17 | Malha por TSDF e Marching Cubes em Pascal, no lugar dos cubos (hoje o menor cubo tem 6 mm e a tolerância é 12 mm) | A fazer |
-| 18 | Alinhar as vistas por ICP depois do eixo (em Pascal, ou small_gicp por DLL) | A fazer |
-| 19 | Digitalizar em mais de uma posição e juntar; simplificar com meshoptimizer e unir com Manifold | A fazer |
+| 14 | Fita de marcadores em volta da mesa giratória: ângulo medido em cada quadro, para qualquer peça e com giro irregular. Feita em Pascal puro (`multiscan3d_tape.pas`), e não com a DLL do AprilTag: não há compilador C aqui, e a câmera nivelada vê o tampo de lado, então os marcadores ficam em pé, na borda | **Fazendo** (Claude, 30/12): falta o botão que imprime a fita |
+| 15 | Separar mesa e peça por plano e cilindro, sem depender de limites digitados | **Pronta** (Claude, 30/12), com a fita; sem ela, vale o fundo com a mesa vazia no lugar |
+| 16 | Parar a mesa e somar vários quadros por posição; descartar pontos de borda | **Fazendo** (Claude, 30/12): falta a opção na tela |
+| 17 | Malha por TSDF e Marching Cubes em Pascal, no lugar dos cubos (hoje o menor cubo tem 6 mm e a tolerância é 12 mm) | **Pronta** (Claude, 30/12) |
+| 18 | Alinhar as vistas por ICP depois do eixo (em Pascal, ou small_gicp por DLL) | **Pronta** (Claude, 30/12) |
+| 19 | Digitalizar em mais de uma posição e juntar (`--join`); simplificar a malha (`modelo-leve.stl`). Tudo em Pascal, sem meshoptimizer nem Manifold | **Fazendo** (Claude, 30/12): falta o botão |
 | 20 | Sensor de perto ou laser de linha com webcam. **Depende do usuário:** tamanho da peça e erro aceito, em mm | Com o usuário |
 
 **Tela, suíte e prova real**

@@ -15,6 +15,7 @@ type
     Width,Height: Integer;
     StampMS: QWord;
     DepthStamp,ColorStamp: LongWord;
+    SyncMS: Integer; // diferenca entre cor e profundidade
     Depth: array of Word;
     Color: array of TRGB;
     Mask: array of Byte;
@@ -47,6 +48,8 @@ type
     FCandidate:Integer;
     FMaxChange:Double;
     FRefMM:Double;
+    FAngles:array of Double;
+    FFloorY:Double;
     FPeriod:Double;
     FDirection:Integer;
     function BestReturn:Integer;
@@ -63,6 +66,15 @@ type
     function FrameCount:Integer;
     function Frame(Index:Integer):TScanFrame;
     function PeriodSeconds:Double;
+    { angulo do quadro em radianos, ja com o sentido: medido (fita da mesa) ou, sem isso, pelo tempo }
+    function FrameAngle(Index:Integer):Double;
+    procedure SetMeasuredAngles(const Angles:array of Double);
+    { guarda um quadro sem procurar a volta: o angulo vem depois }
+    procedure AddLoose(F:TScanFrame);
+    { faixa e tampo medidos na propria mesa; separa a peca de novo em todos os quadros }
+    procedure SetTable(MinMM,MaxMM:Integer; FloorY:Double);
+    procedure Resegment;
+    procedure DropFrame(Index:Integer);
     function RPM:Double;
     function BuildMesh(VoxelMM:Double):TScanMesh;
     procedure ExportPoints(const FN:string);
@@ -121,7 +133,7 @@ begin Result:=nil; F:=TFileStream.Create(FN,fmOpenRead or fmShareDenyWrite);
   finally F.Free; end;
 end;
 constructor TAIRGBDScan.Create(AOwner:TComponent);
-begin inherited Create(AOwner); FFrames:=TList.Create; FCandidate:=-1; end;
+begin inherited Create(AOwner); FFrames:=TList.Create; FCandidate:=-1; FFloorY:=-1e9; end;
 destructor TAIRGBDScan.Destroy;
 var I:Integer;
 begin for I:=0 to FFrames.Count-1 do TObject(FFrames[I]).Free; FFrames.Free; FBackground.Free; inherited Destroy; end;
@@ -137,7 +149,7 @@ begin
   FCal:=Cal; FDirection:=Direction;
 end;
 procedure TAIRGBDScan.ApplyDetectedGeometry(const Cal:TScanCalibration; Direction:Integer);
-begin if (FPeriod<=0) or (Abs(Direction)<>1) then raise Exception.Create('Geometria nao validada'); FCal.AxisX:=Cal.AxisX; FCal.AxisY:=Cal.AxisY; FCal.AxisZ:=Cal.AxisZ; FDirection:=Direction; end;
+begin if ((FPeriod<=0) and (Length(FAngles)=0)) or (Abs(Direction)<>1) then raise Exception.Create('Geometria nao validada'); FCal.AxisX:=Cal.AxisX; FCal.AxisY:=Cal.AxisY; FCal.AxisZ:=Cal.AxisZ; FDirection:=Direction; end;
 procedure TAIRGBDScan.SetBackground(Frame:TScanFrame);
 begin if (Frame=nil) or (FCal.FX<=0) or Assigned(FBackground) then raise Exception.Create('Fundo invalido');
   if (FCal.CX<0) or (FCal.CX>=Frame.Width) or (FCal.CY<0) or (FCal.CY>=Frame.Height) then raise Exception.Create('Centro optico fora do frame');
@@ -152,7 +164,8 @@ begin
   N:=Length(Frame.Depth); FillChar(Frame.Mask[0],N,0); FillChar(Frame.Profile,SizeOf(Frame.Profile),0);
   OutOfRange:=0; InRange:=0;
   for I:=0 to N-1 do begin D:=Frame.Depth[I]; B:=FBackground.Depth[I];
-    if (D>0) and ((B=0) or (Integer(B)-Integer(D)>=FCal.DeltaMM)) then
+    if (D>0) and ((B=0) or (Integer(B)-Integer(D)>=FCal.DeltaMM)) and
+      ((FCal.CY-I div Frame.Width)*D/FCal.FY>=FFloorY) then
       if (D>=FCal.MinMM) and (D<=FCal.MaxMM) then begin Frame.Mask[I]:=1; Inc(InRange); end else Inc(OutOfRange);
   end;
   if InRange<20 then begin Frame.DistanceMM:=0; FillChar(Frame.Mask[0],N,0); Exit; end;
@@ -254,6 +267,36 @@ begin
   end;
   Result:=FPeriod>0;
 end;
+function TAIRGBDScan.FrameAngle(Index:Integer):Double;
+begin
+  if Index<Length(FAngles) then Result:=FAngles[Index]
+  else if FPeriod>0 then Result:=FDirection*2*Pi*(Frame(Index).StampMS-Frame(0).StampMS)/1000/FPeriod
+  else raise Exception.Create('Rotacao ainda nao detectada');
+end;
+procedure TAIRGBDScan.SetMeasuredAngles(const Angles:array of Double);
+var I:Integer;
+begin if Length(Angles)<>FFrames.Count then raise Exception.Create('Um angulo por quadro'); SetLength(FAngles,Length(Angles)); for I:=0 to High(Angles) do FAngles[I]:=Angles[I]; end;
+procedure TAIRGBDScan.AddLoose(F:TScanFrame);
+begin
+  if F=nil then raise Exception.Create('Frame vazio');
+  if FFrames.Count>=240 then raise Exception.Create('Limite de capturas');
+  Segment(F); if F.DistanceMM=0 then raise EScanEmptyFrame.Create('Objeto sem profundidade valida na faixa configurada');
+  FFrames.Add(F);
+end;
+{ o que esta abaixo de FloorY nao e peca }
+procedure TAIRGBDScan.SetTable(MinMM,MaxMM:Integer; FloorY:Double);
+begin
+  FCal.MinMM:=EnsureRange(MinMM,200,1100); FCal.MaxMM:=EnsureRange(MaxMM,FCal.MinMM+1,1200); FFloorY:=FloorY;
+end;
+procedure TAIRGBDScan.Resegment;
+var I:Integer;
+begin for I:=FFrames.Count-1 downto 0 do begin Segment(Frame(I)); if Frame(I).DistanceMM=0 then DropFrame(I); end; end;
+procedure TAIRGBDScan.DropFrame(Index:Integer);
+var I:Integer;
+begin
+  Frame(Index).Free; FFrames.Delete(Index);
+  if Index<Length(FAngles) then begin for I:=Index to High(FAngles)-1 do FAngles[I]:=FAngles[I+1]; SetLength(FAngles,Length(FAngles)-1); end;
+end;
 function TAIRGBDScan.FrameCount:Integer; begin Result:=FFrames.Count; end;
 function TAIRGBDScan.Frame(Index:Integer):TScanFrame; begin Result:=TScanFrame(FFrames[Index]); end;
 function TAIRGBDScan.PeriodSeconds:Double; begin Result:=FPeriod; end;
@@ -345,21 +388,21 @@ begin FS:=DefaultFormatSettings; FS.DecimalSeparator:='.'; Result:=FloatToStrF(V
 function PointStr(P:TVec3):string; begin Result:=Num(P.X)+' '+Num(P.Y)+' '+Num(P.Z); end;
 procedure TAIRGBDScan.ExportPoints(const FN:string);
 var F:TextFile; I,X,Y,N,J:Integer; R:TScanFrame; P:TVec3; A:Double;
-begin if FPeriod<=0 then raise Exception.Create('Volta nao detectada');
+begin if (FPeriod<=0) and (Length(FAngles)=0) then raise Exception.Create('Volta nao detectada');
   if FileExists(FN) then raise Exception.Create('Arquivo existente');
   N:=0;
   for I:=0 to FrameCount-2 do begin R:=Frame(I); for Y:=0 to R.Height-1 do for X:=0 to R.Width-1 do if (X mod 3=0) and (Y mod 3=0) and (R.Mask[Y*R.Width+X]<>0) then Inc(N); end;
   AssignFile(F,FN); Rewrite(F);
   try Writeln(F,'ply'); Writeln(F,'format ascii 1.0'); Writeln(F,'comment unidades mm'); Writeln(F,'element vertex ',N);
     Writeln(F,'property float x'); Writeln(F,'property float y'); Writeln(F,'property float z'); Writeln(F,'property uchar red'); Writeln(F,'property uchar green'); Writeln(F,'property uchar blue'); Writeln(F,'end_header');
-    for I:=0 to FrameCount-2 do begin R:=Frame(I); A:=FDirection*2*Pi*(R.StampMS-Frame(0).StampMS)/1000/FPeriod;
+    for I:=0 to FrameCount-2 do begin R:=Frame(I); A:=FrameAngle(I);
       for Y:=0 to R.Height-1 do for X:=0 to R.Width-1 do begin J:=Y*R.Width+X; if (X mod 3<>0) or (Y mod 3<>0) or (R.Mask[J]=0) then Continue;
         P:=ToObject(FCal,ProjectPoint(FCal,X,Y,R.Depth[J]),A); Writeln(F,PointStr(P),' ',R.Color[J].R,' ',R.Color[J].G,' ',R.Color[J].B); end;
     end;
   finally CloseFile(F); end;
 end;
 procedure TScanMesh.ExportAll(const Folder:string);
-var STL,OBJ,PLY,MTL:TextFile; BMP:TFileStream; I,J,B,Side,Width,Stride,Row,Col,Idx,Size,Zero:Integer; Hdr:array[0..53] of Byte; Line:array of Byte; Q:TScanQuad; U,V:Double; Normal:TVec3;
+var Big:array of Byte; STL,OBJ,PLY,MTL:TextFile; BMP:TFileStream; I,J,B,Side,Width,Stride,Row,Col,Idx,Size,Zero:Integer; Hdr:array[0..53] of Byte; Line:array of Byte; Q:TScanQuad; U,V:Double; Normal:TVec3;
   procedure Put32(P:Integer; Value:LongWord); begin Move(Value,Hdr[P],4); end;
   procedure Triangle(A,B,C:TVec3);
   begin
@@ -384,17 +427,17 @@ begin
       BMP.WriteBuffer(Line[0],Stride); end;
   finally BMP.Free; end;
   Rewrite(MTL); try Writeln(MTL,'newmtl scan'); Writeln(MTL,'Kd 1 1 1'); Writeln(MTL,'map_Kd textura.bmp'); finally CloseFile(MTL); end;
-  Rewrite(STL); try
+  SetLength(Big,1 shl 18); SetTextBuf(STL,Big[0],Length(Big)); Rewrite(STL); try
     Writeln(STL,'solid multiscan3d'); for I:=0 to Count-1 do begin Q:=Faces[I]; Triangle(Q.P[0],Q.P[1],Q.P[2]); Triangle(Q.P[0],Q.P[2],Q.P[3]); end; Writeln(STL,'endsolid multiscan3d');
   finally CloseFile(STL); end;
-  Rewrite(OBJ); try
+  SetTextBuf(OBJ,Big[0],Length(Big)); Rewrite(OBJ); try
     Writeln(OBJ,'# unidades mm; textura estimada por face'); Writeln(OBJ,'mtllib modelo.mtl'); Writeln(OBJ,'usemtl scan');
     for I:=0 to Count-1 do for J:=0 to 3 do Writeln(OBJ,'v ',PointStr(Faces[I].P[J]));
     for I:=0 to Count-1 do Writeln(OBJ,'vt ',Num(((I mod Side)*2+1)/Width),' ',Num(((I div Side)*2+1)/Width));
     for I:=0 to Count-1 do begin B:=4*I+1;
       Writeln(OBJ,'f ',B,'/',I+1,' ',B+1,'/',I+1,' ',B+2,'/',I+1); Writeln(OBJ,'f ',B,'/',I+1,' ',B+2,'/',I+1,' ',B+3,'/',I+1); end;
   finally CloseFile(OBJ); end;
-  Rewrite(PLY); try
+  SetTextBuf(PLY,Big[0],Length(Big)); Rewrite(PLY); try
     Writeln(PLY,'ply'); Writeln(PLY,'format ascii 1.0'); Writeln(PLY,'comment unidades mm');
     Writeln(PLY,'element vertex ',Count*4); Writeln(PLY,'property float x'); Writeln(PLY,'property float y'); Writeln(PLY,'property float z');
     Writeln(PLY,'property uchar red'); Writeln(PLY,'property uchar green'); Writeln(PLY,'property uchar blue'); Writeln(PLY,'property uchar color_observed');
