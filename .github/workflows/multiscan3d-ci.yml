@@ -16,16 +16,23 @@ jobs:
         run: lazbuild multiscan3d/src/app/multiscan3d.lpi
       - name: Compile the tests
         run: |
-          set -e
-          mkdir -p build
-          for t in test_multiscan3d test_multiscan_autocal test_multiscan_job test_multiscan_tape test_multiscan_surface integration/fake_freenect integration/test_multiscan_scan; do
-            fpc -v0e -O2 -Fumultiscan3d/src/core -Fumultiscan3d/src/vendor/chatgpt -Fumultiscan3d/tests -FUbuild -FEbuild multiscan3d/tests/$t.lpr
+          mkdir -p build lib
+          compile() {
+            if ! fpc -O2 -Fumultiscan3d/src/core -Fumultiscan3d/src/vendor/chatgpt -Fumultiscan3d/tests "$@" > fpc.log 2>&1; then
+              tail -40 fpc.log
+              grep -E "Error|Fatal|undefined|recompile" fpc.log | head -5 | sed 's/^/::error::/'
+              exit 1
+            fi
+          }
+          for t in test_multiscan3d test_multiscan_autocal test_multiscan_job test_multiscan_tape test_multiscan_surface integration/test_multiscan_scan; do
+            compile -FUbuild -FEbuild multiscan3d/tests/$t.lpr
           done
+          compile -Cg -FUlib -FElib multiscan3d/tests/integration/fake_freenect.lpr
       - name: Core tests
         run: |
           set -e
-          for t in test_multiscan3d test_multiscan_autocal test_multiscan_job test_multiscan_tape test_multiscan_surface; do timeout 300 build/$t; done
+          for t in test_multiscan3d test_multiscan_autocal test_multiscan_job test_multiscan_tape test_multiscan_surface; do timeout 300 build/$t > run.log 2>&1 || { cat run.log; echo "::error::$t: $(tail -1 run.log)"; exit 1; }; tail -1 run.log; done
       - name: Whole scan with a simulated Kinect
         run: |
           set -e
-          for m in cinza cor bloco mao juntar; do timeout 300 build/test_multiscan_scan "$PWD/build/libfake_freenect.so" $m; done
+          for m in cinza cor bloco mao juntar; do timeout 300 build/test_multiscan_scan "$PWD/lib/libfake_freenect.so" $m > run.log 2>&1 || { cat run.log; echo "::error::$m: $(tail -1 run.log)"; exit 1; }; tail -1 run.log; done
