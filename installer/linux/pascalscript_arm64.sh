@@ -15,5 +15,11 @@ curl -fsSL "https://codeload.github.com/remobjects/pascalscript/tar.gz/$REV" -o 
 mkdir "$TMP/ps"
 tar -xzf "$TMP/ps.tgz" -C "$TMP/ps" --strip-components=1
 cp "$TMP"/ps/Source/*.pas "$TMP"/ps/Source/*.inc "$TMP/ps/Source/arm64sysv.S" "$DEST/"
+# No ARM ele prefere chamar pela RTTI (InvokeCall.inc), que so compila com um FPC mais
+# novo que o 3.2.2. Sem essa opcao, usa o arm64.inc, em assembler.
+sed -i 's/{\$DEFINE USEINVOKECALL}/{.$DEFINE USEINVOKECALL}/' "$DEST/PascalScriptFPC.inc"
+if grep -q '{\$DEFINE USEINVOKECALL}' "$DEST/PascalScriptFPC.inc"; then
+  echo "ERRO: USEINVOKECALL continua ligado." >&2; exit 1
+fi
 gcc -c "$DEST/arm64sysv.S" -o "$DEST/arm64sysv-linux.o"
 echo "PascalScript $REV em $DEST"
