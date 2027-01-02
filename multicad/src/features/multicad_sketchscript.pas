@@ -289,12 +289,16 @@ end;
 
 procedure TCadSketchAPI.Mostrar(Texto: string);
 begin
-  if (Log <> nil) and (Log.Count < 500) then Log.Add(Texto);
+  { excecao que sai daqui fecha o programa no Win64 }
+  try if (Log <> nil) and (Log.Count < 500) then Log.Add(Texto);
+  except on E: Exception do Fail(E.Message); end;
 end;
 
 function TCadSketchAPI.Numero(Valor: Double): string;
 begin
-  if IsNan(Valor) or IsInfinite(Valor) then Result := '?' else Result := Mm(Valor);
+  Result := '?';
+  try if not (IsNan(Valor) or IsInfinite(Valor)) then Result := Mm(Valor);
+  except on E: Exception do Fail(E.Message); end;
 end;
 
 { ---- execucao ---- }

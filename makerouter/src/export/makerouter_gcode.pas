@@ -154,7 +154,7 @@ var
   H: TSuiteGCodeHeader;
   Pr: TMRProgram;
   Names, ZText: string;
-  SafeOut, TravelOut: Double;
+  SafeOut: Double;
   Built: TStringList;
   procedure NewGroup(Idx: Integer);
   begin
@@ -186,8 +186,8 @@ begin
     end;
     if Length(Groups) = 0 then raise Exception.Create('Nenhum percurso ligado para gerar');
     SafeOut := P.Material.SafeZ - P.DatumZOffset;
-    TravelOut := P.Material.TravelZ - P.DatumZOffset;
-    if TravelOut > SafeOut then;
+    { a validacao do material garante TravelZ <= SafeZ: o inicio, o fim e a troca
+      de ferramenta usam a altura mais alta }
     ZText := LowerCase(MR_DATUM_NAMES[P.Material.DatumXY]) + ' do material, Z no ';
     if P.Material.DatumZ = dzTop then ZText := ZText + 'topo do material'
     else ZText := ZText + 'mesa (base do material)';

@@ -1,7 +1,7 @@
 unit multicam_simulator_form;
 {$mode objfpc}{$H+}
 interface
-uses multicam_collision,multicam_collision_setup,multisuite_numfmt, Classes,SysUtils,Math,Forms,Controls,StdCtrls,ExtCtrls,multicam_types,multicam_job,multicam_setup,multicam_machine_model,multicam_machine_kinematics,multicam_simulation_player,multicam_machine_canvas,multicam_electronics_types,multicam_electronics_model,multicam_electronics_canvas,multicam_simulation_session,multicam_simulation_canvas,multicam_signal_canvas,multicam_demo_job,multicam_gcode;
+uses multicam_collision,multicam_collision_setup,multisuite_numfmt, Classes,SysUtils,Math,Forms,Dialogs,Controls,StdCtrls,ExtCtrls,multicam_types,multicam_job,multicam_setup,multicam_machine_model,multicam_machine_kinematics,multicam_simulation_player,multicam_machine_canvas,multicam_electronics_types,multicam_electronics_model,multicam_electronics_canvas,multicam_simulation_session,multicam_simulation_canvas,multicam_signal_canvas,multicam_demo_job,multicam_gcode;
 type TSimulatorForm=class(TForm)
  private Toolbar:TFlowPanel;CollisionConfig:TCollisionConfig;MachineModel:TMachineModel;CollisionLog:TMemo;
  function BeforeMove(Index:Integer):Boolean;
@@ -16,7 +16,19 @@ begin inherited;Caption:='MultiCAM - Simulador Fisico, Mecanico e Eletronico';Wi
  Player.BeforeMove:=@BeforeMove;Player.OnChange:=@Changed;Player.Load(J);Session.Configure(J,SetupObj.Stock,Electronics);StockView.HeightMap:=Session.HeightMap;SignalView.Trace:=Session.Trace;Timer:=TTimer.Create(Self);Timer.Interval:=50;Timer.Enabled:=True;Timer.OnTimer:=@Tick;CollisionConfig:=DefaultCollisionConfig(SetupObj.Stock,J.Tool);Session.ConfigureCollision(SetupObj,M,CollisionConfig);end;
 destructor TSimulatorForm.Destroy;begin Session.Free;Electronics.Free;Kin.Free;Player.Free;SetupObj.Free;J.Free;inherited;end;
 procedure TSimulatorForm.LoadDemoClick(Sender:TObject);begin Player.Stop;Electronics.Reset;TDemoJobBuilder.Build(J);SetupObj.Stock:=J.Stock;Session.Configure(J,J.Stock,Electronics);CollisionConfig:=DefaultCollisionConfig(J.Stock,J.Tool);CollisionConfig.HolderDiameter:=20;CollisionConfig.HolderLength:=35;SetupObj.ClearFixtures;Session.ConfigureCollision(SetupObj,MachineModel,CollisionConfig);View.ClearCollision;Kin.MoveTo(CollisionConfig.InitialPosition);View.SetPose(Kin.Pose);CollisionLog.Clear;StockView.HeightMap:=Session.HeightMap;SignalView.Trace:=Session.Trace;Player.Load(J);Info.Caption:=Format('Demo: %d movimentos. Porta-ferramenta exemplo 20 x 35 mm; confira a montagem.',[J.Count]);StockView.Invalidate;SignalView.Invalidate;end;
-procedure TSimulatorForm.ExportDemoClick(Sender:TObject);var FN:string;begin if J.Count=0 then TDemoJobBuilder.Build(J);FN:=ExtractFilePath(ParamStr(0))+'multicam_demo.nc';TCamGCode.ExportJob(J,FN);Info.Caption:='G-code exportado: '+FN;end;
+procedure TSimulatorForm.ExportDemoClick(Sender:TObject);var D:TSaveDialog;
+begin
+ if J.Count=0 then TDemoJobBuilder.Build(J);
+ { a pasta do programa (Program Files) nao aceita gravacao }
+ D:=TSaveDialog.Create(Self);
+ try
+  D.Filter:='G-code (*.nc)|*.nc';D.DefaultExt:='nc';D.FileName:='multicam_demo.nc';
+  D.Options:=D.Options+[ofOverwritePrompt];
+  if not D.Execute then Exit;
+  try TCamGCode.ExportJob(J,D.FileName);Info.Caption:='G-code exportado: '+D.FileName;
+  except on X:Exception do Info.Caption:='Falha ao exportar: '+X.Message;end;
+ finally D.Free;end;
+end;
 procedure TSimulatorForm.PlayClick(Sender:TObject);begin if Player.State=psFinished then RestartSimulation;if Electronics.HasFault then begin Info.Caption:='Execucao bloqueada: falha eletronica ativa';Exit;end;Player.Play;end;
 procedure TSimulatorForm.PauseClick(Sender:TObject);begin Player.Pause;end;
 procedure TSimulatorForm.StopClick(Sender:TObject);begin RestartSimulation;end;

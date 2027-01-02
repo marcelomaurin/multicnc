@@ -704,7 +704,11 @@ begin
     end;
     M := Job.Move(I);
     if M.Kind = mkRapid then
-      Line := Format('G0 X%.3f Y%.3f', [M.X, M.Y], InvariantFS)
+    begin
+      Line := Format('G0 X%.3f Y%.3f', [M.X, M.Y], InvariantFS);
+      { sem $32=1 o G0 mantem o laser aceso: apaga no proprio deslocamento }
+      if LastS <> 0 then begin Line := Line + ' S0'; LastS := 0; end;
+    end
     else
     begin
       Line := Format('G1 X%.3f Y%.3f', [M.X, M.Y], InvariantFS);

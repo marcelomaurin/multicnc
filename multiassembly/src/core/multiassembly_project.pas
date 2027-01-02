@@ -35,6 +35,7 @@ type
     procedure RemoveWire(Index: Integer);
 
     procedure Relate(const R: TMechanicalRelation);
+    procedure UpdateRelation(Index: Integer; const R: TMechanicalRelation);
     procedure RemoveRelation(Index: Integer);
 
     procedure AddStep(const S: TManualStep);
@@ -249,6 +250,14 @@ begin
   N := Length(FRelations);
   SetLength(FRelations, N + 1);
   FRelations[N] := R;
+  FModified := True;
+end;
+
+{ troca no lugar: remover e acrescentar mudava a ordem durante o laco }
+procedure TAssemblyProject.UpdateRelation(Index: Integer; const R: TMechanicalRelation);
+begin
+  if (Index < 0) or (Index > High(FRelations)) then Exit;
+  FRelations[Index] := R;
   FModified := True;
 end;
 

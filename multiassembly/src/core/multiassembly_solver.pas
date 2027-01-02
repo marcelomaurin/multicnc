@@ -591,7 +591,7 @@ begin
     if (R.MinLimit <= 0) and (R.MaxLimit >= 0) then
       R.CurrentValue := 0;
     // grava de volta a relacao atualizada
-    FProject.Relate(R); // Atualiza
+    FProject.UpdateRelation(I, R);
   end;
   FSimTime := 0;
   Solve;
@@ -618,8 +618,7 @@ begin
       TargetVal := Mid + Wave * (RangeSpan * 0.45);
       R.CurrentValue := TargetVal;
       // Atualiza relacao
-      FProject.RemoveRelation(I);
-      FProject.Relate(R);
+      FProject.UpdateRelation(I, R);
     end;
   end;
 
@@ -714,8 +713,7 @@ begin
         NewVal := EnsureRange(NewVal, Min(R.MinLimit, R.MaxLimit), Max(R.MinLimit, R.MaxLimit));
 
       R.CurrentValue := NewVal;
-      FProject.RemoveRelation(I);
-      FProject.Relate(R);
+      FProject.UpdateRelation(I, R);
       FoundJoint := True;
       Break;
     end;
@@ -745,8 +743,7 @@ begin
   else
     R.CurrentValue := Value;
 
-  FProject.RemoveRelation(RelationIndex);
-  FProject.Relate(R);
+  FProject.UpdateRelation(RelationIndex, R);
   Solve;
   CheckCollisions;
 end;

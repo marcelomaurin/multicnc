@@ -34,8 +34,33 @@ type
 implementation
 
 class procedure TCamGCode.ExportJob(J:TCamJob;const FN:string);
-var S:TStringList;I:Integer;M:TPathMove;
-begin S:=TStringList.Create;try S.Add('; MultiCAM -> MultiCNC');S.Add('G21');S.Add('G90');S.Add('M5');if(J.Tool.SpindleRPM>0)then S.Add(Format('M3 S%d',[J.Tool.SpindleRPM]));for I:=0 to J.Count-1 do begin M:=J.Move(I);if M.Rapid then S.Add(Format('G0 X%.3f Y%.3f Z%.3f',[M.P.X,M.P.Y,M.P.Z],InvariantFS)) else if I>0 then begin if M.P.Z<J.Move(I-1).P.Z then S.Add(Format('G1 X%.3f Y%.3f Z%.3f F%.0f',[M.P.X,M.P.Y,M.P.Z,J.Tool.Plunge],InvariantFS))else S.Add(Format('G1 X%.3f Y%.3f Z%.3f F%.0f',[M.P.X,M.P.Y,M.P.Z,J.Tool.Feed],InvariantFS));end;end;S.Add('M5');S.Add(Format('G0 Z%.3f',[J.Settings.SafeZ],InvariantFS));S.SaveToFile(FN);finally S.Free;end;end;
+var S:TStringList;I:Integer;M:TPathMove;CurZ,F:Double;
+begin
+  S:=TStringList.Create;
+  try
+    S.Add('; MultiCAM -> MultiCNC');S.Add('G21');S.Add('G90');S.Add('M5');
+    CurZ:=J.Settings.SafeZ;
+    S.Add(Format('G0 Z%.3f',[CurZ],InvariantFS));
+    if J.Tool.SpindleRPM>0 then S.Add(Format('M3 S%d',[J.Tool.SpindleRPM]));
+    for I:=0 to J.Count-1 do begin
+      M:=J.Move(I);
+      if M.Rapid then begin
+        { nunca atravessa na diagonal: sobe antes de andar, desce depois }
+        if M.P.Z>CurZ then S.Add(Format('G0 Z%.3f',[M.P.Z],InvariantFS));
+        S.Add(Format('G0 X%.3f Y%.3f',[M.P.X,M.P.Y],InvariantFS));
+        if M.P.Z<CurZ then S.Add(Format('G0 Z%.3f',[M.P.Z],InvariantFS));
+      end else begin
+        if M.P.Z<CurZ then F:=J.Tool.Plunge else F:=J.Tool.Feed;
+        S.Add(Format('G1 X%.3f Y%.3f Z%.3f F%.0f',[M.P.X,M.P.Y,M.P.Z,F],InvariantFS));
+      end;
+      CurZ:=M.P.Z;
+    end;
+    { sai do material girando; so entao desliga }
+    S.Add(Format('G0 Z%.3f',[J.Settings.SafeZ],InvariantFS));
+    S.Add('M5');
+    S.SaveToFile(FN);
+  finally S.Free;end;
+end;
 
 class function TCamGCode.DefaultPostOptions:TCamPostOptions;
 begin
@@ -81,6 +106,18 @@ end;
 procedure TModalWriter.Move(G:Integer;NX,NY,NZ,NF:Double);
 var L:string;
 begin
+  { rapido em XY e Z juntos cruzaria a peca na diagonal: sobe antes, desce depois }
+  if(G=0)and((not Known)or((N(NZ)<>N(Z))and((N(NX)<>N(X))or(N(NY)<>N(Y)))))then begin
+    if Known and(NZ>Z)then Move(0,X,Y,NZ,0)
+    else if Known then Move(0,NX,NY,Z,0)
+    else begin
+      { o programa ja subiu para o Z seguro antes do primeiro movimento }
+      Out.Add('G0 X'+N(NX)+' Y'+N(NY));LastG:=0;
+      Out.Add('Z'+N(NZ));
+      X:=NX;Y:=NY;Z:=NZ;Known:=True;
+      Exit;
+    end;
+  end;
   L:='';
   if(not Known)or(N(NX)<>N(X))then L:=L+' X'+N(NX);
   if(not Known)or(N(NY)<>N(Y))then L:=L+' Y'+N(NY);

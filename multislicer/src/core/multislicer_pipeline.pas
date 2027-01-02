@@ -736,8 +736,9 @@ begin
   for I := 0 to NR - 1 do
   begin
     case I of
-      0: Raft[I].Height := BASE_H;
-      1: Raft[I].Height := MID_H;
+      { bico fino nao empilha 0,3 mm: no maximo 75% do bico }
+      0: Raft[I].Height := Min(BASE_H, 0.75 * FSettings.Printer.Nozzle);
+      1: Raft[I].Height := Min(MID_H, 0.75 * FSettings.Printer.Nozzle);
     else
       Raft[I].Height := TopH;
     end;
@@ -975,12 +976,17 @@ begin
 end;
 
 procedure AppendGCodeLines(Dest: TStrings; const AText: string);
-var Sub: TStringList;
+var Sub: TStringList; I: Integer;
 begin
   if Trim(AText) = '' then Exit;
   Sub := TStringList.Create;
   try
     Sub.Text := AText;
+    { '; ---' e a marca que liga e desliga a conferencia do template: um
+      comentario do usuario nao pode imita-la }
+    for I := 0 to Sub.Count - 1 do
+      if Pos('; ---', Trim(Sub[I])) = 1 then
+        Sub[I] := '; ' + Trim(Copy(Trim(Sub[I]), 6, MaxInt));
     Dest.AddStrings(Sub);
   finally
     Sub.Free;

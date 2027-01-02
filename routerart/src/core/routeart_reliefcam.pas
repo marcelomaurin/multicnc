@@ -418,6 +418,7 @@ var
   NLines, NSamples, LI, SI, LevelI, NLevels: Integer;
   Fwd, Cutting: Boolean;
   LinePts, SimpPts: TMRMoves;
+  Drop, Dist: Double;
   TipGrid: array of Double;
   I, RunCount: Integer;
   MaxBytes: Int64;
@@ -603,6 +604,18 @@ begin
       AddMove(MList, MList.Items[MList.Count - 1].X, MList.Items[MList.Count - 1].Y,
         TravelZ, True, 0);
   end;
+
+  { parede ingreme: a fresa desce de ponta. A parte vertical da descida nunca
+    passa do avanco de mergulho; em rampa suave o avanco de corte fica inteiro }
+  if Tool.Plunge > 0 then
+    for I := 1 to MList.Count - 1 do
+      if not MList.Items[I].Rapid and (MList.Items[I].Z < MList.Items[I - 1].Z - 1e-6) then
+      begin
+        Drop := MList.Items[I - 1].Z - MList.Items[I].Z;
+        Dist := Sqrt(Sqr(MList.Items[I].X - MList.Items[I - 1].X) +
+          Sqr(MList.Items[I].Y - MList.Items[I - 1].Y) + Sqr(Drop));
+        MList.Items[I].F := Min(MList.Items[I].F, Tool.Plunge * Dist / Drop);
+      end;
 
   { estimativa real a partir dos movimentos gerados, com o mergulho no avanco dele }
   SetLength(MList.Items, MList.Count);

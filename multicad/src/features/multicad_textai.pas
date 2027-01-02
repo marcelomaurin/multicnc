@@ -372,7 +372,7 @@ begin
     Result := Result + Route;
 end;
 
-function BuildRequestURL(Provider: TCadTextAIProvider; const Endpoint, Model, Key: string): string;
+function BuildRequestURL(Provider: TCadTextAIProvider; const Endpoint, Model: string): string;
 var
   Base: string;
 begin
@@ -388,13 +388,7 @@ begin
         Base := Base + '/v1beta/models';
       Base := Base + '/' + Model + ':generateContent';
     end;
-    if (Trim(Key) <> '') and (Pos('key=', LowerCase(Base)) = 0) then
-    begin
-      if Pos('?', Base) > 0 then
-        Base := Base + '&key=' + Key
-      else
-        Base := Base + '?key=' + Key;
-    end;
+    { a chave vai no cabecalho x-goog-api-key: no endereco ela para em registros }
     Exit(Base);
   end;
   if Provider = ctapClaude then
@@ -580,6 +574,16 @@ begin
   {$ENDIF}
 end;
 
+{ acrescenta exatamente N bytes: a resposta pode ter #0 e o bloco nao termina em #0 }
+procedure AppendBytes(var S: string; const Buf: array of Byte; N: Integer);
+var Old: Integer;
+begin
+  if N <= 0 then Exit;
+  Old := Length(S);
+  SetLength(S, Old + N);
+  Move(Buf[0], S[Old + 1], N);
+end;
+
 function SendAntigravity(const Model, Endpoint, SystemPrompt, UserPrompt: string;
   out Answer, ErrorMsg: string; TimeoutMs: Integer): Boolean;
 var
@@ -629,14 +633,12 @@ begin
       while Proc.Output.NumBytesAvailable > 0 do
       begin
         ReadBytes := Proc.Output.Read(Buf, SizeOf(Buf));
-        if ReadBytes > 0 then
-          OutStr := OutStr + Copy(PChar(@Buf[0]), 1, ReadBytes);
+        AppendBytes(OutStr, Buf, ReadBytes);
       end;
       while Proc.Stderr.NumBytesAvailable > 0 do
       begin
         ReadBytes := Proc.Stderr.Read(Buf, SizeOf(Buf));
-        if ReadBytes > 0 then
-          ErrStr := ErrStr + Copy(PChar(@Buf[0]), 1, ReadBytes);
+        AppendBytes(ErrStr, Buf, ReadBytes);
       end;
       Sleep(20);
     end;
@@ -649,18 +651,19 @@ begin
     while Proc.Output.NumBytesAvailable > 0 do
     begin
       ReadBytes := Proc.Output.Read(Buf, SizeOf(Buf));
-      if ReadBytes > 0 then OutStr := OutStr + Copy(PChar(@Buf[0]), 1, ReadBytes);
+      AppendBytes(OutStr, Buf, ReadBytes);
     end;
     while Proc.Stderr.NumBytesAvailable > 0 do
     begin
       ReadBytes := Proc.Stderr.Read(Buf, SizeOf(Buf));
-      if ReadBytes > 0 then ErrStr := ErrStr + Copy(PChar(@Buf[0]), 1, ReadBytes);
+      AppendBytes(ErrStr, Buf, ReadBytes);
     end;
   finally
     Proc.Free;
   end;
 
   Data := nil;
+  try
   try
     Data := GetJSON(Trim(OutStr));
     if (Data <> nil) and (Data.JSONType = jtObject) then
@@ -675,7 +678,7 @@ begin
   except
     on E: Exception do ErrorMsg := E.Message;
   end;
-  Data.Free;
+  finally Data.Free; end;
   if ErrorMsg = '' then ErrorMsg := Trim(ErrStr);
   if ErrorMsg = '' then ErrorMsg := 'Resposta inválida do Antigravity.';
 end;
@@ -683,6 +686,8 @@ end;
 {$IFDEF WINDOWS}
 function CadWinHttpTimeouts(Session: HINTERNET; Resolve, Connect, Send,
   Receive: LongInt): BOOL; stdcall; external 'winhttp.dll' name 'WinHttpSetTimeouts';
+function CadWinHttpSetOption(H: HINTERNET; Option: DWORD; Buffer: Pointer;
+  Size: DWORD): BOOL; stdcall; external 'winhttp.dll' name 'WinHttpSetOption';
 
 function SendHTTPWindows(Provider: TCadTextAIProvider;
   const URL, Key: string; const Payload: RawByteString;
@@ -693,7 +698,7 @@ var
   Flags: DWORD;
   Session, Connection, RequestHandle: HINTERNET;
   Path, Header: UnicodeString;
-  HeaderSize, BytesRead: DWORD;
+  HeaderSize, BytesRead, NoRedirect: DWORD;
   Chunk: array[0..32767] of Byte;
   Total: Integer;
 begin
@@ -724,7 +729,11 @@ begin
     Header := Header + 'x-api-key: ' + UTF8Decode(Key) + #13#10 +
               'anthropic-version: 2023-06-01' + #13#10;
   end
-  else if (Provider <> ctapGemini) and (Trim(Key) <> '') then
+  else if Provider = ctapGemini then
+  begin
+    if Trim(Key) <> '' then Header := Header + 'x-goog-api-key: ' + UTF8Decode(Key) + #13#10;
+  end
+  else if Trim(Key) <> '' then
     Header := Header + 'Authorization: Bearer ' + UTF8Decode(Key) + #13#10;
 
   if TimeoutMs <= 0 then TimeoutMs := 120000;
@@ -739,6 +748,10 @@ begin
         nil, nil, nil, Flags);
       if RequestHandle = nil then RaiseLastOSError;
       try
+        { sem redirecionar: o outro endereco receberia a chave }
+        NoRedirect := 2;   { WINHTTP_DISABLE_REDIRECTS }
+        if not CadWinHttpSetOption(RequestHandle, 63 { WINHTTP_OPTION_DISABLE_FEATURE }, @NoRedirect, SizeOf(NoRedirect)) then
+          RaiseLastOSError;
         if not WinHttpSendRequest(RequestHandle, PWideChar(Header), Length(Header),
              Pointer(Payload), Length(Payload), Length(Payload), 0) or
            not WinHttpReceiveResponse(RequestHandle, nil) then
@@ -785,7 +798,8 @@ begin
     C.AddHeader('Content-Type', 'application/json'); C.AddHeader('Accept', 'application/json');
     if Provider = ctapClaude then
     begin C.AddHeader('x-api-key', Key); C.AddHeader('anthropic-version', '2023-06-01'); end
-    else if (Provider <> ctapGemini) and (Trim(Key) <> '') then C.AddHeader('Authorization', 'Bearer ' + Key);
+    else if Provider = ctapGemini then begin if Trim(Key) <> '' then C.AddHeader('x-goog-api-key', Key); end
+    else if Trim(Key) <> '' then C.AddHeader('Authorization', 'Bearer ' + Key);
     C.RequestBody := Body;
     C.HTTPMethod('POST', URL, Reply, []);
     if Reply.Size > JSONResponseLimit then raise Exception.Create('A resposta excede o tamanho suportado.');
@@ -810,7 +824,13 @@ begin
   if Provider = ctapAntigravity then
     Exit(SendAntigravity(NormModel, Endpoint, SystemPrompt, UserPrompt, Answer, ErrorMsg, TimeoutMs));
 
-  URL := BuildRequestURL(Provider, Endpoint, NormModel, Key);
+  { quebra de linha na chave viraria outro cabecalho }
+  if (Pos(#13, Trim(Key)) > 0) or (Pos(#10, Trim(Key)) > 0) then
+  begin
+    ErrorMsg := 'A chave API tem quebra de linha: copie de novo.';
+    Exit;
+  end;
+  URL := BuildRequestURL(Provider, Endpoint, NormModel);
   if (Pos('WORKSPACE_ID', UpperCase(URL)) > 0) or (Pos('ENDPOINT_ID', UpperCase(URL)) > 0) then
   begin
     ErrorMsg := 'Configure o Endpoint com o identificador real do workspace/endpoint de ' +
@@ -825,7 +845,7 @@ begin
 
   Payload := BuildPayload(Provider, NormModel, SystemPrompt, UserPrompt, MaxTokens);
   try
-    if not {$IFDEF WINDOWS}SendHTTPWindows{$ELSE}SendHTTP{$ENDIF}(Provider, URL, Key, Payload, RawResp, StatusCode, TimeoutMs) then
+    if not {$IFDEF WINDOWS}SendHTTPWindows{$ELSE}SendHTTP{$ENDIF}(Provider, URL, Trim(Key), Payload, RawResp, StatusCode, TimeoutMs) then
     begin
       ErrorMsg := 'Falha na comunicação com ' + CadTextAIProviderNames[Provider] + '.';
       Exit;

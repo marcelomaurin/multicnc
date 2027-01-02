@@ -17,6 +17,16 @@ type
 
 implementation
 
+{ texto do projeto dentro do HTML: um nome com < ou " nao pode virar codigo }
+function Esc(const S: string): string;
+begin
+  Result := StringReplace(S, '&', '&amp;', [rfReplaceAll]);
+  Result := StringReplace(Result, '<', '&lt;', [rfReplaceAll]);
+  Result := StringReplace(Result, '>', '&gt;', [rfReplaceAll]);
+  Result := StringReplace(Result, '"', '&quot;', [rfReplaceAll]);
+  Result := StringReplace(Result, #10, '<br>'#10, [rfReplaceAll]);
+end;
+
 class function TAssemblyManualGenerator.ToHTML(P: TAssemblyProject): string;
 var
   SL: TStringList;
@@ -31,7 +41,7 @@ begin
     SL.Add('<html lang="pt-BR">');
     SL.Add('<head>');
     SL.Add('  <meta charset="UTF-8">');
-    SL.Add('  <title>Manual de Montagem - ' + P.Name + '</title>');
+    SL.Add('  <title>Manual de Montagem - ' + Esc(P.Name) + '</title>');
     SL.Add('  <style>');
     SL.Add('    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; line-height: 1.6; }');
     SL.Add('    .container { max-width: 960px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 32px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid #334155; }');
@@ -56,10 +66,10 @@ begin
     SL.Add('  <div class="container">');
     SL.Add('    <h1>Manual de Montagem Eletromecânica</h1>');
     SL.Add('    <div class="meta">');
-    SL.Add('      <div class="meta-item"><strong>Projeto</strong>' + P.Name + '</div>');
-    SL.Add('      <div class="meta-item"><strong>Versão</strong>' + P.Version + '</div>');
-    SL.Add('      <div class="meta-item"><strong>Autor</strong>' + P.Author + '</div>');
-    SL.Add('      <div class="meta-item"><strong>Unidades</strong>' + P.Units + '</div>');
+    SL.Add('      <div class="meta-item"><strong>Projeto</strong>' + Esc(P.Name) + '</div>');
+    SL.Add('      <div class="meta-item"><strong>Versão</strong>' + Esc(P.Version) + '</div>');
+    SL.Add('      <div class="meta-item"><strong>Autor</strong>' + Esc(P.Author) + '</div>');
+    SL.Add('      <div class="meta-item"><strong>Unidades</strong>' + Esc(P.Units) + '</div>');
     SL.Add('      <div class="meta-item"><strong>Data</strong>' + FormatDateTime('dd/mm/yyyy hh:nn', Now) + '</div>');
     SL.Add('    </div>');
 
@@ -73,11 +83,11 @@ begin
     begin
       SL.Add('        <tr>');
       SL.Add('          <td>' + IntToStr(I + 1) + '</td>');
-      SL.Add('          <td><strong>' + BOM[I].Description + '</strong></td>');
-      SL.Add('          <td>' + ComponentKindName(BOM[I].Kind) + '</td>');
-      SL.Add('          <td>' + BOM[I].Model + '</td>');
+      SL.Add('          <td><strong>' + Esc(BOM[I].Description) + '</strong></td>');
+      SL.Add('          <td>' + Esc(ComponentKindName(BOM[I].Kind)) + '</td>');
+      SL.Add('          <td>' + Esc(BOM[I].Model) + '</td>');
       SL.Add('          <td><span class="tag">' + IntToStr(BOM[I].Quantity) + '</span></td>');
-      SL.Add('          <td>' + BOM[I].IDs + '</td>');
+      SL.Add('          <td>' + Esc(BOM[I].IDs) + '</td>');
       SL.Add('        </tr>');
     end;
     SL.Add('      </tbody>');
@@ -95,25 +105,25 @@ begin
         SL.Add('    <div class="step-card">');
         SL.Add('      <div class="step-header">');
         SL.Add('        <span class="step-badge">Etapa ' + IntToStr(S.Order) + '</span>');
-        SL.Add('        <span class="step-title">' + S.Title + '</span>');
+        SL.Add('        <span class="step-title">' + Esc(S.Title) + '</span>');
         SL.Add('      </div>');
 
         if Length(S.ComponentIDs) > 0 then
         begin
           SL.Add('      <p><strong>Componentes instalados:</strong>');
           for J := 0 to High(S.ComponentIDs) do
-            SL.Add('        <span class="tag">' + S.ComponentIDs[J] + '</span>');
+            SL.Add('        <span class="tag">' + Esc(S.ComponentIDs[J]) + '</span>');
           SL.Add('      </p>');
         end;
 
         if Trim(S.Tools) <> '' then
-          SL.Add('      <div class="step-box"><strong>Ferramentas recomendadas:</strong> ' + S.Tools + '</div>');
+          SL.Add('      <div class="step-box"><strong>Ferramentas recomendadas:</strong> ' + Esc(S.Tools) + '</div>');
 
         if Trim(S.Instructions) <> '' then
-          SL.Add('      <div class="step-box"><strong>Instruções de execução:</strong><br>' + S.Instructions + '</div>');
+          SL.Add('      <div class="step-box"><strong>Instruções de execução:</strong><br>' + Esc(S.Instructions) + '</div>');
 
         if Trim(S.Checks) <> '' then
-          SL.Add('      <div class="step-box" style="border-left-color: #22c55e;"><strong>Verificação de qualidade e segurança:</strong><br>' + S.Checks + '</div>');
+          SL.Add('      <div class="step-box" style="border-left-color: #22c55e;"><strong>Verificação de qualidade e segurança:</strong><br>' + Esc(S.Checks) + '</div>');
 
         SL.Add('    </div>');
       end;
@@ -132,11 +142,11 @@ begin
       begin
         W := P.Wire(I);
         SL.Add('        <tr>');
-        SL.Add('          <td>' + W.FromComponent + '</td>');
-        SL.Add('          <td><code>' + W.FromPort + '</code></td>');
-        SL.Add('          <td>' + W.ToComponent + '</td>');
-        SL.Add('          <td><code>' + W.ToPort + '</code></td>');
-        SL.Add('          <td>' + W.Caption + '</td>');
+        SL.Add('          <td>' + Esc(W.FromComponent) + '</td>');
+        SL.Add('          <td><code>' + Esc(W.FromPort) + '</code></td>');
+        SL.Add('          <td>' + Esc(W.ToComponent) + '</td>');
+        SL.Add('          <td><code>' + Esc(W.ToPort) + '</code></td>');
+        SL.Add('          <td>' + Esc(W.Caption) + '</td>');
         SL.Add('        </tr>');
       end;
       SL.Add('      </tbody>');

@@ -44,7 +44,7 @@ var
 function FindDataFile: string;
 var
   Base: string;
-  Cands: array[0..4] of string;
+  Cands: array[0..6] of string;
   I: Integer;
 begin
   Base := ExtractFilePath(ParamStr(0));
@@ -53,6 +53,9 @@ begin
   Cands[2] := Base + '../../data/iso286.json';
   Cands[3] := 'multicad/data/iso286.json';
   Cands[4] := 'data/iso286.json';
+  { programa aberto pela bin da copia de trabalho }
+  Cands[5] := Base + '../multicad/data/iso286.json';
+  Cands[6] := Base + '../../multicad/data/iso286.json';
   for I := 0 to High(Cands) do
     if FileExists(Cands[I]) then Exit(ExpandFileName(Cands[I]));
   Result := '';

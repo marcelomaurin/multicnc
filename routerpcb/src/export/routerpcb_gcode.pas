@@ -62,7 +62,7 @@ type
   private
     FL: TStrings;
     FX, FY, FZ, FFeed: Double;
-    FKnown: Boolean;
+    FKnown, FKnownXY: Boolean;   { Z e X/Y conhecidos em separado }
     FMachine: TRPMachineOptions;
     procedure Emit(const S: string);
   public
@@ -175,7 +175,7 @@ begin
   inherited Create;
   FL := ALines;
   FMachine := M;
-  FKnown := False;
+  FKnown := False; FKnownXY := False;
   FFeed := -1;
 end;
 
@@ -217,9 +217,10 @@ end;
 
 procedure TRPWriter.Rapid(X, Y: Double);
 begin
-  if FKnown and (Abs(X - FX) < 1e-4) and (Abs(Y - FY) < 1e-4) then Exit;
+  if FKnownXY and (Abs(X - FX) < 1e-4) and (Abs(Y - FY) < 1e-4) then Exit;
   Emit('G0 X' + RPFormat(X) + ' Y' + RPFormat(Y));
   FX := X; FY := Y;
+  FKnownXY := True;
 end;
 
 procedure TRPWriter.RapidZ(Z: Double);
@@ -267,7 +268,7 @@ begin
   begin
     if Length(P[K]) = 0 then Continue;
     A := P[K][0];
-    if not (FKnown and (Abs(A.X - FX) < 1e-4) and (Abs(A.Y - FY) < 1e-4) and (FZ < 0)) then
+    if not (FKnown and FKnownXY and (Abs(A.X - FX) < 1e-4) and (Abs(A.Y - FY) < 1e-4) and (FZ < 0)) then
     begin
       RapidZ(FMachine.TravelZ);
       Rapid(A.X, A.Y);

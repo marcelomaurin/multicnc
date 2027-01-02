@@ -245,6 +245,8 @@ begin
       else Wr.Feed(M.P.X, M.P.Y, M.P.Z, J.Tool.Feed);
       CurZ := M.P.Z;
     end;
+    { sai do material girando; so entao desliga }
+    if CurZ < J.Settings.SafeZ then Wr.RapidZ(J.Settings.SafeZ);
     Wr.SpindleOff;
     Hd := SuiteEmptyHeader;
     Hd.Origin := 'MultiCAM'; Hd.Machine := 'router';
