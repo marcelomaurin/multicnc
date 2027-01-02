@@ -236,6 +236,7 @@ type
     FSensor: PNuiSensor;
     FSDKOpened: Boolean;
     FSDKIndex: Integer;
+    FGotColor, FGotDepth: Boolean;
     FColorStream, FDepthStream: THandle;
     FColorCoords: array of LongInt;
     FNuiCreateSensorByIndex: TNuiCreateSensorByIndex;
@@ -250,6 +251,8 @@ type
     FK2ColorSpace: array of TColorSpacePoint2;
     function TryEnsureSDK10(Index: Integer): Boolean;
     function CaptureSDK10: TScanFrame;
+    procedure OpenSDK10(Index: Integer);
+    function NextFrameSDK10(Stream: THandle; var Got: Boolean; out Frame: TNuiImageFrame): HRESULT;
     function TryEnsureKinectOne: Boolean;
     function CaptureKinectOne: TScanFrame;
     {$endif}
@@ -273,6 +276,10 @@ type
     procedure Close;
   end;
 
+{ ultima chamada de um processo de captura. Se o SDK nao devolveu o sensor, so o
+  fim do processo o solta: nesse caso termina aqui mesmo, sem esperar a DLL }
+procedure EndCaptureProcess(ExitCode:Integer);
+
 implementation
 
 {$ifdef windows}
@@ -283,11 +290,23 @@ const
   NUI_INITIALIZE_FLAG_USES_COLOR  = $00000002;
   NUI_INITIALIZE_FLAG_USES_DEPTH  = $00000020;
   NUI_IMAGE_STREAM_FLAG_ENABLE_NEAR_MODE = $00020000;
+  E_NUI_DEVICE_IN_USE             = $83010009;
+  E_NUI_NOTPOWERED                = $8301027F;
+  { medidos num Kinect 360 com a Kinect10.dll 1.7: a profundidade chega ate 1,5 s
+    depois da cor, e NuiShutdown pode nao voltar mais depois de uns 15 s de uso }
+  FIRST_FRAME_MS = 8000;
+  NEXT_FRAME_MS  = 1000;
+  IN_USE_MS      = 20000;  { outra captura ainda esta fechando }
+  INIT_RETRY_MS  = 4000;
+  SHUTDOWN_MS    = 3000;
   K2_DEPTH_W = 512;
   K2_DEPTH_H = 424;
   K2_COLOR_W = 1920;
   K2_COLOR_H = 1080;
   K2_COLOR_FORMAT_BGRA = 3;
+
+var
+  GShutdownPending: Boolean = False; { ha um NuiShutdown que nao voltou neste processo }
 
 function LoadSystemDll(const DllName: string): TLibHandle;
 var
@@ -421,16 +440,13 @@ begin
     SDKLib := LoadSystemDll('Kinect10.dll');
     if SDKLib <> NilHandle then
     begin
-      try
-        Pointer(GetCount) := GetProcedureAddress(SDKLib, 'NuiGetSensorCount');
-        if Assigned(GetCount) then
-        begin
-          SDKCount := 0;
-          if GetCount(SDKCount) = 0 then
-            Exit(SDKCount);
-        end;
-      finally
-        UnloadLibrary(SDKLib);
+      { a Kinect10.dll fica carregada: descarregar com threads dela vivas fecha o programa }
+      Pointer(GetCount) := GetProcedureAddress(SDKLib, 'NuiGetSensorCount');
+      if Assigned(GetCount) then
+      begin
+        SDKCount := 0;
+        if GetCount(SDKCount) = 0 then
+          Exit(SDKCount);
       end;
     end;
   end;
@@ -648,6 +664,54 @@ begin
   end;
 end;
 
+{ cria e inicializa o sensor. Logo depois de outra captura ele ainda pode estar
+  ocupado, entao tenta de novo por um tempo }
+procedure TAIKinect360.OpenSDK10(Index: Integer);
+var
+  HR: HRESULT;
+  T0, Limit: QWord;
+begin
+  T0 := GetTickCount64;
+  repeat
+    FSensor := nil;
+    HR := FNuiCreateSensorByIndex(Index, FSensor);
+    if (HR >= 0) and (FSensor <> nil) then
+    begin
+      HR := FSensor^.lpVtbl^.NuiInitialize(FSensor, NUI_INITIALIZE_FLAG_USES_DEPTH or NUI_INITIALIZE_FLAG_USES_COLOR);
+      if HR >= 0 then Exit;
+      FSensor^.lpVtbl^.Release(FSensor);
+      FSensor := nil;
+    end
+    else if HR >= 0 then HR := HRESULT($80004005);
+    if DWord(HR) = E_NUI_NOTPOWERED then
+      raise Exception.Create(Format('Kinect #%d sem alimentacao eletrica (E_NUI_NOTPOWERED). Conecte a fonte de energia do sensor.', [Index]));
+    if DWord(HR) = E_NUI_DEVICE_IN_USE then Limit := IN_USE_MS else Limit := INIT_RETRY_MS;
+    if GetTickCount64 - T0 >= Limit then Break;
+    PumpMessages;
+    Sleep(400);
+  until False;
+  if DWord(HR) = E_NUI_DEVICE_IN_USE then
+    raise Exception.Create(Format('O Kinect #%d está em uso por outro programa. Feche o outro programa e tente de novo.', [Index]));
+  raise Exception.Create(Format('Falha ao inicializar Kinect #%d (NuiInitialize=0x%.8x). Verifique energia/USB e se o sensor está livre.', [Index, DWord(HR)]));
+end;
+
+{ o primeiro quadro de cada canal demora: o projetor infravermelho ainda esta ligando }
+function TAIKinect360.NextFrameSDK10(Stream: THandle; var Got: Boolean; out Frame: TNuiImageFrame): HRESULT;
+var
+  T0, Limit: QWord;
+begin
+  T0 := GetTickCount64;
+  if Got then Limit := NEXT_FRAME_MS else Limit := FIRST_FRAME_MS;
+  repeat
+    PumpMessages;
+    FillChar(Frame, SizeOf(Frame), 0);
+    Result := FSensor^.lpVtbl^.NuiImageStreamGetNextFrame(FSensor, Stream, 100, @Frame);
+    if Result >= 0 then begin Got := True; Exit; end;
+    { erro que volta na hora, sem esperar os 100 ms }
+    Sleep(5);
+  until GetTickCount64 - T0 >= Limit;
+end;
+
 function TAIKinect360.TryEnsureSDK10(Index: Integer): Boolean;
 var
   HR: HRESULT;
@@ -658,6 +722,9 @@ begin
 
   if GetEnvironmentVariable('MULTISCAN3D_FREENECT_LIB') <> '' then Exit(False);
   if GetEnvironmentVariable('MULTISCAN3D_FREENECT_SYNC_LIB') <> '' then Exit(False);
+
+  if GShutdownPending then
+    raise Exception.Create('O Kinect não foi liberado pela captura anterior deste processo.');
 
   SavedMask := GetExceptionMask;
   SetExceptionMask(SavedMask + [exZeroDivide, exInvalidOp, exOverflow, exUnderflow]);
@@ -674,22 +741,9 @@ begin
       Exit(False);
     end;
 
-    FSensor := nil;
-    HR := FNuiCreateSensorByIndex(Index, FSensor);
-    if (HR < 0) or (FSensor = nil) then
-      raise Exception.Create(Format('Falha ao abrir Kinect #%d (NuiCreateSensorByIndex=0x%.8x).', [Index, DWord(HR)]));
-
-    HR := FSensor^.lpVtbl^.NuiInitialize(FSensor, NUI_INITIALIZE_FLAG_USES_DEPTH or NUI_INITIALIZE_FLAG_USES_COLOR);
-    if HR < 0 then
-    begin
-      FSensor^.lpVtbl^.Release(FSensor);
-      FSensor := nil;
-      if DWord(HR) = $8301027F then
-        raise Exception.Create(Format('Kinect #%d sem alimentacao eletrica (E_NUI_NOTPOWERED). Conecte a fonte de energia do sensor.', [Index]))
-      else
-        raise Exception.Create(Format('Falha ao inicializar Kinect #%d (NuiInitialize=0x%.8x). Verifique energia/USB e se o sensor está livre.', [Index, DWord(HR)]));
-    end;
-
+    OpenSDK10(Index);
+    FGotColor := False;
+    FGotDepth := False;
     FSDKOpened := True;
     FSDKIndex := Index;
     HR := FSensor^.lpVtbl^.NuiImageStreamOpen(FSensor, NUI_IMAGE_TYPE_COLOR, NUI_IMAGE_RESOLUTION_640x480, 0, 2, 0, FColorStream);
@@ -734,8 +788,7 @@ begin
   try
     try
       { Captura RGB 640x480 (BGRA32 -> RGB24) }
-      FillChar(ColorFrame, SizeOf(ColorFrame), 0);
-      HR := FSensor^.lpVtbl^.NuiImageStreamGetNextFrame(FSensor, FColorStream, 1000, @ColorFrame);
+      HR := NextFrameSDK10(FColorStream, FGotColor, ColorFrame);
       if HR < 0 then
         raise Exception.Create(Format('Falha ao capturar frame RGB do Kinect #%d (HRESULT=0x%.8x).', [FSDKIndex, DWord(HR)]));
       Locked := False;
@@ -747,6 +800,8 @@ begin
         if (HR < 0) or (Rect.pBits = nil) then
           raise Exception.Create(Format('Falha ao travar buffer RGB do Kinect #%d (HRESULT=0x%.8x).', [FSDKIndex, DWord(HR)]));
         Locked := True;
+        if (Rect.Pitch <> 640 * 4) or (Rect.Size < 640 * 480 * 4) then
+          raise Exception.Create(Format('Quadro RGB do Kinect em formato inesperado (%d bytes, linha de %d).', [Rect.Size, Rect.Pitch]));
         SrcBGRA := PByte(Rect.pBits);
         for I := 0 to (640 * 480) - 1 do
         begin
@@ -761,8 +816,7 @@ begin
       end;
 
       { Captura Depth 640x480 e alinha ao RGB em lote }
-      FillChar(DepthFrame, SizeOf(DepthFrame), 0);
-      HR := FSensor^.lpVtbl^.NuiImageStreamGetNextFrame(FSensor, FDepthStream, 1000, @DepthFrame);
+      HR := NextFrameSDK10(FDepthStream, FGotDepth, DepthFrame);
       if HR < 0 then
         raise Exception.Create(Format('Falha ao capturar profundidade do Kinect #%d (HRESULT=0x%.8x).', [FSDKIndex, DWord(HR)]));
       Locked := False;
@@ -774,6 +828,8 @@ begin
         if (HR < 0) or (Rect.pBits = nil) then
           raise Exception.Create(Format('Falha ao travar buffer de profundidade do Kinect #%d (HRESULT=0x%.8x).', [FSDKIndex, DWord(HR)]));
         Locked := True;
+        if (Rect.Pitch <> 640 * 2) or (Rect.Size < 640 * 480 * 2) then
+          raise Exception.Create(Format('Quadro de profundidade do Kinect em formato inesperado (%d bytes, linha de %d).', [Rect.Size, Rect.Pitch]));
         PBuf := PWord(Rect.pBits);
         if (Length(FColorCoords) = 640 * 480 * 2) and
            Assigned(FSensor^.lpVtbl^.NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution) and
@@ -878,9 +934,10 @@ procedure TAIKinect360.FindTicks(Index:Integer);
 var F:TScanFrame; S0:LongWord; T0,T:QWord; I:Integer;
 begin
   F:=CaptureOnce(Index); S0:=F.DepthStamp; F.Free; T0:=GetTickCount64; FTicksPerMS:=1;
+  {$ifdef windows}if FSDKOpened or FK2Opened then Exit;{$endif}
   for I:=1 to 30 do begin
     F:=CaptureOnce(Index); T:=GetTickCount64-T0;
-    try if T>=100 then begin if (F.DepthStamp-S0)/T>1000 then FTicksPerMS:=60000; Break; end; finally F.Free; end;
+    try if T>=100 then begin if LongWord((Int64(F.DepthStamp)-S0) and $FFFFFFFF)/T>1000 then FTicksPerMS:=60000; Break; end; finally F.Free; end;
     Sleep(5);
   end;
 end;
@@ -929,7 +986,15 @@ begin
   end;
   if TryEnsureSDK10(Index) then
   begin
-    Result := CaptureSDK10;
+    try
+      Result := CaptureSDK10;
+    except
+      { aberto, mas um dos canais nunca deu imagem: abre de novo, uma vez }
+      if FGotColor and FGotDepth then raise;
+      Close;
+      if GShutdownPending or not TryEnsureSDK10(Index) then raise;
+      Result := CaptureSDK10;
+    end;
     Exit;
   end;
   {$endif}
@@ -988,6 +1053,7 @@ procedure TAIKinect360.Close;
 var
   ShutThread: TSDKShutdownThread;
   SavedMask: TFPUExceptionMask;
+  T0: QWord;
 {$endif}
 begin
   {$ifdef windows}
@@ -1024,28 +1090,36 @@ begin
   begin
     ShutThread := TSDKShutdownThread.Create(FSensor, FSDKOpened);
     FSensor := nil;
-    { O processo pai tem prazo de encerramento; nao abandone a thread
-      enquanto o SDK ainda possui o dispositivo ou a DLL. }
-    try
-      repeat
-        PumpMessages;
-      until WaitForSingleObject(ShutThread.Handle, 20) = WAIT_OBJECT_0;
-    finally ShutThread.Free; end;
+    { NuiShutdown pode nao voltar nunca. Passado o prazo, a thread e deixada e o
+      sensor so fica livre quando o processo termina (EndCaptureProcess). }
+    T0 := GetTickCount64;
+    repeat
+      PumpMessages;
+      if WaitForSingleObject(ShutThread.Handle, 20) = WAIT_OBJECT_0 then
+      begin
+        FreeAndNil(ShutThread);
+        Break;
+      end;
+    until GetTickCount64 - T0 >= SHUTDOWN_MS;
+    if ShutThread <> nil then GShutdownPending := True;
   end;
   FSDKOpened := False;
   FSDKIndex := -1;
   FColorStream := 0;
   FDepthStream := 0;
   FColorCoords := nil;
-  if FSDKHandle <> NilHandle then
-  begin
-    UnloadLibrary(FSDKHandle);
-    FSDKHandle := NilHandle;
-  end;
+  FSDKHandle := NilHandle; { a Kinect10.dll fica carregada ate o fim do processo }
   FNuiCreateSensorByIndex := nil;
   {$endif}
   if FOpened and Assigned(FStop) then FStop(); FOpened:=False;
   if FHandle<>0 then UnloadLibrary(FHandle); FHandle:=0; FDepth:=nil; FVideo:=nil; FStop:=nil;
+end;
+
+procedure EndCaptureProcess(ExitCode:Integer);
+begin
+  {$ifdef windows}
+  if GShutdownPending then TerminateProcess(GetCurrentProcess,DWord(ExitCode));
+  {$endif}
 end;
 
 destructor TAIKinect360.Destroy;

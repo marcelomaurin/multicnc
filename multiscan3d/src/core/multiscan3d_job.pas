@@ -464,7 +464,7 @@ begin K:=TAIKinect360.Create(nil); N:=0; S:=nil; B:=nil;
     try K.Free; finally S.Free; B.Free; end;
   end;
 end;
-function RunScanCommand(out ExitCode:Integer):Boolean;
+function DoScanCommand(out ExitCode:Integer):Boolean;
 var Cmd,Folder:string; Settings:TScanSettings;
 begin
   Cmd:=ParamStr(1); Result:=(Cmd='--background') or (Cmd='--scan') or (Cmd='--recalc') or (Cmd='--join') or (Cmd='--probe') or (Cmd='--preview'); ExitCode:=2;
@@ -481,4 +481,6 @@ begin
     ExitCode:=0;
   except on E:Exception do begin if DirectoryExists(Folder) then JobLog(Folder,'ERRO: '+E.Message); ExitCode:=1; end; end;
 end;
+function RunScanCommand(out ExitCode:Integer):Boolean;
+begin Result:=DoScanCommand(ExitCode); if Result then EndCaptureProcess(ExitCode); end;
 end.

@@ -342,7 +342,7 @@ type TCand=record M:TRigid; E:Double; end;
 var VA,VB:TSurfaceVolume; Pts:TVec3Array; M:TScanMesh; CA,CB,Q:TVec3; I,J,K,NP:Integer; Top:array[0..KEEP-1] of TCand; C:TCand; H:Double; Diff:TRigid;
   function Cost(const Q:TRigid; Step:Integer):Double;
   var I,N:Integer; D:Double; G:TVec3;
-  begin Result:=0; N:=0; I:=0; while I<NP do begin Inc(N); if VA.Field(Apply(Q,Pts[I]),True,D,G) then Result:=Result+Min(Abs(D),25) else Result:=Result+25; Inc(I,Step); end; Result:=Result/N; end;
+  begin Result:=0; N:=0; I:=0; while I<NP do begin Inc(N); if VA.Field(Apply(Q,Pts[I]),True,D,G) then Result:=Result+Min(Abs(D),25) else Result:=Result+25; Inc(I,Step); end; if N=0 then Result:=25 else Result:=Result/N; end;
   procedure ICP(var Q:TRigid; Iterations:Integer);
   var It,K,X,Y,N:Integer; D,W:Double; P,G,R:TVec3; HH:TMat6; QQ,S,JJ:TVec6; New:TRigid;
   begin for It:=1 to Iterations do begin FillChar(HH,SizeOf(HH),0); FillChar(QQ,SizeOf(QQ),0); N:=0;
@@ -362,6 +362,7 @@ var VA,VB:TSurfaceVolume; Pts:TVec3Array; M:TScanMesh; CA,CB,Q:TVec3; I,J,K,NP:I
   function Center(V:TSurfaceVolume):TVec3;
   var X,Y,Z,N:Integer; SX,SY,SZ:Double;
   begin N:=0; SX:=0; SY:=0; SZ:=0; for Z:=0 to V.FN[2]-1 do for Y:=0 to V.FN[1]-1 do for X:=0 to V.FN[0]-1 do if V.FF[(Z*V.FN[1]+Y)*V.FN[0]+X]<0 then begin SX:=SX+X; SY:=SY+Y; SZ:=SZ+Z; Inc(N); end;
+    if N=0 then raise Exception.Create('Um dos scans não tem volume para encaixar');
     Result:=V3(V.FLo.X+V.FH*SX/N,V.FLo.Y+V.FH*SY/N,V.FLo.Z+V.FH*SZ/N); end;
 begin
   Result:=False; ErrorMM:=1e9; Ambiguity:=1; VA:=nil; VB:=nil; M:=nil;

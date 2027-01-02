@@ -237,6 +237,7 @@ begin
   N:=0; Lo:=1e10; Hi:=-1e10; Sum:=0;
   for I:=0 to S.FrameCount-1 do begin A:=S.Frame(I); Sum:=Sum+A.DistanceMM;
     for K:=0 to High(A.Mask) do if A.Mask[K]<>0 then begin V:=ProjectPoint(Cal,K mod A.Width,K div A.Width,A.Depth[K]); Lo:=Min(Lo,V.Y); Hi:=Max(Hi,V.Y); end;
+    if N>=10000 then Continue; { ja ha pares de sobra; altura e distancia usam todos os quadros }
     J:=I+1; while (J<S.FrameCount) and ((S.Frame(J).StampMS-A.StampMS)/1000<S.PeriodSeconds/12) do Inc(J);
     if J>=S.FrameCount then Continue; B:=S.Frame(J); Theta:=2*Pi*(B.StampMS-A.StampMS)/1000/S.PeriodSeconds;
     if Theta>Pi/3 then Continue; GetPalette(A,Cal,P); GetPalette(B,Cal,Q);
@@ -248,7 +249,6 @@ begin
         if N>=10000 then Break;
       end;
     end;
-    if N>=10000 then Break;
   end;
   Result:=FitAxis(E,Cal,Direction,ErrorMM); GMethod:='cor';
   if not Result then begin ColorDiag:=GLastDiag; GMethod:='forma'; Result:=FitAxisByShape(S,Cal,Direction,ErrorMM);

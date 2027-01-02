@@ -295,6 +295,7 @@ procedure TAIRGBDScan.DropFrame(Index:Integer);
 var I:Integer;
 begin
   Frame(Index).Free; FFrames.Delete(Index);
+  if Index<Length(FSigs) then begin for I:=Index to High(FSigs)-1 do FSigs[I]:=FSigs[I+1]; SetLength(FSigs,Length(FSigs)-1); end;
   if Index<Length(FAngles) then begin for I:=Index to High(FAngles)-1 do FAngles[I]:=FAngles[I+1]; SetLength(FAngles,Length(FAngles)-1); end;
 end;
 function TAIRGBDScan.FrameCount:Integer; begin Result:=FFrames.Count; end;
@@ -333,13 +334,13 @@ var Lo,Hi,P,Q,A,B,C,D:TVec3; F:TScanFrame; I,J,K,X,Y,Z,NX,NY,NZ,Idx,Step,Views,V
   begin FaceColor(V3((A.X+B.X+C.X+D.X)/4,(A.Y+B.Y+C.Y+D.Y)/4,(A.Z+B.Z+C.Z+D.Z)/4),Color,Known);
     Result.Add(A,B,C,D,Color,Known); end;
 begin
-  if (FPeriod<=0) or (FrameCount<13) then raise Exception.Create('Volta não detectada');
+  if ((FPeriod<=0) and (Length(FAngles)=0)) or (FrameCount<13) then raise Exception.Create('Volta não detectada');
   if IsNan(VoxelMM) or IsInfinite(VoxelMM) or (VoxelMM<2) or (VoxelMM>30) then raise Exception.Create('Voxel deve estar entre 2 e 30 mm');
   Lo:=V3(1e9,1e9,1e9); Hi:=V3(-1e9,-1e9,-1e9); Step:=Max(1,(FrameCount-1) div 48);
   SetLength(Used,0); SetLength(CS,0); SetLength(SS,0);
   I:=0;
   while I<FrameCount-1 do begin F:=Frame(I);
-    Angle:=FDirection*2*Pi*(F.StampMS-Frame(0).StampMS)/1000/FPeriod;
+    Angle:=FrameAngle(I);
     J:=Length(Used); SetLength(Used,J+1); SetLength(CS,J+1); SetLength(SS,J+1);
     Used[J]:=I; CS[J]:=Cos(Angle); SS[J]:=Sin(Angle);
     for Y:=0 to F.Height-1 do for X:=0 to F.Width-1 do

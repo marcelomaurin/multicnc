@@ -61,6 +61,31 @@ type
   end;
 implementation
 uses LCLIntf,Math,fpjson,jsonparser;
+{$ifdef windows}
+{ As capturas entram num grupo que o Windows encerra junto com esta janela, mesmo
+  que ela feche por erro. Uma captura orfa deixaria o Kinect ocupado. }
+type
+  TJobLimits=record
+    PerProcessTime,PerJobTime:Int64; LimitFlags:LongWord; MinSet,MaxSet:PtrUInt; ActiveLimit:LongWord; Affinity:PtrUInt; Priority,Scheduling:LongWord;
+    IoCounters:array[0..5] of QWord; ProcessMemory,JobMemory,PeakProcess,PeakJob:PtrUInt;
+  end;
+function CreateJobObjectW(Security:Pointer; Name:PWideChar):THandle; stdcall; external 'kernel32.dll';
+function SetInformationJobObject(Job:THandle; InfoClass:LongInt; Info:Pointer; Size:LongWord):LongBool; stdcall; external 'kernel32.dll';
+function AssignProcessToJobObject(Job,Process:THandle):LongBool; stdcall; external 'kernel32.dll';
+var GJob:THandle=0;
+procedure BindToWindow(P:TProcess);
+const KILL_ON_CLOSE=$2000; EXTENDED_LIMITS=9;
+var L:TJobLimits;
+begin
+  if GJob=0 then begin
+    GJob:=CreateJobObjectW(nil,nil); if GJob=0 then Exit;
+    L:=Default(TJobLimits); L.LimitFlags:=KILL_ON_CLOSE; SetInformationJobObject(GJob,EXTENDED_LIMITS,@L,SizeOf(L));
+  end;
+  AssignProcessToJobObject(GJob,P.ProcessHandle);
+end;
+{$else}
+procedure BindToWindow(P:TProcess); begin end;
+{$endif}
 function TMultiScanForm.Btn(AParent:TWinControl; const S:string; X,Y,W:Integer; AIcon:TSuiteIconKind; Handler:TNotifyEvent):TSuiteButton;
 begin Result:=TSuiteButton.Create(Self); Result.Parent:=AParent; Result.SetBounds(X,Y,W,36);
   Result.Caption:=SuiteTr(S); Result.SetLook(sbsSoft,clSuitePrimary,AIcon); Result.OnClick:=Handler; end;
@@ -128,7 +153,10 @@ end;
 destructor TMultiScanForm.Destroy;
 begin
   if Poll<>nil then Poll.Enabled:=False;
-  try StopPreview; finally try StopJob; finally inherited Destroy; end; end;
+  { nada pode sair daqui: a janela ja esta sendo destruida, e o grupo de processos encerra o que sobrar }
+  try StopPreview; except end;
+  try StopJob; except end;
+  inherited Destroy;
 end;
 { traduz a parte fixa do erro; o detalhe entre parenteses fica como veio }
 function TranslateError(const S:string):string;
@@ -242,6 +270,8 @@ procedure TMultiScanForm.StopProcess(var P:TProcess; const StopFile:string);
 var F:TFileStream; T:QWord;
 begin
   if P=nil then Exit;
+  Screen.Cursor:=crHourGlass;
+  try
   if P.Running and (StopFile<>'') then begin
     try F:=TFileStream.Create(StopFile,fmCreate); F.Free;
     except on E:Exception do Log.Lines.Add('Kinect: '+E.Message); end;
@@ -256,6 +286,7 @@ begin
   end;
   if P.Running then raise Exception.Create('Processo de captura ainda ativo; reconexão bloqueada.');
   FreeAndNil(P);
+  finally Screen.Cursor:=crDefault; end;
 end;
 procedure TMultiScanForm.StopJob;
 var StopFile:string;
@@ -291,7 +322,7 @@ begin
   LastFrame:=''; Preview.Picture.Clear; PreviewWorker:=TProcess.Create(nil);
   try PreviewWorker.Executable:=ParamStr(0); PreviewWorker.Parameters.Add('--preview');
     PreviewWorker.Parameters.Add(PreviewFolder); PreviewWorker.Parameters.Add(IntToStr(SelectedDeviceIndex)); if CurrentFolder<>'' then PreviewWorker.Parameters.Add(CurrentFolder);
-    PreviewWorker.Execute; Poll.Enabled:=True; Status.Caption:=SuiteTr('Vídeo Kinect ao vivo');
+    PreviewWorker.Execute; BindToWindow(PreviewWorker); Poll.Enabled:=True; Status.Caption:=SuiteTr('Vídeo Kinect ao vivo');
   except on E:Exception do begin StopPreview; Log.Lines.Add(E.Message); end; end;
 end;
 procedure TMultiScanForm.ShowCalibration;
@@ -350,7 +381,7 @@ begin if Worker<>nil then Exit;
        not DeleteFile(IncludeTrailingPathDelimiter(CurrentFolder)+'stop.request') then
       raise Exception.Create('Não foi possível remover a solicitação de parada anterior.');
   Worker:=TProcess.Create(nil); Job:=Command;
-  try Worker.Executable:=ParamStr(0); Worker.Parameters.Add(Command); Worker.Parameters.Add(CurrentFolder); Worker.Execute;
+  try Worker.Executable:=ParamStr(0); Worker.Parameters.Add(Command); Worker.Parameters.Add(CurrentFolder); Worker.Execute; BindToWindow(Worker);
     Started:=GetTickCount64; LastProgress:=Started; LastLogLen:=0; Status.Caption:=SuiteTr('Processando'); Poll.Enabled:=True;
   except on E:Exception do begin FreeAndNil(Worker); ShowMessage(E.Message); end; end;
   UpdateButtons;
@@ -495,9 +526,9 @@ begin
   if not ShowingMesh and (FN<>LastFrame) and FileExists(FN) then try DrawPreview(FN); LastFrame:=FN; except end;
   if Worker<>nil then begin
     if Length(Log.Text)<>LastLogLen then begin LastLogLen:=Length(Log.Text); LastProgress:=GetTickCount64; end;
-    if Worker.Running and (Job='--background') and (GetTickCount64-Started>30000) then
+    if Worker.Running and (Job='--background') and (GetTickCount64-Started>60000) then
     begin
-      try JobLog(CurrentFolder,'ERRO: '+SuiteTr('Tempo limite da câmera (30 s)')); except end;
+      try JobLog(CurrentFolder,'ERRO: '+SuiteTr('Tempo limite da câmera (60 s)')); except end;
       StopJob; Poll.Enabled:=False; Status.Caption:=SuiteTr('Falha ou cancelamento'); ReadLog; UpdateButtons; Exit;
     end
     else if Worker.Running and (Job<>'--background') and ((GetTickCount64-LastProgress>90000) or (GetTickCount64-Started>1200000)) then

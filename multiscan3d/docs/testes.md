@@ -10,6 +10,7 @@ Windows, FPC 3.2.2 Win64, com Kinect **simulado**.
 | `test_multiscan_tape` | PASS 14 | marcadores, ângulo (pior erro 0,44 grau) e PDF |
 | `test_multiscan_surface` | PASS 10 | malha fechada, ajuste das vistas, versão leve e junção |
 | `integration/test_multiscan_scan cinza` / `cor` | PASS 16 / 16 | scan inteiro sem a fita |
+| `integration/test_kinect_reopen <fake_kinect10.dll>` | PASS 17 | capturas seguidas com um Kinect 360 que não fecha direito (só Windows) |
 | `... bloco` | PASS 10 | bloco cinza simétrico com giro irregular, com a fita |
 | `... mao` | PASS 10 | mesa girada à mão, com paradas |
 | `... juntar` | PASS 9 | dois scans, em pé e deitado, viram um |
