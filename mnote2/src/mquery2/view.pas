@@ -20,7 +20,7 @@ Type
     lqry : TZReadOnlyQuery;
   public
     constructor create(zqry :TZReadOnlyQuery; pviewname : string; pDatabasename : string; pTypeDB : TypeDatabase);
-    destructor destroy;
+    destructor Destroy; override;
     procedure VisualizaViewMy(viewname: string);
     procedure VisualizaViewPost(viewname: string);
     property definicao : TStringlist read ldefinicao;
@@ -51,22 +51,26 @@ begin
 
 end;
 
-destructor TView.destroy();
+destructor TView.Destroy;
 begin
-
+  FreeAndNil(ldefinicao);
+  inherited Destroy;
 end;
 
 procedure TView.VisualizaViewMy(viewname: string);
 begin
-    lqry.close;
-    lqry.sql.text := ' SELECT VIEW_DEFINITION FROM INFORMATION_SCHEMA.VIEWS '+
-                    ' WHERE TABLE_SCHEMA = "'+ ldatabase +'" '+
-                    ' and TABLE_NAME  LIKE "'+ viewname+'"; ';
-    lqry.open;
-    lqry.first;
-    ldefinicao.clear;
-    ldefinicao.add(' create or replace view '+viewname + ' AS '+#13);
-    ldefinicao.add(lqry.FieldByName('VIEW_DEFINITION').asstring);
+    lqry.Close;
+    lqry.SQL.Text := 'SELECT VIEW_DEFINITION FROM INFORMATION_SCHEMA.VIEWS ' +
+                     'WHERE TABLE_SCHEMA = :schema ' +
+                     'AND TABLE_NAME LIKE :viewname';
+    lqry.ParamByName('schema').AsString := ldatabase;
+    lqry.ParamByName('viewname').AsString := viewname;
+    lqry.Open;
+    lqry.First;
+    ldefinicao.Clear;
+    ldefinicao.Add(' create or replace view ' + viewname + ' AS ' + #13);
+    if not lqry.EOF then
+      ldefinicao.Add(lqry.FieldByName('VIEW_DEFINITION').AsString);
 end;
 
 procedure TView.VisualizaViewPost(viewname: string);

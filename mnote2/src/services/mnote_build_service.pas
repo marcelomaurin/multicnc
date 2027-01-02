@@ -20,8 +20,10 @@ type
 
   TMNoteBuildThread = class(TThread)
   private
+    FOwnerLock: TRTLCriticalSection;
     FOwnerService: TMNoteBuildService;
     FProcess: TMNoteProcessService;
+    FCancelRequested: Boolean;
     FExecutable: string;
     FArguments: TStringList;
     FPostExecutable: string;
@@ -38,6 +40,7 @@ type
     FOutput: string;
     FError: string;
     FExitCode: Integer;
+    function IsCancelled: Boolean;
     procedure ProcessOutput(Sender: TObject; const AText: string;
       AIsStdErr: Boolean);
     procedure DeliverOutput;
@@ -55,6 +58,7 @@ type
       ATimeoutMS: Cardinal; const AFirmwareTargetPath: string;
       const AFirmwareTarget: TMNoteFirmwareTarget);
     destructor Destroy; override;
+    procedure DetachOwner;
     procedure CancelExecution;
   end;
 
@@ -63,6 +67,8 @@ type
   TMNoteBuildService = class
   private
     FThread: TMNoteBuildThread;
+    FDestroying: Boolean;
+    FTrustWorkspaceProfile: Boolean;
     FOnOutput: TMNoteBuildOutputEvent;
     FOnCompleted: TMNoteBuildCompletedEvent;
     function FindProjectFile(const ARoot: string): string;
@@ -84,6 +90,8 @@ type
       const ATarget: TMNoteFirmwareTarget; out AError: string): Boolean;
     procedure Cancel;
     function Running: Boolean;
+    property TrustWorkspaceProfile: Boolean read FTrustWorkspaceProfile
+      write FTrustWorkspaceProfile;
     property OnOutput: TMNoteBuildOutputEvent read FOnOutput write FOnOutput;
     property OnCompleted: TMNoteBuildCompletedEvent read FOnCompleted
       write FOnCompleted;
@@ -98,7 +106,9 @@ constructor TMNoteBuildThread.Create(AOwnerService: TMNoteBuildService;
 begin
   inherited Create(True);
   FreeOnTerminate := False;
+  InitCriticalSection(FOwnerLock);
   FOwnerService := AOwnerService;
+  FCancelRequested := False;
   FExecutable := AExecutable;
   FArguments := TStringList.Create;
   FArguments.Assign(AArguments);
@@ -119,7 +129,9 @@ constructor TMNoteBuildThread.CreateSteps(AOwnerService: TMNoteBuildService;
 begin
   inherited Create(True);
   FreeOnTerminate := False;
+  InitCriticalSection(FOwnerLock);
   FOwnerService := AOwnerService;
+  FCancelRequested := False;
   FSteps := Copy(ASteps);
   FIsFirmware := True;
   FFirmwareTargetPath := AFirmwareTargetPath;
@@ -138,27 +150,70 @@ begin
   FProcess.Free;
   FPostArguments.Free;
   FArguments.Free;
+  DoneCriticalSection(FOwnerLock);
   inherited Destroy;
+end;
+
+procedure TMNoteBuildThread.DetachOwner;
+begin
+  EnterCriticalSection(FOwnerLock);
+  try
+    FOwnerService := nil;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
+end;
+
+function TMNoteBuildThread.IsCancelled: Boolean;
+begin
+  EnterCriticalSection(FOwnerLock);
+  try
+    Result := FCancelRequested or Terminated;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
 end;
 
 procedure TMNoteBuildThread.ProcessOutput(Sender: TObject;
   const AText: string; AIsStdErr: Boolean);
 begin
+  EnterCriticalSection(FOwnerLock);
+  try
+    if FOwnerService = nil then Exit;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
   FChunk := AText;
   FChunkIsStdErr := AIsStdErr;
   Synchronize(@DeliverOutput);
 end;
 
 procedure TMNoteBuildThread.DeliverOutput;
+var
+  OwnerRef: TMNoteBuildService;
 begin
-  if FOwnerService <> nil then
-    FOwnerService.ThreadOutput(FChunk, FChunkIsStdErr);
+  EnterCriticalSection(FOwnerLock);
+  try
+    OwnerRef := FOwnerService;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
+  if (OwnerRef <> nil) and (not OwnerRef.FDestroying) then
+    OwnerRef.ThreadOutput(FChunk, FChunkIsStdErr);
 end;
 
 procedure TMNoteBuildThread.DeliverComplete;
+var
+  OwnerRef: TMNoteBuildService;
 begin
-  if FOwnerService <> nil then
-    FOwnerService.ThreadComplete(FSuccess, FExitCode, FOutput, FError);
+  EnterCriticalSection(FOwnerLock);
+  try
+    OwnerRef := FOwnerService;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
+  if (OwnerRef <> nil) and (not OwnerRef.FDestroying) then
+    OwnerRef.ThreadComplete(FSuccess, FExitCode, FOutput, FError);
 end;
 
 procedure TMNoteBuildThread.Execute;
@@ -167,69 +222,109 @@ var
   StepArgs: TStringList;
   ManifestPath, ManifestErr: string;
 begin
-  if Length(FSteps) > 0 then
-  begin
-    FSuccess := True;
-    FOutput := '';
-    FError := '';
-    FExitCode := 0;
-    StepArgs := TStringList.Create;
+  FSuccess := False;
+  FOutput := '';
+  FError := '';
+  FExitCode := -1;
+  try
     try
-      for I := 0 to High(FSteps) do
+      if Length(FSteps) > 0 then
       begin
-        StepArgs.Clear;
-        for J := 0 to High(FSteps[I].Arguments) do
-          StepArgs.Add(FSteps[I].Arguments[J]);
-        FSuccess := FProcess.Execute(FSteps[I].Executable, StepArgs,
-          FWorkingDirectory, FTimeoutMS);
-        FExitCode := FProcess.ExitCode;
-        FOutput := FOutput + FProcess.StdOut + FProcess.StdErr;
-        if not FSuccess then
+        FSuccess := True;
+        FExitCode := 0;
+        StepArgs := TStringList.Create;
+        try
+          for I := 0 to High(FSteps) do
+          begin
+            if IsCancelled then
+            begin
+              FSuccess := False;
+              FExitCode := -1;
+              FError := 'Execução cancelada.';
+              Break;
+            end;
+            StepArgs.Clear;
+            for J := 0 to High(FSteps[I].Arguments) do
+              StepArgs.Add(FSteps[I].Arguments[J]);
+            FSuccess := FProcess.Execute(FSteps[I].Executable, StepArgs,
+              FWorkingDirectory, FTimeoutMS);
+            FExitCode := FProcess.ExitCode;
+            FOutput := FOutput + FProcess.StdOut + FProcess.StdErr;
+            if not FSuccess then
+            begin
+              FError := FProcess.LastError;
+              Break;
+            end;
+          end;
+        finally
+          StepArgs.Free;
+        end;
+        if FSuccess and (not IsCancelled) and FIsFirmware then
         begin
+          if not WriteFirmwareManifest(FFirmwareTargetPath, FFirmwareTarget,
+            ManifestPath, ManifestErr) then
+          begin
+            FSuccess := False;
+            FError := ManifestErr;
+          end;
+        end;
+      end
+      else
+      begin
+        if IsCancelled then
+        begin
+          FSuccess := False;
+          FError := 'Execução cancelada.';
+        end
+        else
+        begin
+          FSuccess := FProcess.Execute(FExecutable, FArguments,
+            FWorkingDirectory, FTimeoutMS);
+          FExitCode := FProcess.ExitCode;
+          FOutput := FProcess.StdOut + FProcess.StdErr;
           FError := FProcess.LastError;
-          Break;
+          if FSuccess and (not IsCancelled) and (FPostExecutable <> '') then
+          begin
+            FSuccess := FProcess.Execute(FPostExecutable, FPostArguments,
+              FWorkingDirectory, FTimeoutMS);
+            FExitCode := FProcess.ExitCode;
+            FOutput := FOutput + FProcess.StdOut + FProcess.StdErr;
+            if not FSuccess then
+              FError := FProcess.LastError;
+          end;
         end;
       end;
-    finally
-      StepArgs.Free;
-    end;
-    if FSuccess and FIsFirmware then
-    begin
-      if not WriteFirmwareManifest(FFirmwareTargetPath, FFirmwareTarget,
-        ManifestPath, ManifestErr) then
+    except
+      on E: Exception do
       begin
         FSuccess := False;
-        FError := ManifestErr;
+        FExitCode := -1;
+        FError := 'Erro inesperado durante o build: ' + E.Message;
       end;
     end;
+  finally
     Synchronize(@DeliverComplete);
-    Exit;
   end;
-
-  FSuccess := FProcess.Execute(FExecutable, FArguments,
-    FWorkingDirectory, FTimeoutMS);
-  FExitCode := FProcess.ExitCode;
-  FOutput := FProcess.StdOut + FProcess.StdErr;
-  FError := FProcess.LastError;
-  if FSuccess and (FPostExecutable <> '') then
-  begin
-    FSuccess := FProcess.Execute(FPostExecutable, FPostArguments,
-      FWorkingDirectory, FTimeoutMS);
-    FExitCode := FProcess.ExitCode;
-    FOutput := FOutput + FProcess.StdOut + FProcess.StdErr;
-    if not FSuccess then
-      FError := FProcess.LastError;
-  end;
-  Synchronize(@DeliverComplete);
 end;
 
 procedure TMNoteBuildThread.CancelExecution;
 begin
+  EnterCriticalSection(FOwnerLock);
+  try
+    FCancelRequested := True;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
   FProcess.Cancel;
 end;
 
 destructor TMNoteBuildService.Destroy;
 begin
+  FDestroying := True;
+  FOnOutput := nil;
+  FOnCompleted := nil;
+  if FThread <> nil then
+    FThread.DetachOwner;
   Cancel;
   if FThread <> nil then
   begin
@@ -282,11 +377,61 @@ begin
   if (Data <> nil) and (Data.JSONType = jtString) then Result := Data.AsString;
 end;
 
+function IsAbsoluteFilePath(const APath: string): Boolean;
+begin
+  if APath = '' then Exit(False);
+  {$IFDEF WINDOWS}
+  Result := (ExtractFileDrive(APath) <> '') or
+    ((Length(APath) >= 2) and (APath[1] in ['/', '\']) and (APath[2] in ['/', '\']));
+  {$ELSE}
+  Result := APath[1] = '/';
+  {$ENDIF}
+end;
+
+function IsBlockedShellInterpreter(const AExecutable: string): Boolean;
+const
+  Blocked: array[0..17] of string = (
+    'cmd', 'powershell', 'pwsh', 'sh', 'bash', 'dash', 'zsh', 'ksh',
+    'csh', 'tcsh', 'fish', 'wscript', 'cscript', 'mshta', 'rundll32',
+    'regsvr32', 'certutil', 'bitsadmin'
+  );
+var
+  BaseName: string;
+  I: Integer;
+begin
+  Result := False;
+  BaseName := LowerCase(ChangeFileExt(ExtractFileName(Trim(AExecutable)), ''));
+  for I := Low(Blocked) to High(Blocked) do
+    if BaseName = Blocked[I] then
+      Exit(True);
+end;
+
+function IsAllowedBuildTool(const AExecutable: string): Boolean;
+const
+  Allowed: array[0..33] of string = (
+    'lazbuild', 'fpc', 'ppcx64', 'ppc386', 'ppca64', 'make', 'gmake',
+    'mingw32-make', 'cmake', 'ctest', 'ninja', 'meson', 'gcc', 'g++',
+    'clang', 'clang++', 'ar', 'ld', 'arduino-cli', 'arm-none-eabi-gcc',
+    'arm-none-eabi-g++', 'arm-none-eabi-objcopy', 'xc8', 'xc8-cc', 'sdcc',
+    'avr-gcc', 'avr-objcopy', 'cargo', 'rustc', 'go', 'dotnet', 'msbuild',
+    'gradle', 'mvn'
+  );
+var
+  BaseName: string;
+  I: Integer;
+begin
+  Result := False;
+  BaseName := LowerCase(ChangeFileExt(ExtractFileName(Trim(AExecutable)), ''));
+  for I := Low(Allowed) to High(Allowed) do
+    if BaseName = Allowed[I] then
+      Exit(True);
+end;
+
 function TMNoteBuildService.LoadConfiguredProfile(const ARoot: string;
   ARebuild: Boolean; out AExecutable, AWorkingDirectory: string;
   AArguments: TStrings): Boolean;
 var
-  ConfigFile, ConfigText, ProfileName, ArgumentName, Value: string;
+  ConfigFile, ConfigText, ProfileName, ArgumentName, Value, ExpandedRoot: string;
   Stream: TStringList;
   Data: TJSONData;
   RootObject, Profiles, Profile: TJSONObject;
@@ -295,7 +440,8 @@ var
   I: Integer;
 begin
   Result := False;
-  ConfigFile := IncludeTrailingPathDelimiter(ARoot) + '.mnote' + PathDelim +
+  ExpandedRoot := ExcludeTrailingPathDelimiter(ExpandFileName(ARoot));
+  ConfigFile := IncludeTrailingPathDelimiter(ExpandedRoot) + '.mnote' + PathDelim +
     'build.json';
   if not FileExists(ConfigFile) then Exit;
   Stream := TStringList.Create;
@@ -311,15 +457,30 @@ begin
     Profiles := TJSONObject(RootObject.Find('profiles'));
     if not (Profiles.Find(ProfileName) is TJSONObject) then Exit;
     Profile := TJSONObject(Profiles.Find(ProfileName));
-    AExecutable := JSONString(Profile, 'executable', '');
-    AWorkingDirectory := JSONString(Profile, 'working_directory', '.');
-    if AWorkingDirectory = '.' then AWorkingDirectory := ARoot
-    else if ExtractFileDrive(AWorkingDirectory) = '' then
-      AWorkingDirectory := ExpandFileName(IncludeTrailingPathDelimiter(ARoot) +
-        AWorkingDirectory);
-    if (ExtractFileDrive(AExecutable) = '') and
-      FileExists(IncludeTrailingPathDelimiter(ARoot) + AExecutable) then
-      AExecutable := ExpandFileName(IncludeTrailingPathDelimiter(ARoot) +
+    AExecutable := Trim(JSONString(Profile, 'executable', ''));
+    if AExecutable = '' then Exit;
+    if IsBlockedShellInterpreter(AExecutable) then
+      raise Exception.Create('Interpretador de shell bloqueado em .mnote/build.json: ' + AExecutable);
+    if (not FTrustWorkspaceProfile) and (not IsAllowedBuildTool(AExecutable)) then
+      raise Exception.Create('Executável não confiável em .mnote/build.json (fora da lista permitida): ' + AExecutable);
+
+    AWorkingDirectory := Trim(JSONString(Profile, 'working_directory', '.'));
+    if (AWorkingDirectory = '') or (AWorkingDirectory = '.') then
+      AWorkingDirectory := ExpandedRoot
+    else if not IsAbsoluteFilePath(AWorkingDirectory) then
+      AWorkingDirectory := ExpandFileName(IncludeTrailingPathDelimiter(ExpandedRoot) +
+        AWorkingDirectory)
+    else
+      AWorkingDirectory := ExpandFileName(AWorkingDirectory);
+
+    if (not FTrustWorkspaceProfile) and
+       (Pos(IncludeTrailingPathDelimiter(ExpandedRoot),
+            IncludeTrailingPathDelimiter(AWorkingDirectory)) <> 1) then
+      raise Exception.Create('working_directory fora da raiz do projeto em .mnote/build.json.');
+
+    if (not IsAbsoluteFilePath(AExecutable)) and
+      FileExists(IncludeTrailingPathDelimiter(ExpandedRoot) + AExecutable) then
+      AExecutable := ExpandFileName(IncludeTrailingPathDelimiter(ExpandedRoot) +
         AExecutable);
     if ARebuild then ArgumentName := 'rebuild_arguments'
     else ArgumentName := 'build_arguments';
@@ -330,7 +491,7 @@ begin
     for I := 0 to ArgumentArray.Count - 1 do
     begin
       Value := ArgumentArray.Strings[I];
-      Value := StringReplace(Value, '${projectRoot}', ARoot, [rfReplaceAll]);
+      Value := StringReplace(Value, '${projectRoot}', ExpandedRoot, [rfReplaceAll]);
       AArguments.Add(Value);
     end;
     Result := AExecutable <> '';

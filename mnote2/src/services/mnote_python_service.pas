@@ -251,28 +251,41 @@ function RunCommandCapture(const AExe: string; const AArgs: array of string;
   out AOutput: string): Boolean;
 var
   P: TProcess;
-  I: Integer;
-  SL: TStringList;
+  I, BytesRead: LongInt;
+  Buffer: array[0..4095] of Byte;
+  MS: TMemoryStream;
+  Raw: RawByteString;
 begin
   Result := False;
   AOutput := '';
   P := TProcess.Create(nil);
-  SL := TStringList.Create;
+  MS := TMemoryStream.Create;
   try
     P.Executable := AExe;
     for I := Low(AArgs) to High(AArgs) do
       P.Parameters.Add(AArgs[I]);
-    P.Options := [poWaitOnExit, poUsePipes, poNoConsole, poStderrToOutPut];
+    P.Options := [poUsePipes, poNoConsole, poStderrToOutPut];
     try
       P.Execute;
-      SL.LoadFromStream(P.Output);
-      AOutput := SL.Text;
+      repeat
+        BytesRead := P.Output.Read(Buffer[0], SizeOf(Buffer));
+        if BytesRead > 0 then
+          MS.WriteBuffer(Buffer[0], BytesRead);
+      until BytesRead <= 0;
+      P.WaitOnExit;
+      if MS.Size > 0 then
+      begin
+        SetLength(Raw, MS.Size);
+        MS.Position := 0;
+        MS.ReadBuffer(Raw[1], MS.Size);
+        AOutput := string(Raw);
+      end;
       Result := (P.ExitStatus = 0);
     except
       Result := False;
     end;
   finally
-    SL.Free;
+    MS.Free;
     P.Free;
   end;
 end;

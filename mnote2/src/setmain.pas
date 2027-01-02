@@ -9,7 +9,7 @@ unit setmain;
 interface
 
 uses
-  Classes, SysUtils, funcoes, graphics, mnote_secret_store;
+  Classes, SysUtils, funcoes, graphics, mnote_secret_store{$IFDEF UNIX}, BaseUnix{$ENDIF};
 
 const
   filename = 'mnote.cfg';
@@ -1115,6 +1115,11 @@ begin
   arquivo.Append('USEAIDISKSCANNER:'+BoolToStr(FUseAIDiskScanner, True));
 
   arquivo.SaveToFile(FPath + filename);
+  {$IFDEF UNIX}
+  fpChmod(FPath + filename, &600);
+  {$ENDIF}
+  if SecretStoreUsedPlaintextFallback and (SecretStoreLastError <> '') then
+    AdicionarLog('AVISO mnote_secret_store: ' + SecretStoreLastError);
 end;
 
 destructor TSetMain.Destroy;

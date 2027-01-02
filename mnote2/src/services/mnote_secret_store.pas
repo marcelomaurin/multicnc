@@ -33,6 +33,12 @@ function IsProtectedSecret(const AStored: string): Boolean;
   (por exemplo 'CHATGPT' ou 'PASSWORDMY'). Texto vazio continua vazio. }
 function ProtectSecret(const AName, APlain: string): string;
 
+{ Versão explícita que retorna False (com AStored vazio e AError preenchido)
+  se o mecanismo seguro de armazenamento falhar, sem cair silenciosamente em
+  texto puro salvo quando AAllowPlaintextFallback = True. }
+function TryProtectSecret(const AName, APlain: string;
+  out AStored, AError: string; AAllowPlaintextFallback: Boolean = False): Boolean;
+
 { Devolve o segredo em claro a partir do valor lido do arquivo. Se o valor
   estiver protegido e não puder ser aberto (outro usuário, outra máquina,
   chaveiro indisponível), devolve texto vazio. }
@@ -40,6 +46,9 @@ function UnprotectSecret(const AName, AStored: string): string;
 
 { Indica se há mecanismo de proteção disponível nesta máquina. }
 function SecretStoreAvailable: Boolean;
+
+{ Indica se a última chamada a ProtectSecret recorreu a fallback em texto puro. }
+function SecretStoreUsedPlaintextFallback: Boolean;
 
 { Motivo da última falha de ProtectSecret/UnprotectSecret; vazio se não houve. }
 function SecretStoreLastError: string;
@@ -56,6 +65,7 @@ uses
 
 var
   GLastError: string = '';
+  GUsedPlaintextFallback: Boolean = False;
 
 function HasPrefix(const AValue, APrefix: string): Boolean;
 begin
@@ -72,6 +82,11 @@ end;
 function SecretStoreLastError: string;
 begin
   Result := GLastError;
+end;
+
+function SecretStoreUsedPlaintextFallback: Boolean;
+begin
+  Result := GUsedPlaintextFallback;
 end;
 
 {$IFDEF WINDOWS}
@@ -149,16 +164,41 @@ begin
   Result := True;
 end;
 
-function ProtectSecret(const AName, APlain: string): string;
+function TryProtectSecret(const AName, APlain: string;
+  out AStored, AError: string; AAllowPlaintextFallback: Boolean): Boolean;
 var
   Cipher: string;
 begin
   GLastError := '';
-  if APlain = '' then Exit('');
+  GUsedPlaintextFallback := False;
+  AStored := '';
+  AError := '';
+  if APlain = '' then
+    Exit(True);
   if DpapiTransform(AName, APlain, True, Cipher) then
-    Result := MNOTE_SECRET_PREFIX_DPAPI + EncodeStringBase64(Cipher)
-  else
-    Result := APlain;
+  begin
+    AStored := MNOTE_SECRET_PREFIX_DPAPI + EncodeStringBase64(Cipher);
+    Exit(True);
+  end;
+  AError := GLastError;
+  if AError = '' then
+    AError := 'Falha ao cifrar segredo via DPAPI.';
+  if AAllowPlaintextFallback then
+  begin
+    GUsedPlaintextFallback := True;
+    AStored := APlain;
+  end;
+  Result := False;
+end;
+
+function ProtectSecret(const AName, APlain: string): string;
+var
+  Err: string;
+begin
+  { No Windows, nunca cair silenciosamente para texto puro quando DPAPI falhar. }
+  if TryProtectSecret(AName, APlain, Result, Err, False) then
+    Exit;
+  Result := '';
 end;
 
 function UnprotectSecret(const AName, AStored: string): string;
@@ -306,23 +346,54 @@ begin
   end;
 end;
 
-function ProtectSecret(const AName, APlain: string): string;
+function TryProtectSecret(const AName, APlain: string;
+  out AStored, AError: string; AAllowPlaintextFallback: Boolean): Boolean;
 var
   Ignored, Known, Field: string;
 begin
   GLastError := '';
-  if APlain = '' then Exit('');
+  GUsedPlaintextFallback := False;
+  AStored := '';
+  AError := '';
+  if APlain = '' then
+    Exit(True);
   Field := UpperCase(AName);
   if SyncedValue(Field, Known) and (Known = APlain) then
-    Exit(MNOTE_SECRET_PREFIX_KEYRING + Field);
+  begin
+    AStored := MNOTE_SECRET_PREFIX_KEYRING + Field;
+    Exit(True);
+  end;
   if RunSecretTool(['store', '--label=MNote2 ' + AName, 'app', 'mnote2',
     'campo', Field], APlain, Ignored) then
   begin
     RememberSynced(Field, APlain);
-    Result := MNOTE_SECRET_PREFIX_KEYRING + Field;
-  end
-  else
-    Result := APlain;
+    AStored := MNOTE_SECRET_PREFIX_KEYRING + Field;
+    Exit(True);
+  end;
+  AError := GLastError;
+  if AError = '' then
+    AError := 'Chaveiro do sistema indisponível; segredo não pôde ser cifrado.';
+  if AAllowPlaintextFallback then
+  begin
+    GUsedPlaintextFallback := True;
+    GLastError := AError;
+    AStored := APlain;
+  end;
+  Result := False;
+end;
+
+function ProtectSecret(const AName, APlain: string): string;
+var
+  Err: string;
+begin
+  if TryProtectSecret(AName, APlain, Result, Err, False) then
+    Exit;
+  { Sinaliza explicitamente via SecretStoreUsedPlaintextFallback e SecretStoreLastError
+    quando o ambiente Unix não possui secret-tool (ex.: sessões sem chaveiro). }
+  GUsedPlaintextFallback := True;
+  if GLastError = '' then
+    GLastError := Err;
+  Result := APlain;
 end;
 
 function UnprotectSecret(const AName, AStored: string): string;

@@ -260,7 +260,8 @@ end;
 
 procedure TestArmCommandsAndValidation;
 var
-  TempRoot, EmptyDir, NoLdDir, ArmDir, ExePath, WorkDir, ErrText: string;
+  TempRoot, EmptyDir, NoLdDir, ArmDir, FakeBinDir, FakeGcc, FakeObjcopy: string;
+  ExePath, WorkDir, ErrText: string;
   ObjcopyExe: string;
   Args, ObjArgs: TStringList;
   Target: TMNoteFirmwareTarget;
@@ -278,14 +279,25 @@ begin
   EmptyDir := IncludeTrailingPathDelimiter(TempRoot) + 'empty';
   NoLdDir := IncludeTrailingPathDelimiter(TempRoot) + 'nold';
   ArmDir := IncludeTrailingPathDelimiter(TempRoot) + 'arm_proj';
+  FakeBinDir := IncludeTrailingPathDelimiter(TempRoot) + 'arm_bin';
   ForceDirectories(EmptyDir);
   ForceDirectories(NoLdDir);
   ForceDirectories(ArmDir);
+  ForceDirectories(FakeBinDir);
 
   WriteDummyFile(IncludeTrailingPathDelimiter(NoLdDir) + 'main.c', 'int main(){return 0;}');
   WriteDummyFile(IncludeTrailingPathDelimiter(ArmDir) + 'a_startup.c', 'void Reset_Handler(){}');
   WriteDummyFile(IncludeTrailingPathDelimiter(ArmDir) + 'b_main.c', 'int main(){return 0;}');
   WriteDummyFile(IncludeTrailingPathDelimiter(ArmDir) + 'linker.ld', 'MEMORY{}');
+  {$IFDEF WINDOWS}
+  FakeGcc := IncludeTrailingPathDelimiter(FakeBinDir) + 'arm-none-eabi-gcc.exe';
+  FakeObjcopy := IncludeTrailingPathDelimiter(FakeBinDir) + 'arm-none-eabi-objcopy.exe';
+  {$ELSE}
+  FakeGcc := IncludeTrailingPathDelimiter(FakeBinDir) + 'arm-none-eabi-gcc';
+  FakeObjcopy := IncludeTrailingPathDelimiter(FakeBinDir) + 'arm-none-eabi-objcopy';
+  {$ENDIF}
+  WriteDummyFile(FakeGcc, 'dummy');
+  WriteDummyFile(FakeObjcopy, 'dummy');
 
   Args := TStringList.Create;
   ObjArgs := TStringList.Create;
@@ -326,10 +338,15 @@ begin
         ', all sources, .ld and .elf');
     end;
 
-    Check(PrepareArmObjcopyCommand('C:\arm\arm-none-eabi-gcc.exe',
+    Check(PrepareArmObjcopyCommand(FakeGcc,
       'out.elf', 'out.hex', ObjcopyExe, ObjArgs) and
+      (ObjcopyExe = FakeObjcopy) and
       (ObjArgs.IndexOf('-O') >= 0) and (ObjArgs.IndexOf('ihex') >= 0),
-      'ARM objcopy command produces ihex .hex from .elf');
+      'ARM objcopy command finds existing objcopy and produces ihex .hex from .elf');
+    if FindDefaultExecutablePath({$IFDEF WINDOWS}'arm-none-eabi-objcopy.exe'{$ELSE}'arm-none-eabi-objcopy'{$ENDIF}) = '' then
+      Check(not PrepareArmObjcopyCommand(IncludeTrailingPathDelimiter(TempRoot) + 'missing' + PathDelim + 'arm-none-eabi-gcc.exe',
+        'out.elf', 'out.hex', ObjcopyExe, ObjArgs),
+        'ARM objcopy returns False when objcopy does not exist');
   finally
     ObjArgs.Free;
     Args.Free;
@@ -490,6 +507,51 @@ begin
   Check(Mcu = 'atmega32u4', 'M3 leonardo -> atmega32u4');
   GetBoardMcuAndClock(ffAvr, 'arduino:avr:desconhecida', Mcu, ClockHz);
   Check(Mcu = '', 'M3 placa fora da lista deixa mcu vazio');
+  GetBoardMcuAndClock(ffEsp32, 'esp32:esp32:esp32', Mcu, ClockHz);
+  Check((Mcu = 'esp32') and (ClockHz = 240000000), 'M3 esp32 -> esp32 240 MHz');
+  GetBoardMcuAndClock(ffArm, 'stm32f103c8', Mcu, ClockHz);
+  Check((Mcu = 'stm32f103c8') and (ClockHz = 72000000), 'M3 stm32f103c8 -> 72 MHz');
+  GetBoardMcuAndClock(ffPic, '16F877A', Mcu, ClockHz);
+  Check((Mcu = 'pic16f877a') and (ClockHz = 20000000), 'M3 16F877A -> pic16f877a 20 MHz');
+
+  { 2b. Board flag/shell injection rejected }
+  FillChar(Target, SizeOf(Target), 0);
+  Target.Family := ffAvr;
+  Target.Board := '-flag-injection;whoami';
+  Target.SkipCompilerLookup := True;
+  Check((not PrepareFirmwareBuild(PicDir, Target, FullImg, WorkDir, nil, ErrText)) and
+        (Pos('Nome de placa inválido', ErrText) > 0),
+        'Board com flag/metacaracteres rejeitada');
+
+  { 2c. WriteFirmwareManifest preserva chaves customizadas }
+  OutDir := IncludeTrailingPathDelimiter(PicDir) + 'build';
+  ForceDirectories(OutDir);
+  WriteDummyFile(IncludeTrailingPathDelimiter(OutDir) + 'pic_multi.hex', ':00000001FF');
+  ManifestPath := IncludeTrailingPathDelimiter(PicDir) + 'firmware.msfw.json';
+  WriteDummyFile(ManifestPath, '{"board":"b.mpcb","ref":"U1","custom_tag":"keep_me","custom_num":42}');
+  FillChar(Target, SizeOf(Target), 0);
+  Target.Family := ffPic;
+  Target.Board := '16F877A';
+  Target.OutputDir := OutDir;
+  Check(WriteFirmwareManifest(PicDir, Target, ManifestPath, ErrText),
+    'WriteFirmwareManifest PIC com chaves customizadas: ' + ErrText);
+  SL := TStringList.Create;
+  Data := nil;
+  try
+    SL.LoadFromFile(ManifestPath, TEncoding.UTF8);
+    Data := GetJSON(SL.Text);
+    Obj := TJSONObject(Data);
+    Check((Obj.Get('mcu', '') = 'pic16f877a') and
+          (Obj.Get('clock_hz', 0) = 20000000) and
+          (Obj.Get('board', '') = 'b.mpcb') and
+          (Obj.Get('ref', '') = 'U1') and
+          (Obj.Get('custom_tag', '') = 'keep_me') and
+          (Obj.Get('custom_num', 0) = 42),
+          'WriteFirmwareManifest preservou chaves customizadas e preencheu mcu/clock_hz');
+  finally
+    Data.Free;
+    SL.Free;
+  end;
 
   { 3. Compilar Uno em caminho com espaco e acento + preservar board/ref }
   SrcSample := FindSampleSketch;

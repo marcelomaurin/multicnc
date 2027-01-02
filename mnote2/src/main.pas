@@ -2348,7 +2348,7 @@ begin
   if SameText(PageItem.FileExt, '.mcscript') then
     CADInstructions := MultiCADAIInstructions;
   Estimate := MNoteAI.EstimateContext(CodeText + CADInstructions);
-  meDialog.Lines.Text := Format('%s â€” estimativa: %d tokens + %d de margem; limite %d; %s',
+  meDialog.Lines.Text := Format('%s — estimativa: %d tokens + %d de margem; limite %d; %s',
     [ATitle, Estimate.EstimatedTokens, Estimate.SafetyMargin,
      Estimate.ContextLimit, Estimate.Method]);
   if Estimate.ExceedsLimit and
@@ -2512,7 +2512,7 @@ begin
   if (FOutputPanel <> nil) and (MNoteAI.Session.Count > 0) then
   begin
     Step := MNoteAI.Session[MNoteAI.Session.Count - 1];
-    FOutputPanel.Add(mocAgent, Format('%d. %s â€” %s â€” %d ms',
+    FOutputPanel.Add(mocAgent, Format('%d. %s — %s — %d ms',
       [Step.Order, MNoteAIRoleName(Step.Role), Step.Status, Step.LatencyMS]) +
       LineEnding);
   end;

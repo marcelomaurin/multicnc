@@ -1185,13 +1185,12 @@ begin
               PyMainModule := FPythonCtrl.PythonEngine.PyImport_AddModule('__main__');
               FPythonCtrl.VarsDict := FPythonCtrl.PythonEngine.PyModule_GetDict(PyMainModule);
 
-              // estes dicionários deveriam ser PyDict_New, mas são pouco utilizados
-              FPythonCtrl.FVarsGlobal := @FPythonCtrl.FPythonEngine.PyDict_New;
+              FPythonCtrl.FVarsGlobal := FPythonCtrl.FPythonEngine.PyDict_New();
               FPythonCtrl.VarsGlobalKeys := FPythonCtrl.PythonEngine.PyDict_Keys(FPythonCtrl.VarsGlobal);
               if (FPythonCtrl.VarsGlobalKeys <> nil) then
                 FPythonCtrl.VarListGlobal_Size := FPythonCtrl.PythonEngine.PyList_Size(FPythonCtrl.VarsGlobalKeys);
 
-              FPythonCtrl.VarsLocal := @FPythonCtrl.PythonEngine.PyDict_New;
+              FPythonCtrl.VarsLocal := FPythonCtrl.PythonEngine.PyDict_New();
               FPythonCtrl.VarsLocalKeys := FPythonCtrl.PythonEngine.PyDict_Keys(FPythonCtrl.VarsLocal);
               if (FPythonCtrl.VarsLocalKeys <> nil) then
                 FPythonCtrl.VarListLocal_Size := FPythonCtrl.PythonEngine.PyList_Size(FPythonCtrl.VarsLocalKeys);

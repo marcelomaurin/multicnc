@@ -54,12 +54,11 @@ begin
 
 
     fieldcomment := TstringList.create();
-    if TypeDB = DBMysql then
-       sql := 'select * from information_schema.COLUMNS where table_name = "'+tablename+'" order by ordinal_position';
-    if TypeDB = DBPostgres then
-       sql := 'select * from information_schema.COLUMNS where table_name = '+#39+tablename+#39+' order by ordinal_position';
+    sql := 'select * from information_schema.COLUMNS where table_name = :tname order by ordinal_position';
 
-    zqry.SQL.Text:= sql;
+    zqry.Close;
+    zqry.SQL.Text := sql;
+    zqry.ParamByName('tname').AsString := tablename;
     zqry.Open;
     zqry.first;
     while not zqry.EOF do

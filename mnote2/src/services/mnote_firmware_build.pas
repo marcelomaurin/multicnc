@@ -388,6 +388,24 @@ begin
   end;
 end;
 
+function IsValidFirmwareBoardName(const ABoard: string): Boolean;
+var
+  I: Integer;
+  Ch: Char;
+begin
+  Result := False;
+  if (ABoard = '') or (Length(ABoard) > 128) then Exit;
+  if ABoard[1] = '-' then Exit;
+  if Pos('..', ABoard) > 0 then Exit;
+  for I := 1 to Length(ABoard) do
+  begin
+    Ch := ABoard[I];
+    if not (Ch in ['A'..'Z', 'a'..'z', '0'..'9', ':', '_', '-', '.', '=', ',']) then
+      Exit(False);
+  end;
+  Result := True;
+end;
+
 function PrepareArmObjcopyCommand(const AArmGccPath, AElfFile,
   AHexFile: string; out AObjcopyExe: string; AArguments: TStrings): Boolean;
 var
@@ -408,8 +426,8 @@ begin
   if not FileExists(Candidate) then
     Candidate := FindDefaultExecutablePath('arm-none-eabi-objcopy');
   {$ENDIF}
-  if (Candidate = '') and (Dir <> '') then
-    Candidate := Dir + 'arm-none-eabi-objcopy';
+  if (Candidate = '') or (not FileExists(Candidate)) then
+    Exit;
 
   AObjcopyExe := Candidate;
   if AArguments <> nil then
@@ -419,7 +437,7 @@ begin
     AArguments.Add(AElfFile);
     AArguments.Add(AHexFile);
   end;
-  Result := AObjcopyExe <> '';
+  Result := True;
 end;
 
 function PrepareFirmwareBuild(const ATargetPath: string;
@@ -457,6 +475,11 @@ begin
   BoardName := Trim(ATarget.Board);
   if BoardName = '' then
     BoardName := DefaultBoardForFamily(ATarget.Family);
+  if not IsValidFirmwareBoardName(BoardName) then
+  begin
+    AError := 'Nome de placa inválido (caracteres proibidos ou prefixo "-"): ' + BoardName;
+    Exit;
+  end;
 
   ProjName := ExtractFileName(ProjectDir);
   if ProjName = '' then ProjName := 'firmware';
@@ -703,6 +726,11 @@ begin
     end;
     BoardName := Trim(ATarget.Board);
     if BoardName = '' then BoardName := DefaultBoardForFamily(ffPic);
+    if not IsValidFirmwareBoardName(BoardName) then
+    begin
+      AError := 'Nome de placa inválido (caracteres proibidos ou prefixo "-"): ' + BoardName;
+      Exit;
+    end;
     if ATarget.SkipCompilerLookup then CompilerPath := ''
     else CompilerPath := FindPicCompiler(ATarget.CustomCompilerPath);
 
@@ -814,24 +842,96 @@ begin
   AMcu := '';
   AClockHz := 0;
   B := LowerCase(Trim(ABoard));
-  if AFamily = ffAvr then
-  begin
-    if (B = 'arduino:avr:uno') or (B = 'arduino:avr:nano') or (B = 'uno') or (B = 'nano') then
-    begin
-      AMcu := 'atmega328p';
-      AClockHz := 16000000;
-    end
-    else if (B = 'arduino:avr:mega') or (B = 'mega') then
-    begin
-      AMcu := 'atmega2560';
-      AClockHz := 16000000;
-    end
-    else if (B = 'arduino:avr:leonardo') or (B = 'arduino:avr:micro') or
-            (B = 'leonardo') or (B = 'micro') then
-    begin
-      AMcu := 'atmega32u4';
-      AClockHz := 16000000;
-    end;
+  case AFamily of
+    ffAvr:
+      begin
+        if (B = 'arduino:avr:uno') or (B = 'arduino:avr:nano') or (B = 'uno') or (B = 'nano') then
+        begin
+          AMcu := 'atmega328p';
+          AClockHz := 16000000;
+        end
+        else if (B = 'arduino:avr:mega') or (B = 'mega') then
+        begin
+          AMcu := 'atmega2560';
+          AClockHz := 16000000;
+        end
+        else if (B = 'arduino:avr:leonardo') or (B = 'arduino:avr:micro') or
+                (B = 'leonardo') or (B = 'micro') then
+        begin
+          AMcu := 'atmega32u4';
+          AClockHz := 16000000;
+        end;
+      end;
+    ffEsp32:
+      begin
+        if (B = 'esp32:esp32:esp32') or (B = 'esp32:esp32:esp32cam') or
+           (B = 'esp32') or (B = 'esp32cam') then
+        begin
+          AMcu := 'esp32';
+          AClockHz := 240000000;
+        end
+        else if (B = 'esp32:esp32:esp32s3') or (B = 'esp32s3') then
+        begin
+          AMcu := 'esp32s3';
+          AClockHz := 240000000;
+        end
+        else if (B = 'esp32:esp32:esp32s2') or (B = 'esp32s2') then
+        begin
+          AMcu := 'esp32s2';
+          AClockHz := 240000000;
+        end
+        else if (B = 'esp32:esp32:esp32c3') or (B = 'esp32c3') then
+        begin
+          AMcu := 'esp32c3';
+          AClockHz := 160000000;
+        end
+        else if (B = 'esp32:esp32:esp32c6') or (B = 'esp32c6') then
+        begin
+          AMcu := 'esp32c6';
+          AClockHz := 160000000;
+        end;
+      end;
+    ffArm:
+      begin
+        if B = 'stm32f103c8' then
+        begin
+          AMcu := 'stm32f103c8';
+          AClockHz := 72000000;
+        end
+        else if B = 'stm32f401cc' then
+        begin
+          AMcu := 'stm32f401cc';
+          AClockHz := 84000000;
+        end
+        else if B = 'rp2040' then
+        begin
+          AMcu := 'rp2040';
+          AClockHz := 125000000;
+        end
+        else if B = 'samd21' then
+        begin
+          AMcu := 'samd21g18a';
+          AClockHz := 48000000;
+        end;
+      end;
+    ffPic:
+      begin
+        if (B = '16f877a') or (B = 'pic16f877a') then
+        begin
+          AMcu := 'pic16f877a';
+          AClockHz := 20000000;
+        end
+        else if (B = '18f4550') or (B = 'pic18f4550') then
+        begin
+          AMcu := 'pic18f4550';
+          AClockHz := 48000000;
+        end
+        else if (B = '16f628a') or (B = 'pic16f628a') then
+        begin
+          AMcu := 'pic16f628a';
+          AClockHz := 20000000;
+        end;
+      end;
   end;
 end;
 
@@ -839,8 +939,20 @@ function ResolveFirmwareImagePath(const ATargetPath: string;
   const ATarget: TMNoteFirmwareTarget; out AFullImagePath,
   ARelImagePath: string): Boolean;
 var
-  ProjectDir, OutDir, ProjName, Candidate, Rel: string;
-  SR: TSearchRec;
+  ProjectDir, OutDir, ProjName, TargetStem, Candidate, Rel: string;
+  Candidates: TStringList;
+  I: Integer;
+
+  function TryPick(const AFileName: string): Boolean;
+  var
+    Full: string;
+  begin
+    Full := IncludeTrailingPathDelimiter(OutDir) + AFileName;
+    Result := (AFileName <> '') and FileExists(Full);
+    if Result then
+      Candidate := Full;
+  end;
+
 begin
   Result := False;
   AFullImagePath := '';
@@ -848,61 +960,95 @@ begin
   ResolveProjectDirs(ATargetPath, ATarget, ProjectDir, OutDir, ProjName);
   if not DirectoryExists(OutDir) then Exit;
 
+  TargetStem := '';
+  if FileExists(Trim(ATargetPath)) then
+    TargetStem := ChangeFileExt(ExtractFileName(Trim(ATargetPath)), '');
+
+  Candidate := '';
   case ATarget.Family of
     ffAvr:
       begin
-        Candidate := IncludeTrailingPathDelimiter(OutDir) + ProjName + '.ino.hex';
-        if not FileExists(Candidate) then
-        begin
-          if FindFirst(IncludeTrailingPathDelimiter(OutDir) + '*.hex', faAnyFile, SR) = 0 then
-          begin
-            try
-              repeat
-                if (Pos('with_bootloader', LowerCase(SR.Name)) = 0) and
-                   ((SR.Attr and faDirectory) = 0) then
-                begin
-                  Candidate := IncludeTrailingPathDelimiter(OutDir) + SR.Name;
-                  Break;
-                end;
-              until FindNext(SR) <> 0;
-            finally
-              FindClose(SR);
+        if not TryPick(ProjName + '.ino.hex') then
+          if not TryPick(ProjName + '.hex') then
+            if (TargetStem = '') or ((not TryPick(TargetStem + '.ino.hex')) and (not TryPick(TargetStem + '.hex'))) then
+            begin
+              Candidates := TStringList.Create;
+              try
+                CollectFilesByExt(OutDir, ['.hex'], Candidates);
+                for I := 0 to Candidates.Count - 1 do
+                  if Pos('with_bootloader', LowerCase(ExtractFileName(Candidates[I]))) = 0 then
+                  begin
+                    Candidate := Candidates[I];
+                    Break;
+                  end;
+              finally
+                Candidates.Free;
+              end;
             end;
-          end;
-        end;
       end;
     ffEsp32:
       begin
-        Candidate := IncludeTrailingPathDelimiter(OutDir) + ProjName + '.ino.bin';
-        if not FileExists(Candidate) then
-        begin
-          if FindFirst(IncludeTrailingPathDelimiter(OutDir) + '*.bin', faAnyFile, SR) = 0 then
-          begin
-            try
-              repeat
-                if (Pos('bootloader', LowerCase(SR.Name)) = 0) and
-                   (Pos('partitions', LowerCase(SR.Name)) = 0) and
-                   ((SR.Attr and faDirectory) = 0) then
-                begin
-                  Candidate := IncludeTrailingPathDelimiter(OutDir) + SR.Name;
-                  Break;
-                end;
-              until FindNext(SR) <> 0;
-            finally
-              FindClose(SR);
+        if not TryPick(ProjName + '.ino.bin') then
+          if not TryPick(ProjName + '.bin') then
+            if (TargetStem = '') or ((not TryPick(TargetStem + '.ino.bin')) and (not TryPick(TargetStem + '.bin'))) then
+            begin
+              Candidates := TStringList.Create;
+              try
+                CollectFilesByExt(OutDir, ['.bin'], Candidates);
+                for I := 0 to Candidates.Count - 1 do
+                  if (Pos('bootloader', LowerCase(ExtractFileName(Candidates[I]))) = 0) and
+                     (Pos('partitions', LowerCase(ExtractFileName(Candidates[I]))) = 0) then
+                  begin
+                    Candidate := Candidates[I];
+                    Break;
+                  end;
+              finally
+                Candidates.Free;
+              end;
             end;
-          end;
-        end;
       end;
   else
-    Candidate := IncludeTrailingPathDelimiter(OutDir) + ProjName + '.hex';
+    begin
+      if not TryPick(ProjName + '.hex') then
+        if (TargetStem = '') or (not TryPick(TargetStem + '.hex')) then
+        begin
+          Candidates := TStringList.Create;
+          try
+            CollectFilesByExt(OutDir, ['.hex'], Candidates);
+            if Candidates.Count > 0 then
+              Candidate := Candidates[0];
+          finally
+            Candidates.Free;
+          end;
+        end;
+    end;
   end;
 
-  if not FileExists(Candidate) then Exit;
+  if (Candidate = '') or (not FileExists(Candidate)) then Exit;
   AFullImagePath := ExpandFileName(Candidate);
   Rel := ExtractRelativePath(IncludeTrailingPathDelimiter(ProjectDir), AFullImagePath);
   ARelImagePath := StringReplace(Rel, '\', '/', [rfReplaceAll]);
   Result := True;
+end;
+
+procedure SetOrReplaceString(AObj: TJSONObject; const AKey, AVal: string);
+var
+  Idx: Integer;
+begin
+  Idx := AObj.IndexOfName(AKey);
+  if Idx >= 0 then
+    AObj.Delete(Idx);
+  AObj.Add(AKey, AVal);
+end;
+
+procedure SetOrReplaceInt64(AObj: TJSONObject; const AKey: string; AVal: Int64);
+var
+  Idx: Integer;
+begin
+  Idx := AObj.IndexOfName(AKey);
+  if Idx >= 0 then
+    AObj.Delete(Idx);
+  AObj.Add(AKey, AVal);
 end;
 
 function WriteFirmwareManifest(const ATargetPath: string;
@@ -910,7 +1056,7 @@ function WriteFirmwareManifest(const ATargetPath: string;
   AError: string): Boolean;
 var
   ProjectDir, OutDir, ProjName, FullImg, RelImg, BoardName, Mcu: string;
-  BoardFile, RefName: string;
+  TmpManifestPath: string;
   ClockHz: Int64;
   SL: TStringList;
   ExistingData: TJSONData;
@@ -927,20 +1073,19 @@ begin
     Exit;
   end;
 
-  BoardFile := '';
-  RefName := '';
+  Root := nil;
   if FileExists(AManifestPath) then
   begin
     SL := TStringList.Create;
     ExistingData := nil;
     try
-      SL.LoadFromFile(AManifestPath, TEncoding.UTF8);
       try
+        SL.LoadFromFile(AManifestPath, TEncoding.UTF8);
         ExistingData := GetJSON(SL.Text);
         if ExistingData is TJSONObject then
         begin
-          BoardFile := TJSONObject(ExistingData).Get('board', '');
-          RefName := TJSONObject(ExistingData).Get('ref', '');
+          Root := TJSONObject(ExistingData);
+          ExistingData := nil;
         end;
       except
       end;
@@ -950,25 +1095,52 @@ begin
     end;
   end;
 
+  if Root = nil then
+    Root := TJSONObject.Create;
+
   BoardName := Trim(ATarget.Board);
   if BoardName = '' then BoardName := DefaultBoardForFamily(ATarget.Family);
   GetBoardMcuAndClock(ATarget.Family, BoardName, Mcu, ClockHz);
 
-  Root := TJSONObject.Create;
+  TmpManifestPath := AManifestPath + '.tmp';
   SL := TStringList.Create;
   try
-    Root.Add('format', 'multisuite-firmware');
-    Root.Add('version', 1);
-    Root.Add('family', FirmwareFamilyToStr(ATarget.Family));
-    Root.Add('mcu', Mcu);
-    Root.Add('clock_hz', ClockHz);
-    Root.Add('image', RelImg);
-    Root.Add('board', BoardFile);
-    Root.Add('ref', RefName);
-    SL.WriteBOM := False;
-    SL.Text := Root.AsJSON;
-    SL.SaveToFile(AManifestPath, TEncoding.UTF8);
-    Result := True;
+    try
+      SetOrReplaceString(Root, 'format', 'multisuite-firmware');
+      SetOrReplaceInt64(Root, 'version', 1);
+      SetOrReplaceString(Root, 'family', FirmwareFamilyToStr(ATarget.Family));
+      SetOrReplaceString(Root, 'mcu', Mcu);
+      SetOrReplaceInt64(Root, 'clock_hz', ClockHz);
+      SetOrReplaceString(Root, 'image', RelImg);
+      if Root.IndexOfName('board') < 0 then
+        Root.Add('board', '');
+      if Root.IndexOfName('ref') < 0 then
+        Root.Add('ref', '');
+
+      SL.WriteBOM := False;
+      SL.Text := Root.AsJSON;
+      SL.SaveToFile(TmpManifestPath, TEncoding.UTF8);
+      if FileExists(AManifestPath) and (not DeleteFile(AManifestPath)) then
+      begin
+        AError := 'Não foi possível substituir o manifesto de firmware existente: ' + AManifestPath;
+        if FileExists(TmpManifestPath) then DeleteFile(TmpManifestPath);
+        Exit;
+      end;
+      if not RenameFile(TmpManifestPath, AManifestPath) then
+      begin
+        AError := 'Não foi possível renomear o manifesto temporário para: ' + AManifestPath;
+        if FileExists(TmpManifestPath) then DeleteFile(TmpManifestPath);
+        Exit;
+      end;
+      Result := True;
+    except
+      on E: Exception do
+      begin
+        AError := 'Falha ao gravar manifesto de firmware: ' + E.Message;
+        if FileExists(TmpManifestPath) then
+          try DeleteFile(TmpManifestPath); except end;
+      end;
+    end;
   finally
     SL.Free;
     Root.Free;

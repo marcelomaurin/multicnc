@@ -14,6 +14,7 @@ type
 
   TMNoteTerminalThread = class(TThread)
   private
+    FOwnerLock: TRTLCriticalSection;
     FOwnerPanel: TMNoteTerminalPanel;
     FService: TMNoteProcessService;
     FCommand: string;
@@ -32,6 +33,7 @@ type
     constructor Create(AOwnerPanel: TMNoteTerminalPanel; const ACommand,
       AWorkingDirectory: string);
     destructor Destroy; override;
+    procedure DetachOwner;
     procedure CancelExecution;
   end;
 
@@ -40,6 +42,7 @@ type
   TMNoteTerminalPanel = class(TComponent)
   private
     FThread: TMNoteTerminalThread;
+    FDestroying: Boolean;
     FCommandEdit: TEdit;
     FRunButton: TButton;
     FStopButton: TButton;
@@ -70,6 +73,7 @@ constructor TMNoteTerminalThread.Create(AOwnerPanel: TMNoteTerminalPanel;
 begin
   inherited Create(True);
   FreeOnTerminate := False;
+  InitCriticalSection(FOwnerLock);
   FOwnerPanel := AOwnerPanel;
   FCommand := ACommand;
   FWorkingDirectory := AWorkingDirectory;
@@ -81,27 +85,60 @@ destructor TMNoteTerminalThread.Destroy;
 begin
   FService.OnOutput := nil;
   FService.Free;
+  DoneCriticalSection(FOwnerLock);
   inherited Destroy;
+end;
+
+procedure TMNoteTerminalThread.DetachOwner;
+begin
+  EnterCriticalSection(FOwnerLock);
+  try
+    FOwnerPanel := nil;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
 end;
 
 procedure TMNoteTerminalThread.ProcessOutput(Sender: TObject;
   const AText: string; AIsStdErr: Boolean);
 begin
+  EnterCriticalSection(FOwnerLock);
+  try
+    if FOwnerPanel = nil then Exit;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
   FChunk := AText;
   FChunkIsStdErr := AIsStdErr;
   Synchronize(@DeliverOutput);
 end;
 
 procedure TMNoteTerminalThread.DeliverOutput;
+var
+  PanelRef: TMNoteTerminalPanel;
 begin
-  if FOwnerPanel <> nil then
-    FOwnerPanel.AppendOutput(FChunk, FChunkIsStdErr);
+  EnterCriticalSection(FOwnerLock);
+  try
+    PanelRef := FOwnerPanel;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
+  if (PanelRef <> nil) and (not PanelRef.FDestroying) then
+    PanelRef.AppendOutput(FChunk, FChunkIsStdErr);
 end;
 
 procedure TMNoteTerminalThread.DeliverComplete;
+var
+  PanelRef: TMNoteTerminalPanel;
 begin
-  if FOwnerPanel <> nil then
-    FOwnerPanel.ExecutionCompleted(FSuccess, FError);
+  EnterCriticalSection(FOwnerLock);
+  try
+    PanelRef := FOwnerPanel;
+  finally
+    LeaveCriticalSection(FOwnerLock);
+  end;
+  if (PanelRef <> nil) and (not PanelRef.FDestroying) then
+    PanelRef.ExecutionCompleted(FSuccess, FError);
 end;
 
 procedure TMNoteTerminalThread.Execute;
@@ -109,27 +146,40 @@ var
   Arguments: TStringList;
   ExecutableName: string;
 begin
-  Arguments := TStringList.Create;
+  FSuccess := False;
+  FError := '';
   try
-    {$IFDEF WINDOWS}
-    ExecutableName := GetEnvironmentVariable('COMSPEC');
-    if ExecutableName = '' then ExecutableName := 'cmd.exe';
-    Arguments.Add('/D');
-    Arguments.Add('/S');
-    Arguments.Add('/C');
-    Arguments.Add(FCommand);
-    {$ELSE}
-    ExecutableName := '/bin/sh';
-    Arguments.Add('-c');
-    Arguments.Add(FCommand);
-    {$ENDIF}
-    FSuccess := FService.Execute(ExecutableName, Arguments,
-      FWorkingDirectory, 0);
-    FError := FService.LastError;
+    try
+      Arguments := TStringList.Create;
+      try
+        {$IFDEF WINDOWS}
+        ExecutableName := GetEnvironmentVariable('COMSPEC');
+        if ExecutableName = '' then ExecutableName := 'cmd.exe';
+        Arguments.Add('/D');
+        Arguments.Add('/S');
+        Arguments.Add('/C');
+        Arguments.Add(FCommand);
+        {$ELSE}
+        ExecutableName := '/bin/sh';
+        Arguments.Add('-c');
+        Arguments.Add(FCommand);
+        {$ENDIF}
+        FSuccess := FService.Execute(ExecutableName, Arguments,
+          FWorkingDirectory, 0);
+        FError := FService.LastError;
+      finally
+        Arguments.Free;
+      end;
+    except
+      on E: Exception do
+      begin
+        FSuccess := False;
+        FError := E.Message;
+      end;
+    end;
   finally
-    Arguments.Free;
+    Synchronize(@DeliverComplete);
   end;
-  Synchronize(@DeliverComplete);
 end;
 
 procedure TMNoteTerminalThread.CancelExecution;
@@ -139,6 +189,9 @@ end;
 
 destructor TMNoteTerminalPanel.Destroy;
 begin
+  FDestroying := True;
+  if FThread <> nil then
+    FThread.DetachOwner;
   Cancel;
   if FThread <> nil then
   begin

@@ -667,33 +667,142 @@ end;
 
 
 
+function AddParsedArgs(ATarget: TStrings; const ARawArgs: string): Integer;
+var
+  I, Len: Integer;
+  Cur: string;
+  InQuote: Char;
+  HasToken: Boolean;
+begin
+  Result := 0;
+  if ATarget = nil then Exit;
+  Cur := '';
+  InQuote := #0;
+  HasToken := False;
+  Len := Length(ARawArgs);
+  I := 1;
+  while I <= Len do
+  begin
+    if InQuote <> #0 then
+    begin
+      if ARawArgs[I] = InQuote then
+        InQuote := #0
+      else
+        Cur := Cur + ARawArgs[I];
+    end
+    else if ARawArgs[I] in ['"', ''''] then
+    begin
+      InQuote := ARawArgs[I];
+      HasToken := True;
+    end
+    else if ARawArgs[I] in [' ', #9, #13, #10] then
+    begin
+      if HasToken then
+      begin
+        ATarget.Add(Cur);
+        Inc(Result);
+        Cur := '';
+        HasToken := False;
+      end;
+    end
+    else
+    begin
+      Cur := Cur + ARawArgs[I];
+      HasToken := True;
+    end;
+    Inc(I);
+  end;
+  if HasToken then
+  begin
+    ATarget.Add(Cur);
+    Inc(Result);
+  end;
+end;
+
+function RunProcessCapture(const AExe: string; const AArgs: array of string;
+  out AOutput: string): Boolean;
+var
+  P: TProcess;
+  MS: TMemoryStream;
+  Buffer: array[0..4095] of Byte;
+  BytesRead, I: LongInt;
+  Raw: RawByteString;
+begin
+  Result := False;
+  AOutput := '';
+  if Trim(AExe) = '' then Exit;
+  P := TProcess.Create(nil);
+  MS := TMemoryStream.Create;
+  try
+    P.Executable := Trim(AExe);
+    for I := Low(AArgs) to High(AArgs) do
+      P.Parameters.Add(AArgs[I]);
+    P.Options := [poUsePipes, poNoConsole, poStderrToOutPut];
+    try
+      P.Execute;
+      repeat
+        BytesRead := P.Output.Read(Buffer[0], SizeOf(Buffer));
+        if BytesRead > 0 then
+          MS.WriteBuffer(Buffer[0], BytesRead);
+      until BytesRead <= 0;
+      P.WaitOnExit;
+      if MS.Size > 0 then
+      begin
+        SetLength(Raw, MS.Size);
+        MS.Position := 0;
+        MS.ReadBuffer(Raw[1], MS.Size);
+        AOutput := string(Raw);
+      end;
+      Result := P.ExitStatus = 0;
+    except
+      Result := False;
+    end;
+  finally
+    MS.Free;
+    P.Free;
+  end;
+end;
+
 {$IFDEF LINUX}
 function Callprg(FileName: string; Source: String; var Output: string): boolean;
 var
   Process: TProcess;
-  BytesRead: longint;
-  Buffer: array[1..1024] of byte; // Buffer para armazenar os dados lidos
-  OutputLine: string;
+  MS: TMemoryStream;
+  BytesRead: LongInt;
+  Buffer: array[0..4095] of Byte;
+  Raw: RawByteString;
 begin
   Result := False;
-  Process := TProcess.Create(nil);
   Output := '';
+  if Trim(FileName) = '' then Exit;
+  Process := TProcess.Create(nil);
+  MS := TMemoryStream.Create;
   try
-    Process.Executable := FileName;
-    Process.Parameters.AddStrings(Source);
-
-    //Process.Options := [poNewConsole, poUsePipes, poStdErrToOutPut]; // Executar com console
-    Process.Options := [poNewConsole, poUsePipes, poStderrToOutPut]; // Executar com console
-
-    Process.Execute;
-
-    Output := Process.Output.ReadAnsiString;
-
-    Result := Process.ExitStatus = 0;
-
+    Process.Executable := Trim(FileName);
+    AddParsedArgs(Process.Parameters, Source);
+    Process.Options := [poUsePipes, poStderrToOutPut];
+    try
+      Process.Execute;
+      repeat
+        BytesRead := Process.Output.Read(Buffer[0], SizeOf(Buffer));
+        if BytesRead > 0 then
+          MS.WriteBuffer(Buffer[0], BytesRead);
+      until BytesRead <= 0;
+      Process.WaitOnExit;
+      if MS.Size > 0 then
+      begin
+        SetLength(Raw, MS.Size);
+        MS.Position := 0;
+        MS.ReadBuffer(Raw[1], MS.Size);
+        Output := string(Raw);
+      end;
+      Result := Process.ExitStatus = 0;
+    except
+      Result := False;
+    end;
   finally
+    MS.Free;
     Process.Free;
-    Result := Process.ExitStatus = 0; // Verifica se o processo foi executado com sucesso
   end;
 end;
 {$endif}
@@ -701,38 +810,46 @@ end;
 {$IFDEF WINDOWS}
 function Callprg(filename: string; source: String; var Output: string): boolean;
 var
-      resultado: boolean;
-      commandLine: string;
-      processInfo: TProcessInformation;
-      startInfo: TStartupInfo;
+  Process: TProcess;
+  MS: TMemoryStream;
+  BytesRead: LongInt;
+  Buffer: array[0..4095] of Byte;
+  Raw: RawByteString;
 begin
-      resultado := false;
-      FillChar(startInfo, SizeOf(startInfo), 0);
-      startInfo.cb := SizeOf(startInfo);
-      startInfo.dwFlags := STARTF_USESHOWWINDOW;
-      startInfo.wShowWindow := SW_SHOWNORMAL;
-
-      {$IFDEF WINDOWS}
-      commandLine := 'cmd.exe /C "' + filename + '" ' + source;
-      {$ENDIF}
-
-
-
-      {$IFDEF DARWIN}
-      // Para macOS, ajuste o comando conforme necessário
-      commandLine := filename + ' ' + source;
-      {$ENDIF}
-
-      if CreateProcess(nil, PChar(commandLine), nil, nil, False, CREATE_NEW_CONSOLE, nil, nil, startInfo, processInfo) then
+  Result := False;
+  Output := '';
+  if Trim(filename) = '' then Exit;
+  Process := TProcess.Create(nil);
+  MS := TMemoryStream.Create;
+  try
+    Process.Executable := Trim(filename);
+    AddParsedArgs(Process.Parameters, source);
+    Process.Options := [poUsePipes, poNoConsole, poStderrToOutPut];
+    try
+      Process.Execute;
+      repeat
+        BytesRead := Process.Output.Read(Buffer[0], SizeOf(Buffer));
+        if BytesRead > 0 then
+          MS.WriteBuffer(Buffer[0], BytesRead);
+      until BytesRead <= 0;
+      Process.WaitOnExit;
+      if MS.Size > 0 then
       begin
-        CloseHandle(processInfo.hProcess);
-        CloseHandle(processInfo.hThread);
-        resultado := True;
+        SetLength(Raw, MS.Size);
+        MS.Position := 0;
+        MS.ReadBuffer(Raw[1], MS.Size);
+        Output := string(Raw);
       end;
-
-      Result := resultado;
+      Result := Process.ExitStatus = 0;
+    except
+      Result := False;
+    end;
+  finally
+    MS.Free;
+    Process.Free;
+  end;
 end;
-  {$ENDIF}
+{$ENDIF}
 
 
 function VerificaArea(X, Y: longint): Boolean;
@@ -1035,18 +1152,12 @@ end;
 
 function RunBatch(const batch, Params: string; var Output : string): boolean;
 var
-  resultado : boolean;
-  //Output : string;
-  comando : string;
+  ExePath: string;
 begin
-  resultado := false;
-  //comando := 'bash -c ' + extractfilepath(application.exename)+'run_python.sh '+Params ;
-  comando := extractfilepath(application.exename)+'run_python.sh '+Params ;
-  if RunCommand(comando,Output) then
-  begin
-    resultado := true;
-  end;
-  result := resultado;
+  ExePath := Trim(batch);
+  if ExePath = '' then
+    ExePath := ExtractFilePath(Application.ExeName) + 'run_python.sh';
+  Result := Callprg(ExePath, Params, Output);
 end;
 
 {$endif}
@@ -1121,20 +1232,11 @@ end;
 
 function RunBatch(const Handle: Hwnd; const batch, Params: string): boolean;
 var
-  resultado : boolean;
-
+  Output: string;
 begin
-  resultado := false;
-   //  ( Handle, nil/'open'/'edit'/'find'/'explore'/'print',   // 'open' isn't always needed
-  //      path+prog, params, working folder,
-  //        0=hide / 1=SW_SHOWNORMAL / 3=max / 7=min)   // for SW_ constants : uses ... Windows ...
-//  Function ShellExecute(HWND: hwnd;lpOperation : LPCSTR ; lpFile : LPCSTR ; lpParameters : LPCSTR; lpDirectory:  LPCSTR; nShowCmd:LONGINT):HInst; external shell32 name 'ShellExecuteA';
-//Function ShellExecute(hwnd: HWND;lpOperation : LPCWSTR ; lpFile : LPCWSTR ; lpParameters : LPCWSTR; lpDirectory:  LPCWSTR; nShowCmd:LONGINT):HInst; external shell32 name 'ShellExecuteW';
-  if ShellExecute(0,'open', PChar('cmd'),PChar('/c '+batch+' '+Params),nil,1) >32  then
-  begin
-    resultado := true;
-  end;
-  result := resultado;
+  if Handle = 0 then ;
+  if Trim(batch) = '' then Exit(False);
+  Result := Callprg(Trim(batch), Params, Output);
 end;
 
 
@@ -1252,28 +1354,20 @@ begin
 //    nvidia-smi    --query-gpu=gpu_name, vbios_version --format=csv,noheader
 function GetGPUCount : integer;
 var
-   cmd : TProcess;
    AStringList: TStringList;
-   info : string;
+   OutStr: string;
 begin
-   cmd := TProcess.Create(nil);
-   // Cria o objeto TStringList.
+   Result := 0;
+   if not RunProcessCapture('nvidia-smi',
+     ['--format=csv,noheader', '--query-gpu=gpu_name'], OutStr) then
+     Exit;
    AStringList := TStringList.Create;
-   cmd.CommandLine := 'nvidia-smi --format=csv,noheader --query-gpu=gpu_name';
-
-   cmd.Options := cmd.Options + [poWaitOnExit,poUsePipes,poNoConsole];
-
-   cmd.Execute;
-   AStringList.LoadFromStream(cmd.Output);
-
-   //AStringList.SaveToFile('output.txt');
-   info := trim(AStringList.Text);
-   result := AStringList.Count;
-
-   // Agora que o arquivo foi salvo nós podemos liberar a
-   // TStringList e o TProcess.
-   AStringList.Free;
-   cmd.Free;
+   try
+     AStringList.Text := Trim(OutStr);
+     Result := AStringList.Count;
+   finally
+     AStringList.Free;
+   end;
 end;
 
 function GetCPUCount : integer;
@@ -1283,51 +1377,25 @@ end;
 
 function GetGPUName(device : integer): string;
 var
-   cmd : TProcess;
-   AStringList: TStringList;
+   OutStr: string;
 begin
-   cmd := TProcess.Create(nil);
-   // Cria o objeto TStringList.
-   AStringList := TStringList.Create;
-   cmd.CommandLine := 'nvidia-smi -i '+inttostr(device)+' --format=csv,noheader --query-gpu=gpu_name';
-
-   cmd.Options := cmd.Options + [poWaitOnExit,poUsePipes,poNoConsole];
-
-   cmd.Execute;
-   AStringList.LoadFromStream(cmd.Output);
-
-   //AStringList.SaveToFile('output.txt');
-   result := trim(AStringList.Text);
-
-   // Agora que o arquivo foi salvo nós podemos liberar a
-   // TStringList e o TProcess.
-   AStringList.Free;
-   cmd.Free;
+   Result := '';
+   if RunProcessCapture('nvidia-smi',
+     ['-i', IntToStr(device), '--format=csv,noheader', '--query-gpu=gpu_name'],
+     OutStr) then
+     Result := Trim(OutStr);
 end;
 
 
 function GetGPUTemperature(device : integer): string;
 var
-   cmd : TProcess;
-   AStringList: TStringList;
+   OutStr: string;
 begin
-   cmd := TProcess.Create(nil);
-   // Cria o objeto TStringList.
-   AStringList := TStringList.Create;
-   cmd.CommandLine := 'nvidia-smi -i '+inttostr(device)+' --format=csv,noheader --query-gpu=temperature.gpu';
-
-   cmd.Options := cmd.Options + [poWaitOnExit,poUsePipes,poNoConsole];
-
-   cmd.Execute;
-   AStringList.LoadFromStream(cmd.Output);
-
-   //AStringList.SaveToFile('output.txt');
-   result := trim(AStringList.Text);
-
-   // Agora que o arquivo foi salvo nós podemos liberar a
-   // TStringList e o TProcess.
-   AStringList.Free;
-   cmd.Free;
+   Result := '';
+   if RunProcessCapture('nvidia-smi',
+     ['-i', IntToStr(device), '--format=csv,noheader', '--query-gpu=temperature.gpu'],
+     OutStr) then
+     Result := Trim(OutStr);
 end;
 
 

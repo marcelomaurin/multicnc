@@ -105,51 +105,97 @@ def PegaBuffer():
     return trecho_np.tolist()
 
 # ===== Reconhecimento de fala =====
+LISTEN_HOST = '127.0.0.1'
+LISTEN_PORT = 8097
+UPSTREAM_HOST = '127.0.0.1'
+UPSTREAM_PORT = 0  # Defina != LISTEN_PORT (ex.: 8098) apenas se houver servidor externo distinto
+
 r = sr.Recognizer()
 clients = []
+clients_lock = threading.Lock()
 last_said = Queue(maxsize=10)
 
-def broadcast_message(message):
-    for client in clients[:]:
+def broadcast_message(message, exclude_sock=None):
+    payload = message.encode('utf-8') if isinstance(message, str) else message
+    with clients_lock:
+        snapshot = list(clients)
+    dead_clients = []
+    for client in snapshot:
+        if client is exclude_sock:
+            continue
         try:
-            print(message.encode('utf-8'))
-            client.send(message.encode('utf-8'))
-        except:
-            clients.remove(client)
+            client.sendall(payload)
+        except Exception:
+            dead_clients.append(client)
+    if dead_clients:
+        with clients_lock:
+            for client in dead_clients:
+                if client in clients:
+                    clients.remove(client)
+                try:
+                    client.close()
+                except Exception:
+                    pass
 
 def client_handler(client_socket):
-    while True:
-        message = last_said.get(block=True)
-        broadcast_message(message)
+    try:
+        while True:
+            data = client_socket.recv(1024)
+            if not data:
+                break
+            text = data.decode('utf-8', errors='replace')
+            print(f"📨 Mensagem recebida de cliente: {text}")
+            broadcast_message(text, exclude_sock=client_socket)
+    except Exception as e:
+        print(f"⚠️ Conexão cliente encerrada: {e}")
+    finally:
+        with clients_lock:
+            if client_socket in clients:
+                clients.remove(client_socket)
+        try:
+            client_socket.close()
+        except Exception:
+            pass
 
 def accept_connections(server):
     while True:
         client_sock, addr = server.accept()
-        clients.append(client_sock)
+        with clients_lock:
+            clients.append(client_sock)
         threading.Thread(target=client_handler, args=(client_sock,), daemon=True).start()
 
-# ===== Thread de recebimento via socket =====
+# ===== Thread de recebimento via socket (apenas se porta externa distinta configurada) =====
 def socket_receiver():
+    if not UPSTREAM_PORT or UPSTREAM_PORT == LISTEN_PORT:
+        return
     while True:
+        sock = None
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.connect(('127.0.0.1', 8097))
-            print("✅ Conectado ao servidor socket (8097).")
-            
+            sock.connect((UPSTREAM_HOST, UPSTREAM_PORT))
+            print(f"✅ Conectado ao servidor socket ({UPSTREAM_PORT}).")
+
             while True:
-                data = sock.recv(1024).decode('utf-8')
+                raw = sock.recv(1024)
+                if not raw:
+                    break
+                data = raw.decode('utf-8', errors='replace')
                 if data:
                     print(f"📨 Mensagem recebida via socket: {data}")
-                    broadcast_message(data)
+                    broadcast_message(data, exclude_sock=sock)
 
         except ConnectionRefusedError:
-            print("⚠️ Não foi possível conectar ao servidor socket (8098). Tentando novamente em 5 segundos...")
+            print(f"⚠️ Não foi possível conectar ao servidor socket ({UPSTREAM_PORT}). Tentando novamente em 5 segundos...")
             time.sleep(5)
         except Exception as e:
             print(f"❌ Erro inesperado: {e}. Reconectando em 5 segundos...")
             time.sleep(5)
         finally:
-            sock.close()
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
 
 
 # ===== Processamento do áudio =====
@@ -161,7 +207,10 @@ def ProcessaAudio(audio_np):
         text = r.recognize_google(audio_data, language='pt-BR')
         print("🗣️ Você disse:", text)
         if last_said.full():
-            last_said.get_nowait()
+            try:
+                last_said.get_nowait()
+            except Exception:
+                pass
         last_said.put_nowait(text)
         broadcast_message(text)
     except Exception as e:
@@ -178,11 +227,13 @@ def processamento_continuo():
 # ===== Inicialização =====
 def setup():
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind(('0.0.0.0', 8097))
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind((LISTEN_HOST, LISTEN_PORT))
     server.listen(5)
 
     threading.Thread(target=accept_connections, args=(server,), daemon=True).start()
-    threading.Thread(target=socket_receiver, daemon=True).start()
+    if UPSTREAM_PORT and UPSTREAM_PORT != LISTEN_PORT:
+        threading.Thread(target=socket_receiver, daemon=True).start()
     threading.Thread(target=Captura_Audio, daemon=True).start()
     threading.Thread(target=analisa_buffer, daemon=True).start()
     threading.Thread(target=processamento_continuo, daemon=True).start()

@@ -102,6 +102,7 @@ type
       out AReason: string): Boolean;
     function ExecutorDictionary(Sender: TObject; out AJSON,
       AError: string): Boolean;
+    function DescribeAvailableActions(AReadOnlyOnly: Boolean = False): string;
     procedure SyncActionConfirmation;
     procedure ConfigureProfile(AProfile: TMNoteAIProfile);
     procedure NotifySessionChanged;
@@ -529,8 +530,15 @@ var
       FTokenEstimator.Estimate(ActionRequest, 0).TotalWithMargin,
       0, 0, 1, ActionRequest, LocalFingerprint);
     StartedAt := GetTickCount64;
-    Result := FActionExecutor.ExecuteRequest(ActionRequest, airLightWork,
-      AResult, LocalError);
+    if Assigned(FActionExecutor) then
+      Result := FActionExecutor.ExecuteRequest(ActionRequest, airLightWork,
+        AResult, LocalError)
+    else
+    begin
+      Result := False;
+      LocalError := 'Executor de ações indisponível (nenhum projeto aberto).';
+      AResult := '{"ok":false,"error":"Executor de ações indisponível."}';
+    end;
     if Result then
       FSession.FinishStep(ActionStep, 'completed', AResult, '',
         GetTickCount64 - StartedAt)
@@ -593,7 +601,7 @@ begin
   else
     DependencyResult := '{"ok":true,"data":{"edges":[]}}';
 
-  Catalog := FActionExecutor.DescribeActions(True);
+  Catalog := DescribeAvailableActions(True);
   FullPayload := 'CONTEXTO DO EDITOR:'#10 + ADeveloperMessage + #10#10 +
     'CÓDIGO/SELEÇÃO:'#10 + ACode + #10#10 +
     'DEPENDÊNCIAS DIRETAS:'#10 + DependencyResult + #10#10 +
@@ -1097,7 +1105,7 @@ var
     end;
   end;
 begin
-  Catalog := FActionExecutor.DescribeActions(AReadOnlyOnly);
+  Catalog := DescribeAvailableActions(AReadOnlyOnly);
   Evidence := TStringList.Create;
   try
     Result := ExecuteWithPolicy(ARole, AKind, AQuestion, ADeveloperMessage,
@@ -1129,6 +1137,11 @@ begin
       Inc(RoundNumber);
 
       CorrectionUsed := False;
+      if not Assigned(FActionExecutor) then
+      begin
+        AError := 'Executor de ações indisponível (nenhum projeto aberto).';
+        Exit(False);
+      end;
       while not FActionExecutor.ValidateRequestContract(ActionRequest,
         ActionName, ContractError) do
       begin
@@ -1204,7 +1217,13 @@ begin
         ParentOrder, FTokenEstimator.Estimate(ActionRequest, 0).TotalWithMargin,
         0, 0, RoundNumber, ActionRequest, Fingerprint);
       StartedAt := GetTickCount64;
-      if AReadOnlyOnly and
+      if not Assigned(FActionExecutor) then
+      begin
+        ActionSuccess := False;
+        ActionError := 'Executor de ações indisponível (nenhum projeto aberto).';
+        ActionResult := ReadOnlyRejectionJSON(ActionName, ActionError);
+      end
+      else if AReadOnlyOnly and
         (not FActionExecutor.ActionIsReadOnly(ActionName)) then
       begin
         ActionSuccess := False;
@@ -1477,7 +1496,7 @@ begin
     'usar caminhos relativos reais obtidos pelas ferramentas; caminho incerto fica vazio e é explicado em notes; ' +
     'não alterar arquivos; JSON puro; todos os campos são obrigatórios',
     'PEDIDO:'#10 + AInput + #10'ENTENDIMENTO VALIDADO:'#10 + UnderstandJSON +
-      #10#10'FERRAMENTAS DISPONÍVEIS:'#10 + FActionExecutor.DescribeActions,
+      #10#10'FERRAMENTAS DISPONÍVEIS:'#10 + DescribeAvailableActions,
     '{"tasks":[{"id":"T001","epic_id":"E001","title":"...",' +
       '"description":"...","acceptance_criteria":"...","priority":"normal",' +
       '"status":"draft","dependency_type":"serial","dependencies":[],' +
@@ -1563,7 +1582,7 @@ begin
           'atender ao pedido que não pôde ser dividido pela Triagem',
           'registrar a incerteza; não inventar contexto; usar somente ações declaradas',
           AInput + #10#10'FERRAMENTAS DISPONÍVEIS:'#10 +
-            FActionExecutor.DescribeActions,
+            DescribeAvailableActions,
           'resposta direta ou ação JSON válida');
         WorkPrompt := FTokenEstimator.TruncateAtLine(WorkPrompt,
           FProfiles.Profile(airLightWork).Config.InputBudget, OmittedLines);
@@ -1593,7 +1612,7 @@ begin
       'responder ao pedido do usuário com base na Triagem confirmada',
       'não alterar arquivos diretamente; usar somente uma ação declarada por vez',
       'TRIAGEM:'#10 + TriageOutput + #10'PEDIDO:'#10 + AInput +
-      #10#10'FERRAMENTAS DISPONÍVEIS:'#10 + FActionExecutor.DescribeActions,
+      #10#10'FERRAMENTAS DISPONÍVEIS:'#10 + DescribeAvailableActions,
       'resposta direta ao usuário ou {"action":"Nome","parameters":{...}}');
     Result := ExecuteWithTools(airLightWork, 'answer', WorkPrompt,
       ADeveloperMessage, ParentOrder, AResponse, ErrorText);
@@ -1604,7 +1623,7 @@ begin
       'atender ao pedido roteado deterministicamente',
       'não alterar arquivos diretamente; usar somente uma ação declarada por vez',
       AInput + #10#10'FERRAMENTAS DISPONÍVEIS:'#10 +
-        FActionExecutor.DescribeActions,
+        DescribeAvailableActions,
       'resposta compatível com o pedido ou ação JSON válida');
     Result := ExecuteWithTools(Route.Role, RequestKindName(AKind), WorkPrompt,
       ADeveloperMessage, 0, AResponse, ErrorText);
@@ -1734,6 +1753,15 @@ begin
   if Result then ClearError else SetError(AError);
 end;
 
+function TMNoteAIService.DescribeAvailableActions(
+  AReadOnlyOnly: Boolean): string;
+begin
+  if Assigned(FActionExecutor) then
+    Result := FActionExecutor.DescribeActions(AReadOnlyOnly)
+  else
+    Result := '(nenhuma ferramenta de projeto disponível — nenhum projeto aberto)';
+end;
+
 procedure TMNoteAIService.Cancel;
 begin
   if (FWorker = nil) or FWorker.Finished then Exit;
@@ -1741,7 +1769,8 @@ begin
   FWorker.Terminate;
   FDefaultClient.Cancel;
   FProfiles.CancelAll;
-  FActionExecutor.Cancel;
+  if Assigned(FActionExecutor) then
+    FActionExecutor.Cancel;
   SetState(aisCanceled);
 end;
 

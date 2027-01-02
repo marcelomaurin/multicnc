@@ -85,6 +85,16 @@ begin
   end;
 end;
 
+function HasUnsafeShellChars(const S: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to Length(S) do
+    if S[I] in ['"', '''', '&', '|', ';', '`', '$', '<', '>', '(', ')', '^', '%', '!', #0, #10, #13] then
+      Exit(True);
+end;
+
 procedure TMNoteDeveloperAgentService.DetectTestRunner(const ARoot: string;
   out AExecutable, AArguments: string);
 var
@@ -96,6 +106,11 @@ begin
   EnvArgs := Trim(GetEnvironmentVariable('MNOTE_TEST_ARGUMENTS'));
   if EnvExe <> '' then
   begin
+    if HasUnsafeShellChars(EnvExe) then
+    begin
+      FLastError := 'MNOTE_TEST_EXECUTABLE contém caracteres inválidos.';
+      Exit;
+    end;
     AExecutable := EnvExe;
     AArguments := EnvArgs;
     Exit;
@@ -104,27 +119,25 @@ begin
   Root := IncludeTrailingPathDelimiter(ARoot);
   {$IFDEF WINDOWS}
   Candidate := Root + 'tests' + PathDelim + 'run_tests.bat';
-  if FileExists(Candidate) then
+  if FileExists(Candidate) and (not HasUnsafeShellChars(Candidate)) then
   begin
-    AExecutable := GetEnvironmentVariable('COMSPEC');
-    if AExecutable = '' then AExecutable := 'cmd.exe';
-    AArguments := '/C "' + Candidate + '"';
+    AExecutable := Candidate;
+    AArguments := '';
     Exit;
   end;
   Candidate := Root + 'tests' + PathDelim + 'run_tests.cmd';
-  if FileExists(Candidate) then
+  if FileExists(Candidate) and (not HasUnsafeShellChars(Candidate)) then
   begin
-    AExecutable := GetEnvironmentVariable('COMSPEC');
-    if AExecutable = '' then AExecutable := 'cmd.exe';
-    AArguments := '/C "' + Candidate + '"';
+    AExecutable := Candidate;
+    AArguments := '';
     Exit;
   end;
   {$ELSE}
   Candidate := Root + 'tests' + PathDelim + 'run_tests.sh';
-  if FileExists(Candidate) then
+  if FileExists(Candidate) and (not HasUnsafeShellChars(Candidate)) then
   begin
     AExecutable := '/bin/sh';
-    AArguments := '"' + Candidate + '"';
+    AArguments := Candidate;
     Exit;
   end;
   {$ENDIF}
