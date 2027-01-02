@@ -12,11 +12,38 @@ uses
   SysUtils;
 
 function PJBootstrapPostgres(out AStatus: string): Boolean;
+{ a migracao e uma das que vieram com o programa, sem nenhuma mudanca }
+function PJKnownMigration(const AName, AText: string): Boolean;
 
 implementation
 
 uses
-  Classes, IniFiles, SQLDB, PQConnection, multisuite_database, multiproject_pg_store;
+  Classes, IniFiles, SQLDB, PQConnection, aisha256, multisuite_database, multiproject_pg_store;
+
+{$I multiproject_migrations.inc}
+
+{ So as migracoes que vieram com o programa: a pasta pode ser trocada na
+  configuracao, e um .sql alheio rodaria com os direitos do dono do banco. }
+function PJKnownMigration(const AName, AText: string): Boolean;
+var I: Integer;
+begin
+  for I := 0 to High(PJ_MIGRATIONS) do
+    if PJ_MIGRATIONS[I].Name = AName then
+      Exit(SameText(AISha256Text(StringReplace(AText, #13#10, #10, [rfReplaceAll])), PJ_MIGRATIONS[I].Hash));
+  Result := False;
+end;
+
+function ReadWhole(const AFile: string): string;
+var F: TFileStream;
+begin
+  Result := '';
+  F := TFileStream.Create(AFile, fmOpenRead or fmShareDenyWrite);
+  try
+    if F.Size > 4 * 1024 * 1024 then raise Exception.Create('Migração SQL grande demais: ' + ExtractFileName(AFile));
+    SetLength(Result, F.Size);
+    if F.Size > 0 then F.ReadBuffer(Result[1], F.Size);
+  finally F.Free; end;
+end;
 
 function SQLIdentifier(const S: string): string;
 var I: Integer;
@@ -70,7 +97,7 @@ end;
 
 function PJBootstrapPostgres(out AStatus: string): Boolean;
 var
-  ConfigPath, Schema, QuotedSchema, DirectoryName, Version, SQL: string;
+  ConfigPath, Schema, QuotedSchema, DirectoryName, Version, SQL, Raw: string;
   Host, DatabaseName, Username, PasswordEnv, SSLMode: string;
   Port, I, CountApplied: Integer;
   Cfg: TIniFile;
@@ -179,7 +206,10 @@ begin
     begin
       Version := Files[I];
       if Done.IndexOf(Version) >= 0 then Continue;
-      Source.LoadFromFile(IncludeTrailingPathDelimiter(DirectoryName) + Version);
+      Raw := ReadWhole(IncludeTrailingPathDelimiter(DirectoryName) + Version);
+      if not PJKnownMigration(Version, Raw) then
+        raise Exception.Create('A migração ' + Version + ' não é a que veio com este MultiProject e não foi executada.');
+      Source.Text := Raw;
       SQL := Trim(StringReplace(Source.Text, '{{schema}}', QuotedSchema,
         [rfReplaceAll]));
       if SQL = '' then
