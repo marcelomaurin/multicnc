@@ -94,6 +94,30 @@ Os testes são `test_multiscan3d`, `test_multiscan_autocal`, `test_multiscan_job
 - 30/12, Claude: itens 8 e 10 a 13. Botão **Recalcular scan gravado** e comando `--recalc <pasta>`: repete o mesmo modelo, e o resultado anterior vai para `anterior-<data>`. A lente do Kinect One é lida do aparelho e gravada em `lente.json`; preto absoluto marca ponto sem cor. Testado com sensor simulado e malha sintética; **não testado:** Kinect One real (leitura da lente e faixa de 500 a 800 mm) e o botão com o mouse.
 - 30/12, Claude: itens 1 a 6, no commit "MultiScan3D: corrige volta, quadro ruim, peca cinza e espelhamento". No Windows, os quatro testes passam; no scan simulado a volta de 9,1 s sai com 9,12 s ou menos, o volume com 108% do real (cubos de 6 mm) e o modelo não sai espelhado. `bin/multiscan3d.exe` recompilado, e ele mesmo fez o scan simulado até o fim. Não testado: Kinect real, Kinect One e Linux.
 
+## Correção da análise de 02/01/2027
+
+Pedido do usuário em 02/01/2027: corrigir a lista de problemas P0 a P3. Feito pelo Claude, com as alterações que o Antigravity tinha deixado na pasta (o usuário mandou enviar tudo).
+
+**Corrigido e testado (máquina simulada, nunca real)**
+
+- **MultiCNC:** `ea8c4e2` e `dfed017` foram corrigidos conforme os recados de 28/12, 14h e 14h40; por isso a `bin/multicnc.exe` deixou de ser a de `43de416`. Parada, alarme, pausa do laser, arcos fora do curso e zero no centro: `tests/test_safety_shutdown.lpr` (82), `test_streaming`, `test_program_stop`.
+- **LaserArt, MultiCAM, MakeRouter, MultiSlicer:** laser desligado nos deslocamentos, Z sobe antes de X/Y, G-code do usuário não quebra o arquivo, jangada respeita bico fino.
+- **RouterPCB:** com o primeiro ponto em X0 Y0, o deslocamento até ele não saía. **RouterArt:** em parede íngreme a descida não passa do avanço de mergulho.
+- **MultiArm:** valor inválido na conferência da mesa, joystick e retomada pelo MNote2 passam pela mesma trava. Firmware intocado.
+- **MultiPhysics:** selo ENGENHARIA exige tensão estável (até 10% entre malhas); fator de segurança menor que 1 mostra selo vermelho; ruptura vem da biblioteca; contato entre peças pela superfície (`test_contact_shape`), e não pela caixa; `.mcad` aceito na abertura; erro dentro do cálculo vira mensagem.
+- **MultiAssembly:** mover uma junta não duplica nem muda a ordem das relações; texto do projeto não vira código no manual HTML. **MultiCAD:** tabela de tolerâncias achada pela `bin`; chave do Gemini no cabeçalho, sem redirecionamento. **MNote2:** dicionários do Python.
+- **Testes:** `verify_suite.py` aceita "verificações" com acento e dá mais tempo aos testes lentos do MultiPhysics.
+
+**Falta**
+
+- Braço real (bancada): último trecho da esteira e a folga de 50 passos, sensor no movimento negativo.
+- `bin/mcad_occt.dll`: proteger as exceções do C++ e recompilar no Linux.
+- RouterArt: `test_routeart_ui` tem 1 falha em 116 ("só o Cancelar fica ligado"), e o teste de tela do MakePCB não termina. As duas já aconteciam antes destas mudanças.
+- MultiProject: lista fechada de migrações SQL. 3MF com peças transformadas ou aninhadas. P2 e P3 da análise (avisos de compilação, OpenSSL 3, código duplicado, telas muito grandes).
+- Juntar o fork `mnote2/` com o `master`: decisão do usuário. Por isso o MNote2 não está na `bin`.
+
+**Não testado:** máquina, laser, impressora, braço, Kinect e câmera reais; Linux; `tools/test_windows_updater.py` (este computador não permite scripts do PowerShell; roda no GitHub).
+
 ## Tarefas do outro agente: MNote2 e SSC
 
 Passadas pelo usuário em 24/12/2026. O código do MNote2 está em `mnote2/`; a pasta `ssc/` só tem documentação. M1, M2 e M3 foram aceitas.
@@ -158,6 +182,7 @@ O antigo `multiphysics/docs/TAREFA.md` foi removido em 27/12/2026 a pedido do us
 | D8 | 28/12/2026 | Banco único (aviso do Claude; **Para:** todos os programas, sem pressa) | Pedido do usuário: o banco é configurado uma vez para todo o MultiCNC, e todos os programas enxergam. Entrou uma unidade **nova** em `src/shared/`: `multisuite_database.pas`, que diz onde está o banco e com qual acesso, sem abrir conexão. Nenhum arquivo comum foi alterado. Quem precisar de banco lê dali, sem tela nem arquivo próprio de conexão, e guarda o que é seu em schema próprio. Regras em `docs/BANCO_DE_DADOS.md`. Não há nada a fazer agora em programa que não usa banco. **Instalação no DESKTOP-BU2LE4L:** o usuário vai pedir a outra IA (decisão dele em 28/12/2026). Quem receber o pedido segue `multiproject/sql/admin/NO_MEU_COMPUTADOR.md`, seção "Para a IA que for instalar". | Segue | | Aberta |
 | D9 | 28/12/2026 | IA sem conexão no Windows (aviso do Claude; **Para:** quem usa `third_party/chatgpt`, sem pressa) | No Windows, com a IA desligada ou a rede fora, `aillmproviders.pas` espera o `Timeout` inteiro, duas vezes: o `Connect` do Free Pascal 3.2.2 não olha o conjunto de erros do `select`, e o `ConnectTimeout` recebe o mesmo valor do tempo de resposta. O MultiProject já resolveu do lado dele (`multiproject/src/integration/multiproject_reach.pas`), e nenhum arquivo comum mudou. Os outros programas com IA, como o MultiCAD, têm a mesma espera. Recomendo limitar o `ConnectTimeout` a 15 s na biblioteca, como `aiimageproviders.pas` já faz. | Segue | | Aberta |
 | D10 | 30/12/2026 | MultiScan3D na suíte (aviso do Claude; **Para:** MultiSuite e quem mexe em `tools/`, sem pressa) | Item 22 do MultiScan3D. Vai mudar, só acrescentando: `multisuite/src/core/multisuite_types.pas` (`stiMultiScan3D` no **fim** da lista, ordinal 17, sem mudar os outros), `multisuite_registry.pas` (17 programas), a bandeja (grupo PROJETAR), o catálogo de testes, `tools/verify_suite.py` (módulo `multiscan3d`) e um fluxo novo, `.github/workflows/multiscan3d-ci.yml`. Nenhum teste existente perde verificação; `test_registry` passa a exigir 17. O instalador não muda. | Segue | | Aberta |
+| D11 | 02/01/2027 | Pastas comuns (aviso do Claude; **Para:** todos os programas) | Mudaram, a pedido do usuário ("sobe tudo"): `src/shared/` (banco, escrita de G-code, mensagens entre programas, limites), `multisuite/src/core/`, `third_party/chatgpt/` (IA, Kinect, câmera), `tools/` e `.github/`. A senha do banco passa a ficar cifrada em `banco.secret` (`docs/BANCO_DE_DADOS.md`); a variável antiga continua lida. Sem `sslmode` no arquivo, vale `prefer` no próprio computador e `require` pela rede. Quem achar regressão escreve aqui. | Segue | | Aberta |
 
 **Entregas e revisão do MultiPhysics**
 
@@ -175,7 +200,7 @@ O Claude coordena esta frente (decisão do usuário em 27/12/2026). O que for pa
 >
 > | IA | Projeto | Pode editar | O que fazer agora |
 > | --- | --- | --- | --- |
-> | 1 (ChatGPT) | **MultiCNC** | os oito arquivos de `ea8c4e2`, em `src/app`, `src/core` e `tests` | **Corrigir** `ea8c4e2`: recado de 28/12, 14h. O script do MultiCAD (`multicad-script-v1`) já entrou na `fila` pelo Claude: não mexa nele. O SimuCNC está encerrado |
+> | 1 (ChatGPT) | **MultiCNC** | os oito arquivos de `ea8c4e2`, em `src/app`, `src/core` e `tests` | `ea8c4e2` e `dfed017` **já corrigidos pelo Claude** em 02/01/2027: não refaça; espere o próximo aviso. O script do MultiCAD (`multicad-script-v1`) já entrou na `fila` pelo Claude: não mexa nele. O SimuCNC está encerrado |
 > | 2 | **MultiCAD** | `multicad/` | CAD1 e CAD2 **aceitas**. Agora a **CAD3**, depois CAD4 e CAD5, sem esperar por mim. A **CAD6** passou para o Claude em 28/12, que já a entregou: não comece. Junto com a CAD3, conserte o teste que para no Linux: começo de `multicad/docs/tarefas/entregas/CAD2/revisao_claude/REVISAO.md` |
 > | 3 | **MultiScan3D** | `multiscan3d/` | A primeira atividade "A fazer" da seção "MultiScan3D: atividades" |
 >
