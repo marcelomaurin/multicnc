@@ -57,7 +57,7 @@ type
     FCompatibility: TGrblCompatibility;
     FModalRestore: string;
     FModalReportSerial: Integer;
-    FReportInches:Integer;
+    FReportInches, FLaserMode:Integer;
     FLastAlarm, FLastError: Integer;
     procedure DetectVersion(const Value: string);
     procedure ParseModalReport(const Value: string);
@@ -72,6 +72,8 @@ type
     property Compatibility: TGrblCompatibility read FCompatibility;
     property ModalRestore: string read FModalRestore;
     property ReportInches:Integer read FReportInches;
+    { $32: -1 = nao lido, 1 = a pausa (!) apaga o laser, 0 = nao apaga }
+    property LaserMode:Integer read FLaserMode;
     property ModalReportSerial: Integer read FModalReportSerial;
     property LastAlarm: Integer read FLastAlarm;
     property LastError: Integer read FLastError;
@@ -139,10 +141,10 @@ end;
 function GrblStateToMachineState(S: TGrblMachineState): TMachineState;
 begin
   case S of
-    gsIdle, gsCheck, gsSleep: Result := msIdle;
+    gsIdle, gsCheck: Result := msIdle;
     gsRun, gsJog, gsHome: Result := msRunning;
     gsHold, gsDoor, gsTool: Result := msPaused;
-    gsAlarm: Result := msAlarm;
+    gsAlarm, gsSleep: Result := msAlarm;
   else
     Result := msError;
   end;
@@ -273,8 +275,8 @@ end;
 procedure TGrblStatusParser.Reset;
 begin
   FFirmware:=gfUnknown; FVersion:=''; FCompatibility:=gcUnknown;
-  FModalRestore:=''; FModalReportSerial:=0; FReportInches:=-1;
-  FillChar(FStatus, SizeOf(FStatus), 0);
+  FModalRestore:=''; FModalReportSerial:=0; FReportInches:=-1; FLaserMode:=-1;
+  FStatus := Default(TGrblStatus);   { tem strings: FillChar vazaria }
   FStatus.State := gsUnknown;
   FStatus.PlannerFree := -1;
   FStatus.RxFree := -1;
@@ -391,7 +393,9 @@ begin
   end else if (L[1] = '<') and (L[Length(L)] = '>') then begin
     Result.Kind := grkStatus;
     ParseStatus(Copy(L, 2, Length(L) - 2));
-  end else if Pos('fluidnc', Low) > 0 then begin
+  end else if (Pos('fluidnc', Low) > 0) and
+    ((Copy(Low, 1, 5) = 'grbl ') or (Copy(Low, 1, 7) = 'fluidnc') or
+     ((Copy(Low, 1, 18) = '[msg:info: fluidnc') and (FFirmware <> gfFluidNC))) then begin
     Result.Kind := grkWelcome;
     Reset; FFirmware := gfFluidNC; FCompatibility:=gcModern;
     P := Pos('fluidnc v', Low);
@@ -421,8 +425,20 @@ begin
     // grblHAL anuncia-se em [FIRMWARE:grblHAL] na resposta de $I
     if Pos('[firmware:grblhal]', Low) > 0 then begin FFirmware:=gfGrblHAL; FCompatibility:=gcModern; end;
     if Copy(L,1,4)='[GC:' then ParseModalReport(Copy(L,5,Length(L)-5))
-    else if Copy(L,1,2)='[G' then ParseModalReport(Copy(L,2,Length(L)-2));
-    if Copy(L,1,5)='[VER:' then
+    { [G54:0,0,0] e deslocamento de coordenadas ($#), nao modo }
+    else if (Copy(L,1,2)='[G') and (Pos(':',L)=0) then ParseModalReport(Copy(L,2,Length(L)-2));
+    if (Copy(L,1,5)='[VER:') and (Pos('fluidnc',Low)>0) then
+    begin
+      FFirmware:=gfFluidNC; FCompatibility:=gcModern;
+      P:=Pos('fluidnc v',Low);
+      if P>0 then
+      begin
+        Q:=P+9;
+        while (Q<=Length(L)) and not (L[Q] in [' ',':',']']) do Inc(Q);
+        FVersion:=Copy(L,P+9,Q-P-9);
+      end;
+    end
+    else if Copy(L,1,5)='[VER:' then
     begin
       P:=Pos(':',Copy(L,6,MaxInt));
       if P>0 then begin DetectVersion(Copy(L,6,P-1)); if FFirmware=gfUnknown then FFirmware:=gfGrbl; end;
@@ -446,6 +462,11 @@ begin
     begin
       P:=Pos(' ',L); if P=0 then P:=Length(L)+1;
       FReportInches:=StrToIntDef(Copy(L,5,P-5),-1);
+    end
+    else if Copy(L,1,4)='$32=' then
+    begin
+      P:=Pos(' ',L); if P=0 then P:=Length(L)+1;
+      FLaserMode:=StrToIntDef(Copy(L,5,P-5),-1);
     end;
   end
   else

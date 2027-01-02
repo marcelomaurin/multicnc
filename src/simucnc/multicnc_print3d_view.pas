@@ -161,6 +161,9 @@ implementation
 const
   { direcao da luz (normalizada) }
   LX = -0.35; LY = -0.45; LZ = 0.82;
+  MAX_SWEEP_STEPS = 50000;
+  MAX_VIEW_SEGMENTS = 200000;
+  VIEW_HUD_FONT = {$IFDEF WINDOWS}'Segoe UI'{$ELSE}'default'{$ENDIF};
 
 function Mix(A, B: TColor; T: Double): TColor;
 var
@@ -323,22 +326,54 @@ end;
 
 function TPrint3DView.SweepStock(const A, B: TAIMarlinPosition; RemoveMaterial: Boolean): Boolean;
 var
-  CW, CH, Rad, Rad2, Len, StepLen, T, X, Y, Z, DX, DY: Double;
+  CW, CH, Rad, Rad2, Len, StepLen, StepsF, T, X, Y, Z, DX, DY: Double;
+  MinX, MaxX, MinY, MaxY, T0, T1, AX, AY, AZ, BX, BY, BZ: Double;
   K, N, C, Rw, C0, C1, R0, R1, Idx: Integer;
+  function ClipEdge(P, Q: Double): Boolean;
+  var R: Double;
+  begin
+    if Abs(P) < 1e-12 then Exit(Q >= 0);
+    R := Q / P;
+    if P < 0 then
+    begin
+      if R > T1 then Exit(False);
+      if R > T0 then T0 := R;
+    end
+    else
+    begin
+      if R < T0 then Exit(False);
+      if R < T1 then T1 := R;
+    end;
+    Result := True;
+  end;
 begin
   Result:=False;
   if (FKind<>smkRouter) or (FVolumeX<=8) or (FVolumeY<=8) then Exit;
+  if IsNan(A.X) or IsInfinite(A.X) or IsNan(A.Y) or IsInfinite(A.Y) or IsNan(A.Z) or IsInfinite(A.Z) or
+     IsNan(B.X) or IsInfinite(B.X) or IsNan(B.Y) or IsInfinite(B.Y) or IsNan(B.Z) or IsInfinite(B.Z) then Exit;
   if (FStockCols<=0) or (FStockRows<=0) then ResetStockGrid;
+  if (FStockCols<=0) or (FStockRows<=0) then Exit;
   CW:=(FVolumeX-8)/FStockCols; CH:=(FVolumeY-8)/FStockRows;
   Rad:=FToolDiameter*0.5; Rad2:=Rad*Rad;
-  Len:=Hypot(B.X-A.X,B.Y-A.Y);
+  { Recorta o segmento em XY aos limites do bloco (+ raio da fresa) antes de discretizar. }
+  MinX:=4-Rad; MaxX:=FVolumeX-4+Rad;
+  MinY:=4-Rad; MaxY:=FVolumeY-4+Rad;
+  T0:=0.0; T1:=1.0;
+  DX:=B.X-A.X; DY:=B.Y-A.Y;
+  if not ClipEdge(-DX, A.X - MinX) or not ClipEdge(DX, MaxX - A.X) or
+     not ClipEdge(-DY, A.Y - MinY) or not ClipEdge(DY, MaxY - A.Y) then Exit;
+  AX:=A.X+DX*T0; AY:=A.Y+DY*T0; AZ:=A.Z+(B.Z-A.Z)*T0;
+  BX:=A.X+DX*T1; BY:=A.Y+DY*T1; BZ:=A.Z+(B.Z-A.Z)*T1;
+  Len:=Hypot(BX-AX,BY-AY);
   StepLen:=Max(0.05,Min(CW,CH)*0.5);
-  N:=Max(1,Ceil(Len/StepLen));
+  StepsF:=Len/StepLen;
+  if IsNan(StepsF) or IsInfinite(StepsF) or (StepsF>MAX_SWEEP_STEPS) then N:=MAX_SWEEP_STEPS
+  else N:=Max(1,Ceil(StepsF));
   for K:=0 to N do
   begin
     T:=K/N;
-    X:=A.X+(B.X-A.X)*T; Y:=A.Y+(B.Y-A.Y)*T;
-    Z:=Max(0.0,A.Z+(B.Z-A.Z)*T);
+    X:=AX+(BX-AX)*T; Y:=AY+(BY-AY)*T;
+    Z:=Max(0.0,AZ+(BZ-AZ)*T);
     if Z>=FStockGridTop-0.01 then Continue;
     C0:=Max(0,Floor((X-Rad-4)/CW));
     C1:=Min(FStockCols-1,Floor((X+Rad-4)/CW));
@@ -383,9 +418,28 @@ end;
 
 procedure TPrint3DView.AppendSegment(const A, B: TAIMarlinPosition;
   AMaterial: Double; AKind: TSegmentKind);
+var I, W, Half: Integer;
 begin
+  if FSegCount >= MAX_VIEW_SEGMENTS then
+  begin
+    { Decima a metade mais antiga (mantendo colisoes) para limitar a memoria. }
+    Half := FSegCount div 2;
+    W := 0;
+    for I := 0 to Half - 1 do
+      if (FSegments[I].Kind = sgCrash) or ((I and 1) = 0) then
+      begin
+        FSegments[W] := FSegments[I];
+        Inc(W);
+      end;
+    for I := Half to FSegCount - 1 do
+    begin
+      FSegments[W] := FSegments[I];
+      Inc(W);
+    end;
+    FSegCount := W;
+  end;
   if FSegCount >= Length(FSegments) then
-    SetLength(FSegments, Max(256, Length(FSegments) * 2));
+    SetLength(FSegments, Min(MAX_VIEW_SEGMENTS, Max(256, Length(FSegments) * 2)));
   FSegments[FSegCount].A := A;
   FSegments[FSegCount].B := B;
   FSegments[FSegCount].Material := AMaterial;
@@ -431,20 +485,27 @@ end;
 
 procedure TPrint3DView.SetPosition(const P: TAIMarlinPosition);
 begin
+  if SameValue(FCurrent.X, P.X, 1e-6) and SameValue(FCurrent.Y, P.Y, 1e-6) and
+     SameValue(FCurrent.Z, P.Z, 1e-6) and SameValue(FCurrent.E, P.E, 1e-6) then Exit;
   FCurrent := P;
   Invalidate;
 end;
 
 procedure TPrint3DView.SetToolState(Power: Double; Rapid: Boolean);
 begin
+  if SameValue(FToolPower, Power, 1e-6) and (FRapid = Rapid) then Exit;
   FToolPower := Power;
   FRapid := Rapid;
+  Invalidate;
 end;
 
 procedure TPrint3DView.SetTemperatures(Hotend, HotendTarget, Bed, BedTarget: Double);
 begin
+  if SameValue(FHotend, Hotend, 1e-3) and SameValue(FHotendTarget, HotendTarget, 1e-3) and
+     SameValue(FBed, Bed, 1e-3) and SameValue(FBedTarget, BedTarget, 1e-3) then Exit;
   FHotend := Hotend; FHotendTarget := HotendTarget;
   FBed := Bed; FBedTarget := BedTarget;
+  Invalidate;
 end;
 
 procedure TPrint3DView.ResetView;
@@ -857,7 +918,7 @@ end;
 
 procedure TPrint3DView.DrawRouterWork(ACanvas: TCanvas);
 var
-  I, W, C, Rw, CI, RI, CStart, CEnd, RStart, REnd, StepC, StepR: Integer;
+  I, W, C, Rw, CI, RI, CStart, RStart, StepC, StepR: Integer;
   STop, Depth, CW, CH, X0, X1, Y0, Y1, ZC, ZL, ZR, ZD, ZU, NX, NY, Lgt, TFrac: Double;
   Wood, CellCol: TColor;
   Q: array[0..3] of TPoint;
@@ -876,10 +937,10 @@ begin
     CH := (FVolumeY - 8) / FStockRows;
     XDesc := DepthXYZ(1, 0, 0) > DepthXYZ(0, 0, 0);
     YDesc := DepthXYZ(0, 1, 0) > DepthXYZ(0, 0, 0);
-    if XDesc then begin CStart := FStockCols - 1; CEnd := 0; StepC := -1; end
-    else begin CStart := 0; CEnd := FStockCols - 1; StepC := 1; end;
-    if YDesc then begin RStart := FStockRows - 1; REnd := 0; StepR := -1; end
-    else begin RStart := 0; REnd := FStockRows - 1; StepR := 1; end;
+    if XDesc then begin CStart := FStockCols - 1; StepC := -1; end
+    else begin CStart := 0; StepC := 1; end;
+    if YDesc then begin RStart := FStockRows - 1; StepR := -1; end
+    else begin RStart := 0; StepR := 1; end;
 
     Rw := RStart;
     for RI := 0 to FStockRows - 1 do
@@ -1237,7 +1298,7 @@ begin
     end;
   end;
 
-  ACanvas.Font.Name := 'Segoe UI';
+  if VIEW_HUD_FONT <> 'default' then ACanvas.Font.Name := VIEW_HUD_FONT;
   ACanvas.Font.Size := 9;
   W := Max(ACanvas.TextWidth(Pos), ACanvas.TextWidth(ToolTxt)) + 32;
   W := Max(W, 260);

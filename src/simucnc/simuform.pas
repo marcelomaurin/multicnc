@@ -74,6 +74,7 @@ type
     HostEdit, PortEdit: TEdit;
     TCPButton: TSuiteButton;
     LastTick: QWord;
+    FLastDroW: Integer;
     TCPResetPending: Boolean;
     procedure TCPClick(Sender: TObject);
     procedure TCPData(Sender: TObject; const Data: string);
@@ -92,12 +93,40 @@ type
   public constructor Create(AOwner: TComponent); override; destructor Destroy; override;
   end;
 implementation
+uses
+  {$IFDEF WINDOWS}Windows, ShellApi,{$ENDIF}
+  StrUtils;
 const
   SB_W = 284;      { largura das barras laterais }
   SB_X = 16;       { margem interna }
   SB_IW = 251;     { largura util }
   SB_HALF = 122;   { meia largura }
   SB_X2 = 145;     { segunda coluna }
+  SIMU_UI_FONT = {$IFDEF WINDOWS}'Segoe UI'{$ELSE}'default'{$ENDIF};
+  SIMU_MONO_FONT = {$IFDEF WINDOWS}'Consolas'{$ELSE}'monospace'{$ENDIF};
+  DEFAULT_DEVICE_PORT = {$IFDEF WINDOWS}'COM4'{$ELSE}'/dev/ttyUSB0'{$ENDIF};
+  DEFAULT_PEER_PORT = {$IFDEF WINDOWS}'COM3'{$ELSE}'/dev/ttyUSB1'{$ENDIF};
+  DEFAULT_SETUPC_PATH = {$IFDEF WINDOWS}'C:\Program Files (x86)\com0com\setupc.exe'{$ELSE}''{$ENDIF};
+
+function IsLoopbackHost(const Host: string): Boolean;
+var H: string;
+begin
+  H := LowerCase(Trim(Host));
+  Result := (H = '127.0.0.1') or (H = 'localhost') or (H = '::1');
+end;
+
+function StripGCodeComments(const S: string): string;
+var I, Depth: Integer;
+begin
+  Result := ''; Depth := 0;
+  for I := 1 to Length(S) do
+  begin
+    if (S[I] = ';') and (Depth = 0) then Break;
+    if S[I] = '(' then begin Inc(Depth); Continue; end;
+    if S[I] = ')' then begin if Depth > 0 then Dec(Depth); Continue; end;
+    if Depth = 0 then Result := Result + S[I];
+  end;
+end;
 
 function TMainForm.SideLabel(AParent: TWinControl; const AText: string; X, Y, W: Integer): TLabel;
 begin
@@ -257,7 +286,7 @@ begin
   SetBounds(0, 0, Min(1300,Screen.Width-32), Min(820,Screen.Height-80));
   Constraints.MinWidth := 540;
   Constraints.MinHeight := 440;
-  Font.Name := 'Segoe UI';
+  if SIMU_UI_FONT <> 'default' then Font.Name := SIMU_UI_FONT;
   Font.Size := 10;
   Color := clSuiteSurface;
   ShowHint := True;
@@ -331,19 +360,19 @@ begin
 
   SideLabel(SerialPanel, 'Porta serial', SB_X, 0, SB_HALF);
   DeviceEdit := TEdit.Create(Self); DeviceEdit.Parent := SerialPanel; DeviceEdit.SetBounds(SB_X, 20, SB_HALF, 28);
-  DeviceEdit.Text := 'COM4'; DeviceEdit.Hint := 'Porta COM virtual aberta pelo SimuCNC (ex.: COM4)';
+  DeviceEdit.Text := DEFAULT_DEVICE_PORT; DeviceEdit.Hint := 'Porta serial virtual aberta pelo SimuCNC';
   SideLabel(SerialPanel, 'Baud', SB_X2, 0, SB_HALF);
   BaudEdit := TEdit.Create(Self); BaudEdit.Parent := SerialPanel; BaudEdit.SetBounds(SB_X2, 20, SB_HALF, 28);
   BaudEdit.Text := '115200'; BaudEdit.Hint := 'Velocidade da porta serial';
   SideLabel(SerialPanel, 'COM do MultiCNC (par virtual)', SB_X, 54, SB_IW);
   PeerEdit := TEdit.Create(Self); PeerEdit.Parent := SerialPanel; PeerEdit.SetBounds(SB_X, 74, SB_HALF, 28);
-  PeerEdit.Text := 'COM3'; PeerEdit.Hint := 'Porta COM virtual usada pelo MultiCNC (ex.: COM3)';
+  PeerEdit.Text := DEFAULT_PEER_PORT; PeerEdit.Hint := 'Porta serial virtual usada pelo MultiCNC';
   ConnectButton := SideButton(SerialPanel, 'Iniciar serial', SB_X2, 72, SB_HALF, 32,
     sbsSolid, clSuiteSuccess, sikPlay, @ConnectClick);
   ConnectButton.Hint := 'Abre ou fecha a porta serial virtual';
   SideLabel(SerialPanel, 'setupc.exe (com0com)', SB_X, 112, SB_IW);
   SetupEdit := TEdit.Create(Self); SetupEdit.Parent := SerialPanel; SetupEdit.SetBounds(SB_X, 132, SB_IW, 28);
-  SetupEdit.Text := 'C:\Program Files (x86)\com0com\setupc.exe';
+  SetupEdit.Text := DEFAULT_SETUPC_PATH;
   SetupEdit.Hint := 'Caminho do setupc.exe do com0com';
   PairButton := SideButton(SerialPanel, 'Criar par virtual', SB_X, 164, SB_IW, 30,
     sbsOutline, clSuitePrimary, sikPlug, @PairClick);
@@ -351,14 +380,14 @@ begin
 
   SideLabel(TCPPanel, 'IP local', SB_X, 0, SB_HALF);
   HostEdit := TEdit.Create(Self); HostEdit.Parent := TCPPanel; HostEdit.SetBounds(SB_X, 20, SB_HALF, 28);
-  HostEdit.Text := '127.0.0.1'; HostEdit.Hint := 'Endereco para escutar (0.0.0.0 = todas as interfaces)';
+  HostEdit.Text := '127.0.0.1'; HostEdit.Hint := 'Endereco local de escuta (padrao seguro: 127.0.0.1)';
   SideLabel(TCPPanel, 'Porta TCP', SB_X2, 0, SB_HALF);
   PortEdit := TEdit.Create(Self); PortEdit.Parent := TCPPanel; PortEdit.SetBounds(SB_X2, 20, SB_HALF, 28);
   PortEdit.Text := '9000'; PortEdit.Hint := 'Porta TCP de escuta (ex.: 9000)';
   TCPButton := SideButton(TCPPanel, 'Iniciar TCP', SB_X, 58, SB_IW, 34,
     sbsSolid, clSuiteSuccess, sikPlay, @TCPClick);
   TCPButton.Hint := 'Inicia ou para o servidor TCP de G-code';
-  L := SideLabel(TCPPanel, 'G-code via TCP. Use 0.0.0.0 para escutar em todas as interfaces e conecte o MultiCNC em 127.0.0.1.', SB_X, 100, SB_IW);
+  L := SideLabel(TCPPanel, 'G-code via TCP local em 127.0.0.1. Evite expor em 0.0.0.0 em redes compartilhadas (protocolo sem autenticacao).', SB_X, 100, SB_IW);
   L.Height := 54; L.WordWrap := True;
 
   Y := Y + 290;
@@ -408,7 +437,7 @@ begin
   LogHead.BevelOuter := bvNone; LogHead.Color := clSuiteCard; LogHead.ParentColor := False;
   SectionTitle(LogHead, 'G-CODE RECEBIDO', sikFile, 12);
   LogMemo := TMemo.Create(Self); LogMemo.Parent := RightBar; LogMemo.Align := alBottom; LogMemo.Height := 190;
-  LogMemo.ReadOnly := True; LogMemo.ScrollBars := ssAutoBoth; LogMemo.Font.Name := 'Consolas'; LogMemo.Font.Size := 8;
+  LogMemo.ReadOnly := True; LogMemo.ScrollBars := ssAutoBoth; LogMemo.Font.Name := SIMU_MONO_FONT; LogMemo.Font.Size := 8;
   LogMemo.BorderSpacing.Left := 10; LogMemo.BorderSpacing.Right := 10; LogMemo.BorderSpacing.Bottom := 10;
   LogMemo.Hint := 'Registro de comunicacao e diagnostico';
   LogHead := TPanel.Create(Self); LogHead.Parent := RightBar; LogHead.Align := alBottom; LogHead.Height := 44;
@@ -417,7 +446,7 @@ begin
   ClearButton := SideButton(LogHead, 'Limpar', SB_W - 106, 8, 92, 28, sbsOutline, clSuiteDanger, sikTrash, @ClearClick);
   ClearButton.Hint := 'Limpa a janela de registro';
   CodeList := TListBox.Create(Self); CodeList.Name := 'ReceivedGCode'; CodeList.Parent := RightBar; CodeList.Align := alClient;
-  CodeList.Font.Name := 'Consolas'; CodeList.Font.Size := 10;
+  CodeList.Font.Name := SIMU_MONO_FONT; CodeList.Font.Size := 10;
   CodeList.BorderSpacing.Left := 10; CodeList.BorderSpacing.Right := 10;
   CodeList.Hint := 'Fluxo de G-code recebido (ultima linha destacada)';
 
@@ -456,12 +485,12 @@ begin
   Dro := TPanel.Create(Self); Dro.Name := 'PositionPanel'; Dro.Parent := Center; Dro.Align := alBottom; Dro.Height := 66;
   Dro.Caption := ''; Dro.BevelOuter := bvNone; Dro.Color := clSuiteNavy; Dro.ParentColor := False;
   RealPositionLabel := TLabel.Create(Self); RealPositionLabel.Parent := Dro; RealPositionLabel.SetBounds(16, 9, 560, 22);
-  RealPositionLabel.Font.Size := 11; RealPositionLabel.Font.Name := 'Consolas'; RealPositionLabel.Font.Style := [fsBold];
+  RealPositionLabel.Font.Size := 11; RealPositionLabel.Font.Name := SIMU_MONO_FONT; RealPositionLabel.Font.Style := [fsBold];
   RealPositionLabel.Font.Color := RGBToColor(110, 231, 183);
   RealPositionLabel.Caption := 'MPos  X    0.000   Y    0.000   Z    0.000 mm';
   RealPositionLabel.Hint := 'Posição real da máquina (MPos) - coordenadas físicas absolutas';
   RefPositionLabel := TLabel.Create(Self); RefPositionLabel.Parent := Dro; RefPositionLabel.SetBounds(16, 35, 560, 22);
-  RefPositionLabel.Font.Size := 11; RefPositionLabel.Font.Name := 'Consolas'; RefPositionLabel.Font.Style := [fsBold];
+  RefPositionLabel.Font.Size := 11; RefPositionLabel.Font.Name := SIMU_MONO_FONT; RefPositionLabel.Font.Style := [fsBold];
   RefPositionLabel.Font.Color := RGBToColor(252, 211, 77);
   RefPositionLabel.Caption := 'WPos  X    0.000   Y    0.000   Z    0.000 mm';
   RefPositionLabel.Hint := 'Posição de trabalho (WPos) - deslocada pela origem G92';
@@ -742,10 +771,88 @@ begin
     View.AddMotion(Sender,A,B,Material);
   end;
 end;
-procedure TMainForm.PairClick(Sender:TObject); begin
-  PairManager.SetupExecutable:=Trim(SetupEdit.Text);
-  if PairManager.CreatePair(Trim(DeviceEdit.Text),Trim(PeerEdit.Text)) then Log('Par virtual criado: '+DeviceEdit.Text+' <-> '+PeerEdit.Text)
-  else Log('Falha ao criar par: '+PairManager.LastError+' '+PairManager.LastOutput);
+procedure TMainForm.PairClick(Sender:TObject);
+var
+  SetupPath, PortA, PortB, ErrText: string;
+  Args: TStringList;
+  {$IFDEF WINDOWS}
+  SEI: TShellExecuteInfoW;
+  VerbW, FileW, ParamsW, DirW: UnicodeString;
+  ExitCode, WaitRes, LastErr: DWORD;
+  {$ENDIF}
+begin
+  SetupPath := Trim(SetupEdit.Text);
+  PortA := Trim(DeviceEdit.Text);
+  PortB := Trim(PeerEdit.Text);
+  if (SetupPath = '') or not FileExists(SetupPath) then
+  begin
+    Log('Falha ao criar par: setupc.exe nao encontrado em "' + SetupPath + '".');
+    Exit;
+  end;
+  if not SameText(ExtractFileName(SetupPath), 'setupc.exe') then
+  begin
+    Log('Falha ao criar par: o executavel deve ser o setupc.exe do com0com.');
+    Exit;
+  end;
+  Args := TStringList.Create;
+  try
+    if not TAIVirtualSerialPair.BuildCreateArguments(PortA, PortB, Args, ErrText) then
+    begin
+      Log('Falha ao criar par: ' + ErrText);
+      Exit;
+    end;
+    PairManager.SetupExecutable := SetupPath;
+    {$IFDEF WINDOWS}
+    { SimuCNC executa como asInvoker; pede elevacao UAC sob demanda apenas para o setupc.exe. }
+    FillChar(SEI, SizeOf(SEI), 0);
+    VerbW := 'runas';
+    FileW := UTF8Decode(ExpandFileName(SetupPath));
+    ParamsW := UTF8Decode(Args[0] + ' ' + Args[1] + ' ' + Args[2]);
+    DirW := UTF8Decode(ExtractFileDir(ExpandFileName(SetupPath)));
+    SEI.cbSize := SizeOf(SEI);
+    SEI.fMask := SEE_MASK_NOCLOSEPROCESS;
+    SEI.Wnd := Handle;
+    SEI.lpVerb := PWideChar(VerbW);
+    SEI.lpFile := PWideChar(FileW);
+    SEI.lpParameters := PWideChar(ParamsW);
+    SEI.lpDirectory := PWideChar(DirW);
+    SEI.nShow := SW_HIDE;
+    if not ShellExecuteExW(@SEI) then
+    begin
+      LastErr := GetLastError;
+      if LastErr = ERROR_CANCELLED then
+        Log('Criacao de par cancelada: privilegio de administrador necessario para o com0com.')
+      else
+        Log('Falha ao solicitar elevacao para setupc.exe: ' + SysErrorMessage(LastErr));
+      Exit;
+    end;
+    try
+      WaitRes := WaitForSingleObject(SEI.hProcess, 30000);
+      if WaitRes = WAIT_TIMEOUT then
+      begin
+        Log('Falha ao criar par: tempo esgotado aguardando setupc.exe.');
+        Exit;
+      end;
+      ExitCode := 1;
+      GetExitCodeProcess(SEI.hProcess, ExitCode);
+      if ExitCode <> 0 then
+      begin
+        Log(Format('Falha ao criar par: setupc.exe retornou codigo %d.', [ExitCode]));
+        Exit;
+      end;
+    finally
+      if SEI.hProcess <> 0 then CloseHandle(SEI.hProcess);
+    end;
+    Log('Par virtual criado (elevado): ' + UpperCase(PortA) + ' <-> ' + UpperCase(PortB));
+    {$ELSE}
+    if PairManager.CreatePair(PortA, PortB) then
+      Log('Par virtual criado: ' + PortA + ' <-> ' + PortB)
+    else
+      Log('Falha ao criar par: ' + PairManager.LastError + ' ' + PairManager.LastOutput);
+    {$ENDIF}
+  finally
+    Args.Free;
+  end;
 end;
 
 procedure TMainForm.UpdateConnectionControls;
@@ -869,7 +976,7 @@ var
   STop: Double;
 begin
   if (Sim = nil) or (MachineCombo.ItemIndex <> 1) or not Assigned(View) then Exit;
-  STop := Min(22.0, Max(5.0, View.VolumeZ * 0.5));
+  STop := Math.Min(22.0, Math.Max(5.0, Double(View.VolumeZ) * 0.5));
   OldResp := Sim.OnResponse;
   OldMot := Sim.OnMotion;
   Sim.OnResponse := nil;
@@ -938,15 +1045,27 @@ begin
   Log('Equipamento selecionado: '+MachineCombo.Items[MachineCombo.ItemIndex]+' / protocolo '+ProtocolCombo.Items[ProtocolCombo.ItemIndex]);
 end;
 procedure TMainForm.TCPClick(Sender:TObject);
+var BindHost: string;
 begin
   if TCP.Active then begin TCP.Stop; TCPWire.Reset(False); TCPResetPending:=False; end
   else begin
     if Device.Serial.Active then begin Log('Pare a serial antes de iniciar TCP.'); Exit; end;
+    BindHost := Trim(HostEdit.Text);
+    if BindHost = '' then begin BindHost := '127.0.0.1'; HostEdit.Text := BindHost; end;
+    if not IsLoopbackHost(BindHost) then
+    begin
+      if Visible and not FindCmdLineSwitch('tcp') then
+        if MessageDlg('Aviso de seguranca TCP',
+          'O servidor TCP do SimuCNC nao possui autenticacao. Escutar em "' + BindHost +
+          '" expoe o simulador fora desta maquina (127.0.0.1). Deseja continuar?',
+          mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+      Log('AVISO: servidor TCP sem autenticacao escutando fora de loopback (' + BindHost + ').');
+    end;
     TCPWire.Grbl:=not IsMarlin; TCPWire.Reset(False);
-    if not TCP.Start(Trim(HostEdit.Text),StrToIntDef(PortEdit.Text,0)) then begin
+    if not TCP.Start(BindHost,StrToIntDef(PortEdit.Text,0)) then begin
       Log('Falha TCP: '+TCP.LastError); Exit;
     end;
-    Log('TCP escutando em '+HostEdit.Text+':'+PortEdit.Text);
+    Log('TCP escutando em '+BindHost+':'+PortEdit.Text);
   end;
   if TCP.Active then begin TCPButton.Caption:=SuiteTr('Parar TCP'); TCPButton.SetLook(sbsSoft,clSuiteDanger,sikStop); TCPButton.Hint:=SuiteTr('Para o servidor TCP e desconecta a controladora'); Status.SimpleText:=SuiteTr('Servidor TCP escutando - aguardando controladora'); end
   else begin TCPButton.Caption:=SuiteTr('Iniciar TCP'); TCPButton.SetLook(sbsSolid,clSuiteSuccess,sikPlay); TCPButton.Hint:=SuiteTr('Inicia o servidor TCP de G-code'); Status.SimpleText:=SuiteTr('Servidor TCP parado'); end;
@@ -954,39 +1073,43 @@ begin
   UpdateConnectionControls;
 end;
 function TMainForm.TCPPrintCommand(const Line:string):string;
-var U,Token,Allowed:string; J,K,Code:Integer; C:Char; V:Double; FS:TFormatSettings;
+var U,Token,Allowed:string; J,K,Code:Integer; C:Char; V,Spin:Double; FS:TFormatSettings;
     Seen:set of Char;
 begin
-  Result:=Line;U:=UpperCase(Trim(Line));J:=Pos(';',U);if J>0 then Delete(U,J,MaxInt);
+  Result:=Line;
+  U:=UpperCase(Trim(StripGCodeComments(Line)));
   if (U='') or (U[1]<>'M') then Exit;
   J:=2;K:=J;while (J<=Length(U)) and (U[J] in ['0'..'9']) do Inc(J);
   if not TryStrToInt(Copy(U,K,J-K),Code) then Exit;
   { Router: converte RPM (ex.: M3 S18000) para escala 0..1000 aceita pelo simulador }
   if (MachineCombo.ItemIndex = 1) and (Code in [3,4]) then
   begin
-    J := Pos('S', U);
+    J := PosEx('S', U, J);
     if J > 0 then
     begin
       K := J + 1;
-      while (K <= Length(U)) and (U[K] in ['0'..'9', '.', ',']) do Inc(K);
-      FS := DefaultFormatSettings; FS.DecimalSeparator := '.';
+      while (K <= Length(U)) and (U[K] in ['0'..'9', '+', '-', '.', ',', 'E']) do Inc(K);
+      FS := DefaultFormatSettings; FS.DecimalSeparator := '.'; FS.ThousandSeparator := #0;
       Token := StringReplace(Copy(U, J + 1, K - J - 1), ',', '.', [rfReplaceAll]);
-      if TryStrToFloat(Token, V, FS) and (V > 1000) then
-        Result := Copy(U, 1, J) + IntToStr(EnsureRange(Round(V / 24), 1, 1000)) + Copy(U, K, MaxInt);
+      if TryStrToFloat(Token, V, FS) and not IsNan(V) and not IsInfinite(V) and (V > 1000) then
+      begin
+        Spin := EnsureRange(V / 24.0, 1.0, 1000.0);
+        Result := Copy(U, 1, J) + IntToStr(Round(Spin)) + Copy(U, K, MaxInt);
+      end;
     end;
     Exit;
   end;
   if not IsMarlin then Exit;
   case Code of 73:Allowed:='PR';486:Allowed:='TS';200:Allowed:='D';else Exit;end;
-  Seen:=[];FS:=DefaultFormatSettings;FS.DecimalSeparator:='.';
+  Seen:=[];FS:=DefaultFormatSettings;FS.DecimalSeparator:='.';FS.ThousandSeparator:=#0;
   while J<=Length(U) do begin
     if U[J] in [' ',#9] then begin Inc(J);Continue;end;
     C:=U[J];Inc(J);if (Pos(C,Allowed)=0) or (C in Seen) then Exit;Include(Seen,C);
-    K:=J;while (J<=Length(U)) and (U[J] in ['0'..'9','-','+','.']) do Inc(J);
+    K:=J;while (J<=Length(U)) and (U[J] in ['0'..'9','-','+','.','E']) do Inc(J);
     Token:=Copy(U,K,J-K);if not TryStrToFloat(Token,V,FS) or IsNan(V) or IsInfinite(V) then Exit;
     if (Code=200) and (V<>0) then Exit;
-    if (Code=73) and ((V<0) or ((C='P') and (V>100))) then Exit;
-    if (Code=486) and ((V<>Trunc(V)) or (V < -1)) then Exit;
+    if (Code=73) and ((V<0) or (V>1e9) or ((C='P') and (V>100))) then Exit;
+    if (Code=486) and ((V < -1) or (V > 1e9) or (Frac(V) <> 0)) then Exit;
   end;
   if Seen=[] then Exit;
   { Metadata and length-mode selection do not change simulated mechanics.
@@ -1021,6 +1144,7 @@ begin
 end;
 procedure TMainForm.Tick(Sender:TObject);
 var NowTick: QWord; Dt: Double; Sim: TAIMarlinSimulator; RealPos, RefPos: TAIMarlinPosition;
+    S, H: string; Col: TColor; DroDirty: Boolean;
 begin
   NowTick:=GetTickCount64; Dt:=(NowTick-LastTick)/1000; LastTick:=NowTick;
   if Dt<0 then Dt:=0 else if Dt>0.2 then Dt:=0.2;
@@ -1050,7 +1174,11 @@ begin
   if TCP.Active then Sim := TCPMarlin else Sim := Device.Simulator;
   RealPos := Sim.State.Position;
   RefPos := Sim.WorkPosition;
-  LaserPower:=Sim.State.LaserPower; UpdateLaserStatus;
+  if not SameValue(LaserPower, Sim.State.LaserPower, 1e-6) then
+  begin
+    LaserPower := Sim.State.LaserPower;
+    UpdateLaserStatus;
+  end;
   View.SetToolState(Sim.State.LaserPower, Sim.RapidMove);
   View.SetTemperatures(Sim.State.Hotend, Sim.State.HotendTarget, Sim.State.Bed, Sim.State.BedTarget);
   { Router: o zero de trabalho em Z (G92) marca a superficie do bloco }
@@ -1063,61 +1191,65 @@ begin
      ((TCP.Connected and (StateBadge.DotColor <> clSuiteSuccess)) or
       ((not TCP.Connected) and (StateBadge.DotColor = clSuiteSuccess))) then
     UpdateStateBadge;
-  RealPositionLabel.Caption := Format('MPos X %.3f  Y %.3f  Z %.3f mm',
-    [RealPos.X, RealPos.Y, RealPos.Z], InvariantFS);
-  RefPositionLabel.Caption := Format('WPos X %.3f  Y %.3f  Z %.3f mm',
-    [RefPos.X, RefPos.Y, RefPos.Z], InvariantFS);
+  DroDirty := Assigned(Dro) and (Dro.ClientWidth <> FLastDroW);
+  S := Format('MPos X %.3f  Y %.3f  Z %.3f mm', [RealPos.X, RealPos.Y, RealPos.Z], InvariantFS);
+  if RealPositionLabel.Caption <> S then begin RealPositionLabel.Caption := S; DroDirty := True; end;
+  S := Format('WPos X %.3f  Y %.3f  Z %.3f mm', [RefPos.X, RefPos.Y, RefPos.Z], InvariantFS);
+  if RefPositionLabel.Caption <> S then begin RefPositionLabel.Caption := S; DroDirty := True; end;
   if Sim.G28HomeSet then
   begin
-    HomeStatusLabel.Caption := Format('HOME G28: %.1f, %.1f, %.1f',
-      [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
-    HomeStatusLabel.Font.Color := RGBToColor(125, 211, 252);
-    HomeStatusLabel.Hint := SuiteTr('Referência HOME armazenada (G28.1)') + Format(': X=%.3f, Y=%.3f, Z=%.3f',
+    S := Format('HOME G28: %.1f, %.1f, %.1f', [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
+    Col := RGBToColor(125, 211, 252);
+    H := SuiteTr('Referência HOME armazenada (G28.1)') + Format(': X=%.3f, Y=%.3f, Z=%.3f',
       [Sim.G28Home.X, Sim.G28Home.Y, Sim.G28Home.Z], InvariantFS);
   end
   else
   begin
-    HomeStatusLabel.Caption := SuiteTr('HOME G28: não definido');
-    HomeStatusLabel.Font.Color := clSuiteFaint;
-    HomeStatusLabel.Hint := SuiteTr('HOME G28: não definido');
+    S := SuiteTr('HOME G28: não definido');
+    Col := clSuiteFaint;
+    H := S;
+  end;
+  if (HomeStatusLabel.Caption <> S) or (HomeStatusLabel.Font.Color <> Col) then
+  begin
+    HomeStatusLabel.Caption := S; HomeStatusLabel.Font.Color := Col; HomeStatusLabel.Hint := H;
+    DroDirty := True;
   end;
   if Sim.G92Active then
   begin
-    RefIconLabel.Caption := SuiteTr('Origem: G92 ativa (zero da peça)');
-    RefIconLabel.Font.Color := RGBToColor(74, 222, 128);
-    RefIconLabel.Hint := SuiteTr('Origem: G92 ativa (zero da peça)');
+    S := SuiteTr('Origem: G92 ativa (zero da peça)');
+    Col := RGBToColor(74, 222, 128);
+    H := S;
   end
   else
   begin
-    RefIconLabel.Caption := SuiteTr('Origem: zero físico');
-    RefIconLabel.Font.Color := clSuiteFaint;
-    RefIconLabel.Hint := SuiteTr('Origem física da máquina ativa (sem deslocamento G92)');
+    S := SuiteTr('Origem: zero físico');
+    Col := clSuiteFaint;
+    H := SuiteTr('Origem física da máquina ativa (sem deslocamento G92)');
+  end;
+  if (RefIconLabel.Caption <> S) or (RefIconLabel.Font.Color <> Col) then
+  begin
+    RefIconLabel.Caption := S; RefIconLabel.Font.Color := Col; RefIconLabel.Hint := H;
+    DroDirty := True;
   end;
   if Assigned(TemperaturePanel) and TemperaturePanel.Visible then
   begin
-    LblSimHotend.Caption := Format(SuiteTr('Bico: %.1f °C / %.0f °C'),
-      [Sim.State.Hotend, Sim.State.HotendTarget], InvariantFS);
+    S := Format(SuiteTr('Bico: %.1f °C / %.0f °C'), [Sim.State.Hotend, Sim.State.HotendTarget], InvariantFS);
     if Sim.State.HotendTarget > 0 then
     begin
-      if Abs(Sim.State.Hotend - Sim.State.HotendTarget) <= 2 then
-        LblSimHotend.Font.Color := $00008800
-      else
-        LblSimHotend.Font.Color := $000055CC;
+      if Abs(Sim.State.Hotend - Sim.State.HotendTarget) <= 2 then Col := $00008800 else Col := $000055CC;
     end
-    else
-      LblSimHotend.Font.Color := clSuiteText;
+    else Col := clSuiteText;
+    if (LblSimHotend.Caption <> S) or (LblSimHotend.Font.Color <> Col) then
+    begin LblSimHotend.Caption := S; LblSimHotend.Font.Color := Col; end;
 
-    LblSimBed.Caption := Format(SuiteTr('Mesa: %.1f °C / %.0f °C'),
-      [Sim.State.Bed, Sim.State.BedTarget], InvariantFS);
+    S := Format(SuiteTr('Mesa: %.1f °C / %.0f °C'), [Sim.State.Bed, Sim.State.BedTarget], InvariantFS);
     if Sim.State.BedTarget > 0 then
     begin
-      if Abs(Sim.State.Bed - Sim.State.BedTarget) <= 2 then
-        LblSimBed.Font.Color := $00008800
-      else
-        LblSimBed.Font.Color := $000055CC;
+      if Abs(Sim.State.Bed - Sim.State.BedTarget) <= 2 then Col := $00008800 else Col := $000055CC;
     end
-    else
-      LblSimBed.Font.Color := clSuiteText;
+    else Col := clSuiteText;
+    if (LblSimBed.Caption <> S) or (LblSimBed.Font.Color <> Col) then
+    begin LblSimBed.Caption := S; LblSimBed.Font.Color := Col; end;
 
     if (not SpSimHotendTarget.Focused) and (Round(Sim.State.HotendTarget) <> SpSimHotendTarget.Value) then
       SpSimHotendTarget.Value := Round(Sim.State.HotendTarget);
@@ -1128,22 +1260,19 @@ begin
     begin
       if ((Sim.State.HotendTarget = 0) or (Abs(Sim.State.Hotend - Sim.State.HotendTarget) <= 2)) and
          ((Sim.State.BedTarget = 0) or (Abs(Sim.State.Bed - Sim.State.BedTarget) <= 2)) then
-      begin
-        LblSimTempStatus.Caption := SuiteTr('Temperatura estabilizada');
-        LblSimTempStatus.Font.Color := $00008800;
-      end
+      begin S := SuiteTr('Temperatura estabilizada'); Col := $00008800; end
       else
-      begin
-        LblSimTempStatus.Caption := SuiteTr('Aquecendo...');
-        LblSimTempStatus.Font.Color := $000055CC;
-      end;
+      begin S := SuiteTr('Aquecendo...'); Col := $000055CC; end;
     end
     else
-    begin
-      LblSimTempStatus.Caption := SuiteTr('Aquecedores desligados');
-      LblSimTempStatus.Font.Color := clSuiteMuted;
-    end;
+    begin S := SuiteTr('Aquecedores desligados'); Col := clSuiteMuted; end;
+    if (LblSimTempStatus.Caption <> S) or (LblSimTempStatus.Font.Color <> Col) then
+    begin LblSimTempStatus.Caption := S; LblSimTempStatus.Font.Color := Col; end;
   end;
-  DroResize(Dro);
+  if DroDirty and Assigned(Dro) then
+  begin
+    FLastDroW := Dro.ClientWidth;
+    DroResize(Dro);
+  end;
 end;
 end.

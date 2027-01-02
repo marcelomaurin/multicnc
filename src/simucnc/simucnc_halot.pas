@@ -18,6 +18,7 @@ type
   end;
   THalotSimJob = class
   private
+    FId: QWord;
     FData: TBytes;
     FLayers: array of THalotSimLayer;
     FResX, FResY, FSecondsHeader: Integer;
@@ -27,6 +28,7 @@ type
     procedure Load(const Bytes: TBytes);
     function Layer(I: Integer): THalotSimLayer;
     function Pixels(I: Integer): TBytes;
+    property JobId: QWord read FId;
     property Count: Integer read GetCount;
     property ResX: Integer read FResX;
     property ResY: Integer read FResY;
@@ -38,6 +40,7 @@ type
     FState: THalotSimState;
     FFault: THalotSimFault;
     FJob: THalotSimJob;
+    FJobId: QWord;
     FUpload: TBytes;
     FReceived, FExpected, FLayer: Integer;
     FName,FKey,FReason: string;
@@ -45,6 +48,7 @@ type
     FElapsed, FLayerElapsed, FSpeed: Double;
     procedure Reject(const Why: string);
     procedure SetSpeed(Value: Double);
+    procedure EnsureUploadCapacity(MinSize: Int64);
   public
     constructor Create;
     destructor Destroy; override;
@@ -57,6 +61,7 @@ type
     property State: THalotSimState read FState;
     property Fault: THalotSimFault read FFault write FFault;
     property Job: THalotSimJob read FJob;
+    property JobId: QWord read FJobId;
     property Received: Integer read FReceived;
     property Expected: Integer read FExpected;
     property FileName: string read FName;
@@ -113,6 +118,9 @@ begin
   end;
   Need(Total=Expected,'Total RLE diferente da resolucao');
 end;
+var GNextHalotJobId: QWord = 0;
+function NextHalotJobId: QWord;
+begin Inc(GNextHalotJobId); Result := GNextHalotJobId; end;
 procedure THalotSimJob.Load(const Bytes:TBytes);
 var T,N,TableAt,EndAt,Addr,Size,P:Int64; I:Integer;
     D:THalotSimLayer; Model,Magic:RawByteString; ZMax,LayerH,LastZ:Double;
@@ -158,6 +166,7 @@ begin
   end;
   Need(EndAt=Length(Bytes)-4,'Dados residuais antes do CRC');
   FData:=Bytes;
+  FId:=NextHalotJobId;
 end;
 function THalotSimJob.GetCount:Integer;
 begin if Length(FData)=0 then Result:=0 else Result:=Length(FLayers); end;
@@ -185,6 +194,22 @@ procedure THalotSimSession.Reject(const Why:string);
 begin FUpload:=nil; FState:=hsRejected; FReason:=Why; end;
 procedure THalotSimSession.SetSpeed(Value:Double);
 begin if not IsNan(Value) and not IsInfinite(Value) then FSpeed:=EnsureRange(Value,1,100); end;
+procedure THalotSimSession.EnsureUploadCapacity(MinSize:Int64);
+var Cap:Int64;
+begin
+  Need((MinSize>=0) and (MinSize<=FExpected) and (MinSize<=HALOT_SIM_MAX_FILE),'Tamanho de upload excede o limite');
+  if Int64(Length(FUpload))>=MinSize then Exit;
+  Cap:=Int64(Length(FUpload));
+  if Cap<65536 then Cap:=65536;
+  while Cap<MinSize do
+  begin
+    if Cap>=HALOT_SIM_MAX_FILE div 2 then begin Cap:=MinSize; Break; end;
+    Cap:=Cap*2;
+  end;
+  if Cap>FExpected then Cap:=FExpected;
+  if Cap>HALOT_SIM_MAX_FILE then Cap:=HALOT_SIM_MAX_FILE;
+  SetLength(FUpload,SizeInt(Cap));
+end;
 function THalotSimSession.Command(const Text:string):string;
 var Data:TJSONData; O:TJSONObject; Cmd,Token,Status,Name:string; Size:Int64; Err:Integer;
 begin
@@ -211,9 +236,9 @@ begin
         (LowerCase(ExtractFileExt(Name))<>'.cxdlpv4') or (O.Get('offset','')<>'0') then
       begin Reject('Arquivo ou offset nao suportado (CXDLPv4)'); Err:=2; end
       else begin
-        FJob.Free; FJob:=THalotSimJob.Create;
+        FJob.Free; FJob:=THalotSimJob.Create; FJobId:=NextHalotJobId;
         FName:=Name; FKey:=O.Get('key',''); FExpected:=Size; FReceived:=0;
-        SetLength(FUpload,FExpected); FReason:=''; FState:=hsReceiving;
+        FUpload:=nil; FReason:=''; FState:=hsReceiving;
         FElapsed:=0; FLayerElapsed:=0; FLayer:=0;
       end;
       Exit(Reply(['cmd',Cmd,'errorcode',Err,'compress','true']));
@@ -236,26 +261,29 @@ begin
   finally Data.Free; end;
 end;
 function THalotSimSession.Binary(const Chunk:TBytes):string;
-var Raw:TBytes; N:LongWord; Keep:Integer;
+var Raw:TBytes; N:LongWord; Keep:Integer; NewLen:Int64;
 begin
   Result:='';
   if FState<>hsReceiving then Exit(Reply(['cmd','CHECK_DATA','checkstate',3]));
   try
     Need(Length(Chunk)>=5,'Bloco qCompress truncado'); N:=BE32(Chunk,0);
-    Need((N>0) and (N<=1048576) and (N<=LongWord(FExpected-FReceived)),'Bloco excede o esperado');
+    NewLen:=Int64(FReceived)+Int64(N);
+    Need((N>0) and (N<=1048576) and (NewLen<=Int64(FExpected)) and (NewLen<=HALOT_SIM_MAX_FILE),'Bloco excede o esperado');
     Raw:=QtUncompress(Chunk); Need(Length(Raw)=N,'Tamanho de bloco invalido');
-    if (FFault=hfDropHalf) and (Int64(FReceived)+N>=(FExpected+1) div 2) then
+    if (FFault=hfDropHalf) and (NewLen>=(Int64(FExpected)+1) div 2) then
     begin
-      Keep:=(FExpected+1) div 2-FReceived;
-      if Keep>0 then begin Move(Raw[0],FUpload[FReceived],Keep); Inc(FReceived,Keep); end;
+      Keep:=Integer((Int64(FExpected)+1) div 2)-FReceived;
+      if Keep>0 then begin EnsureUploadCapacity(Int64(FReceived)+Keep); Move(Raw[0],FUpload[FReceived],Keep); Inc(FReceived,Keep); end;
       FDropRequested:=True; Disconnected; Exit;
     end;
+    EnsureUploadCapacity(NewLen);
     Move(Raw[0],FUpload[FReceived],N); Inc(FReceived,N);
     if FReceived=FExpected then
     begin
+      SetLength(FUpload,FReceived);
       Need(HalotUploadKey(FUpload)=FKey,'Chave de upload incorreta');
       Need(FFault<>hfWrongModel,'Arquivo de outro modelo');
-      FJob.Load(FUpload); FUpload:=nil; FState:=hsReady;
+      FJob.Load(FUpload); FJobId:=FJob.JobId; FUpload:=nil; FState:=hsReady;
       Result:=Reply(['cmd','CHECK_DATA','checkstate',1,'key',FKey]);
     end
     else Result:=Reply(['cmd','START_DATA','received',IntToStr(FReceived),'errorcode',0,'key',FKey]);

@@ -2,9 +2,11 @@ unit multicnc_marlin;
 
 { Marlin com envio pelo host: uma linha por vez, aguardando "ok".
   M25/M24/M524 so atuam em impressao pelo cartao SD; com envio pelo host a
-  pausa e feita parando o envio, e a parada usa M410 (quickstop), que limpa o
-  planejador de movimentos. Como so ha uma linha pendente, o M410 entra na fila
-  logo em seguida. Com EMERGENCY_PARSER ativo no firmware ele e imediato. }
+  pausa e feita parando o envio. A parada manda M108 (sai da espera de
+  temperatura), M410 (quickstop) e os desligamentos de uma vez, sem esperar o
+  "ok" da linha em andamento: cabem no buffer serial e no de comandos. Com
+  EMERGENCY_PARSER no firmware M108 e M410 sao imediatos; sem ele, rodam assim
+  que a linha em andamento terminar. }
 
 {$mode objfpc}{$H+}
 {$interfaces corba}
@@ -162,7 +164,7 @@ end;
 
 function TMarlinProtocol.BuildSetHomeCommand: string;
 begin
-  Result := 'G28.1' + LineEnding;
+  Result := '';   { Marlin nao tem G28.1: a referencia fica guardada no host }
 end;
 
 function TMarlinProtocol.BuildHomeCommand(AFeed: Double = 0): string;
@@ -205,7 +207,7 @@ end;
 
 function TMarlinProtocol.BuildStopCommand: string;
 begin
-  Result := 'M410' + LineEnding;
+  Result := 'M108' + LineEnding + 'M410' + LineEnding;
 end;
 
 function TMarlinProtocol.BuildSafeOffCommands(AType: TMachineType): string;

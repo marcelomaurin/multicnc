@@ -36,6 +36,8 @@ type
     FLaserSettings: TLaserSettings;
     FMachineKind: TMachineType;
     FFramingActive, FFramingCompleted: Boolean;
+    FLinkLost: Boolean;      { queda de conexao ja informada }
+    FHeldByMachine: Boolean; { pausa feita na controladora: Hold, porta, troca }
     FFinishing: Boolean;     { aguarda confirmacao dos comandos de desligamento }
     { parada M0: 0 nenhuma, 1 esperando a maquina terminar, 2 esperando o operador }
     FHold, FHoldSerial: Integer;
@@ -85,6 +87,7 @@ type
     procedure BeginHold;
     procedure NoteTool(const Line: string);
     function GetWaitingOperator: Boolean;
+    function GetToolRestarts: Boolean;
     function GetConnected: Boolean;
     function GetCount: Integer;
     function GetCompleted: Integer;
@@ -99,6 +102,11 @@ type
     function Fail(const Reason: string): Boolean;
     procedure RequestPositionAfterMotion;
     function CheckTravelBounds(const B: TGCodeBounds; out Reason: string): Boolean;
+    function ControllerLine(const S: string): string;
+    function CheckControllerLines(Lines: TStrings; out Reason: string): Boolean;
+    procedure ShutdownLoads;
+    procedure DrainTransport(AMaxMS: Integer);
+    function GetPauseStopsJob: Boolean;
     procedure ResetFraming;
   public
     constructor Create;
@@ -112,6 +120,11 @@ type
     procedure Disconnect;
     procedure LoadFile(const FileName: string);
     function ValidateProgram(out Reason: string): Boolean;
+    { Zero na peca (router/laser): trabalho que cabe na mesa mas passa de
+      0..curso. Nao impede; a tela pede confirmacao. Vazio = nada a avisar. }
+    function TravelWarning: string;
+    { True: Pausar encerra o trabalho (laser sem $32=1 confirmado) }
+    property PauseStopsJob: Boolean read GetPauseStopsJob;
     function Start: Boolean;
     function RunFraming(const AFramingLines: TStrings): Boolean;
     function RunOutline: Boolean;
@@ -160,6 +173,8 @@ type
     { programa parado num M0: Resume so depois de o operador confirmar }
     property WaitingOperator: Boolean read GetWaitingOperator;
     property OperatorText: string read FHoldText;
+    { Retomar religa spindle ou laser: a tela avisa }
+    property ToolRestarts: Boolean read GetToolRestarts;
     property HoldSerial: Integer read FHoldSerial;   { muda a cada parada }
     property OperatorFlipFace: Boolean read FHoldFlip;
     { Linhas do programa confirmadas pela controladora. }
@@ -189,7 +204,7 @@ type
 
 implementation
 
-uses Math, multisuite_limits, multicnc_programstop, multicnc_protocol_base, multisuite_print_audit, multicnc_streamer, multicnc_outline, multisuite_numfmt, multicnc_gcode_compat;
+uses Math, StrUtils, multisuite_limits, multicnc_programstop, multicnc_protocol_base, multisuite_print_audit, multicnc_streamer, multicnc_outline, multisuite_numfmt, multicnc_gcode_compat;
 
 constructor TSimulationSession.Create;
 begin
@@ -410,8 +425,37 @@ begin
   if Shown <> '' then FOnLog(Shown);
 end;
 
+{ Espera curta para o que foi enviado sair da porta e a controladora responder:
+  fechar a serial logo depois do envio pode descartar os ultimos bytes. }
+procedure TSimulationSession.DrainTransport(AMaxMS: Integer);
+var Deadline: QWord;
+begin
+  Deadline := GetTickCount64 + QWord(AMaxMS);
+  repeat
+    if not Connected then Exit;
+    FTransport.Poll;
+    if (FMachine.PendingLines = 0) and (FMachine.GetState <> msConnecting) then Exit;
+    Sleep(10);
+  until GetTickCount64 >= Deadline;
+end;
+
+{ Nenhuma saida com a maquina ligada: desconectar, trocar de conexao ou fechar
+  o programa para o trabalho em andamento e desliga spindle, laser, aquecedores
+  e ventilador, mesmo com a sessao ociosa (pre-aquecido, spindle manual). }
+procedure TSimulationSession.ShutdownLoads;
+var Sent: Boolean;
+begin
+  if not Assigned(FMachine) or not Connected then Exit;
+  if FState in [ssRunning, ssPaused] then Sent := FMachine.Stop
+  else if FMachine.LoadOn then Sent := FMachine.SafeOff
+  else Exit;
+  if Sent then DrainTransport(300)
+  else Diag('ATENCAO: falha ao enviar o desligamento. Confira a maquina e use a emergencia fisica se preciso.');
+end;
+
 procedure TSimulationSession.ReleaseConnection;
 begin
+  ShutdownLoads;
   ResetFraming;
   FRequestedFeed:=-1;FRequestedFan:=-1;FUnitScale:=1;
   FJoystickMotion:=False;
@@ -481,6 +525,7 @@ begin
   end;
   FMachine := TMultiCNCMachine.Create(Kind, FTransport, Protocol);
   FMachine.SetWorkEnvelope(FEnvelopeX, FEnvelopeY, FEnvelopeZ);
+  FMachine.SetThermalLimits(Round(FMaxPrintHotend), Round(FMaxPrintBed));
   FMachine.OnData := @Receive;
   FMachine.OnSend := @TraceSend;
   FMachine.OnReceive := @TraceReceive;
@@ -494,6 +539,8 @@ begin
   FConnectedAt := GetTickCount64;
   FLastRxAt := 0;
   FSilenceWarned := False;
+  FLinkLost := False;
+  FHeldByMachine := False;
   FMarlinHandshakeSent := False;
   FMarlinReadyAt := 0;
   Result := FMachine.Connect;
@@ -519,7 +566,6 @@ end;
 
 procedure TSimulationSession.Disconnect;
 begin
-  if FState in [ssRunning, ssPaused] then Stop;
   ReleaseConnection;
   FState := ssDisconnected;
 end;
@@ -638,7 +684,8 @@ begin
     for I := 0 to Source.Count - 1 do begin
       Line := Trim(Source[I]);
       if (Line = '') or (Line[1] = ';') or (Line = '%') then Continue;
-      if (Line[1] = '(') and (Line[Length(Line)] = ')') then Continue;
+      { so comentario; "(seguro) G0 Z10 (recuo)" e comando }
+      if (Line[1] = '(') and (TGCodeStreamer.CleanLine(Line) = '') then Continue;
       Commands.Add(Line);
     end;
     if Commands.Count = 0 then raise Exception.Create('The file contains no commands.');
@@ -687,20 +734,73 @@ begin
 end;
 
 function TSimulationSession.CheckTravelBounds(const B: TGCodeBounds; out Reason: string): Boolean;
-  function AxisOK(const A: string; Lo,Hi,Travel:Double; SignedZ:Boolean):Boolean;
+  function AxisOK(const A: string; Lo,Hi,Travel:Double):Boolean;
   begin
     Result:=True;
     if Travel<=0 then Exit;
-    Result:=(Hi-Lo<=Travel+0.001) and (Hi<=Travel+0.001) and
-      ((SignedZ and (Lo>=-Travel-0.001)) or ((not SignedZ) and (Lo>=-0.001)));
+    { Router e laser usam o zero da peca: o sinal nao diz se passa do curso.
+      So a largura maior que a mesa e certeza; o resto vira TravelWarning. }
+    if FMachineKind in [mtRouter,mtLaser] then Result:=Hi-Lo<=Travel+0.001
+    else Result:=(Hi<=Travel+0.001) and (Lo>=-0.001);
     if not Result then Reason:=Format('Trajetoria fora do curso de trabalho do eixo %s (%.3f..%.3f; curso %.3f mm)',[A,Lo,Hi,Travel],InvariantFS);
   end;
 begin
   Reason:='';
   Result:=not B.HasMotion or
-    (AxisOK('X',B.MinX,B.MaxX,FEnvelopeX,False) and
-     AxisOK('Y',B.MinY,B.MaxY,FEnvelopeY,False) and
-     AxisOK('Z',B.MinZ,B.MaxZ,FEnvelopeZ,FMachineKind=mtRouter));
+    (AxisOK('X',B.MinX,B.MaxX,FEnvelopeX) and
+     AxisOK('Y',B.MinY,B.MaxY,FEnvelopeY) and
+     AxisOK('Z',B.MinZ,B.MaxZ,FEnvelopeZ));
+end;
+
+function TSimulationSession.TravelWarning: string;
+  procedure Add(const A: string; Lo, Hi, Travel: Double);
+  begin
+    if (Travel<=0) or ((Lo>=-0.001) and (Hi<=Travel+0.001)) then Exit;
+    if Result<>'' then Result:=Result+LineEnding;
+    Result:=Result+Format('%s: %.1f a %.1f mm (curso %.1f mm)',[A,Lo,Hi,Travel],InvariantFS);
+  end;
+begin
+  Result:='';
+  if not (FMachineKind in [mtRouter,mtLaser]) or not FBounds.HasMotion then Exit;
+  Add('X',FBounds.MinX,FBounds.MaxX,FEnvelopeX);
+  Add('Y',FBounds.MinY,FBounds.MaxY,FEnvelopeY);
+end;
+
+{ O que vai para a controladora. Comentario longo, acentuado ou com ! ~ ? nao
+  derruba o trabalho no meio: sai so o comando. Vazio = nada a enviar. }
+function TSimulationSession.ControllerLine(const S: string): string;
+var I: Integer; Dirty: Boolean;
+begin
+  Result := S;
+  if FProtocolKind <> pkGRBL then Exit;
+  Dirty := Length(S) > 79;
+  if not Dirty then
+    for I := 1 to Length(S) do
+      if (S[I] > '~') or (S[I] in ['!', '~', '?']) then begin Dirty := True; Break; end;
+  if Dirty then Result := TGCodeStreamer.CleanLine(S);
+end;
+
+{ Linhas que o GRBL recusaria no meio do trabalho, achadas antes de comecar. }
+function TSimulationSession.CheckControllerLines(Lines: TStrings; out Reason: string): Boolean;
+var I, J: Integer; L: string;
+begin
+  Reason := '';
+  Result := True;
+  if FProtocolKind <> pkGRBL then Exit;
+  for I := 0 to Lines.Count - 1 do
+  begin
+    L := ControllerLine(Trim(Lines[I]));
+    if Length(L) > 79 then
+      Reason := Format('Linha %d: comando com mais de 79 caracteres', [I + 1])
+    else
+      for J := 1 to Length(L) do
+        if (L[J] > '~') or (L[J] in ['!', '~', '?']) then
+        begin
+          Reason := Format('Linha %d: caractere nao aceito pelo GRBL no comando [%s]', [I + 1, L]);
+          Break;
+        end;
+    if Reason <> '' then Exit(False);
+  end;
 end;
 
 function TSimulationSession.RunFraming(const AFramingLines: TStrings): Boolean;
@@ -742,6 +842,7 @@ begin
   Reason:='';Result:=True;
   if FProtocolKind=pkGRBL then Result:=CheckProgramCompatibility(FOriginalLines,'GRBL',Reason)
   else Result:=CheckProgramCompatibility(FOriginalLines,'Marlin',Reason);
+  if Result then Result:=CheckControllerLines(FOriginalLines,Reason);
   if Result then Result:=CheckTravelBounds(FBounds,Reason);
   if Result and (FMachineKind=mtPrinter3D) and (FProtocolKind=pkMarlin) then begin
     Result:=AuditPrintProgram(FOriginalLines,FMaxPrintHotend,FMaxPrintBed,Reason);
@@ -755,7 +856,7 @@ begin
 end;
 
 function TSimulationSession.Start: Boolean;
-var Transformed: TStringList; I: Integer; Reason, StopText: string; Flip: Boolean; ActualBounds:TGCodeBounds;
+var Transformed: TStringList; I: Integer; Reason, StopText: string; Flip, Limited: Boolean; ActualBounds:TGCodeBounds;
 begin
   if FJoystickMotion then Exit(Fail('Solte o joystick e aguarde o movimento terminar'));
   if not Connected then Exit(Fail('Machine disconnected'));
@@ -771,7 +872,7 @@ begin
     Valida antes de transmitir qualquer linha, inclusive M3 e movimentos. }
   if (FProtocolKind = pkGRBL) and not FPhysicalHomingAllowed then
     for I := 0 to FLoadedLines.Count - 1 do
-      if SameText(TGCodeStreamer.CleanLine(FLoadedLines[I]), '$H') then
+      if AnsiStartsStr('$H', UpperCase(TGCodeStreamer.CleanLine(FLoadedLines[I]))) then
         Exit(Fail(Format('Comando %d ($H): homing fisico desativado neste perfil. ' +
           'Remova $H e defina a origem da peca manualmente.', [I + 1])));
   if FMachine.GetState in [msAlarm, msError] then
@@ -780,22 +881,25 @@ begin
     Exit(Fail('Aguarde a controladora concluir os comandos pendentes'));
 
   { repetir o programa inteiro por passada pediria a troca de face varias vezes }
-  if (FMachineKind = mtLaser) and (FLaserSettings.WorkMode = lwmCut) and (FLaserSettings.PassCount > 1) then
+  if (FMachineKind = mtLaser) and (FLaserSettings.PassCount > 1) then
     for I := 0 to FLoadedLines.Count - 1 do
       if IsProgramStop(FLoadedLines[I], StopText, Flip) and Flip then
         Exit(Fail('Programa de duas faces: use 1 passada na aba Laser. As passadas ja estao no arquivo do LaserPCB.'));
 
   ResetFraming;
   FFinishing := False;
-  FHold := 0; FToolCode := ''; FToolS := '';
+  FHold := 0; FToolCode := ''; FToolS := ''; FHeldByMachine := False;
+  FLastTempQuery := GetTickCount64;
   FMachine.ResetControllerError;
   if FMachineKind = mtLaser then
   begin
-    Transformed := TransformGCodeForLaser(FLoadedLines, FLaserSettings);
+    Transformed := TransformGCodeForLaser(FLoadedLines, FLaserSettings, Limited);
     try
       TGCodeAnalyzer.Analyze(Transformed,ActualBounds);
       if not CheckTravelBounds(ActualBounds,Reason) then Exit(Fail(Reason));
       FLines.Assign(Transformed);
+      if Limited then Diag(Format('Potência do arquivo limitada a %.0f%% (S%d).',
+        [LaserPowerLimitS(FLaserSettings) * 100 / Max(1, FLaserSettings.MaxS), LaserPowerLimitS(FLaserSettings)], InvariantFS));
     finally
       Transformed.Free;
     end;
@@ -817,16 +921,38 @@ begin
   Result := FState in [ssRunning, ssDone];
 end;
 
+{ Falha durante o trabalho. Regra do projeto:
+  - alarme ou reinicio da controladora: nada e enviado (ela ja parou; um reset
+    impediria Desbloquear e perderia a posicao);
+  - laser: parada imediata;
+  - router: a fila e descartada e o operador avisado, sem reset no meio do
+    movimento. O spindle continua girando ate Parar ou Desconectar;
+  - impressora: aquecedores e ventilador desligados. }
 procedure TSimulationSession.AbortFault(const Reason:string);
-var Stopped:Boolean;
+var OK:Boolean;
 begin
   FState:=ssError; FLastError:=Reason; FHold:=0; FJoystickMotion:=False;
-  FFinishing:=False; ResetFraming;
+  FFinishing:=False; FHeldByMachine:=False; ResetFraming;
   if Assigned(FMachine) then begin
     FMachine.ClearQueue;
-    Stopped:=Connected and FMachine.Stop;
-    if Stopped then FLastError:=FLastError+'; parada solicitada, estado fisico nao confirmado'
-    else FLastError:=FLastError+'; falha ao solicitar parada';
+    if Connected and (FMachine.GetState<>msAlarm) and
+      (Pos('reiniciou',FMachine.FirstControllerError)=0) then
+      case FMachineKind of
+        mtLaser:
+          begin
+            OK:=FMachine.Stop;
+            if OK then FLastError:=FLastError+'; parada solicitada, estado fisico nao confirmado'
+            else FLastError:=FLastError+'; falha ao solicitar parada';
+          end;
+        mtPrinter3D:
+          begin
+            OK:=FMachine.SafeOff;
+            if OK then FLastError:=FLastError+'; desligamento dos aquecedores solicitado'
+            else FLastError:=FLastError+'; falha ao desligar os aquecedores';
+          end;
+      else
+        FLastError:=FLastError+'; envio interrompido, use Parar para desligar o spindle';
+      end;
   end;
   Trace('ERROR',FLastError);
 end;
@@ -845,7 +971,25 @@ begin
     if FMachine.FirstControllerError<>'' then
       Reason:='Erro da controladora: '+FMachine.FirstControllerError;
     AbortFault(Reason);
+  end
+  { Pausa feita na propria maquina (botao, porta, troca): a sessao acompanha,
+    senao Retomar ficaria desabilitado. }
+  else if (FState = ssRunning) and (FMachine.GetState = msPaused) then
+  begin
+    FState := ssPaused; FHeldByMachine := True;
+    Diag('A controladora entrou em pausa (Hold, porta ou troca). Use Retomar para continuar.');
+  end
+  else if (FState = ssPaused) and FHeldByMachine and (FHold = 0) and
+    (FMachine.GetState in [msIdle, msRunning]) then
+  begin
+    FState := ssRunning; FHeldByMachine := False;
+    Diag('A controladora saiu da pausa.');
   end;
+end;
+
+function TSimulationSession.GetToolRestarts: Boolean;
+begin
+  Result := GetWaitingOperator and (FToolCode <> '');
 end;
 
 function TSimulationSession.GetWaitingOperator: Boolean;
@@ -853,41 +997,48 @@ begin
   Result := (FHold = 2) and (FState = ssPaused);
 end;
 
-{ Guarda o ultimo M3/M4 e S enviados, para religar igual depois da parada. }
+{ Guarda o ultimo M3/M4 e S enviados, para religar igual depois da parada.
+  S de temperatura, ventilador ou espera (M104, M106, G4...) nao e rotacao. }
 procedure TSimulationSession.NoteTool(const Line: string);
-var U: string; I, J: Integer;
+var U, S, Code: string; I, J, M: Integer; Other: Boolean;
 begin
   U := UpperCase(TGCodeStreamer.CleanLine(Line));
+  if (U = '') or (U[1] = '$') then Exit;
+  Code := FToolCode; S := ''; Other := False;
   I := 1;
   while I <= Length(U) do
   begin
     J := I + 1;
     while (J <= Length(U)) and (U[J] in ['0'..'9', '.', ' ']) do Inc(J);
+    M := StrToIntDef(Trim(Copy(U, I + 1, J - I - 1)), -1);
     if U[I] = 'M' then
-      case StrToIntDef(Trim(Copy(U, I + 1, J - I - 1)), -1) of
-        3: FToolCode := 'M3';
-        4: FToolCode := 'M4';
-        2, 5, 30: FToolCode := '';
+      case M of
+        3: Code := 'M3';
+        4: Code := 'M4';
+        2, 5, 30: Code := '';
+        6, 7, 8, 9: ;
+      else
+        Other := True;
       end
-    else if U[I] = 'S' then FToolS := Trim(Copy(U, I + 1, J - I - 1));
+    else if (U[I] = 'G') and (M = 4) then Other := True
+    else if U[I] = 'S' then S := Trim(Copy(U, I + 1, J - I - 1));
     I := J;
   end;
+  FToolCode := Code;
+  if (S <> '') and not Other then FToolS := S;
 end;
 
-{ M0: nada mais e enviado. O M5 do GRBL so recebe "ok" depois que os
-  movimentos pendentes terminam; ai a maquina esta parada e com laser apagado. }
+{ M0: nada mais e enviado. O M5 do GRBL so recebe "ok" depois que os movimentos
+  pendentes terminam; no Marlin o M400 faz essa espera. Na router tambem: o
+  operador vai por a mao na peca ou na broca. }
 procedure TSimulationSession.BeginHold;
 var Commands: string;
 begin
   FHold := 1;
-  if (FMachineKind = mtLaser) or FHoldFlip then
-  begin
-    Commands := 'M5';
-    if (FMachineKind = mtLaser) and FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOffCmd) <> '') then
-      Commands := Commands + LineEnding + Trim(FLaserSettings.AirAssistOffCmd);
-  end
-  else if FProtocolKind = pkMarlin then Commands := 'M400'
-  else Commands := 'G4 P0';
+  Commands := 'M5';
+  if FProtocolKind = pkMarlin then Commands := 'M400' + LineEnding + Commands;
+  if (FMachineKind = mtLaser) and FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOffCmd) <> '') then
+    Commands := Commands + LineEnding + Trim(FLaserSettings.AirAssistOffCmd);
   if not FMachine.SendGCode(Commands) then
   begin
     AbortFault('Falha ao parar no M0: ' + FMachine.LastError);
@@ -895,7 +1046,7 @@ begin
 end;
 
 procedure TSimulationSession.FeedJob;
-var FinishCommands: string;
+var FinishCommands, L: string;
 begin
   CheckFirmwareFaults;
   if FState <> ssRunning then Exit;
@@ -915,15 +1066,27 @@ begin
     CheckFirmwareFaults;
     if FState<>ssRunning then Exit;
     { impressora 3D: o proprio Marlin trata o M0 na tela dela }
-    if (FMachineKind in [mtLaser, mtRouter]) and IsProgramStop(FLines[FIndex], FHoldText, FHoldFlip) then
+    if (FMachineKind in [mtLaser, mtRouter]) and SplitProgramStop(FLines[FIndex], L, FHoldText, FHoldFlip) then
     begin
+      { "G0 Z10 M0": sobe e depois para }
+      if L <> '' then
+      begin
+        NoteTool(L);
+        if not FMachine.SendGCode(L) then
+        begin
+          AbortFault(Format('Linha %d recusada: %s', [FIndex + 1, FMachine.LastError]));
+          Exit;
+        end;
+      end;
       Inc(FIndex);
       BeginHold;
       if (FState = ssRunning) and (FMachine.PendingLines = 0) then FeedJob;
       Exit;
     end;
-    NoteTool(FLines[FIndex]);
-    if not FMachine.SendGCode(FLines[FIndex]) then
+    L := ControllerLine(FLines[FIndex]);
+    if Trim(L) = '' then begin Inc(FIndex); Continue; end;
+    NoteTool(L);
+    if not FMachine.SendGCode(L) then
     begin
       AbortFault(Format('Linha %d recusada: %s', [FIndex + 1, FMachine.LastError]));
       Exit;
@@ -931,6 +1094,14 @@ begin
     Inc(FIndex);
     CheckFirmwareFaults;
     if FState<>ssRunning then Exit;
+  end;
+  { Com linhas sempre pendentes o M105 periodico nunca sairia durante a
+    impressao: entra na fila do trabalho de tempos em tempos. }
+  if (FMachineKind = mtPrinter3D) and (FProtocolKind = pkMarlin) and (FIndex < FLines.Count) and
+    (GetTickCount64 - FLastTempQuery >= 5000) then
+  begin
+    FLastTempQuery := GetTickCount64;
+    FMachine.QueryTemperatures;
   end;
   CheckFirmwareFaults;
   if (FState = ssRunning) and (FIndex >= FLines.Count) and (FMachine.PendingLines = 0) then
@@ -986,7 +1157,7 @@ end;
 procedure TSimulationSession.Poll;
 var Now64: QWord;
 begin
-  if not Assigned(FTransport) then Exit;
+  if not Assigned(FTransport) or FLinkLost then Exit;
   FTransport.Poll;
   FMachine.CheckCommunicationTimeout(GetTickCount64);
   CheckFirmwareFaults;
@@ -995,6 +1166,8 @@ begin
       FLastError := TChatGPTSerialTransport(FTransportObject).LastError;
       if FLastError <> '' then Diag(FLastError);
     end;
+    if FState = ssDisconnected then Exit;
+    FLinkLost := True;   { avisa uma vez; Conectar recomeca }
     FMachine.ClearQueue; ResetFraming;
     if FLastError = '' then FLastError := 'Conexao perdida; verifique a maquina antes de reiniciar';
     FState := ssError; Exit;
@@ -1018,6 +1191,8 @@ begin
       begin
         FGrblInfoRequested:=True;
         if TGRBLProtocol(FProtocol).Parser.Version='' then FMachine.SendGCode('$I');
+        { so leitura: $32 diz se a pausa (!) apaga o laser }
+        if FMachineKind=mtLaser then FMachine.SendGCode('$$');
       end;
     end;
   end;
@@ -1060,18 +1235,27 @@ begin
   if FState = ssRunning then FeedJob else CheckFirmwareFaults;
 end;
 
+function TSimulationSession.GetPauseStopsJob: Boolean;
+begin
+  Result := (FMachineKind = mtLaser) and not ((FProtocol is TGRBLProtocol) and
+    (TGRBLProtocol(FProtocol).Parser.Compatibility = gcModern) and
+    (TGRBLProtocol(FProtocol).Parser.LaserMode = 1));
+end;
+
 function TSimulationSession.Pause: Boolean;
 begin
   if not (Connected and (FState = ssRunning)) then Exit(Fail('Nada em execucao'));
-  { A feed hold freezes the queue, so M5 cannot be guaranteed to run.
-    Abort the laser job instead. Programmed M0 remains resumable. }
-  if FMachineKind=mtLaser then begin
+  { Com $32=1 o GRBL 1.1 apaga o laser no feed hold (DISABLE_LASER_DURING_HOLD,
+    ligado de fabrica) e a pausa e retomavel. Sem essa confirmacao, um M5 ficaria
+    preso na fila congelada com o feixe parado e aceso: o trabalho e interrompido. }
+  if GetPauseStopsJob then begin
     Result:=Stop;
     if Result then Diag('Pausa do laser: trabalho interrompido; reinicio exige nova acao do operador.');
     Exit;
   end;
   Result := FMachine.Pause;
-  if Result then FState := ssPaused else FLastError := FMachine.LastError;
+  if Result then begin FState := ssPaused; FHeldByMachine := False; end
+  else FLastError := FMachine.LastError;
 end;
 
 function TSimulationSession.Resume: Boolean;
@@ -1084,9 +1268,14 @@ begin
     if (FMachineKind = mtLaser) and FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOnCmd) <> '') then
       Result := FMachine.SendGCode(Trim(FLaserSettings.AirAssistOnCmd));
     { M4 parado nao emite; M3 volta exatamente como o programa deixou }
-    if Result and ((FMachineKind = mtLaser) or FHoldFlip) and (FToolCode <> '') then
+    if Result and (FToolCode <> '') then
+    begin
       if FToolS <> '' then Result := FMachine.SendGCode(FToolCode + ' S' + FToolS)
       else Result := FMachine.SendGCode(FToolCode);
+      { spindle: tempo de subir a rotacao antes de voltar ao corte }
+      if Result and (FMachineKind = mtRouter) then
+        Result := FMachine.SendGCode(IfThen(FProtocolKind = pkMarlin, 'G4 S3', 'G4 P3'));
+    end;
     if not Result then begin FLastError := FMachine.LastError; Exit; end;
     Trace('RESUME', FHoldText);
     FHold := 0;
@@ -1102,7 +1291,7 @@ begin
       if FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOnCmd) <> '') then
         FMachine.SendGCode(Trim(FLaserSettings.AirAssistOnCmd));
     end;
-    FState := ssRunning;
+    FState := ssRunning; FHeldByMachine := False;
   end
   else FLastError := FMachine.LastError;
 end;
@@ -1111,8 +1300,12 @@ function TSimulationSession.Stop: Boolean;
 begin
   if not Connected then Exit(Fail('Machine disconnected'));
   FJoystickMotion:=False;
-  FHold := 0;
+  FHold := 0; FHeldByMachine := False;
   Result := FMachine.Stop;
+  { no GRBL o reset ja desliga o ar; no Marlin vai depois do M5 }
+  if Result and (FProtocolKind = pkMarlin) and (FMachineKind = mtLaser) and
+    FLaserSettings.AirAssist and (Trim(FLaserSettings.AirAssistOffCmd) <> '') then
+    FMachine.SendGCode(Trim(FLaserSettings.AirAssistOffCmd));
   ResetFraming;
   { GRBL is waiting for its reset banner. Do not enqueue commands that
     would be refused. Stop means request sent, not verified hardware state. }
@@ -1349,7 +1542,7 @@ end;
 function TSimulationSession.Send(const Line: string): Boolean;
 begin
   if FJoystickMotion then Exit(Fail('Solte o joystick e aguarde o movimento terminar'));
-  if not FPhysicalHomingAllowed and SameText(Trim(Line), '$H') then
+  if not FPhysicalHomingAllowed and AnsiStartsStr('$H', UpperCase(TGCodeStreamer.CleanLine(Line))) then
     Exit(Fail('Este perfil nao possui homing fisico.'));
   if not Connected or (FState in [ssRunning, ssPaused]) then Exit(Fail('Unavailable while program is running'));
   if not ControllerReady then Exit(Fail('Aguarde a resposta e inicializacao da controladora'));
@@ -1387,6 +1580,7 @@ begin
   if not ControllerReady then Exit(Fail('Aguarde a resposta e inicializacao da controladora'));
   if Assigned(FMachine) then Result := FMachine.SetHotendTemperature(ATemp)
   else Result := False;
+  if not Result and Assigned(FMachine) then FLastError := FMachine.LastError;
 end;
 
 function TSimulationSession.SetBedTemperature(ATemp: Double): Boolean;
@@ -1394,6 +1588,7 @@ begin
   if not ControllerReady then Exit(Fail('Aguarde a resposta e inicializacao da controladora'));
   if Assigned(FMachine) then Result := FMachine.SetBedTemperature(ATemp)
   else Result := False;
+  if not Result and Assigned(FMachine) then FLastError := FMachine.LastError;
 end;
 
 end.

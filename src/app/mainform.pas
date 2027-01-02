@@ -8,7 +8,7 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   Dialogs, Graphics, Spin, Math, StrUtils, LazUTF8, LCLType, multisuite_numfmt,
   multicnc_types, multicnc_session, multicnc_simulator, multicnc_gcode_analyzer, multicnc_laser_config,
   multicnc_printer_profiles, multicnc_router_profiles, multicnc_laser_profiles, multicnc_equipment, ailistserialdevices, multisuite_icons,
-  multisuite_controls, multisuite_i18n, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
+  multisuite_controls, multisuite_i18n, multicnc_i18n, multisuite_gcode_writer, multicnc_preview, multicnc_accessories,
   multicnc_zeroassist_form, multicnc_zero_assist, multicnc_bed_calibration,
   multisuite_resin_catalog, multicnc_resin_job, multicnc_resin_net, multicnc_resin_export, multisuite_taskresult;
 
@@ -104,6 +104,7 @@ type
     ResinPasswordLabel, ResinUserLabel, ResinNetLabel: TLabel;
     ResinStartCheck: TCheckBox;
     ResinNetButtons: array[0..2] of TSuiteButton;
+    FTicking: Boolean;
     FResinNetBusy: Boolean;
     FResinJob: TResinJob;
     FHasResinJob: Boolean;
@@ -247,6 +248,7 @@ type
     AskedHold: Integer;      { ultima parada M0 ja perguntada }
     procedure AskOperator;
     function AskHold(const ATitle, AText: string): Boolean;
+    function Ask(const ATitle, AText: string): Boolean;
   public
     { substitui a pergunta da parada M0 (testes) }
     OnAskHold: function(const ATitle, AText: string): Boolean of object;
@@ -254,6 +256,7 @@ type
     procedure OpenResinJob(const AFileName: string);
     procedure OpenFile(const AFileName: string);
     procedure SetAnalysisEnvelope(const Value: TMachineEnvelope);
+    procedure ApplyMachineEnvelope;
     property ProgramTrace: TGCodeTrace read Trace;
     property AnalysisReport: TGCodeReport read Report;
     destructor Destroy; override;
@@ -1570,6 +1573,8 @@ begin
   end;
   if Assigned(Timer) then Timer.Enabled := False;
   FreeAndNil(Accessories);
+  { a janela guarda a sessao e tem temporizador: sai antes dela }
+  FreeAndNil(ZeroAssist);
   EquipmentStore.Free;
   Calibration.Free;
   Session.Free;
@@ -1795,6 +1800,7 @@ begin
     CustomLaserChanged(nil);
   end;
   Session.SetWorkEnvelope(Profile.WorkX, Profile.WorkY, Profile.WorkZ);
+  ApplyMachineEnvelope;
   EquipmentName.Text := Profile.Name;
   EquipmentSummary.Caption := Profile.Name + ' | ' + MachineType.Text + ' | ' +
     Trim(Profile.Brand + ' ' + Profile.Model) + ' | ' +
@@ -1967,6 +1973,7 @@ begin
     SpLaserX.OnChange := @LaserTravelChanged; SpLaserY.OnChange := @LaserTravelChanged;
   end;
   Session.SetWorkEnvelope(P.WorkX, P.WorkY, 0);
+  ApplyMachineEnvelope;
   Session.PhysicalHomingAllowed := P.HasHoming;
   Session.LaserSettings := LaserSettingsForProfile(P);
   SyncLaserSettingsToUI;
@@ -1983,6 +1990,7 @@ procedure TMainForm.LaserTravelChanged(Sender: TObject);
 begin
   if (MachineType.ItemIndex <> Ord(mtLaser)) or Session.Connected then Exit;
   Session.SetWorkEnvelope(SpLaserX.Value, SpLaserY.Value, 0);
+  ApplyMachineEnvelope;
   CustomLaserChanged(nil);
 end;
 
@@ -2043,6 +2051,7 @@ begin
     SpRouterZ.OnChange := @RouterTravelChanged;
   end;
   Session.SetWorkEnvelope(SpRouterX.Value, SpRouterY.Value, SpRouterZ.Value);
+  ApplyMachineEnvelope;
   RouterSpecsLabel.Caption := Format(
     'Brand & Model: %s %s' + LineEnding +
     'Work Area (X x Y x Z): %.1f x %.1f x %.1f mm' + LineEnding +
@@ -2060,6 +2069,7 @@ procedure TMainForm.RouterTravelChanged(Sender: TObject);
 begin
   if MachineType.ItemIndex <> 0 then Exit;
   Session.SetWorkEnvelope(SpRouterX.Value, SpRouterY.Value, SpRouterZ.Value);
+  ApplyMachineEnvelope;
 end;
 
 procedure TMainForm.ResinBrandChanged(Sender: TObject);
@@ -2376,6 +2386,8 @@ end;
 procedure TMainForm.ResinNetFinished(const AResult, AError: string; ATest: Boolean);
 begin
   FResinNetBusy := False;
+  { programa fechando: nenhuma janela nem controle a atualizar }
+  if csDestroying in ComponentState then Exit;
   ResinLinkChanged(nil);
   if AError <> '' then
   begin
@@ -2525,16 +2537,7 @@ begin
     if Prof.BaudRate>0 then BaudCombo.Text := IntToStr(Prof.BaudRate) else BaudCombo.Text:='';
     Session.SetWorkEnvelope(Prof.VolumeX, Prof.VolumeY, Prof.VolumeZ);
     Session.SetThermalLimits(Prof.MaxHotendTemp, Prof.MaxBedTemp);
-    { analise do G-code com os limites de uma impressora (volume da mesa e
-      deslocamentos de ate 300 mm/s), nao os de router (5000 mm/min) }
-    if not (Session.State in [ssRunning, ssPaused]) then
-    begin
-      Envelope := DefaultEnvelope(Prof.VolumeX, Prof.VolumeY, Prof.VolumeZ);
-      Envelope.MaxFeed := 18000;
-      Envelope.RapidFeed := 18000;
-      Envelope.Acceleration := 1000;
-      Envelope.RequireSpindleForCut := False;
-    end;
+    ApplyMachineEnvelope;
 
     SpConfigHotendTemp.MaxValue := Prof.MaxHotendTemp;
     if SpConfigHotendTemp.Value > Prof.MaxHotendTemp then
@@ -2644,23 +2647,35 @@ begin
     SpConfigBedTemp.Value := MaxBed;
   end;
 
-  Session.SetHotendTemperature(SpConfigHotendTemp.Value);
-  if SpConfigBedTemp.Enabled and (SpConfigBedTemp.Value > 0) then
-    Session.SetBedTemperature(SpConfigBedTemp.Value);
+  { mesa em 0 tambem e enviada: M140 S0 desliga }
+  if not Session.SetHotendTemperature(SpConfigHotendTemp.Value) or
+    (SpConfigBedTemp.Enabled and not Session.SetBedTemperature(SpConfigBedTemp.Value)) then
+  begin
+    Log(Format(SuiteTr('Temperatura não aplicada: %s'), [Session.LastError]));
+    UpdateControls;
+    Exit;
+  end;
   Log(Format('Sent Temperature Targets: Nozzle = %.0f C (Max: %d C), Bed = %.0f C (Max: %d C) (M104/M140)',
     [Double(SpConfigHotendTemp.Value), MaxHotend, Double(SpConfigBedTemp.Value), MaxBed], InvariantFS));
   UpdateControls;
 end;
 
 procedure TMainForm.CooldownTempsClick(Sender: TObject);
+var OK: Boolean;
 begin
   if not Session.Connected then
   begin
     Log('Connect to 3D printer before cooling down.');
     Exit;
   end;
-  Session.SetHotendTemperature(0);
-  Session.SetBedTemperature(0);
+  OK := Session.SetHotendTemperature(0);
+  OK := Session.SetBedTemperature(0) and OK;
+  if not OK then
+  begin
+    Log(Format(SuiteTr('Aquecedores podem continuar ligados: %s'), [Session.LastError]));
+    UpdateControls;
+    Exit;
+  end;
   Log('Cooldown heaters: Nozzle and Bed target set to 0 C (M104 S0, M140 S0)');
   UpdateControls;
 end;
@@ -2741,7 +2756,7 @@ begin
   S.FramingFeed := SpFramingFeed.Value;
   S.PreFireMS := SpPreFireDelay.Value;
   S.PostFireMS := SpPostFireDelay.Value;
-  SpKerf.Value := S.Kerf;
+  S.Kerf := SpKerf.Value;
   S.FrameBeforeStart := ChkFrameBeforeStart.Checked;
 
   Session.LaserSettings := S;
@@ -3551,6 +3566,29 @@ begin
  OpenProgramFile(AFileName);
 end;
 
+{ A analise usa a mesa da maquina escolhida. Router e laser: zero na peca. }
+procedure TMainForm.ApplyMachineEnvelope;
+var Z: Double; Kind: TMachineType;
+begin
+  if (Preview = nil) or (Session.State in [ssRunning, ssPaused]) then Exit;
+  if (Session.EnvelopeX <= 0) or (Session.EnvelopeY <= 0) then Exit;
+  Kind := TMachineType(EnsureRange(MachineType.ItemIndex, 0, Ord(High(TMachineType))));
+  Z := Session.EnvelopeZ;
+  if Z <= 0 then Z := 100;
+  Envelope := DefaultEnvelope(Session.EnvelopeX, Session.EnvelopeY, Z);
+  if Kind = mtPrinter3D then
+  begin
+    { volume da mesa e deslocamentos de ate 300 mm/s, nao os de router }
+    Envelope.MaxFeed := 18000;
+    Envelope.RapidFeed := 18000;
+    Envelope.Acceleration := 1000;
+    Envelope.RequireSpindleForCut := False;
+  end
+  else
+    Envelope.PartZero := Kind in [mtRouter, mtLaser];
+  if Session.Count > 0 then AnalyzeProgram else Preview.SetProgram(Trace, Envelope);
+end;
+
 procedure TMainForm.SetAnalysisEnvelope(const Value: TMachineEnvelope);
 begin
   if Session.State in [ssRunning, ssPaused] then
@@ -3806,6 +3844,7 @@ end;
 
 function TMainForm.BeginFraming: Boolean;
 var FramingGCode: TStringList; PowerS: Integer; FrameBounds: TGCodeBounds;
+    LaserOn: Boolean; SafeZ: Double;
 begin
   Result:=False;
   if not Session.Connected then
@@ -3835,18 +3874,28 @@ begin
     Exit;
   end;
   SyncLaserSettingsFromUI;
-  if Session.LaserSettings.FramingLaser then
+  { so a laser acende no contorno: na router o M3 ligaria o spindle }
+  LaserOn := (MachineType.ItemIndex = Ord(mtLaser)) and Session.LaserSettings.FramingLaser;
+  SafeZ := NaN;
+  if Session.EnvelopeZ > 0 then
+  begin
+    { altura de viagem do proprio programa; so sobe, nunca desce }
+    SafeZ := EnsureRange(Max(FrameBounds.MaxZ, 5), 0, Session.EnvelopeZ);
+    if Session.Position.Z >= SafeZ then SafeZ := NaN;
+  end;
+  if LaserOn then
     PowerS := LaserCalcPowerS(Session.LaserSettings, Min(Session.LaserSettings.FramingPower, Session.LaserSettings.MaxPower))
   else
     PowerS := 0;
 
   FramingGCode := TGCodeAnalyzer.BuildFramingGCode(FrameBounds,
-    Session.LaserSettings.FramingFeed, Session.LaserSettings.FramingLaser, PowerS);
+    Session.LaserSettings.FramingFeed, LaserOn, PowerS,
+    Session.LaserSettings.ControlMode = lcmM4Dynamic, SafeZ);
   try
     Log(Format('Framing: X(%.2f..%.2f) Y(%.2f..%.2f) at %.0f mm/min | Laser: %s',
       [FrameBounds.MinX, FrameBounds.MaxX, FrameBounds.MinY, FrameBounds.MaxY,
        Session.LaserSettings.FramingFeed,
-       IfThen(Session.LaserSettings.FramingLaser, Format('ON in test mode (%.0f%% = S%d)', [Session.LaserSettings.FramingPower, PowerS]), 'OFF')],
+       IfThen(LaserOn, Format('ON in test mode (%.0f%% = S%d)', [Session.LaserSettings.FramingPower, PowerS]), 'OFF')],
       InvariantFS));
     Result:=Session.RunFraming(FramingGCode);
     if not Result then
@@ -3898,37 +3947,22 @@ begin
       Exit;
     end;
 
-    { Envelope limit check }
-    if Session.Bounds.HasMotion then
-    begin
-      if (Session.EnvelopeX > 0) and (Session.Bounds.MaxX > Session.EnvelopeX) then
-      begin
-        MessageDlg('WARNING: Limit Exceeded',
-          Format('The job exceeds the machine X axis limit.' + LineEnding +
-                 'Required size: %.2f mm' + LineEnding +
-                 'Available limit: %.2f mm' + LineEnding + LineEnding +
-                 'Start aborted.',
-                 [Session.Bounds.MaxX, Session.EnvelopeX], InvariantFS),
-          mtWarning, [mbOK], 0);
-        Log('Start aborted: exceeds machine X axis limit.');
-        Exit;
-      end;
-      if (Session.EnvelopeY > 0) and (Session.Bounds.MaxY > Session.EnvelopeY) then
-      begin
-        MessageDlg('WARNING: Limit Exceeded',
-          Format('The job exceeds the machine Y axis limit.' + LineEnding +
-                 'Required size: %.2f mm' + LineEnding +
-                 'Available limit: %.2f mm' + LineEnding + LineEnding +
-                 'Start aborted.',
-                 [Session.Bounds.MaxY, Session.EnvelopeY], InvariantFS),
-          mtWarning, [mbOK], 0);
-        Log('Start aborted: exceeds machine Y axis limit.');
-        Exit;
-      end;
-    end;
-
     if Report.Errors > 0 then begin
-      Log('Corrija os erros de analise antes de executar.'); Exit;
+      if AnalysisWarnings.Lines.Count > 0 then DepthMsg := Trim(AnalysisWarnings.Lines[0]) else DepthMsg := '';
+      Log(Format(SuiteTr('Início bloqueado pela análise do programa (%d erros). Primeiro: %s'), [Report.Errors, DepthMsg]));
+      Exit;
+    end;
+    if not FFrameConfirmed then
+    begin
+      DepthMsg := Session.TravelWarning;
+      if (DepthMsg <> '') and not Ask(SuiteTr('Confira a posição do zero'),
+        SuiteTr('Contando do zero da peça, o trabalho sai de 0 até o curso da máquina:') + LineEnding + LineEnding +
+        DepthMsg + LineEnding + LineEnding +
+        SuiteTr('Com o zero no centro ou no meio da mesa isso é normal. Há espaço livre para esse movimento?')) then
+      begin
+        Log(SuiteTr('Início cancelado: confira a posição do zero na mesa.'));
+        Exit;
+      end;
     end;
     SyncLaserSettingsFromUI;
 
@@ -3942,7 +3976,12 @@ begin
 
     OK := Session.Start;
   end
-  else if Sender = BtnPause then OK := Session.Pause
+  else if Sender = BtnPause then
+  begin
+    if Session.PauseStopsJob and not Ask(SuiteTr('Pausar o laser'),
+      SuiteTr('Pausar vai interromper o trabalho. Parar agora?')) then Exit;
+    OK := Session.Pause;
+  end
   else if Sender = BtnResume then
   begin
     { parada M0: retomar pede a mesma confirmacao }
@@ -3999,13 +4038,17 @@ end;
 
 procedure TMainForm.Tick(Sender: TObject);
 begin
-  try
+  { uma janela aberta dentro de Poll/Tick roda o temporizador de novo }
+  if FTicking then Exit;
+  FTicking := True;
+  try try
     Session.Poll;
     Session.Tick;
     Calibration.Tick;
   except
     on E: Exception do begin Calibration.Finish; Session.Stop; Log('Execution failure: ' + E.Message); end;
   end;
+  finally FTicking := False; end;
   if Session.State <> LastState then
   begin
     case Session.State of
@@ -4029,8 +4072,8 @@ begin
   if FStartAfterFraming and not Session.FramingActive then begin
     FStartAfterFraming:=False;
     if Session.FramingCompleted and (Session.State=ssIdle) and Session.Connected then begin
-      if MessageDlg(SuiteTr('Confirmacao do posicionamento'),
-        SuiteTr('Contorno concluido pela controladora. A peca esta posicionada corretamente para iniciar?'),
+      if MessageDlg(SuiteTr('Confirmação do posicionamento'),
+        SuiteTr('Contorno concluído pela controladora. A peça está posicionada corretamente para iniciar?'),
         mtConfirmation,[mbYes,mbNo],0,mbNo)=mrYes then begin
         if Session.FramingCompleted and (Session.State=ssIdle) and Session.Connected then begin
           FFrameConfirmed:=True;
@@ -4045,6 +4088,12 @@ begin
     AskOperator;
     UpdateControls;
   end;
+end;
+
+function TMainForm.Ask(const ATitle, AText: string): Boolean;
+begin
+  if Assigned(OnAskHold) then Result := OnAskHold(ATitle, AText)
+  else Result := AskHold(ATitle, AText);
 end;
 
 function TMainForm.AskHold(const ATitle, AText: string): Boolean;
@@ -4072,6 +4121,8 @@ begin
     MsgTitle := 'Parada programada (M0)';
     MsgText := 'O programa parou e espera por você.' + LineEnding + LineEnding;
     if Session.OperatorText <> '' then MsgText := MsgText + Session.OperatorText + LineEnding + LineEnding;
+    if Session.ToolRestarts then
+      MsgText := MsgText + SuiteTr('ATENÇÃO: ao continuar, o spindle ou o laser volta a ligar. Afaste as mãos.') + LineEnding + LineEnding;
     MsgText := MsgText + 'Já pode continuar?';
   end;
   AskingOperator := True;
@@ -4111,6 +4162,8 @@ begin
       'Stop the machine and close application?', mtConfirmation, [mbYes, mbNo], 0) = mrYes;
     if CanClose then Session.Stop;
   end;
+  { ociosa, mas com aquecedor ou spindle ligado: Disconnect desliga antes de sair }
+  if CanClose and Session.Connected then Session.Disconnect;
 end;
 
 end.

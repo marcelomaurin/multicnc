@@ -53,7 +53,12 @@ function LaserCalcPowerS(const Settings: TLaserSettings; APercent: Double): Inte
 function LaserSummaryString(const Settings: TLaserSettings): string;
 
 function DefaultLaserSettings: TLaserSettings;
-function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings): TStringList;
+function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings): TStringList; overload;
+{ ALimited: alguma potencia do arquivo passou do limite da tela e foi reduzida }
+function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings;
+  out ALimited: Boolean): TStringList; overload;
+{ limite de S que vale no modo escolhido }
+function LaserPowerLimitS(const Settings: TLaserSettings): Integer;
 
 implementation
 
@@ -176,6 +181,14 @@ begin
         NumEnd := NumStart;
         while (NumEnd <= CodeEnd) and (ALine[NumEnd] in ['0'..'9', '.']) do
           Inc(NumEnd);
+        { F1.5e2: o expoente faz parte do numero }
+        if (NumEnd < CodeEnd) and (ALine[NumEnd] in ['e', 'E']) and
+          ((ALine[NumEnd + 1] in ['0'..'9']) or ((NumEnd + 1 < CodeEnd) and
+           (ALine[NumEnd + 1] in ['+', '-']) and (ALine[NumEnd + 2] in ['0'..'9']))) then
+        begin
+          Inc(NumEnd, 2);
+          while (NumEnd <= CodeEnd) and (ALine[NumEnd] in ['0'..'9']) do Inc(NumEnd);
+        end;
         FeedStr := Format('F%.0f', [AFeed], InvariantFS);
         Result := Copy(ALine, 1, I - 1) + FeedStr + Copy(ALine, NumEnd, MaxInt);
         Exit;
@@ -186,7 +199,7 @@ begin
 end;
 
 { Never raise source power or alter comments. Compact M3S... is valid. }
-function LimitLaserWords(const Line, LaserCmd: string; Limit: Integer): string;
+function LimitLaserWords(const Line, LaserCmd: string; Limit: Integer; var Limited: Boolean): string;
 var I,J,K,Mode:Integer; V:Double; C:Char; Token:string;
 begin
   Result:=''; I:=1;
@@ -208,6 +221,7 @@ begin
         if Mode in [3,4] then begin Result:=Result+LaserCmd; I:=K; Continue;end;
       end else if TryStrToFloat(Token,V,InvariantFS) and not IsNan(V) and not IsInfinite(V) then begin
         if (V<0) or (V>Limit) then begin
+          Limited:=True;
           Result:=Result+'S'+IntToStr(Trunc(EnsureRange(V,0.0,Double(Limit)))); I:=K; Continue;
         end;
       end;
@@ -216,34 +230,74 @@ begin
   end;
 end;
 
+{ Modos do fim do programa (G90/G91, G20/G21) e fim de programa dentro da linha }
+procedure ScanModes(const ALine: string; var Relative, Inches: Boolean; out ProgramEnd: Boolean);
+var I, J: Integer; InParen: Boolean; W: string;
+begin
+  ProgramEnd := False; InParen := False; I := 1;
+  if (ALine <> '') and (ALine[1] = '$') then Exit;
+  while I <= Length(ALine) do
+  begin
+    if InParen then begin if ALine[I] = ')' then InParen := False; Inc(I); Continue; end;
+    case ALine[I] of
+      '(': begin InParen := True; Inc(I); end;
+      ';': Exit;
+      'G', 'g', 'M', 'm':
+        begin
+          J := I + 1;
+          while (J <= Length(ALine)) and (ALine[J] in ['0'..'9', '.', ' ', #9]) do Inc(J);
+          W := UpCase(ALine[I]) + Trim(Copy(ALine, I + 1, J - I - 1));
+          I := J;
+          if W = 'G90' then Relative := False
+          else if W = 'G91' then Relative := True
+          else if W = 'G20' then Inches := True
+          else if W = 'G21' then Inches := False
+          else if (W = 'M2') or (W = 'M02') or (W = 'M30') then ProgramEnd := True;
+        end;
+    else
+      Inc(I);
+    end;
+  end;
+end;
+
+function LaserPowerLimitS(const Settings: TLaserSettings): Integer;
+begin
+  case Settings.WorkMode of
+    lwmCut: Result := LaserCalcPowerS(Settings, Settings.PassPower);
+    lwmPerforate: Result := LaserCalcPowerS(Settings, Settings.PerforatePower);
+  else
+    Result := LaserCalcPowerS(Settings, Settings.LaserPower);
+  end;
+  Result := Min(Result, LaserCalcPowerS(Settings, Settings.MaxPower));
+end;
+
 function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings): TStringList;
+var Limited: Boolean;
+begin
+  Result := TransformGCodeForLaser(ASourceLines, Settings, Limited);
+end;
+
+function TransformGCodeForLaser(ASourceLines: TStrings; const Settings: TLaserSettings;
+  out ALimited: Boolean): TStringList;
 var
   Pass, I, SVal: Integer;
   Line, LaserCmd: string;
   EffectiveFeed: Double;
+  Relative, Inches, ProgramEnd: Boolean;
 begin
+  ALimited := False;
   Result := TStringList.Create;
   if (ASourceLines = nil) or (ASourceLines.Count = 0) then Exit;
 
   // Determina comando do laser (M4 dinamico ou M3 constante)
   if Settings.ControlMode = lcmM4Dynamic then LaserCmd := 'M4' else LaserCmd := 'M3';
-  SVal := LaserCalcPowerS(Settings, Settings.LaserPower);
-  if Settings.WorkMode = lwmCut then
-  begin
-    SVal := LaserCalcPowerS(Settings, Settings.PassPower);
-    EffectiveFeed := Settings.PassFeed;
-  end
-  else if Settings.WorkMode = lwmEngrave then
-  begin
-    EffectiveFeed := Settings.EngraveFeed;
-  end
+  case Settings.WorkMode of
+    lwmCut: EffectiveFeed := Settings.PassFeed;
+    lwmEngrave: EffectiveFeed := Settings.EngraveFeed;
   else
-  begin
-    SVal := LaserCalcPowerS(Settings, Settings.PerforatePower);
     EffectiveFeed := Settings.PerforateFeed;
   end;
-
-  SVal:=Min(SVal,LaserCalcPowerS(Settings,Settings.MaxPower));
+  SVal := LaserPowerLimitS(Settings);
   Result.Add('; === MultiCNC Laser Preparation ===');
   Result.Add('M5 S0');
   if Settings.AirAssist and (Trim(Settings.AirAssistOnCmd) <> '') then
@@ -251,7 +305,8 @@ begin
 
   for Pass := 1 to Max(1, Settings.PassCount) do
   begin
-    if (Settings.WorkMode = lwmCut) and (Settings.PassCount > 1) then
+    Relative := False; Inches := False;
+    if Settings.PassCount > 1 then
       Result.Add(Format('; --- Pass %d of %d ---', [Pass, Settings.PassCount]));
 
     for I := 0 to ASourceLines.Count - 1 do
@@ -259,7 +314,11 @@ begin
       Line := Trim(ASourceLines[I]);
       if Line = '' then Continue;
 
-      Line := LimitLaserWords(Line,LaserCmd,SVal);
+      { M2/M30 no fim da 1a passada encerraria o programa antes das outras }
+      ScanModes(Line, Relative, Inches, ProgramEnd);
+      if ProgramEnd and (Pass < Settings.PassCount) then Break;
+
+      Line := LimitLaserWords(Line,LaserCmd,SVal,ALimited);
 
       // Substituicao de velocidade se habilitado
       if Settings.OverrideSpeeds then
@@ -268,15 +327,17 @@ begin
       Result.Add(Line);
     end;
 
-    // Entre passadas no corte
-    if (Settings.WorkMode = lwmCut) and (Pass < Settings.PassCount) then
+    { Entre passadas, em qualquer modo: laser apagado e os modos G21/G90 de
+      partida de volta, senao a passada seguinte sairia relativa ou em polegadas }
+    if Pass < Settings.PassCount then
     begin
       Result.Add('M5 S0');
+      if Inches or (Settings.PassZStep > 0) then Result.Add('G21');
       if Settings.PassZStep > 0 then begin
         Result.Add('G91');
         Result.Add(Format('G0 Z-%.3f ; Z step per pass', [Settings.PassZStep], InvariantFS));
-        Result.Add('G90');
       end;
+      if Relative or (Settings.PassZStep > 0) then Result.Add('G90');
       if Settings.PassPauseMS > 0 then
         Result.Add(Format('G4 P%.3f ; Pause between passes', [Settings.PassPauseMS / 1000.0], InvariantFS));
     end;

@@ -55,6 +55,7 @@ type
   public
     function GetName: string; override;
     function RxBufferSize: Integer; override;
+    function ReceiveBufferSize: Integer; override;
     function BuildStatusQuery: string; override;
   end;
 
@@ -121,6 +122,7 @@ end;
 
 function TGrblHALProtocol.GetName: string; begin Result := 'grblHAL'; end;
 function TGrblHALProtocol.RxBufferSize: Integer; begin Result := 1024; end;
+function TGrblHALProtocol.ReceiveBufferSize: Integer; begin Result := 1023; end;
 function TGrblHALProtocol.BuildStatusQuery: string; begin Result := '?'; end;
 
 function TFluidNCProtocol.GetName: string; begin Result := 'FluidNC'; end;
@@ -155,9 +157,12 @@ begin
   if SameText(StateName, 'Idle') then SetState(msIdle)
   else if SameText(StateName, 'Run') or SameText(StateName, 'Jog') or
     SameText(StateName, 'Home') then SetState(msRunning)
-  else if SameText(StateName, 'Hold') or SameText(StateName, 'Door') then SetState(msPaused)
-  else if SameText(StateName, 'Alarm') then SetState(msAlarm)
-  else SetState(msIdle); { Check, Sleep }
+  else if SameText(StateName, 'Hold') or SameText(StateName, 'Door') or
+    SameText(StateName, 'Tool') then SetState(msPaused)
+  else if SameText(StateName, 'Alarm') or SameText(StateName, 'Sleep') then
+    SetState(msAlarm)               { Sleep so sai com reset }
+  else if SameText(StateName, 'Check') then SetState(msIdle) { simulacao pedida com $C }
+  else SetState(msPaused);          { desconhecido: nunca libera movimento }
   while Body <> '' do
   begin
     P := Pos('|', Body);
@@ -217,7 +222,12 @@ begin
     SetMessage(ALine);
   end
   else if Copy(ALine, 1, 5) = '[MSG:' then
+  begin
     SetMessage(ALine);
+    { Depois do banner o GRBL avisa que ligou travado (homing pendente) ou que
+      um fim de curso exige reset: o banner sozinho nao significa ociosa. }
+    if (Pos('to unlock', L) > 0) or (Pos('reset to continue', L) > 0) then SetState(msAlarm);
+  end;
 end;
 
 function TGRBLProtocol.ReceiveBufferSize: Integer;

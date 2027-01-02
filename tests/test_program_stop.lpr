@@ -237,10 +237,18 @@ begin
   Check(S.Start and (S.State=ssRunning),'laser ativo para teste de pausa');
   Check(S.Pause and (S.State=ssStopped),'pausa manual do laser interrompe');
   Check((Pos(#24,T.Realtime)>0) and not S.Resume,'solicitou reset, sem retomar');
+  { regra do projeto: erro para o laser na hora; na router nao ha reset no meio
+    do movimento (test_streaming confere o mesmo) }
+  Prepare(mtLaser, ['M3 S1000','G1 X10 F100','G1 X20']);
+  S.LaserSettings:=L;
+  Check(S.Start,'laser ativo para testar falha');
+  T.OnData('error:22'#10); S.Tick;
+  Check((S.State=ssError) and (Pos(#24,T.Realtime)>0),'erro no laser solicita parada imediata');
   Prepare(mtRouter, ['M3 S1000','G1 X10 F100','G1 X20']);
   Check(S.Start,'router ativo para testar falha');
+  N:=T.Sent.Count;
   T.OnData('error:22'#10); S.Tick;
-  Check((S.State=ssError) and (Pos(#24,T.Realtime)>0),'erro solicita parada imediata');
+  Check((S.State=ssError) and (Pos(#24,T.Realtime)=0) and (T.Sent.Count=N),'erro na router descarta a fila, sem reset');
   { acks dos movimentos nao concluem contorno sem a barreira }
   Prepare(mtLaser,['G0 X1','G1 X10 F100']);
   Frame:=TStringList.Create;

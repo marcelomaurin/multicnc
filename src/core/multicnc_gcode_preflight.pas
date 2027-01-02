@@ -37,6 +37,9 @@ type
     JunctionDeviation: Double;  // mm ($11)
     ArcTolerance: Double;       // mm ($12)
     RequireSpindleForCut: Boolean;
+    { zero na peca (router, laser): o sinal nao diz se passa do curso. So a
+      largura do trabalho maior que a mesa e erro; fora de 0..curso vira aviso. }
+    PartZero: Boolean;
   end;
 
   TGCodeReport = record
@@ -202,6 +205,7 @@ begin
   Result.JunctionDeviation := 0.01;
   Result.ArcTolerance := 0.002;
   Result.RequireSpindleForCut := True;
+  Result.PartZero := False;
 end;
 
 procedure ValidateEnvelope(const Env: TMachineEnvelope);
@@ -255,6 +259,12 @@ begin
   for I := 0 to 5 do
     if Out[I] and not WarnedLimit[I] then begin
       WarnedLimit[I] := True;
+      if Env.PartZero then
+      begin
+        Warn(Format('fora de 0..curso contando do zero da peca (%s) em X%.3f Y%.3f Z%.3f: confira a posicao do zero na mesa',
+          [Names[I], PX, PY, PZ]));
+        Continue;
+      end;
       Inc(R.Errors);
       Warn(Format('fora do envelope da maquina (%s) em X%.3f Y%.3f Z%.3f',
         [Names[I], PX, PY, PZ]));
@@ -493,13 +503,40 @@ class function TGCodeAnalyzer.Analyze(Source: TStrings; const Env: TMachineEnvel
   Warnings: TStrings; Trace: TGCodeTrace; MaxSegments: Integer): TGCodeReport;
 var
   St: TAnalyzerState;
-  Idx, P, Q, GCount: Integer;
+  Idx, P, Q, GCount, UsesZ: Integer;
   Line, Num: string;
   Letter: Char;
   Value, Scale, TX, TY, TZ, AI, AJ, AK, AR, Dwell, RawFeed: Double;
   HasX, HasY, HasZ, HasI, HasJ, HasK, HasR, HasMotionWord, MachineCoords, HasDwell,
-    SetPosition, ReturnHome, HasFeed: Boolean;
+    SetPosition, ReturnHome, HasFeed, NoMotion: Boolean;
   NewMotion, Code10: Integer;
+
+  { laser 2D nunca escreve Z: depois de um G28 o Z ficaria "desconhecido" para
+    sempre e os limites de X/Y deixariam de ser conferidos }
+  function ProgramUsesZ: Boolean;
+  var K, C: Integer; L: string;
+  begin
+    if UsesZ < 0 then
+    begin
+      UsesZ := 0;
+      for K := 0 to Source.Count - 1 do
+      begin
+        L := Source[K];
+        C := Pos(';', L);
+        if C > 0 then L := Copy(L, 1, C - 1);
+        if (Pos('Z', UpperCase(L)) > 0) and (Pos('(', L) = 0) then begin UsesZ := 1; Break; end;
+      end;
+    end;
+    Result := UsesZ > 0;
+  end;
+
+  procedure CheckWidth(const AName: string; Lo, Hi, Travel: Double);
+  begin
+    if Hi - Lo <= Travel + 1e-6 then Exit;
+    Inc(St.R.Errors);
+    St.Warn(Format('o trabalho ocupa %.3f mm em %s e o curso da maquina e %.3f mm', [Hi - Lo, AName, Travel]));
+  end;
+
 begin
   ValidateEnvelope(Env);
   if MaxSegments < 1 then raise Exception.Create('O limite de segmentos deve ser positivo.');
@@ -517,6 +554,7 @@ begin
     St.Absolute := True;
     St.PositionKnown := True;
     St.ArcAbsolute := False;
+    UsesZ := -1;
     try
     for Idx := 0 to Source.Count - 1 do begin
       St.LineNo := Idx + 1;
@@ -533,11 +571,18 @@ begin
       Line := Trim(Line);
       if (Line = '') or (Line = '%') then Continue;
       if Line[1] = '$' then Continue; // comandos de sistema Grbl
+      if Line[1] = 'N' then begin     // numero de linha
+        Q := 2;
+        while (Q <= Length(Line)) and (Line[Q] in ['0'..'9', ' ', #9]) do Inc(Q);
+        Line := Copy(Line, Q, MaxInt);
+        if Line = '' then Continue;
+      end;
+      if (Copy(Line, 1, 4) = 'M117') or (Copy(Line, 1, 4) = 'M118') then Continue; // texto para a tela
       Inc(St.R.Lines);
       HasX := False; HasY := False; HasZ := False; HasI := False; HasJ := False;
       HasK := False; HasR := False; HasMotionWord := False; MachineCoords := False;
       HasDwell := False; Dwell := 0;
-      SetPosition := False; ReturnHome := False;
+      SetPosition := False; ReturnHome := False; NoMotion := False;
       HasFeed := False; RawFeed := 0;
       AI := 0; AJ := 0; AK := 0; AR := 0; TX := 0; TY := 0; TZ := 0;
       NewMotion := St.Motion;
@@ -579,12 +624,16 @@ begin
                    911: St.ArcAbsolute := False;
                    530: MachineCoords := True;
                    920: SetPosition := True;
-                   540, 550, 560, 570, 580, 590, 940, 430, 491, 610, 640, 400, 490, 921:
+                   540, 550, 560, 570, 580, 590, 940, 430, 431, 610, 640, 400, 490, 921, 923, 410, 420, 930:
                      ; // aceitos sem efeito na analise de trajetoria
+                   { retracao por firmware (Marlin) ou tabela de origem (G10 L2): X/Y/Z
+                     aqui nao sao movimento. G29 e auxiliares: nivelamento e limpeza }
+                   100, 110, 120, 220, 270, 290, 340, 350, 600, 760: NoMotion := True;
                    280, 300: begin
                      St.Warn('G28/G30 move para posicao de maquina; trajetoria seguinte nao rastreada');
                      St.R.Incomplete := True; St.PositionKnown := False; ReturnHome := True;
-                     St.UnknownAxes := [taX, taY, taZ];
+                     St.UnknownAxes := [taX, taY];
+                     if ProgramUsesZ then Include(St.UnknownAxes, taZ);
                      St.FlushPlan;
                    end;
                    382, 383, 384, 385: begin
@@ -629,7 +678,7 @@ begin
           St.Warn(Format('avanco F%.0f acima do maximo da maquina (%.0f mm/min)', [St.Feed, Env.MaxFeed]));
       end;
       St.Motion := NewMotion;
-      if ReturnHome then Continue;
+      if ReturnHome or NoMotion then Continue;
       if HasDwell then begin
         St.FlushPlan;
         St.R.EstimatedSeconds := St.R.EstimatedSeconds + Max(0, Dwell);
@@ -709,6 +758,11 @@ begin
     end;
     except on E: EAnalysisLimit do begin end; end;
     St.FlushPlan;
+    if Env.PartZero and St.R.HasBounds then begin
+      CheckWidth('X', St.R.MinX, St.R.MaxX, Env.MaxX - Env.MinX);
+      CheckWidth('Y', St.R.MinY, St.R.MaxY, Env.MaxY - Env.MinY);
+      CheckWidth('Z', St.R.MinZ, St.R.MaxZ, Env.MaxZ);
+    end;
     Result := St.R;
   finally
     St.Free;

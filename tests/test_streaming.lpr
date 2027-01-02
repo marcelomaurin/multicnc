@@ -230,7 +230,10 @@ begin
   Check(M.Stop, 'parar Marlin');
   Check(F.Sent.IndexOf('M410') >= 0, 'Marlin: M410 (quickstop) enviado');
   Check(F.Sent.IndexOf('M524') < 0, 'Marlin: nao usa M524');
-  Check(M.QueuedLines > 0, 'desligamentos aguardam o ok do M410');
+  { travado em M109/G28 o "ok" nunca viria: os desligamentos saem junto, sem esperar }
+  Check((F.Sent.IndexOf('M104 S0') > F.Sent.IndexOf('M410')) and (F.Sent.IndexOf('M140 S0') > 0) and
+    (F.Sent.IndexOf('M107') > 0) and (M.QueuedLines = 0), 'desligamentos nao esperam nenhum ok');
+  Check(F.Sent.IndexOf('M108') < F.Sent.IndexOf('M410'), 'M108 sai da espera de temperatura antes do M410');
   while F.Pending.Count > 0 do F.Ack(1);
   Check((F.Sent.IndexOf('M104 S0') > 0) and (F.Sent.IndexOf('M140 S0') > 0) and (F.Sent.IndexOf('M107') > 0),
     'Marlin impressora: aquecedores e ventilador desligados apos parada');
@@ -632,8 +635,10 @@ begin
     while (S.State = ssRunning) and (Guard < 1000) do
     begin F.Ack(1); S.Tick; Inc(Guard); end;
     Check(S.State = ssIdle, 'Frame: termina sem excecao com programa de tamanho diferente');
-    Check(F.Sent.Count = FrameCount, 'Frame: todas e somente as linhas do contorno foram enviadas');
-    if F.Sent.Count = FrameCount then
+    { depois do contorno vem a barreira: desliga e espera o planejador, nessa ordem }
+    Check((F.Sent.Count = FrameCount + 2) and (F.Sent[FrameCount] = 'M5') and
+      (F.Sent[FrameCount + 1] = 'G4 P0'), 'Frame: todas e somente as linhas do contorno foram enviadas');
+    if F.Sent.Count = FrameCount + 2 then
       for I := 0 to FrameCount - 1 do
         Check(F.Sent[I] = Frame[I], 'Frame: ordem preservada linha ' + IntToStr(I));
     Check(F.Sent.IndexOf('M5') >= 0, 'Frame: desligamento enviado');

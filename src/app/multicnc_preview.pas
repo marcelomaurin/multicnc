@@ -53,6 +53,8 @@ var I: Integer; S: TGCodeSegment; A, B: TGCodePoint;
   end;
   function Outside(const P: TGCodePoint): Boolean;
   begin
+    { zero na peca: o sinal nao diz se sai da mesa }
+    if FEnvelope.PartZero then Exit(False);
     Result := (P.X < FEnvelope.MinX - 1e-6) or (P.X > FEnvelope.MaxX + 1e-6) or
       (P.Y < FEnvelope.MinY - 1e-6) or (P.Y > FEnvelope.MaxY + 1e-6) or
       (P.Z < FEnvelope.MinZ - 1e-6) or (P.Z > FEnvelope.MaxZ + 1e-6);

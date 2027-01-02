@@ -127,7 +127,7 @@ begin
   if SameText(ALine, 'ok') then Inc(FAcks)
   else if SameText(Copy(ALine, 1, 6), 'error:') then
   begin
-    Inc(FAcks); Inc(FErrors); SetMessage(ALine);
+    RegisterError(ALine);   { um erro encerra UMA linha, como no GRBL }
   end
   else if Copy(ALine, 1, 5) = 'Grbl ' then
   begin

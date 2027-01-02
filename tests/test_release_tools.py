@@ -13,7 +13,7 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 NAMES = ("multisuite", "multicad", "multiassembly", "multiphysics",
          "multicam", "multislicer", "laserpcb", "laserart", "multicnc", "multisuite_test_center",
-         "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm")
+         "makepcb", "makerouter", "routeart", "routerpcb", "multiproject", "multiarm", "multiarmc", "multiscan3d")
 
 
 def elf(machine=62, bits=2, flags=0):
@@ -155,6 +155,61 @@ class ReleaseChecks(unittest.TestCase):
         with patch('sys.argv', argv), self.assertRaises(SystemExit):
             release.main()
 
+    def test_routeart_and_multiarmc_are_required(self):
+        for tool in ("routeart", "multiarmc"):
+            self.fill("", elf())
+            (self.app / tool).unlink()
+            with self.assertRaises(SystemExit):
+                release.verify_architecture(self.app, "linux", "amd64")
+            self.fill(".exe", pe())
+            (self.app / (tool + ".exe")).unlink()
+            with self.assertRaises(SystemExit):
+                release.verify_architecture(self.app, "windows", "amd64")
+
+    def test_failed_qa_test_blocks_manifest_generation(self):
+        self.fill('.exe', pe())
+        qa_payload = {
+            'tests_executed': True,
+            'tests': [
+                {'source': 'a.lpr', 'status': 'passed'},
+                {'source': 'b.lpr', 'status': 'failed'},
+            ],
+        }
+        (self.app / 'qa-tests.json').write_text(json.dumps(qa_payload), encoding='utf-8')
+        argv = ['release_manifest', '--app-dir', str(self.app), '--version', '0.29',
+                '--os', 'windows', '--arch', 'amd64']
+        def command(*args):
+            return '' if args[:2] == ('git', 'status') else 'test-metadata'
+        with patch('sys.argv', argv), patch.object(release, 'command', side_effect=command), patch.object(release.os, 'chdir'):
+            with self.assertRaises(SystemExit):
+                release.main()
+        self.assertFalse((self.app / 'build-manifest.json').exists())
+
+    def test_unexecuted_tests_rejected_without_opt_in_and_accepted_with_flag(self):
+        self.fill('', elf())
+        qa_payload = {
+            'tests_executed': False,
+            'tests': [
+                {'source': 'a.lpr', 'status': 'not-run'},
+                {'source': 'b.lpr', 'status': 'skipped'},
+            ],
+        }
+        (self.app / 'qa-tests.json').write_text(json.dumps(qa_payload), encoding='utf-8')
+        base_argv = ['release_manifest', '--app-dir', str(self.app), '--version', '0.29',
+                     '--os', 'linux', '--arch', 'amd64']
+        def command(*args):
+            return '' if args[:2] == ('git', 'status') else 'test-metadata'
+        with patch('sys.argv', base_argv), patch.object(release, 'command', side_effect=command), patch.object(release.os, 'chdir'):
+            with self.assertRaises(SystemExit):
+                release.main()
+        with patch('sys.argv', base_argv + ['--allow-unexecuted-tests']), patch.object(release, 'command', side_effect=command), patch.object(release.os, 'chdir'):
+            release.main()
+        manifest = json.loads((self.app / 'build-manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['console_tests_passed'], 0)
+        self.assertEqual(manifest['console_tests_failed'], 0)
+        self.assertEqual(manifest['console_tests_skipped'], 1)
+        self.assertEqual(manifest['console_tests_not_run'], 1)
+
 
 
 SPEC = importlib.util.spec_from_file_location("fetch_mnote2", Path(__file__).resolve().parents[1] / "installer/windows/fetch_mnote2.py")
@@ -205,6 +260,15 @@ class MNote2Checks(unittest.TestCase):
         with patch("sys.argv", ["fetch", "--dest", str(self.dest)]), self.assertRaises(SystemExit):
             mnote2.main()
         self.assertTrue((self.dest / "meu.txt").is_file())
+
+    def test_lfs_mismatch_fails_instead_of_warning(self):
+        self.put("bin/MNote2.exe", b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"0" * 64 + b"\nsize 10\n")
+        with self.assertRaises(SystemExit):
+            mnote2.stage(self.source, self.dest, "abc", "2026-12-28")
+
+    def test_sha256_pin_mismatch_fails(self):
+        with self.assertRaises(SystemExit):
+            mnote2.stage(self.source, self.dest, "abc", "2026-12-28", expected_sha256="f" * 64)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ unit simucnc_protocol;
   originais do núcleo. Serial e TCP alimentam o mesmo enquadramento. }
 interface
 
-uses Classes, SysUtils, aimarlinsimulator, aigcodeparser;
+uses Classes, SysUtils, Math, aimarlinsimulator, aigcodeparser;
 
 type
   TSimuTranslateLine = function(const Line: string): string of object;
@@ -20,11 +20,15 @@ type
     FBuffer: string;
     FGrbl, FDiscard, FActive, FInPump, FSilent: Boolean;
     FOverflowCount: Integer;
+    FGrblUnits: Double;
+    FGrblPlane: Byte;
+    FGrblArcAbsIJK: Boolean;
     procedure Emit(const S: string);
     procedure CoreResponse(Sender: TObject; const S: string);
     procedure ClearInput;
     procedure DoLine(const Line: string);
     procedure DoGrblLine(const Line: string);
+    function TryBuildGrblArc(const C: TAIGCodeCommand; out Normalized: string): Boolean;
     procedure Status;
     function Translate(const Line: string): string;
   public
@@ -50,6 +54,9 @@ begin
   inherited Create;
   FCore := ACore;
   FQueue := TStringList.Create;
+  FGrblUnits := 1.0;
+  FGrblPlane := 17;
+  FGrblArcAbsIJK := False;
   FPrevious := FCore.OnResponse;
   FCore.OnResponse := @CoreResponse;
 end;
@@ -78,6 +85,9 @@ end;
 procedure TSimuProtocol.Reset(Announce: Boolean);
 begin
   ClearInput;
+  FGrblUnits := 1.0;
+  FGrblPlane := 17;
+  FGrblArcAbsIJK := False;
   FSilent := not Announce;
   try
     FCore.Reset;
@@ -140,6 +150,83 @@ begin
     GCodeFloat(-O.Y) + ',' + GCodeFloat(-O.Z) + '>');
 end;
 
+function HasAnyParamOutside(const C: TAIGCodeCommand; const Allowed: string): Boolean;
+var K: Char;
+begin
+  Result := False;
+  for K := 'A' to 'Z' do
+    if C.Present[K] and (Pos(K, Allowed) = 0) then Exit(True);
+end;
+
+function TSimuProtocol.TryBuildGrblArc(const C: TAIGCodeCommand; out Normalized: string): Boolean;
+var
+  W: TAIMarlinPosition;
+  TX, TY, TZ, U0, V0, U1, V1, CU, CV, R, Chord, RStart, REnd: Double;
+  OffU, OffV, K: Char;
+  HasAxis: Boolean;
+begin
+  Result := False; Normalized := '';
+  if C.HasSubCode or HasAnyParamOutside(C, 'XYZIJKRFS') then Exit;
+  for K := 'A' to 'Z' do
+    if C.Present[K] and not C.HasValue[K] then Exit;
+  if C.Present['R'] and (C.Present['I'] or C.Present['J'] or C.Present['K']) then Exit;
+  W := FCore.WorkPosition;
+  if FCore.State.RelativeXYZ then
+  begin
+    TX := W.X; if C.Present['X'] then TX := TX + C.Values['X'] * FGrblUnits;
+    TY := W.Y; if C.Present['Y'] then TY := TY + C.Values['Y'] * FGrblUnits;
+    TZ := W.Z; if C.Present['Z'] then TZ := TZ + C.Values['Z'] * FGrblUnits;
+  end
+  else
+  begin
+    if C.Present['X'] then TX := C.Values['X'] * FGrblUnits else TX := W.X;
+    if C.Present['Y'] then TY := C.Values['Y'] * FGrblUnits else TY := W.Y;
+    if C.Present['Z'] then TZ := C.Values['Z'] * FGrblUnits else TZ := W.Z;
+  end;
+  case FGrblPlane of
+    18: begin U0 := W.X; V0 := W.Z; U1 := TX; V1 := TZ; OffU := 'I'; OffV := 'K'; end;
+    19: begin U0 := W.Y; V0 := W.Z; U1 := TY; V1 := TZ; OffU := 'J'; OffV := 'K'; end;
+  else
+    begin U0 := W.X; V0 := W.Y; U1 := TX; V1 := TY; OffU := 'I'; OffV := 'J'; end;
+  end;
+  if C.Present['R'] then
+  begin
+    R := Abs(C.Values['R'] * FGrblUnits);
+    Chord := Hypot(U1 - U0, V1 - V0);
+    if (R <= 1e-6) or (Chord <= 1e-6) or (Chord > 2.0 * R + Max(0.05, 0.01 * R)) then Exit;
+  end
+  else
+  begin
+    if not (C.Present[OffU] or C.Present[OffV]) then Exit;
+    if FGrblArcAbsIJK then
+    begin
+      if C.Present[OffU] then CU := C.Values[OffU] * FGrblUnits else CU := U0;
+      if C.Present[OffV] then CV := C.Values[OffV] * FGrblUnits else CV := V0;
+    end
+    else
+    begin
+      CU := U0; if C.Present[OffU] then CU := CU + C.Values[OffU] * FGrblUnits;
+      CV := V0; if C.Present[OffV] then CV := CV + C.Values[OffV] * FGrblUnits;
+    end;
+    RStart := Hypot(U0 - CU, V0 - CV);
+    REnd := Hypot(U1 - CU, V1 - CV);
+    if (RStart <= 1e-6) or (Abs(RStart - REnd) > Max(0.05, 0.01 * RStart)) then Exit;
+  end;
+  Normalized := 'G1';
+  HasAxis := False;
+  if C.Present['X'] then begin Normalized := Normalized + ' X' + GCodeFloat(C.Values['X']); HasAxis := True; end;
+  if C.Present['Y'] then begin Normalized := Normalized + ' Y' + GCodeFloat(C.Values['Y']); HasAxis := True; end;
+  if C.Present['Z'] then begin Normalized := Normalized + ' Z' + GCodeFloat(C.Values['Z']); HasAxis := True; end;
+  if not HasAxis then
+  begin
+    if FCore.State.RelativeXYZ then Normalized := Normalized + ' X0'
+    else Normalized := Normalized + ' X' + GCodeFloat(W.X / FGrblUnits);
+  end;
+  if C.Present['F'] then Normalized := Normalized + ' F' + GCodeFloat(C.Values['F']);
+  if C.Present['S'] then Normalized := Normalized + ' S' + GCodeFloat(C.Values['S']);
+  Result := True;
+end;
+
 procedure TSimuProtocol.DoGrblLine(const Line: string);
 var C: TAIGCodeCommand; Err, U, Normalized: string;
 begin
@@ -171,33 +258,85 @@ begin
       { Já chegamos à cabeça da fila: nenhuma resposta é antecipada. }
       FActive := False; Emit('ok'); Exit;
     end;
-    if ((C.Letter = 'G') and not (C.Code in [0,1,4,20,21,28,90,91,92])) or
-       ((C.Letter = 'M') and not (C.Code in [3,4,5,30])) or
-       not (C.Letter in ['G','M']) or C.HasLineNumber or C.HasChecksum then
+    if not (C.Letter in ['G','M']) or C.HasLineNumber or C.HasChecksum then
     begin
       FActive := False; Emit('error:20'); Exit;
     end;
-    if (C.Letter = 'G') and (C.Code = 4) then
+    if C.Letter = 'G' then
     begin
-      { GRBL G4 P é em segundos; no Marlin P é em milissegundos e S em segundos. }
-      if not C.Present['P'] or not C.HasValue['P'] or C.Present['S'] or C.HasSubCode or
-         (C.Values['P'] < 0) then
+      if C.HasSubCode then
       begin
-        FActive := False; Emit('error:2'); Exit;
-      end;
-      { Não descarte parâmetros inválidos ao converter. }
-      if C.Present['A'] or C.Present['B'] or C.Present['C'] or C.Present['D'] or
-         C.Present['E'] or C.Present['F'] or C.Present['G'] or C.Present['H'] or
-         C.Present['I'] or C.Present['J'] or C.Present['K'] or C.Present['L'] or
-         C.Present['M'] or C.Present['N'] or C.Present['O'] or C.Present['Q'] or
-         C.Present['R'] or C.Present['T'] or C.Present['U'] or C.Present['V'] or
-         C.Present['W'] or C.Present['X'] or C.Present['Y'] or C.Present['Z'] then
+        if ((C.Code = 90) or (C.Code = 91)) and (C.SubCode = 1) then
+        begin
+          if HasAnyParamOutside(C, '') then begin FActive := False; Emit('error:2'); Exit; end;
+          FGrblArcAbsIJK := C.Code = 90;
+          Normalized := 'G4 P0';
+        end
+        else if (C.Code = 28) and (C.SubCode = 1) then
+          Normalized := Translate(Line)
+        else
+        begin
+          FActive := False; Emit('error:20'); Exit;
+        end;
+      end
+      else if not (C.Code in [0,1,2,3,4,17,18,19,20,21,28,90,91,92,94]) then
       begin
-        FActive := False; Emit('error:2'); Exit;
+        FActive := False; Emit('error:20'); Exit;
+      end
+      else if C.Code = 4 then
+      begin
+        { GRBL G4 P é em segundos; no Marlin P é em milissegundos e S em segundos. }
+        if not C.Present['P'] or not C.HasValue['P'] or C.Present['S'] or
+           (C.Values['P'] < 0) or HasAnyParamOutside(C, 'P') then
+        begin
+          FActive := False; Emit('error:2'); Exit;
+        end;
+        Normalized := 'G4 S' + GCodeFloat(C.Values['P']);
+      end
+      else if C.Code in [17,18,19] then
+      begin
+        if HasAnyParamOutside(C, '') then begin FActive := False; Emit('error:2'); Exit; end;
+        FGrblPlane := C.Code;
+        Normalized := 'G4 P0';
+      end
+      else if C.Code = 94 then
+      begin
+        if HasAnyParamOutside(C, '') then begin FActive := False; Emit('error:2'); Exit; end;
+        Normalized := 'G4 P0';
+      end
+      else if C.Code in [2,3] then
+      begin
+        if not TryBuildGrblArc(C, Normalized) then
+        begin
+          FActive := False; Emit('error:20'); Exit;
+        end;
+      end
+      else
+      begin
+        if C.Code = 20 then FGrblUnits := 25.4
+        else if C.Code = 21 then FGrblUnits := 1.0;
+        Normalized := Translate(Line);
       end;
-      Normalized := 'G4 S' + GCodeFloat(C.Values['P']);
     end
-    else Normalized := Translate(Line);
+    else { C.Letter = 'M' }
+    begin
+      if C.HasSubCode or not (C.Code in [0,2,3,4,5,7,8,9,30]) then
+      begin
+        FActive := False; Emit('error:20'); Exit;
+      end;
+      if C.Code in [0,7,8,9] then
+      begin
+        if HasAnyParamOutside(C, '') then begin FActive := False; Emit('error:2'); Exit; end;
+        Normalized := 'G4 P0';
+      end
+      else if C.Code = 2 then
+      begin
+        if HasAnyParamOutside(C, '') then begin FActive := False; Emit('error:2'); Exit; end;
+        Normalized := 'M5';
+      end
+      else
+        Normalized := Translate(Line);
+    end;
   end;
   if not FCore.SubmitLine(Normalized) and FActive then
   begin

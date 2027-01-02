@@ -48,6 +48,8 @@ type
     FMarlinLineNo: Integer;       // numero N da proxima linha Marlin
     FMarlinBase: Integer;         // N da linha de indice 0
     FIgnoreNextOk: Boolean;
+    FPumping: Boolean;            // Send pode responder na hora e chamar Pump de novo
+    FResends: Integer;            // pedidos de reenvio sem nenhuma linha confirmada
     FOnError: TStreamErrorEvent;
     procedure PushInFlight(Index, Bytes: Integer);
     function PopInFlight(out Index: Integer): Boolean;
@@ -167,6 +169,7 @@ begin
   FInFlightBytes := 0;
   FPartial := '';
   FIgnoreNextOk := False;
+  FResends := 0;
   FState := stRunning;
   if FMode = smMarlinChecksum then begin
     // Zera o contador de linhas do firmware: N0 M110*cs
@@ -239,6 +242,9 @@ end;
 procedure TGCodeStreamer.Pump;
 var Line: string; Bytes: Integer;
 begin
+  if FPumping then Exit;
+  FPumping := True;
+  try
   while (FState = stRunning) and (FNext < FLines.Count) do begin
     if not FTransport.IsConnected then begin
       FState := stError;
@@ -254,13 +260,17 @@ begin
       smSendResponse, smMarlinChecksum:
         if (Length(FInFlight) > 0) or FIgnoreNextOk then Exit;
     end;
+    { registra antes de enviar: a resposta pode chegar dentro do proprio Send }
+    PushInFlight(FNext, Bytes);
+    Inc(FNext);
     if not FTransport.Send(Line + #10) then begin
       FState := stError;
       FLastResponse := 'Falha de envio';
       Exit;
     end;
-    PushInFlight(FNext, Bytes);
-    Inc(FNext);
+  end;
+  finally
+    FPumping := False;
   end;
 end;
 
@@ -278,7 +288,7 @@ begin
       Pump;
       Exit;
     end;
-    if PopInFlight(Index) then Inc(FAcked);
+    if PopInFlight(Index) then begin Inc(FAcked); FResends := 0; end;
     if (FAcked >= FLines.Count) and (FState in [stRunning, stPaused]) then
       FState := stDone
     else
@@ -291,6 +301,11 @@ begin
       Index := N - FMarlinBase;
       if (Index >= FLines.Count) or (Index >= FNext) or (Index < FAcked) then begin
         FLastResponse := 'Resend fora da linha pendente: ' + L;
+        Inc(FErrors); FState := stError; Exit;
+      end;
+      Inc(FResends);
+      if FResends > 10 then begin
+        FLastResponse := 'Linha recusada 10 vezes seguidas: ' + L;
         Inc(FErrors); FState := stError; Exit;
       end;
       FNext := Index;

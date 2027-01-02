@@ -10,6 +10,7 @@ type
     FSocket: TAITCPServer;
     FSession: THalotSimSession;
     FBuffer,FDelayed: RawByteString;
+    FLastError: string;
     FUpgrade,FRestart: Boolean;
     FPort: Integer;
     FReplyAt: QWord;
@@ -47,6 +48,14 @@ begin
     end;
   finally L.Free; end;
 end;
+function ConnectionHasUpgrade(const Value: string): Boolean;
+var Parts: TStringArray; I: Integer;
+begin
+  Result := False;
+  Parts := Value.Split([',']);
+  for I := 0 to High(Parts) do
+    if SameText(Trim(Parts[I]), 'upgrade') then Exit(True);
+end;
 constructor THalotSimServer.Create;
 begin
   inherited Create;
@@ -57,13 +66,13 @@ end;
 destructor THalotSimServer.Destroy;
 begin Stop; FSocket.Free; FSession.Free; inherited Destroy; end;
 function THalotSimServer.Start(Port:Integer):Boolean;
-begin Stop; FPort:=Port; Result:=FSocket.Start('127.0.0.1',FPort); end;
+begin Stop; FLastError:=''; FPort:=Port; Result:=FSocket.Start('127.0.0.1',FPort); end;
 procedure THalotSimServer.Stop;
-begin FRestart:=False; FSocket.Stop; FBuffer:=''; FDelayed:=''; end;
+begin FRestart:=False; FUpgrade:=False; FSocket.Stop; FBuffer:=''; FDelayed:=''; end;
 function THalotSimServer.GetActive:Boolean;
 begin Result:=FSocket.Active; end;
 function THalotSimServer.GetLastError:string;
-begin Result:=FSocket.LastError; end;
+begin if FLastError<>'' then Result:=FLastError else Result:=FSocket.LastError; end;
 procedure THalotSimServer.OnConnected(Sender:TObject);
 begin FBuffer:=''; FDelayed:=''; FUpgrade:=False; FSession.Connected; end;
 procedure THalotSimServer.OnDisconnected(Sender:TObject);
@@ -72,8 +81,11 @@ function THalotSimServer.Upgrade(const Header:RawByteString):Boolean;
 var Key,Raw,Acc:RawByteString; D:TSHA1Digest;
 begin
   Result:=False;
+  { Reject browser cross-origin WebSocket upgrades (CSWSH protection). }
+  if HeaderValue(Header,'Origin')<>'' then Exit;
   if (Pos('GET / HTTP/1.1',Header)<>1) or
      not SameText(HeaderValue(Header,'Upgrade'),'websocket') or
+     not ConnectionHasUpgrade(HeaderValue(Header,'Connection')) or
      (HeaderValue(Header,'Sec-WebSocket-Version')<>'13') then Exit;
   Key:=HeaderValue(Header,'Sec-WebSocket-Key');
   if Length(Key)<>24 then Exit;
@@ -172,10 +184,16 @@ begin
   FSocket.Poll;
   if FRestart then
   begin
+    { TAITCPServer exposes Stop/Start without a public per-client disconnect;
+      restart the loopback listener and surface any rebind failure. }
     Stop;
-    FSocket.Start('127.0.0.1',FPort);
+    if not FSocket.Start('127.0.0.1',FPort) then
+      FLastError:='Falha ao reiniciar servidor HALOT: '+FSocket.LastError;
   end;
   if (FDelayed<>'') and (GetTickCount64>=FReplyAt) then
-  begin FSocket.Send(FDelayed); FDelayed:=''; end;
+  begin
+    if not FSocket.Send(FDelayed) then FRestart:=True;
+    FDelayed:='';
+  end;
 end;
 end.

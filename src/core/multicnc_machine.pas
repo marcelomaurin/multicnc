@@ -42,6 +42,8 @@ type
     FLastActivity: QWord;
     FPumping: Boolean;
     FFeedPaused, FWaitingReset: Boolean;
+    FControllerHold: Boolean; { pausa iniciada na controladora: Hold, porta, troca }
+    FLoadOn: Boolean;         { spindle, laser, aquecedor ou ventilador pode estar ligado }
     FHasControllerReply: Boolean;
     FErrorCount: Integer;
     FAlarmCount: Integer;
@@ -58,6 +60,10 @@ type
     function EnqueueLines(const AText: string; AValidate: Boolean): Boolean;
     function SendProtocolCommand(const ACommand: string; AValidate: Boolean): Boolean;
     procedure Pump;
+    function IsGrblFamily: Boolean;
+    function SendDirect(const AText: string): Boolean;
+    procedure NoteLoad(const ALine: string);
+    function GetLoadOn: Boolean;
   public
     constructor Create(AType: TMachineType;
       const ATransport: IMultiCNCTransport; const AProtocol: IMultiCNCProtocol);
@@ -85,6 +91,9 @@ type
     function Pause: Boolean;
     function Resume: Boolean;
     function Stop: Boolean;
+    { Desliga spindle, laser, aquecedores e ventilador agora, sem reiniciar a
+      controladora e sem esperar a fila. }
+    function SafeOff: Boolean;
     function SetFeedRate(AFeed: Double): Boolean;
     function Jog(AAxis: TAxis; ADistance, AFeed: Double): Boolean;
     function JogVector(X,Y,Z,Feed: Double; AMarlin: Boolean): Boolean;
@@ -102,6 +111,7 @@ type
     function QueuedLines: Integer;
     function InFlightLines: Integer;
     function PendingLines: Integer;
+    property LoadOn: Boolean read GetLoadOn;
     property ErrorCount: Integer read FErrorCount;
     property HasControllerReply: Boolean read FHasControllerReply;
     property AlarmCount: Integer read FAlarmCount;
@@ -116,7 +126,7 @@ type
 
 implementation
 
-uses Math, multisuite_numfmt;
+uses Math, multisuite_numfmt, multicnc_streamer;
 
 constructor TMultiCNCMachine.Create(AType: TMachineType;
   const ATransport: IMultiCNCTransport; const AProtocol: IMultiCNCProtocol);
@@ -161,6 +171,78 @@ begin
   Result := False;
 end;
 
+function TMultiCNCMachine.IsGrblFamily: Boolean;
+var N: string;
+begin
+  N := '';
+  if Assigned(FProtocol) then N := LowerCase(FProtocol.GetName);
+  Result := (N = 'grbl') or (N = 'grblhal') or (N = 'fluidnc');
+end;
+
+{ Envia ja, linha a linha, sem esperar os "ok" pendentes. Cada linha continua
+  contada: a resposta dela libera a posicao certa. }
+function TMultiCNCMachine.SendDirect(const AText: string): Boolean;
+var Lines: TStringList; I, Len: Integer; L: string;
+begin
+  Result := Assigned(FTransport) and FTransport.IsConnected;
+  if not Result then Exit;
+  Lines := TStringList.Create;
+  try
+    Lines.Text := AText;
+    for I := 0 to Lines.Count - 1 do
+    begin
+      L := Trim(Lines[I]);
+      if L = '' then Continue;
+      Len := Length(L) + 1;
+      FInFlight.Add(Pointer(PtrInt(Len)));
+      Inc(FInFlightBytes, Len);
+      FLastActivity := GetTickCount64;
+      if Assigned(FOnSend) then FOnSend(L + #10);
+      { uma falha nao impede tentar os desligamentos seguintes }
+      if not FTransport.Send(L + #10) then Result := False;
+    end;
+  finally
+    Lines.Free;
+  end;
+end;
+
+procedure TMultiCNCMachine.NoteLoad(const ALine: string);
+var U: string; I, J, M: Integer; V: Double; HasS, Turns: Boolean;
+begin
+  if Pos('M', UpperCase(ALine)) = 0 then Exit;
+  U := UpperCase(TGCodeStreamer.CleanLine(ALine));
+  HasS := False; Turns := False; V := 0; I := 1;
+  while I <= Length(U) do
+  begin
+    J := I + 1;
+    while (J <= Length(U)) and (U[J] in ['0'..'9', '.', ' ', '+', '-']) do Inc(J);
+    if U[I] = 'M' then
+    begin
+      M := StrToIntDef(Trim(Copy(U, I + 1, J - I - 1)), -1);
+      if (M = 117) or (M = 118) then Break;
+      case M of
+        3, 4, 7, 8: FLoadOn := True;
+        5: if FMachineType <> mtPrinter3D then FLoadOn := False;
+        104, 106, 109, 140, 141, 190, 191: Turns := True;
+      end;
+    end
+    else if U[I] in ['S', 'R'] then
+    begin
+      HasS := True;
+      if not TryStrToFloat(Trim(Copy(U, I + 1, J - I - 1)), V, InvariantFS) then V := 1;
+      if V > 0 then begin if Turns then FLoadOn := True; end;
+    end;
+    I := J;
+  end;
+  if Turns and not HasS then FLoadOn := True;
+end;
+
+function TMultiCNCMachine.GetLoadOn: Boolean;
+begin
+  Result := FLoadOn or (FTemperatures.HasReadings and
+    ((FTemperatures.HotendTarget > 0) or (FTemperatures.BedTarget > 0)));
+end;
+
 procedure TMultiCNCMachine.ClearPending;
 begin
   FQueue.Clear;
@@ -197,6 +279,9 @@ begin
       ClearPending; { a controladora descartou tudo o que estava pendente }
       FWaitingReset := False;
       FFeedPaused := False;
+      FControllerHold := False;
+      FLoadOn := False; { reinicio desliga spindle, laser e aquecedores }
+      if FState = msError then FState := msIdle;
     end;
     if FProtocol.TakeResponses(Acks, Errors) then
     begin
@@ -220,9 +305,23 @@ begin
         FLastError := FProtocol.LastMessage;
         FQueue.Clear;
       end;
-      if SameText(FProtocol.GetName, 'GRBL') and (S = msPaused) then
-        FFeedPaused := True;
-      if FState <> msDisconnected then FState := S;
+      if IsGrblFamily then
+      begin
+        if S = msPaused then
+        begin
+          { pausa que o host nao pediu: botao da maquina, porta, troca }
+          if not FFeedPaused then FControllerHold := True;
+          FFeedPaused := True;
+        end
+        else if FControllerHold and (S in [msIdle, msRunning]) then
+        begin
+          FControllerHold := False;
+          FFeedPaused := False;
+        end;
+      end;
+      { Falha de envio ou silencio nao some com um "Idle": a fila foi perdida.
+        Sai com Desbloquear, com reinicio da controladora ou reconectando. }
+      if (FState <> msDisconnected) and ((FState <> msError) or (S = msAlarm)) then FState := S;
     end;
     if FProtocol.ReportedPosition(P) then FPosition := P;
     if FProtocol.ReportedTemperatures(Temps) then FTemperatures := Temps;
@@ -234,11 +333,12 @@ end;
 procedure TMultiCNCMachine.CheckCommunicationTimeout(ANow: QWord);
 begin
   { busy/temperature reports keep a heating command alive. Do not replay
-    an unacknowledged motion after a silent controller or connection loss. }
-  if not SameText(FProtocol.GetName, 'Marlin') or (FInFlight.Count = 0) then Exit;
+    an unacknowledged motion after a silent controller or connection loss.
+    No GRBL o estado periodico (?) renova o prazo, menos durante o homing. }
+  if not Assigned(FProtocol) or (FInFlight.Count = 0) then Exit;
   if (ANow >= FLastActivity) and (ANow - FLastActivity >= 120000) then begin
     Inc(FErrorCount);
-    FLastError := 'Marlin sem resposta por 120 s; trabalho interrompido, verifique a maquina';
+    FLastError := FProtocol.GetName + ' sem resposta por 120 s; trabalho interrompido, verifique a maquina';
     FFirstControllerError := FLastError;
     ClearPending;
     FFeedPaused := True;
@@ -251,6 +351,7 @@ begin
   if not AConnected then
   begin
     ClearPending;
+    FFeedPaused := False; FControllerHold := False;
     FState := msDisconnected;
   end;
 end;
@@ -278,6 +379,7 @@ begin
       FInFlight.Add(Pointer(PtrInt(Len)));
       Inc(FInFlightBytes, Len);
       FLastActivity := GetTickCount64;
+      NoteLoad(Line);
       if Assigned(FOnSend) then FOnSend(Line + #10);
       if not FTransport.Send(Line + #10) then
       begin
@@ -313,9 +415,9 @@ begin
       L := Lines[I];
       { GRBL padrao: 80 bytes no buffer de linha, incluindo terminador.
         Limite conservador sobre a linha bruta, mesmo com comentarios. }
-      if SameText(FProtocol.GetName, 'GRBL') then
+      if IsGrblFamily then
       begin
-        if Length(L) > 79 then Exit(Reject('Linha GRBL com mais de 79 caracteres'));
+        if SameText(FProtocol.GetName, 'GRBL') and (Length(L) > 79) then Exit(Reject('Linha GRBL com mais de 79 caracteres'));
         if (Pos('!', L) > 0) or (Pos('~', L) > 0) or (Pos('?', L) > 0) then
           Exit(Reject('Comando de tempo real dentro de linha GRBL'));
         for J := 1 to Length(L) do
@@ -324,7 +426,8 @@ begin
       if AValidate then
       begin
         if not CheckGCodeCompatibility(L,FProtocol.GetName,Reason) then Exit(Reject(Reason));
-        if not TSafetyValidator.CheckCommand(GetState, L, Reason) then Exit(Reject(Reason));
+        if not TSafetyValidator.CheckCommand(GetState, L, Reason,
+          FMaxHotendTemp, FMaxBedTemp) then Exit(Reject(Reason));
       end
       else if Length(L) > MaxCommandLength then
         Exit(Reject('Comando muito longo'));
@@ -366,6 +469,8 @@ begin
   FLastError := '';
   ResetControllerError;
   FFeedPaused := False;
+  FControllerHold := False;
+  FLoadOn := False;
   FWaitingReset := False;
   FHomePosition := EmptyPosition;
   FHomePositionSet := False;
@@ -400,26 +505,36 @@ function TMultiCNCMachine.SetHome(out AHomePos: TMachinePosition): Boolean;
 begin
   AHomePos := EmptyPosition;
   if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
-  if FState in [msRunning, msPaused] then Exit(Reject('Machine is running'));
+  { GetState conta tambem os comandos na fila: a posicao ainda vai mudar }
+  if GetState in [msRunning, msPaused, msAlarm, msError] then Exit(Reject('Machine is running'));
+  { Sem comando de referencia (Marlin), a posicao fica so no host. }
+  Result := (FProtocol.BuildSetHomeCommand = '') or
+    SendProtocolCommand(FProtocol.BuildSetHomeCommand, True);
+  if not Result then Exit;
   FHomePosition := FPosition;
   FHomePositionSet := True;
   AHomePos := FHomePosition;
-  Result := SendProtocolCommand(FProtocol.BuildSetHomeCommand, False);
 end;
 
 function TMultiCNCMachine.PhysicalHoming: Boolean;
 begin
   if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
-  if FState in [msRunning, msPaused] then Exit(Reject('Machine is running'));
+  if GetState in [msRunning, msPaused] then Exit(Reject('Machine is running'));
   Result := SendProtocolCommand(FProtocol.BuildPhysicalHomingCommand, False);
 end;
 
 function TMultiCNCMachine.Home(AFeed: Double = 0): Boolean;
 begin
   if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
-  if FState in [msRunning, msPaused] then Exit(Reject('Machine is running'));
-  { Permitido em alarme: e a forma de sair dele. }
-  Result := SendProtocolCommand(FProtocol.BuildHomeCommand(AFeed), False);
+  if GetState in [msRunning, msPaused] then Exit(Reject('Machine is running'));
+  { Em alarme a posicao nao e confiavel: a saida e Desbloquear ou o homing
+    fisico, nao um G28 ate a posicao guardada. }
+  if FHomePositionSet and (FProtocol.BuildSetHomeCommand = '') then
+  begin
+    if AFeed <= 0 then AFeed := 1000;
+    Exit(MoveTo(FHomePosition.X, FHomePosition.Y, FHomePosition.Z, AFeed));
+  end;
+  Result := SendProtocolCommand(FProtocol.BuildHomeCommand(AFeed), True);
 end;
 
 function TMultiCNCMachine.SetFeedRate(AFeed: Double): Boolean;
@@ -462,7 +577,7 @@ function TMultiCNCMachine.Unlock: Boolean;
 begin
   if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
   Result := SendProtocolCommand(FProtocol.BuildUnlockCommand, False);
-  if Result and (FState = msAlarm) then FState := msIdle;
+  if Result and (FState in [msAlarm, msError]) then FState := msIdle;
 end;
 
 function TMultiCNCMachine.Pause: Boolean;
@@ -476,7 +591,8 @@ begin
     Already accepted planner moves may finish; this is not emergency stop. }
   if C = '' then Result := Assigned(FTransport) and FTransport.IsConnected
   else Result := SendRealtime(C);
-  if not Result then FFeedPaused := False;
+  if not Result then FFeedPaused := False
+  else FControllerHold := False;   { agora so o host retoma }
 end;
 
 function TMultiCNCMachine.Resume: Boolean;
@@ -491,6 +607,8 @@ begin
   if Result then
   begin
     FFeedPaused := False;
+    FControllerHold := False;
+    if FState = msPaused then FState := msRunning;
     Pump;
   end;
 end;
@@ -500,30 +618,50 @@ var C, Off: string;
 begin
   if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
   if not (Assigned(FTransport) and FTransport.IsConnected) then Exit(Reject('Machine disconnected'));
-  { Nada mais da fila sera enviado. }
-  ClearPending;
-  FFeedPaused := False;
-  FWaitingReset := SameText(FProtocol.GetName, 'GRBL');
   C := FProtocol.BuildStopCommand;
   if C = '' then Exit(Reject('Protocolo sem comando de parada'));
-  { A parada nunca espera a fila: vai direto ao transporte. }
+  { Nada mais da fila sera enviado. A parada e os desligamentos nunca esperam
+    a fila: vao direto ao transporte. }
+  FFeedPaused := False;
+  FControllerHold := False;
   if C[Length(C)] in [#10, #13] then
   begin
-    FInFlight.Add(Pointer(PtrInt(Length(Trim(C)) + 1)));
-    Inc(FInFlightBytes, Length(Trim(C)) + 1);
-    if Assigned(FOnSend) then FOnSend(Trim(C) + #10);
-    Result := FTransport.Send(Trim(C) + #10);
+    { as linhas ja enviadas ainda vao responder "ok": continuam contadas }
+    FQueue.Clear;
+    FWaitingReset := False;
+    Result := SendDirect(C + FProtocol.BuildSafeOffCommands(FMachineType));
   end
-  else begin
+  else
+  begin
+    ClearPending;
+    FWaitingReset := IsGrblFamily;
     if Assigned(FOnSend) then FOnSend(C);
     Result := FTransport.Send(C);
   end;
-  if not Result then begin
+  if Result then FLoadOn := False
+  else
+  begin
     ClearPending; FState:=msError;
     Exit(Reject('Failed to send stop command'));
   end;
+end;
+
+function TMultiCNCMachine.SafeOff: Boolean;
+var Off: string;
+begin
+  if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
+  if not (Assigned(FTransport) and FTransport.IsConnected) then Exit(Reject('Machine disconnected'));
+  FQueue.Clear;
   Off := FProtocol.BuildSafeOffCommands(FMachineType);
-  if Off <> '' then Result:=EnqueueLines(Off, False);
+  if Off = '' then
+    if IsGrblFamily and (FMachineType in [mtRouter, mtLaser]) then
+      Off := 'M5' + LineEnding + 'M9' + LineEnding
+    else Exit(True);
+  { impressora presa em M109/M190: sai da espera antes de desligar }
+  if (FMachineType = mtPrinter3D) and SameText(FProtocol.GetName, 'Marlin') then
+    Off := 'M108' + LineEnding + Off;
+  Result := SendDirect(Off);
+  if Result then FLoadOn := False else Reject('Falha ao enviar o desligamento');
 end;
 
 function TMultiCNCMachine.Jog(AAxis: TAxis; ADistance, AFeed: Double): Boolean;
@@ -583,7 +721,7 @@ begin
   if not TSafetyValidator.CheckMoveTo(GetState,0,0,AZ,AFeed,FCapabilities,
     FEnvelope,Reason) then Exit(Reject(Reason));
   FeedMode:=''; WaitMotion:='M400';
-  if (Pos('grbl',LowerCase(FProtocol.GetName))>0) or SameText(FProtocol.GetName,'FluidNC') then
+  if IsGrblFamily then
   begin FeedMode:='G94'+LineEnding; WaitMotion:='G4 P0'; end;
   Result:=SendProtocolCommand(Format('M5%sG21%sG90%s%sG1 Z%.3f F%.0f%s%s%s',
     [LineEnding,LineEnding,LineEnding,FeedMode,AZ,AFeed,LineEnding,WaitMotion,LineEnding],InvariantFS),True);
@@ -594,7 +732,7 @@ var Reason, FeedMode, WaitMotion: string;
 begin
   if not Assigned(FProtocol) then Exit(Reject('Sem protocolo'));
   FeedMode:=''; WaitMotion:='M400';
-  if (Pos('grbl',LowerCase(FProtocol.GetName))>0) or SameText(FProtocol.GetName,'FluidNC') then
+  if IsGrblFamily then
   begin FeedMode:='G94'+LineEnding; WaitMotion:='G4 P0'; end;
   if not TSafetyValidator.CheckMoveTo(GetState, AX, AY, AZ, AFeed, FCapabilities,
     FEnvelope, Reason) then Exit(Reject(Reason));
@@ -620,13 +758,14 @@ procedure TMultiCNCMachine.SetThermalLimits(AMaxHotend, AMaxBed: Integer);
 begin
   if (AMaxHotend > 0) and (AMaxHotend <= ABSOLUTE_MAX_HOTEND_TEMP) then
     FMaxHotendTemp := AMaxHotend
-  else
+  else if AMaxHotend > 0 then
     FMaxHotendTemp := ABSOLUTE_MAX_HOTEND_TEMP;
 
   if (AMaxBed > 0) and (AMaxBed <= ABSOLUTE_MAX_BED_TEMP) then
     FMaxBedTemp := AMaxBed
-  else
+  else if AMaxBed > 0 then
     FMaxBedTemp := ABSOLUTE_MAX_BED_TEMP;
+  { 0 = perfil nao informa: fica o limite que ja valia }
 end;
 
 procedure TMultiCNCMachine.ClearQueue;
@@ -686,7 +825,7 @@ begin
     Reject(Reason);
     Exit(False);
   end;
-  Result := SendProtocolCommand(FProtocol.BuildSetHotendTemperatureCommand(ATemp), False);
+  Result := SendProtocolCommand(FProtocol.BuildSetHotendTemperatureCommand(ATemp), ATemp > 0);
 end;
 
 function TMultiCNCMachine.SetBedTemperature(ATemp: Double): Boolean;
@@ -700,7 +839,7 @@ begin
     Reject(Reason);
     Exit(False);
   end;
-  Result := SendProtocolCommand(FProtocol.BuildSetBedTemperatureCommand(ATemp), False);
+  Result := SendProtocolCommand(FProtocol.BuildSetBedTemperatureCommand(ATemp), ATemp > 0);
 end;
 
 end.

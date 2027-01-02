@@ -258,7 +258,7 @@ begin
 end;
 
 { espera ate ter dado para ler no socket (ou conexao pendente, no servidor) }
-function WaitReadable(Handle: LongInt; TimeoutMs: Integer): Boolean;
+function WaitReadable(Handle: THandle; TimeoutMs: Integer): Boolean;
 var
   FDS: TFDSet;
   TV: TTimeVal;
@@ -269,8 +269,9 @@ begin
   {$ifdef windows}
   FD_ZERO(FDS);
   FD_SET(Handle, FDS);
-  Result := select(Handle + 1, @FDS, nil, nil, @TV) > 0;
+  Result := select(0, @FDS, nil, nil, @TV) > 0;  { o 1o argumento nao e usado no Windows }
   {$else}
+  if Handle >= 1024 then raise EResinNet.Create('Muitas conexoes abertas.');  { FD_SETSIZE }
   fpFD_ZERO(FDS);
   fpFD_SET(Handle, FDS);
   Result := fpSelect(Handle + 1, @FDS, nil, nil, @TV) > 0;
@@ -443,9 +444,17 @@ function HttpRequest(const Host: string; Port: Word; const Method, Path, ExtraHe
 var
   C: TTcpConn; Req, Line: string; Len: Int64; DL: QWord; Sent, Piece, ChunkLen: Integer;
   Raw: TBytes; Chunked: Boolean;
+
+  procedure CheckSize(Total: Int64; Piece: Integer);
+  begin
+    if (Piece < 0) or (Total > 64 * 1024 * 1024) then
+      raise EResinNet.Create('Resposta HTTP da impressora com tamanho invalido.');
+  end;
+
 begin
   Result := Default(THttpReply);
   Result.Headers := TStringList.Create;
+  try
   C := TTcpConn.Connect(Host, Port, Min(TimeoutMs, 8000));
   try
     Len := Length(Body.Prefix) + Body.Count + Length(Body.Suffix);
@@ -475,6 +484,7 @@ begin
     repeat
       Line := C.ReadLine(DL);
       if Line <> '' then Result.Headers.Add(Line);
+      if Result.Headers.Count > 500 then raise EResinNet.Create('Resposta HTTP invalida da impressora.');
     until Line = '';
     Chunked := Pos('chunked', LowerCase(HeaderValue(Result.Headers, 'Transfer-Encoding'))) > 0;
     if Chunked then
@@ -482,7 +492,8 @@ begin
       Result.Body := '';
       repeat
         Line := C.ReadLine(DL);
-        ChunkLen := StrToIntDef('$' + Trim(ExtractWord(1, Line, [';'])), 0);
+        ChunkLen := StrToIntDef('$' + Trim(ExtractWord(1, Line, [';'])), -1);
+        CheckSize(Int64(Length(Result.Body)) + ChunkLen, ChunkLen);
         if ChunkLen > 0 then
         begin
           SetLength(Raw, ChunkLen);
@@ -494,7 +505,8 @@ begin
     end
     else if HeaderValue(Result.Headers, 'Content-Length') <> '' then
     begin
-      ChunkLen := StrToIntDef(HeaderValue(Result.Headers, 'Content-Length'), 0);
+      ChunkLen := StrToIntDef(HeaderValue(Result.Headers, 'Content-Length'), -1);
+      CheckSize(ChunkLen, ChunkLen);
       SetLength(Raw, ChunkLen);
       if ChunkLen > 0 then C.ReadExact(Raw[0], ChunkLen, DL);
       Result.Body := StringOfBytes(Raw);
@@ -503,6 +515,11 @@ begin
       Result.Body := StringOfBytes(C.ReadToClose(DL));
   finally
     C.Free;
+  end;
+  except
+    { quem chamou nunca recebe o Headers deste pedido }
+    FreeAndNil(Result.Headers);
+    raise;
   end;
 end;
 
@@ -681,7 +698,8 @@ begin
       Len := 0;
       for I := 0 to 7 do Len := (Len shl 8) or B[I];
     end;
-    if Len > 256 * 1024 * 1024 then raise EResinNet.Create('Mensagem WebSocket grande demais.');
+    { tamanho de 64 bits com o bit de sinal fica negativo; mensagem em pedacos soma }
+    if (Len < 0) or (Len + Length(Msg) > 64 * 1024 * 1024) then raise EResinNet.Create('Mensagem WebSocket grande demais.');
     if Masked then FConn.ReadExact(Mask[0], 4, DL);
     SetLength(Payload, Len);
     if Len > 0 then FConn.ReadExact(Payload[0], Len, DL);
@@ -857,10 +875,11 @@ var Src: TMemoryStream; Z: TDecompressionStream; N: Integer;
 begin
   Result := nil;
   if Length(Data) < 4 then Exit;
-  N := (Data[0] shl 24) or (Data[1] shl 16) or (Data[2] shl 8) or Data[3];
+  N := LongInt((LongWord(Data[0]) shl 24) or (LongWord(Data[1]) shl 16) or (LongWord(Data[2]) shl 8) or Data[3]);
+  if (N < 0) or (N > 256 * 1024 * 1024) then raise EResinNet.Create('Bloco comprimido com tamanho invalido.');
   Src := TMemoryStream.Create;
   try
-    Src.WriteBuffer(Data[4], Length(Data) - 4);
+    if Length(Data) > 4 then Src.WriteBuffer(Data[4], Length(Data) - 4);
     Src.Position := 0;
     Z := TDecompressionStream.Create(Src);
     try

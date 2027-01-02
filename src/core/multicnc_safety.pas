@@ -9,7 +9,7 @@ unit multicnc_safety;
 interface
 
 uses
-  SysUtils, Math, multicnc_types, multicnc_printer_profiles;
+  SysUtils, Math, multisuite_numfmt, multicnc_types, multicnc_printer_profiles;
 
 const
   { Linha maior que o buffer de linha do GRBL (80) com folga; acima disso o
@@ -27,12 +27,14 @@ type
       const C: TMachineCapabilities; out Reason: string): Boolean;
     class function CheckJog(AState: TMachineState; AAxis: TAxis; ADistance, AFeed: Double;
       const C: TMachineCapabilities; const E: TWorkEnvelope; out Reason: string): Boolean;
-    { Valida um movimento absoluto: alvo dentro de 0..curso de cada eixo. }
+    { Valida um movimento absoluto. Impressora: alvo dentro de 0..curso.
+      Router e laser usam o zero da peca: -curso..curso. }
     class function CheckMoveTo(AState: TMachineState; AX, AY, AZ, AFeed: Double;
       const C: TMachineCapabilities; const E: TWorkEnvelope; out Reason: string): Boolean;
     { Valida uma linha de G-code ou comando de firmware. }
     class function CheckCommand(AState: TMachineState; const ALine: string;
-      out Reason: string): Boolean;
+      out Reason: string; AMaxHotend: Integer = ABSOLUTE_MAX_HOTEND_TEMP;
+      AMaxBed: Integer = ABSOLUTE_MAX_BED_TEMP): Boolean;
     { Comandos aceitos em alarme: desbloqueio, referenciamento, consultas. }
     class function AllowedInAlarm(const ALine: string): Boolean;
     { Detecta "X10,5": virgula decimal gerada por configuracao regional. }
@@ -45,7 +47,9 @@ class function TSafetyValidator.CanMove(AState: TMachineState; AAxis: TAxis;
   const C: TMachineCapabilities; out Reason: string): Boolean;
 begin
   Reason := '';
-  if AState <> msIdle then
+  { Ociosa ou com comandos na fila: a controladora enfileira o proximo jog.
+    Programa em execucao e barrado na sessao. }
+  if AState in [msDisconnected, msConnecting, msAlarm, msError] then
   begin
     Reason := 'Machine state does not allow motion';
     Exit(False);
@@ -94,7 +98,9 @@ class function TSafetyValidator.CheckMoveTo(AState: TMachineState;
   out Reason: string): Boolean;
 
   function AxisOK(AAxis: TAxis; const AName: string; AValue, ATravel: Double): Boolean;
+  var PartZero: Boolean;
   begin
+    PartZero := C.HasSpindle or C.HasLaser;
     Result := False;
     if IsNan(AValue) or IsInfinite(AValue) then
     begin
@@ -109,9 +115,11 @@ class function TSafetyValidator.CheckMoveTo(AState: TMachineState;
         Exit;
       end;
     end
-    else if (AValue < 0) or ((ATravel > 0) and (AValue > ATravel)) then
+    else if ((AValue < 0) and not PartZero) or ((ATravel > 0) and (Abs(AValue) > ATravel)) then
     begin
-      if ATravel > 0 then
+      if PartZero then
+        Reason := Format('%s fora do curso da maquina (-%.0f a %.0f mm)', [AName, ATravel, ATravel])
+      else if ATravel > 0 then
         Reason := Format('%s fora do curso da maquina (0 a %.0f mm)', [AName, ATravel])
       else
         Reason := AName + ' negativo nao permitido';
@@ -122,7 +130,7 @@ class function TSafetyValidator.CheckMoveTo(AState: TMachineState;
 
 begin
   Reason := '';
-  if AState<>msIdle then
+  if AState in [msDisconnected, msConnecting, msAlarm, msError] then
   begin
     Reason := 'Machine state does not allow motion';
     Exit(False);
@@ -164,31 +172,78 @@ begin
     (U = 'M5') or (U = 'M107') or (U = 'M104 S0') or (U = 'M140 S0');
 end;
 
-function ExtractParamFloat(const ALine: string; AParam: Char; out AValue: Double): Boolean;
+{ Todas as temperaturas da linha: numero de linha (N10), comentario antes do
+  comando, S e R juntos ou varios comandos na mesma linha nao escapam. }
+function CheckTemperatures(const ALine: string; AMaxHotend, AMaxBed: Integer;
+  out Reason: string): Boolean;
 var
-  P, Q: Integer;
-  Token, U: string;
-  FS: TFormatSettings;
+  Code, Token: string;
+  I, J, M, Depth: Integer;
+  Letter: Char;
+  V, MaxV: Double;
+  HasHot, HasBed, HasValue: Boolean;
 begin
-  Result := False;
-  AValue := 0;
-  U := UpperCase(ALine);
-  P := Pos(AParam, U);
-  if P = 0 then Exit;
-  Q := P + 1;
-  while (Q <= Length(U)) and (U[Q] = ' ') do Inc(Q);
-  P := Q;
-  while (Q <= Length(U)) and (U[Q] in ['0'..'9', '.', '+', '-']) do Inc(Q);
-  if Q = P then Exit;
-  Token := Copy(U, P, Q - P);
-  FS := DefaultFormatSettings;
-  FS.DecimalSeparator := '.';
-  Result := TryStrToFloat(Token, AValue, FS);
+  Result := True;
+  Code := ''; Depth := 0;
+  for I := 1 to Length(ALine) do
+  begin
+    if ALine[I] = '(' then Inc(Depth)
+    else if (ALine[I] = ')') and (Depth > 0) then Dec(Depth)
+    else if Depth = 0 then
+    begin
+      if ALine[I] = ';' then Break;
+      if ALine[I] > ' ' then Code := Code + UpCase(ALine[I]);
+    end;
+  end;
+  HasHot := False; HasBed := False; HasValue := False; MaxV := 0;
+  I := 1;
+  while I <= Length(Code) do
+  begin
+    Letter := Code[I];
+    Inc(I);
+    if not (Letter in ['A'..'Z']) then Continue;
+    J := I;
+    while (J <= Length(Code)) and (Code[J] in ['0'..'9', '.', '+', '-']) do Inc(J);
+    Token := Copy(Code, I, J - I);
+    I := J;
+    if Letter = 'M' then
+    begin
+      M := StrToIntDef(Token, -1);
+      if (M = 117) or (M = 118) then Break;   { o resto e texto para a tela }
+      if (M = 104) or (M = 109) then HasHot := True
+      else if (M = 140) or (M = 190) or (M = 141) or (M = 191) then HasBed := True;
+    end
+    else if (Letter in ['S', 'R']) and (HasHot or HasBed) then
+    begin
+      if not TryStrToFloat(Token, V, InvariantFS) or IsNan(V) or IsInfinite(V) then
+      begin
+        Reason := 'Thermal Safety: temperatura invalida em ' + ALine;
+        Exit(False);
+      end;
+      if V < 0 then MaxV := Infinity else MaxV := Max(MaxV, V);
+      HasValue := True;
+    end;
+  end;
+  if not HasValue then Exit;
+  if HasHot and (MaxV > AMaxHotend) then
+  begin
+    if IsInfinite(MaxV) then MaxV := -1;
+    Reason := Format('Thermal Safety: Hotend temp (%.0f C) exceeds hardware safety limit (%d C). Blocked to prevent burnout.',
+      [MaxV, AMaxHotend]);
+    Exit(False);
+  end;
+  if HasBed and (MaxV > AMaxBed) then
+  begin
+    if IsInfinite(MaxV) then MaxV := -1;
+    Reason := Format('Thermal Safety: Bed temp (%.0f C) exceeds hardware safety limit (%d C). Blocked to prevent burnout.',
+      [MaxV, AMaxBed]);
+    Exit(False);
+  end;
 end;
 
 class function TSafetyValidator.CheckCommand(AState: TMachineState; const ALine: string;
-  out Reason: string): Boolean;
-var I: Integer; L, U: string; V: Double;
+  out Reason: string; AMaxHotend, AMaxBed: Integer): Boolean;
+var I: Integer; L: string;
 begin
   Reason := '';
   Result := False;
@@ -221,33 +276,7 @@ begin
     Exit;
   end;
 
-  { Thermal safety verification to prevent machine burnout }
-  U := UpperCase(L);
-  if (Copy(U, 1, 4) = 'M104') or (Copy(U, 1, 4) = 'M109') then
-  begin
-    if ExtractParamFloat(U, 'S', V) or ExtractParamFloat(U, 'R', V) then
-    begin
-      if (V < 0) or (V > ABSOLUTE_MAX_HOTEND_TEMP) then
-      begin
-        Reason := Format('Thermal Safety: Hotend temp (%.0f C) exceeds hardware safety limit (%d C). Blocked to prevent burnout.',
-          [V, ABSOLUTE_MAX_HOTEND_TEMP]);
-        Exit;
-      end;
-    end;
-  end
-  else if (Copy(U, 1, 4) = 'M140') or (Copy(U, 1, 4) = 'M190') then
-  begin
-    if ExtractParamFloat(U, 'S', V) or ExtractParamFloat(U, 'R', V) then
-    begin
-      if (V < 0) or (V > ABSOLUTE_MAX_BED_TEMP) then
-      begin
-        Reason := Format('Thermal Safety: Bed temp (%.0f C) exceeds hardware safety limit (%d C). Blocked to prevent burnout.',
-          [V, ABSOLUTE_MAX_BED_TEMP]);
-        Exit;
-      end;
-    end;
-  end;
-
+  if not CheckTemperatures(L, AMaxHotend, AMaxBed, Reason) then Exit;
   Result := True;
 end;
 

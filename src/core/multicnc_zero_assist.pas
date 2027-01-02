@@ -25,7 +25,7 @@ unit multicnc_zero_assist;
 
 interface
 
-uses Classes, SysUtils, Math, StrUtils, multisuite_gcode_writer;
+uses Classes, SysUtils, Math, StrUtils, multisuite_gcode_writer, multicnc_arcbounds;
 
 type
   { ponto do bloco que o operador marca }
@@ -97,7 +97,9 @@ var
   L, Num: string;
   C: Char;
   V, X, Y, Z, NX, NY, NZ, Scale: Double;
-  Absolute, HasMove, Skip: Boolean;
+  Absolute, HasMove, Skip, HasIJ, HasR: Boolean;
+  VI, VJ, VR: Double;
+  AB: TArcBounds;
 
   procedure Add(AX, AY, AZ: Double);
   begin
@@ -134,6 +136,7 @@ begin
     if (L = '') or (L[1] in ['%', '$']) then Continue;
     NX := X; NY := Y; NZ := Z;
     HasMove := False; Skip := False;
+    HasIJ := False; HasR := False; VI := 0; VJ := 0; VR := 0;
     P := 1;
     while P <= Length(L) do
     begin
@@ -159,16 +162,27 @@ begin
             910: Absolute := False;
             280, 300, 530, 920, 381, 382, 383, 384: Skip := True;  { maquina/probe/G92 }
           end;
+        'K': Skip := Skip or (V <> 0);   { arco em G18/G19: fora do calculo em X/Y }
+        'I': begin VI := V * Scale; HasIJ := True; end;
+        'J': begin VJ := V * Scale; HasIJ := True; end;
+        'R': begin VR := V * Scale; HasR := True; end;
         'X': begin if Absolute then NX := V * Scale else NX := X + V * Scale; HasMove := True; end;
         'Y': begin if Absolute then NY := V * Scale else NY := Y + V * Scale; HasMove := True; end;
         'Z': begin if Absolute then NZ := V * Scale else NZ := Z + V * Scale; HasMove := True; end;
       end;
     end;
-    if Skip or not HasMove then Continue;
+    { circulo completo: so I/J, sem X/Y }
+    if Skip or not (HasMove or (HasIJ and (Motion in [2, 3]))) then Continue;
     if Motion in [1, 2, 3] then
     begin
       Add(X, Y, Z);
       Add(NX, NY, NZ);
+      if Motion in [2, 3] then
+      begin
+        { a barriga do arco conta no tamanho do bloco }
+        AB := ArcBounds(X, Y, NX, NY, VI, VJ, VR, HasIJ, HasR, Motion = 2);
+        if AB.Valid then begin Add(AB.MinA, AB.MinB, NZ); Add(AB.MaxA, AB.MaxB, NZ); end;
+      end;
     end;
     X := NX; Y := NY; Z := NZ;
   end;

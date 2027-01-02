@@ -5,7 +5,7 @@ unit multicnc_printer_profiles;
 interface
 
 uses
-  Classes, SysUtils, multisuite_fdm_catalog;
+  Classes, SysUtils, Math, multisuite_fdm_catalog;
 
 type
   TPrinterProfile = record
@@ -297,6 +297,12 @@ begin
   else
     Ceiling := AMaxAllowed;
 
+  if IsNan(ATemp) or IsInfinite(ATemp) then
+  begin
+    Reason := 'Temperatura inválida do bico.';
+    Exit(False);
+  end;
+
   if ATemp < 0 then
   begin
     Reason := 'Temperatura negativa do bico é inválida.';
@@ -322,6 +328,12 @@ begin
     Ceiling := ABSOLUTE_MAX_BED_TEMP
   else
     Ceiling := AMaxAllowed;
+
+  if IsNan(ATemp) or IsInfinite(ATemp) then
+  begin
+    Reason := 'Temperatura inválida da cama.';
+    Exit(False);
+  end;
 
   if ATemp < 0 then
   begin

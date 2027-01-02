@@ -28,6 +28,12 @@ type
   end;
 implementation
 {$IFDEF UNIX}
+function RetryLater: Boolean;
+var E: cint;
+begin
+  E := fpgeterrno;
+  Result := (E = ESysEAGAIN) or (E = ESysEWOULDBLOCK) or (E = ESysEINTR);
+end;
 constructor TTCPTransport.Create(const Endpoint: string);
 var P: Integer;
 begin
@@ -46,7 +52,7 @@ begin
   inherited Destroy;
 end;
 function TTCPTransport.Connect: Boolean;
-var A: TInetSockAddr; Addr: in_addr; Flags: cint;
+var A: TInetSockAddr; Addr: in_addr; Flags, SockErr: cint; ErrLen: TSockLen; FDS: TFDSet; TV: TTimeVal;
 begin
   Result := IsConnected;
   if Result then Exit;
@@ -60,10 +66,19 @@ begin
   A.sin_addr := Addr;
   FSocket := fpSocket(AF_INET, SOCK_STREAM, 0);
   if FSocket < 0 then begin FSocket := -1; Exit(False); end;
-  if fpConnect(FSocket, @A, SizeOf(A)) <> 0 then begin Disconnect; Exit(False); end;
   Flags := fpFcntl(FSocket, F_GETFL, 0);
   if Flags < 0 then begin Disconnect; Exit(False); end;
+  { nao bloqueante antes do connect: a tela nao congela com o IP errado }
   if fpFcntl(FSocket, F_SETFL, Flags or O_NONBLOCK) < 0 then begin Disconnect; Exit(False); end;
+  if fpConnect(FSocket, @A, SizeOf(A)) <> 0 then begin
+    if (fpgeterrno <> ESysEINPROGRESS) or (FSocket >= 1024) then begin Disconnect; Exit(False); end;
+    fpFD_ZERO(FDS); fpFD_SET(FSocket, FDS);
+    TV.tv_sec := 3; TV.tv_usec := 0;
+    SockErr := 0; ErrLen := SizeOf(SockErr);
+    if (fpSelect(FSocket + 1, nil, @FDS, nil, @TV) <= 0) or
+      (fpGetSockOpt(FSocket, SOL_SOCKET, SO_ERROR, @SockErr, @ErrLen) <> 0) or (SockErr <> 0) then
+    begin Disconnect; Exit(False); end;
+  end;
   Result := True;
   if Assigned(FOnState) then FOnState(True);
 end;
@@ -80,9 +95,9 @@ procedure TTCPTransport.Flush;
 var N: Integer;
 begin
   if not IsConnected or (FOutput = '') then Exit;
-  N := fpSend(FSocket, @FOutput[1], Length(FOutput), 0);
+  N := fpSend(FSocket, @FOutput[1], Length(FOutput), {$IF DECLARED(MSG_NOSIGNAL)}MSG_NOSIGNAL{$ELSE}0{$ENDIF});
   if N > 0 then Delete(FOutput, 1, N)
-  else if (N = 0) or (fpgeterrno <> ESysEAGAIN) then Disconnect;
+  else if (N = 0) or not RetryLater then Disconnect;
 end;
 function TTCPTransport.Send(const AData: string): Boolean;
 begin
@@ -104,7 +119,7 @@ begin
       SetString(S, PChar(@B[0]), N);
       if Assigned(FOnData) then FOnData(S);
     end else begin
-      if (N = 0) or (fpgeterrno <> ESysEAGAIN) then Disconnect;
+      if (N = 0) or not RetryLater then Disconnect;
       Break;
     end;
   end;

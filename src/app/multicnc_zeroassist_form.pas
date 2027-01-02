@@ -25,7 +25,7 @@ interface
 uses
   Classes, SysUtils, Math, StrUtils, Forms, Controls, StdCtrls, ExtCtrls, Spin, Graphics,
   multicnc_types, multicnc_session, multicnc_zero_assist,
-  multisuite_controls, multisuite_icons;
+  multisuite_controls, multisuite_icons, multisuite_i18n;
 
 type
   TZeroLogEvent = procedure(const AText: string) of object;
@@ -52,6 +52,7 @@ type
     procedure Section(AParent: TWinControl; const AText: string; AIcon: TSuiteIconKind; Y: Integer);
     procedure Say(const AText: string; AColor: TColor);
     function Ready: Boolean;
+    function ClearToTravel(AZ: Double): Boolean;
     function Point: TBlockPoint;
     function TopZ: Double;
     function PlacedBlock: TBlockPlacement;
@@ -375,12 +376,22 @@ begin
   try ApplyZ; except on E: Exception do Say(E.Message, clSuiteDanger); end;
 end;
 
+{ Com a fresa no topo do bloco ou abaixo dele, atravessar em X/Y riscaria a
+  peca: pede para subir antes. }
+function TZeroAssistForm.ClearToTravel(AZ: Double): Boolean;
+begin
+  Result := AZ >= TopZ + 1;
+  if not Result then
+    Say(SuiteTr('a fresa está na altura do bloco: use Subir 5 mm antes de mover em X/Y.'), clSuiteDanger);
+end;
+
 procedure TZeroAssistForm.ShowZeroClick(Sender: TObject);
 var P: TMachinePosition;
 begin
   if not Ready then Exit;
   P := FSession.Position;
   { mesma altura: so desloca em X/Y ate o zero }
+  if not ClearToTravel(P.Z) then Exit;
   if FSession.MoveTo(0, 0, P.Z, SAFE_FEED) then
     Say('fresa indo ao ponto zero X/Y (mesma altura).', clSuiteInfo)
   else
@@ -393,6 +404,7 @@ begin
   if not Ready then Exit;
   P := FSession.Position;
   BlockPointInProgram(FBlock, Point, PX, PY);
+  if not ClearToTravel(P.Z) then Exit;
   if FSession.MoveTo(PX, PY, P.Z, SAFE_FEED) then
     Say('fresa voltando ao ponto marcado do bloco (mesma altura).', clSuiteInfo)
   else
@@ -400,11 +412,10 @@ begin
 end;
 
 procedure TZeroAssistForm.LiftClick(Sender: TObject);
-var P: TMachinePosition;
 begin
   if not Ready then Exit;
-  P := FSession.Position;
-  if not FSession.MoveTo(P.X, P.Y, P.Z + 5, SAFE_FEED) then Say(FSession.LastError, clSuiteDanger);
+  { movimento relativo: funciona em qualquer altura, tambem abaixo do zero }
+  if not FSession.Jog(axZ, 5, SAFE_FEED) then Say(FSession.LastError, clSuiteDanger);
 end;
 
 procedure TZeroAssistForm.CloseClick(Sender: TObject);

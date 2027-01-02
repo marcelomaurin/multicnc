@@ -163,13 +163,14 @@ begin
         SetString(S, PChar(@Buf[0]), N);
         Inc(Result, N);
         if Assigned(FOnData) then FOnData(S);
+        if FSocket = nil then Exit;   { quem recebeu pode ter desconectado }
       end else if N = 0 then begin
         // conexao encerrada pelo controlador
         FLastError := 'Conexao encerrada pelo controlador';
         DropConnection;
         Exit;
       end;
-      FSocket.IOTimeout := 1;
+      if N > 0 then FSocket.IOTimeout := 1;
     until N <= 0;
   except
     on E: ESocketError do

@@ -16,9 +16,17 @@ type
     FPaint:TPaintBox;
     FPreview:TBitmap;
     FPreviewLayer:Integer;
-    FPreviewJob:THalotSimJob;
+    FPreviewJobId:QWord;
     FLastTick:QWord;
     FStartError:string;
+    FLastActive:Boolean;
+    FLastState:THalotSimState;
+    FLastFault:THalotSimFault;
+    FLastReceived,FLastExpected,FLastLayer:Integer;
+    FLastJobId:QWord;
+    FLastElapsed,FLastLayerElapsed,FLastSpeed:Double;
+    FLastReason,FLastStartError:string;
+    FHasSnapshot:Boolean;
     procedure StartClick(Sender:TObject);
     procedure PauseClick(Sender:TObject);
     procedure SettingsChanged(Sender:TObject);
@@ -43,7 +51,7 @@ begin
   Caption:='Simulador HALOT-R6'; Position:=poScreenCenter;
   SetBounds(0,0,Min(920,Screen.Width-30),Min(680,Screen.Height-80));
   Constraints.MinWidth:=520; Constraints.MinHeight:=430; Color:=clSuiteSurface;
-  FServer:=THalotSimServer.Create; FPreview:=TBitmap.Create; FPreviewLayer:=-1;
+  FServer:=THalotSimServer.Create; FPreview:=TBitmap.Create; FPreviewLayer:=-1; FPreviewJobId:=0;
   FHeader:=TSuiteHeader.Create(Self); FHeader.Name:='HalotHeader'; FHeader.Parent:=Self; FHeader.SetBounds(0,0,ClientWidth,72); FHeader.Align:=alTop;
   FHeader.Setup('Simulador HALOT-R6','Somente simulação local: 127.0.0.1:18188',sikCNC);
   FHeader.OnLangChange:=@LanguageChanged;
@@ -82,15 +90,17 @@ begin
   FStartError:='';
   if FServer.Active then FServer.Stop
   else if not FServer.Start(18188) then FStartError:=FServer.LastError;
-  UpdateText;
+  FHasSnapshot:=False;
+  UpdateText; UpdatePreview; FPaint.Invalidate;
 end;
 procedure THalotSimForm.PauseClick(Sender:TObject);
-begin FServer.Session.TogglePause; UpdateText; end;
+begin FServer.Session.TogglePause; FHasSnapshot:=False; UpdateText; FPaint.Invalidate; end;
 procedure THalotSimForm.SettingsChanged(Sender:TObject);
 const Speeds:array[0..3] of Double=(1,10,50,100);
 begin
   if FSpeed.ItemIndex>=0 then FServer.Session.Speed:=Speeds[FSpeed.ItemIndex];
   if FFault.ItemIndex>=0 then FServer.Session.Fault:=THalotSimFault(FFault.ItemIndex);
+  FHasSnapshot:=False;
   UpdateText;
 end;
 procedure THalotSimForm.LanguageChanged(Sender:TObject);
@@ -140,8 +150,8 @@ var S:THalotSimSession; Pixels:TBytes; X,Y,SX,SY,Gray,W,H:Integer;
 begin
   S:=FServer.Session;
   if (S.Job.Count=0) or not (S.State in [hsReady,hsPrinting,hsPaused,hsFinished]) then
-  begin FPreviewLayer:=-1; FPreviewJob:=nil; Exit; end;
-  if (FPreviewJob=S.Job) and (FPreviewLayer=S.CurrentLayer) then Exit;
+  begin FPreviewLayer:=-1; FPreviewJobId:=0; Exit; end;
+  if (FPreviewJobId=S.JobId) and (FPreviewLayer=S.CurrentLayer) then Exit;
   Pixels:=S.Job.Pixels(S.CurrentLayer);
   W:=Min(96,S.Job.ResX); H:=Min(96,S.Job.ResY);
   FPreview.SetSize(W,H);
@@ -152,13 +162,27 @@ begin
       Gray:=Pixels[SY*S.Job.ResX+SX];
       FPreview.Canvas.Pixels[X,Y]:=RGBToColor(Gray,Gray,Gray);
     end;
-  FPreviewLayer:=S.CurrentLayer; FPreviewJob:=S.Job;
+  FPreviewLayer:=S.CurrentLayer; FPreviewJobId:=S.JobId;
 end;
 procedure THalotSimForm.Tick(Sender:TObject);
-var NowTick:QWord;
+var NowTick:QWord; S:THalotSimSession; IsNew:Boolean;
 begin
   NowTick:=GetTickCount64;
   FServer.Poll; FServer.Session.Advance(Min(0.2,(NowTick-FLastTick)/1000)); FLastTick:=NowTick;
+  if (not FServer.Active) and (FServer.LastError<>'') and (FStartError='') then
+    FStartError:=FServer.LastError;
+  S:=FServer.Session;
+  IsNew:=(not FHasSnapshot) or (FLastActive<>FServer.Active) or (FLastState<>S.State) or
+    (FLastFault<>S.Fault) or (FLastReceived<>S.Received) or (FLastExpected<>S.Expected) or
+    (FLastLayer<>S.CurrentLayer) or (FLastJobId<>S.JobId) or
+    (Abs(FLastElapsed-S.Elapsed)>1e-6) or (Abs(FLastLayerElapsed-S.LayerElapsed)>1e-6) or
+    (Abs(FLastSpeed-S.Speed)>1e-6) or (FLastReason<>S.Reason) or (FLastStartError<>FStartError);
+  if not IsNew then Exit;
+  FLastActive:=FServer.Active; FLastState:=S.State; FLastFault:=S.Fault;
+  FLastReceived:=S.Received; FLastExpected:=S.Expected; FLastLayer:=S.CurrentLayer;
+  FLastJobId:=S.JobId; FLastElapsed:=S.Elapsed; FLastLayerElapsed:=S.LayerElapsed;
+  FLastSpeed:=S.Speed; FLastReason:=S.Reason; FLastStartError:=FStartError;
+  FHasSnapshot:=True;
   UpdateText; UpdatePreview; FPaint.Invalidate;
 end;
 procedure THalotSimForm.PaintScene(Sender:TObject);

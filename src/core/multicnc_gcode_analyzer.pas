@@ -5,7 +5,7 @@ unit multicnc_gcode_analyzer;
 interface
 
 uses
-  Classes, SysUtils, Math, multisuite_numfmt, multicnc_gcode_preflight;
+  Classes, SysUtils, Math, multisuite_numfmt, multicnc_gcode_preflight, multicnc_arcbounds;
 
 type
   TMachineEnvelope = multicnc_gcode_preflight.TMachineEnvelope;
@@ -29,7 +29,8 @@ type
     class function DefaultEnvelope: TMachineEnvelope; static;
     class function Analyze(ALines: TStrings; const Envelope: TMachineEnvelope; Warnings: TStrings; Trace: TGCodeTrace = nil; MaxSegments: Integer = MAX_ANALYSIS_SEGMENTS): TGCodeReport; static; overload;
     class function BuildFramingGCode(const Bounds: TGCodeBounds;
-      AFramingFeed: Double; AUseLaser: Boolean; ALaserPowerS: Integer): TStringList; static;
+      AFramingFeed: Double; AUseLaser: Boolean; ALaserPowerS: Integer;
+      ADynamic: Boolean = False; ASafeZ: Double = NaN): TStringList; static;
   end;
 
 function DefaultEnvelope(SizeX, SizeY, SizeZ: Double): TMachineEnvelope;
@@ -91,7 +92,7 @@ end;
 
 class function TGCodeAnalyzer.Analyze(ALines: TStrings; out Bounds: TGCodeBounds): Boolean;
 var
-  I, J, LineIdx, MotionG: Integer;
+  I, J, LineIdx, MotionG, Plane: Integer;
   Line, WordStr: string;
   CurX, CurY, CurZ: Double;
   TargetX, TargetY, TargetZ: Double;
@@ -100,8 +101,9 @@ var
   Scale: Double;
   HasX, HasY, HasZ, HasI, HasJ, HasR: Boolean;
   ValX, ValY, ValZ, ValI, ValJ, ValR: Double;
-  CenterX, CenterY, Radius, Ang0, Ang1, Ang, StepFrac: Double;
-  StepIdx, StepCount: Integer;
+  HasK, SetOrigin, NoMotion: Boolean;
+  ValK: Double;
+  AB: TArcBounds;
 
   procedure IncludePoint(const PX, PY, PZ: Double);
   begin
@@ -133,6 +135,7 @@ begin
   RelativeMode := False; // G90 default
   Scale := 1.0;          // G21 mm default
   MotionG := -1;
+  Plane := 17;
 
   for LineIdx := 0 to ALines.Count - 1 do
   begin
@@ -145,13 +148,18 @@ begin
       I := Pos('(', Line);
       if I = 0 then Break;
       J := Pos(')', Line);
-      if J > I then Delete(Line, I, J - I + 1) else Break;
+      { parentese sem par: o resto da linha e comentario }
+      if J > I then Delete(Line, I, J - I + 1)
+      else if J > 0 then Delete(Line, J, 1)
+      else Line := Copy(Line, 1, I - 1);
     end;
     I := Pos(';', Line);
     if I > 0 then Line := Copy(Line, 1, I - 1);
     Line := UpperCase(Trim(Line));
-    if Line = '' then Continue;
+    if (Line = '') or (Line[1] = '$') then Continue;
+    if (Copy(Line, 1, 4) = 'M117') or (Copy(Line, 1, 4) = 'M118') then Continue;
 
+    HasK := False; ValK := 0; SetOrigin := False; NoMotion := False;
     HasX := False; HasY := False; HasZ := False;
     HasI := False; HasJ := False; HasR := False;
     ValX := 0; ValY := 0; ValZ := 0;
@@ -166,6 +174,7 @@ begin
       begin
         WordStr := Line[I];
         Inc(I);
+        while (I <= Length(Line)) and (Line[I] in [' ', #9]) do Inc(I);
         J := I;
         while (J <= Length(Line)) and (Line[J] in ['0'..'9', '-', '+', '.']) do Inc(J);
         if J > I then
@@ -188,7 +197,16 @@ begin
                 else if (WordStr = 'G1') or (WordStr = 'G01') then MotionG := 1
                 else if (WordStr = 'G2') or (WordStr = 'G02') then MotionG := 2
                 else if (WordStr = 'G3') or (WordStr = 'G03') then MotionG := 3
-                else if WordStr = 'G92' then MotionG := 92;
+                else if WordStr = 'G92' then SetOrigin := True
+                else if WordStr = 'G17' then Plane := 17
+                else if WordStr = 'G18' then Plane := 18
+                else if WordStr = 'G19' then Plane := 19
+                { coordenadas de maquina, homing, espera e tabela de origem: os
+                  numeros da linha nao sao pontos do trabalho }
+                else if (WordStr = 'G53') or (WordStr = 'G28') or (WordStr = 'G30') or
+                  (WordStr = 'G4') or (WordStr = 'G04') or (WordStr = 'G10') or
+                  (WordStr = 'G28.1') or (WordStr = 'G30.1') or (WordStr = 'G92.1') or
+                  (WordStr = 'G29') then NoMotion := True;
               end;
             'X':
               if TryStrToFloat(Copy(WordStr, 2, MaxInt), ValX, InvariantFS) then HasX := True;
@@ -200,6 +218,8 @@ begin
               if TryStrToFloat(Copy(WordStr, 2, MaxInt), ValI, InvariantFS) then HasI := True;
             'J':
               if TryStrToFloat(Copy(WordStr, 2, MaxInt), ValJ, InvariantFS) then HasJ := True;
+            'K':
+              if TryStrToFloat(Copy(WordStr, 2, MaxInt), ValK, InvariantFS) then HasK := True;
             'R':
               if TryStrToFloat(Copy(WordStr, 2, MaxInt), ValR, InvariantFS) then HasR := True;
           end;
@@ -209,19 +229,20 @@ begin
     end;
 
     // Handle G92 (Work offset reset/change)
-    if MotionG = 92 then
+    if NoMotion then Continue;
+    if SetOrigin then
     begin
       if HasX then OffsetX := ValX * Scale - CurX;
       if HasY then OffsetY := ValY * Scale - CurY;
       if HasZ then OffsetZ := ValZ * Scale - CurZ;
-      MotionG := -1;
       Continue;
     end;
 
     // Motion execution
     if MotionG in [0, 1, 2, 3] then
     begin
-      if not (HasX or HasY or HasZ) then Continue;
+      { circulo completo: so I/J, sem X/Y }
+      if not (HasX or HasY or HasZ) and not ((MotionG in [2, 3]) and (HasI or HasJ or HasK)) then Continue;
 
       if RelativeMode then
       begin
@@ -246,42 +267,22 @@ begin
         IncludePoint(CurX, CurY, CurZ);
         IncludePoint(TargetX, TargetY, TargetZ);
 
-        if HasI or HasJ then
-        begin
-          CenterX := CurX + ValI * Scale;
-          CenterY := CurY + ValJ * Scale;
-          Radius := Hypot(ValI * Scale, ValJ * Scale);
-        end
-        else if HasR and (ValR > 0) then
-        begin
-          Radius := ValR * Scale;
-          CenterX := (CurX + TargetX) / 2.0;
-          CenterY := (CurY + TargetY) / 2.0;
-        end
+        case Plane of
+          18: AB := ArcBounds(CurZ, CurX, TargetZ, TargetX, ValK * Scale, ValI * Scale,
+                ValR * Scale, HasI or HasK, HasR, MotionG = 2);
+          19: AB := ArcBounds(CurY, CurZ, TargetY, TargetZ, ValJ * Scale, ValK * Scale,
+                ValR * Scale, HasJ or HasK, HasR, MotionG = 2);
         else
-          Radius := 0;
-
-        if Radius > 1e-5 then
-        begin
-          Ang0 := ArcTan2(CurY - CenterY, CurX - CenterX);
-          Ang1 := ArcTan2(TargetY - CenterY, TargetX - CenterX);
-          if MotionG = 2 then // CW
-          begin
-            if Ang1 >= Ang0 then Ang1 := Ang1 - 2.0 * Pi;
-          end
-          else // CCW
-          begin
-            if Ang1 <= Ang0 then Ang1 := Ang1 + 2.0 * Pi;
-          end;
-
-          StepCount := 16;
-          for StepIdx := 1 to StepCount - 1 do
-          begin
-            StepFrac := StepIdx / StepCount;
-            Ang := Ang0 + (Ang1 - Ang0) * StepFrac;
-            IncludePoint(CenterX + Radius * Cos(Ang), CenterY + Radius * Sin(Ang), TargetZ);
-          end;
+          AB := ArcBounds(CurX, CurY, TargetX, TargetY, ValI * Scale, ValJ * Scale,
+            ValR * Scale, HasI or HasJ, HasR, MotionG = 2);
         end;
+        if AB.Valid then
+          case Plane of
+            18: begin IncludePoint(AB.MinB, CurY, AB.MinA); IncludePoint(AB.MaxB, TargetY, AB.MaxA); end;
+            19: begin IncludePoint(CurX, AB.MinA, AB.MinB); IncludePoint(TargetX, AB.MaxA, AB.MaxB); end;
+          else
+            begin IncludePoint(AB.MinA, AB.MinB, CurZ); IncludePoint(AB.MaxA, AB.MaxB, TargetZ); end;
+          end;
       end;
 
       CurX := TargetX;
@@ -294,7 +295,9 @@ begin
 end;
 
 class function TGCodeAnalyzer.BuildFramingGCode(const Bounds: TGCodeBounds;
-  AFramingFeed: Double; AUseLaser: Boolean; ALaserPowerS: Integer): TStringList;
+  AFramingFeed: Double; AUseLaser: Boolean; ALaserPowerS: Integer;
+  ADynamic: Boolean; ASafeZ: Double): TStringList;
+const MODE: array[Boolean] of string = ('M3', 'M4');
 begin
   Result := TStringList.Create;
   if not Bounds.HasMotion then Exit;
@@ -305,9 +308,11 @@ begin
   Result.Add('G90');
   Result.Add('G94');
   Result.Add('M5');
+  { a ferramenta sobe antes de atravessar a peca }
+  if not IsNan(ASafeZ) then Result.Add(Format('G0 Z%.3f', [ASafeZ], InvariantFS));
   Result.Add(Format('G0 X%.3f Y%.3f F%.0f', [Bounds.MinX, Bounds.MinY, AFramingFeed], InvariantFS));
   if AUseLaser and (ALaserPowerS > 0) then
-    Result.Add(Format('M3 S%d', [ALaserPowerS]))
+    Result.Add(Format('%s S%d', [MODE[ADynamic], ALaserPowerS]))
   else
     Result.Add('M5');
   Result.Add(Format('G1 X%.3f Y%.3f F%.0f', [Bounds.MaxX, Bounds.MinY, AFramingFeed], InvariantFS));
