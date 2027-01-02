@@ -3283,6 +3283,7 @@ begin
   end;
   Ident := MatIdentity;
   Cur := OcctCopy(B.Shape);
+  if Cur = nil then begin AError := OcctLastError; if AError = '' then AError := 'não foi possível copiar o sólido'; Exit(nil); end;
   for K := 0 to High(NA) do
   begin
     { 1) so esta aresta pelo OCCT }
@@ -3296,6 +3297,7 @@ begin
       OcctFree(R);
       OcctFree(Cur);
       Cur := Tool;
+      if Cur = nil then begin AError := OcctLastError; if AError = '' then AError := 'falha ao aplicar a aresta'; Exit(nil); end;
       Continue;
     end;
     { 2) ferramenta de secao exata (aresta reta entre planos) }

@@ -92,6 +92,21 @@ begin
   Bound(S.Feed,1,3000,500); Bound(S.MaxStep,0.01,2,1);
 end;
 
+{ numero sempre com ponto no arquivo; aceita a virgula gravada por versoes antigas }
+function IniFloat(Ini: TIniFile; const Key: string; Default: Double): Double;
+var FS: TFormatSettings;
+begin
+  FS := DefaultFormatSettings; FS.DecimalSeparator := '.'; FS.ThousandSeparator := #0;
+  Result := StrToFloatDef(StringReplace(Trim(Ini.ReadString('Joystick', Key, '')), ',', '.', []), Default, FS);
+end;
+
+procedure PutFloat(Ini: TIniFile; const Key: string; V: Double);
+var FS: TFormatSettings;
+begin
+  FS := DefaultFormatSettings; FS.DecimalSeparator := '.'; FS.ThousandSeparator := #0;
+  Ini.WriteString('Joystick', Key, FloatToStr(V, FS));
+end;
+
 function LoadJoystickSettings(const FileName: string): TJoystickSettings;
 var Ini: TMemIniFile;
 begin
@@ -109,9 +124,9 @@ begin
     Result.SpindleRPM:=Ini.ReadInteger('Joystick','SpindleRPM',Result.SpindleRPM);
     Result.InvertX:=Ini.ReadBool('Joystick','InvertX',False);
     Result.InvertY:=Ini.ReadBool('Joystick','InvertY',False);
-    Result.DeadZone:=Ini.ReadFloat('Joystick','DeadZone',Result.DeadZone);
-    Result.Feed:=Ini.ReadFloat('Joystick','Feed',Result.Feed);
-    Result.MaxStep:=Ini.ReadFloat('Joystick','MaxStep',Result.MaxStep);
+    Result.DeadZone:=IniFloat(Ini, 'DeadZone',Result.DeadZone);
+    Result.Feed:=IniFloat(Ini, 'Feed',Result.Feed);
+    Result.MaxStep:=IniFloat(Ini, 'MaxStep',Result.MaxStep);
   finally Ini.Free; end;
   ValidateJoystickSettings(Result);
 end;
@@ -131,8 +146,8 @@ begin
     Ini.WriteInteger('Joystick','SpindleOffButton',V.SpindleOffButton);
     Ini.WriteInteger('Joystick','SpindleRPM',V.SpindleRPM);
     Ini.WriteBool('Joystick','InvertX',V.InvertX); Ini.WriteBool('Joystick','InvertY',V.InvertY);
-    Ini.WriteFloat('Joystick','DeadZone',V.DeadZone); Ini.WriteFloat('Joystick','Feed',V.Feed);
-    Ini.WriteFloat('Joystick','MaxStep',V.MaxStep); Ini.UpdateFile;
+    PutFloat(Ini, 'DeadZone',V.DeadZone); PutFloat(Ini, 'Feed',V.Feed);
+    PutFloat(Ini, 'MaxStep',V.MaxStep); Ini.UpdateFile;
   finally Ini.Free; end;
 end;
 

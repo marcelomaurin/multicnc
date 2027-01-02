@@ -668,6 +668,8 @@ var
   I, Turns: Integer;
   W, DtChunk: Double;
 begin
+  { negativo viraria um alvo enorme sem sinal, e o laco nao terminava }
+  if IsNan(Dt) or (Dt <= 0) then Exit(0);
   First := MCU.Cycles;
   CurPos := First;
   Target := First + QWord(Round(Dt * MCU.ClockHz));

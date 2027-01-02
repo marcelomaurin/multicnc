@@ -183,9 +183,6 @@ begin
   Cand := ExpandFileName(ExtractFilePath(ParamStr(0)) + 'models' + PathDelim + 'components' + PathDelim + 'mec');
   if DirectoryExists(Cand) then Exit(Cand);
 
-  Cand := 'D:\projetos\maurinsoft\multicnc\models\components\mec';
-  if DirectoryExists(Cand) then Exit(Cand);
-
   Cand := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..\models\components\mec');
   if DirectoryExists(Cand) then Exit(Cand);
 
@@ -195,7 +192,8 @@ begin
   Cand := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..\..\..\models\components\mec');
   if DirectoryExists(Cand) then Exit(Cand);
 
-  Result := 'D:\projetos\maurinsoft\multicnc\models\components\mec';
+  { nao achou: o lugar da instalacao, para a mensagem dizer onde procurar }
+  Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + 'models' + PathDelim + 'components' + PathDelim + 'mec');
 end;
 
 class function TAssemblyLibrary.GetLibraryFolder: string;

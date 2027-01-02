@@ -128,7 +128,8 @@ begin
     Check(FileExists(ExePath), 'arduino-cli executable found');
 
     Ok := Proc.Execute(ExePath, Args, WorkDir, 180000);
-    Check(Ok and (Proc.ExitCode = 0), 'AVR compile succeeds (exit=0)');
+    Check(Ok and (Proc.ExitCode = 0), 'AVR compile succeeds (exit=' + IntToStr(Proc.ExitCode) + ') ' +
+      Proc.LastError + ' ' + Copy(Proc.StdErr, 1, 400));
 
     HexFile := IncludeTrailingPathDelimiter(OutDir) + 'placa_teste.ino.hex';
     Check(FileExists(HexFile), 'AVR .hex output file exists');

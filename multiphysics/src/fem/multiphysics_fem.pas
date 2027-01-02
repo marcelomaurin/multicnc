@@ -1124,6 +1124,18 @@ begin
   end;
 end;
 
+{ com Poisson de 0,5 ou mais (ou -1 ou menos) a rigidez divide por zero; '' = em ordem }
+function MaterialProblem(const M: array of TFEMMaterial): string;
+var I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(M) do
+    if IsNan(M[I].E) or IsInfinite(M[I].E) or (M[I].E <= 0) then
+      Exit(Format('Material "%s": o módulo de elasticidade precisa ser maior que zero.', [M[I].Name]))
+    else if IsNan(M[I].Nu) or (M[I].Nu <= -0.999) or (M[I].Nu >= 0.4999) then
+      Exit(Format('Material "%s": o coeficiente de Poisson precisa ficar entre -1 e 0,5.', [M[I].Name]));
+end;
+
 function TFEMModel.SolveStatic(out R: TStaticResult): Boolean;
 var
   K, K0: TCSRMatrix;
@@ -1159,6 +1171,8 @@ begin
   NN := Mesh.NodeCount;
   O := Mesh.Order; N := Tab[O].N;
   R.Dofs := 3 * NN;
+  R.Message := MaterialProblem(Materials);
+  if R.Message <> '' then Exit(False);
   FixedDofs(Fixed, Values);
   AnyFix := False;
   for I := 0 to High(Fixed) do if Fixed[I] then begin AnyFix := True; Break; end;
@@ -1629,6 +1643,8 @@ var
   Info: TSolveInfo;
 begin
   FillChar(R, SizeOf(R), 0);
+  R.Message := MaterialProblem(Materials);
+  if R.Message <> '' then Exit(False);
   N := 3 * Mesh.NodeCount;
   FixedDofs(Fixed, Values);
   NFree := 0; AnyFix := False;

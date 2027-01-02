@@ -468,6 +468,9 @@ mcad_shape mcad_transform(mcad_shape s, const double *m, const char *oldPrefix, 
   } catch (Standard_Failure &f) {
     SetErrFailure("transformação", f);
     return nullptr;
+  } catch (...) {
+    SetErr("exceção inesperada no OpenCascade");
+    return nullptr;
   }
 }
 
@@ -655,6 +658,10 @@ mcad_shape mcad_shell(mcad_shape s, int n, const char **faces, double thickness,
 }
 
 mcad_shape mcad_from_mesh(int nv, const double *v, int nt, const int *tri, int nf, const char **names) {
+  if (nv <= 0 || nt <= 0 || !v || !tri) { SetErr("malha vazia"); return nullptr; }
+  for (int i = 0; i < nt; i++)
+    for (int k = 0; k < 3; k++)
+      if (tri[4 * i + k] < 0 || tri[4 * i + k] >= nv) { SetErr("malha com índice de vértice inválido"); return nullptr; }
   try {
     BRepBuilderAPI_Sewing sew(1e-6);
     std::vector<std::pair<TopoDS_Shape, int>> fs;
@@ -872,6 +879,9 @@ int mcad_step_write(int n, mcad_shape *shapes, const char *file) {
   } catch (Standard_Failure &f) {
     SetErrFailure("STEP", f);
     return 0;
+  } catch (...) {
+    SetErr("exceção inesperada no OpenCascade");
+    return 0;
   }
 }
 
@@ -894,6 +904,9 @@ mcad_shape mcad_step_read(const char *file, const char *prefix) {
     return WrapExchangeShape(s, prefix ? prefix : "STEP");
   } catch (Standard_Failure &f) {
     SetErrFailure("STEP", f);
+    return nullptr;
+  } catch (...) {
+    SetErr("exceção inesperada no OpenCascade");
     return nullptr;
   }
 }
@@ -959,6 +972,9 @@ mcad_shape mcad_cad_read(const char *file, const char *prefix, const char *fmt) 
   } catch (Standard_Failure &e) {
     SetErrFailure(f.c_str(), e);
     return nullptr;
+  } catch (...) {
+    SetErr("exceção inesperada no OpenCascade");
+    return nullptr;
   }
 }
 
@@ -980,6 +996,9 @@ int mcad_iges_write(int n, mcad_shape *shapes, const char *file) {
     return 1;
   } catch (Standard_Failure &f) {
     SetErrFailure("IGES", f);
+    return 0;
+  } catch (...) {
+    SetErr("exceção inesperada no OpenCascade");
     return 0;
   }
 }

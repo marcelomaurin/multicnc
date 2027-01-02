@@ -112,6 +112,7 @@ type
   TCanceller = class
     Ticks: Integer;
     OthersOff: Boolean;
+    StillOn: string;   { o que ficou ligado, para a mensagem }
     procedure Tick(Sender: TObject);
   end;
 
@@ -124,6 +125,9 @@ begin
   Inc(Ticks);
   OthersOff := not FindBtn(F, 'Calcular percursos').Enabled and not FindBtn(F, '2. Desenho').Parent.Enabled
     and not F.DrawEditor.Parent.Enabled;
+  if FindBtn(F, 'Calcular percursos').Enabled then StillOn := StillOn + ' Calcular';
+  if FindBtn(F, '2. Desenho').Parent.Enabled then StillOn := StillOn + ' etapas:' + FindBtn(F, '2. Desenho').Parent.ClassName;
+  if F.DrawEditor.Parent.Enabled then StillOn := StillOn + ' desenho';
   B.OnClick(B);
 end;
 
@@ -407,7 +411,7 @@ begin
     ClickBtn('Calcular percursos');
     Tm.Enabled := False;
     Check(K.Ticks >= 1, 'a tela responde durante o calculo');
-    Check(K.OthersOff, 'so o Cancelar fica ligado durante o calculo');
+    Check(K.OthersOff, 'so o Cancelar fica ligado durante o calculo; ligado:' + K.StillOn);
     Check(GetTickCount64 - T0 < 2000, 'cancelar para logo (' + IntToStr(GetTickCount64 - T0) + ' ms)');
     Check(Rough.Dirty and Fin.Dirty, 'calculo cancelado nao deixa percurso valido');
     Check(FindBtn(F, 'Calcular percursos').Enabled and F.DrawEditor.Parent.Enabled and

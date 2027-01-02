@@ -342,7 +342,7 @@ begin
       Exit(True);
     end;
   end;
-  FillChar(AProfile, SizeOf(AProfile), 0);
+  AProfile := Default(TRouterProfile);
   Result := False;
 end;
 

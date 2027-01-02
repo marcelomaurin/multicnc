@@ -129,6 +129,21 @@ begin
     ((S.GripCloseButton = 0) or (S.RecordButton = 0) or (S.GripCloseButton <> S.RecordButton));
 end;
 
+{ numero sempre com ponto no arquivo; aceita a virgula gravada por versoes antigas }
+function IniFloat(Ini: TIniFile; const Key: string; Default: Double): Double;
+var FS: TFormatSettings;
+begin
+  FS := DefaultFormatSettings; FS.DecimalSeparator := '.'; FS.ThousandSeparator := #0;
+  Result := StrToFloatDef(StringReplace(Trim(Ini.ReadString('Joystick', Key, '')), ',', '.', []), Default, FS);
+end;
+
+procedure PutFloat(Ini: TIniFile; const Key: string; V: Double);
+var FS: TFormatSettings;
+begin
+  FS := DefaultFormatSettings; FS.DecimalSeparator := '.'; FS.ThousandSeparator := #0;
+  Ini.WriteString('Joystick', Key, FloatToStr(V, FS));
+end;
+
 function LoadMAJoystickSettings(const FileName: string): TMAJoystickSettings;
 var
   Ini: TMemIniFile;
@@ -144,9 +159,9 @@ begin
     Result.GripOpenButton := Ini.ReadInteger('Joystick', 'GripOpenButton', Result.GripOpenButton);
     Result.GripCloseButton := Ini.ReadInteger('Joystick', 'GripCloseButton', Result.GripCloseButton);
     Result.RecordButton := Ini.ReadInteger('Joystick', 'RecordButton', Result.RecordButton);
-    Result.DeadZone := Ini.ReadFloat('Joystick', 'DeadZone', Result.DeadZone);
-    Result.StepDeg := Ini.ReadFloat('Joystick', 'StepDeg', Result.StepDeg);
-    Result.SpeedScale := Ini.ReadFloat('Joystick', 'SpeedScale', Result.SpeedScale);
+    Result.DeadZone := IniFloat(Ini, 'DeadZone', Result.DeadZone);
+    Result.StepDeg := IniFloat(Ini, 'StepDeg', Result.StepDeg);
+    Result.SpeedScale := IniFloat(Ini, 'SpeedScale', Result.SpeedScale);
     for I := 0 to MA_JOY_MAX_JOINTS - 1 do
     begin
       Result.JointAxes[I] := Ini.ReadInteger('Joystick', 'JointAxis' + IntToStr(I), Result.JointAxes[I]);
@@ -175,9 +190,9 @@ begin
     Ini.WriteInteger('Joystick', 'GripOpenButton', V.GripOpenButton);
     Ini.WriteInteger('Joystick', 'GripCloseButton', V.GripCloseButton);
     Ini.WriteInteger('Joystick', 'RecordButton', V.RecordButton);
-    Ini.WriteFloat('Joystick', 'DeadZone', V.DeadZone);
-    Ini.WriteFloat('Joystick', 'StepDeg', V.StepDeg);
-    Ini.WriteFloat('Joystick', 'SpeedScale', V.SpeedScale);
+    PutFloat(Ini, 'DeadZone', V.DeadZone);
+    PutFloat(Ini, 'StepDeg', V.StepDeg);
+    PutFloat(Ini, 'SpeedScale', V.SpeedScale);
     for I := 0 to MA_JOY_MAX_JOINTS - 1 do
     begin
       Ini.WriteInteger('Joystick', 'JointAxis' + IntToStr(I), V.JointAxes[I]);

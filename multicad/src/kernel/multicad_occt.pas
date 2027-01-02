@@ -649,6 +649,11 @@ function OcctFillet(S: TOcctShape; const FA, FB: array of string; R: Double;
 var
   PA, PB: TPCharArr;
 begin
+  if Length(FA) <> Length(FB) then   { cada aresta e um par de faces }
+  begin
+    AError := 'lista de arestas incompleta';
+    Exit(nil);
+  end;
   PA := ToPChars(FA);
   PB := ToPChars(FB);
   Result := f_fillet(S, Length(FA), @PA[0], @PB[0], R, PChar(Prefix));
@@ -660,6 +665,11 @@ function OcctChamfer(S: TOcctShape; const FA, FB: array of string; D1, D2: Doubl
 var
   PA, PB: TPCharArr;
 begin
+  if Length(FA) <> Length(FB) then   { cada aresta e um par de faces }
+  begin
+    AError := 'lista de arestas incompleta';
+    Exit(nil);
+  end;
   PA := ToPChars(FA);
   PB := ToPChars(FB);
   Result := f_chamfer(S, Length(FA), @PA[0], @PB[0], D1, D2, PChar(Prefix));

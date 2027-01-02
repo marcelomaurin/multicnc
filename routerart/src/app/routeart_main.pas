@@ -1615,6 +1615,9 @@ begin
     FBusyOff.Clear;
     for I := 0 to ControlCount - 1 do
       if Controls[I] <> Pages.Parent then Off(Controls[I]);
+    { os botoes das etapas ficam no mesmo painel das paginas }
+    for I := 0 to Pages.Parent.ControlCount - 1 do
+      if Pages.Parent.Controls[I] <> Pages then Off(Pages.Parent.Controls[I]);
     Page := BtnCancelCalc.Parent;
     for I := 0 to Page.ControlCount - 1 do
       if (Page.Controls[I] <> BtnCancelCalc) and (Page.Controls[I] <> PbCalc) and

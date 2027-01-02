@@ -1090,7 +1090,7 @@ begin
       Summary := Summary + Format(' Volume: %.6g m3.', [R.Volume]);
       DensityText := '7850';
       if InputQuery('Massa do STL', 'Densidade uniforme (kg/m3), entrada STL em mm:', DensityText) then
-        if TryStrToFloat(DensityText, Density) and (Density > 0) and not IsNan(Density) and not IsInfinite(Density) then
+        if TryStrToFloat(StringReplace(Trim(DensityText), ',', '.', []), Density, InvariantFS) and (Density > 0) and not IsNan(Density) and not IsInfinite(Density) then
           Summary := Summary + Format(' Massa estimada: %.6g kg.', [R.Volume * Density]);
     end;
     Log.Lines.Add(FN + ': ' + Summary);
@@ -1133,8 +1133,11 @@ begin
   for I := 0 to 5 do
   begin
     if FileExists(Script) then Break;
+    { fora da instalacao, so dentro da copia de trabalho do projeto: um script
+      qualquer numa pasta acima nao e executado }
     Script := IncludeTrailingPathDelimiter(Base) + 'installer' + PathDelim + 'windows' + PathDelim + 'calculix_manager.ps1';
-    if FileExists(Script) then Break;
+    if FileExists(Script) and FileExists(IncludeTrailingPathDelimiter(Base) + 'multiphysics/src/app/multiphysics_main.pas') then Break;
+    Script := '';
     Base := ExtractFileDir(ExcludeTrailingPathDelimiter(Base));
   end;
   if not FileExists(Script) then

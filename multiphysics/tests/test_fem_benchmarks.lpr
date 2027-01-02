@@ -212,6 +212,9 @@ begin
     Ok := F.SolveStatic(R); Check(Ok, 'resolve: ' + R.Message);
     CheckNear(R.VonMises[NearestNode(M, V3(0.05, 0.005, 0.005))], E_STEEL * 12e-6 * 50, 0.02, '|sigma| = E alfa dT = 120 MPa');
     Check(Abs(R.Reaction.X) < 1e-6 * 12000, 'reacoes das duas pontas se anulam');
+    { Poisson 0,5 divide por zero: recusa com o nome do material }
+    F.Materials[0].Nu := 0.5; Ok := F.SolveStatic(R);
+    Check(not Ok and (Pos('Poisson', R.Message) > 0), 'Poisson 0,5 recusado: ' + R.Message);
   finally
     F.Free; M.Free;
   end;

@@ -9,10 +9,12 @@ uses SysUtils,Classes,multicnc_types,multicnc_interfaces,multicnc_machine,multic
   multicnc_grbl,multicnc_marlin,multicnc_devices,multicnc_gcode_analyzer;
 
 function RunCheck(const FN,Size:string):Integer;
-var Env:TMachineEnvelope;W:TStringList;R:TGCodeReport;P:TStringArray;SX,SY,SZ:Double;I:Integer;
+var FS:TFormatSettings;Env:TMachineEnvelope;W:TStringList;R:TGCodeReport;P:TStringArray;SX,SY,SZ:Double;I:Integer;
 begin
+ { medida com ponto, em qualquer idioma do Windows }
+ FS:=DefaultFormatSettings;FS.DecimalSeparator:='.';FS.ThousandSeparator:=#0;
  SX:=300;SY:=300;SZ:=100;
- if Size<>'' then begin P:=LowerCase(Size).Split(['x']);if Length(P)=3 then begin SX:=StrToFloatDef(P[0],SX);SY:=StrToFloatDef(P[1],SY);SZ:=StrToFloatDef(P[2],SZ);end;end;
+ if Size<>'' then begin P:=LowerCase(Size).Split(['x']);if Length(P)=3 then begin SX:=StrToFloatDef(P[0],SX,FS);SY:=StrToFloatDef(P[1],SY,FS);SZ:=StrToFloatDef(P[2],SZ,FS);end;end;
  Env:=DefaultEnvelope(SX,SY,SZ);W:=TStringList.Create;
  try
   if not FileExists(FN)then begin Writeln('Arquivo nao encontrado: ',FN);Exit(1);end;

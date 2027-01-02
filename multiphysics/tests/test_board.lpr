@@ -97,6 +97,7 @@ begin
     Check(Pos('.hex', S.Problem) > 0, 'pede o programa');
     S.MCU.LoadHexFile(Hex); S.Restart;
     Check(S.Problem = '', 'pronta para rodar ' + S.Problem);
+    Check(S.Advance(-1) = 0, 'tempo negativo nao avanca');
     Dt := S.Advance(0.6);
     CheckNear(Dt, 0.6, 1e-4, 'anda o tempo pedido');
     Check(S.Part[L1].Current < 1e-5, 'LED do D13 apagado com o botao solto');
