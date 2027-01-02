@@ -67,6 +67,7 @@ type
     FAxisConfig: TAIAxisConfig;
     FAxisCommand: TAIAxisCommand;
     function AxisCancelCheck: Boolean;
+    procedure Solve;
   public
     Ok: Boolean;
     AxisRunResult: TAIAxisResult;
@@ -834,9 +835,9 @@ begin
       if Ext = MPHYS_EXT then LoadProjectFile(Ctx.FileName)
       else if IsBoardFile(Ctx.FileName) or IsFirmwareFile(Ctx.FileName) then OpenBoardFile(Ctx.FileName)
       else if Ext = '.stl' then InspectSTLFile(Ctx.FileName)
-      else if Ext = '.massembly' then
+      else if (Ext = '.massembly') or (Ext = '.mcad') then
       begin
-        { a montagem serve a varios testes: falta escolher qual }
+        { a montagem e a peca servem a varios testes: falta escolher qual }
         L.Add(Ctx.FileName);
         ShowWizard(True);
         Wizard.ShowKinds(L);
@@ -4353,6 +4354,21 @@ begin
 end;
 
 procedure TSolveThread.Execute;
+begin
+  try
+    Solve;
+  except
+    { sem isto a thread morre calada e a tela mostra um resultado pela metade }
+    on E: Exception do
+    begin
+      Ok := False;
+      if FRun <> nil then FRun.Message := 'Erro no cálculo: ' + E.Message;
+      if FCFD <> nil then FCFD.Message := 'Erro no cálculo: ' + E.Message;
+    end;
+  end;
+end;
+
+procedure TSolveThread.Solve;
 var Trial: TAIAxisResult; Alternative: TAIAxisCommand; I: Integer; Available: Double;
 begin
   if FAxis then
@@ -4545,6 +4561,13 @@ begin
   else
     SetBadge(AnalysisKindName(K) + ': ESTIMATIVA', clSuiteWarning);
   SetStatus(Format('%s resolvida em %d ms (%s).', [AnalysisKindName(K), Run.ElapsedMs, FidelityName(Run.Fidelity)]));
+  { a peca nao aguenta: isto vale mais que a confianca do calculo }
+  if (K in [akStatic, akThermoMechanical]) and (Run.StaticRes.MinSafety < 1) then
+  begin
+    SetBadge(Format(SuiteTr('A peça não aguenta: fator de segurança %.2f'), [Run.StaticRes.MinSafety]), clSuiteDanger);
+    SetStatus(Format(SuiteTr('A tensão passa do escoamento do material: fator de segurança %.2f, menor que 1.'), [Run.StaticRes.MinSafety]));
+    Log.Lines.Add(Format(SuiteTr('A tensão passa do escoamento do material: fator de segurança %.2f, menor que 1.'), [Run.StaticRes.MinSafety]));
+  end;
   View.SetMesh(Run.Mesh);
   CbField.Items.Clear;
   case K of
@@ -6349,16 +6372,20 @@ procedure TMultiPhysicsForm.LifeMaterialChange(Sender: TObject);
 var
   M: TMaterial;
   Steel: Boolean;
+  Ult: Double;
 begin
   if FUpdating or (CbLifeMat.ItemIndex < 0) then Exit;
   M := MaterialByIndex(CbLifeMat.ItemIndex);
   Steel := (Pos('Aco', M.Name) = 1) or (Pos('Ferro', M.Name) = 1) or (Pos('Titanio', M.Name) = 1);
   EdLifeYield.Value := M.YieldStrength / 1e6;
-  EdSu.Value := 1.6 * M.YieldStrength / 1e6;
+  Ult := M.UltimateStrength;
+  if Ult > 0 then EdSu.Value := Ult / 1e6
+  else EdSu.Value := 1.6 * M.YieldStrength / 1e6;   { sem dado na biblioteca: estimativa, dita abaixo }
   EdSe.Value := IfThen(Steel, 0.375, 0.3) * EdSu.Value;
   CkLimit.Checked := Steel;
   EdCorrBase.Value := IfThen((Pos('Aco carbono', M.Name) = 1) or (Pos('Ferro', M.Name) = 1), 0.1, 0.005);
-  SetStatus('Valores sugeridos pelo escoamento: confira na ficha do material.');
+  if Ult > 0 then SetStatus(SuiteTr('Ruptura da biblioteca de materiais; limite de fadiga estimado. Confira na ficha do material.'))
+  else SetStatus(SuiteTr('Ruptura estimada pelo escoamento: confira na ficha do material.'));
 end;
 
 function YearsText(Y: Double): string;

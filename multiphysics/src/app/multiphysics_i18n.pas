@@ -13,7 +13,7 @@ implementation
 uses multisuite_i18n;
 
 const
-  MULTIPHYSICS_I18N_TR: array[0..601] of TTrEntry = (
+  MULTIPHYSICS_I18N_TR: array[0..605] of TTrEntry = (
     (S: (
       'O que você quer testar?',
       'What do you want to test?',
@@ -7839,6 +7839,58 @@ const
       'भाग के विवरण के कारण दोनों मेश लगभग समान बने (एलिमेंट छोटे करें)',
       '部品の細部のため 2 つのメッシュがほぼ同じになりました（要素を小さくしてください）',
       'أصبحت الشبكتان متطابقتين تقريبًا بسبب تفاصيل القطعة (صغّر العناصر)'
+    )),
+    (S: (
+      'A peça não aguenta: fator de segurança %.2f',
+      'The part does not hold: safety factor %.2f',
+      'La pieza no resiste: factor de seguridad %.2f',
+      'Il pezzo non regge: fattore di sicurezza %.2f',
+      'La pièce ne tient pas : facteur de sécurité %.2f',
+      'Das Teil hält nicht: Sicherheitsfaktor %.2f',
+      'Деталь не выдерживает: запас прочности %.2f',
+      '零件无法承受：安全系数 %.2f',
+      'पार्ट भार नहीं सह पाता: सुरक्षा गुणांक %.2f',
+      '部品が耐えられません：安全率 %.2f',
+      'القطعة لا تتحمل: معامل الأمان %.2f'
+    )),
+    (S: (
+      'A tensão passa do escoamento do material: fator de segurança %.2f, menor que 1.',
+      'The stress exceeds the yield strength of the material: safety factor %.2f, below 1.',
+      'La tensión supera el límite elástico del material: factor de seguridad %.2f, menor que 1.',
+      'La tensione supera lo snervamento del materiale: fattore di sicurezza %.2f, minore di 1.',
+      'La contrainte dépasse la limite d''élasticité du matériau : facteur de sécurité %.2f, inférieur à 1.',
+      'Die Spannung überschreitet die Streckgrenze des Werkstoffs: Sicherheitsfaktor %.2f, kleiner als 1.',
+      'Напряжение превышает предел текучести материала: запас прочности %.2f, меньше 1.',
+      '应力超过材料的屈服强度：安全系数 %.2f，小于 1。',
+      'तनाव सामग्री की पराभव सामर्थ्य से अधिक है: सुरक्षा गुणांक %.2f, 1 से कम।',
+      '応力が材料の降伏強さを超えています：安全率 %.2f（1 未満）。',
+      'الإجهاد يتجاوز مقاومة الخضوع للمادة: معامل الأمان %.2f، أقل من 1.'
+    )),
+    (S: (
+      'Ruptura da biblioteca de materiais; limite de fadiga estimado. Confira na ficha do material.',
+      'Ultimate strength from the material library; fatigue limit estimated. Check the material data sheet.',
+      'Rotura de la biblioteca de materiales; límite de fatiga estimado. Revise la ficha del material.',
+      'Rottura dalla libreria dei materiali; limite di fatica stimato. Controlla la scheda del materiale.',
+      'Rupture issue de la bibliothèque de matériaux ; limite de fatigue estimée. Vérifiez la fiche du matériau.',
+      'Zugfestigkeit aus der Werkstoffbibliothek; Dauerfestigkeit geschätzt. Werkstoffdatenblatt prüfen.',
+      'Предел прочности из библиотеки материалов; предел выносливости оценён. Проверьте паспорт материала.',
+      '抗拉强度来自材料库；疲劳极限为估算值。请核对材料数据表。',
+      'चरम सामर्थ्य सामग्री लाइब्रेरी से; थकान सीमा अनुमानित। सामग्री की डेटा शीट जाँचें।',
+      '引張強さは材料ライブラリの値、疲労限度は推定値です。材料データシートを確認してください。',
+      'مقاومة الكسر من مكتبة المواد؛ حد الكلال مقدَّر. راجع بطاقة بيانات المادة.'
+    )),
+    (S: (
+      'Ruptura estimada pelo escoamento: confira na ficha do material.',
+      'Ultimate strength estimated from yield: check the material data sheet.',
+      'Rotura estimada a partir del límite elástico: revise la ficha del material.',
+      'Rottura stimata dallo snervamento: controlla la scheda del materiale.',
+      'Rupture estimée d''après la limite d''élasticité : vérifiez la fiche du matériau.',
+      'Zugfestigkeit aus der Streckgrenze geschätzt: Werkstoffdatenblatt prüfen.',
+      'Предел прочности оценён по пределу текучести: проверьте паспорт материала.',
+      '抗拉强度由屈服强度估算：请核对材料数据表。',
+      'चरम सामर्थ्य पराभव से अनुमानित: सामग्री की डेटा शीट जाँचें।',
+      '引張強さは降伏強さからの推定値です：材料データシートを確認してください。',
+      'مقاومة الكسر مقدَّرة من الخضوع: راجع بطاقة بيانات المادة.'
     ))
   );
 

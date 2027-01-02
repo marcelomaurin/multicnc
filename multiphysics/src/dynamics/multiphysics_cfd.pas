@@ -232,7 +232,7 @@ var
   Ext, L, U, Nu, NuLat, Dot: Double;
   T: array[0..3] of TVector3;
   I0, I1, J0, J1, K0, K1: Integer;
-  OnOut, OnIn: Boolean;
+  OnOut, OnIn, HasSurface: Boolean;
   Off: array[0..2] of Integer;
   V0, B1, B2, B3, Det: Double;
   E1, E2, E3, R: TVector3;
@@ -315,10 +315,10 @@ begin
   { celulas solidas: centro dentro de algum tetraedro (cantos 0..3) ou malha de superficie (CAD) }
   SetLength(Solid, N);
   for C := 0 to N - 1 do Solid[C] := False;
-  V0 := 0; { flag: >0 se houver elementos sem tetraedro }
+  HasSurface := False;   { ha elemento so de superficie (CAD), sem tetraedro }
   for E := 0 to Mesh.ElemCount - 1 do
   begin
-    if Mesh.Elems[E].N[0] < 0 then begin V0 := 1; Continue; end;
+    if Mesh.Elems[E].N[0] < 0 then begin HasSurface := True; Continue; end;
     for Q := 0 to 3 do T[Q] := Mesh.Nodes[Mesh.Elems[E].N[Q]];
     Lo := T[0]; Hi := T[0];
     for Q := 1 to 3 do
@@ -348,7 +348,7 @@ begin
     Centroid := VScale(VAdd(VAdd(T[0], T[1]), VAdd(T[2], T[3])), 0.25);
     if CellOf(Centroid, I, J, K) then Solid[Idx(I, J, K)] := True;
   end;
-  if (V0 > 0) and (Mesh.FaceCount > 0) then
+  if HasSurface and (Mesh.FaceCount > 0) then
   begin
     { voxelizacao de malhas fechadas de superficie (ex: .mcad):
       1) marca as celulas tocadas pelos triangulos (garante asas finas);
@@ -675,6 +675,8 @@ begin
     else
     begin
       SetLength(Workers, NT);
+      for T := 0 to NT - 1 do Workers[T] := nil;
+      try
       for T := 0 to NT - 1 do
       begin
         Workers[T] := TCFDWorker.Create(True);
@@ -689,8 +691,12 @@ begin
       begin
         Workers[T].WaitFor;
         FStepForce := VAdd(FStepForce, Workers[T].Force);
+        if Workers[T].FatalException <> nil then AnyBad := True;
         AnyBad := AnyBad or Workers[T].Bad;
-        Workers[T].Free;
+      end;
+      finally
+        { Free espera a thread: nenhuma fica mexendo na malha depois de um erro }
+        for T := 0 to NT - 1 do FreeAndNil(Workers[T]);
       end;
     end;
     if AnyBad then raise Exception.Create('instabilidade numérica');

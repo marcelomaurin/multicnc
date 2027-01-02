@@ -10,7 +10,7 @@ unit multiphysics_assembly_import;
     peca, girada (Z*Y*X) em torno do centro da caixa e deslocada;
   - material sugerido pelo texto do material/tipo (editavel depois);
   - componente fixo vira fixacao em todas as faces;
-  - pecas cujas caixas se tocam viram contatos colados. }
+  - pecas cujas superficies se tocam viram contatos colados. }
 
 {$mode objfpc}{$H+}
 
@@ -226,16 +226,245 @@ begin
   end;
 end;
 
+{ ---- contato pela superficie das pecas, e nao so pela caixa ---- }
+
+type
+  TTri = array[0..2] of TVector3;
+  TTriList = array of TTri;
+
+{ triangulos da peca no mundo. Err = quanto a corda fica dentro da curva do cilindro }
+procedure PartTriangles(Part: TPhysicsPart; out Tris: TTriList; out Err: Double);
+const SEG = 48;
+var
+  T: TGeoTransform;
+  N, I, K, M: Integer;
+  A0, A1, C0, S0, C1, S1, RI, MaxScale: Double;
+  Pr: TGeoPrimitive;
+
+  procedure Add(const A, B, C: TVector3);
+  begin
+    if N >= Length(Tris) then SetLength(Tris, Max(64, 2 * Length(Tris)));
+    Tris[N][0] := ApplyTransform(T, A); Tris[N][1] := ApplyTransform(T, B); Tris[N][2] := ApplyTransform(T, C);
+    Inc(N);
+  end;
+
+  procedure Quad(const A, B, C, D: TVector3);
+  begin
+    Add(A, B, C); Add(A, C, D);
+  end;
+
+  function L(U, V, W: Double): TVector3;
+  begin
+    Result := PrimLocalToPart(Pr, U, V, W);
+  end;
+
+begin
+  Tris := nil; N := 0; Err := 0;
+  T := Part.Transform;
+  MaxScale := Max(Abs(Part.Scale.X), Max(Abs(Part.Scale.Y), Abs(Part.Scale.Z)));
+  if MaxScale <= 0 then MaxScale := 1;
+  if Part.Shape <> nil then
+  begin
+    for I := 0 to High(Part.Shape.Tris) do
+      with Part.Shape do Add(Verts[Tris[I].A], Verts[Tris[I].B], Verts[Tris[I].C]);
+    SetLength(Tris, N);
+    Exit;
+  end;
+  for K := 0 to High(Part.Primitives) do
+  begin
+    Pr := Part.Primitives[K];
+    case Pr.Kind of
+      gpBox:
+        with Pr.Size do
+        begin
+          Quad(L(0, 0, 0), L(0, Y, 0), L(X, Y, 0), L(X, 0, 0));
+          Quad(L(0, 0, Z), L(X, 0, Z), L(X, Y, Z), L(0, Y, Z));
+          Quad(L(0, 0, 0), L(X, 0, 0), L(X, 0, Z), L(0, 0, Z));
+          Quad(L(0, Y, 0), L(0, Y, Z), L(X, Y, Z), L(X, Y, 0));
+          Quad(L(0, 0, 0), L(0, 0, Z), L(0, Y, Z), L(0, Y, 0));
+          Quad(L(X, 0, 0), L(X, Y, 0), L(X, Y, Z), L(X, 0, Z));
+        end;
+      gpCyl:
+        begin
+          Err := Max(Err, Max(Pr.R, Pr.R2) * (1 - Cos(Pi / SEG)) * MaxScale);
+          A0 := DegToRad(Pr.Arc0 + Pr.Rot); A1 := DegToRad(Pr.Arc1 + Pr.Rot);
+          if IsFullCircle(Pr) then A1 := A0 + 2 * Pi;
+          RI := Max(0, Pr.RI);
+          for I := 0 to SEG - 1 do
+          begin
+            SinCos(A0 + (A1 - A0) * I / SEG, S0, C0);
+            SinCos(A0 + (A1 - A0) * (I + 1) / SEG, S1, C1);
+            Quad(L(Pr.R * C0, Pr.R * S0, 0), L(Pr.R * C1, Pr.R * S1, 0), L(Pr.R2 * C1, Pr.R2 * S1, Pr.H), L(Pr.R2 * C0, Pr.R2 * S0, Pr.H));
+            Quad(L(RI * C0, RI * S0, 0), L(RI * C1, RI * S1, 0), L(Pr.R * C1, Pr.R * S1, 0), L(Pr.R * C0, Pr.R * S0, 0));
+            Quad(L(RI * C0, RI * S0, Pr.H), L(Pr.R2 * C0, Pr.R2 * S0, Pr.H), L(Pr.R2 * C1, Pr.R2 * S1, Pr.H), L(RI * C1, RI * S1, Pr.H));
+            if RI > 0 then
+              Quad(L(RI * C0, RI * S0, 0), L(RI * C0, RI * S0, Pr.H), L(RI * C1, RI * S1, Pr.H), L(RI * C1, RI * S1, 0));
+          end;
+          if not IsFullCircle(Pr) then
+          begin
+            SinCos(A0, S0, C0); SinCos(A1, S1, C1);
+            Quad(L(RI * C0, RI * S0, 0), L(Pr.R * C0, Pr.R * S0, 0), L(Pr.R2 * C0, Pr.R2 * S0, Pr.H), L(RI * C0, RI * S0, Pr.H));
+            Quad(L(RI * C1, RI * S1, 0), L(RI * C1, RI * S1, Pr.H), L(Pr.R2 * C1, Pr.R2 * S1, Pr.H), L(Pr.R * C1, Pr.R * S1, 0));
+          end;
+        end;
+      gpPrism:
+        begin
+          M := Length(Pr.Poly);
+          for I := 0 to M - 1 do
+            Quad(L(Pr.Poly[I].U, Pr.Poly[I].V, 0), L(Pr.Poly[(I + 1) mod M].U, Pr.Poly[(I + 1) mod M].V, 0),
+              L(Pr.Poly[(I + 1) mod M].U, Pr.Poly[(I + 1) mod M].V, Pr.H), L(Pr.Poly[I].U, Pr.Poly[I].V, Pr.H));
+          { poligono concavo: o leque cobre um pouco a mais, e so erra para o lado do contato }
+          for I := 1 to M - 2 do
+          begin
+            Add(L(Pr.Poly[0].U, Pr.Poly[0].V, 0), L(Pr.Poly[I + 1].U, Pr.Poly[I + 1].V, 0), L(Pr.Poly[I].U, Pr.Poly[I].V, 0));
+            Add(L(Pr.Poly[0].U, Pr.Poly[0].V, Pr.H), L(Pr.Poly[I].U, Pr.Poly[I].V, Pr.H), L(Pr.Poly[I + 1].U, Pr.Poly[I + 1].V, Pr.H));
+          end;
+        end;
+    end;
+  end;
+  SetLength(Tris, N);
+end;
+
+{ distancia ao quadrado entre dois segmentos }
+function SegSeg2(const P1, Q1, P2, Q2: TVector3): Double;
+var D1, D2, R: TVector3; A, E, F, B, C, Den, S, T: Double;
+begin
+  D1 := VSub(Q1, P1); D2 := VSub(Q2, P2); R := VSub(P1, P2);
+  A := VDot(D1, D1); E := VDot(D2, D2); F := VDot(D2, R);
+  S := 0; T := 0;
+  if (A > 1e-30) or (E > 1e-30) then
+    if A <= 1e-30 then T := EnsureRange(F / E, 0, 1)
+    else
+    begin
+      C := VDot(D1, R);
+      if E <= 1e-30 then S := EnsureRange(-C / A, 0, 1)
+      else
+      begin
+        B := VDot(D1, D2); Den := A * E - B * B;
+        if Den > 1e-30 * A * E then S := EnsureRange((B * F - C * E) / Den, 0, 1);
+        T := (B * S + F) / E;
+        if T < 0 then begin T := 0; S := EnsureRange(-C / A, 0, 1); end
+        else if T > 1 then begin T := 1; S := EnsureRange((B - C) / A, 0, 1); end;
+      end;
+    end;
+  R := VSub(VAdd(P1, VScale(D1, S)), VAdd(P2, VScale(D2, T)));
+  Result := VDot(R, R);
+end;
+
+{ distancia do ponto ao plano, quando cai dentro do triangulo; senao, infinito
+  (as arestas cobrem o resto). Serve tambem para a aresta que atravessa a face }
+function PointFace2(const P: TVector3; const T: TTri): Double;
+var N, D: TVector3; L: Double; I: Integer;
+begin
+  Result := MaxDouble;
+  N := VCross(VSub(T[1], T[0]), VSub(T[2], T[0]));
+  L := VDot(N, N);
+  if L < 1e-40 then Exit;
+  D := VSub(P, T[0]);
+  for I := 0 to 2 do
+    if VDot(N, VCross(VSub(T[(I + 1) mod 3], T[I]), VSub(P, T[I]))) < 0 then Exit;
+  Result := Sqr(VDot(N, D)) / L;
+end;
+
+function TriTri2(const A, B: TTri): Double;
+var I, J: Integer;
+
+  procedure Cross(const P, Q: TVector3; const T: TTri);
+  var N: TVector3; D0, D1: Double;
+  begin
+    N := VCross(VSub(T[1], T[0]), VSub(T[2], T[0]));
+    D0 := VDot(N, VSub(P, T[0])); D1 := VDot(N, VSub(Q, T[0]));
+    if ((D0 > 0) and (D1 > 0)) or ((D0 < 0) and (D1 < 0)) or (D0 = D1) then Exit;
+    if PointFace2(VAdd(P, VScale(VSub(Q, P), D0 / (D0 - D1))), T) < MaxDouble then Result := 0;
+  end;
+
+begin
+  Result := MaxDouble;
+  for I := 0 to 2 do
+  begin
+    Result := Min(Result, Min(PointFace2(A[I], B), PointFace2(B[I], A)));
+    for J := 0 to 2 do Result := Min(Result, SegSeg2(A[I], A[(I + 1) mod 3], B[J], B[(J + 1) mod 3]));
+    Cross(A[I], A[(I + 1) mod 3], B);
+    Cross(B[I], B[(I + 1) mod 3], A);
+  end;
+end;
+
+{ ponto dentro da superficie fechada: soma dos angulos solidos }
+function Inside(const P: TVector3; const Tris: TTriList): Boolean;
+var I: Integer; A, B, C: TVector3; LA, LB, LC, W: Double;
+begin
+  W := 0;
+  for I := 0 to High(Tris) do
+  begin
+    A := VSub(Tris[I][0], P); B := VSub(Tris[I][1], P); C := VSub(Tris[I][2], P);
+    LA := VLength(A); LB := VLength(B); LC := VLength(C);
+    W := W + 2 * ArcTan2(VDot(A, VCross(B, C)), LA * LB * LC + VDot(A, B) * LC + VDot(B, C) * LA + VDot(C, A) * LB);
+  end;
+  Result := Abs(W) > 2 * Pi;
+end;
+
+procedure TriBox(const T: TTri; out Lo, Hi: TVector3);
+begin
+  Lo := V3(Min(T[0].X, Min(T[1].X, T[2].X)), Min(T[0].Y, Min(T[1].Y, T[2].Y)), Min(T[0].Z, Min(T[1].Z, T[2].Z)));
+  Hi := V3(Max(T[0].X, Max(T[1].X, T[2].X)), Max(T[0].Y, Max(T[1].Y, T[2].Y)), Max(T[0].Z, Max(T[1].Z, T[2].Z)));
+end;
+
+function BoxesApart(const LoA, HiA, LoB, HiB: TVector3; Tol: Double): Boolean;
+begin
+  Result := (LoA.X > HiB.X + Tol) or (LoB.X > HiA.X + Tol) or (LoA.Y > HiB.Y + Tol) or
+    (LoB.Y > HiA.Y + Tol) or (LoA.Z > HiB.Z + Tol) or (LoB.Z > HiA.Z + Tol);
+end;
+
+function PartsTouch(const A, B: TTriList; const LoA, HiA, LoB, HiB: TVector3; Tol: Double): Boolean;
+var
+  IA, IB: array of Integer;
+  BLo, BHi: array of TVector3;
+  I, J, NA, NB: Integer;
+  L, H: TVector3;
+begin
+  Result := True;
+  { peca sem superficie conhecida: fica a resposta da caixa }
+  if (Length(A) = 0) or (Length(B) = 0) then Exit;
+  SetLength(IA, Length(A)); SetLength(IB, Length(B));
+  SetLength(BLo, Length(B)); SetLength(BHi, Length(B));
+  NA := 0; NB := 0;
+  for I := 0 to High(A) do
+  begin
+    TriBox(A[I], L, H);
+    if not BoxesApart(L, H, LoB, HiB, Tol) then begin IA[NA] := I; Inc(NA); end;
+  end;
+  for I := 0 to High(B) do
+  begin
+    TriBox(B[I], L, H);
+    if not BoxesApart(L, H, LoA, HiA, Tol) then begin IB[NB] := I; BLo[NB] := L; BHi[NB] := H; Inc(NB); end;
+  end;
+  for I := 0 to NA - 1 do
+  begin
+    TriBox(A[IA[I]], L, H);
+    for J := 0 to NB - 1 do
+      if not BoxesApart(L, H, BLo[J], BHi[J], Tol) and (TriTri2(A[IA[I]], B[IB[J]]) <= Tol * Tol) then Exit;
+  end;
+  { uma dentro da outra, sem encostar na superficie }
+  Result := Inside(A[0][0], B) or Inside(B[0][0], A);
+end;
+
 procedure DetectContacts(P: TPhysicsProject; Tol: Double; Log: TStrings);
 var
   Lo, Hi: array of TVector3;
   I, J, K, N: Integer;
   C: TContact;
   Exists: Boolean;
+  Tris: array of TTriList;
+  Err: array of Double;
 begin
   N := P.PartCount;
+  SetLength(Tris, N); SetLength(Err, N);
   SetLength(Lo, N); SetLength(Hi, N);
-  for I := 0 to N - 1 do WorldBox(P.Part(I), Lo[I], Hi[I]);
+  for I := 0 to N - 1 do
+  begin
+    WorldBox(P.Part(I), Lo[I], Hi[I]);
+    PartTriangles(P.Part(I), Tris[I], Err[I]);
+  end;
   for I := 0 to N - 1 do
     for J := I + 1 to N - 1 do
     begin
@@ -247,13 +476,14 @@ begin
         if (SameText(P.Contact(K).PartA, P.Part(I).ID) and SameText(P.Contact(K).PartB, P.Part(J).ID)) or
            (SameText(P.Contact(K).PartA, P.Part(J).ID) and SameText(P.Contact(K).PartB, P.Part(I).ID)) then Exists := True;
       if Exists then Continue;
+      if not PartsTouch(Tris[I], Tris[J], Lo[I], Hi[I], Lo[J], Hi[J], Tol + Err[I] + Err[J]) then Continue;
       C.Name := P.Part(I).ID + '-' + P.Part(J).ID;
       C.PartA := P.Part(I).ID; C.PartB := P.Part(J).ID;
       C.FrictionCoefficient := 0; C.StaticFrictionCoefficient := 0;
       C.RollingFrictionCoefficient := 0; C.ThermalConductance := 0;
       P.AddContact(C);
     end;
-  if Log <> nil then Log.Add(Format('Contatos detectados pelas caixas envolventes: %d', [P.ContactCount]));
+  if Log <> nil then Log.Add(Format('Contatos detectados pela superfície das peças: %d', [P.ContactCount]));
 end;
 
 end.

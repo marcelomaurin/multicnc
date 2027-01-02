@@ -227,7 +227,7 @@ begin
         0: for K := 0 to N - 1 do
           begin
             B := Base + Addr + K;
-            if B >= Length(Image) then
+            if (B < 0) or (B >= Length(Image)) then   { base 8000 0000h ou mais fica negativa }
               raise Exception.Create('O programa não cabe nos 32 KB do ATmega328P. Confira para qual placa ele foi compilado.');
             Image[B] := HexByte(10 + 2 * K);
             Any := True;

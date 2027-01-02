@@ -565,6 +565,8 @@ begin
     Check(Pos('<figcaption>Momento nos apoios', L.Text) = 0, 'sem momento em apoio simples');
 
     Section('Peca do MultiCAD com furos: calculada com a forma do desenho');
+    { salva antes: com mudancas, Novo teste pergunta se pode descartar e espera o operador }
+    F.SaveTo(Dir + '/antes_da_peca.mphys');
     Open(tkStatic, False);
     W.Files.Add(ExpandFileName(ExtractFilePath(ParamStr(0)) + '../../models/multicad/placa_furos.mcad')); W.RefreshFiles;
     Click('WizStart');

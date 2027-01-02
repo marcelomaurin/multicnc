@@ -710,7 +710,11 @@ begin
         end;
         Log.Add(Format('Convergência: grandeza principal %.6g (h) x %.6g (1,5 h): variação %.2f%%',
           [Fine, Coarse, Convergence * 100]));
-        if Convergence < 0.05 then Fidelity := flEngineering
+        { o deslocamento converge antes da tensao: sem olhar as duas, o fator de
+          seguranca apareceria como confiavel quando ainda muda }
+        if (Convergence < 0.05) and (StressVariation > 0.10) then
+          FidelityReason := Format('a tensão máxima ainda varia %.1f%% entre malhas (refine a malha)', [StressVariation * 100])
+        else if Convergence < 0.05 then Fidelity := flEngineering
         else FidelityReason := Format('variação de %.1f%% entre malhas (refine a malha)', [Convergence * 100]);
       end
       else
