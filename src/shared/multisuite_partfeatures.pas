@@ -48,10 +48,20 @@ function PartFeatureText(const F: TPartFeature): string;
 
 implementation
 
+uses multisuite_numfmt;
+
 { ---------- leitura ---------- }
+
+function IsFinite3(const A: array of Double): Boolean; inline;
+begin
+  Result := not (IsNan(A[0]) or IsInfinite(A[0]) or
+                 IsNan(A[1]) or IsInfinite(A[1]) or
+                 IsNan(A[2]) or IsInfinite(A[2]));
+end;
 
 procedure AddTri(var Tris: TPartTriangles; var N: Integer; const A, B, C: array of Double);
 begin
+  if not (IsFinite3(A) and IsFinite3(B) and IsFinite3(C)) then Exit;
   if N >= Length(Tris) then SetLength(Tris, Max(1024, N * 2));
   Tris[N][0].X := A[0]; Tris[N][0].Y := A[1]; Tris[N][0].Z := A[2];
   Tris[N][1].X := B[0]; Tris[N][1].Y := B[1]; Tris[N][1].Z := B[2];
@@ -67,8 +77,8 @@ end;
 function DotFloat(const S: string; out V: Double): Boolean;
 var FS: TFormatSettings;
 begin
-  FS := DefaultFormatSettings; FS.DecimalSeparator := '.';
-  Result := TryStrToFloat(S, V, FS);
+  FS := DefaultFormatSettings; FS.DecimalSeparator := '.'; FS.ThousandSeparator := #0;
+  Result := TryStrToFloat(S, V, FS) and not IsNan(V) and not IsInfinite(V);
 end;
 
 function LoadBinaryStl(const FileName: string; var Tris: TPartTriangles; var N: Integer): Boolean;
@@ -111,10 +121,14 @@ begin
       if Length(W) = 0 then Continue;
       if IsObj then
       begin
-        if (W[0] = 'v') and (Length(W) >= 4) and DotFloat(W[1], X) and DotFloat(W[2], Y) and DotFloat(W[3], Z) then
+        if (W[0] = 'v') and (Length(W) >= 4) then
         begin
           if NP >= Length(P) then SetLength(P, Max(1024, NP * 2));
-          P[NP][0] := X; P[NP][1] := Y; P[NP][2] := Z; Inc(NP);
+          if DotFloat(W[1], X) and DotFloat(W[2], Y) and DotFloat(W[3], Z) then
+          begin P[NP][0] := X; P[NP][1] := Y; P[NP][2] := Z; end
+          else
+          begin P[NP][0] := NaN; P[NP][1] := NaN; P[NP][2] := NaN; end;
+          Inc(NP);
         end
         else if (W[0] = 'f') and (Length(W) >= 4) then
         begin
@@ -161,7 +175,7 @@ end;
 
 function SliceAt(const Tris: TPartTriangles; Z, Tol: Double): TPolygons2D;
 var Segs: TSegments2D; NS, I, K, Cnt: Integer; P: array[0..1] of TPoint2D;
-  A, B: Integer; T: Double; Loops: TPolygons2D; L: TPolygon2D;
+  A, B: Integer; Za, Zb, T: Double; Loops: TPolygons2D; L: TPolygon2D;
 begin
   SetLength(Segs, 0); NS := 0;
   for I := 0 to High(Tris) do
@@ -170,9 +184,12 @@ begin
     for K := 0 to 2 do
     begin
       A := K; B := (K + 1) mod 3;
-      if (Tris[I][A].Z - Z) * (Tris[I][B].Z - Z) < 0 then
+      Za := Tris[I][A].Z; Zb := Tris[I][B].Z;
+      if IsNan(Za) or IsInfinite(Za) or IsNan(Zb) or IsInfinite(Zb) then Continue;
+      { Teste semiaberto: evita perder ou duplicar arestas quando um vertice cai exatamente em Z. }
+      if (Za < Z) <> (Zb < Z) then
       begin
-        T := (Z - Tris[I][A].Z) / (Tris[I][B].Z - Tris[I][A].Z);
+        T := (Z - Za) / (Zb - Za);
         if Cnt < 2 then
           P[Cnt] := Pt(Tris[I][A].X + T * (Tris[I][B].X - Tris[I][A].X),
                        Tris[I][A].Y + T * (Tris[I][B].Y - Tris[I][A].Y));
@@ -270,9 +287,9 @@ begin
 end;
 
 function AnalyzePartTriangles(const Tris: TPartTriangles): TPartAnalysis;
-var I, K, OuterIdx: Integer; MinX, MinY, MinZ, MaxX, MaxY, MaxZ, Size, Tol, NX, NY, NZ, Len,
+var I, J, K, OuterIdx: Integer; MinX, MinY, MinZ, MaxX, MaxY, MaxZ, Size, Tol, NX, NY, NZ, Len,
   ZAvg, Delta, Gap, BestArea, OuterArea: Double;
-  Floors: array of Double; Found, AnyMaterial: Boolean; Bottom, Cut, Below: TPolygons2D;
+  Floors: array of Double; Found, AnyMaterial, IsOuter, HasFinite: Boolean; Bottom, Cut, Below: TPolygons2D;
   Pts: TPolygon2D; F: Integer; Ux, Uy, Uz, Vx, Vy, Vz: Double;
 begin
   Result := Default(TPartAnalysis);
@@ -280,13 +297,19 @@ begin
   if Length(Tris) = 0 then begin Result.Error := 'Peca vazia'; Exit; end;
   MinX := MaxDouble; MinY := MaxDouble; MinZ := MaxDouble;
   MaxX := -MaxDouble; MaxY := -MaxDouble; MaxZ := -MaxDouble;
+  HasFinite := False;
   for I := 0 to High(Tris) do
     for K := 0 to 2 do
     begin
+      if IsNan(Tris[I][K].X) or IsInfinite(Tris[I][K].X) or
+         IsNan(Tris[I][K].Y) or IsInfinite(Tris[I][K].Y) or
+         IsNan(Tris[I][K].Z) or IsInfinite(Tris[I][K].Z) then Continue;
+      HasFinite := True;
       MinX := Min(MinX, Tris[I][K].X); MaxX := Max(MaxX, Tris[I][K].X);
       MinY := Min(MinY, Tris[I][K].Y); MaxY := Max(MaxY, Tris[I][K].Y);
       MinZ := Min(MinZ, Tris[I][K].Z); MaxZ := Max(MaxZ, Tris[I][K].Z);
     end;
+  if not HasFinite then begin Result.Error := 'Peca sem vertices validos'; Exit; end;
   Result.SizeX := MaxX - MinX; Result.SizeY := MaxY - MinY; Result.Height := MaxZ - MinZ;
   if Result.Height <= 0 then begin Result.Error := 'Peca sem altura (malha plana)'; Exit; end;
   Size := Max(Result.SizeX, Max(Result.SizeY, Result.Height));
@@ -355,10 +378,15 @@ begin
     for I := 0 to High(Cut) do BestArea := Max(BestArea, Abs(PolygonArea(Cut[I])));
     if BestArea < OuterArea * 0.99 then
       AddWarning(Result, Format('O contorno externo tem degrau a %.2f mm do topo: o degrau externo nao e usinado.',
-        [MaxZ - Floors[F]]));
+        [MaxZ - Floors[F]], InvariantFS));
     for I := 0 to High(Cut) do
     begin
-      if Abs(Abs(PolygonArea(Cut[I])) - BestArea) < 1e-9 then Continue; // contorno externo
+      { Identifica contorno externo por contencao (nao contido em nenhum outro laco),
+        evitando descartar bolsoes/ilhas de mesma area. }
+      IsOuter := True;
+      for J := 0 to High(Cut) do
+        if (J <> I) and PointInPolygon(Cut[I][0], Cut[J]) then begin IsOuter := False; Break; end;
+      if IsOuter then Continue;
       Pts := InsidePoints(Cut[I], Tol);
       if InMaterial(Pts[0], Cut) then Continue;                         // ilha de material
       AnyMaterial := False;

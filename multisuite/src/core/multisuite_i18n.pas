@@ -327,13 +327,47 @@ const
     (S: ('Novo esboço neste plano', 'New sketch on this plane', 'Nuevo croquis en este plano', 'Nuovo schizzo su questo piano', 'Nouvelle esquisse sur ce plan', 'Neue Skizze auf dieser Ebene', 'Новый эскиз на плоскости', '在此基准面上新建草图', 'इस प्लेन पर नया स्केच', 'この平面に新規スケッチ', 'رسم جديد على هذا المستوى'))
   );
 
+type
+  TTrSlot = (tsCaption, tsHint, tsRadioItem, tsStatusPanel);
+
+  TTrCacheEntry = record
+    Obj: TObject;
+    Slot: TTrSlot;
+    Index: Integer;
+    Orig: string;
+    SetVal: string;
+  end;
+
+  TTrCleanupObserver = class(TComponent)
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  end;
+
 var
   GCurrentLang: TSuiteLang = slPtBR;
   GPrevLang: TSuiteLang = slPtBR;
-  GOrigKeys: TFPList = nil;
-  GOrigVals: TStringList = nil;
-  GSetVals: TStringList = nil;   { texto que a traducao colocou no controle }
+  GEntries: array of TTrCacheEntry = nil;
+  GObserver: TTrCleanupObserver = nil;
   GAppTr: array of TTrEntry = nil;
+
+procedure TTrCleanupObserver.Notification(AComponent: TComponent; Operation: TOperation);
+var I, Last: Integer;
+begin
+  inherited Notification(AComponent, Operation);
+  if Operation <> opRemove then Exit;
+  I := 0;
+  while I < Length(GEntries) do
+  begin
+    if GEntries[I].Obj = AComponent then
+    begin
+      Last := High(GEntries);
+      if I < Last then GEntries[I] := GEntries[Last];
+      SetLength(GEntries, Last);
+    end
+    else
+      Inc(I);
+  end;
+end;
 
 procedure SuiteRegisterTr(const Entries: array of TTrEntry);
 var I, N: Integer;
@@ -353,6 +387,7 @@ begin
   if Dir <> '' then Exit(IncludeTrailingPathDelimiter(Dir) + 'language.ini');
   {$IFDEF WINDOWS}
   Dir := GetEnvironmentVariableUTF8('LOCALAPPDATA');
+  if Dir = '' then Dir := GetUserDir;
   if Dir = '' then Exit('');
   {$ELSE}
   Dir := GetEnvironmentVariableUTF8('XDG_CONFIG_HOME');
@@ -470,32 +505,39 @@ begin
   if not Find(GPrevLang, Result) then Find(GCurrentLang, Result);
 end;
 
-function RememberOrig(Obj: Pointer; const CurrentText: string): string;
+function RememberOrig(Obj: TObject; Slot: TTrSlot; Index: Integer; const CurrentText: string): string;
 var
-  Idx: Integer;
+  I, Idx: Integer;
 begin
-  if GOrigKeys = nil then
-  begin
-    GOrigKeys := TFPList.Create;
-    GOrigVals := TStringList.Create;
-    GSetVals := TStringList.Create;
-  end;
-  Idx := GOrigKeys.IndexOf(Obj);
+  if Obj = nil then Exit(OriginalText(CurrentText));
+  if GObserver = nil then GObserver := TTrCleanupObserver.Create(nil);
+  Idx := -1;
+  for I := 0 to High(GEntries) do
+    if (GEntries[I].Obj = Obj) and (GEntries[I].Slot = Slot) and (GEntries[I].Index = Index) then
+    begin
+      Idx := I;
+      Break;
+    end;
   if Idx < 0 then
   begin
-    GOrigKeys.Add(Obj);
+    if Obj is TComponent then TComponent(Obj).FreeNotification(GObserver);
+    Idx := Length(GEntries);
+    SetLength(GEntries, Idx + 1);
+    GEntries[Idx].Obj := Obj;
+    GEntries[Idx].Slot := Slot;
+    GEntries[Idx].Index := Index;
     Result := OriginalText(CurrentText);
-    GOrigVals.Add(Result);
-    GSetVals.Add(SuiteTr(Result));
+    GEntries[Idx].Orig := Result;
+    GEntries[Idx].SetVal := SuiteTr(Result);
   end
   else
   begin
     { o programa trocou o texto depois da ultima traducao (status, avisos):
       o texto novo passa a ser o original }
-    if CurrentText <> GSetVals[Idx] then
-      GOrigVals[Idx] := OriginalText(CurrentText);
-    Result := GOrigVals[Idx];
-    GSetVals[Idx] := SuiteTr(Result);
+    if CurrentText <> GEntries[Idx].SetVal then
+      GEntries[Idx].Orig := OriginalText(CurrentText);
+    Result := GEntries[Idx].Orig;
+    GEntries[Idx].SetVal := SuiteTr(Result);
   end;
 end;
 
@@ -507,7 +549,7 @@ begin
   if Item = nil then Exit;
   if (Item.Caption <> '') and (Item.Caption <> '-') then
   begin
-    Orig := RememberOrig(Item, Item.Caption);
+    Orig := RememberOrig(Item, tsCaption, 0, Item.Caption);
     Item.Caption := SuiteTr(Orig);
   end;
   for I := 0 to Item.Count - 1 do
@@ -528,13 +570,13 @@ begin
     if not (Ctrl is TCustomComboBox) and not (Ctrl is TCustomEdit) and
        not (Ctrl is TCustomMemo) then
     begin
-      Orig := RememberOrig(Ctrl, Ctrl.Caption);
+      Orig := RememberOrig(Ctrl, tsCaption, 0, Ctrl.Caption);
       if Orig <> '' then
         Ctrl.Caption := SuiteTr(Orig);
     end;
     if Ctrl.Hint <> '' then
     begin
-      Orig := RememberOrig(Pointer(PtrUInt(Ctrl) or 1), Ctrl.Hint);
+      Orig := RememberOrig(Ctrl, tsHint, 0, Ctrl.Hint);
       if Orig <> '' then
         Ctrl.Hint := SuiteTr(Orig);
     end;
@@ -542,8 +584,7 @@ begin
     begin
       for I := 0 to TCustomRadioGroup(Ctrl).Items.Count - 1 do
       begin
-        Orig := RememberOrig(Pointer(PtrUInt(Ctrl) + PtrUInt(I + 10)),
-          TCustomRadioGroup(Ctrl).Items[I]);
+        Orig := RememberOrig(Ctrl, tsRadioItem, I, TCustomRadioGroup(Ctrl).Items[I]);
         TCustomRadioGroup(Ctrl).Items[I] := SuiteTr(Orig);
       end;
     end
@@ -551,8 +592,7 @@ begin
     begin
       for I := 0 to TStatusBar(Ctrl).Panels.Count - 1 do
       begin
-        Orig := RememberOrig(Pointer(PtrUInt(Ctrl) + PtrUInt(I + 100)),
-          TStatusBar(Ctrl).Panels[I].Text);
+        Orig := RememberOrig(Ctrl, tsStatusPanel, I, TStatusBar(Ctrl).Panels[I].Text);
         if Orig <> '' then
           TStatusBar(Ctrl).Panels[I].Text := SuiteTr(Orig);
       end;
@@ -594,8 +634,7 @@ initialization
   LoadSuiteLang;
 
 finalization
-  GOrigKeys.Free;
-  GOrigVals.Free;
-  GSetVals.Free;
+  FreeAndNil(GObserver);
+  SetLength(GEntries, 0);
 
 end.

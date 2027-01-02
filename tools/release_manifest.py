@@ -26,7 +26,7 @@ def sha256(path):
 def verify_architecture(app, target_os, arch):
     names = ("multisuite", "multicad", "multiassembly", "multiphysics",
              "multicam", "multislicer", "laserpcb", "laserart", "multicnc", "multisuite_test_center",
-             "makepcb", "makerouter", "routerpcb", "multiproject", "multiarm", "multiscan3d")
+             "makepcb", "makerouter", "routeart", "routerpcb", "multiproject", "multiarm", "multiarmc", "multiscan3d")
     if target_os == "windows":
         names = tuple(name for name in names if name not in ("multisuite", "multisuite_test_center")) + ("multisuite_tray", "SimuCNC")
     required = {app / (name + (".exe" if target_os == "windows" else "")) for name in names}
@@ -81,6 +81,7 @@ def main():
     parser.add_argument("--os", required=True, choices=("linux", "windows"))
     parser.add_argument("--arch", required=True, choices=("amd64", "arm64", "armhf"))
     parser.add_argument("--require-clean", action="store_true")
+    parser.add_argument("--allow-unexecuted-tests", action="store_true")
     parser.add_argument("--version-include", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+(?:\.\d+){0,2}(?:[-+~][A-Za-z0-9.+~-]+)?", args.version):
@@ -99,13 +100,40 @@ def main():
         args.version_include.write_text('#define MyAppVersion "' + args.version + '"\n' +
                                        '#define MyBinaryVersion "' + numeric + '"\n', encoding="utf-8")
     qa = json.loads((app / "qa-tests.json").read_text(encoding="utf-8"))
+    tests = qa.get("tests", [])
+    tests_executed = bool(qa.get("tests_executed", False))
+    passed_count = 0
+    failed_count = 0
+    skipped_count = 0
+    not_run_count = 0
+    bad_tests = []
+    for entry in tests:
+        st = entry.get("status") if isinstance(entry, dict) else None
+        if st == "passed":
+            passed_count += 1
+        elif st == "skipped":
+            skipped_count += 1
+        elif st == "not-run":
+            not_run_count += 1
+        else:
+            failed_count += 1
+            src = entry.get("source", "<unknown>") if isinstance(entry, dict) else str(entry)
+            bad_tests.append(f"{src} ({st})")
+    if not tests_executed and not args.allow_unexecuted_tests:
+        raise SystemExit("Os testes de console nao foram executados (tests_executed=False); use --allow-unexecuted-tests apenas em compilacao cruzada.")
+    if bad_tests:
+        raise SystemExit("Testes de console com falha em qa-tests.json: " + ", ".join(bad_tests[:10]))
     manifest = {
         "version": args.version, "source_commit": command("git", "rev-parse", "HEAD"),
         "source_dirty": dirty, "os": args.os, "arch": args.arch,
         "host": platform.platform(), "fpc": command(os.environ.get("FPC", "fpc"), "-iV"),
         "lazarus": command(os.environ.get("LAZBUILD", "lazbuild"), "--version"),
-        "console_tests_executed": qa["tests_executed"],
-        "console_tests": len(qa["tests"]),
+        "console_tests_executed": tests_executed,
+        "console_tests": len(tests),
+        "console_tests_passed": passed_count,
+        "console_tests_failed": failed_count,
+        "console_tests_skipped": skipped_count,
+        "console_tests_not_run": not_run_count,
         "files": [{"path": p.relative_to(app).as_posix(), "sha256": sha256(p)}
                   for p in sorted(app.rglob("*")) if p.is_file() and p.name != "build-manifest.json"],
     }

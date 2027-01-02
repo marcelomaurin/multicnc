@@ -64,7 +64,7 @@ type
     function IsCancelled: Boolean;
     function HttpPostJsonRaw(const AUrl, ABody: string; AHeaders: TStrings;
       ATimeoutMs: Integer; out ARawBytes: RawByteString; out AHttpCode: Integer;
-      AAllowRedirect: Boolean = True): Boolean;
+      AAllowRedirect: Boolean = False): Boolean;
     function HttpPostMultipartImageEdit(const AUrl, AToken, AModel, APrompt, ASize,
       AImageFile: string; ATimeoutMs: Integer; out ARawBytes: RawByteString;
       out AHttpCode: Integer): Boolean;
@@ -184,6 +184,107 @@ begin
     Delete(Result, Length(Result), 1);
 end;
 
+function RedactUrlForError(const AUrl: string): string;
+var
+  LQPos, LSchemePos, LAtPos, LSlashPos: Integer;
+begin
+  Result := AUrl;
+  LQPos := Pos('?', Result);
+  if LQPos > 0 then
+    Result := Copy(Result, 1, LQPos - 1) + '?[redacted]';
+  LSchemePos := Pos('://', Result);
+  if LSchemePos > 0 then
+  begin
+    LAtPos := Pos('@', Copy(Result, LSchemePos + 3, MaxInt));
+    LSlashPos := Pos('/', Copy(Result, LSchemePos + 3, MaxInt));
+    if (LAtPos > 0) and ((LSlashPos = 0) or (LAtPos < LSlashPos)) then
+      Result := Copy(Result, 1, LSchemePos + 2) + '***@' +
+        Copy(Result, LSchemePos + 3 + LAtPos, MaxInt);
+  end;
+end;
+
+function UrlEncodeComponent(const S: string): string;
+var
+  I: Integer;
+  Ch: Char;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+  begin
+    Ch := S[I];
+    if Ch in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~'] then
+      Result := Result + Ch
+    else
+      Result := Result + '%' + IntToHex(Ord(Ch), 2);
+  end;
+end;
+
+function SanitizeHeaderFilename(const AFileName: string): string;
+var
+  I: Integer;
+  Ch: Char;
+begin
+  Result := '';
+  for I := 1 to Length(AFileName) do
+  begin
+    Ch := AFileName[I];
+    if not (Ch in ['"', '\', #13, #10, #0]) then
+      Result := Result + Ch;
+  end;
+  if Result = '' then
+    Result := 'image.png';
+end;
+
+function DetectImageMimeType(const AFileName: string): string;
+var
+  LExt: string;
+begin
+  LExt := LowerCase(ExtractFileExt(AFileName));
+  if (LExt = '.jpg') or (LExt = '.jpeg') then
+    Result := 'image/jpeg'
+  else if LExt = '.webp' then
+    Result := 'image/webp'
+  else if LExt = '.gif' then
+    Result := 'image/gif'
+  else
+    Result := 'image/png';
+end;
+
+function HasAuthHeaders(AHeaders: TStrings): Boolean;
+var
+  I: Integer;
+  LName: string;
+begin
+  Result := False;
+  if AHeaders = nil then Exit;
+  for I := 0 to AHeaders.Count - 1 do
+  begin
+    LName := LowerCase(Trim(AHeaders.Names[I]));
+    if (LName = 'authorization') or (LName = 'x-goog-api-key') or
+       (LName = 'x-api-key') or (LName = 'x-key') then
+      Exit(True);
+  end;
+end;
+
+function SafeParseJSON(const ARaw: RawByteString; out AData: TJSONData; out AErr: string): Boolean;
+begin
+  Result := False;
+  AData := nil;
+  AErr := '';
+  try
+    AData := GetJSON(ARaw);
+    Result := AData <> nil;
+    if not Result then
+      AErr := 'Resposta JSON vazia.';
+  except
+    on E: Exception do
+    begin
+      AData := nil;
+      AErr := 'Resposta JSON invalida: ' + E.Message + ' (' + Copy(string(ARaw), 1, 160) + ')';
+    end;
+  end;
+end;
+
 { TAIImageProviderBase }
 
 constructor TAIImageProviderBase.Create;
@@ -194,6 +295,7 @@ end;
 
 destructor TAIImageProviderBase.Destroy;
 begin
+  Cancel;
   DoneCriticalSection(FLock);
   inherited Destroy;
 end;
@@ -275,14 +377,14 @@ begin
     FileStream.LoadFromFile(AImageFile);
     WriteStr(UTF8String('--' + Boundary + #13#10 +
       'Content-Disposition: form-data; name="image"; filename="' +
-      ExtractFileName(AImageFile) + '"' + #13#10 +
-      'Content-Type: image/png' + #13#10#13#10));
+      SanitizeHeaderFilename(ExtractFileName(AImageFile)) + '"' + #13#10 +
+      'Content-Type: ' + DetectImageMimeType(AImageFile) + #13#10#13#10));
     if FileStream.Size > 0 then
       BodyStream.WriteBuffer(FileStream.Memory^, FileStream.Size);
     WriteStr(UTF8String(#13#10 + '--' + Boundary + '--' + #13#10));
     BodyStream.Position := 0;
 
-    Client.AllowRedirect := True;
+    Client.AllowRedirect := False;
     Client.ConnectTimeout := 15000;
     if ATimeoutMs > 0 then
       Client.IOTimeout := ATimeoutMs;
@@ -361,7 +463,10 @@ begin
   ReqStream := TStringStream.Create(ABody, TEncoding.UTF8);
   RespStream := TStringStream.Create('');
   try
-    Client.AllowRedirect := AAllowRedirect;
+    if HasAuthHeaders(AHeaders) then
+      Client.AllowRedirect := False
+    else
+      Client.AllowRedirect := AAllowRedirect;
     Client.ConnectTimeout := 15000;
     if ATimeoutMs > 0 then
       Client.IOTimeout := ATimeoutMs;
@@ -387,15 +492,17 @@ begin
         SetLastError(Format('HTTP %d: %s', [AHttpCode, Copy(ARawBytes, 1, 300)]));
     except
       on E: Exception do
-        SetLastError('Erro HTTP (' + AUrl + '): ' + E.Message);
+        SetLastError('Erro HTTP (' + RedactUrlForError(AUrl) + '): ' + E.Message);
     end;
   finally
     EnterCriticalSection(FLock);
     try
-      FActiveHTTP := nil;
+      if FActiveHTTP = Client then
+        FActiveHTTP := nil;
     finally
       LeaveCriticalSection(FLock);
     end;
+    Client.RequestBody := nil;
     RespStream.Free;
     ReqStream.Free;
     Client.Free;
@@ -417,13 +524,21 @@ begin
   Client := TFPHTTPClient.Create(nil);
   RespStream := TStringStream.Create('');
   try
-    Client.AllowRedirect := True;
+    Client.AllowRedirect := False;
     Client.ConnectTimeout := 15000;
     if ATimeoutMs > 0 then
       Client.IOTimeout := ATimeoutMs;
     if AHeaders <> nil then
       for I := 0 to AHeaders.Count - 1 do
         Client.AddHeader(AHeaders.Names[I], AHeaders.ValueFromIndex[I]);
+
+    EnterCriticalSection(FLock);
+    try
+      FActiveHTTP := Client;
+    finally
+      LeaveCriticalSection(FLock);
+    end;
+
     try
       Client.Get(AUrl, RespStream);
       AHttpCode := Client.ResponseStatusCode;
@@ -433,9 +548,16 @@ begin
         SetLastError(Format('HTTP %d: %s', [AHttpCode, Copy(ARawBytes, 1, 300)]));
     except
       on E: Exception do
-        SetLastError('Erro HTTP GET (' + AUrl + '): ' + E.Message);
+        SetLastError('Erro HTTP GET (' + RedactUrlForError(AUrl) + '): ' + E.Message);
     end;
   finally
+    EnterCriticalSection(FLock);
+    try
+      if FActiveHTTP = Client then
+        FActiveHTTP := nil;
+    finally
+      LeaveCriticalSection(FLock);
+    end;
     RespStream.Free;
     Client.Free;
   end;
@@ -574,7 +696,11 @@ begin
         Exit;
     end;
 
-    Data := GetJSON(Raw);
+    if not SafeParseJSON(Raw, Data, B64) then
+    begin
+      SetLastError(B64);
+      Exit;
+    end;
     try
       if (Data is TJSONObject) and (TJSONObject(Data).Find('data') is TJSONArray) then
       begin
@@ -655,7 +781,11 @@ begin
     if not HttpPostJsonRaw(Url, ReqObj.AsJSON, nil, AConfig.Timeout, Raw, Code) then
       Exit;
 
-    Data := GetJSON(Raw);
+    if not SafeParseJSON(Raw, Data, Url) then
+    begin
+      SetLastError(Url);
+      Exit;
+    end;
     try
       if (Data is TJSONObject) and (TJSONObject(Data).Find('images') is TJSONArray) then
       begin
@@ -711,52 +841,62 @@ begin
   Workflow := TJSONObject.Create;
   Payload := TJSONObject.Create;
   try
-    Node4 := TJSONObject.Create; Node4.Add('class_type', 'CheckpointLoaderSimple');
-    Inputs := TJSONObject.Create; Inputs.Add('ckpt_name', CkptName);
-    Node4.Add('inputs', Inputs); Workflow.Add('4', Node4);
+    try
+      Node4 := TJSONObject.Create; Node4.Add('class_type', 'CheckpointLoaderSimple');
+      Inputs := TJSONObject.Create; Inputs.Add('ckpt_name', CkptName);
+      Node4.Add('inputs', Inputs); Workflow.Add('4', Node4);
 
-    Node5 := TJSONObject.Create; Node5.Add('class_type', 'EmptyLatentImage');
-    Inputs := TJSONObject.Create;
-    Inputs.Add('width', AConfig.Width); Inputs.Add('height', AConfig.Height); Inputs.Add('batch_size', 1);
-    Node5.Add('inputs', Inputs); Workflow.Add('5', Node5);
+      Node5 := TJSONObject.Create; Node5.Add('class_type', 'EmptyLatentImage');
+      Inputs := TJSONObject.Create;
+      Inputs.Add('width', AConfig.Width); Inputs.Add('height', AConfig.Height); Inputs.Add('batch_size', 1);
+      Node5.Add('inputs', Inputs); Workflow.Add('5', Node5);
 
-    Node6 := TJSONObject.Create; Node6.Add('class_type', 'CLIPTextEncode');
-    Inputs := TJSONObject.Create; Inputs.Add('text', AConfig.Prompt);
-    Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(1); Inputs.Add('clip', Arr);
-    Node6.Add('inputs', Inputs); Workflow.Add('6', Node6);
+      Node6 := TJSONObject.Create; Node6.Add('class_type', 'CLIPTextEncode');
+      Inputs := TJSONObject.Create; Inputs.Add('text', AConfig.Prompt);
+      Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(1); Inputs.Add('clip', Arr);
+      Node6.Add('inputs', Inputs); Workflow.Add('6', Node6);
 
-    Node7 := TJSONObject.Create; Node7.Add('class_type', 'CLIPTextEncode');
-    Inputs := TJSONObject.Create; Inputs.Add('text', AConfig.NegativePrompt);
-    Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(1); Inputs.Add('clip', Arr);
-    Node7.Add('inputs', Inputs); Workflow.Add('7', Node7);
+      Node7 := TJSONObject.Create; Node7.Add('class_type', 'CLIPTextEncode');
+      Inputs := TJSONObject.Create; Inputs.Add('text', AConfig.NegativePrompt);
+      Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(1); Inputs.Add('clip', Arr);
+      Node7.Add('inputs', Inputs); Workflow.Add('7', Node7);
 
-    Node3 := TJSONObject.Create; Node3.Add('class_type', 'KSampler');
-    Inputs := TJSONObject.Create;
-    Inputs.Add('seed', SeedVal); Inputs.Add('steps', AConfig.Steps);
-    Inputs.Add('cfg', 7.0); Inputs.Add('sampler_name', 'euler');
-    Inputs.Add('scheduler', 'normal'); Inputs.Add('denoise', 1.0);
-    Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(0); Inputs.Add('model', Arr);
-    Arr := TJSONArray.Create; Arr.Add('6'); Arr.Add(0); Inputs.Add('positive', Arr);
-    Arr := TJSONArray.Create; Arr.Add('7'); Arr.Add(0); Inputs.Add('negative', Arr);
-    Arr := TJSONArray.Create; Arr.Add('5'); Arr.Add(0); Inputs.Add('latent_image', Arr);
-    Node3.Add('inputs', Inputs); Workflow.Add('3', Node3);
+      Node3 := TJSONObject.Create; Node3.Add('class_type', 'KSampler');
+      Inputs := TJSONObject.Create;
+      Inputs.Add('seed', SeedVal); Inputs.Add('steps', AConfig.Steps);
+      Inputs.Add('cfg', 7.0); Inputs.Add('sampler_name', 'euler');
+      Inputs.Add('scheduler', 'normal'); Inputs.Add('denoise', 1.0);
+      Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(0); Inputs.Add('model', Arr);
+      Arr := TJSONArray.Create; Arr.Add('6'); Arr.Add(0); Inputs.Add('positive', Arr);
+      Arr := TJSONArray.Create; Arr.Add('7'); Arr.Add(0); Inputs.Add('negative', Arr);
+      Arr := TJSONArray.Create; Arr.Add('5'); Arr.Add(0); Inputs.Add('latent_image', Arr);
+      Node3.Add('inputs', Inputs); Workflow.Add('3', Node3);
 
-    Node8 := TJSONObject.Create; Node8.Add('class_type', 'VAEDecode');
-    Inputs := TJSONObject.Create;
-    Arr := TJSONArray.Create; Arr.Add('3'); Arr.Add(0); Inputs.Add('samples', Arr);
-    Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(2); Inputs.Add('vae', Arr);
-    Node8.Add('inputs', Inputs); Workflow.Add('8', Node8);
+      Node8 := TJSONObject.Create; Node8.Add('class_type', 'VAEDecode');
+      Inputs := TJSONObject.Create;
+      Arr := TJSONArray.Create; Arr.Add('3'); Arr.Add(0); Inputs.Add('samples', Arr);
+      Arr := TJSONArray.Create; Arr.Add('4'); Arr.Add(2); Inputs.Add('vae', Arr);
+      Node8.Add('inputs', Inputs); Workflow.Add('8', Node8);
 
-    Node9 := TJSONObject.Create; Node9.Add('class_type', 'SaveImage');
-    Inputs := TJSONObject.Create; Inputs.Add('filename_prefix', 'maurinmovie');
-    Arr := TJSONArray.Create; Arr.Add('8'); Arr.Add(0); Inputs.Add('images', Arr);
-    Node9.Add('inputs', Inputs); Workflow.Add('9', Node9);
+      Node9 := TJSONObject.Create; Node9.Add('class_type', 'SaveImage');
+      Inputs := TJSONObject.Create; Inputs.Add('filename_prefix', 'maurinmovie');
+      Arr := TJSONArray.Create; Arr.Add('8'); Arr.Add(0); Inputs.Add('images', Arr);
+      Node9.Add('inputs', Inputs); Workflow.Add('9', Node9);
 
-    Payload.Add('prompt', Workflow);
+      Payload.Add('prompt', Workflow);
+      Workflow := nil;
+    except
+      Workflow.Free;
+      raise;
+    end;
     if not HttpPostJsonRaw(PromptUrl, Payload.AsJSON, nil, AConfig.Timeout, Raw, Code) then
       Exit;
 
-    Data := GetJSON(Raw);
+    if not SafeParseJSON(Raw, Data, PromptId) then
+    begin
+      SetLastError(PromptId);
+      Exit;
+    end;
     try
       if not (Data is TJSONObject) then Exit;
       PromptId := TJSONObject(Data).Get('prompt_id', '');
@@ -769,13 +909,17 @@ begin
       Exit;
     end;
 
-    HistUrl := BaseUrl + '/history/' + PromptId;
+    HistUrl := BaseUrl + '/history/' + UrlEncodeComponent(PromptId);
     for Tries := 1 to 120 do
     begin
       if IsCancelled then Exit;
       Sleep(500);
       if not HttpGetRaw(HistUrl, nil, AConfig.Timeout, Raw, Code) then Continue;
-      HistData := GetJSON(Raw);
+      if not SafeParseJSON(Raw, HistData, ViewUrl) then
+      begin
+        SetLastError(ViewUrl);
+        Continue;
+      end;
       try
         if (HistData is TJSONObject) and (TJSONObject(HistData).Find(PromptId) is TJSONObject) then
         begin
@@ -790,7 +934,9 @@ begin
               FileName := OutObj.Get('filename', '');
               SubFolder := OutObj.Get('subfolder', '');
               ImgType := OutObj.Get('type', 'output');
-              ViewUrl := BaseUrl + '/view?filename=' + FileName + '&subfolder=' + SubFolder + '&type=' + ImgType;
+              ViewUrl := BaseUrl + '/view?filename=' + UrlEncodeComponent(FileName) +
+                '&subfolder=' + UrlEncodeComponent(SubFolder) +
+                '&type=' + UrlEncodeComponent(ImgType);
               if HttpGetRaw(ViewUrl, nil, AConfig.Timeout, ImgBytes, Code) then
                 Result := SaveBytesToFile(ImgBytes, AOutputFile);
               Exit;
@@ -954,6 +1100,7 @@ var
   BaseUrl, ModelName, Url: string;
   ReqObj, InstObj, ParamObj: TJSONObject;
   InstArr: TJSONArray;
+  Headers: TStringList;
   Raw: RawByteString;
   Code: Integer;
   Data: TJSONData;
@@ -1002,11 +1149,12 @@ begin
       ':generateContent', ModelName, AOutputFile));
 
   if Pos(':predict', LowerCase(BaseUrl)) > 0 then
-    Url := BaseUrl + '?key=' + AConfig.Token
+    Url := BaseUrl
   else
-    Url := BaseUrl + '/' + ModelName + ':predict?key=' + AConfig.Token;
+    Url := BaseUrl + '/' + ModelName + ':predict';
 
   ReqObj := TJSONObject.Create;
+  Headers := TStringList.Create;
   try
     InstArr := TJSONArray.Create;
     InstObj := TJSONObject.Create;
@@ -1018,10 +1166,17 @@ begin
     ParamObj.Add('sampleCount', 1);
     ReqObj.Add('parameters', ParamObj);
 
-    if not HttpPostJsonRaw(Url, ReqObj.AsJSON, nil, AConfig.Timeout, Raw, Code) then
+    if Trim(AConfig.Token) <> '' then
+      Headers.Add('x-goog-api-key=' + Trim(AConfig.Token));
+
+    if not HttpPostJsonRaw(Url, ReqObj.AsJSON, Headers, AConfig.Timeout, Raw, Code, False) then
       Exit;
 
-    Data := GetJSON(Raw);
+    if not SafeParseJSON(Raw, Data, B64) then
+    begin
+      SetLastError(B64);
+      Exit;
+    end;
     try
       if (Data is TJSONObject) and (TJSONObject(Data).Find('predictions') is TJSONArray) then
       begin
@@ -1041,6 +1196,7 @@ begin
       Data.Free;
     end;
   finally
+    Headers.Free;
     ReqObj.Free;
   end;
 end;
@@ -1086,7 +1242,11 @@ begin
     if not HttpPostJsonRaw(Url, ReqObj.AsJSON, Headers, AConfig.Timeout, Raw, Code) then
       Exit;
 
-    Data := GetJSON(Raw);
+    if not SafeParseJSON(Raw, Data, B64) then
+    begin
+      SetLastError(B64);
+      Exit;
+    end;
     try
       if Data is TJSONObject then
       begin
@@ -1142,7 +1302,11 @@ begin
     if not HttpPostJsonRaw(Url, ReqObj.AsJSON, Headers, AConfig.Timeout, Raw, Code) then
       Exit;
 
-    Data := GetJSON(Raw);
+    if not SafeParseJSON(Raw, Data, PollUrl) then
+    begin
+      SetLastError(PollUrl);
+      Exit;
+    end;
     try
       if not (Data is TJSONObject) then Exit;
       PollUrl := TJSONObject(Data).Get('polling_url', '');
@@ -1161,7 +1325,11 @@ begin
       if IsCancelled then Exit;
       Sleep(1000);
       if not HttpGetRaw(PollUrl, Headers, AConfig.Timeout, Raw, Code) then Continue;
-      PollData := GetJSON(Raw);
+      if not SafeParseJSON(Raw, PollData, StatusStr) then
+      begin
+        SetLastError(StatusStr);
+        Continue;
+      end;
       try
         if PollData is TJSONObject then
         begin

@@ -10,16 +10,60 @@ public
   class function LaunchArtifact(const Tool: TSuiteToolInfo; const SuiteRoot, ProjectRoot, ArtifactFile: string; out Err: string; const TaskFile: string = ''): Boolean; static;
 end;
 implementation
-uses multisuite_limits;
+uses {$IFDEF UNIX}BaseUnix,{$ENDIF} multisuite_limits;
+
+{$IFDEF UNIX}
+var
+  GLaunchedPids: array of TPid = nil;
+
+procedure ReapLaunchedChildren;
+var I, W: Integer; Status: cInt; R: TPid;
+begin
+  W := 0;
+  for I := 0 to High(GLaunchedPids) do
+  begin
+    R := fpWaitPid(GLaunchedPids[I], @Status, WNOHANG);
+    if R = 0 then
+    begin
+      GLaunchedPids[W] := GLaunchedPids[I];
+      Inc(W);
+    end;
+  end;
+  SetLength(GLaunchedPids, W);
+end;
+
+procedure TrackLaunchedPid(Pid: TPid);
+var N: Integer;
+begin
+  if Pid <= 0 then Exit;
+  ReapLaunchedChildren;
+  N := Length(GLaunchedPids);
+  SetLength(GLaunchedPids, N + 1);
+  GLaunchedPids[N] := Pid;
+end;
+{$ENDIF}
+
+function ExactFileSize(const FileName: string): Int64;
+var FS: TFileStream;
+begin
+  Result := -1;
+  if not FileExists(FileName) then Exit;
+  try
+    FS := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+    try Result := FS.Size; finally FS.Free; end;
+  except
+    Result := -1;
+  end;
+end;
+
 { o MultiCNC recusa G-code acima do limite: avisar aqui, antes de abri-lo.
   Pacote de resina (.zip) nao passa por esse limite. }
 function TooBigForMultiCNC(const Tool: TSuiteToolInfo; const FileName: string; out Err: string): Boolean;
-var SR: TSearchRec; Size: Int64;
+var Size: Int64;
 begin
   Result := False;
   if (Tool.Id <> stiMultiCNC) or SameText(ExtractFileExt(FileName), '.zip') then Exit;
-  Size := 0;
-  if FindFirst(FileName, faAnyFile, SR) = 0 then begin Size := SR.Size; FindClose(SR); end;
+  Size := ExactFileSize(FileName);
   Result := Size > MULTICNC_MAX_PROGRAM_BYTES;
   if Result then
     Err := Format('O G-code tem %d MB e o MultiCNC aceita ate %d MB. O arquivo ficou salvo em: %s',
@@ -43,6 +87,7 @@ function RunTool(const Tool: TSuiteToolInfo; const SuiteRoot, ProjectRoot, Artif
 var P: TProcess; Exe, AF: string; Args: TStringList;
 begin
   Result := False; Err := '';
+  {$IFDEF UNIX}ReapLaunchedChildren;{$ENDIF}
   Exe := ToolExecutable(Tool, SuiteRoot, ExtractFilePath(ParamStr(0)));
   if not FileExists(Exe) then begin Err := 'Executavel nao encontrado: ' + Exe; Exit; end;
   AF := ArtifactFile;
@@ -67,7 +112,9 @@ begin
         P.CurrentDirectory := ExtractFileDir(ExpandFileName(Exe));
       Args := TSuiteLauncher.BuildArguments(ProjectRoot, AF, TaskFile, IsNew);
       try P.Parameters.Assign(Args); finally Args.Free; end;
-      P.Options := []; P.Execute; Result := True;
+      P.Options := []; P.Execute;
+      {$IFDEF UNIX}TrackLaunchedPid(P.ProcessID);{$ENDIF}
+      Result := True;
     except on E: Exception do Err := E.Message; end;
   finally P.Free; end;
 end;
@@ -81,4 +128,8 @@ class function TSuiteLauncher.Launch(const Tool: TSuiteToolInfo; const SuiteRoot
 begin Result := RunTool(Tool, SuiteRoot, ProjectRoot, '', '', False, Err); end;
 class function TSuiteLauncher.LaunchArtifact(const Tool: TSuiteToolInfo; const SuiteRoot, ProjectRoot, ArtifactFile: string; out Err: string; const TaskFile: string): Boolean;
 begin Result := RunTool(Tool, SuiteRoot, ProjectRoot, ArtifactFile, TaskFile, False, Err); end;
+{$IFDEF UNIX}
+finalization
+  ReapLaunchedChildren;
+{$ENDIF}
 end.

@@ -23,6 +23,7 @@ type
     FOnSkeletonFrame: TAIKinectSkeletonEvent;
     FOnSkeletonFrameWithInfo: TAIKinectSkeletonWithInfoEvent;
     FOnBeamChange: TAIKinectBeamEvent;
+    function GetLastError: string; virtual;
   public
     constructor Create(ADeviceIndex: Integer; AModel: TAIKinectModel); virtual;
     destructor Destroy; override;
@@ -69,7 +70,7 @@ type
     procedure StopAudioStream; virtual;
 
     property Connected: Boolean read FConnected;
-    property LastError: string read FLastError;
+    property LastError: string read GetLastError;
 
     property OnColorFrame: TAIKinectFrameEvent read FOnColorFrame write FOnColorFrame;
     property OnColorFrameWithInfo: TAIKinectFrameWithInfoEvent read FOnColorFrameWithInfo write FOnColorFrameWithInfo;
@@ -93,6 +94,11 @@ end;
 destructor TAIKinectNativeBackend.Destroy;
 begin
   inherited Destroy;
+end;
+
+function TAIKinectNativeBackend.GetLastError: string;
+begin
+  Result := FLastError;
 end;
 
 function TAIKinectNativeBackend.SupportsColor: Boolean;

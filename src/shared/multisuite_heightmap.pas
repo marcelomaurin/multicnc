@@ -39,10 +39,11 @@ const GRID_EPS=1e-6;
 procedure THeightMap.Clear;begin SetLength(FPoints,0);FGridDirty:=True;end;
 
 procedure THeightMap.Add(X,Y,Z:Double);
-var N:Integer;
+var N:Integer; Finite:Boolean;
 begin
+ Finite:=not(IsNan(X)or IsInfinite(X)or IsNan(Y)or IsInfinite(Y)or IsNan(Z)or IsInfinite(Z));
  N:=Length(FPoints);SetLength(FPoints,N+1);
- FPoints[N].X:=X;FPoints[N].Y:=Y;FPoints[N].Z:=Z;FPoints[N].Valid:=True;
+ FPoints[N].X:=X;FPoints[N].Y:=Y;FPoints[N].Z:=Z;FPoints[N].Valid:=Finite;
  FGridDirty:=True;
 end;
 
@@ -79,7 +80,7 @@ begin
  SetLength(FGZ,NX*NY);SetLength(Filled,NX*NY);
  for I:=0 to High(FPoints) do if FPoints[I].Valid then begin
   IX:=IndexOf(FGX,FPoints[I].X);IY:=IndexOf(FGY,FPoints[I].Y);
-  if Filled[IY*NX+IX] then Exit; // ponto duplicado: nao e grade limpa
+  if (IX<0)or(IY<0)or Filled[IY*NX+IX] then Exit; // ponto fora da grade ou duplicado
   Filled[IY*NX+IX]:=True;FGZ[IY*NX+IX]:=FPoints[I].Z;
  end;
  for I:=0 to High(Filled) do if not Filled[I] then Exit;
@@ -96,6 +97,7 @@ function THeightMap.InterpolateBilinear(X,Y:Double;out Z:Double):Boolean;
 var IX,IY,NX:Integer;TX,TY,Z00,Z10,Z01,Z11:Double;
 begin
  Z:=0;Result:=False;
+ if IsNan(X)or IsInfinite(X)or IsNan(Y)or IsInfinite(Y)then Exit;
  if not IsRegularGrid then Exit;
  NX:=Length(FGX);
  if(X<FGX[0]-GRID_EPS)or(X>FGX[High(FGX)]+GRID_EPS)or
@@ -114,8 +116,10 @@ function THeightMap.InterpolateIDW(X,Y:Double;out Z:Double):Boolean;
 var I:Integer;P:TProbePoint;D,W,SW,SZ:Double;
 begin
  Result:=False;Z:=0;SW:=0;SZ:=0;
+ if IsNan(X)or IsInfinite(X)or IsNan(Y)or IsInfinite(Y)then Exit;
  for I:=0 to High(FPoints)do begin
-  P:=FPoints[I];if not P.Valid then Continue;
+  P:=FPoints[I];
+  if (not P.Valid)or IsNan(P.X)or IsInfinite(P.X)or IsNan(P.Y)or IsInfinite(P.Y)or IsNan(P.Z)or IsInfinite(P.Z)then Continue;
   D:=Hypot(X-P.X,Y-P.Y);
   if D<1e-9 then begin Z:=P.Z;Exit(True);end;
   W:=1/(D*D);SW:=SW+W;SZ:=SZ+W*P.Z;
@@ -130,11 +134,18 @@ begin
 end;
 
 function THeightMap.Validate(Errors:TStrings):Boolean;
-var I:Integer;
+var I,ValidCount:Integer;P:TProbePoint;
 begin
  Errors.Clear;
- if Count<3 then Errors.Add('Height-map requer pelo menos 3 pontos');
- for I:=0 to Count-1 do if not FPoints[I].Valid then Errors.Add('Ponto de probe invalido: '+IntToStr(I));
+ ValidCount:=0;
+ for I:=0 to Count-1 do begin
+  P:=FPoints[I];
+  if (not P.Valid)or IsNan(P.X)or IsInfinite(P.X)or IsNan(P.Y)or IsInfinite(P.Y)or IsNan(P.Z)or IsInfinite(P.Z)then
+   Errors.Add('Ponto de probe invalido: '+IntToStr(I))
+  else
+   Inc(ValidCount);
+ end;
+ if ValidCount<3 then Errors.Add('Height-map requer pelo menos 3 pontos validos');
  Result:=Errors.Count=0;
 end;
 

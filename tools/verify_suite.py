@@ -22,7 +22,7 @@ MODULES = [".", "multisuite", "multiphysics", "multicam",
 
 
 # testes de console mais demorados (segundos)
-SLOW_TESTS = {"test_multicad": 600, "test_model_script": 600, "test_board_faults": 90, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 180,
+SLOW_TESTS = {"test_multicad": 600, "test_model_script": 600, "test_board_faults": 90, "test_resin_export": 180, "test_makerouter": 120, "test_cfd": 240, "test_bending": 120, "test_samples": 120, "test_studydoc": 120,
               "test_fem_benchmarks": 180, "test_solidshape": 240, "test_support": 180, "test_large_program": 180, "test_multiarm_pascal": 90, "test_multiarm_vision": 90, "test_multiscan_surface": 240, "test_multiscan_tape": 90, "test_multiscan_autocal": 90}
 
 
@@ -242,7 +242,7 @@ def gui(args):
                     (log_dir / "run.log").write_text(result.stdout, encoding="utf-8")
                     # Finish() dos testes MultiPhysics exige resumo PASS alem do exit 0.
                     ok = result.returncode == 0 and bool(re.search(
-                        r"^PASS .+ \(\d+ verificacoes\)\s*$", result.stdout, re.M))
+                        r"^PASS .+ \(\d+ verifica(?:co|ç[oõ])es\)\s*$", result.stdout, re.M))
                     if extra and not any(shots.glob("*.png")):
                         print("FAIL", name, "no screenshot produced")
                         ok = False

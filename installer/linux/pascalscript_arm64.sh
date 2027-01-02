@@ -11,9 +11,12 @@ REV=20c4c18f8b73f9b27cd912751ee3e01070158101
 DEST=$(ls -d /usr/lib/lazarus/*/components/PascalScript/Source | head -1)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL "https://codeload.github.com/remobjects/pascalscript/tar.gz/$REV" -o "$TMP/ps.tgz"
-mkdir "$TMP/ps"
-tar -xzf "$TMP/ps.tgz" -C "$TMP/ps" --strip-components=1
+# Pelo git, e nao pelo tar do GitHub: o numero do commit ja e o resumo do conteudo, e
+# o git recusa o que nao confere com ele.
+git init -q "$TMP/ps"
+git -C "$TMP/ps" fetch -q --depth 1 https://github.com/remobjects/pascalscript.git "$REV"
+git -C "$TMP/ps" -c advice.detachedHead=false checkout -q FETCH_HEAD
+[ "$(git -C "$TMP/ps" rev-parse HEAD)" = "$REV" ] || { echo "ERRO: o PascalScript baixado nao e o $REV." >&2; exit 1; }
 cp "$TMP"/ps/Source/*.pas "$TMP"/ps/Source/*.inc "$TMP/ps/Source/arm64sysv.S" "$DEST/"
 # No ARM ele prefere chamar pela RTTI (InvokeCall.inc), que so compila com um FPC mais
 # novo que o 3.2.2. Sem essa opcao, usa o arm64.inc, em assembler.

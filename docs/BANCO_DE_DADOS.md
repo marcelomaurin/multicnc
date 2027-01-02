@@ -19,7 +19,7 @@ sslmode=prefer
 password_env=MULTICNC_DB_PASSWORD
 ```
 
-**A senha não fica no arquivo.** `password_env` diz em qual variável do usuário do Windows ela está. Nunca grave a senha em projeto, log ou mensagem de erro.
+**A senha não fica no arquivo.** `password_env` dá o nome dela, sempre com o prefixo `MULTICNC_`, `MULTISUITE_` ou `MULTIPROJECT_`. No Windows a senha fica cifrada pela conta do usuário (DPAPI), em `banco.secret`, na mesma pasta; a variável de ambiente antiga continua sendo lida. Sem a chave `sslmode`, o padrão é `prefer` no próprio computador e `require` pela rede. Nunca grave a senha em projeto, log ou mensagem de erro.
 
 As outras seções (`admin`, `approver`) e as chaves `schema`, `organization_id` e `migrations_dir` são do MultiProject.
 

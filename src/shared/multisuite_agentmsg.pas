@@ -137,11 +137,40 @@ function SuiteAgentWriteFile(const AFile, AText: string; ARetryMs: Integer; out 
 
 implementation
 
-uses jsonparser;
+uses {$IFDEF WINDOWS}Windows,{$ELSE}BaseUnix,{$ENDIF} Math, jsonparser;
+
+{$IFDEF WINDOWS}
+const
+  MOVEFILE_WRITE_THROUGH = 8;   { falta na unidade Windows do FPC 3.2.2 }
+{$ENDIF}
 
 const
   MAX_FILE = 16 * 1024 * 1024;
   ALIVE = 'a-alive.json';
+
+var
+  GAgentTmpSeq: LongInt = 0;
+
+function JsonSafeInt(O: TJSONObject; const Name: string; out Value: Integer): Boolean;
+var D: TJSONData; V64: Int64;
+begin
+  Result := False; Value := 0;
+  D := O.Find(Name);
+  if (D = nil) or (D.JSONType <> jtNumber) then Exit;
+  if not (TJSONNumber(D).NumberType in [ntInteger, ntInt64]) then Exit;
+  V64 := D.AsInt64;
+  if (V64 < Low(Integer)) or (V64 > High(Integer)) then Exit;
+  Value := Integer(V64);
+  Result := True;
+end;
+
+function JsonSafeStr(O: TJSONObject; const Name: string): string;
+var D: TJSONData;
+begin
+  Result := '';
+  D := O.Find(Name);
+  if (D <> nil) and (D.JSONType = jtString) then Result := D.AsString;
+end;
 
 function SuiteAgentFolder(const AArtifactFile: string): string;
 begin
@@ -214,8 +243,8 @@ begin
         Text('doing');
         if Has('step', jtNumber) and Has('steps', jtNumber) then
         begin
-          N := ABody.Get('step', 0); S := ABody.Get('steps', 0);
-          if (S < 1) or (N < 0) or (N > S) then Result := 'passo invalido';
+          if (not JsonSafeInt(ABody, 'step', N)) or (not JsonSafeInt(ABody, 'steps', S)) or
+             (S < 1) or (N < 0) or (N > S) then Result := 'passo invalido';
         end;
       end;
     SAK_QUESTION: begin Text('question'); Text('part'); Text('why'); Objects('options', ['answer', 'effect']); end;
@@ -237,25 +266,35 @@ end;
 { ---------------- arquivos ---------------- }
 
 function SuiteAgentWriteFile(const AFile, AText: string; ARetryMs: Integer; out AErr: string): Boolean;
-var F: TFileStream; Tmp: string; T: QWord;
+var F: TFileStream; Tmp: string; T: QWord; Replaced: Boolean;
 begin
-  Result := False; AErr := ''; Tmp := AFile + '.tmp'; T := GetTickCount64;
+  Result := False; AErr := ''; T := GetTickCount64;
   repeat
+    Tmp := AFile + '.' + IntToStr(GetProcessID) + '.' + IntToStr(InterlockedIncrement(GAgentTmpSeq)) + '.tmp';
+    Replaced := False;
     try
-      F := TFileStream.Create(Tmp, fmCreate);
-      try if AText <> '' then F.WriteBuffer(AText[1], Length(AText)); finally F.Free; end;
-      { no Windows trocar o nome por cima falha; o sinal e regravado sempre }
-      {$IFDEF WINDOWS}if FileExists(AFile) then DeleteFile(AFile);{$ENDIF}
-      Result := RenameFile(Tmp, AFile);
-    except
-      on E: EStreamError do AErr := E.Message;
+      try
+        F := TFileStream.Create(Tmp, fmCreate);
+        try if AText <> '' then F.WriteBuffer(AText[1], Length(AText)); finally F.Free; end;
+        {$IFDEF WINDOWS}
+        Replaced := MoveFileExW(PWideChar(UTF8Decode(Tmp)), PWideChar(UTF8Decode(AFile)),
+          MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH);
+        if not Replaced then AErr := SysErrorMessage(GetLastError);
+        {$ELSE}
+        Replaced := fpRename(Tmp, AFile) = 0;
+        if not Replaced then AErr := 'nao foi possivel renomear ' + AFile;
+        {$ENDIF}
+      except
+        on E: EStreamError do AErr := E.Message;
+      end;
+    finally
+      if (not Replaced) and FileExists(Tmp) then SysUtils.DeleteFile(Tmp);
     end;
-    if Result then begin AErr := ''; Exit; end;
+    if Replaced then begin Result := True; AErr := ''; Exit; end;
     if GetTickCount64 - T >= QWord(ARetryMs) then Break;
     Sleep(50);
   until False;
   if AErr = '' then AErr := 'nao foi possivel gravar ' + AFile;
-  DeleteFile(Tmp);
 end;
 
 { '' = preso, sumiu ou grande demais }
@@ -308,7 +347,7 @@ begin
 end;
 
 function Load(const AFile, AText: string): TSuiteAgentMessage;
-var J, D: TJSONData; O: TJSONObject;
+var J, D: TJSONData; O: TJSONObject; SchemaVer, SeqVal: Integer;
 begin
   Result := TSuiteAgentMessage.Create; Result.FileName := AFile; J := nil;
   try
@@ -316,11 +355,15 @@ begin
       J := GetJSON(AText);
       if not (J is TJSONObject) then raise EConvertError.Create('nao e um objeto');
       O := TJSONObject(J);
-      if O.Get('format', '') <> SUITE_AGENT_FORMAT then raise EConvertError.Create('formato desconhecido');
-      if O.Get('schema_version', 0) <> SUITE_AGENT_SCHEMA then raise EConvertError.Create('versao do formato: ' + IntToStr(O.Get('schema_version', 0)));
-      Result.Id := O.Get('id', ''); Result.Seq := O.Get('seq', 0); Result.Sender := O.Get('from', ''); Result.Recipient := O.Get('to', '');
-      Result.Kind := O.Get('kind', ''); Result.Task := O.Get('task', ''); Result.Revision := O.Get('revision', '');
-      Result.Request := O.Get('request', ''); Result.ReplyTo := O.Get('reply_to', ''); Result.Sent := O.Get('sent', '');
+      if JsonSafeStr(O, 'format') <> SUITE_AGENT_FORMAT then raise EConvertError.Create('formato desconhecido');
+      if (not JsonSafeInt(O, 'schema_version', SchemaVer)) or (SchemaVer <> SUITE_AGENT_SCHEMA) then
+        raise EConvertError.Create('versao do formato: ' + IntToStr(SchemaVer));
+      if not JsonSafeInt(O, 'seq', SeqVal) then raise EConvertError.Create('seq invalido');
+      Result.Id := JsonSafeStr(O, 'id'); Result.Seq := SeqVal;
+      Result.Sender := JsonSafeStr(O, 'from'); Result.Recipient := JsonSafeStr(O, 'to');
+      Result.Kind := JsonSafeStr(O, 'kind'); Result.Task := JsonSafeStr(O, 'task');
+      Result.Revision := JsonSafeStr(O, 'revision'); Result.Request := JsonSafeStr(O, 'request');
+      Result.ReplyTo := JsonSafeStr(O, 'reply_to'); Result.Sent := JsonSafeStr(O, 'sent');
       if (Result.Id = '') or (Result.Task = '') or (Result.Revision = '') then raise EConvertError.Create('envelope incompleto');
       D := O.Find('body');
       if not (D is TJSONObject) then raise EConvertError.Create('sem corpo');
@@ -372,7 +415,7 @@ begin
       if N > ALast then ALast := N;
       if N = ASeq then Result := FFolder + SR.Name;
     until FindNext(SR) <> 0;
-    FindClose(SR);
+    SysUtils.FindClose(SR);
   end;
 end;
 
@@ -381,8 +424,9 @@ var O: TJSONObject; N: Integer; Id, S, Owner: string; Side: TSuiteAgentSide;
 begin
   Result := ''; O := TJSONObject.Create;
   try
-    AErr := SuiteAgentBodyError(AKind, ABody);
+    { Transfere posse de ABody antes de qualquer validacao para nunca vazar memoria. }
     if ABody <> nil then O.Add('body', ABody);
+    AErr := SuiteAgentBodyError(AKind, ABody);
     if AErr <> '' then Exit;
     if not SuiteAgentKindSide(AKind, Side) or (Side <> FSide) then begin AErr := AKind + ': nao e deste lado'; Exit; end;
     if (AKind <> SAK_REQUEST) and (FRequest = '') then begin AErr := 'sem pedido'; Exit; end;
@@ -462,15 +506,45 @@ begin
 end;
 
 function TSuiteAgentBox.Mine: TList;
-var I, Last: Integer; F: string; M: TSuiteAgentMessage;
+type
+  TSeqFile = record Seq: Integer; Path: string; end;
+var
+  Items: array of TSeqFile;
+  SR: TSearchRec;
+  I, J, Count, N: Integer;
+  KeyItem: TSeqFile;
+  M: TSuiteAgentMessage;
 begin
   Result := TList.Create;
-  FindFileOf(FSide, 0, Last);
-  for I := 1 to Last do
+  Items := nil; Count := 0;
+  if FindFirst(FFolder + Prefix(FSide) + '*.json', faAnyFile, SR) = 0 then
   begin
-    F := FindFileOf(FSide, I, Last);
-    if F = '' then Continue;
-    M := Load(F, ReadText(F));
+    try
+      repeat
+        N := StrToIntDef(Copy(SR.Name, 3, 6), 0);
+        if (N < 1) or (Copy(SR.Name, 9, 1) <> '-') then Continue;
+        if Count >= Length(Items) then SetLength(Items, Max(16, Count * 2));
+        Items[Count].Seq := N;
+        Items[Count].Path := FFolder + SR.Name;
+        Inc(Count);
+      until FindNext(SR) <> 0;
+    finally
+      SysUtils.FindClose(SR);
+    end;
+  end;
+  { Ordena por numero de sequencia (uma unica varredura de diretorio). }
+  for I := 1 to Count - 1 do
+  begin
+    KeyItem := Items[I]; J := I - 1;
+    while (J >= 0) and (Items[J].Seq > KeyItem.Seq) do
+    begin
+      Items[J + 1] := Items[J]; Dec(J);
+    end;
+    Items[J + 1] := KeyItem;
+  end;
+  for I := 0 to Count - 1 do
+  begin
+    M := Load(Items[I].Path, ReadText(Items[I].Path));
     if (M.Refused = sarNone) and (M.Task = FTask) then Result.Add(M) else M.Free;
   end;
 end;
@@ -501,7 +575,7 @@ begin
 end;
 
 function TSuiteAgentBox.Pulse: TSuiteAgentPulse;
-var S: string; Closed: Boolean;
+var S: string; Closed: Boolean; J, D: TJSONData;
 begin
   S := ReadText(FFolder + ALIVE);
   { na troca do nome o arquivo some por um instante: vale o ultimo lido }
@@ -513,7 +587,21 @@ begin
     FPulseText := S; FPulseSince := GetTickCount64;
   end;
   if not FPulseSeen then begin FPulseSeen := True; FPulseSince := GetTickCount64; end;
-  Closed := Pos('"closed":true', StringReplace(S, ' ', '', [rfReplaceAll])) > 0;
+  Closed := False; J := nil;
+  try
+    try
+      J := GetJSON(S);
+      if J is TJSONObject then
+      begin
+        D := TJSONObject(J).Find('closed');
+        Closed := (D <> nil) and (D.JSONType = jtBoolean) and D.AsBoolean;
+      end;
+    except
+      Closed := False;
+    end;
+  finally
+    J.Free;
+  end;
   if Closed then Exit(sapClosed);
   if GetTickCount64 - FPulseSince >= QWord(SilentMs) then Exit(sapSilent);
   if FPulseMoved then Result := sapAlive else Result := sapUnsure;
@@ -523,7 +611,7 @@ procedure TSuiteAgentBox.ForgetPulse;
 var Err: string;
 begin
   FPulseText := ''; FPulseSeen := True; FPulseMoved := False;
-  if FileExists(FFolder + ALIVE) and not DeleteFile(FFolder + ALIVE) then SuiteAgentWriteFile(FFolder + ALIVE, '', 0, Err);
+  if FileExists(FFolder + ALIVE) and not SysUtils.DeleteFile(FFolder + ALIVE) then SuiteAgentWriteFile(FFolder + ALIVE, '', 0, Err);
 end;
 
 end.

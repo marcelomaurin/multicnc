@@ -80,16 +80,24 @@ const
 type
   TByteBuf = record
     Data: TBytes;
-    Len: Integer;
+    Len: SizeInt;
   end;
 
-procedure BufNeed(var B: TByteBuf; N: Integer);
-var Cap: Integer;
+procedure BufNeed(var B: TByteBuf; N: Int64);
+var Cap, Need: Int64;
 begin
-  if B.Len + N <= Length(B.Data) then Exit;
-  Cap := Max(256, Length(B.Data) * 2);
-  while Cap < B.Len + N do Cap := Cap * 2;
-  SetLength(B.Data, Cap);
+  if N <= 0 then Exit;
+  Need := Int64(B.Len) + N;
+  if Need <= Int64(Length(B.Data)) then Exit;
+  if Need > High(SizeInt) then raise EOutOfMemory.Create('CXDLP: buffer overflow.');
+  Cap := Int64(Length(B.Data));
+  if Cap < 256 then Cap := 256;
+  while Cap < Need do
+  begin
+    if Cap > High(SizeInt) div 2 then begin Cap := Need; Break; end;
+    Cap := Cap * 2;
+  end;
+  SetLength(B.Data, SizeInt(Cap));
 end;
 
 procedure BufByte(var B: TByteBuf; V: Byte); inline;
@@ -99,10 +107,10 @@ begin
   Inc(B.Len);
 end;
 
-procedure BufBytes(var B: TByteBuf; const Src: TBytes; Count: Integer = -1);
+procedure BufBytes(var B: TByteBuf; const Src: TBytes; Count: SizeInt = -1);
 begin
   if Count < 0 then Count := Length(Src);
-  if Count = 0 then Exit;
+  if Count <= 0 then Exit;
   BufNeed(B, Count);
   Move(Src[0], B.Data[B.Len], Count);
   Inc(B.Len, Count);
@@ -207,15 +215,16 @@ function CxdlpDecodeRle7(const Rle: TBytes; Count: Integer): TBytes;
 var I: Integer; Pos, Stop: Int64; Code: Byte; Stride: Int64;
 begin
   Result := nil;
+  if Count <= 0 then Exit;
   SetLength(Result, Count);
-  if Count > 0 then FillChar(Result[0], Count, 0);
+  FillChar(Result[0], Count, 0);
   I := 0; Pos := 0;
-  while I < Length(Rle) do
+  while (I < Length(Rle)) and (Pos < Count) do
   begin
     I := Rle7Next(Rle, I, Code, Stride);
     if Code <> 0 then
     begin
-      Stop := Min(Pos + Stride, Count);
+      Stop := Min(Pos + Stride, Int64(Count));
       if Pos < Stop then FillChar(Result[Pos], Stop - Pos, (Code shl 1) or 1);
     end;
     Inc(Pos, Stride);
@@ -235,14 +244,20 @@ begin
 end;
 
 function CxdlpEncodeRgb15(const Img: TCxdlpRgb): TBytes;
-var Dots: array of Word; B: TByteBuf; N, I, J, P: Integer;
+var Dots: array of Word; B: TByteBuf; N, I, J: Integer; PixelCount, P: Int64;
 begin
   B := Default(TByteBuf);
-  N := Img.Width * Img.Height;
+  if (Img.Width < 0) or (Img.Height < 0) then
+    raise EArgumentException.Create('CXDLP: dimensoes RGB invalidas.');
+  if (Img.Width = 0) or (Img.Height = 0) then Exit(nil);
+  PixelCount := Int64(Img.Width) * Int64(Img.Height);
+  if (PixelCount > High(Integer) div 3) or (Int64(Length(Img.Pixels)) < PixelCount * 3) then
+    raise EArgumentException.Create('CXDLP: buffer RGB insuficiente para Width*Height*3.');
+  N := Integer(PixelCount);
   SetLength(Dots, N);
   for I := 0 to N - 1 do
   begin
-    P := I * 3;
+    P := Int64(I) * 3;
     Dots[I] := ((Img.Pixels[P] shr 3) shl 11) or ((Img.Pixels[P + 1] shr 3) shl 6) or (Img.Pixels[P + 2] shr 3);
   end;
   I := 0;
@@ -264,23 +279,24 @@ end;
 
 var
   CrcTable: array[0..255] of LongWord;
-  CrcReady: Boolean = False;
+
+procedure InitCrcTable;
+var N, K: Integer; C: LongWord;
+begin
+  for N := 0 to 255 do
+  begin
+    C := N;
+    for K := 0 to 7 do
+      if (C and 1) <> 0 then C := $EDB88320 xor (C shr 1) else C := C shr 1;
+    CrcTable[N] := C;
+  end;
+end;
 
 function CxdlpFooterCrc(const Data: TBytes; Count: Integer): LongWord;
-var N, K, I: Integer; C: LongWord;
+var I: Integer;
 begin
-  if not CrcReady then
-  begin
-    for N := 0 to 255 do
-    begin
-      C := N;
-      for K := 0 to 7 do
-        if (C and 1) <> 0 then C := $EDB88320 xor (C shr 1) else C := C shr 1;
-      CrcTable[N] := C;
-    end;
-    CrcReady := True;
-  end;
   Result := 0;
+  if Count > Length(Data) then Count := Length(Data);
   for I := 0 to Count - 1 do
     Result := CrcTable[(Result xor Data[I]) and $FF] xor (Result shr 8);
 end;
@@ -297,13 +313,18 @@ end;
 
 function CxdlpScaleRgb(const Src: TCxdlpRgb; W, H: Integer): TCxdlpRgb;
 var K: Double; X, Y, SX, SY, X0, X1, Y0, Y1, C, Cnt: Integer; Sum: array[0..2] of Int64;
+    SrcPixels, DstPixels: Int64;
 begin
   Result := Default(TCxdlpRgb);
-  if (Src.Width <= 0) or (Src.Height <= 0) then Exit;
+  if (Src.Width <= 0) or (Src.Height <= 0) or (W <= 0) or (H <= 0) then Exit;
+  SrcPixels := Int64(Src.Width) * Int64(Src.Height);
+  if (SrcPixels > High(Integer) div 3) or (Int64(Length(Src.Pixels)) < SrcPixels * 3) then Exit;
   K := Min(W / Src.Width, H / Src.Height);
   Result.Width := Max(1, Round(Src.Width * K));
   Result.Height := Max(1, Round(Src.Height * K));
-  SetLength(Result.Pixels, Result.Width * Result.Height * 3);
+  DstPixels := Int64(Result.Width) * Int64(Result.Height);
+  if DstPixels > High(Integer) div 3 then begin Result := Default(TCxdlpRgb); Exit; end;
+  SetLength(Result.Pixels, SizeInt(DstPixels * 3));
   for Y := 0 to Result.Height - 1 do
   begin
     Y0 := Trunc(Y * Src.Height / Result.Height);
@@ -316,11 +337,11 @@ begin
       for SY := Y0 to Min(Y1, Src.Height) - 1 do
         for SX := X0 to Min(X1, Src.Width) - 1 do
         begin
-          for C := 0 to 2 do Inc(Sum[C], Src.Pixels[(SY * Src.Width + SX) * 3 + C]);
+          for C := 0 to 2 do Inc(Sum[C], Src.Pixels[(Int64(SY) * Src.Width + SX) * 3 + C]);
           Inc(Cnt);
         end;
       for C := 0 to 2 do
-        Result.Pixels[(Y * Result.Width + X) * 3 + C] := Sum[C] div Max(1, Cnt);
+        Result.Pixels[(Int64(Y) * Result.Width + X) * 3 + C] := Sum[C] div Max(1, Cnt);
     end;
   end;
 end;
@@ -431,4 +452,6 @@ begin
   Result := BufResult(Body);
 end;
 
+initialization
+  InitCrcTable;
 end.

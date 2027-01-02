@@ -135,6 +135,7 @@ type
   TNuiSkeletonTrackingDisable = function: HRESULT; stdcall;
   TNuiSkeletonGetNextFrame = function(dwMillisecondsToWait: DWord; out pSkeletonFrame: NUI_SKELETON_FRAME): HRESULT; stdcall;
   TNuiTransformSmooth = function(var pSkeletonFrame: NUI_SKELETON_FRAME; pSmoothingParams: Pointer): HRESULT; stdcall;
+  TNuiAccelerometerGetCurrentReading = function(out pReading: TNuiVector4): HRESULT; stdcall;
 
 const
   NUI_IMAGE_TYPE_DEPTH_AND_PLAYER_INDEX = 0;
@@ -166,6 +167,9 @@ type
 
     FLockColor: TRTLCriticalSection;
     FLockDepth: TRTLCriticalSection;
+    FLockState: TRTLCriticalSection;
+    FLockLog: TRTLCriticalSection;
+    FDebugLogging: Boolean;
     FLastColorBits: PByte;
     FLastColorInfo: TAIKinectFrameInfo;
     FLastDepthMM: array of Word;
@@ -184,6 +188,7 @@ type
     NuiSkeletonTrackingDisable: TNuiSkeletonTrackingDisable;
     NuiSkeletonGetNextFrame: TNuiSkeletonGetNextFrame;
     NuiTransformSmooth: TNuiTransformSmooth;
+    NuiAccelerometerGetCurrentReading: TNuiAccelerometerGetCurrentReading;
     FSkeletonSeated: Boolean;
     FSkeletonSmooth: Single;
     FSkeletonUnavailable: Boolean;
@@ -196,7 +201,13 @@ type
     procedure CloseSensorObject;
     procedure ReadDepthPixels(AStream: THandle; AFrame: Pointer);
     function LoadFunctions: Boolean;
+    procedure ClearFunctions;
+    procedure SetLastErrorSafe(const AMsg: string);
     procedure LogSDK(const AMsg: string);
+    procedure SaveRawBGRA32PitchToBMP(Buffer: Pointer; APitch: Integer; const AFileName: string);
+    procedure SaveRawDepth16PitchToBMP(Buffer: Pointer; APitch: Integer; const AFileName: string);
+  protected
+    function GetLastError: string; override;
   public
     constructor Create(ADeviceIndex: Integer; AModel: TAIKinectModel); override;
     destructor Destroy; override;
@@ -245,6 +256,7 @@ type
 
     property ColorStreamHandle: THandle read FColorStreamHandle;
     property DepthStreamHandle: THandle read FDepthStreamHandle;
+    property DebugLogging: Boolean read FDebugLogging write FDebugLogging;
   end;
 
   TSDK10FrameThread = class(TThread)
@@ -290,27 +302,51 @@ begin
 end;
 
 procedure TSDK10FrameThread.FireColorEvent;
+var
+  Info: TAIKinectFrameInfo;
 begin
+  EnterCriticalSection(FBackend.FLockColor);
+  try
+    Info := FBackend.FLastColorInfo;
+  finally
+    LeaveCriticalSection(FBackend.FLockColor);
+  end;
   if Assigned(FBackend.OnColorFrame) then
     FBackend.OnColorFrame(FBackend, FPendingColorFile);
   if Assigned(FBackend.OnColorFrameWithInfo) then
-    FBackend.OnColorFrameWithInfo(FBackend, FPendingColorFile, FBackend.FLastColorInfo);
+    FBackend.OnColorFrameWithInfo(FBackend, FPendingColorFile, Info);
 end;
 
 procedure TSDK10FrameThread.FireDepthEvent;
+var
+  Info: TAIKinectFrameInfo;
 begin
+  EnterCriticalSection(FBackend.FLockDepth);
+  try
+    Info := FBackend.FLastDepthInfo;
+  finally
+    LeaveCriticalSection(FBackend.FLockDepth);
+  end;
   if Assigned(FBackend.OnDepthFrame) then
     FBackend.OnDepthFrame(FBackend, FPendingDepthFile, 400, 4000);
   if Assigned(FBackend.OnDepthFrameWithInfo) then
-    FBackend.OnDepthFrameWithInfo(FBackend, FPendingDepthFile, 400, 4000, FBackend.FLastDepthInfo);
+    FBackend.OnDepthFrameWithInfo(FBackend, FPendingDepthFile, 400, 4000, Info);
 end;
 
 procedure TSDK10FrameThread.FireSkeletonEvent;
+var
+  Info: TAIKinectFrameInfo;
 begin
+  EnterCriticalSection(FBackend.FLockState);
+  try
+    Info := FBackend.FLastSkeletonInfo;
+  finally
+    LeaveCriticalSection(FBackend.FLockState);
+  end;
   if Assigned(FBackend.OnSkeletonFrame) then
     FBackend.OnSkeletonFrame(FBackend, FPendingBodies);
   if Assigned(FBackend.OnSkeletonFrameWithInfo) then
-    FBackend.OnSkeletonFrameWithInfo(FBackend, FPendingBodies, FBackend.FLastSkeletonInfo);
+    FBackend.OnSkeletonFrameWithInfo(FBackend, FPendingBodies, Info);
 end;
 
 procedure TSDK10FrameThread.ProcessColor;
@@ -318,10 +354,11 @@ var
   FramePtr: PNUI_IMAGE_FRAME;
   Tex: PNuiFrameTexture;
   Rect: NUI_LOCKED_RECT;
-  TempFile: string;
+  TempFile, ErrMsg: string;
   StreamHandle: THandle;
   HR: HRESULT;
-  Locked: Boolean;
+  Locked, ValidRect: Boolean;
+  Row: Integer;
 begin
   if FBackend = nil then Exit;
   StreamHandle := FBackend.ColorStreamHandle;
@@ -358,22 +395,32 @@ begin
         Locked := True;
         FBackend.LogSDK(Format('LockRect(color) OK, Pitch=%d, Size=%d, Bits=0x%x', [Rect.Pitch, Rect.size, PtrUInt(Rect.pBits)]));
 
-        EnterCriticalSection(FBackend.FLockColor);
-        try
-          if (FBackend.FLastColorBits <> nil) and (Rect.pBits <> nil) then
-            Move(Rect.pBits^, FBackend.FLastColorBits^, 640 * 480 * 4);
-          FBackend.FLastColorInfo := AINewKinectFrameInfo(kfsColor, FramePtr^.dwFrameNumber, FramePtr^.liTimeStamp, 640, 480);
-        finally
-          LeaveCriticalSection(FBackend.FLockColor);
-        end;
-
-        if (Assigned(FBackend.OnColorFrame) or Assigned(FBackend.OnColorFrameWithInfo)) and (Rect.pBits <> nil) then
+        ValidRect := (Rect.pBits <> nil) and (Rect.Pitch >= 640 * 4) and
+                     (Rect.size >= 640 * 480 * 4) and (Int64(Rect.size) >= Int64(Rect.Pitch) * 480);
+        if not ValidRect then
+          FBackend.LogSDK(Format('LockRect(color) invalid bounds: Pitch=%d Size=%d', [Rect.Pitch, Rect.size]))
+        else
         begin
-          TempFile := IncludeTrailingPathDelimiter(GetTempDir) + 'kinect_sdk_rgb.bmp';
-          FBackend.SaveRawBGRA32ToBMP(Rect.pBits, TempFile);
-          FBackend.LogSDK('Color frame saved to ' + TempFile);
-          FPendingColorFile := TempFile;
-          Synchronize(@FireColorEvent);
+          EnterCriticalSection(FBackend.FLockColor);
+          try
+            if FBackend.FLastColorBits <> nil then
+              for Row := 0 to 479 do
+                Move((PByte(Rect.pBits) + NativeUInt(Row) * NativeUInt(Rect.Pitch))^,
+                     (FBackend.FLastColorBits + NativeUInt(Row) * (640 * 4))^,
+                     640 * 4);
+            FBackend.FLastColorInfo := AINewKinectFrameInfo(kfsColor, FramePtr^.dwFrameNumber, FramePtr^.liTimeStamp, 640, 480);
+          finally
+            LeaveCriticalSection(FBackend.FLockColor);
+          end;
+
+          if Assigned(FBackend.OnColorFrame) or Assigned(FBackend.OnColorFrameWithInfo) then
+          begin
+            TempFile := IncludeTrailingPathDelimiter(GetTempDir) + 'kinect_sdk_rgb.bmp';
+            FBackend.SaveRawBGRA32PitchToBMP(Rect.pBits, Rect.Pitch, TempFile);
+            FBackend.LogSDK('Color frame saved to ' + TempFile);
+            FPendingColorFile := TempFile;
+            Synchronize(@FireColorEvent);
+          end;
         end;
       end;
     end;
@@ -384,8 +431,9 @@ begin
     HR := FBackend.NuiImageStreamReleaseFrame(StreamHandle, FramePtr);
     if HR < 0 then
     begin
-      FBackend.FLastError := Format('NuiImageStreamReleaseFrame(color) failed, HRESULT=0x%.8x', [DWord(HR)]);
-      FBackend.LogSDK(FBackend.FLastError);
+      ErrMsg := Format('NuiImageStreamReleaseFrame(color) failed, HRESULT=0x%.8x', [DWord(HR)]);
+      FBackend.SetLastErrorSafe(ErrMsg);
+      FBackend.LogSDK(ErrMsg);
     end;
   end;
 end;
@@ -395,12 +443,12 @@ var
   FramePtr: PNUI_IMAGE_FRAME;
   Tex: PNuiFrameTexture;
   Rect: NUI_LOCKED_RECT;
-  TempFile: string;
+  TempFile, ErrMsg: string;
   StreamHandle: THandle;
   HR: HRESULT;
-  Locked: Boolean;
+  Locked, ValidRect: Boolean;
   PBuf: PWord;
-  I: Integer;
+  Row, Col: Integer;
 begin
   if FBackend = nil then Exit;
   StreamHandle := FBackend.DepthStreamHandle;
@@ -438,26 +486,34 @@ begin
         Locked := True;
         FBackend.LogSDK(Format('LockRect(depth) OK, Pitch=%d, Size=%d, Bits=0x%x', [Rect.Pitch, Rect.size, PtrUInt(Rect.pBits)]));
 
-        EnterCriticalSection(FBackend.FLockDepth);
-        try
-          if (Rect.pBits <> nil) and (Length(FBackend.FLastDepthMM) = 640 * 480) then
-          begin
-            PBuf := PWord(Rect.pBits);
-            for I := 0 to (640 * 480) - 1 do
-              FBackend.FLastDepthMM[I] := PBuf[I] shr 3;
-          end;
-          FBackend.FLastDepthInfo := AINewKinectFrameInfo(kfsDepth, FramePtr^.dwFrameNumber, FramePtr^.liTimeStamp, 640, 480);
-        finally
-          LeaveCriticalSection(FBackend.FLockDepth);
-        end;
-
-        if (Assigned(FBackend.OnDepthFrame) or Assigned(FBackend.OnDepthFrameWithInfo)) and (Rect.pBits <> nil) then
+        ValidRect := (Rect.pBits <> nil) and (Rect.Pitch >= 640 * 2) and
+                     (Rect.size >= 640 * 480 * 2) and (Int64(Rect.size) >= Int64(Rect.Pitch) * 480);
+        if not ValidRect then
+          FBackend.LogSDK(Format('LockRect(depth) invalid bounds: Pitch=%d Size=%d', [Rect.Pitch, Rect.size]))
+        else
         begin
-          TempFile := IncludeTrailingPathDelimiter(GetTempDir) + 'kinect_sdk_depth.bmp';
-          FBackend.SaveRawDepth16ToBMP(Rect.pBits, TempFile);
-          FBackend.LogSDK('Depth frame saved to ' + TempFile);
-          FPendingDepthFile := TempFile;
-          Synchronize(@FireDepthEvent);
+          EnterCriticalSection(FBackend.FLockDepth);
+          try
+            if Length(FBackend.FLastDepthMM) = 640 * 480 then
+              for Row := 0 to 479 do
+              begin
+                PBuf := PWord(PByte(Rect.pBits) + NativeUInt(Row) * NativeUInt(Rect.Pitch));
+                for Col := 0 to 639 do
+                  FBackend.FLastDepthMM[Row * 640 + Col] := PBuf[Col] shr 3;
+              end;
+            FBackend.FLastDepthInfo := AINewKinectFrameInfo(kfsDepth, FramePtr^.dwFrameNumber, FramePtr^.liTimeStamp, 640, 480);
+          finally
+            LeaveCriticalSection(FBackend.FLockDepth);
+          end;
+
+          if Assigned(FBackend.OnDepthFrame) or Assigned(FBackend.OnDepthFrameWithInfo) then
+          begin
+            TempFile := IncludeTrailingPathDelimiter(GetTempDir) + 'kinect_sdk_depth.bmp';
+            FBackend.SaveRawDepth16PitchToBMP(Rect.pBits, Rect.Pitch, TempFile);
+            FBackend.LogSDK('Depth frame saved to ' + TempFile);
+            FPendingDepthFile := TempFile;
+            Synchronize(@FireDepthEvent);
+          end;
         end;
       end;
     end;
@@ -468,8 +524,9 @@ begin
     HR := FBackend.NuiImageStreamReleaseFrame(StreamHandle, FramePtr);
     if HR < 0 then
     begin
-      FBackend.FLastError := Format('NuiImageStreamReleaseFrame(depth) failed, HRESULT=0x%.8x', [DWord(HR)]);
-      FBackend.LogSDK(FBackend.FLastError);
+      ErrMsg := Format('NuiImageStreamReleaseFrame(depth) failed, HRESULT=0x%.8x', [DWord(HR)]);
+      FBackend.SetLastErrorSafe(ErrMsg);
+      FBackend.LogSDK(ErrMsg);
     end;
   end;
 end;
@@ -593,7 +650,12 @@ begin
       [Frame.dwFrameNumber, StateList, TrackedCount, PositionOnlyCount, Length(Bodies),
        Frame.dwFlags, BoolToStr(FBackend.FSkeletonSeated, True), FBackend.FSkeletonSmooth]));
 
-  FBackend.FLastSkeletonInfo := AINewKinectFrameInfo(kfsSkeleton, Frame.dwFrameNumber, Frame.liTimeStamp, 640, 480);
+  EnterCriticalSection(FBackend.FLockState);
+  try
+    FBackend.FLastSkeletonInfo := AINewKinectFrameInfo(kfsSkeleton, Frame.dwFrameNumber, Frame.liTimeStamp, 640, 480);
+  finally
+    LeaveCriticalSection(FBackend.FLockState);
+  end;
   FPendingBodies := Bodies;
   Synchronize(@FireSkeletonEvent);
 end;
@@ -621,26 +683,129 @@ end;
 
 { TAIKinectSDK10Backend }
 
+type
+  PNuiShutdownState = ^TNuiShutdownState;
+  TNuiShutdownState = record
+    Proc: TNuiShutdown;
+    DoneFlag: LongInt;
+    RefCount: LongInt;
+  end;
+
+  TNuiShutdownThread = class(TThread)
+  private
+    FState: PNuiShutdownState;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(AState: PNuiShutdownState);
+  end;
+
+constructor TNuiShutdownThread.Create(AState: PNuiShutdownState);
+begin
+  inherited Create(True);
+  FState := AState;
+  FreeOnTerminate := True;
+end;
+
+procedure TNuiShutdownThread.Execute;
+var
+  SavedMask: TFPUExceptionMask;
+begin
+  SavedMask := GetExceptionMask;
+  SetExceptionMask(SavedMask + [exZeroDivide, exInvalidOp, exOverflow, exUnderflow]);
+  try
+    try
+      if (FState <> nil) and Assigned(FState^.Proc) then
+        FState^.Proc();
+    except
+    end;
+  finally
+    SetExceptionMask(SavedMask);
+    if FState <> nil then
+    begin
+      InterlockedExchange(FState^.DoneFlag, 1);
+      if InterlockedDecrement(FState^.RefCount) = 0 then
+        Dispose(FState);
+    end;
+  end;
+end;
+
 procedure TAIKinectSDK10Backend.LogSDK(const AMsg: string);
+const
+  MAX_LOG_BYTES = 1024 * 1024; // 1 MB cap
 var
   F: TextFile;
   LogFile: string;
+  SR: TSearchRec;
+  NeedTruncate: Boolean;
 begin
+  if not FDebugLogging then Exit;
   LogFile := IncludeTrailingPathDelimiter(GetTempDir) + 'aikinect_sdk10_backend.log';
+  EnterCriticalSection(FLockLog);
   try
-    AssignFile(F, LogFile);
-    if FileExists(LogFile) then
-      Append(F)
-    else
-      Rewrite(F);
     try
-      WriteLn(F, FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now) + ' ' + AMsg);
-      Flush(F);
-    finally
-      CloseFile(F);
+      NeedTruncate := False;
+      if FindFirst(LogFile, faAnyFile, SR) = 0 then
+      begin
+        try
+          NeedTruncate := SR.Size >= MAX_LOG_BYTES;
+        finally
+          FindClose(SR);
+        end;
+      end;
+      AssignFile(F, LogFile);
+      if FileExists(LogFile) and (not NeedTruncate) then
+        Append(F)
+      else
+        Rewrite(F);
+      try
+        WriteLn(F, FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now) + ' ' + AMsg);
+        Flush(F);
+      finally
+        CloseFile(F);
+      end;
+    except
     end;
-  except
+  finally
+    LeaveCriticalSection(FLockLog);
   end;
+end;
+
+function TAIKinectSDK10Backend.GetLastError: string;
+begin
+  EnterCriticalSection(FLockState);
+  try
+    Result := FLastError;
+  finally
+    LeaveCriticalSection(FLockState);
+  end;
+end;
+
+procedure TAIKinectSDK10Backend.SetLastErrorSafe(const AMsg: string);
+begin
+  EnterCriticalSection(FLockState);
+  try
+    FLastError := AMsg;
+  finally
+    LeaveCriticalSection(FLockState);
+  end;
+end;
+
+procedure TAIKinectSDK10Backend.ClearFunctions;
+begin
+  NuiGetSensorCount := nil;
+  NuiInitialize := nil;
+  NuiShutdown := nil;
+  NuiImageStreamOpen := nil;
+  NuiImageStreamGetNextFrame := nil;
+  NuiImageStreamReleaseFrame := nil;
+  NuiCameraElevationSetAngle := nil;
+  NuiLedSetColor := nil;
+  NuiSkeletonTrackingEnable := nil;
+  NuiSkeletonTrackingDisable := nil;
+  NuiSkeletonGetNextFrame := nil;
+  NuiTransformSmooth := nil;
+  NuiAccelerometerGetCurrentReading := nil;
 end;
 class function TAIKinectSDK10Backend.DetectDeviceCount: Integer;
 var
@@ -703,9 +868,12 @@ begin
   FSkeletonSeated := True;
   FSkeletonSmooth := 0.5;
   FSkeletonUnavailable := False;
+  FDebugLogging := False;
 
   InitCriticalSection(FLockColor);
   InitCriticalSection(FLockDepth);
+  InitCriticalSection(FLockState);
+  InitCriticalSection(FLockLog);
   GetMem(FLastColorBits, 640 * 480 * 4);
   FillChar(FLastColorBits^, 640 * 480 * 4, 0);
   SetLength(FLastDepthMM, 640 * 480);
@@ -718,6 +886,8 @@ end;
 destructor TAIKinectSDK10Backend.Destroy;
 begin
   Close;
+  DoneCriticalSection(FLockLog);
+  DoneCriticalSection(FLockState);
   DoneCriticalSection(FLockColor);
   DoneCriticalSection(FLockDepth);
   if FLastColorBits <> nil then
@@ -841,7 +1011,7 @@ end;
 
 { chamado pela linha de leitura, com o quadro ainda aberto }
 procedure TAIKinectSDK10Backend.ReadDepthPixels(AStream: THandle; AFrame: Pointer);
-var Tex: PNuiFrameTexture; Near: LongBool; R: NUI_LOCKED_RECT;
+var Tex: PNuiFrameTexture; Near: LongBool; R: NUI_LOCKED_RECT; Row: Integer;
 begin
   if (FSensor = nil) or (FMapper = nil) then Exit;
   Tex := nil; Near := False;
@@ -850,12 +1020,15 @@ begin
   FillChar(R, SizeOf(R), 0);
   if Tex^.lpVtbl^.LockRect(Tex, 0, R, nil, 0) >= 0 then
   begin
-    if (R.pBits <> nil) and (R.Pitch = 640 * 4) then
+    if (R.pBits <> nil) and (R.Pitch >= 640 * 4) and
+       (R.size >= 640 * 480 * 4) and (Int64(R.size) >= Int64(R.Pitch) * 480) then
     begin
       EnterCriticalSection(FLockDepth);
       try
         SetLength(FDepthPixels, 640 * 480);
-        Move(R.pBits^, FDepthPixels[0], 640 * 480 * 4);
+        for Row := 0 to 479 do
+          Move((PByte(R.pBits) + NativeUInt(Row) * NativeUInt(R.Pitch))^,
+               FDepthPixels[Row * 640], 640 * 4);
         FHasDepthPixels := True;
       finally LeaveCriticalSection(FLockDepth); end;
     end;
@@ -1010,8 +1183,13 @@ end;
 
 function TAIKinectSDK10Backend.GetLastSkeletonFrameInfo(out AInfo: TAIKinectFrameInfo): Boolean;
 begin
-  AInfo := FLastSkeletonInfo;
-  Result := FLastSkeletonInfo.FrameNumber > 0;
+  EnterCriticalSection(FLockState);
+  try
+    AInfo := FLastSkeletonInfo;
+    Result := FLastSkeletonInfo.FrameNumber > 0;
+  finally
+    LeaveCriticalSection(FLockState);
+  end;
 end;
 
 function TAIKinectSDK10Backend.LoadFunctions: Boolean;
@@ -1028,6 +1206,7 @@ begin
   NuiSkeletonTrackingDisable := TNuiSkeletonTrackingDisable(GetProcAddress(FLibHandle, 'NuiSkeletonTrackingDisable'));
   NuiSkeletonGetNextFrame := TNuiSkeletonGetNextFrame(GetProcAddress(FLibHandle, 'NuiSkeletonGetNextFrame'));
   NuiTransformSmooth := TNuiTransformSmooth(GetProcAddress(FLibHandle, 'NuiTransformSmooth'));
+  NuiAccelerometerGetCurrentReading := TNuiAccelerometerGetCurrentReading(GetProcAddress(FLibHandle, 'NuiAccelerometerGetCurrentReading'));
 
   Result := Assigned(NuiInitialize) and Assigned(NuiShutdown) and
             Assigned(NuiImageStreamOpen) and Assigned(NuiImageStreamGetNextFrame) and
@@ -1036,14 +1215,14 @@ end;
 
 function TAIKinectSDK10Backend.Open: Boolean;
 var
-  SDKPath: string;
+  SDKPath, ErrMsg: string;
   SavedMask: TFPUExceptionMask;
   HR: HRESULT;
 begin
   Result := False;
   if FDeviceIndex <> 0 then
   begin
-    FLastError := 'SDK10 backend supports only device index 0 (NuiInitialize opens the default sensor).';
+    SetLastErrorSafe('SDK10 backend supports only device index 0 (NuiInitialize opens the default sensor).');
     Exit;
   end;
   SavedMask := GetExceptionMask;
@@ -1064,17 +1243,17 @@ begin
 
       if FLibHandle = NilHandle then
       begin
-        FLastError := Format(
+        SetLastErrorSafe(Format(
           'Kinect10.dll not found (application is %d-bit). ' +
           'Install the Kinect for Windows SDK 1.8 (or Runtime 1.8). ' +
           'The DLL bitness must match the application bitness.',
-          [SizeOf(Pointer) * 8]);
+          [SizeOf(Pointer) * 8]));
         Exit;
       end;
       
       if not LoadFunctions then
       begin
-        FLastError := 'Failed to load function pointers from Kinect10.dll.';
+        SetLastErrorSafe('Failed to load function pointers from Kinect10.dll.');
         Exit;
       end;
 
@@ -1089,7 +1268,7 @@ begin
       end;
       if HR < 0 then
       begin
-        FLastError := Format('Failed to initialize Kinect SDK NuiInitialize, HRESULT=0x%.8x (Kinect device disconnected or busy).', [DWord(HR)]);
+        SetLastErrorSafe(Format('Failed to initialize Kinect SDK NuiInitialize, HRESULT=0x%.8x (Kinect device disconnected or busy).', [DWord(HR)]));
         Exit;
       end;
 
@@ -1101,18 +1280,38 @@ begin
     except
       on E: Exception do
       begin
-        FLastError := 'Exception in TAIKinectSDK10Backend.Open: ' + E.ClassName + ': ' + E.Message;
-        LogSDK(FLastError);
+        ErrMsg := 'Exception in TAIKinectSDK10Backend.Open: ' + E.ClassName + ': ' + E.Message;
+        SetLastErrorSafe(ErrMsg);
+        LogSDK(ErrMsg);
       end;
     end;
   finally
+    if not Result then
+    begin
+      FConnected := False;
+      CloseSensorObject;
+      ClearFunctions;
+      if FLibHandle <> NilHandle then
+      begin
+        UnloadLibrary(FLibHandle);
+        FLibHandle := NilHandle;
+      end;
+    end;
     SetExceptionMask(SavedMask);
   end;
 end;
 
 procedure TAIKinectSDK10Backend.Close;
+const
+  SHUTDOWN_TIMEOUT_MS = 3000;
 var
   SavedMask: TFPUExceptionMask;
+  ShutdownProc: TNuiShutdown;
+  ShutdownState: PNuiShutdownState;
+  ShutdownThread: TNuiShutdownThread;
+  ShutdownCompleted: Boolean;
+  StartTick: QWord;
+  ErrMsg: string;
 begin
   SavedMask := GetExceptionMask;
   SetExceptionMask(SavedMask + [exZeroDivide, exInvalidOp, exOverflow, exUnderflow]);
@@ -1135,8 +1334,9 @@ begin
       except
         on E: Exception do
         begin
-          FLastError := 'Exception in NuiSkeletonTrackingDisable: ' + E.ClassName + ': ' + E.Message;
-          LogSDK(FLastError);
+          ErrMsg := 'Exception in NuiSkeletonTrackingDisable: ' + E.ClassName + ': ' + E.Message;
+          SetLastErrorSafe(ErrMsg);
+          LogSDK(ErrMsg);
         end;
       end;
     end;
@@ -1145,34 +1345,41 @@ begin
     FDepthStreamHandle := 0;
 
     CloseSensorObject;
-    if Assigned(NuiShutdown) then
+    ShutdownCompleted := True;
+    ShutdownProc := NuiShutdown;
+    NuiShutdown := nil;
+    if Assigned(ShutdownProc) then
     begin
+      LogSDK('Calling NuiShutdown on helper thread with bounded timeout.');
+      New(ShutdownState);
+      ShutdownState^.Proc := ShutdownProc;
+      ShutdownState^.DoneFlag := 0;
+      ShutdownState^.RefCount := 2;
       try
-        LogSDK('Calling NuiShutdown.');
-        NuiShutdown();
-        LogSDK('NuiShutdown returned.');
-      except
-        on E: Exception do
-          begin
-            FLastError := 'Exception in Kinect SDK NuiShutdown: ' + E.ClassName + ': ' + E.Message;
-            LogSDK(FLastError);
-          end;
+        ShutdownThread := TNuiShutdownThread.Create(ShutdownState);
+        ShutdownThread.Start;
+        StartTick := GetTickCount64;
+        while (InterlockedCompareExchange(ShutdownState^.DoneFlag, 0, 0) = 0) and
+              (GetTickCount64 - StartTick < SHUTDOWN_TIMEOUT_MS) do
+          Sleep(20);
+        ShutdownCompleted := InterlockedCompareExchange(ShutdownState^.DoneFlag, 0, 0) <> 0;
+        if ShutdownCompleted then
+          LogSDK('NuiShutdown returned.')
+        else
+        begin
+          ErrMsg := 'Timed out waiting for Kinect SDK NuiShutdown; leaving DLL loaded to prevent crash.';
+          SetLastErrorSafe(ErrMsg);
+          LogSDK(ErrMsg);
+        end;
+      finally
+        if InterlockedDecrement(ShutdownState^.RefCount) = 0 then
+          Dispose(ShutdownState);
       end;
-      NuiShutdown := nil;
     end;
 
-    NuiInitialize := nil;
-    NuiImageStreamOpen := nil;
-    NuiImageStreamGetNextFrame := nil;
-    NuiImageStreamReleaseFrame := nil;
-    NuiCameraElevationSetAngle := nil;
-    NuiLedSetColor := nil;
-    NuiSkeletonTrackingEnable := nil;
-    NuiSkeletonTrackingDisable := nil;
-    NuiSkeletonGetNextFrame := nil;
-    NuiTransformSmooth := nil;
+    ClearFunctions;
 
-    if FLibHandle <> NilHandle then
+    if (FLibHandle <> NilHandle) and ShutdownCompleted then
     begin
       UnloadLibrary(FLibHandle);
       FLibHandle := NilHandle;
@@ -1225,27 +1432,51 @@ begin
 end;
 
 function TAIKinectSDK10Backend.ReadAccelerometer(out AX, AY, AZ: Double): Boolean;
+var
+  SavedMask: TFPUExceptionMask;
+  Reading: TNuiVector4;
 begin
   AX := 0.0;
-  AY := -9.8;
+  AY := 0.0;
   AZ := 0.0;
-  Result := True;
+  Result := False;
+  if not FConnected or not Assigned(NuiAccelerometerGetCurrentReading) then
+  begin
+    SetLastErrorSafe('Accelerometer reading unavailable (not connected or NuiAccelerometerGetCurrentReading not exported).');
+    Exit;
+  end;
+
+  SavedMask := GetExceptionMask;
+  SetExceptionMask(SavedMask + [exZeroDivide, exInvalidOp, exOverflow, exUnderflow]);
+  try
+    FillChar(Reading, SizeOf(Reading), 0);
+    if NuiAccelerometerGetCurrentReading(Reading) >= 0 then
+    begin
+      AX := Reading.x;
+      AY := Reading.y;
+      AZ := Reading.z;
+      Result := True;
+    end;
+  finally
+    SetExceptionMask(SavedMask);
+  end;
 end;
 
 function TAIKinectSDK10Backend.StartColorStream: Boolean;
 var
   SavedMask: TFPUExceptionMask;
   HR: HRESULT;
+  ErrMsg: string;
 begin
   Result := False;
   if not FConnected then
   begin
-    FLastError := 'Kinect SDK10 backend is not connected.';
+    SetLastErrorSafe('Kinect SDK10 backend is not connected.');
     Exit;
   end;
   if not Assigned(NuiImageStreamOpen) then
   begin
-    FLastError := 'NuiImageStreamOpen function is not loaded.';
+    SetLastErrorSafe('NuiImageStreamOpen function is not loaded.');
     Exit;
   end;
 
@@ -1262,14 +1493,15 @@ begin
         Result := True;
       end
       else
-        begin
-          FLastError := Format('NuiImageStreamOpen(color) failed, HRESULT=0x%.8x', [DWord(HR)]);
-          LogSDK(FLastError);
-        end;
+      begin
+        ErrMsg := Format('NuiImageStreamOpen(color) failed, HRESULT=0x%.8x', [DWord(HR)]);
+        SetLastErrorSafe(ErrMsg);
+        LogSDK(ErrMsg);
+      end;
     except
       on E: Exception do
       begin
-        FLastError := 'Exception in TAIKinectSDK10Backend.StartColorStream: ' + E.ClassName + ': ' + E.Message;
+        SetLastErrorSafe('Exception in TAIKinectSDK10Backend.StartColorStream: ' + E.ClassName + ': ' + E.Message);
       end;
     end;
   finally
@@ -1292,12 +1524,12 @@ begin
   Result := False;
   if not FConnected then
   begin
-    FLastError := 'Kinect SDK10 backend is not connected.';
+    SetLastErrorSafe('Kinect SDK10 backend is not connected.');
     Exit;
   end;
   if not Assigned(NuiImageStreamOpen) then
   begin
-    FLastError := 'NuiImageStreamOpen function is not loaded.';
+    SetLastErrorSafe('NuiImageStreamOpen function is not loaded.');
     Exit;
   end;
 
@@ -1314,11 +1546,11 @@ begin
         Result := True;
       end
       else
-        FLastError := Format('NuiImageStreamOpen(depth) failed, HRESULT=0x%.8x', [DWord(HR)]);
+        SetLastErrorSafe(Format('NuiImageStreamOpen(depth) failed, HRESULT=0x%.8x', [DWord(HR)]));
     except
       on E: Exception do
       begin
-        FLastError := 'Exception in TAIKinectSDK10Backend.StartDepthStream: ' + E.ClassName + ': ' + E.Message;
+        SetLastErrorSafe('Exception in TAIKinectSDK10Backend.StartDepthStream: ' + E.ClassName + ': ' + E.Message);
       end;
     end;
   finally
@@ -1349,21 +1581,22 @@ var
   SavedMask: TFPUExceptionMask;
   Flags: DWord;
   HR: HRESULT;
+  ErrMsg: string;
 begin
   Result := False;
   if not FConnected then
   begin
-    FLastError := 'Kinect SDK10 backend is not connected.';
+    SetLastErrorSafe('Kinect SDK10 backend is not connected.');
     Exit;
   end;
   if FSkeletonUnavailable then
   begin
-    FLastError := 'Skeleton tracking is unavailable because NuiInitialize failed with the skeleton flag.';
+    SetLastErrorSafe('Skeleton tracking is unavailable because NuiInitialize failed with the skeleton flag.');
     Exit;
   end;
   if not Assigned(NuiSkeletonTrackingEnable) then
   begin
-    FLastError := 'Skeleton tracking functions not available in Kinect10.dll.';
+    SetLastErrorSafe('Skeleton tracking functions not available in Kinect10.dll.');
     Exit;
   end;
 
@@ -1383,8 +1616,9 @@ begin
     end
     else
     begin
-      FLastError := Format('NuiSkeletonTrackingEnable failed, HRESULT=0x%.8x', [DWord(HR)]);
-      LogSDK(FLastError);
+      ErrMsg := Format('NuiSkeletonTrackingEnable failed, HRESULT=0x%.8x', [DWord(HR)]);
+      SetLastErrorSafe(ErrMsg);
+      LogSDK(ErrMsg);
     end;
   finally
     SetExceptionMask(SavedMask);
@@ -1409,10 +1643,16 @@ begin
 end;
 
 procedure TAIKinectSDK10Backend.SaveRawBGRA32ToBMP(Buffer: Pointer; const AFileName: string);
+begin
+  SaveRawBGRA32PitchToBMP(Buffer, 640 * 4, AFileName);
+end;
+
+procedure TAIKinectSDK10Backend.SaveRawBGRA32PitchToBMP(Buffer: Pointer; APitch: Integer; const AFileName: string);
 var
   FS: TFileStream;
   TmpFile: string;
   DataSize: DWord;
+  Row: Integer;
 
   procedure WriteWordLE(AValue: Word);
   begin
@@ -1430,6 +1670,7 @@ var
   end;
 
 begin
+  if (Buffer = nil) or (APitch < 640 * 4) or (AFileName = '') then Exit;
   TmpFile := AFileName + '.tmp';
   DataSize := 640 * 480 * 4;
   FS := TFileStream.Create(TmpFile, fmCreate);
@@ -1452,7 +1693,8 @@ begin
     WriteDWordLE(0);
     WriteDWordLE(0);
 
-    FS.WriteBuffer(Buffer^, DataSize);
+    for Row := 0 to 479 do
+      FS.WriteBuffer((PByte(Buffer) + NativeUInt(Row) * NativeUInt(APitch))^, 640 * 4);
   finally
     FS.Free;
   end;
@@ -1461,7 +1703,13 @@ begin
     DeleteFile(AFileName);
   RenameFile(TmpFile, AFileName);
 end;
+
 procedure TAIKinectSDK10Backend.SaveRawDepth16ToBMP(Buffer: Pointer; const AFileName: string);
+begin
+  SaveRawDepth16PitchToBMP(Buffer, 640 * 2, AFileName);
+end;
+
+procedure TAIKinectSDK10Backend.SaveRawDepth16PitchToBMP(Buffer: Pointer; APitch: Integer; const AFileName: string);
 var
   FS: TFileStream;
   TmpFile: string;
@@ -1490,11 +1738,11 @@ var
   end;
 
 begin
+  if (Buffer = nil) or (APitch < 640 * 2) or (AFileName = '') then Exit;
   TmpFile := AFileName + '.tmp';
   RowSize := ((640 * 3 + 3) div 4) * 4;
   DataSize := RowSize * 480;
   SetLength(Row, RowSize);
-  PBuf := PWord(Buffer);
 
   FS := TFileStream.Create(TmpFile, fmCreate);
   try
@@ -1519,9 +1767,10 @@ begin
     for Y := 0 to 479 do
     begin
       FillChar(Row[0], RowSize, 0);
+      PBuf := PWord(PByte(Buffer) + NativeUInt(Y) * NativeUInt(APitch));
       for X := 0 to 639 do
       begin
-        Val := PBuf[Y * 640 + X];
+        Val := PBuf[X];
         Dist := Val shr 3;
         if Dist < 400 then Dist := 400;
         if Dist > 4000 then Dist := 4000;

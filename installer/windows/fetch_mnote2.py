@@ -76,14 +76,20 @@ def version_of(source):
     return found.group(1)
 
 
-def stage(source, dest, commit, date):
-    """Copia de uma arvore do MNote2 para dest. Falta de arquivo interrompe."""
+def stage(source, dest, commit, date, expected_sha256=""):
+    """Copia de uma arvore do MNote2 para dest. Falta de arquivo ou divergencia interrompe."""
     exe = source / "src/MNote2.exe"
     if not exe.is_file() or not is_pe32(exe):
         raise SystemExit("src/MNote2.exe ausente ou nao e um programa de 32 bits.")
+    exe_hash = sha256(exe)
+    if expected_sha256 and exe_hash.lower() != expected_sha256.lower():
+        raise SystemExit(f"SHA-256 de src/MNote2.exe ({exe_hash}) diverge do esperado ({expected_sha256}).")
     published = published_hash(source)
-    if published and published != sha256(exe):
-        print("AVISO: src/MNote2.exe e bin/MNote2.exe do MNote2 sao diferentes. Vai o de src, como no instalador dele.")
+    if published and published != exe_hash:
+        raise SystemExit(
+            f"ERRO: src/MNote2.exe ({exe_hash}) diverge do ponteiro LFS bin/MNote2.exe ({published}). "
+            "Alinhe o binario publicado antes de gerar o instalador."
+        )
     for pattern, target in FILES:
         found = sorted(source.glob(pattern))
         if not found:
@@ -121,9 +127,27 @@ def download(repo, ref, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dest", type=Path, required=True, help="pasta nova ou de uma execucao anterior")
-    parser.add_argument("--ref", default="master", help="ramo, tag ou commit (padrao: master, a ultima versao)")
+    parser.add_argument("--ref", default="", help="ramo, tag ou commit (padrao: MNOTE2_COMMIT ou master)")
+    parser.add_argument("--commit", default=os.environ.get("MNOTE2_COMMIT", "").strip(),
+                        help="commit SHA esperado (ou variavel MNOTE2_COMMIT)")
+    parser.add_argument("--sha256", default=os.environ.get("MNOTE2_SHA256", "").strip(),
+                        help="SHA-256 esperado para src/MNote2.exe (ou variavel MNOTE2_SHA256)")
+    parser.add_argument("--require-pin", action="store_true",
+                        help="exige fixacao por MNOTE2_COMMIT (SHA-1 completo) ou MNOTE2_SHA256")
     parser.add_argument("--repo", default=REPO)
     args = parser.parse_args()
+    pinned_commit = args.commit.strip().lower()
+    pinned_sha256 = args.sha256.strip().lower()
+    if pinned_commit and not re.fullmatch(r"[0-9a-f]{7,40}", pinned_commit):
+        raise SystemExit("MNOTE2_COMMIT/--commit invalido (esperado hash hexadecimal de 7 a 40 caracteres).")
+    if pinned_sha256 and not re.fullmatch(r"[0-9a-f]{64}", pinned_sha256):
+        raise SystemExit("MNOTE2_SHA256/--sha256 invalido (esperado SHA-256 de 64 caracteres hexadecimais).")
+    ref = args.ref.strip() or pinned_commit or "master"
+    is_full_commit = bool(re.fullmatch(r"[0-9a-f]{40}", pinned_commit))
+    if args.require_pin and not (is_full_commit or pinned_sha256):
+        raise SystemExit("Pinagem obrigatoria (--require-pin): defina MNOTE2_COMMIT (40 hex) ou MNOTE2_SHA256.")
+    if not is_full_commit and not pinned_sha256:
+        print(f"AVISO: baixando MNote2 sem pinagem de commit/SHA-256 (ref={ref}). Defina MNOTE2_COMMIT/MNOTE2_SHA256 para builds reproduziveis.")
     dest = args.dest.resolve()
     if dest.exists():
         # so apaga o que este script criou
@@ -134,15 +158,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mnote2-", ignore_cleanup_errors=True) as temp:
         source = Path(temp) / "s"
         try:
-            commit, date = download(args.repo, args.ref, source)
+            commit, date = download(args.repo, ref, source)
         except subprocess.CalledProcessError as error:
             raise SystemExit("Falha ao baixar o MNote2 do git: " + str(error))
+        if pinned_commit and not commit.lower().startswith(pinned_commit):
+            raise SystemExit(f"Commit obtido ({commit}) nao corresponde ao MNOTE2_COMMIT ({pinned_commit}).")
         # monta ao lado e troca no fim: uma falha nao deixa pasta pela metade
         partial = dest.with_name(dest.name + ".parcial")
         if partial.exists():
             shutil.rmtree(partial)
         partial.mkdir()
-        info = stage(source, partial, commit, date)
+        info = stage(source, partial, commit, date, expected_sha256=pinned_sha256)
         partial.rename(dest)
     print(f"MNote2 {info['version']} ({commit[:7]}, {date}): {len(info['files'])} arquivos em {dest}")
 

@@ -31,10 +31,11 @@ class UpdaterTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_updater(self, current='0.18', check_only=False):
+    def run_updater(self, current='0.18', check_only=False, force_check=True, require_authenticode=False):
         env = os.environ.copy()
         env.update(MP_RELEASE=json.dumps(self.release), MP_SETUP=str(self.setup),
-                   MP_HASH=str(self.checksum), MP_LAUNCH=str(self.base/'launched'))
+                   MP_HASH=str(self.checksum), MP_LAUNCH=str(self.base/'launched'),
+                   MP_LAUNCH_STYLE=str(self.base/'launch_style'))
         # Windows PowerShell must not inherit PowerShell 7's module directories.
         env.pop('PSModulePath', None)
         quote = lambda s: "'" + str(s).replace("'", "''") + "'"
@@ -46,9 +47,14 @@ function Invoke-WebRequest {
  elseif($Uri.EndsWith('setup.exe')) { Copy-Item $env:MP_SETUP $OutFile }
  else { throw 'Wrong installer asset selected' }
 }
-function Start-Process { param($FilePath,$WindowStyle) [IO.File]::WriteAllText($env:MP_LAUNCH,$FilePath) }
+function Start-Process { param($FilePath,$WindowStyle) [IO.File]::WriteAllText($env:MP_LAUNCH,$FilePath); [IO.File]::WriteAllText($env:MP_LAUNCH_STYLE, [string]$WindowStyle) }
 & ''' + quote(SCRIPT) + ' -InstalledVersion ' + quote(current) + ' -StateDirectory ' + quote(self.base/'state')
-        code += ' -CheckOnly' if check_only else ' -ForceCheck'
+        if check_only:
+            code += ' -CheckOnly'
+        elif force_check:
+            code += ' -ForceCheck'
+        if require_authenticode:
+            code += ' -RequireAuthenticode'
         code += '; exit $LASTEXITCODE'
         encoded = base64.b64encode(code.encode('utf-16le')).decode('ascii')
         return subprocess.run([PS,'-NoProfile','-NonInteractive','-EncodedCommand',encoded],
@@ -85,6 +91,30 @@ function Start-Process { param($FilePath,$WindowStyle) [IO.File]::WriteAllText($
         r=self.run_updater()
         self.assertNotEqual(r.returncode,0)
         self.assertFalse((self.base/'launched').exists())
+
+    def test_path_traversal_download_url_is_rejected(self):
+        self.release['assets'][1]['browser_download_url']='https://github.com/marcelomaurin/multicnc/releases/download/v0.19/../../../../other/repo/releases/download/v1/setup.exe'
+        r=self.run_updater()
+        self.assertNotEqual(r.returncode,0)
+        self.assertFalse((self.base/'launched').exists())
+
+    def test_malformed_last_check_timestamp_does_not_abort(self):
+        state = self.base / 'state'
+        state.mkdir(parents=True, exist_ok=True)
+        (state / 'last-check.txt').write_text('not-a-valid-date\n', encoding='utf-8')
+        r = self.run_updater(force_check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.base / 'launched').exists())
+
+    def test_gui_installer_not_launched_hidden(self):
+        r = self.run_updater()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.base / 'launch_style').read_text().strip(), '')
+
+    def test_require_authenticode_rejects_unsigned_fixture(self):
+        r = self.run_updater(require_authenticode=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.base / 'launched').exists())
 
 
 if __name__ == '__main__':

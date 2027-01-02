@@ -131,10 +131,13 @@ begin
         if N in [$01, $D0..$D8] then Continue;
         if N in [$D9, $DA] then Exit;
         L := U16;
+        if L < 2 then Exit(False);
         if (N in [$C0..$CF]) and not (N in [$C4, $C8, $CC]) then
         begin
+          if L < 7 then Exit(False);
           S.ReadBuffer(B, 1); H := U16; W := U16; Break;
         end;
+        if S.Position + Int64(L - 2) > S.Size then Exit(False);
         S.Seek(L - 2, soCurrent);
       until False;
     end;

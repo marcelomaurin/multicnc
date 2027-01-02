@@ -103,8 +103,13 @@ type
     FLangCombo: TComboBox;
     FOnLangChange: TNotifyEvent;
     FInitialTranslated: Boolean;
+    FTranslateQueued: Boolean;
     procedure LangComboChanged(Sender: TObject);
+    procedure QueueInitialTranslate;
+    procedure DoInitialTranslate(Data: PtrInt);
   protected
+    procedure Loaded; override;
+    procedure SetParent(NewParent: TWinControl); override;
     procedure Paint; override;
   public
     constructor Create(AOwner: TComponent); override;
@@ -597,8 +602,42 @@ end;
 
 destructor TSuiteHeader.Destroy;
 begin
+  if Application <> nil then
+    Application.RemoveAsyncCalls(Self);
   FIcon.Free;
   inherited Destroy;
+end;
+
+procedure TSuiteHeader.QueueInitialTranslate;
+begin
+  if FInitialTranslated or FTranslateQueued then Exit;
+  if (SuiteCurrentLang <> slPtBR) and (Owner <> nil) and (Application <> nil) then
+  begin
+    FTranslateQueued := True;
+    Application.QueueAsyncCall(@DoInitialTranslate, 0);
+  end;
+end;
+
+procedure TSuiteHeader.DoInitialTranslate(Data: PtrInt);
+begin
+  FTranslateQueued := False;
+  if FInitialTranslated then Exit;
+  FInitialTranslated := True;
+  if (SuiteCurrentLang <> slPtBR) and (Owner <> nil) and not Assigned(FOnLangChange) then
+    SuiteTranslateForm(Owner);
+end;
+
+procedure TSuiteHeader.Loaded;
+begin
+  inherited Loaded;
+  QueueInitialTranslate;
+end;
+
+procedure TSuiteHeader.SetParent(NewParent: TWinControl);
+begin
+  inherited SetParent(NewParent);
+  if NewParent <> nil then
+    QueueInitialTranslate;
 end;
 
 procedure TSuiteHeader.Setup(const ATitle, ASubtitle: string; AIcon: TSuiteIconKind);
@@ -649,13 +688,6 @@ procedure TSuiteHeader.Paint;
 var
   X, Y: Integer;
 begin
-  if not FInitialTranslated then
-  begin
-    FInitialTranslated := True;
-    if (SuiteCurrentLang <> slPtBR) and (Owner <> nil) and
-       not Assigned(FOnLangChange) then
-      SuiteTranslateForm(Owner);
-  end;
   Canvas.GradientFill(ClientRect, FColorFrom, FColorTo, gdHorizontal);
   X := 20;
   if FIcon <> nil then

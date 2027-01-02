@@ -10,10 +10,18 @@
 #
 # MULTICNC_CHATGPT_DIR aponta para o repositorio CHATGPT (padrao: ../CHATGPT).
 set -euo pipefail
-VERSION=${1:-0.16}
-SEQ=${2:-016}
-ALLOW_DIRTY=${3:-}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+DEFAULT_VERSION="0.34"
+DEFAULT_SEQ="034"
+if [ -f "$ROOT/installer/VERSION.ini" ]; then
+  v_ini=$(sed -n 's/^[[:space:]]*AppVersion[[:space:]]*=[[:space:]]*\([^[:space:]\r]*\).*/\1/p' "$ROOT/installer/VERSION.ini" | head -n 1)
+  s_ini=$(sed -n 's/^[[:space:]]*SetupSeq[[:space:]]*=[[:space:]]*\([^[:space:]\r]*\).*/\1/p' "$ROOT/installer/VERSION.ini" | head -n 1)
+  [ -n "$v_ini" ] && DEFAULT_VERSION="$v_ini"
+  [ -n "$s_ini" ] && DEFAULT_SEQ="$s_ini"
+fi
+VERSION=${1:-$DEFAULT_VERSION}
+SEQ=${2:-$DEFAULT_SEQ}
+ALLOW_DIRTY=${3:-}
 cd "$ROOT"
 DIST="$ROOT/dist"; APP="$DIST/app"; BIN="$ROOT/bin"
 WINE=${WINE:-wine}
@@ -21,7 +29,7 @@ ISCC=${ISCC:?defina ISCC com o caminho do ISCC.exe}
 LAZBUILD=${LAZBUILD:-lazbuild}
 FPC_BIN=${FPC:-fpc}
 CHATGPT=${MULTICNC_CHATGPT_DIR:-$(dirname "$ROOT")/CHATGPT}
-[[ "$SEQ" =~ ^[0-9]{3}$ ]] || { echo "SetupSeq invalido: $SEQ"; exit 1; }
+[[ "$SEQ" =~ ^[0-9]{3,6}$ ]] || { echo "SetupSeq invalido: $SEQ"; exit 1; }
 if [ "$ALLOW_DIRTY" != "--allow-dirty" ] && [ -n "$(git status --porcelain)" ]; then
   echo "A release exige uma arvore Git limpa. Para build local use --allow-dirty."; exit 1
 fi
@@ -35,11 +43,13 @@ for folder in "pacote/AI" "pacote/AI Input/AISerial" "pacote/AI Simulation/Marli
 done
 # o lazbuild 3.0 nao tem --opt: um compilador "embrulhado" le o mesmo arquivo
 WRAP="$DIST/fpc-win64.sh"
-printf '#!/bin/sh\nexec %s @%s "$@"\n' "$(command -v "$FPC_BIN")" "$CONFIG" > "$WRAP"
+FPC_PATH="$(command -v "$FPC_BIN")"
+printf '#!/bin/sh\nexec "%s" "@%s" "$@"\n' "$FPC_PATH" "$CONFIG" > "$WRAP"
 chmod +x "$WRAP"
 TARGETS=(
   "multiproject/src/app/multiproject|multiproject"
   "multiarm/src/app/multiarm|multiarm"
+  "multiarm/src/cli/multiarmc|multiarmc"
   "multicad/src/app/multicad|multicad"
   "multiscan3d/src/app/multiscan3d|multiscan3d"
   "multiassembly/src/app/multiassembly|multiassembly"
@@ -48,6 +58,7 @@ TARGETS=(
   "multislicer/src/app/multislicer|multislicer"
   "makepcb/src/app/makepcb|makepcb"
   "makerouter/src/app/makerouter|makerouter"
+  "routerart/src/app/routeart|routeart"
   "routerpcb/src/app/routerpcb|routerpcb"
   "laserpcb/src/app/laserpcb|laserpcb"
   "laserart/src/app/laserart|laserart"
@@ -80,9 +91,16 @@ mkdir -p "$APP/models/components"
 cp -r models/components/mec "$APP/models/components/"
 [ -d models/multiproject ] || { echo "Modelos ausentes: models/multiproject"; exit 1; }
 cp -r models/multiproject "$APP/models/"
+[ -d multiarm/samples ] || { echo "Exemplos ausentes: multiarm/samples"; exit 1; }
+mkdir -p "$APP/multiarm"
+cp -r multiarm/samples "$APP/multiarm/"
 # ultima versao do MNote2, baixada do git (32 bits: fica fora de dist/app)
 python3 -I installer/windows/fetch_mnote2.py --dest "$DIST/mnote2"
-for exe in "$APP"/*.exe; do strip --strip-debug "$exe"; done
+if command -v x86_64-w64-mingw32-strip >/dev/null 2>&1; then
+  for exe in "$APP"/*.exe; do x86_64-w64-mingw32-strip --strip-debug "$exe"; done
+else
+  echo "AVISO: x86_64-w64-mingw32-strip nao encontrado; pulando strip de PE win64 para evitar corrupcao." >&2
+fi
 # o Wine nao tem Times New Roman: test_sketch_text compara duas fontes diferentes
 "$WINE" reg add 'HKLM\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes' \
   /v "Times New Roman" /d "DejaVu Serif" /f > /dev/null
@@ -92,6 +110,27 @@ python3 tools/stage_documentation.py --app-dir "$APP" --version "$VERSION"
 CLEAN=--require-clean; [ "$ALLOW_DIRTY" = "--allow-dirty" ] && CLEAN=
 FPC="$FPC_BIN" python3 tools/release_manifest.py --app-dir "$APP" --version "$VERSION" --os windows --arch amd64 \
   --version-include "$DIST/version.iss" $CLEAN
+# Confere se a versao do CalculiX em multisuite.iss esta aprovada em calculix_catalog.json
+python3 - "$ROOT/installer/windows/multisuite.iss" "$ROOT/installer/windows/calculix_catalog.json" <<'PY'
+import json, pathlib, re, sys
+iss = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+m = re.search(r'#define\s+CalculixVersion\s+"([^"]+)"', iss)
+if not m:
+    raise SystemExit("CalculixVersion ausente em multisuite.iss.")
+ver = m.group(1)
+catalog = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+entries = [
+    e for e in catalog.get("entries", [])
+    if e.get("version") == ver
+    and e.get("platform") == "windows"
+    and e.get("arch") == "x64"
+    and e.get("status") == "approved"
+    and re.fullmatch(r"[a-fA-F0-9]{64}", str(e.get("sha256", "")))
+    and e.get("licenseFile")
+]
+if len(entries) != 1:
+    raise SystemExit(f"CalculiX {ver} nao esta aprovado (SHA-256 e licenseFile) em calculix_catalog.json.")
+PY
 python3 installer/windows/prepare_images.py --version "$VERSION" --out "$DIST/installer-images"
 NAME="setup_multcnc_$SEQ"
 # caminho do Linux visto pelo Wine (unidade Z:), sem depender do winepath
@@ -104,8 +143,12 @@ VERSIONED="setup_multcnc_$VERSION.exe"
 for destination in "$DIST" "$BIN" setup; do cp "$DIST/$NAME.exe" "$destination/$VERSIONED"; done
 for t in "${TARGETS[@]}"; do cp "$APP/${t##*|}.exe" "$BIN/"; done
 HASH=$(sha256sum "$DIST/$NAME.exe" | cut -d' ' -f1)
-echo "$HASH  $NAME.exe" > "$DIST/SHA256SUMS"
-{ [ -f setup/SHA256SUMS ] && grep -vF -e "  $NAME.exe" -e "  $VERSIONED" setup/SHA256SUMS | grep '\S' || true; echo "$HASH  $NAME.exe"; echo "$HASH  $VERSIONED"; } > setup/SHA256SUMS.new
+if [ "$VERSIONED" != "$NAME.exe" ]; then
+  printf '%s  %s\n%s  %s\n' "$HASH" "$NAME.exe" "$HASH" "$VERSIONED" > "$DIST/SHA256SUMS"
+else
+  printf '%s  %s\n' "$HASH" "$NAME.exe" > "$DIST/SHA256SUMS"
+fi
+{ [ -f setup/SHA256SUMS ] && grep -vF -e "  $NAME.exe" -e "  $VERSIONED" setup/SHA256SUMS | grep '\S' || true; echo "$HASH  $NAME.exe"; [ "$VERSIONED" != "$NAME.exe" ] && echo "$HASH  $VERSIONED" || true; } > setup/SHA256SUMS.new
 mv setup/SHA256SUMS.new setup/SHA256SUMS
 cp "$APP/build-manifest.json" "setup/build-manifest-$SEQ.json"
 cp "$APP/qa-tests.json" "setup/qa-tests-$SEQ.json"

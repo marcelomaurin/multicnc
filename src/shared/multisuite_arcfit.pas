@@ -171,8 +171,11 @@ end;
 function FormatFitMove(const M: TFitMove; Decimals: Integer): string;
 var FS: TFormatSettings; F: string;
 begin
+  if Decimals < 0 then Decimals := 0
+  else if Decimals > 15 then Decimals := 15;
   FS := DefaultFormatSettings;
   FS.DecimalSeparator := '.';
+  FS.ThousandSeparator := #0;
   F := '%.' + IntToStr(Decimals) + 'f';
   case M.Kind of
     fmLine: Result := Format('G1 X' + F + ' Y' + F, [M.X, M.Y], FS);

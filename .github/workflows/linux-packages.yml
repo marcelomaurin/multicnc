@@ -4,7 +4,7 @@ on:
     inputs:
       version:
         description: Versao de desenvolvimento/release
-        default: 0.1.1-dev
+        default: '0.34'
         required: true
   push:
     paths: ['installer/linux/**', '**/*.pas', '**/*.lpr', '**/*.lpi', 'tools/**', '.github/workflows/linux-packages.yml']
@@ -28,7 +28,7 @@ jobs:
         working-directory: multicnc
     timeout-minutes: 30
     env:
-      VERSION: ${{ inputs.version || '0.1.1-dev' }}
+      VERSION: ${{ inputs.version || '0.34' }}
       MULTICNC_GUI_SMOKE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -45,12 +45,19 @@ jobs:
             pacote/AI Simulation
             pacote/AI
       - name: Instalar ferramentas
-        run: sudo apt-get update && sudo apt-get install -y lazarus lcl-gtk2 libgtk2.0-dev fp-units-misc fp-units-db fp-units-net libpq-dev binutils gcc dpkg-dev patchelf imagemagick xvfb xauth libcurl4-openssl-dev
+        run: sudo apt-get update && sudo apt-get install -y lazarus lcl-gtk2 libgtk2.0-dev fp-units-misc fp-units-db fp-units-net libpq-dev binutils gcc g++ dpkg-dev patchelf imagemagick xvfb xauth libcurl4-openssl-dev libocct-foundation-dev libocct-modeling-data-dev libocct-modeling-algorithms-dev libocct-data-exchange-dev
+      - name: Compilar ponte OpenCascade (libmcad_occt.so)
+        run: |
+          OCCT_DIR="$PWD/dist/occt-${{ matrix.arch }}"
+          mkdir -p "$OCCT_DIR"
+          multicad/occt/build_linux.sh "$OCCT_DIR/libmcad_occt.so"
+          patchelf --set-rpath '$ORIGIN' "$OCCT_DIR/libmcad_occt.so"
+          echo "MULTICAD_OCCT_DIR=$OCCT_DIR" >> "$GITHUB_ENV"
       - name: PascalScript com ARM de 64 bits
         if: matrix.arch == 'arm64'
-        run: sudo installer/linux/pascalscript_arm64.sh
+        run: sudo -E installer/linux/pascalscript_arm64.sh
       - name: Gerar pacotes e executar testes nativos
-        run: installer/linux/build_release.sh ${{ matrix.arch }}
+        run: installer/linux/build_release.sh ${{ matrix.arch }} --require-occt
       - uses: actions/upload-artifact@v4
         with:
           name: MultiSuite-Linux-${{ matrix.arch }}
@@ -64,7 +71,7 @@ jobs:
         working-directory: multicnc
     timeout-minutes: 60
     env:
-      VERSION: ${{ inputs.version || '0.1.1-dev' }}
+      VERSION: ${{ inputs.version || '0.34' }}
       MULTICNC_GUI_SMOKE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -88,9 +95,12 @@ jobs:
           docker run --rm --platform linux/arm/v7 -e VERSION -e MULTICNC_GUI_SMOKE -e MULTICNC_TEST_TIMEOUT=300 \
             -v "$PWD/..:/workspace" -w /workspace/multicnc arm32v7/debian:bookworm sh -ec '
               apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git python3 lazarus lcl-gtk2 libgtk2.0-dev fp-units-misc fp-units-db fp-units-net fp-units-fcl libpq-dev binutils gcc dpkg-dev patchelf imagemagick xvfb xauth libcurl4-openssl-dev
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git python3 lazarus lcl-gtk2 libgtk2.0-dev fp-units-misc fp-units-db fp-units-net fp-units-fcl libpq-dev binutils gcc g++ dpkg-dev patchelf imagemagick xvfb xauth libcurl4-openssl-dev libocct-foundation-dev libocct-modeling-data-dev libocct-modeling-algorithms-dev libocct-data-exchange-dev
               git config --global --add safe.directory /workspace/multicnc
-              installer/linux/build_release.sh armhf
+              mkdir -p dist/occt-armhf
+              multicad/occt/build_linux.sh dist/occt-armhf/libmcad_occt.so
+              patchelf --set-rpath "\$ORIGIN" dist/occt-armhf/libmcad_occt.so
+              MULTICAD_OCCT_DIR="$PWD/dist/occt-armhf" installer/linux/build_release.sh armhf --require-occt
             '
       - uses: actions/upload-artifact@v4
         with:

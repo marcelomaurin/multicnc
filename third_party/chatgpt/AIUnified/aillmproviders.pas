@@ -595,7 +595,8 @@ var
   LResponse: TAILLMStreamingResponseStream;
   LHeaders: TStringList;
   LEndpoint, LPayload: string;
-  I, LAttempt, LAttempts: Integer;
+  I, LAttempt, LAttempts, LTimeoutMs, LStatus, LWaitMs, LSliceMs: Integer;
+  LShouldRetry: Boolean;
 begin
   Result := False;
   AAnswer := '';
@@ -618,11 +619,12 @@ begin
   if AConfig.Stream and SupportsStreaming then
     LAttempts := 1
   else
-    LAttempts := 2;
+    LAttempts := 3;
   for LAttempt := 1 to LAttempts do
   begin
     if IsCancelled then
       Break;
+    LShouldRetry := False;
     LHTTP := TFPHttpClient.Create(nil);
     LBody := TStringStream.Create(LPayload);
     LResponse := TAILLMStreamingResponseStream.Create(Self, Self, AOnStreamData);
@@ -632,15 +634,14 @@ begin
       if AConfig.Timeout > 0 then
       begin
         if AConfig.Timeout < 1000 then
-        begin
-          LHTTP.ConnectTimeout := AConfig.Timeout * 1000;
-          LHTTP.IOTimeout := AConfig.Timeout * 1000;
-        end
+          LTimeoutMs := AConfig.Timeout * 1000
         else
-        begin
-          LHTTP.ConnectTimeout := AConfig.Timeout;
-          LHTTP.IOTimeout := AConfig.Timeout;
-        end;
+          LTimeoutMs := AConfig.Timeout;
+        if LTimeoutMs > 15000 then
+          LHTTP.ConnectTimeout := 15000
+        else
+          LHTTP.ConnectTimeout := LTimeoutMs;
+        LHTTP.IOTimeout := LTimeoutMs;
       end
       else
       begin
@@ -655,30 +656,42 @@ begin
       try
         LHTTP.Post(LEndpoint, LResponse);
         LResponse.Finish;
+        LStatus := LHTTP.ResponseStatusCode;
         FLastRawResponse := LResponse.RawResponse;
         AAnswer := LResponse.Answer;
         if AAnswer = '' then
           AAnswer := ParseResponse(FLastRawResponse);
-        Result := Trim(AAnswer) <> '';
-        if not Result then
+        if ((LStatus = 429) or (LStatus = 502) or (LStatus = 503) or (LStatus = 504)) and
+           (LAttempt < LAttempts) and (not IsCancelled) and (LResponse.Answer = '') then
         begin
           FLastError := ParseAPIError(FLastRawResponse);
           if FLastError = '' then
-            FLastError := 'Resposta vazia da API.';
-          { o codigo diz a causa: chave (401), limite (429), servidor (5xx) }
-          if LHTTP.ResponseStatusCode >= 400 then
-            FLastError := Format('HTTP %d: %s', [LHTTP.ResponseStatusCode, FLastError]);
+            FLastError := 'Resposta transitoria da API.';
+          FLastError := Format('HTTP %d: %s', [LStatus, FLastError]);
+          LShouldRetry := True;
+        end
+        else
+        begin
+          Result := (LStatus >= 200) and (LStatus < 300) and (Trim(AAnswer) <> '');
+          if not Result then
+          begin
+            FLastError := ParseAPIError(FLastRawResponse);
+            if FLastError = '' then
+              FLastError := 'Resposta vazia da API.';
+            { o codigo diz a causa: chave (401), limite (429), servidor (5xx) }
+            if LStatus >= 400 then
+              FLastError := Format('HTTP %d: %s', [LStatus, FLastError]);
+          end;
         end;
-        Break;
       except
         on E: Exception do
         begin
+          { Do not retry read timeouts or post-connect socket errors to avoid double-billing }
           if IsCancelled then
             FLastError := 'Requisicao cancelada.'
           else
             FLastError := 'Erro HTTP na requisicao AI: ' + E.Message;
-          if (LAttempt < LAttempts) and (not IsCancelled) then
-            Sleep(300);
+          LShouldRetry := False;
         end;
       end;
     finally
@@ -688,6 +701,18 @@ begin
       LResponse.Free;
       LBody.Free;
       LHTTP.Free;
+    end;
+    if not LShouldRetry then
+      Break;
+    LWaitMs := 300 * LAttempt;
+    while (LWaitMs > 0) and (not IsCancelled) do
+    begin
+      if LWaitMs > 50 then
+        LSliceMs := 50
+      else
+        LSliceMs := LWaitMs;
+      Sleep(LSliceMs);
+      Dec(LWaitMs, LSliceMs);
     end;
   end;
 end;
@@ -815,13 +840,6 @@ begin
       LBase := LBase + '/v1beta/models';
     LBase := LBase + '/' + AConfig.Model + ':generateContent';
   end;
-  if (Trim(AConfig.Token) <> '') and (Pos('key=', LowerCase(LBase)) = 0) then
-  begin
-    if Pos('?', LBase) > 0 then
-      LBase := LBase + '&key=' + AConfig.Token
-    else
-      LBase := LBase + '?key=' + AConfig.Token;
-  end;
   Result := LBase;
 end;
 
@@ -882,6 +900,8 @@ begin
   AHeaders.Values['Authorization'] := '';
   if AHeaders.IndexOfName('Authorization') >= 0 then
     AHeaders.Delete(AHeaders.IndexOfName('Authorization'));
+  if Trim(AConfig.Token) <> '' then
+    AHeaders.Values['x-goog-api-key'] := Trim(AConfig.Token);
 end;
 
 function TAILLMGeminiProvider.ParseResponse(

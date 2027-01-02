@@ -10,22 +10,39 @@ function ReadSuiteContext: TSuiteContext;
 function ContextCaption(const Base: string; const C: TSuiteContext): string;
 implementation
 function ParseSuiteContext(const Args: array of string): TSuiteContext;
-var I: Integer; Key, Value: string;
+var I, EqPos: Integer; Key, RawVal, Value: string;
+  procedure AssignKey(const K, Raw: string);
+  begin
+    if Trim(Raw) = '' then Exit;
+    Value := ExpandFileName(Raw);
+    if K = '--project' then Result.ProjectRoot := Value
+    else if K = '--file' then Result.FileName := Value
+    else if K = '--new' then Result.NewFileName := Value
+    else if K = '--task' then Result.TaskFile := Value;
+  end;
 begin
   Result := Default(TSuiteContext);
   I := 0;
   while I <= High(Args) do
   begin
-    Key := LowerCase(Args[I]);
-    if (Key = '--project') or (Key = '--file') or (Key = '--new') or (Key = '--task') then
+    EqPos := Pos('=', Args[I]);
+    if (EqPos > 2) and (Copy(Args[I], 1, 2) = '--') then
     begin
-      if (I < High(Args)) and (Copy(Args[I+1], 1, 2) <> '--') and (Args[I+1] <> '') then
+      Key := LowerCase(Copy(Args[I], 1, EqPos - 1));
+      RawVal := Copy(Args[I], EqPos + 1, MaxInt);
+      if (Key = '--project') or (Key = '--file') or (Key = '--new') or (Key = '--task') then
+        AssignKey(Key, RawVal);
+    end
+    else
+    begin
+      Key := LowerCase(Args[I]);
+      if (Key = '--project') or (Key = '--file') or (Key = '--new') or (Key = '--task') then
       begin
-        Inc(I); Value := ExpandFileName(Args[I]);
-        if Key = '--project' then Result.ProjectRoot := Value
-        else if Key = '--file' then Result.FileName := Value
-        else if Key = '--new' then Result.NewFileName := Value
-        else Result.TaskFile := Value;
+        if (I < High(Args)) and (Copy(Args[I+1], 1, 2) <> '--') and (Trim(Args[I+1]) <> '') then
+        begin
+          Inc(I);
+          AssignKey(Key, Args[I]);
+        end;
       end;
     end;
     Inc(I);

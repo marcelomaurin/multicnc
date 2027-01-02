@@ -29,27 +29,91 @@ function NormalizeDecimal(const S: string): string;
 
 implementation
 
+function IsThousandsGrouped(const Mantissa: string; Sep: Char): Boolean;
+var StartIdx, I, GroupLen, Groups: Integer;
+begin
+  Result := False;
+  StartIdx := 1;
+  if (StartIdx <= Length(Mantissa)) and (Mantissa[StartIdx] in ['+', '-']) then Inc(StartIdx);
+  if StartIdx > Length(Mantissa) then Exit;
+  GroupLen := 0; Groups := 0;
+  for I := StartIdx to Length(Mantissa) do
+  begin
+    if Mantissa[I] = Sep then
+    begin
+      if (Groups = 0) and ((GroupLen < 1) or (GroupLen > 3)) then Exit;
+      if (Groups > 0) and (GroupLen <> 3) then Exit;
+      Inc(Groups);
+      GroupLen := 0;
+    end
+    else if Mantissa[I] in ['0'..'9'] then
+      Inc(GroupLen)
+    else
+      Exit;
+  end;
+  Result := (Groups >= 1) and (GroupLen = 3);
+end;
+
 function NormalizeDecimal(const S: string): string;
 var
-  LastDot, LastComma, I: Integer;
-  DecimalChar: Char;
+  LastDot, LastComma, DotCount, CommaCount, ExpPos, I: Integer;
+  Mantissa, ExpPart, IntPart, FracPart: string;
 begin
   Result := Trim(S);
-  LastDot := 0;
-  LastComma := 0;
+  if Result = '' then Exit;
+  ExpPos := 0;
   for I := 1 to Length(Result) do
-    if Result[I] = '.' then LastDot := I
-    else if Result[I] = ',' then LastComma := I;
-  if (LastDot = 0) and (LastComma = 0) then Exit;
-  { O ultimo separador presente e o decimal; o outro e separador de milhar. }
-  if LastComma > LastDot then DecimalChar := ',' else DecimalChar := '.';
-  if DecimalChar = ',' then
+    if Result[I] in ['e', 'E'] then begin ExpPos := I; Break; end;
+  if ExpPos > 0 then
   begin
-    Result := StringReplace(Result, '.', '', [rfReplaceAll]);
-    Result := StringReplace(Result, ',', '.', [rfReplaceAll]);
+    Mantissa := Copy(Result, 1, ExpPos - 1);
+    ExpPart := Copy(Result, ExpPos, MaxInt);
   end
   else
-    Result := StringReplace(Result, ',', '', [rfReplaceAll]);
+  begin
+    Mantissa := Result;
+    ExpPart := '';
+  end;
+  LastDot := 0; LastComma := 0; DotCount := 0; CommaCount := 0;
+  for I := 1 to Length(Mantissa) do
+    if Mantissa[I] = '.' then begin LastDot := I; Inc(DotCount); end
+    else if Mantissa[I] = ',' then begin LastComma := I; Inc(CommaCount); end;
+  if (DotCount = 0) and (CommaCount = 0) then Exit;
+  if (DotCount > 0) and (CommaCount > 0) then
+  begin
+    if LastComma > LastDot then
+    begin
+      { Formato pt-BR/europeu: '.' milhar, ',' decimal unico }
+      if CommaCount > 1 then Exit;
+      IntPart := Copy(Mantissa, 1, LastComma - 1);
+      FracPart := Copy(Mantissa, LastComma + 1, MaxInt);
+      if not IsThousandsGrouped(IntPart, '.') then Exit;
+      Result := StringReplace(IntPart, '.', '', [rfReplaceAll]) + '.' + FracPart + ExpPart;
+    end
+    else
+    begin
+      { Formato en-US: ',' milhar, '.' decimal unico }
+      if DotCount > 1 then Exit;
+      IntPart := Copy(Mantissa, 1, LastDot - 1);
+      FracPart := Copy(Mantissa, LastDot + 1, MaxInt);
+      if not IsThousandsGrouped(IntPart, ',') then Exit;
+      Result := StringReplace(IntPart, ',', '', [rfReplaceAll]) + '.' + FracPart + ExpPart;
+    end;
+    Exit;
+  end;
+  if CommaCount > 0 then
+  begin
+    if CommaCount = 1 then
+      Result := StringReplace(Mantissa, ',', '.', []) + ExpPart
+    else if (ExpPart = '') and IsThousandsGrouped(Mantissa, ',') then
+      Result := StringReplace(Mantissa, ',', '', [rfReplaceAll]);
+    Exit;
+  end;
+  if DotCount >= 2 then
+  begin
+    if (ExpPart = '') and IsThousandsGrouped(Mantissa, '.') then
+      Result := StringReplace(Mantissa, '.', '', [rfReplaceAll]);
+  end;
 end;
 
 function TryParseFloat(const S: string; out Value: Double): Boolean;
@@ -71,6 +135,6 @@ end;
 initialization
   InvariantFS := DefaultFormatSettings;
   InvariantFS.DecimalSeparator := '.';
-  InvariantFS.ThousandSeparator := ',';
+  InvariantFS.ThousandSeparator := #0;
 
 end.

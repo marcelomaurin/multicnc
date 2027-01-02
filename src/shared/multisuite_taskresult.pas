@@ -48,7 +48,15 @@ function SuiteTaskTechValue(const TaskFile, Key: string): string;
 
 implementation
 
-uses fpjson, jsonparser, sha1, DateUtils;
+uses {$IFDEF WINDOWS}Windows,{$ELSE}BaseUnix,{$ENDIF} fpjson, jsonparser, sha1, DateUtils;
+
+{$IFDEF WINDOWS}
+const
+  MOVEFILE_WRITE_THROUGH = 8;   { falta na unidade Windows do FPC 3.2.2 }
+{$ENDIF}
+
+var
+  GResultTmpSeq: LongInt = 0;
 
 function SuiteTaskResultFile(const ArtifactFile: string): string;
 begin
@@ -93,13 +101,15 @@ end;
 
 function SuiteWriteTaskResult(const ArtifactFile, TaskFile, App, Status, Machine, Msg: string;
   Started: TDateTime; out Err: string): Boolean;
-var O: TJSONObject; L: TStringList; Tmp, FN: string;
+var O: TJSONObject; L: TStringList; Tmp, FN: string; Replaced: Boolean;
 begin
   Result := False; Err := '';
   if ArtifactFile = '' then begin Err := 'sem artefato'; Exit; end;
   FN := SuiteTaskResultFile(ArtifactFile);
   O := TJSONObject.Create;
   L := TStringList.Create;
+  Tmp := FN + '.' + IntToStr(GetProcessID) + '.' + IntToStr(InterlockedIncrement(GResultTmpSeq)) + '.tmp';
+  Replaced := False;
   try
     try
       O.Add('format', 'MultiSuite.TaskResult');
@@ -114,15 +124,21 @@ begin
       O.Add('finished', IsoOf(Now));
       O.Add('message', Msg);
       L.Text := O.FormatJSON;
-      Tmp := FN + '.tmp';
       L.SaveToFile(Tmp);
-      if FileExists(FN) then DeleteFile(FN);
-      Result := RenameFile(Tmp, FN);
-      if not Result then Err := 'nao foi possivel gravar ' + FN;
+      {$IFDEF WINDOWS}
+      Replaced := MoveFileExW(PWideChar(UTF8Decode(Tmp)), PWideChar(UTF8Decode(FN)),
+        MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH);
+      if not Replaced then Err := 'nao foi possivel gravar ' + FN + ': ' + SysErrorMessage(GetLastError);
+      {$ELSE}
+      Replaced := fpRename(Tmp, FN) = 0;
+      if not Replaced then Err := 'nao foi possivel gravar ' + FN;
+      {$ENDIF}
+      Result := Replaced;
     except
       on E: Exception do Err := E.Message;
     end;
   finally
+    if (not Replaced) and FileExists(Tmp) then SysUtils.DeleteFile(Tmp);
     L.Free; O.Free;
   end;
 end;

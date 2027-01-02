@@ -2,9 +2,11 @@ param(
   [Parameter(Mandatory=$true)][string]$InstalledVersion,
   [switch]$ForceCheck,
   [switch]$CheckOnly,
+  [switch]$RequireAuthenticode,
   [string]$StateDirectory
 )
 $ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = 'marcelomaurin/multicnc'
 $state = if ($StateDirectory) { $StateDirectory } else { Join-Path $env:LOCALAPPDATA 'MultiSuite\Updater' }
 $stamp = Join-Path $state 'last-check.txt'
@@ -13,14 +15,99 @@ New-Item -ItemType Directory -Force -Path $state | Out-Null
 function Log([string]$message) {
   Add-Content -LiteralPath $log -Value ("{0:u} {1}" -f (Get-Date),$message)
 }
+function Test-TrustedDownloadUrl([string]$rawUrl) {
+  if ([string]::IsNullOrWhiteSpace($rawUrl)) { return $false }
+  if ($rawUrl -match '(?i)(^|[\\/])\.\.([\\/]|$)|%2e%2e') { return $false }
+  $uri = $null
+  if (-not [Uri]::TryCreate($rawUrl, [UriKind]::Absolute, [ref]$uri)) { return $false }
+  if ($uri.Scheme -cne 'https') { return $false }
+  if ($uri.Host -ine 'github.com') { return $false }
+  if (-not [string]::IsNullOrEmpty($uri.UserInfo)) { return $false }
+  if ($uri.Port -ne 443) { return $false }
+  if (-not $uri.AbsolutePath.StartsWith('/marcelomaurin/multicnc/releases/download/', [StringComparison]::OrdinalIgnoreCase)) { return $false }
+  if ($uri.AbsolutePath -match '(^|/)\.\.(/|$)') { return $false }
+  return $true
+}
+function Get-FileSha256([string]$filePath) {
+  $stream = [IO.File]::OpenRead($filePath)
+  $hasher = [Security.Cryptography.SHA256]::Create()
+  try {
+    return [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','').ToLowerInvariant()
+  } finally {
+    $stream.Dispose()
+    $hasher.Dispose()
+  }
+}
+function Protect-StagingDirectory([string]$dirPath) {
+  try {
+    $acl = Get-Acl -LiteralPath $dirPath
+    $acl.SetAccessRuleProtection($true, $false)
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $flags = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+    $prop = [Security.AccessControl.PropagationFlags]::None
+    $allow = [Security.AccessControl.AccessControlType]::Allow
+    $full = [Security.AccessControl.FileSystemRights]::FullControl
+    $acl.SetAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($currentUser, $full, $flags, $prop, $allow)))
+    $acl.SetAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier('S-1-5-18')), $full, $flags, $prop, $allow)))
+    $acl.SetAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')), $full, $flags, $prop, $allow)))
+    Set-Acl -LiteralPath $dirPath -AclObject $acl
+  } catch {
+    Log ("Aviso: nao foi possivel restringir ACL da pasta de staging: " + $_.Exception.Message)
+  }
+}
+function Verify-InstallerAuthenticode([string]$filePath, [switch]$Required) {
+  $sig = Get-AuthenticodeSignature -LiteralPath $filePath
+  if ($null -eq $sig) {
+    if ($Required) { throw 'Nao foi possivel inspecionar a assinatura Authenticode do instalador' }
+    return
+  }
+  switch ($sig.Status) {
+    'Valid' {
+      Log ("Assinatura Authenticode valida: " + $sig.SignerCertificate.Subject)
+    }
+    'NotSigned' {
+      if ($Required) { throw 'Instalador sem assinatura Authenticode valida' }
+      Log 'Aviso: instalador sem assinatura Authenticode; prosseguindo apenas com verificacao SHA-256 (politica dev).'
+    }
+    default {
+      if ($null -eq $sig.SignerCertificate -and -not $Required -and $sig.Status -eq 'UnknownError') {
+        Log 'Aviso: assinatura Authenticode indisponivel no arquivo; prosseguindo apenas com verificacao SHA-256 (politica dev).'
+      } else {
+        throw ("Assinatura Authenticode invalida ou nao confiavel: " + $sig.Status)
+      }
+    }
+  }
+}
 try {
   # Only one update checker per account.
   $mutex = New-Object System.Threading.Mutex($false, 'Local\MultiSuiteGitHubUpdater')
-  if (-not $mutex.WaitOne(0)) { exit 0 }
+  $acquired = $false
   try {
-    if (-not $CheckOnly -and -not $ForceCheck -and (Test-Path $stamp)) {
-      $last = [datetime]::Parse((Get-Content $stamp -Raw))
-      if ((Get-Date) -lt $last.AddHours(12)) { exit 0 }
+    $acquired = $mutex.WaitOne(0)
+  } catch [System.Threading.AbandonedMutexException] {
+    $acquired = $true
+    Log 'Aviso: mutex anterior abandonado foi recuperado.'
+  }
+  if (-not $acquired) {
+    $mutex.Dispose()
+    exit 0
+  }
+  try {
+    if (-not $CheckOnly -and -not $ForceCheck -and (Test-Path -LiteralPath $stamp)) {
+      $rawStamp = (Get-Content -LiteralPath $stamp -Raw)
+      $last = [datetime]::MinValue
+      $parsed = $false
+      if (-not [string]::IsNullOrWhiteSpace($rawStamp)) {
+        $parsed = [datetime]::TryParse($rawStamp.Trim(), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$last)
+        if (-not $parsed) {
+          $parsed = [datetime]::TryParse($rawStamp.Trim(), [ref]$last)
+        }
+      }
+      if ($parsed) {
+        if ((Get-Date) -lt $last.AddHours(12)) { exit 0 }
+      } else {
+        Log 'Aviso: data malformada em last-check.txt; ignorando carimbo anterior.'
+      }
     }
     # A failed network request can be retried at next login.
     $headers = @{ 'User-Agent'='MultiSuite-Updater'; 'Accept'='application/vnd.github+json' }
@@ -52,10 +139,11 @@ try {
     $setupAsset = $setupAsset[0]; $hashAsset = $hashAsset[0]
     $tempDir = Join-Path $state ('release-' + $remoteText)
     New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+    Protect-StagingDirectory $tempDir
     $installer = Join-Path $tempDir $setupAsset.name
     $checksum = Join-Path $tempDir 'SHA256SUMS'
     foreach ($asset in @(@($setupAsset,$installer),@($hashAsset,$checksum))) {
-      if ($asset[0].browser_download_url -notlike 'https://github.com/marcelomaurin/multicnc/releases/download/*') {
+      if (-not (Test-TrustedDownloadUrl ([string]$asset[0].browser_download_url))) {
         throw 'Origem de download inesperada'
       }
       Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile $asset[1] -UseBasicParsing -TimeoutSec 300
@@ -64,17 +152,20 @@ try {
     $line = Get-Content -LiteralPath $checksum | Where-Object { $_ -match ("^[a-fA-F0-9]{64}\s+\*?" + $escaped + "$") } | Select-Object -First 1
     if (-not $line) { throw 'Hash do instalador nao encontrado' }
     $expected = ($line -split '\s+')[0].ToLowerInvariant()
-    $stream = [IO.File]::OpenRead($installer)
-    $hasher = [Security.Cryptography.SHA256]::Create()
-    try { $actual = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
-    finally { $stream.Dispose(); $hasher.Dispose() }
+    $actual = Get-FileSha256 $installer
     if ($actual -ne $expected) { throw 'Falha de integridade SHA256' }
+    Verify-InstallerAuthenticode -filePath $installer -Required:$RequireAuthenticode
+    # Re-verifica o hash imediatamente antes do lancamento (mitiga TOCTOU).
+    if ((Get-FileSha256 $installer) -ne $expected) { throw 'Falha de integridade SHA256 na verificacao final' }
     Log "Instalador $remoteText verificado. Solicitando instalacao."
     # Inno Setup handles application shutdown and elevation as needed.
-    # Not silent: preserves user control over components and UAC.
-    Start-Process -FilePath $installer -WindowStyle Hidden
+    # Not silent and not hidden: preserves user control over interactive GUI and UAC.
+    Start-Process -FilePath $installer
     Set-Content -LiteralPath $stamp -Value (Get-Date).ToString('o')
-  } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
+  } finally {
+    try { $mutex.ReleaseMutex() } catch {}
+    $mutex.Dispose()
+  }
 } catch {
   Log ("Falha: " + $_.Exception.Message)
   exit 1

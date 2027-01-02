@@ -451,7 +451,7 @@ begin
   HTTP := TFPHttpClient.Create(nil);
   try
     try
-      HTTP.AllowRedirect := True;
+      HTTP.AllowRedirect := False;
       HTTP.ConnectTimeout := FTimeoutMs;
       HTTP.IOTimeout := FTimeoutMs;
       if (FUsername <> '') and (FPassword <> '') then
@@ -698,8 +698,8 @@ begin
   FPort        := 80;
   FSnapshotURL := '/cgi-bin/snapshot.jpg';
   FStreamURL   := '';
-  FUsername    := 'admin';
-  FPassword    := 'admin';
+  FUsername    := '';
+  FPassword    := '';
   FUseHTTPS    := False;
   FTimeoutMs   := 5000;
 

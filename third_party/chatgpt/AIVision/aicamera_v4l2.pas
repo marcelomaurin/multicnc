@@ -5,7 +5,7 @@ unit aicamera_v4l2;
 interface
 
 uses
-  Classes, SysUtils, aicamera_backend, Graphics;
+  Classes, SysUtils, aicamera_backend, Graphics{$IFDEF LINUX}, GraphType{$ENDIF};
 
 type
   {$IFDEF LINUX}
@@ -16,6 +16,8 @@ type
     FDeviceFD: Integer;
     FWidth: Integer;
     FHeight: Integer;
+    FPixelFormat: Cardinal;
+    FBytesPerLine: Cardinal;
     
     type
       TMapBuffer = record
@@ -27,7 +29,9 @@ type
       
     function InitBuffers: Boolean;
     procedure FreeBuffers;
-    procedure YUYVToRGB(const ASource: Pointer; ADest: Pointer; AWidth, AHeight: Integer);
+    procedure YUYVToRGB(const ASource: Pointer; ADest: Pointer; AWidth, AHeight: Integer; AStride: Cardinal = 0);
+    function CopyBGR24ToBitmap(const ABGRData: Pointer; AWidth, AHeight: Integer; ABmp: Graphics.TBitmap): Boolean;
+    function DecodeMJPEGToBitmap(const AData: Pointer; ASize: NativeUInt; out ABmp: Graphics.TBitmap): Boolean;
     function SaveBGRToBMP(const AFileName: string; ABGRData: Pointer; AWidth, AHeight: Integer): Boolean;
   public
     constructor Create;
@@ -93,6 +97,11 @@ const
   PROT_READ = 1;
   PROT_WRITE = 2;
   MAP_SHARED = 1;
+
+  V4L2_CAP_VIDEO_CAPTURE = $00000001;
+  V4L2_CAP_DEVICE_CAPS   = $80000000;
+  V4L2_PIX_FMT_YUYV      = $56595559; // 'YUYV'
+  V4L2_PIX_FMT_MJPEG     = $4745504A; // 'MJPG'
 
   // Linux ioctl constants derived for x86_64 / arm64 V4L2 headers
   VIDIOC_QUERYCAP   = $80685600;
@@ -224,6 +233,8 @@ begin
   FDeviceFD := -1;
   FWidth := 640;
   FHeight := 480;
+  FPixelFormat := 0;
+  FBytesPerLine := 0;
 end;
 
 destructor TAICameraV4L2Backend.Destroy;
@@ -238,6 +249,7 @@ var
   cap: v4l2_capability;
   fmt: v4l2_format;
   LType: Cardinal;
+  LCaps: Cardinal;
 begin
   Result := False;
   LastError := '';
@@ -261,6 +273,7 @@ begin
   end;
 
   // Verify capabilities
+  FillChar(cap, SizeOf(cap), 0);
   if ioctl(FDeviceFD, VIDIOC_QUERYCAP, @cap) < 0 then
   begin
     LastError := 'Failed to query capabilities on device: ' + LTargetDevice;
@@ -268,26 +281,36 @@ begin
     Exit;
   end;
 
-  // V4L2_CAP_VIDEO_CAPTURE = $00000001
-  if (cap.device_caps and $00000001) = 0 then
+  if (cap.capabilities and V4L2_CAP_DEVICE_CAPS) <> 0 then
+    LCaps := cap.device_caps
+  else
+    LCaps := cap.capabilities;
+
+  if (LCaps and V4L2_CAP_VIDEO_CAPTURE) = 0 then
   begin
     LastError := 'Device does not support Video Capture: ' + LTargetDevice;
     CloseCamera;
     Exit;
   end;
 
-  // Set format: Try YUYV ($56595559 = 'YUYV') or fallback to MJPEG ($4745504A = 'MJPG')
+  // Set format: Try YUYV ('YUYV') or fallback to MJPEG ('MJPG')
   FillChar(fmt, SizeOf(fmt), 0);
   fmt.fmt_type := 1; // V4L2_BUF_TYPE_VIDEO_CAPTURE
   fmt.pix.width := AWidth;
   fmt.pix.height := AHeight;
-  fmt.pix.pixelformat := $56595559; // YUYV
+  fmt.pix.pixelformat := V4L2_PIX_FMT_YUYV;
   fmt.pix.field := 1; // V4L2_FIELD_NONE
 
-  if ioctl(FDeviceFD, VIDIOC_S_FMT, @fmt) < 0 then
+  if (ioctl(FDeviceFD, VIDIOC_S_FMT, @fmt) < 0) or
+     ((fmt.pix.pixelformat <> V4L2_PIX_FMT_YUYV) and (fmt.pix.pixelformat <> V4L2_PIX_FMT_MJPEG)) then
   begin
     // Fallback to MJPEG
-    fmt.pix.pixelformat := $4745504A; // MJPG
+    FillChar(fmt, SizeOf(fmt), 0);
+    fmt.fmt_type := 1;
+    fmt.pix.width := AWidth;
+    fmt.pix.height := AHeight;
+    fmt.pix.pixelformat := V4L2_PIX_FMT_MJPEG;
+    fmt.pix.field := 1;
     if ioctl(FDeviceFD, VIDIOC_S_FMT, @fmt) < 0 then
     begin
       LastError := 'Failed to set format on device: ' + LTargetDevice;
@@ -296,8 +319,29 @@ begin
     end;
   end;
 
-  FWidth := fmt.pix.width;
-  FHeight := fmt.pix.height;
+  FPixelFormat := fmt.pix.pixelformat;
+  FWidth := Integer(fmt.pix.width);
+  FHeight := Integer(fmt.pix.height);
+  FBytesPerLine := fmt.pix.bytesperline;
+
+  if (FWidth <= 0) or (FHeight <= 0) then
+  begin
+    LastError := Format('Invalid negotiated frame dimensions (%dx%d) on device: %s',
+      [FWidth, FHeight, LTargetDevice]);
+    CloseCamera;
+    Exit;
+  end;
+
+  if (FPixelFormat <> V4L2_PIX_FMT_YUYV) and (FPixelFormat <> V4L2_PIX_FMT_MJPEG) then
+  begin
+    LastError := Format('Unsupported V4L2 pixel format 0x%.8x on device: %s',
+      [FPixelFormat, LTargetDevice]);
+    CloseCamera;
+    Exit;
+  end;
+
+  if (FPixelFormat = V4L2_PIX_FMT_YUYV) and (FBytesPerLine < Cardinal(FWidth * 2)) then
+    FBytesPerLine := Cardinal(FWidth * 2);
 
   // Initialize MMAP buffers
   if not InitBuffers then
@@ -330,6 +374,8 @@ begin
     close(FDeviceFD);
     FDeviceFD := -1;
   end;
+  FPixelFormat := 0;
+  FBytesPerLine := 0;
 end;
 
 function TAICameraV4L2Backend.InitBuffers: Boolean;
@@ -351,8 +397,15 @@ begin
     Exit;
   end;
 
+  if req.count = 0 then
+  begin
+    LastError := 'Driver allocated zero MMAP buffers (REQBUFS)';
+    Exit;
+  end;
+
   SetLength(FMapBuffers, req.count);
-  for idx := 0 to req.count - 1 do
+  FillChar(FMapBuffers[0], Length(FMapBuffers) * SizeOf(TMapBuffer), 0);
+  for idx := 0 to Integer(req.count) - 1 do
   begin
     FillChar(buf, SizeOf(buf), 0);
     buf.index := idx;
@@ -369,13 +422,14 @@ begin
     FMapBuffers[idx].Start := mmap(nil, buf.length, PROT_READ or PROT_WRITE, MAP_SHARED, FDeviceFD, buf.m.offset);
     if FMapBuffers[idx].Start = Pointer(-1) then
     begin
+      FMapBuffers[idx].Start := nil;
       LastError := 'Failed to map buffer index ' + IntToStr(idx);
       Exit;
     end;
   end;
 
   // Queue them to start
-  for idx := 0 to req.count - 1 do
+  for idx := 0 to Integer(req.count) - 1 do
   begin
     FillChar(buf, SizeOf(buf), 0);
     buf.index := idx;
@@ -405,11 +459,162 @@ begin
   SetLength(FMapBuffers, 0);
 end;
 
+function TAICameraV4L2Backend.DecodeMJPEGToBitmap(const AData: Pointer; ASize: NativeUInt; out ABmp: Graphics.TBitmap): Boolean;
+var
+  LStream: TMemoryStream;
+  LJpg: TJPEGImage;
+begin
+  Result := False;
+  ABmp := nil;
+  if (AData = nil) or (ASize = 0) then
+  begin
+    LastError := 'Empty MJPEG frame buffer.';
+    Exit;
+  end;
+  LStream := TMemoryStream.Create;
+  LJpg := TJPEGImage.Create;
+  try
+    try
+      LStream.WriteBuffer(AData^, ASize);
+      LStream.Position := 0;
+      LJpg.LoadFromStream(LStream);
+      ABmp := Graphics.TBitmap.Create;
+      ABmp.Assign(LJpg);
+      Result := True;
+    except
+      on E: Exception do
+      begin
+        LastError := 'Failed to decode MJPEG frame: ' + E.Message;
+        FreeAndNil(ABmp);
+      end;
+    end;
+  finally
+    LJpg.Free;
+    LStream.Free;
+  end;
+end;
+
+function TAICameraV4L2Backend.CopyBGR24ToBitmap(const ABGRData: Pointer; AWidth, AHeight: Integer; ABmp: Graphics.TBitmap): Boolean;
+var
+  LRow, LX, LBytesPP, LROff, LGOff, LBOff, LAOff: Integer;
+  LSrc, LDst: PByte;
+  LDesc: TRawImageDescription;
+  LMS: TMemoryStream;
+  LFileHeader: TBitmapFileHeader;
+  LInfoHeader: TBitmapInfoHeader;
+  LPaddedWidth, LPaddingBytes: Integer;
+  LZero: DWord;
+begin
+  Result := False;
+  if (ABGRData = nil) or (ABmp = nil) or (AWidth <= 0) or (AHeight <= 0) then
+    Exit;
+
+  LDesc := ABmp.RawImage.Description;
+  if ((LDesc.BitsPerPixel = 24) or (LDesc.BitsPerPixel = 32)) and
+     (LDesc.RedPrec = 8) and (LDesc.GreenPrec = 8) and (LDesc.BluePrec = 8) then
+  begin
+    LBytesPP := LDesc.BitsPerPixel div 8;
+    if LDesc.ByteOrder = riboMSBFirst then
+    begin
+      LROff := LBytesPP - 1 - (LDesc.RedShift div 8);
+      LGOff := LBytesPP - 1 - (LDesc.GreenShift div 8);
+      LBOff := LBytesPP - 1 - (LDesc.BlueShift div 8);
+      LAOff := LBytesPP - 1 - (LDesc.AlphaShift div 8);
+    end
+    else
+    begin
+      LROff := LDesc.RedShift div 8;
+      LGOff := LDesc.GreenShift div 8;
+      LBOff := LDesc.BlueShift div 8;
+      LAOff := LDesc.AlphaShift div 8;
+    end;
+
+    if (LROff >= 0) and (LROff < LBytesPP) and
+       (LGOff >= 0) and (LGOff < LBytesPP) and
+       (LBOff >= 0) and (LBOff < LBytesPP) and
+       (LDesc.BytesPerLine >= Cardinal(AWidth * LBytesPP)) then
+    begin
+      ABmp.BeginUpdate;
+      try
+        for LRow := 0 to AHeight - 1 do
+        begin
+          LSrc := PByte(ABGRData) + NativeUInt(LRow) * NativeUInt(AWidth) * 3;
+          LDst := ABmp.RawImage.GetLineStart(LRow);
+          if LDst = nil then
+            Exit(False);
+          for LX := 0 to AWidth - 1 do
+          begin
+            LDst[LBOff] := LSrc[0];
+            LDst[LGOff] := LSrc[1];
+            LDst[LROff] := LSrc[2];
+            if LBytesPP = 4 then
+            begin
+              if (LDesc.AlphaPrec > 0) and (LAOff >= 0) and (LAOff < 4) then
+                LDst[LAOff] := $FF
+              else
+              begin
+                { Fill unused 4th byte cleanly }
+                LAOff := 6 - LROff - LGOff - LBOff;
+                if (LAOff >= 0) and (LAOff < 4) then
+                  LDst[LAOff] := $FF;
+              end;
+            end;
+            Inc(LSrc, 3);
+            Inc(LDst, LBytesPP);
+          end;
+        end;
+      finally
+        ABmp.EndUpdate;
+      end;
+      Result := True;
+      Exit;
+    end;
+  end;
+
+  { Fallback for non-24/32bpp or exotic RawImage formats: load via in-memory BMP }
+  LPaddedWidth := (AWidth * 3 + 3) and not 3;
+  LPaddingBytes := LPaddedWidth - (AWidth * 3);
+  LZero := 0;
+  FillChar(LFileHeader, SizeOf(LFileHeader), 0);
+  LFileHeader.bfType := $4D42;
+  LFileHeader.bfSize := SizeOf(TBitmapFileHeader) + SizeOf(TBitmapInfoHeader) + DWord(LPaddedWidth * AHeight);
+  LFileHeader.bfOffBits := SizeOf(TBitmapFileHeader) + SizeOf(TBitmapInfoHeader);
+  FillChar(LInfoHeader, SizeOf(LInfoHeader), 0);
+  LInfoHeader.biSize := SizeOf(TBitmapInfoHeader);
+  LInfoHeader.biWidth := AWidth;
+  LInfoHeader.biHeight := -AHeight;
+  LInfoHeader.biPlanes := 1;
+  LInfoHeader.biBitCount := 24;
+  LInfoHeader.biSizeImage := DWord(LPaddedWidth * AHeight);
+
+  LMS := TMemoryStream.Create;
+  try
+    LMS.WriteBuffer(LFileHeader, SizeOf(LFileHeader));
+    LMS.WriteBuffer(LInfoHeader, SizeOf(LInfoHeader));
+    LSrc := PByte(ABGRData);
+    for LRow := 0 to AHeight - 1 do
+    begin
+      LMS.WriteBuffer(LSrc^, AWidth * 3);
+      if LPaddingBytes > 0 then
+        LMS.WriteBuffer(LZero, LPaddingBytes);
+      Inc(LSrc, AWidth * 3);
+    end;
+    LMS.Position := 0;
+    ABmp.LoadFromStream(LMS);
+    Result := True;
+  finally
+    LMS.Free;
+  end;
+end;
+
 function TAICameraV4L2Backend.CaptureToFile(const AFileName: string): Boolean;
 var
   buf: v4l2_buffer;
   LTargetRGB: Pointer;
   LSaveSuccess: Boolean;
+  LStride: Cardinal;
+  LRequiredBytes: NativeUInt;
+  LBmp: Graphics.TBitmap;
 begin
   Result := False;
   LastError := '';
@@ -432,11 +637,61 @@ begin
   end;
 
   try
-    // Decode based on format or direct save
-    // For simplicity, we convert the buffer using YUYVToRGB
-    GetMem(LTargetRGB, FWidth * FHeight * 3);
+    if (buf.index >= Cardinal(Length(FMapBuffers))) or
+       (FMapBuffers[buf.index].Start = nil) or
+       (FMapBuffers[buf.index].Start = Pointer(-1)) then
+    begin
+      LastError := Format('Invalid V4L2 buffer index %d (allocated=%d).',
+        [buf.index, Length(FMapBuffers)]);
+      Exit;
+    end;
+
+    if buf.bytesused > FMapBuffers[buf.index].Length then
+    begin
+      LastError := Format('V4L2 frame bytesused (%d) exceeds mapped buffer length (%d).',
+        [buf.bytesused, FMapBuffers[buf.index].Length]);
+      Exit;
+    end;
+
+    if FPixelFormat = V4L2_PIX_FMT_MJPEG then
+    begin
+      if DecodeMJPEGToBitmap(FMapBuffers[buf.index].Start, buf.bytesused, LBmp) then
+      begin
+        try
+          try
+            LBmp.SaveToFile(AFileName);
+            Result := True;
+          except
+            on E: Exception do
+              LastError := 'Failed to save decoded MJPEG frame: ' + E.Message;
+          end;
+        finally
+          LBmp.Free;
+        end;
+      end;
+      Exit;
+    end;
+
+    if FPixelFormat <> V4L2_PIX_FMT_YUYV then
+    begin
+      LastError := Format('Unsupported negotiated V4L2 pixel format: 0x%.8x', [FPixelFormat]);
+      Exit;
+    end;
+
+    LStride := FBytesPerLine;
+    if LStride < Cardinal(FWidth * 2) then
+      LStride := Cardinal(FWidth * 2);
+    LRequiredBytes := NativeUInt(FHeight - 1) * NativeUInt(LStride) + NativeUInt(FWidth * 2);
+    if (buf.bytesused < LRequiredBytes) or (FMapBuffers[buf.index].Length < LRequiredBytes) then
+    begin
+      LastError := Format('Truncated YUYV frame: got %d bytes, need at least %d bytes.',
+        [buf.bytesused, LRequiredBytes]);
+      Exit;
+    end;
+
+    GetMem(LTargetRGB, NativeUInt(FWidth) * NativeUInt(FHeight) * 3);
     try
-      YUYVToRGB(FMapBuffers[buf.index].Start, LTargetRGB, FWidth, FHeight);
+      YUYVToRGB(FMapBuffers[buf.index].Start, LTargetRGB, FWidth, FHeight, LStride);
       LSaveSuccess := SaveBGRToBMP(AFileName, LTargetRGB, FWidth, FHeight);
       if LSaveSuccess then
         Result := True
@@ -455,9 +710,8 @@ function TAICameraV4L2Backend.CaptureToBitmap(out ABmp: Graphics.TBitmap): Boole
 var
   buf: v4l2_buffer;
   LTargetRGB: Pointer;
-  LRow: Integer;
-  LRowSize: Integer;
-  LSourcePtr: PByte;
+  LStride: Cardinal;
+  LRequiredBytes: NativeUInt;
 begin
   Result := False;
   ABmp := nil;
@@ -480,91 +734,143 @@ begin
   end;
 
   try
-    GetMem(LTargetRGB, FWidth * FHeight * 3);
-    try
-      YUYVToRGB(FMapBuffers[buf.index].Start, LTargetRGB, FWidth, FHeight);
-      
-      ABmp := TBitmap.Create;
-      ABmp.Width := FWidth;
-      ABmp.Height := FHeight;
-      ABmp.PixelFormat := pf24bit;
-
-      LRowSize := FWidth * 3;
-      LSourcePtr := PByte(LTargetRGB);
-      
-      ABmp.BeginUpdate;
-      try
-        for LRow := 0 to FHeight - 1 do
-        begin
-          Move(LSourcePtr^, ABmp.ScanLine[LRow]^, LRowSize);
-          Inc(LSourcePtr, LRowSize);
-        end;
-      finally
-        ABmp.EndUpdate;
-      end;
-      
-      Result := True;
-    except
-      on E: Exception do
-      begin
-        LastError := 'Failed to convert V4L2 frame to TBitmap: ' + E.Message;
-        FreeAndNil(ABmp);
-      end;
+    if (buf.index >= Cardinal(Length(FMapBuffers))) or
+       (FMapBuffers[buf.index].Start = nil) or
+       (FMapBuffers[buf.index].Start = Pointer(-1)) then
+    begin
+      LastError := Format('Invalid V4L2 buffer index %d (allocated=%d).',
+        [buf.index, Length(FMapBuffers)]);
+      Exit;
     end;
-    FreeMem(LTargetRGB);
+
+    if buf.bytesused > FMapBuffers[buf.index].Length then
+    begin
+      LastError := Format('V4L2 frame bytesused (%d) exceeds mapped buffer length (%d).',
+        [buf.bytesused, FMapBuffers[buf.index].Length]);
+      Exit;
+    end;
+
+    if FPixelFormat = V4L2_PIX_FMT_MJPEG then
+    begin
+      Result := DecodeMJPEGToBitmap(FMapBuffers[buf.index].Start, buf.bytesused, ABmp);
+      Exit;
+    end;
+
+    if FPixelFormat <> V4L2_PIX_FMT_YUYV then
+    begin
+      LastError := Format('Unsupported negotiated V4L2 pixel format: 0x%.8x', [FPixelFormat]);
+      Exit;
+    end;
+
+    LStride := FBytesPerLine;
+    if LStride < Cardinal(FWidth * 2) then
+      LStride := Cardinal(FWidth * 2);
+    LRequiredBytes := NativeUInt(FHeight - 1) * NativeUInt(LStride) + NativeUInt(FWidth * 2);
+    if (buf.bytesused < LRequiredBytes) or (FMapBuffers[buf.index].Length < LRequiredBytes) then
+    begin
+      LastError := Format('Truncated YUYV frame: got %d bytes, need at least %d bytes.',
+        [buf.bytesused, LRequiredBytes]);
+      Exit;
+    end;
+
+    GetMem(LTargetRGB, NativeUInt(FWidth) * NativeUInt(FHeight) * 3);
+    try
+      try
+        YUYVToRGB(FMapBuffers[buf.index].Start, LTargetRGB, FWidth, FHeight, LStride);
+
+        ABmp := TBitmap.Create;
+        ABmp.PixelFormat := pf24bit;
+        ABmp.SetSize(FWidth, FHeight);
+
+        if not CopyBGR24ToBitmap(LTargetRGB, FWidth, FHeight, ABmp) then
+        begin
+          LastError := 'Failed to copy V4L2 BGR frame into TBitmap.';
+          FreeAndNil(ABmp);
+          Exit;
+        end;
+
+        Result := True;
+      except
+        on E: Exception do
+        begin
+          LastError := 'Failed to convert V4L2 frame to TBitmap: ' + E.Message;
+          FreeAndNil(ABmp);
+        end;
+      end;
+    finally
+      FreeMem(LTargetRGB);
+    end;
   finally
     ioctl(FDeviceFD, VIDIOC_QBUF, @buf);
   end;
 end;
 
-procedure TAICameraV4L2Backend.YUYVToRGB(const ASource: Pointer; ADest: Pointer; AWidth, AHeight: Integer);
+procedure TAICameraV4L2Backend.YUYVToRGB(const ASource: Pointer; ADest: Pointer; AWidth, AHeight: Integer; AStride: Cardinal);
 var
-  i: Integer;
+  LRow, LX, LPairs: Integer;
+  LStride: Cardinal;
   Src: PByte;
   Dst: PByte;
   y0, u, y1, v: Byte;
   r, g, b: Integer;
   c, d, e: Integer;
 begin
-  Src := PByte(ASource);
-  Dst := PByte(ADest);
-  for i := 0 to (AWidth * AHeight div 2) - 1 do
+  LStride := AStride;
+  if LStride < Cardinal(AWidth * 2) then
+    LStride := Cardinal(AWidth * 2);
+  LPairs := AWidth div 2;
+  for LRow := 0 to AHeight - 1 do
   begin
-    y0 := Src^; Inc(Src);
-    u  := Src^; Inc(Src);
-    y1 := Src^; Inc(Src);
-    v  := Src^; Inc(Src);
+    Src := PByte(ASource) + NativeUInt(LRow) * NativeUInt(LStride);
+    Dst := PByte(ADest) + NativeUInt(LRow) * NativeUInt(AWidth) * 3;
+    for LX := 0 to LPairs - 1 do
+    begin
+      y0 := Src^; Inc(Src);
+      u  := Src^; Inc(Src);
+      y1 := Src^; Inc(Src);
+      v  := Src^; Inc(Src);
 
-    // Pixel 1
-    c := y0 - 16;
-    d := u - 128;
-    e := v - 128;
-    
-    r := (298 * c           + 409 * e + 128) div 256;
-    g := (298 * c - 100 * d - 208 * e + 128) div 256;
-    b := (298 * c + 516 * d           + 128) div 256;
-    
-    if r < 0 then r := 0 else if r > 255 then r := 255;
-    if g < 0 then g := 0 else if g > 255 then g := 255;
-    if b < 0 then b := 0 else if b > 255 then b := 255;
-    
-    Dst^ := b; Inc(Dst); // B
-    Dst^ := g; Inc(Dst); // G
-    Dst^ := r; Inc(Dst); // R
+      // Pixel 1
+      c := y0 - 16;
+      d := u - 128;
+      e := v - 128;
 
-    // Pixel 2
-    c := y1 - 16;
-    r := (298 * c           + 409 * e + 128) div 256;
-    g := (298 * c - 100 * d - 208 * e + 128) div 256;
-    b := (298 * c + 516 * d           + 128) div 256;
-    
-    if r < 0 then r := 0 else if r > 255 then r := 255;
-    if g < 0 then g := 0 else if g > 255 then g := 255;
-    if b < 0 then b := 0 else if b > 255 then b := 255;
-    
-    Dst^ := b; Inc(Dst);
-    Dst^ := g; Inc(Dst);
-    Dst^ := r; Inc(Dst);
+      r := (298 * c           + 409 * e + 128) div 256;
+      g := (298 * c - 100 * d - 208 * e + 128) div 256;
+      b := (298 * c + 516 * d           + 128) div 256;
+
+      if r < 0 then r := 0 else if r > 255 then r := 255;
+      if g < 0 then g := 0 else if g > 255 then g := 255;
+      if b < 0 then b := 0 else if b > 255 then b := 255;
+
+      Dst^ := b; Inc(Dst); // B
+      Dst^ := g; Inc(Dst); // G
+      Dst^ := r; Inc(Dst); // R
+
+      // Pixel 2
+      c := y1 - 16;
+      r := (298 * c           + 409 * e + 128) div 256;
+      g := (298 * c - 100 * d - 208 * e + 128) div 256;
+      b := (298 * c + 516 * d           + 128) div 256;
+
+      if r < 0 then r := 0 else if r > 255 then r := 255;
+      if g < 0 then g := 0 else if g > 255 then g := 255;
+      if b < 0 then b := 0 else if b > 255 then b := 255;
+
+      Dst^ := b; Inc(Dst);
+      Dst^ := g; Inc(Dst);
+      Dst^ := r; Inc(Dst);
+    end;
+    if (AWidth and 1) <> 0 then
+    begin
+      y0 := Src^;
+      c := y0 - 16;
+      r := (298 * c + 128) div 256;
+      if r < 0 then r := 0 else if r > 255 then r := 255;
+      Dst^ := r; Inc(Dst);
+      Dst^ := r; Inc(Dst);
+      Dst^ := r; Inc(Dst);
+    end;
   end;
 end;
 

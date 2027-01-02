@@ -133,8 +133,8 @@ type
     FCloseRect: TRect;
     FFade: TTimer;
     FStartup: TTimer;
-    FShowWatch: TTimer;
     {$IFDEF WINDOWS}
+    FShowWatch: TTimer;
     FShowEvent: THandle;
     {$ENDIF}
     FTargetTop: Integer;
@@ -172,7 +172,9 @@ type
     procedure TrayClick(Sender: TObject);
     procedure FadeTick(Sender: TObject);
     procedure StartupTick(Sender: TObject);
+    {$IFDEF WINDOWS}
     procedure ShowWatchTick(Sender: TObject);
+    {$ENDIF}
     procedure MenuShowPanel(Sender: TObject);
     procedure LaunchTarget(AIndex: Integer);
     procedure ShowError(const AMessage: string);
@@ -210,7 +212,7 @@ function cPrimaryHover: TColor; begin Result := C(29, 78, 216); end;
 
 const
   UI_FONT = {$IFDEF WINDOWS}'Segoe UI'{$ELSE}'default'{$ENDIF};
-  APP_VERSION = '0.01';
+  APP_VERSION = '0.34';
 
 { Escala de DPI: valores de layout escritos em 96 dpi }
 function S(V: Integer): Integer;
@@ -650,11 +652,15 @@ begin
   Lib := LoadLibrary('dwmapi.dll');
   if Lib = 0 then
     Exit;
-  Pointer(F) := GetProcAddress(Lib, 'DwmSetWindowAttribute');
-  if Assigned(F) then
-  begin
-    Pref := DWMWCP_ROUND;
-    F(AHandle, DWMWA_WINDOW_CORNER_PREFERENCE, @Pref, SizeOf(Pref));
+  try
+    Pointer(F) := GetProcAddress(Lib, 'DwmSetWindowAttribute');
+    if Assigned(F) then
+    begin
+      Pref := DWMWCP_ROUND;
+      F(AHandle, DWMWA_WINDOW_CORNER_PREFERENCE, @Pref, SizeOf(Pref));
+    end;
+  finally
+    FreeLibrary(Lib);
   end;
 end;
 {$ENDIF}
@@ -708,11 +714,11 @@ begin
   {$IFDEF WINDOWS}
   { outra execucao do exe sinaliza este evento para mostrar o painel }
   FShowEvent := CreateEvent(nil, False, False, TRAY_SHOW_EVENT_NAME);
-  {$ENDIF}
   FShowWatch := TTimer.Create(Self);
   FShowWatch.Interval := 300;
   FShowWatch.OnTimer := @ShowWatchTick;
   FShowWatch.Enabled := True;
+  {$ENDIF}
 
   Application.OnDeactivate := @AppDeactivate;
 end;
@@ -1010,13 +1016,13 @@ begin
   end;
 end;
 
+{$IFDEF WINDOWS}
 procedure TTrayForm.ShowWatchTick(Sender: TObject);
 begin
-  {$IFDEF WINDOWS}
   if (FShowEvent <> 0) and (WaitForSingleObject(FShowEvent, 0) = WAIT_OBJECT_0) then
     ShowPanel;
-  {$ENDIF}
 end;
+{$ENDIF}
 
 procedure TTrayForm.StartupTick(Sender: TObject);
 begin

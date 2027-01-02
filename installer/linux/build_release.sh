@@ -13,10 +13,25 @@
 # (ex.: Raspberry Pi) basta rodar sem argumento de cruzamento: o script detecta.
 set -euo pipefail
 
-VERSION="${VERSION:-0.1.1-dev}"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+DEFAULT_VERSION="0.34"
+if [ -f "$ROOT/installer/VERSION.ini" ]; then
+  v_ini="$(sed -n 's/^[[:space:]]*AppVersion[[:space:]]*=[[:space:]]*\([^[:space:]\r]*\).*/\1/p' "$ROOT/installer/VERSION.ini" | head -n 1)"
+  [ -n "$v_ini" ] && DEFAULT_VERSION="$v_ini"
+fi
+VERSION="${VERSION:-$DEFAULT_VERSION}"
 [[ "$VERSION" =~ ^[0-9][A-Za-z0-9.+~-]*$ ]] || { echo "ERRO: versao invalida." >&2; exit 1; }
 HOSTARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
-ARCH="${1:-$HOSTARCH}"
+ARCH=""
+REQUIRE_OCCT=0
+for arg in "$@"; do
+  case "$arg" in
+    --require-occt) REQUIRE_OCCT=1 ;;
+    amd64|arm64|armhf) ARCH="$arg" ;;
+    *) echo "ERRO: argumento nao suportado: $arg (use [amd64|arm64|armhf] [--require-occt])" >&2; exit 1 ;;
+  esac
+done
+ARCH="${ARCH:-$HOSTARCH}"
 case "$ARCH" in
   amd64) CPU=x86_64;  TRIPLE=x86_64-linux-gnu ;;
   arm64) CPU=aarch64; TRIPLE=aarch64-linux-gnu ;;
@@ -31,7 +46,6 @@ if [ "$ARCH" != "$HOSTARCH" ]; then
   STRIP="$TRIPLE-strip"
   command -v "$STRIP" >/dev/null || { echo "ERRO: $STRIP nao encontrado (instale binutils-$TRIPLE)." >&2; exit 1; }
 fi
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/dist/linux-$ARCH"
 STAGE="$OUT/stage"
 APPDIR=/opt/multisuite
@@ -47,6 +61,7 @@ APPS=(
   "multisuite|multisuite/src/app/multisuite.lpi|multisuite/src/app/multisuite|MultiSuite|Central de engenharia MultiSuite"
   "multiproject|multiproject/src/app/multiproject.lpi|multiproject/src/app/multiproject|MultiProject|Gestao de projetos mecanicos e eletronicos"
   "multiarm|multiarm/src/app/multiarm.lpi|multiarm/src/app/multiarm|MultiArm|Automacao com bracos roboticos"
+  "multiarmc|multiarm/src/cli/multiarmc.lpi|multiarm/src/cli/multiarmc|MultiArm CLI|Executor de linha de comando do MultiArm"
   "multicad|multicad/src/app/multicad.lpi|multicad/src/app/multicad|MultiCAD|Modelagem CAD mecanica"
   "multiscan3d|multiscan3d/src/app/multiscan3d.lpi|multiscan3d/src/app/multiscan3d|MultiScan3D|Digitalizacao 3D com Kinect"
   "multiassembly|multiassembly/src/app/multiassembly.lpi|multiassembly/src/app/multiassembly|MultiAssembly|Montagem eletromecanica"
@@ -156,16 +171,17 @@ for entry in "${APPS[@]}"; do
   patchelf --set-rpath '$ORIGIN/lib' "$STAGE$APPDIR/$id"
 
   icon="${lpi%.lpi}.ico"
-  # o .ico tem varios tamanhos: usa o maior
-  largest="$(identify -format '%w %s\n' "$icon" | sort -n | tail -1 | cut -d' ' -f2)"
-  convert "$icon[$largest]" -resize 128x128 "$STAGE/usr/share/icons/hicolor/128x128/apps/multisuite-$id.png"
-
   # Wrapper em /usr/bin: o launcher procura as ferramentas ao lado do executavel real.
   printf '#!/bin/sh\nexec %s/%s "$@"\n' "$APPDIR" "$id" > "$STAGE/usr/bin/$id"
   chmod 0755 "$STAGE/usr/bin/$id"
 
-  mime=""; [ "$id" = multisuite ] && mime="MimeType=application/x-multisuite-project;"
-  cat > "$STAGE/usr/share/applications/$id.desktop" <<EOF
+  if [ -f "$icon" ]; then
+    # o .ico tem varios tamanhos: usa o maior
+    largest="$(identify -format '%w %s\n' "$icon" | sort -n | tail -1 | cut -d' ' -f2)"
+    convert "$icon[$largest]" -resize 128x128 "$STAGE/usr/share/icons/hicolor/128x128/apps/multisuite-$id.png"
+
+    mime=""; [ "$id" = multisuite ] && mime="MimeType=application/x-multisuite-project;"
+    cat > "$STAGE/usr/share/applications/$id.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=$name
@@ -176,6 +192,7 @@ Terminal=false
 Categories=Engineering;Development;
 $mime
 EOF
+  fi
 done
 
 if [ "${MULTICNC_GUI_SMOKE:-0}" = 1 ]; then
@@ -185,7 +202,7 @@ if [ "${MULTICNC_GUI_SMOKE:-0}" = 1 ]; then
   done
 fi
 
-cp -r docs "$STAGE$APPDIR/docs"
+python3 "$ROOT/tools/stage_documentation.py" --app-dir "$STAGE$APPDIR" --version "$VERSION"
 # biblioteca de componentes comum ao MakePCB e ao LaserPCB
 install -m 0644 bin/componentes_pcb.json "$STAGE$APPDIR/componentes_pcb.json"
 # mesmos modelos e exemplos do instalador do Windows
@@ -196,24 +213,50 @@ cp -r models/multiproject "$STAGE$APPDIR/models/"
 cp -r multiarm/samples "$STAGE$APPDIR/samples"
 cp -r multicad/examples "$STAGE$APPDIR/examples"
 
-ln -s "/usr/lib/$TRIPLE/libssl.so.3" "$STAGE$APPDIR/lib/libssl.so"
-ln -s "/usr/lib/$TRIPLE/libcrypto.so.3" "$STAGE$APPDIR/lib/libcrypto.so"
+find_openssl_lib() {
+  local libname="$1"
+  local candidate=""
+  if [ "$ARCH" = "$HOSTARCH" ] && command -v ldconfig >/dev/null 2>&1; then
+    candidate="$(ldconfig -p 2>/dev/null | awk -v lib="$libname" '$1 == lib {print $NF; exit}')"
+    if [ -n "$candidate" ] && [ -e "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  fi
+  for dir in "/usr/lib/$TRIPLE" "/lib/$TRIPLE" "/usr/lib64" "/lib64" "/usr/lib" "/lib"; do
+    if [ -e "$dir/$libname" ]; then
+      printf '%s\n' "$dir/$libname"
+      return 0
+    fi
+  done
+  printf '/usr/lib/%s/%s\n' "$TRIPLE" "$libname"
+}
+
+ln -sf "$(find_openssl_lib libssl.so.3)" "$STAGE$APPDIR/lib/libssl.so"
+ln -sf "$(find_openssl_lib libcrypto.so.3)" "$STAGE$APPDIR/lib/libcrypto.so"
 if [ -n "${MULTICAD_OCCT_DIR:-}" ]; then
   # as bibliotecas se acham entre si pelo RUNPATH ($ORIGIN)
-  cp "$MULTICAD_OCCT_DIR"/lib*.so* "$STAGE$APPDIR/lib/"
+  cp -a "$MULTICAD_OCCT_DIR"/lib*.so* "$STAGE$APPDIR/lib/"
   [ -f "$STAGE$APPDIR/lib/libmcad_occt.so" ] || { echo "ERRO: libmcad_occt.so ausente em $MULTICAD_OCCT_DIR" >&2; exit 1; }
   mkdir -p "$STAGE$APPDIR/licenses/OpenCascade"
-  cp "$MULTICAD_OCCT_DIR"/*.txt "$STAGE$APPDIR/licenses/OpenCascade/"
+  if ls "$MULTICAD_OCCT_DIR"/*.txt >/dev/null 2>&1; then
+    cp "$MULTICAD_OCCT_DIR"/*.txt "$STAGE$APPDIR/licenses/OpenCascade/"
+  fi
   export MULTICAD_OCCT_LIB="$STAGE$APPDIR/lib/libmcad_occt.so"
+elif [ "$REQUIRE_OCCT" -eq 1 ]; then
+  echo "ERRO: --require-occt ativo mas MULTICAD_OCCT_DIR nao foi definido." >&2
+  exit 1
 else
   echo "AVISO: MULTICAD_OCCT_DIR nao definido: MultiCAD sem o nucleo OpenCascade (STEP, IGES, rosca)." >&2
 fi
 
 # Testes acompanham a instalacao e executam em diretorios temporarios gravaveis.
+MANIFEST_OPTS=()
 if [ "$ARCH" = "$HOSTARCH" ]; then
   python3 tools/verify_suite.py console --stage "$STAGE$APPDIR"
 else
   MULTICNC_TEST_FLAGS="-P$CPU -Tlinux" python3 tools/verify_suite.py console --build-only --stage "$STAGE$APPDIR"
+  MANIFEST_OPTS+=(--allow-unexecuted-tests)
 fi
 while IFS= read -r -d '' exe; do
   strip_executable "$exe"
@@ -224,7 +267,6 @@ done < <(find "$STAGE$APPDIR/tests" -type f -name 'test_*' -print0)
 # A dependência minima vem dos simbolos dos executaveis efetivamente gerados.
 GLIBC_MIN=$(find "$STAGE$APPDIR" -type f -exec readelf --version-info {} \; 2>/dev/null | sed -n 's/.*Name: GLIBC_\([0-9.]*\).*/\1/p' | sort -Vu | tail -1)
 [ -n "$GLIBC_MIN" ] || { echo "ERRO: nao foi possivel determinar a glibc minima." >&2; exit 1; }
-MANIFEST_OPTS=()
 [ "${RELEASE_REQUIRE_CLEAN:-1}" = 1 ] && MANIFEST_OPTS+=(--require-clean)
 python3 tools/release_manifest.py --app-dir "$STAGE$APPDIR" --version "$VERSION" --os linux --arch "$ARCH" "${MANIFEST_OPTS[@]}"
 cp "$STAGE$APPDIR/build-manifest.json" "$STAGE$APPDIR/qa-tests.json" "$OUT/"

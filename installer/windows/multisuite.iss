@@ -3,10 +3,10 @@
 #endif
 #include "..\..\dist\version.iss"
 #ifndef SetupSeq
-  #define SetupSeq "024"
+  #define SetupSeq ReadIni("..\VERSION.ini", "Version", "SetupSeq", "034")
 #endif
 #ifndef MyAppPublisher
-  #define MyAppPublisher "Maurinsoft"
+  #define MyAppPublisher ReadIni("..\VERSION.ini", "Version", "AppPublisher", "Maurinsoft")
 #endif
 #ifndef MyAppExeName
   #define MyAppExeName "multisuite_tray.exe"
@@ -169,14 +169,18 @@ Name: "{autodesktop}\Documentacao MultiSuite\Manual MultiCNC 0.1.0.3"; Filename:
 Name: "{autodesktop}\Documentacao MultiSuite\Manual LaserArt 0.02.1"; Filename: "{app}\documentation\docs\Manuals\Manual_do_Usuario_LaserArt_0.02.1_PT-BR.pdf"; Components: extra\docs
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MultiSuiteUpdater"; ValueData: """{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{app}\multisuite_updater.ps1"" -InstalledVersion ""{#MyAppVersion}"""; Flags: uninsdeletevalue; Tasks: autoupdate
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MultiSuiteTray"; ValueData: """{app}\multisuite_tray.exe"" --tray"; Flags: uninsdeletevalue; Tasks: trayautostart; Components: tools\tray
+; PrivilegesRequired=admin: HKLM aplica autostart para todos os usuarios da maquina (nao so o perfil do admin elevado).
+; Nota: enquanto multisuite_updater.ps1 nao tiver assinatura Authenticode, usa -ExecutionPolicy Bypass;
+; apos assinar os scripts de release, altere para AllSigned e acrescente -RequireAuthenticode.
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MultiSuiteUpdater"; ValueData: """{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\multisuite_updater.ps1"" -InstalledVersion ""{#MyAppVersion}"""; Flags: uninsdeletevalue; Tasks: autoupdate
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MultiSuiteTray"; ValueData: """{app}\multisuite_tray.exe"" --tray"; Flags: uninsdeletevalue; Tasks: trayautostart; Components: tools\tray
 
 [Run]
 ; Versao aprovada no catalogo instalado: URL HTTPS e SHA-256 fixados na release, sem perguntar
-; nada ao usuario. Falha de rede nao interrompe a instalacao; o MultiPhysics mostra o estado.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\solvers\calculix_manager.ps1"" -Action Install -Version {#CalculixVersion}"; StatusMsg: "Baixando e conferindo o add-in CalculiX {#CalculixVersion}..."; Flags: runhidden waituntilterminated; Components: runtime\calculix
-Filename: "{app}\multisuite_tray.exe"; Parameters: "--tray"; Description: "Iniciar a MultiSuite Bandeja"; Flags: nowait postinstall skipifsilent; Components: tools\tray
+; nada ao usuario. runasoriginaluser garante instalacao no perfil LocalAppData do usuario que
+; iniciou o instalador (mesmo sob elevacao UAC de conta padrao). Falha de rede nao interrompe a instalacao.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\solvers\calculix_manager.ps1"" -Action Install -Version {#CalculixVersion}"; StatusMsg: "Baixando e conferindo o add-in CalculiX {#CalculixVersion}..."; Flags: runhidden waituntilterminated runasoriginaluser; Components: runtime\calculix
+Filename: "{app}\multisuite_tray.exe"; Parameters: "--tray"; Description: "Iniciar a MultiSuite Bandeja"; Flags: nowait postinstall skipifsilent runasoriginaluser; Components: tools\tray
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/im multisuite_tray.exe /f"; Flags: runhidden; RunOnceId: "FecharBandeja"; Components: tools\tray

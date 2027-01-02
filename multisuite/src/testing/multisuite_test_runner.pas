@@ -10,6 +10,45 @@ public
 end;
 implementation
 
+var
+  GWorkDirSeq: LongInt = 0;
+
+function CreateUniqueTempDir(const Prefix: string; out Dir: string): Boolean;
+var Base: string; Attempt: Integer;
+begin
+  Result := False; Dir := '';
+  Base := IncludeTrailingPathDelimiter(GetTempDir);
+  for Attempt := 1 to 64 do
+  begin
+    Dir := Base + Prefix + '_' + IntToStr(GetProcessID) + '_' +
+      IntToStr(InterlockedIncrement(GWorkDirSeq)) + '_' + IntToHex(GetTickCount64, 8);
+    if CreateDir(Dir) then Exit(True);
+  end;
+end;
+
+procedure DeleteDirRecursive(const Dir: string);
+var SR: TSearchRec; Entry, Base: string;
+begin
+  if (Dir = '') or not DirectoryExists(Dir) then Exit;
+  Base := IncludeTrailingPathDelimiter(Dir);
+  if FindFirst(Base + '*', faAnyFile, SR) = 0 then
+  begin
+    try
+      repeat
+        if (SR.Name = '.') or (SR.Name = '..') then Continue;
+        Entry := Base + SR.Name;
+        if (SR.Attr and faDirectory) <> 0 then
+          DeleteDirRecursive(Entry)
+        else
+          DeleteFile(Entry);
+      until FindNext(SR) <> 0;
+    finally
+      FindClose(SR);
+    end;
+  end;
+  RemoveDir(Dir);
+end;
+
 class function TSuiteTestRunner.RunOne(const Root: string; const D: TTestDefinition): TTestResult;
 var P: TProcess; Exe, Work, ModuleName: string; Start: QWord; N: Integer;
   Buffer: array[0..8191] of Char; Chunk: string; TimedOut: Boolean;
@@ -34,8 +73,7 @@ begin
   if not FileExists(Exe) then begin
     Result.Status := tsMissing; Result.Output := 'Teste nao incluido/compilado: ' + Exe; Exit;
   end;
-  Work := GetTempFileName(GetTempDir, 'mst'); DeleteFile(Work);
-  if not ForceDirectories(Work) then begin
+  if not CreateUniqueTempDir('mst', Work) then begin
     Result.Status := tsError; Result.Output := 'Nao foi possivel criar uma pasta temporaria.'; Exit;
   end;
   P := TProcess.Create(nil);
@@ -55,7 +93,9 @@ begin
         end;
         if not P.Running and (P.Output.NumBytesAvailable = 0) then Break;
         if GetTickCount64 - Start > 30000 then begin
-          P.Terminate(-1); TimedOut := True; Break;
+          P.Terminate(-1);
+          P.WaitOnExit;
+          TimedOut := True; Break;
         end;
         Sleep(5);
       until False;
@@ -73,7 +113,7 @@ begin
       end;
     except on E: Exception do begin Result.Status := tsError; Result.Output := E.Message; end; end;
   finally
-    P.Free; RemoveDir(Work);
+    P.Free; DeleteDirRecursive(Work);
   end;
 end;
 

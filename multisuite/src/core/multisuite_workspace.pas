@@ -98,10 +98,25 @@ function AbsolutePath(const S: string): Boolean;
 begin
   Result := (S <> '') and ((S[1] in ['/', '\']) or (ExtractFileDrive(S) <> ''));
 end;
+function IsUnderDir(const Candidate, BaseDir: string): Boolean;
+var C, B: string;
+begin
+  C := ExcludeTrailingPathDelimiter(ExpandFileName(Candidate));
+  B := IncludeTrailingPathDelimiter(ExpandFileName(BaseDir));
+  {$IFDEF WINDOWS}
+  Result := SameText(C, ExcludeTrailingPathDelimiter(B)) or SameText(Copy(C, 1, Length(B)), B);
+  {$ELSE}
+  Result := (C = ExcludeTrailingPathDelimiter(B)) or (Copy(C, 1, Length(B)) = B);
+  {$ENDIF}
+end;
 function ResolvePath(const Base, S: string): string;
 begin
   if AbsolutePath(S) then Result := ExpandFileName(S)
-  else Result := ExpandFileName(IncludeTrailingPathDelimiter(Base) + S);
+  else begin
+    Result := ExpandFileName(IncludeTrailingPathDelimiter(Base) + S);
+    if not IsUnderDir(Result, Base) then
+      raise EWorkspaceFormat.Create('Caminho relativo fora do diretorio do projeto: ' + S);
+  end;
 end;
 
 procedure TWorkspace.NewProject(const AName, ARoot: string);
@@ -115,17 +130,22 @@ begin
   FWorkflow[wsDesign] := ssReady; FModified := True;
 end;
 procedure TWorkspace.AddArtifact(const A: TProjectArtifact);
-var N: Integer; Relative: string;
+var N: Integer; Relative, Resolved: string;
 begin
   if FProject.Name = '' then raise EWorkspaceFormat.Create('Crie ou abra um projeto primeiro.');
   if (Trim(A.Name) = '') or (Trim(A.FileName) = '') then
     raise EWorkspaceFormat.Create('O artefato precisa de nome e arquivo.');
+  if not AbsolutePath(A.FileName) then
+    Resolved := ResolvePath(FProject.RootPath, A.FileName);
   N := Length(FArtifacts); SetLength(FArtifacts, N + 1); FArtifacts[N] := A;
   if AbsolutePath(A.FileName) then begin
     Relative := ExtractRelativePath(IncludeTrailingPathDelimiter(FProject.RootPath), ExpandFileName(A.FileName));
     if (Copy(Relative, 1, 3) <> '..' + DirectorySeparator) and not AbsolutePath(Relative) then
       FArtifacts[N].FileName := Relative
     else FArtifacts[N].FileName := ExpandFileName(A.FileName);
+  end else begin
+    Relative := ExtractRelativePath(IncludeTrailingPathDelimiter(FProject.RootPath), Resolved);
+    FArtifacts[N].FileName := Relative;
   end;
   FModified := True;
 end;

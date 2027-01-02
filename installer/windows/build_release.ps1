@@ -1,12 +1,23 @@
 param(
   [string]$Version = $env:VERSION,
-  [ValidatePattern('^\d{3}$')][string]$SetupSeq = '025',
+  [string]$SetupSeq = $env:SETUP_SEQ,
   [switch]$AllowDirty,
   [switch]$SkipBinUpdate
 )
 $ErrorActionPreference = 'Stop'
-if (-not $Version) { $Version = '0.25' }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+$versionIniPath = Join-Path $root 'installer\VERSION.ini'
+$iniVersion = ''
+$iniSeq = ''
+if (Test-Path -LiteralPath $versionIniPath) {
+  foreach ($line in (Get-Content -LiteralPath $versionIniPath)) {
+    if ($line -match '^\s*AppVersion\s*=\s*(.+?)\s*$') { $iniVersion = $Matches[1] }
+    elseif ($line -match '^\s*SetupSeq\s*=\s*(.+?)\s*$') { $iniSeq = $Matches[1] }
+  }
+}
+if (-not $Version) { $Version = if ($iniVersion) { $iniVersion } else { '0.34' } }
+if (-not $SetupSeq) { $SetupSeq = if ($iniSeq) { $iniSeq } else { '034' } }
+if ($SetupSeq -notmatch '^\d{3,6}$') { throw "SetupSeq invalido: $SetupSeq (esperado 3 a 6 digitos)" }
 Set-Location -LiteralPath $root
 $dist = Join-Path $root 'dist'
 $app = Join-Path $dist 'app'
@@ -20,7 +31,7 @@ function FindTool($EnvName, $Name, $Fallbacks) {
   throw "Ferramenta ausente: $Name. Configure $EnvName."
 }
 $env:LAZBUILD = FindTool 'LAZBUILD' 'lazbuild' @('C:\lazarus\lazbuild.exe')
-$env:FPC = FindTool 'FPC' 'fpc' @('C:\lazarus\fpc\3.2.2\bin\x86_64-win64\fpc.exe', 'C:\lazarus\fpc\3.2.2\bin\i386-win32\fpc.exe')
+$env:FPC = FindTool 'FPC' 'fpc' @('C:\lazarus\fpc\3.2.2\bin\x86_64-win64\fpc.exe')
 if (-not $env:MULTICNC_TEST_FLAGS) { $env:MULTICNC_TEST_FLAGS = '-Px86_64 -Twin64' }
 $python = FindTool 'PYTHON' 'python' @("$env:LOCALAPPDATA\Programs\Python\Python313\python.exe")
 $pf86 = [Environment]::GetFolderPath('ProgramFilesX86')
@@ -146,15 +157,21 @@ foreach ($target in $targets) {
   try { Copy-Item -LiteralPath (Join-Path $app ($target[1]+'.exe')) -Destination $bin -Force }
   catch { $blocked += $target[1]; Write-Warning "Feche $($target[1]) para atualizar seu executavel em bin." }
 }
+if ($blocked.Count) {
+  throw "Falha ao atualizar executaveis em bin (arquivos em uso/bloqueados): $($blocked -join ', '). Metadados em setup\ nao foram gravados."
+}
 $hash = (Get-FileHash -LiteralPath (Join-Path $dist "$name.exe") -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText((Join-Path $dist 'SHA256SUMS'), "$hash  $name.exe" + [Environment]::NewLine)
+$distChecksums = @("$hash  $name.exe")
+if ($versionedName -ine "$name.exe") {
+  $distChecksums += "$hash  $versionedName"
+}
+[IO.File]::WriteAllText((Join-Path $dist 'SHA256SUMS'), (($distChecksums -join [Environment]::NewLine) + [Environment]::NewLine))
 $checksumFile = Join-Path $setup 'SHA256SUMS'
 $previousChecksums = @()
 if (Test-Path -LiteralPath $checksumFile) {
   $previousChecksums = @(Get-Content -LiteralPath $checksumFile | Where-Object { $_ -match '\S' -and $_ -notmatch ('  (' + [regex]::Escape($name + '.exe') + '|' + [regex]::Escape($versionedName) + ')$') })
 }
-@($previousChecksums; "$hash  $name.exe"; "$hash  $versionedName") | Set-Content -LiteralPath $checksumFile -Encoding ascii
+@($previousChecksums; $distChecksums) | Set-Content -LiteralPath $checksumFile -Encoding ascii
 Copy-Item -LiteralPath (Join-Path $app 'build-manifest.json') -Destination (Join-Path $setup ('build-manifest-' + $SetupSeq + '.json')) -Force
 Copy-Item -LiteralPath (Join-Path $app 'qa-tests.json') -Destination (Join-Path $setup ('qa-tests-' + $SetupSeq + '.json')) -Force
-if ($blocked.Count) { throw "Setup gerado; executaveis de bin bloqueados: $($blocked -join ', ')" }
 Write-Host "Setup gerado: bin\$name.exe"

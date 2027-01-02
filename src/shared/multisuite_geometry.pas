@@ -192,8 +192,10 @@ var
   Cnt, I, Prev, Next, N, Steps, K: Integer;
   NX, NY: array of Double;     // normais de cada aresta (para fora)
   D, Cross, Dot, A0, A1, Sweep, Step, MX, MY, L, Cos2, OrigArea, NewArea: Double;
+  Tol, CosHalf, SinHalf, Ext: Double;
 begin
   SetLength(Result, 0);
+  if IsNan(Delta) or IsInfinite(Delta) then Exit;
   Src := SimplifyCollinear(P, 1e-9);
   Cnt := Length(Src);
   if Cnt < 3 then Exit;
@@ -206,6 +208,7 @@ begin
   for I := 0 to Cnt - 1 do begin
     Next := (I + 1) mod Cnt;
     D := Hypot(Src[Next].X - Src[I].X, Src[Next].Y - Src[I].Y);
+    if D <= 1e-12 then Exit;
     NX[I] := (Src[Next].Y - Src[I].Y) / D;
     NY[I] := -(Src[Next].X - Src[I].X) / D;
   end;
@@ -243,8 +246,15 @@ begin
           end;
         end;
         jtSquare: begin
-          AddPt(Result, N, Src[I].X + NX[Prev] * Delta, Src[I].Y + NY[Prev] * Delta);
-          AddPt(Result, N, Src[I].X + NX[I] * Delta, Src[I].Y + NY[I] * Delta);
+          // Juncao quadrada real: estende as arestas deslocadas ate a reta
+          // tangente ao circulo de raio |Delta| perpendicular a bissetriz.
+          CosHalf := Sqrt(Max(0.0, (1.0 + Dot) * 0.5));
+          SinHalf := Sqrt(Max(0.0, (1.0 - Dot) * 0.5));
+          Ext := Abs(Delta) * SinHalf / (1.0 + CosHalf);
+          AddPt(Result, N, Src[I].X + NX[Prev] * Delta - NY[Prev] * Ext,
+            Src[I].Y + NY[Prev] * Delta + NX[Prev] * Ext);
+          AddPt(Result, N, Src[I].X + NX[I] * Delta + NY[I] * Ext,
+            Src[I].Y + NY[I] * Delta - NX[I] * Ext);
         end;
       else
         begin
@@ -257,8 +267,10 @@ begin
           end else begin
             while Sweep > 0 do Sweep := Sweep - 2 * Pi;
           end;
-          if Abs(Delta) > ArcTolerance then
-            Step := 2 * ArcCos(1 - ArcTolerance / Abs(Delta))
+          Tol := ArcTolerance;
+          if (Tol <= 0) or IsNan(Tol) or IsInfinite(Tol) then Tol := 0.01;
+          if (Abs(Delta) > Tol) and (Tol / Abs(Delta) < 2.0) then
+            Step := 2 * ArcCos(EnsureRange(1 - Tol / Abs(Delta), -1.0, 1.0))
           else
             Step := Pi / 4;
           Steps := Max(1, Ceil(Abs(Sweep) / Max(Step, 1e-3)));
@@ -294,32 +306,44 @@ begin
 end;
 
 function SimplifyCollinear(const P: TPolygon2D; Eps: Double): TPolygon2D;
-var I, N, Cnt, Prev, Next: Integer; Cross, L: Double; Keep: array of Boolean; Changed: Boolean;
+var
+  Src, Stack: TPolygon2D;
+  I, Cnt, Top, StartIdx: Integer;
+
+  function IsCollinear(const A, B, C: TPoint2D): Boolean;
+  var Cross, L: Double;
+  begin
+    L := Hypot(C.X - A.X, C.Y - A.Y);
+    if L < 1e-12 then Exit(True);
+    Cross := (B.X - A.X) * (C.Y - A.Y) - (B.Y - A.Y) * (C.X - A.X);
+    Result := Abs(Cross) / L <= Eps;
+  end;
+
 begin
-  Result := RemoveDuplicatePoints(P);
-  repeat
-    Changed := False;
-    Cnt := Length(Result);
-    if Cnt < 4 then Exit;
-    SetLength(Keep, Cnt);
-    for I := 0 to Cnt - 1 do begin
-      Prev := (I + Cnt - 1) mod Cnt;
-      Next := (I + 1) mod Cnt;
-      Cross := (Result[I].X - Result[Prev].X) * (Result[Next].Y - Result[Prev].Y) -
-        (Result[I].Y - Result[Prev].Y) * (Result[Next].X - Result[Prev].X);
-      L := Hypot(Result[Next].X - Result[Prev].X, Result[Next].Y - Result[Prev].Y);
-      // distancia do vertice a reta vizinha abaixo de Eps: colinear
-      Keep[I] := (L < 1e-12) or (Abs(Cross) / L > Eps);
-    end;
-    N := 0;
-    for I := 0 to Cnt - 1 do
-      if Keep[I] or Changed then begin
-        Result[N] := Result[I];
-        Inc(N);
-      end else
-        Changed := True; // remove um por passada para manter vizinhancas validas
-    SetLength(Result, N);
-  until not Changed;
+  Src := RemoveDuplicatePoints(P);
+  Cnt := Length(Src);
+  if Cnt < 4 then Exit(Src);
+  { Pilha O(N): verifica cada vertice contra os vizinhos efetivamente mantidos. }
+  SetLength(Stack, Cnt);
+  Top := 0;
+  for I := 0 to Cnt - 1 do begin
+    while (Top >= 2) and (Top + (Cnt - I) >= 4) and
+          IsCollinear(Stack[Top - 2], Stack[Top - 1], Src[I]) do
+      Dec(Top);
+    Stack[Top] := Src[I];
+    Inc(Top);
+  end;
+  StartIdx := 0;
+  while (Top - StartIdx) >= 4 do begin
+    if IsCollinear(Stack[Top - 2], Stack[Top - 1], Stack[StartIdx]) then
+      Dec(Top)
+    else if IsCollinear(Stack[Top - 1], Stack[StartIdx], Stack[StartIdx + 1]) then
+      Inc(StartIdx)
+    else
+      Break;
+  end;
+  SetLength(Result, Top - StartIdx);
+  for I := 0 to High(Result) do Result[I] := Stack[StartIdx + I];
 end;
 
 function ClipPolylineToRegion(const Line: TPolygon2D; const Region: TPolygons2D): TPolygons2D;
@@ -409,8 +433,8 @@ var
   Used: array of Boolean;
   NextE: array of Integer;
   Head: specialize TDictionary<Int64, Integer>;
-  I, E, N, Count, First: Integer;
-  Poly: TPolygon2D;
+  I, E, N, NB, Count, First, J: Integer;
+  Poly, Back, Combined: TPolygon2D;
   Tail: TPoint2D;
   Cell: Double;
 
@@ -429,26 +453,33 @@ var
     Result := (IX shl 32) xor (IY and $FFFFFFFF);
   end;
 
-  { extremidade livre perto de P (-1 = nenhuma) }
+  { extremidade livre mais proxima de P dentro de Tol (-1 = nenhuma) }
   function FindEnd(const P: TPoint2D): Integer;
-  var DX, DY: Integer; IX, IY: Int64; K: Integer;
+  var DX, DY: Integer; IX, IY: Int64; K, Best: Integer; BestD2, D2: Double; Q: TPoint2D;
   begin
+    Best := -1; BestD2 := MaxDouble;
     IX := Floor(P.X / Cell); IY := Floor(P.Y / Cell);
     for DX := -1 to 1 do
       for DY := -1 to 1 do
         if Head.TryGetValue(Key(IX + DX, IY + DY), K) then
           while K >= 0 do begin
-            if (not Used[K shr 1]) and Near(EndPt(K), P) then Exit(K);
+            if not Used[K shr 1] then begin
+              Q := EndPt(K);
+              if Near(Q, P) then begin
+                D2 := Sqr(Q.X - P.X) + Sqr(Q.Y - P.Y);
+                if D2 < BestD2 then begin BestD2 := D2; Best := K; end;
+              end;
+            end;
             K := NextE[K];
           end;
-    Result := -1;
+    Result := Best;
   end;
 
-  procedure Push(const P: TPoint2D);
+  procedure PushTo(var Arr: TPolygon2D; var Len: Integer; const P: TPoint2D);
   begin
-    if N >= Length(Poly) then SetLength(Poly, Max(16, N * 2));
-    Poly[N] := P;
-    Inc(N);
+    if Len >= Length(Arr) then SetLength(Arr, Max(16, Len * 2));
+    Arr[Len] := P;
+    Inc(Len);
   end;
 
 begin
@@ -474,18 +505,40 @@ begin
       if First > High(Segs) then Break;
       Used[First] := True;
       Poly := nil; N := 0;
-      Push(Segs[First].A);
-      Push(Segs[First].B);
+      Back := nil; NB := 0;
+      PushTo(Poly, N, Segs[First].A);
+      PushTo(Poly, N, Segs[First].B);
+      { Estende pela cauda }
       repeat
         E := FindEnd(Poly[N - 1]);
         if E < 0 then Break;
         Used[E shr 1] := True;
-        { entrou pela ponta E: o novo ponto e a outra ponta }
-        Push(EndPt(E xor 1));
+        PushTo(Poly, N, EndPt(E xor 1));
       until Near(Poly[N - 1], Poly[0]);
-      if Near(Poly[N - 1], Poly[0]) then Dec(N); // fecha o laco
-      SetLength(Poly, N);
-      if N >= 3 then begin
+      { Se ainda aberto, estende tambem pela cabeca }
+      if not Near(Poly[N - 1], Poly[0]) then begin
+        Tail := Poly[0];
+        while True do begin
+          E := FindEnd(Tail);
+          if E < 0 then Break;
+          Used[E shr 1] := True;
+          Tail := EndPt(E xor 1);
+          PushTo(Back, NB, Tail);
+          if Near(Tail, Poly[N - 1]) then Break;
+        end;
+      end;
+      if NB > 0 then begin
+        SetLength(Combined, NB + N);
+        for J := 0 to NB - 1 do Combined[J] := Back[NB - 1 - J];
+        for J := 0 to N - 1 do Combined[NB + J] := Poly[J];
+        Poly := Combined;
+        N := NB + N;
+      end else
+        SetLength(Poly, N);
+      { So emite contornos efetivamente fechados dentro de Tol. }
+      if (N >= 4) and Near(Poly[N - 1], Poly[0]) then begin
+        Dec(N);
+        SetLength(Poly, N);
         SetLength(Result, Count + 1);
         Result[Count] := Poly;
         Inc(Count);

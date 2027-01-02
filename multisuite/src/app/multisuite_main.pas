@@ -30,7 +30,7 @@ type
     Recent: TComboBox;
     RecentFiles: TStringList;
     StageState: TComboBox;
-    Tools: TListBox;
+    FLastConfigError: string;
     procedure BuildProjectCommands;
     procedure NewClick(Sender: TObject);
     procedure OpenClick(Sender: TObject);
@@ -104,7 +104,7 @@ type
 implementation
 
 procedure TMultiSuiteForm.BuildProjectCommands;
-var P: TPanel; I: Integer;
+var P: TPanel; I: Integer; ToolsList: TListBox;
 begin
  P := TPanel.Create(Self); P.Parent := Sidebar; P.Align := alBottom; P.Height := 300;
  Button(P, 'Novo projeto...', 'NewProject', 8, 8, 220, @NewClick);
@@ -118,8 +118,9 @@ begin
  StageState := TComboBox.Create(Self); StageState.Parent := P; StageState.SetBounds(8,224,106,30); StageState.Style := csDropDownList;
  for I := Ord(Low(TStageState)) to Ord(High(TStageState)) do StageState.Items.Add(StateName(TStageState(I)));
  StageState.ItemIndex := 0; Button(P, 'Atualizar etapa', 'SetStage', 120,224,108,@StageClick);
- Tools := TListBox.Create(Self); Tools.Name := 'Tools'; Tools.Visible := False;
- for I := 0 to Registry.Count - 1 do Tools.Items.Add(Registry.Tool(I).Name);
+ { Componente oculto mantido para compatibilidade de contrato/testes (FindComponent('Tools')). }
+ ToolsList := TListBox.Create(Self); ToolsList.Name := 'Tools'; ToolsList.Visible := False;
+ for I := 0 to Registry.Count - 1 do ToolsList.Items.Add(Registry.Tool(I).Name);
 end;
 
 
@@ -166,13 +167,16 @@ begin
   OnCloseQuery := @Closing;
   RecentFiles := TStringList.Create;
   if FileExists(SuiteConfigDir + 'recent-projects.txt') then
-    try RecentFiles.LoadFromFile(SuiteConfigDir + 'recent-projects.txt'); except RecentFiles.Clear; end;
+    try RecentFiles.LoadFromFile(SuiteConfigDir + 'recent-projects.txt');
+    except
+      on E: Exception do
+      begin
+        FLastConfigError := 'Falha ao ler projetos recentes: ' + E.Message;
+        RecentFiles.Clear;
+      end;
+    end;
   Registry := TSuiteRegistry.Create;
   Workspace := TWorkspace.Create;
-  Root := ExpandFileName(
-    ExtractFilePath(ParamStr(0)) + '..' + DirectorySeparator + '..' +
-    DirectorySeparator + '..' + DirectorySeparator
-  );
 
   Tree := nil;
   Flow := nil;
@@ -191,6 +195,7 @@ begin
   Content.Color := SuiteColor(245, 247, 250);
 
   ShowSection(SEC_HOME);
+  SuiteTranslateForm(Self);
 end;
 
 destructor TMultiSuiteForm.Destroy;
@@ -428,6 +433,7 @@ begin
 
   SetActiveNavigation;
   RefreshWorkspace;
+  SuiteTranslateForm(Self);
 end;
 
 procedure TMultiSuiteForm.AddPageHeader(AParent: TWinControl;
@@ -927,7 +933,8 @@ begin
   try
     if ForceDirectories(SuiteConfigDir) then RecentFiles.SaveToFile(SuiteConfigDir + 'recent-projects.txt');
   except
-    // Um historico indisponivel nao invalida um projeto aberto/salvo.
+    on E: Exception do
+      FLastConfigError := 'Falha ao salvar projetos recentes: ' + E.Message;
   end;
 end;
 
@@ -1035,7 +1042,8 @@ begin
     B.Caption := 'Adicionar'; B.ModalResult := mrOK; B.Default := True;
     B := TButton.Create(D); B.Parent := D; B.SetBounds(314, 90, 100, 32);
     B.Caption := 'Cancelar'; B.ModalResult := mrCancel; B.Cancel := True;
-    Result := D.ShowModal = mrOK;
+    if (C.ItemIndex < 0) and (C.Items.Count > 0) then C.ItemIndex := 0;
+    Result := (D.ShowModal = mrOK) and (C.ItemIndex >= 0) and (C.ItemIndex < Registry.Count);
     if Result then Tool := Registry.Tool(C.ItemIndex).ID;
   finally D.Free; end;
 end;
@@ -1044,10 +1052,13 @@ var D: TOpenDialog; Tool: TSuiteToolID;
 begin
   D := TOpenDialog.Create(Self);
   try
-    D.Options := [ofFileMustExist, ofEnableSizing]; D.InitialDir := Workspace.Project.RootPath;
-    if D.Execute and SelectArtifactTool(D.FileName, Tool) then AddArtifactFile(D.FileName, Tool);
-  except on E: Exception do ShowMessage(E.Message); end;
-  D.Free;
+    try
+      D.Options := [ofFileMustExist, ofEnableSizing]; D.InitialDir := Workspace.Project.RootPath;
+      if D.Execute and SelectArtifactTool(D.FileName, Tool) then AddArtifactFile(D.FileName, Tool);
+    except on E: Exception do ShowMessage(E.Message); end;
+  finally
+    D.Free;
+  end;
 end;
 procedure TMultiSuiteForm.RemoveClick(Sender: TObject);
 var I: Integer;
@@ -1057,7 +1068,7 @@ begin
 end;
 procedure TMultiSuiteForm.StageClick(Sender: TObject);
 begin
-  if (Flow = nil) or (Flow.ItemIndex < 0) then Exit;
+  if (Flow = nil) or (Flow.ItemIndex < 0) or (StageState.ItemIndex < 0) then Exit;
   Workspace.SetStage(TWorkflowStage(Flow.ItemIndex), TStageState(StageState.ItemIndex)); RefreshWorkspace;
 end;
 procedure TMultiSuiteForm.StageSelected(Sender: TObject);
@@ -1112,10 +1123,7 @@ begin
     if Info <> nil then
       Info.Caption := 'Nenhum projeto aberto.' + LineEnding +
         'Crie um projeto demonstracao para visualizar o fluxo integrado.';
-    TButton(FindComponent('SaveProject')).Enabled := Workspace.Project.Name <> '';
-  TButton(FindComponent('SaveProjectAs')).Enabled := Workspace.Project.Name <> '';
-  TButton(FindComponent('AddArtifact')).Enabled := Workspace.Project.Name <> '';
-  if Tree <> nil then
+    if Tree <> nil then
     begin
       Tree.Items.Clear;
       Tree.Items.Add(nil, 'Nenhum projeto aberto');
