@@ -110,12 +110,16 @@ Pedido do usuário em 02/01/2027: corrigir a lista de problemas P0 a P3. Feito p
 - **MultiAssembly:** mover uma junta não duplica nem muda a ordem das relações; texto do projeto não vira código no manual HTML. **MultiCAD:** tabela de tolerâncias achada pela `bin`; chave do Gemini no cabeçalho, sem redirecionamento. **MNote2:** dicionários do Python.
 - **Testes:** `verify_suite.py` aceita "verificações" com acento e dá mais tempo aos testes lentos do MultiPhysics.
 
+- **Segundo lote, no mesmo dia:** MultiSlicer abre 3MF com posição, rotação, espelho, componentes e peças em outro `.model` (`test_3mf_build`). RouterArt trava os botões das etapas durante o cálculo. MultiPhysics recusa Poisson fora da faixa em vez de dividir por zero e só usa o script do CalculiX da instalação ou da cópia de trabalho. Os joysticks do MultiCNC e do MultiArm gravam número com ponto em qualquer idioma do Windows. O MultiAssembly não procura mais a biblioteca em `D:\`.
+- **Migração nova do MultiProject:** o programa só executa as que vieram com ele (nome e SHA-256). Ao criar ou mudar um `.sql`, rode `python tools/gen_migrations_list.py`, recompile, e `test_multiproject_migrations` confere.
+
 **Falta**
 
 - Braço real (bancada): último trecho da esteira e a folga de 50 passos, sensor no movimento negativo.
 - `bin/mcad_occt.dll`: proteger as exceções do C++ e recompilar no Linux.
-- RouterArt: `test_routeart_ui` tem 1 falha em 116 ("só o Cancelar fica ligado"), e o teste de tela do MakePCB não termina. As duas já aconteciam antes destas mudanças.
-- MultiProject: lista fechada de migrações SQL. 3MF com peças transformadas ou aninhadas. P2 e P3 da análise (avisos de compilação, OpenSSL 3, código duplicado, telas muito grandes).
+- Teste de tela do MakePCB: rode da raiz do repositório (`PASS: 41 checks`); de dentro de `makepcb/tests` ele não termina.
+- P2 e P3 da análise que pedem trabalho próprio: avisos de compilação desligados (`-vw0`), OpenSSL 1.1.1 para 3, código duplicado e telas muito grandes.
+- MNote2: `firmware_build_test` falhou uma vez ao compilar para o Uno, com quatro testes ao mesmo tempo, e passou ao repetir sozinho. Causa não encontrada; a mensagem do teste agora mostra o erro do compilador.
 - Juntar o fork `mnote2/` com o `master`: decisão do usuário. Por isso o MNote2 não está na `bin`.
 
 **Não testado:** máquina, laser, impressora, braço, Kinect e câmera reais; Linux; `tools/test_windows_updater.py` (este computador não permite scripts do PowerShell; roda no GitHub).
