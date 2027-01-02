@@ -723,6 +723,7 @@ begin
   FIdeServer := TMAIdeServer.Create(FDriver, FProg.Profile.ModelName);
   FIdeServer.OnRequestApproval := @IdeApproval;
   FIdeServer.OnStopRequested := @IdeStopRequested;
+  FIdeServer.OnMayResume := @GuardAllowsMotion;
   FIdeServer.OnIdeIdle := @IdeIdle;
   FIdeServer.OnCheckBusy := @IdeCheckBusy;
   FIdeServer.OnGetNames := @IdeGetNames;

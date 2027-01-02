@@ -29,6 +29,8 @@ type
   TMAIdeNamesEvent = procedure(ACameras, AAreas, AObjects: TStrings) of object;
   TMAIdeBusyEvent = function: Boolean of object;
 
+  TMAIdeMayResume = function(out AReason: string): Boolean of object;
+
   TMAIdeServer = class
   private
     FDriver: TAIRobotDriver;
@@ -65,6 +67,7 @@ type
     FOnGetNames: TMAIdeNamesEvent;
     FOnCheckBusy: TMAIdeBusyEvent;
     FOnStopRequested: TNotifyEvent;
+    FOnMayResume: TMAIdeMayResume;
     FOnIdeIdle: TNotifyEvent;
     FOnLog: TGetStrProc;
     procedure LogMsg(const S: string);
@@ -102,6 +105,7 @@ type
     procedure Poll;
     procedure UpdateDriver(ADriver: TAIRobotDriver; const ARobotName: string);
     procedure ResetApproval;
+    function MayResume: Boolean;
     function Busy: Boolean;
 
     property Active: Boolean read FActive;
@@ -117,6 +121,8 @@ type
     property OnGetNames: TMAIdeNamesEvent read FOnGetNames write FOnGetNames;
     property OnCheckBusy: TMAIdeBusyEvent read FOnCheckBusy write FOnCheckBusy;
     property OnStopRequested: TNotifyEvent read FOnStopRequested write FOnStopRequested;
+    { a vigia da area decide se o programa pausado pode voltar a andar }
+    property OnMayResume: TMAIdeMayResume read FOnMayResume write FOnMayResume;
     property OnIdeIdle: TNotifyEvent read FOnIdeIdle write FOnIdeIdle;
     property OnLog: TGetStrProc read FOnLog write FOnLog;
   end;
@@ -450,6 +456,14 @@ begin
   end
   else
     FRobotName := ARobotName;
+end;
+
+function TMAIdeServer.MayResume: Boolean;
+var Why: string;
+begin
+  Why := '';
+  Result := not Assigned(FOnMayResume) or FOnMayResume(Why);
+  if not Result then SendError('Continuar recusado no MultiArm: ' + Why);
 end;
 
 procedure TMAIdeServer.ResetApproval;
@@ -949,6 +963,7 @@ begin
       FDeferredRun := False;
       FDeferredStep := False;
       if FPendingApproval then FApprovalCancelled := True;
+      ResetApproval;   { depois de um PARAR, o operador aceita de novo }
       if FPas <> nil then FPas.Stop;
       if Assigned(FOnStopRequested) then FOnStopRequested(Self);
       SendStateEvent;
@@ -960,7 +975,9 @@ begin
     else if Cmd = 'run' then
     begin
       if (FPas <> nil) and (FPas.State = mpsPaused) then
-        FPas.Continue
+      begin
+        if MayResume then FPas.Continue;
+      end
       else if FPendingApproval or Busy then
         SendError('Ja existe execucao ou pedido de aceite pendente.')
       else
@@ -972,7 +989,9 @@ begin
     else if Cmd = 'step' then
     begin
       if (FPas <> nil) and (FPas.State = mpsPaused) then
-        FPas.Step
+      begin
+        if MayResume then FPas.Step;
+      end
       else if FPendingApproval or Busy then
         SendError('Ja existe execucao ou pedido de aceite pendente.')
       else
@@ -982,7 +1001,7 @@ begin
       end;
     end
     else if Cmd = 'pause' then begin if FPas <> nil then FPas.Pause; end
-    else if Cmd = 'continue' then begin if FPas <> nil then FPas.Continue; end
+    else if Cmd = 'continue' then begin if (FPas <> nil) and MayResume then FPas.Continue; end
     else if Cmd = 'variables' then HandleVariables
     else SendError('Comando nao permitido ou desconhecido: ' + Cmd);
   finally

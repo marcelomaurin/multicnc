@@ -337,8 +337,8 @@ begin
   FPrevGripClose := GripCloseNow;
 
   Target := Copy(CurrentPose);
-  Count := Min(Profile.JointCount, MA_JOY_MAX_JOINTS);
-  if Length(Target) < Count then SetLength(Target, Count);
+  { pose incompleta: sem saber onde a junta esta, nada se move }
+  Count := Min(Min(Profile.JointCount, MA_JOY_MAX_JOINTS), Length(CurrentPose));
   Moved := False;
 
   for J := 0 to Count - 1 do

@@ -66,6 +66,12 @@ begin
   Result := True;
   H := PoseHeights(AModel, APose);
   for I := 0 to High(H) do
+    if IsNan(H[I]) or IsInfinite(H[I]) then
+    begin
+      AError := 'Posicao invalida: o alvo nao e um numero finito';
+      Exit(False);
+    end;
+  for I := 0 to High(H) do
     if H[I] < AFloors[I] - TABLE_TOLERANCE then
     begin
       F := DefaultFormatSettings; F.DecimalSeparator := '.';
@@ -92,6 +98,12 @@ begin
   Result := True;
   { quantidade errada de juntas: quem recusa e a conferencia de limites }
   if (Length(ATarget) <> AModel.JointCount) or (Length(AFrom) <> AModel.JointCount) then Exit;
+  for I := 0 to High(AFrom) do
+    if IsNan(AFrom[I]) or IsInfinite(AFrom[I]) or IsNan(ATarget[I]) or IsInfinite(ATarget[I]) then
+    begin
+      AError := 'Posicao invalida: o alvo nao e um numero finito';
+      Exit(False);
+    end;
   Floors := TableFloors(AModel, AFrom);
   Q := Copy(AFrom);
   if ASequential then
